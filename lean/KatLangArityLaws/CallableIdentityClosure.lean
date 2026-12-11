@@ -45,11 +45,13 @@ namespace KatLang.CallableIdentityClosure
 
 /-! ## The comparator with its fallback as a parameter -/
 
-/-- `sameDeclaringScope` over any fallback for the pairs that are not both identified. -/
+/-- `sameDeclaringScope` over any fallback for the pairs that are not both identified. Two identified
+    levels compare their declarations (`PropertyIdentity.callableDeclaration`), as production does. -/
 def sameScopeVia (fallback : ScopeCtx → ScopeCtx → Bool) (left right : ScopeCtx) : Bool :=
   match left, right with
   | .mk leftParent leftParams _ _ _ _ _ (some a), .mk rightParent rightParams _ _ _ _ _ (some b) =>
-      a == b && leftParams == rightParams &&
+      PropertyIdentity.callableDeclaration (some a) == PropertyIdentity.callableDeclaration (some b) &&
+      leftParams == rightParams &&
       match leftParent, rightParent with
       | none, none => true
       | some p, some q => sameScopeVia fallback p q

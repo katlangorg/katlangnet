@@ -1,23 +1,23 @@
 import KatLangArityLaws.TypedAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.TypedAdmission KatLang.MaterializerAdmission KatLang.AliasFieldAdmission
+open KatLang KatLang.ValidationFrame KatLang.TypedAdmission KatLang.MaterializerAdmission KatLang.AliasFieldAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the pure public admission check is the former validation
 
 The pre-evaluation validation walk of `lean/KatLang.lean` — `validateConditionalBranchArities` and
 the mutual `validateAlgorithmTree` / `validateScopeTree` / `validateExprTree` — became pure at
-this change: it returned `Except Error Unit`. The public admission checks `checkProgramAdmission`
-and `checkAlgorithmAdmission` added the host provenance check, and each public `EvalM` entry became
-ONE explicit lift of its check: `validateExplicitParamOutputInvariantExpr e` was
-`monadLift (checkProgramAdmission e)` and `validateExplicitParamOutputInvariant a name` was
-`monadLift (checkAlgorithmAdmission a name)`. `runResultM` still runs the program entry on the
+this change: it returned `Except Error Unit`. The public admission checks `viewAdmittingCheckProgramAdmission`
+and `viewAdmittingCheckAlgorithmAdmission` added the host provenance check, and each public `EvalM` entry became
+ONE explicit lift of its check: `viewAdmittingValidateExplicitParamOutputInvariantExpr e` was
+`monadLift (viewAdmittingCheckProgramAdmission e)` and `viewAdmittingValidateExplicitParamOutputInvariant a name` was
+`monadLift (viewAdmittingCheckAlgorithmAdmission a name)`. `viewAdmittingRunResultM` still runs the program entry on the
 identified program, before root wiring and evaluation. Through commit `412b3f43` the walk itself was
 an `EvalM Unit` computation.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): the six validation definitions and `runResultM` as they stood
+* **The former definitions** (§ 1): the six validation definitions and `viewAdmittingRunResultM` as they stood
   at `412b3f43`, verbatim except for the `legacy` names of the definitions and of the calls between
   them, and for the host provenance check they call: `TypedAdmission.untypedHostProvenanceViolation?`,
   that check frozen as it stood at `06bc4999`, before it became typed.
@@ -47,6 +47,11 @@ algorithm-level statements name the definitions before the alias declaration fie
 The kernel checks the equalities; that the frozen copies are the former source text is a source
 comparison.
 -/
+
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
 
 namespace KatLang.PureAdmission
 
@@ -178,19 +183,19 @@ mutual
   decreasing_by validation_decreasing
 end
 
-/-- The former `validateExplicitParamOutputInvariant`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariant`. -/
 def legacyValidateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit := do
   if let some message := untypedHostProvenanceViolation? (.algorithmExpr a) then
     .error (Error.illegalInEval message)
   legacyValidateAlgorithmTree a name [] a.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def legacyValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit := do
   if let some message := untypedHostProvenanceViolation? e then
     .error (Error.illegalInEval message)
   legacyValidateExprTree e [] e.aliasCount
 
-/-- `runResultM` with the former validation; the rest of its text is unchanged. -/
+/-- `viewAdmittingRunResultM` with the former validation; the rest of its text is unchanged. -/
 def legacyRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
   let e := (identifyPropertyExpr e).run' 0
   legacyValidateExplicitParamOutputInvariantExpr e

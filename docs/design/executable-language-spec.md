@@ -216,16 +216,13 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   Since the owner decision of 2026-12-07 the refusals of named aliases carry the reason `namedAliasReuse`: the payload
   guards of HP-19a, c, d, e, p, u, x, z, HP-20a, d, f, h, HP-22b, e, g and HP-32f/g append it; no case, count or floor changed.
   Later on 2026-12-07 the alias declaration rule's host-built written-target comparison HP-36 (20 cases) and its
-  declaration fields HP-37 (17), the reference heads through a pre-wired host level HP-33l…o (4) and the open walk's
-  views of one admitted alias declaration HP-38 (8) brought the total to 389 cases (136 with pre-wired parents), and
+  declaration fields HP-37 (17), the reference heads through a pre-wired host level HP-33l…o (4) and the copies of
+  one declaration under the open walk HP-38 (8) brought the total to 389 cases (136 with pre-wired parents), and
   Option K's worksheet with its two successful controls HP-39 (2026-12-08, judged by `exposureAgrees`) brought it to 392.
   Since 2026-12-08 HP-19's and HP-20's eight correctly classified controls, HP-19g/n/r/s/t/w and HP-20c/g, are judged as
   well. The corpus records the source of every tree that is the front end's unchanged classification; that record, the
   reviewed list in `HostParentDifferentialTests` and each case's claim must name the same cases, and re-parsing each
-  recorded source must give the case's tree. Counted on 2026-12-08 over `5dad80a5` with that change, all 392 cases are
-  comparable (136 with pre-wired parents), 95 cases guard `exposureAgrees`, the 89 of them that carry a local-only member
-  also guard the control, and the 696 named cache guards are 446 on the 214 successful cases and 250 on the 178 failing
-  cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  recorded source must give the case's tree.
   HP-40 adds 17 host-built direct member selections and seven named cache guards on its five successful controls.
   HP-41 (2026-12-08) adds three host-built readers of one body that declares `D` twice and has no output: the
   property read and the anonymous row, refused with `duplicateProperty`, and the explicit call, `missingOutput`, with
@@ -233,14 +230,31 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   The held member call's HP-25u/v/w, the algorithm body rule's constructed-anew twins HP-15f…j with the declaration
   structure cases HP-42 (DECON-CACHE-2's HP-15a…e are refused in both engines since that rule), the bare-first
   `.Algorithm` member route HP-35m/n and the numbers in a static alias target HP-36u/v (all 2026-12-08) bring the
-  corpus to 433 cases, all comparable. The replay of the admitted alias views HP-38i…m (2026-12-09; owner decision
-  on list storage, option A: each rebuilt-list view read alone, the algorithm body refusal, its fresh-declaration
+  corpus to 433 cases, all comparable. The replay of the copies HP-38i…m (2026-12-09; owner decision
+  on list storage, option A: each copy with a rebuilt list read alone, the algorithm body refusal, its fresh-declaration
   control and the alias field refusal) brings it to 438, all comparable, with nine named cache guards on the three
   successes and four on the two refusals. The duplicate refusal of an `open` target's member step HP-43
   (2026-12-09; owner decision, option 1) adds 26 host-built cases, all comparable, two of them under a pre-wired host
   level (HP-43q/r), with sixteen named cache guards on its six successful controls and 49 on its twenty failing cases.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (464),
-  `MinimumComparableCasesWithPreWiredParents` (139) and `MinimumSuccessCacheGuards` (503).
+  The held plan evidence join's window witness HP-25x and the crossed member miss HP-43aa (both 2026-12-09) add two
+  comparable failing cases.
+  The duplicate name rule (2026-12-10; owner decision, option A-1) turned fourteen controls of HP-33, HP-40 and HP-43
+  into refusals, and the one declaration rule (2026-12-10; owner decision, option B-2) changed the outcome of
+  seventeen cases without adding one: HP-34u, HP-37n, HP-38a, b and e, HP-42a and h are refused wherever their two
+  declarations are declared; HP-14k, l and o and HP-38c and d, whose copies build an equal list again, are one
+  declaration (one callable, one provider); HP-37l and m and HP-38i and j cache their member once; and HP-42g is
+  one declaration under two pre-wired host parents. The pre-wired scope of a written block (2026-12-11; owner
+  decision on the Codex review's finding 1) adds four host-built cases, all comparable: the copies HP-42j and k,
+  whose `open` target or member is pre-wired under another host level, are refused, and HP-42l (one parent
+  object) and HP-42m (one member record held by copies of two declarations) succeed with five named cache guards
+  each; HP-42j, k and l have a pre-wired host level.
+  Counted on 2026-12-11 over `2394af51`, all 470 cases are comparable (142 with pre-wired parents). Of these, 99 guard
+  `exposureAgrees`: HP-25u…x and HP-35n joined the judged cases, and HP-22l left them when the front end began to refuse
+  its source before it runs (owner decision of 2026-12-09, Option B). The 92 of the 99 that carry a local-only member
+  also guard the control, and the 872 named cache guards are 475 on the 225 successful cases and 397 on the 245 failing
+  cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (470),
+  `MinimumComparableCasesWithPreWiredParents` (142) and `MinimumSuccessCacheGuards` (475).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   The module's genuine Lean-only observations sit under `LEAN ONLY` comments and are not compared with C#:

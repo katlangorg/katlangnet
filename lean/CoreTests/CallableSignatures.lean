@@ -491,9 +491,13 @@ def zeroArgDistinctIdenticalDeclarations : Bool :=
 #guard zeroArgDistinctIdenticalDeclarations
 
 -- Host DAGs express sharing explicitly. Without that identity these are two
--- inline declaration sites, just as two written `{ A = 4 }` blocks are.
+-- inline declaration sites, just as two written `{ A = 4 }` blocks are. A shared
+-- member is one written declaration, so its property slot and its algorithm are
+-- both marked: an unmarked block is a fresh declaration at each position, and the
+-- one declaration rule refuses a marked declaration that holds two of them.
 def zeroArgInlineDeclarationIdentity (shared : Bool) (shareOwner : Bool := true) : Bool :=
-  let member := publicProp "A" (alg [] [] [] [.num 4])
+  let value := alg [] [] [] [.num 4]
+  let member := publicProp "A" (if shared then value.withDeclarationId (some (.shared 2)) else value)
   let member := if shared then { member with identity := some (.shared 0) } else member
   let box := alg [] [] [member] []
   let box := if shared && shareOwner then box.withDeclarationId (some (.shared 1)) else box

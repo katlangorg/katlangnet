@@ -4,41 +4,48 @@ namespace KatLang.Evaluation.Caching;
 
 /// <summary>
 /// ONE LEVEL of a resolving scope chain as the zero-argument property cache and the alias memos compare it
-/// (<see cref="StructuralOwnerIdentity"/>): the level's opens and properties, the level object itself when it
-/// is an OWNERLESS host-built level (HOST-NESTED-1), and the identity of the level above. A chain is a linked
-/// list of these, so a level's identity is shared by every level wired beneath it instead of being copied into
-/// each key (key facts per scope level, 2026-11-22; see <see cref="ScopeKeyFacts"/>).
-/// <para><b>Structure only.</b> It never holds an evaluator-owned scope, an activation, a value or a run: a
-/// published cache key that holds it keeps alive exactly what the former flat chain array kept alive (the live
-/// declaration lists and the ownerless host levels).</para>
-/// <para><b>Equality</b> (<see cref="ChainsEqual"/>) is the former array comparison: the same number of levels,
-/// and at every level the same host level (or none) and opens/properties that are the same list or both empty.
-/// The hash is computed once, from exactly what equality compares, so equal chains hash equally and a hash
-/// difference proves inequality.</para>
+/// (<see cref="StructuralOwnerIdentity"/>): the level's COMPONENT, the level object itself when it is an OWNERLESS
+/// host-built level (HOST-NESTED-1), and the identity of the level above. A chain is a linked list of these, so a
+/// level's identity is shared by every level wired beneath it instead of being copied into each key (key facts per
+/// scope level, 2026-11-22; see <see cref="ScopeKeyFacts"/>).
+/// <para><b>The component</b> (<see cref="ComponentOf"/>) is the DECLARATION IDENTITY of the algorithm the level
+/// belongs to, or none when the level declares nothing (its opens and properties are both empty). THE ONE DECLARATION
+/// RULE (owner decision of 2026-12-10, option B-2) makes this exact: every occurrence of one declaration identity in
+/// an admitted program is one written declaration, its own opens and declarations included, so one identity names
+/// one resolving level whichever list objects an occurrence holds, and a list built again with the same contents is
+/// the same level. List storage takes no part: two different declarations are two levels even when they share a list
+/// object. A scope level takes part in name resolution only through its opens and properties, so every level that
+/// declares nothing resolves alike, whichever declaration it belongs to. An ownerless host level is compared by
+/// object alone: its lists are its own.</para>
+/// <para><b>Structure only.</b> It never holds an evaluator-owned scope, an activation, a value or a run: a published
+/// cache key that holds it keeps alive the declaration identities of its levels and the ownerless host levels, never a
+/// declaration's lists.</para>
+/// <para><b>Equality</b> (<see cref="ChainsEqual"/>): the same number of levels, and at every level the same host level
+/// (or none) and the same component (or none). The hash is computed once, from exactly what equality compares, so
+/// equal chains hash equally and a hash difference proves inequality.</para>
 /// </summary>
 internal sealed class ScopeChainIdentity
 {
     internal ScopeChainIdentity(
-        IReadOnlyList<Expr> opens,
-        IReadOnlyList<Property> properties,
+        DeclarationIdentity? component,
         ScopeCtx? hostLevel,
         ScopeChainIdentity? parent)
     {
-        Opens = opens;
-        Properties = properties;
+        Component = component;
         HostLevel = hostLevel;
         Parent = parent;
         Length = (parent?.Length ?? 0) + 1;
         Hash = HashCode.Combine(
             parent?.Hash ?? 0,
             hostLevel is null ? 0 : RuntimeHelpers.GetHashCode(hostLevel),
-            ComponentHash(opens),
-            ComponentHash(properties));
+            component is null ? 0 : RuntimeHelpers.GetHashCode(component));
     }
 
-    internal IReadOnlyList<Expr> Opens { get; }
-
-    internal IReadOnlyList<Property> Properties { get; }
+    /// <summary>
+    /// The declaration identity of the level's algorithm, compared by reference; null for a level that declares nothing
+    /// and for an ownerless host level (<see cref="ComponentOf"/>).
+    /// </summary>
+    internal DeclarationIdentity? Component { get; }
 
     /// <summary>The ownerless host-built level at this position, compared by reference; null for an evaluator-owned level.</summary>
     internal ScopeCtx? HostLevel { get; }
@@ -49,6 +56,23 @@ internal sealed class ScopeChainIdentity
     internal int Length { get; }
 
     internal int Hash { get; }
+
+    /// <summary>
+    /// THE COMPONENT of a level that belongs to an algorithm of the declaration <paramref name="declaration"/> and
+    /// presents the lists <paramref name="opens"/> and <paramref name="properties"/>: that declaration identity, or null
+    /// when both lists are empty (a level that declares nothing resolves like every other such level). Only a builtin has
+    /// no declaration identity, and it declares nothing.
+    /// </summary>
+    internal static DeclarationIdentity? ComponentOf(
+        DeclarationIdentity? declaration,
+        IReadOnlyList<Expr> opens,
+        IReadOnlyList<Property> properties)
+    {
+        if (opens.Count == 0 && properties.Count == 0)
+            return null;
+        System.Diagnostics.Debug.Assert(declaration is not null, "A level that declares something belongs to a declaration.");
+        return declaration;
+    }
 
     /// <summary>
     /// Whether two chains (null is the empty chain) are the same resolving chain. A shared tail ends the
@@ -62,8 +86,7 @@ internal sealed class ScopeChainIdentity
                 || x.Hash != y.Hash
                 || x.Length != y.Length
                 || !ReferenceEquals(x.HostLevel, y.HostLevel)
-                || !ComponentEquals(x.Opens, y.Opens)
-                || !ComponentEquals(x.Properties, y.Properties))
+                || !ReferenceEquals(x.Component, y.Component))
             {
                 return false;
             }
@@ -74,17 +97,6 @@ internal sealed class ScopeChainIdentity
 
         return true;
     }
-
-    /// <summary>
-    /// A scope level participates in name resolution ONLY through its opens and properties, so two EMPTY lists
-    /// resolve identically no matter which instance they are; non-empty lists compare by REFERENCE (see
-    /// <see cref="StructuralOwnerIdentity"/>).
-    /// </summary>
-    internal static bool ComponentEquals<T>(IReadOnlyList<T> x, IReadOnlyList<T> y)
-        => ReferenceEquals(x, y) || (x.Count == 0 && y.Count == 0);
-
-    private static int ComponentHash<T>(IReadOnlyList<T> component)
-        => component.Count == 0 ? 0 : RuntimeHelpers.GetHashCode(component);
 }
 
 /// <summary>
@@ -208,19 +220,18 @@ internal sealed class ScopeKeyFacts
 
     /// <summary>
     /// The identity of an owner whose parent is this level (<see cref="StructuralOwnerIdentity.FromOwner"/>,
-    /// <see cref="StructuralOwnerIdentity.FromPropertyOwner"/>): the last one built over this level is kept and
-    /// reused while the declaration and the owner's own lists are the same objects.
+    /// <see cref="StructuralOwnerIdentity.FromPropertyOwner"/>): the declaration token the identity carries
+    /// (<paramref name="declaration"/>, null when it carries none) over the owner's own level, whose component is
+    /// <paramref name="component"/> (<see cref="ScopeChainIdentity.ComponentOf"/>). The last one built over this level
+    /// is kept and reused while both are the same.
     /// </summary>
-    internal StructuralOwnerIdentity ChildOwnerIdentity(
-        object? declaration,
-        IReadOnlyList<Expr> opens,
-        IReadOnlyList<Property> properties)
+    internal StructuralOwnerIdentity ChildOwnerIdentity(DeclarationIdentity? declaration, DeclarationIdentity? component)
     {
         var cached = Volatile.Read(ref _childOwner);
-        if (cached is not null && cached.IsOwnerIdentityOf(declaration, opens, properties))
+        if (cached is not null && cached.IsOwnerIdentityOf(declaration, component))
             return cached;
 
-        var created = new StructuralOwnerIdentity(declaration, new ScopeChainIdentity(opens, properties, hostLevel: null, Chain));
+        var created = new StructuralOwnerIdentity(declaration, new ScopeChainIdentity(component, hostLevel: null, Chain));
         Volatile.Write(ref _childOwner, created);
         return created;
     }
@@ -305,7 +316,9 @@ internal sealed class ScopeKeyFacts
 
         var activation = level.Activation;
         var facts = new LevelKeyFacts(
-            new ScopeChainIdentity(level.Opens, level.Properties, level.Owner is null ? level : null, above.Chain),
+            level.Owner is { } owner
+                ? new ScopeChainIdentity(ScopeChainIdentity.ComponentOf(owner.Declaration, level.Opens, level.Properties), hostLevel: null, above.Chain)
+                : new ScopeChainIdentity(component: null, hostLevel: level, above.Chain),
             activation is { OwnsInvocation: true } ? activation : above.InvocationActivation,
             activation ?? above.BindingActivation,
             activation is null ? above.OldestActivationSerial : Math.Min(activation.Serial, above.OldestActivationSerial));

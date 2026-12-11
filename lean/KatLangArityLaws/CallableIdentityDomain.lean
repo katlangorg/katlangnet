@@ -248,11 +248,14 @@ theorem callable_trans_on_of_separating (hsep : ReprSeparatesPresence) (l : List
 has already failed. The two relations below do neither. -/
 
 /-- The comparison's DECISION PATH never meets a mixed-presence level: two identified levels are
-    read further only when their identity and binder view agree (otherwise the comparison has
-    already failed), two anonymous levels end the walk, a mixed pair is refused. No printed text. -/
+    read further only when their declaration (`PropertyIdentity.callableDeclaration`, which reads
+    every view of a declaration as that declaration) and binder view agree (otherwise the
+    comparison has already failed), two anonymous levels end the walk, a mixed pair is refused.
+    No printed text. -/
 def WalkAligned : ScopeCtx → ScopeCtx → Prop
   | .mk p ps _ _ _ _ _ (some a), .mk q qs _ _ _ _ _ (some b) =>
-      a = b → ps = qs →
+      PropertyIdentity.callableDeclaration (some a) = PropertyIdentity.callableDeclaration (some b) →
+        ps = qs →
         match p, q with
         | some p, some q => WalkAligned p q
         | _, _ => True

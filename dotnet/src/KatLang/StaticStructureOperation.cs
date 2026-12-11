@@ -175,9 +175,11 @@ internal sealed partial class StaticStructureOperation
     private HashSet<DeclarationIdentity>? _conflictingDeclarations;
 
     /// <summary>
-    /// The declarations the admitted tree ALREADY holds with two written bodies
-    /// (<see cref="AlgorithmDeclarationBodies.ConflictingDeclarations"/>): the host's own change of a written body, which
-    /// the passes leave under its one identity so that admission refuses the compiled program as it refuses the input.
+    /// The declarations the admitted tree ALREADY holds in two written forms
+    /// (<see cref="WrittenDeclarations.ConflictingDeclarations"/>): the host's own change of a written declaration, which
+    /// the passes leave under its one identity, so that admission refuses the compiled program as it refuses the input
+    /// wherever the change survives the passes (a member's exposure classification does not:
+    /// <see cref="FrontEndElaborations"/>).
     /// Null when there is none, which is every tree that does not repeat a declaration. Read once, when a pass first
     /// asks; no other reader of an operation pays for it.
     /// </summary>
@@ -188,7 +190,7 @@ internal sealed partial class StaticStructureOperation
             if (!_conflictingDeclarationsRead)
             {
                 if (RepeatsDeclarations && AdmittedRoot is { } root)
-                    _conflictingDeclarations = AlgorithmDeclarationBodies.ConflictingDeclarations(root, Queries.OperationToken);
+                    _conflictingDeclarations = WrittenDeclarations.ConflictingDeclarations(root, Queries.OperationToken);
                 _conflictingDeclarationsRead = true;
             }
 

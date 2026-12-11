@@ -3684,33 +3684,36 @@ public sealed record Property(
 /// <para><b>Declaration identity.</b> Every <see cref="User"/>, <see cref="Conditional"/>, and
 /// <see cref="Alias"/> CONSTRUCTED with <c>new</c> is one written declaration and carries its own
 /// <see cref="Declaration"/> token (Lean: <c>Algorithm.declarationId</c>, assigned once per
-/// declaration at run preparation). A <c>with</c> copy is a VIEW of that same declaration —
+/// declaration at run preparation). A <c>with</c> copy is that same declaration —
 /// the evaluator's parent wiring, the front end's elaboration passes, and a host's own
 /// copies alike — and keeps the token through the record copy constructor, so no copy can
 /// become a new declaration by accident and no copy needs any registration step. Two
 /// declarations with identical bodies are distinct because they were constructed separately.
-/// The one exception is the front end's: an elaboration that changes the written body of its
-/// source (a context-specific elaboration of a body shared by two binding regions,
-/// SHARED-GRAPH-1, among them) receives its own ELABORATION IDENTITY, which keeps a link to the
-/// written declaration (<see cref="DeclarationIdentity.Written"/>, <see cref="FrontEndElaborations"/>).
+/// The one exception is the front end's: an elaboration that changes what its source wrote (a
+/// context-specific elaboration of a body shared by two binding regions, SHARED-GRAPH-1, among
+/// them) receives its own ELABORATION IDENTITY, which keeps a link to the written declaration
+/// (<see cref="DeclarationIdentity.Written"/>, <see cref="FrontEndElaborations"/>).
 /// The private storage slot excludes the token from structural record equality and printing;
 /// equal algorithms still hash alike. The token itself has ordinary reference equality.</para>
 ///
-/// <para><b>One declaration, one written body.</b> A view may change what is not the body: its
-/// parent, its opens and properties (distinct lists are distinct views), its source positions and
-/// front-end marks; one algorithm runs under different parents or with different arguments and
-/// returns different results. Within one submitted program, the views of one standalone algorithm
-/// declaration (<see cref="User"/>, <see cref="Conditional"/>) share ONE written body: the kind,
-/// then the parameter patterns and output rows, or the branches (owner decision of 2026-12-08,
-/// option 4; Lean: <c>algorithmBodyViolation?</c>). A host that gives a <c>with</c> copy other
-/// parameters, output rows or branches and submits it beside another view of the declaration has
-/// the program refused before evaluation (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>,
-/// naming the first differing part): to change a body, construct a new algorithm, which is a fresh
+/// <para><b>One declaration identity, one written declaration.</b> Within one submitted program,
+/// every algorithm of one declaration identity is the SAME WRITTEN DECLARATION, compared as one
+/// whole wherever it is declared: the variant; an alias's target and kind; the parameter patterns
+/// and output rows, or the branches; the own <c>open</c> targets and the own declarations; a block
+/// written in any of them by its declaration and by the scope a host pre-wired it under (owner
+/// decisions of 2026-12-10, option B-2, and of 2026-12-11, <see cref="WrittenDeclarations"/>; Lean:
+/// <c>declarationViolation?</c>). A copy may differ from the original only in what is not
+/// written: its own parent and arguments (one algorithm runs under different parents or with
+/// different arguments and returns different results), its source positions and front-end marks, and the
+/// storage of its lists, records and expressions (a list built again with the same contents is the
+/// same written list: a declaration has no views). A host that gives a <c>with</c> copy anything
+/// else and submits it with another algorithm of the declaration has the program refused before
+/// evaluation (<see cref="PreEvaluationAstViolation.DeclarationConflict"/>, naming the first
+/// differing part): to change a declaration, construct a new algorithm, which is a fresh
 /// declaration. Every program the evaluator receives is compared, on every entry point: a tree the
 /// host built or obtained from <c>Parser.Parse</c>, and the source engine's own compiler output,
-/// which holds the rule because the front end gives each elaboration that changes a written
-/// body an identity of its own (owner decision of 2026-12-09, option 2). Aliases follow the alias
-/// declaration rules (FWD-03) (<see cref="AlgorithmDeclarationBodies"/>).</para>
+/// which holds the rule because the front end gives each elaboration that changes what was written
+/// an identity of its own (<see cref="FrontEndElaborations"/>).</para>
 ///
 /// <para><b>Deferred-region state.</b> The one other equality-transparent fact an algorithm
 /// value carries is <see cref="DeferredRegion"/>: the deferred module-elaboration region a
@@ -5099,8 +5102,8 @@ internal sealed class AssignmentDeconstructionGroup(IReadOnlyList<ParameterPatte
 /// the constructor of every <see cref="Algorithm.User"/> and <see cref="Algorithm.Conditional"/>
 /// and carried unchanged by every record copy, or of one front-end ELABORATION of a written declaration
 /// (<see cref="NewElaboration"/>, owner decision of 2026-12-09, option 2). Within one submitted program
-/// it identifies ONE written body (<see cref="AlgorithmDeclarationBodies"/>, owner decision of 2026-12-08,
-/// option 4): a record copy given another body must be constructed anew instead. Ordinary equality and hashing
+/// it identifies ONE written declaration (<see cref="WrittenDeclarations"/>, owner decision of 2026-12-10,
+/// option B-2): a record copy that changes anything written must be constructed anew instead. Ordinary equality and hashing
 /// are REFERENCE identity, including in collections. Algorithm's private storage slot excludes the
 /// token from synthesized record equality; semantic consumers never see that slot. Lean:
 /// <c>PropertyIdentity</c> as an <c>Algorithm.declarationId</c>, where the C# object reference
@@ -5158,19 +5161,17 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// <c>runResultM</c> runs before any evaluation. The evaluator's translation to
 /// <see cref="EvalError"/> (<c>Evaluator.PreEvaluationValidationError</c>) is Lean's
 /// <c>AdmissionViolation.toError</c>. Lean's two host-token cases have no kind here (a C# host
-/// scope is an object, and the Lean encoder gives it its token by reference), nor do Lean's four
-/// internal step cases <c>internalMaterializer</c>, <c>internalMapElement</c>,
-/// <c>internalFilterVerdict</c> and <c>internalTakeVerdict</c> (a tree holding one of the internal
-/// pipeline steps <c>materializedBuiltin</c>, <c>mappedBuiltin</c>, <c>keptBuiltin</c> or
+/// scope is an object, and the Lean encoder gives it its token by reference), nor does Lean's
+/// internal operation case <c>internalOperation</c> (a tree holding one of the internal pipeline
+/// steps <c>materializedBuiltin</c>, <c>mappedBuiltin</c>, <c>keptBuiltin</c> or
 /// <c>takenBuiltin</c>, builtins C# does not have: its lazy-list stages compute positions and
-/// verdicts, and <c>Evaluator.MaterializeValue</c> reads a list whole), nor do Lean's declaration identity
-/// cases <c>propertyIdentityConflict</c> and <c>ownerViewConflict</c> (option D, 2026-12-07) and its owner view
-/// open case <c>ownerOpensConflict</c> (owner decision of 2026-12-08, option 4): a Lean tree states its property
-/// and owner identities explicitly, while a C# view IS its component lists (<see cref="Evaluation.Caching.StructuralOwnerIdentity"/>)
-/// and the C# encoder derives the Lean identities from object references, which satisfy the three rules by
-/// construction. The algorithm body rule of the same decision is a kind here
-/// (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>, Lean <c>algorithmBodyConflict</c>): a C#
-/// <c>with</c> copy keeps its declaration whatever body it is given. The duplicate name rule (owner decision of
+/// verdicts, and <c>Evaluator.MaterializeValue</c> reads a list whole). The one declaration rule (owner
+/// decision of 2026-12-10, option B-2) is one kind here and one case there
+/// (<see cref="PreEvaluationAstViolation.DeclarationConflict"/>, Lean <c>declarationConflict</c>), with the
+/// differing part as its payload (<see cref="DeclarationField"/>, Lean <c>DeclarationField</c>). Two of Lean's parts
+/// have no value here, <c>property</c> and <c>view</c>: a Lean tree states a property's identity and an owner's view
+/// token explicitly, while a C# property is one object and the C# encoder derives both from object references, which
+/// agree by construction. The duplicate name rule (owner decision of
 /// 2026-12-10, option A-1) is a kind here too (<see cref="PreEvaluationAstViolation.DuplicateProperty"/>, Lean
 /// <c>duplicateProperty</c>). <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
@@ -5268,42 +5269,17 @@ internal closed record PreEvaluationAstViolation
     internal sealed record AliasCycle(Expr Target) : PreEvaluationAstViolation;
 
     /// <summary>
-    /// A declaring level holding two callable aliases of ONE declaration identity whose written targets
-    /// differ (FWD-03, owner decision of 2026-12-04): typically a record copy of an alias whose target
-    /// was changed, placed beside the original. <see cref="FirstTarget"/> is the first target the level
-    /// records for the declaration, <see cref="ConflictingTarget"/> the first one that disagrees with it
-    /// (<see cref="AliasDeclarationTargets"/>). Only a host-built tree reaches this: elaboration gives
-    /// every written declaration one identity and one target. Found before the validation walk. Lean:
-    /// <c>Error.illegalInEval (aliasDeclarationConflictMessage …)</c>.
+    /// Two algorithms of ONE declaration identity that are not one written declaration (THE ONE DECLARATION RULE, owner
+    /// decision of 2026-12-10, option B-2, <see cref="WrittenDeclarations"/>): typically a record copy given another
+    /// target, kind, parameters, rows, branches, <c>open</c> targets or declarations, submitted with the original.
+    /// <see cref="First"/> is the first algorithm of the identity in admission order, <see cref="Conflicting"/> the one
+    /// that differs from it, and <see cref="Field"/> the first differing part (<see cref="WrittenDeclarations.Difference"/>).
+    /// Only a host-built tree reaches this. Found by the declaration scan, before the duplicate name scan and the
+    /// validation walk; a differing alias target is reported first wherever it is (<see cref="WrittenDeclarations.Rank"/>).
+    /// Lean: <c>AdmissionViolation.declarationConflict</c>, translated to
+    /// <c>Error.illegalInEval (declarationConflictMessage …)</c>.
     /// </summary>
-    internal sealed record AliasDeclarationConflict(Expr FirstTarget, Expr ConflictingTarget) : PreEvaluationAstViolation;
-
-    /// <summary>
-    /// A declaring level holding two callable aliases of ONE declaration identity with ONE written target whose other
-    /// declaration fields differ (FWD-03, owner decision of 2026-12-07, option 2): typically a record copy of an alias
-    /// switched between a transparent reference and a structural forwarding carrier
-    /// (<see cref="Algorithm.Alias.IsReference"/>), or given other <c>open</c> targets or other own declarations,
-    /// placed beside the original. <see cref="Target"/> is the conflicting alias's written target, <see cref="Field"/>
-    /// the first differing field in the order kind, opens, declarations
-    /// (<see cref="AliasDeclarationTargets.FieldDifference"/>), and <see cref="FirstIsReference"/> the earlier alias's
-    /// kind. Only a host-built tree reaches this. Found by the alias declaration scan after every written-target
-    /// conflict (<see cref="AliasDeclarationConflict"/>) and before the validation walk. Lean:
-    /// <c>Error.illegalInEval (aliasDeclarationFieldConflictMessage …)</c>.
-    /// </summary>
-    internal sealed record AliasDeclarationFieldConflict(Expr Target, AliasDeclarationField Field, bool FirstIsReference)
-        : PreEvaluationAstViolation;
-
-    /// <summary>
-    /// Two standalone algorithms (<see cref="Algorithm.User"/>, <see cref="Algorithm.Conditional"/>) of ONE declaration
-    /// identity whose written bodies differ (owner decision of 2026-12-08, option 4): typically a record copy of an
-    /// algorithm given other parameters, output rows or branches, placed beside the original. <see cref="Field"/> is
-    /// the first differing part in the order kind, parameters, output, branches
-    /// (<see cref="AlgorithmDeclarationBodies.BodyDifference"/>), and <see cref="FirstIsFamily"/> the earlier
-    /// algorithm's kind. Opens, properties and the parent are views and wiring, never the body. Only a host-built tree
-    /// reaches this. Found by the algorithm body scan after the alias declaration scan and before the validation walk.
-    /// Lean: <c>Error.illegalInEval (algorithmBodyConflictMessage …)</c>.
-    /// </summary>
-    internal sealed record AlgorithmBodyConflict(AlgorithmBodyField Field, bool FirstIsFamily) : PreEvaluationAstViolation;
+    internal sealed record DeclarationConflict(DeclarationField Field, Algorithm First, Algorithm Conflicting) : PreEvaluationAstViolation;
 
     /// <summary>
     /// A level of the program — the declarations of an algorithm or of a host-supplied parent scope — that declares
@@ -5312,7 +5288,7 @@ internal closed record PreEvaluationAstViolation
     /// declaration, in declaration order, that an earlier declaration of the level already has (null for a second
     /// nameless property of a host-built list), and <see cref="Span"/> is where that declaration was written, when the
     /// tree records it. Only a host-built tree reaches this: the parser refuses a second declaration of a name in one
-    /// scope. Found after the algorithm body scan and before the validation walk, whether or not anything reads the
+    /// scope. Found after the declaration scan and before the validation walk, whether or not anything reads the
     /// level. Lean: <c>AdmissionViolation.duplicateProperty</c>, translated to <c>Error.duplicateProperty</c>.
     /// </summary>
     internal sealed record DuplicateProperty(string Name, SourceSpan? Span) : PreEvaluationAstViolation;
@@ -5661,12 +5637,8 @@ internal static class AlgorithmValidation
     /// <summary>
     /// The pre-evaluation validation walk shared by every prebuilt-AST evaluator
     /// entry point. Mirrors the pass Lean's <c>runResultM</c> runs before evaluation
-    /// (<c>validateExplicitParamOutputInvariantExpr</c>): first the alias declaration rule
-    /// (FWD-03, <see cref="AliasDeclarationTargets.FindFirstConflict"/>; Lean: the end of
-    /// <c>hostProvenanceViolation?</c>) and its declaration field rule (FWD-03 option 2, the same scan,
-    /// reported only when no written-target conflict exists; Lean: <c>aliasDeclarationFieldViolation?</c>),
-    /// then the algorithm body rule (owner decision of 2026-12-08, option 4,
-    /// <see cref="AlgorithmDeclarationBodies.FindFirstConflict"/>; Lean: <c>algorithmBodyViolation?</c>),
+    /// (<c>validateExplicitParamOutputInvariantExpr</c>): first the one declaration rule (owner decision of
+    /// 2026-12-10, option B-2, <see cref="WrittenDeclarations"/>; Lean: <c>declarationConflict?</c>),
     /// then the duplicate name rule (owner decision of 2026-12-10, option A-1,
     /// <see cref="DuplicatePropertyNames.FindFirst"/>; Lean: <c>duplicateNameViolation?</c>),
     /// then one depth-first walk in Lean's traversal order that checks, at each node and in Lean's precedence,
@@ -5690,22 +5662,22 @@ internal static class AlgorithmValidation
     /// that no node of this graph is an alias (<see cref="AstStructuralPreflight.AdmittedProgramFacts.IsAliasFree"/>):
     /// every alias reach would answer <c>false</c>, so the walk builds no alias-reach table and asks none.
     /// Pass <c>true</c> only with that proof for the same graph; <c>false</c> is always safe.
-    /// <paramref name="aliasDeclarationsAgree"/> is the run's admission proof that every two aliases of one
-    /// declaration in this graph have one written target and one set of declaration fields
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>):
-    /// the alias declaration scan could then find nothing, so it is skipped. <c>false</c> is always safe: the
-    /// scan runs, before the walk.
-    /// <paramref name="algorithmBodiesAgree"/> is the run's admission proof that every two standalone algorithms of one
-    /// declaration in this graph share their parameter, row or branch lists
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>): the algorithm body scan could
-    /// then find nothing, so it is skipped. <c>false</c> is always safe: the scan runs, after the alias scan and
-    /// before the walk.
+    /// <paramref name="declarationsAgree"/> is the run's admission proof that every two algorithms of one declaration
+    /// identity in this graph hold their written fields in the same objects
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclarationsAgree"/>): the declaration scan could then
+    /// find nothing, so it is skipped. <c>false</c> is always safe: the scan runs, before the walk.
+    /// <paramref name="declarationPairs"/> is what that admission walk left to compare
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclarationPairs"/>): when every pair is one written
+    /// declaration the scan could find nothing either and is skipped
+    /// (<see cref="WrittenDeclarations.PairsAgree"/>), and when one differs the scan runs and reports in admission
+    /// order. Pass them only from the walk of this graph that also answered the duplicate name rule; <c>null</c> is
+    /// always safe.
     /// <paramref name="declaresEachNameOnce"/> is the run's admission proof that no level of this graph declares a
     /// name twice (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclaresEachNameOnce"/>): the duplicate
     /// name scan could then find nothing, so it is skipped. <c>false</c> is always safe: the levels are then asked
     /// over <paramref name="propertyBindings"/>, the run's per-list verdict table (a private one when the caller has
-    /// no run) — by the algorithm body scan when it runs, which visits the same levels, and the ordered scan for the
-    /// verdict follows only when a level repeats a name, after the body scan and before the walk.
+    /// no run) — by the declaration scan when it runs, which visits the same levels, and the ordered scan for the
+    /// verdict follows only when a level repeats a name, after the declaration scan and before the walk.
     /// <paramref name="repeatedNamesDecided"/> is the run's
     /// admission fact that the walk asked every level and stored the verdict of each list that repeats a name
     /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.RepeatedNamesDecided"/>): the scan then reads those
@@ -5719,41 +5691,39 @@ internal static class AlgorithmValidation
     /// </summary>
     internal static PreEvaluationAstViolation? FindFirstPreEvaluationViolation(
         Expr expr, FrontEndTraversalObservations? observations, int nodeCountHint = 0,
-        PreEvaluationTables? tables = null, bool graphIsAliasFree = false, bool aliasDeclarationsAgree = false,
-        bool algorithmBodiesAgree = false, bool declaresEachNameOnce = false, bool repeatedNamesDecided = false,
-        Evaluation.PropertyBindingIndexCache? propertyBindings = null, CancellationToken cancellationToken = default)
+        PreEvaluationTables? tables = null, bool graphIsAliasFree = false, bool declarationsAgree = false,
+        bool declaresEachNameOnce = false, bool repeatedNamesDecided = false,
+        Evaluation.PropertyBindingIndexCache? propertyBindings = null, IReadOnlyList<DeclarationPair>? declarationPairs = null,
+        CancellationToken cancellationToken = default)
     {
         var work = cancellationToken.CanBeCanceled ? new ValidationWork(observations, cancellationToken) : null;
-        // An alias-free graph holds no two aliases either.
-        if (!aliasDeclarationsAgree && !graphIsAliasFree
-            && AliasDeclarationTargets.FindFirstConflict(expr, work, nodeCountHint) is { } aliasDeclarationConflict)
-            return aliasDeclarationConflict;
-
-        // The algorithm body rule (owner decision of 2026-12-08, option 4; Lean: `algorithmBodyViolation?`, after the
-        // declaration identity rules and the internal step rule, which have no C# kind): one standalone algorithm
-        // declaration, one written body.
-        if (!algorithmBodiesAgree)
+        // THE ONE DECLARATION RULE (owner decision of 2026-12-10, option B-2; Lean: `declarationConflict?`): every
+        // algorithm of one declaration identity is the written declaration of the first one in admission order.
+        if (!declarationsAgree)
         {
             if (declaresEachNameOnce || repeatedNamesDecided)
             {
-                if (AlgorithmDeclarationBodies.FindFirstConflict(expr, work, nodeCountHint) is { } algorithmBodyConflict)
-                    return algorithmBodyConflict;
+                // The admission walk left only these pairs unproven: when each is one written declaration the graph
+                // holds the rule and is not walked again. A pair that differs leaves the report to the scan.
+                if ((declarationPairs is null || !WrittenDeclarations.PairsAgree(declarationPairs, work))
+                    && WrittenDeclarations.FindFirstConflict(expr, work, nodeCountHint) is { } declarationConflict)
+                    return declarationConflict;
             }
             else
             {
-                // No admission walk answered the duplicate name rule: the body scan visits the levels that rule
+                // No admission walk answered the duplicate name rule: the declaration scan visits the levels that rule
                 // judges and asks each, so a graph that holds both rules is traversed once for the two.
                 propertyBindings ??= new Evaluation.PropertyBindingIndexCache();
-                if (AlgorithmDeclarationBodies.FindFirstConflictAskingLevels(expr, work, nodeCountHint, propertyBindings, out var someLevelRepeatsName)
-                    is { } algorithmBodyConflict)
-                    return algorithmBodyConflict;
+                if (WrittenDeclarations.FindFirstConflictAskingLevels(expr, work, nodeCountHint, propertyBindings, out var someLevelRepeatsName)
+                    is { } declarationConflict)
+                    return declarationConflict;
                 declaresEachNameOnce = !someLevelRepeatsName;
                 repeatedNamesDecided = someLevelRepeatsName;
             }
         }
 
         // THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1; Lean: `duplicateNameViolation?`, after the
-        // declaration structure rule and before the walk): every level declares a name once, read or not.
+        // one declaration rule and before the walk): every level declares a name once, read or not.
         if (!declaresEachNameOnce
             && DuplicatePropertyNames.FindFirst(expr, work, nodeCountHint, propertyBindings, repeatedNamesDecided) is { } duplicateProperty)
             return duplicateProperty;

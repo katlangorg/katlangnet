@@ -1438,7 +1438,9 @@ theorem wired_F : childOfInContext progW fDef rootCtx = FW := by
   simp [activeDeclaration?, sameDeclaringScope, compatibleActivations, siteScope?, EvalCtx.head?, Algorithm.asScopeCtx,
     Algorithm.withParent, Algorithm.parent, Algorithm.params, Algorithm.opens, Algorithm.props,
     Algorithm.output, Algorithm.branches, Algorithm.declarationId, hsame, hcompat, Algorithm.parameters,
-    Algorithm.parameterPatterns, ScopeCtx.activation, show (PropertyIdentity.syntax 0 == PropertyIdentity.syntax 0) = true from rfl]
+    Algorithm.parameterPatterns, ScopeCtx.activation,
+    show (PropertyIdentity.callableDeclaration (some (PropertyIdentity.syntax 0)) ==
+      PropertyIdentity.callableDeclaration (some (PropertyIdentity.syntax 0))) = true from rfl]
 
 
 theorem lookupRaw_root :

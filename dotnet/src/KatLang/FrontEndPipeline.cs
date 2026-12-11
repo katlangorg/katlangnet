@@ -523,6 +523,8 @@ internal static class FrontEndPipeline
         // parse time). They read completed structure, whose projections below served regions
         // (B3-5★) the static ledger charges, so its refusal is theirs as well.
         ValidateCompletedSignatures(input, passDiagnostics, hostOperations, operation, observations, cancellationToken);
+        // Exposure runs after this frame released the operation: it receives only the operation's identity table.
+        input.ExposureElaborations = operation.NewElaborations();
         if (hasDeferredModuleRegions) deferredOperation = operation;
         return null;
     }
@@ -661,7 +663,8 @@ internal static class FrontEndPipeline
         FrontEndTraversalObservations.PassBoundary(observations, FrontEndPassStage.Exposure, begin: true);
         // The source entry: the resolved root carries this compilation's unsealed unit, whose operation the settlement
         // frames are charged to (PropertyExposureResolver.SettlementFrameWork).
-        input.Put(PropertyExposureResolver.ResolveCompilation(input.Take(), observations, hostOperations, modules, cancellationToken));
+        input.Put(PropertyExposureResolver.ResolveCompilation(
+            input.Take(), observations, hostOperations, modules, input.TakeExposureElaborations(), cancellationToken));
         FrontEndTraversalObservations.PassBoundary(observations, FrontEndPassStage.Exposure, begin: false);
     }
 
@@ -684,6 +687,21 @@ internal static class FrontEndPipeline
         }
 
         public DiagnosticBag Diagnostics { get; }
+
+        /// <summary>
+        /// The declaration identities of the exposure pass's classifications (<see cref="FrontEndElaborations"/>), handed
+        /// over by the admission operation's frame, which ends before exposure; null when the operation's graph holds
+        /// every declaration once.
+        /// </summary>
+        public FrontEndElaborations? ExposureElaborations { get; set; }
+
+        /// <summary><see cref="ExposureElaborations"/>, removed: the exposure pass owns the table.</summary>
+        public FrontEndElaborations? TakeExposureElaborations()
+        {
+            var elaborations = ExposureElaborations;
+            ExposureElaborations = null;
+            return elaborations;
+        }
 
         /// <summary>The current tree, left in place (a read-only check or validation).</summary>
         public Algorithm Current

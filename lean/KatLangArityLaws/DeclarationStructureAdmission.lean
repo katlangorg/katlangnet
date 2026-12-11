@@ -1,13 +1,13 @@
 import KatLangArityLaws.DuplicateNameAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.DuplicateNameAdmission
+open KatLang KatLang.ValidationFrame KatLang.DuplicateNameAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the public admission check applies the declaration structure rules
 
 The owner decision of 2026-12-08 (option 4) adds one step to the public admission check of
-`lean/KatLang.lean`: right after the internal step rule, `checkProgramAdmission` and
-`checkAlgorithmAdmission` refuse a tree whose written declaration structure disagrees with its
+`lean/KatLang.lean`: right after the internal step rule, `viewAdmittingCheckProgramAdmission` and
+`viewAdmittingCheckAlgorithmAdmission` refuse a tree whose written declaration structure disagrees with its
 declaration identities (`declarationStructureViolation?`). First THE OWNER VIEW OPEN RULE: an owner view
 identifies one ordered list of written `open` targets, so two occurrences of one owner declaration whose
 open lists are distinguishably different must carry distinct view tokens (`ownerOpensViolation?`,
@@ -20,9 +20,9 @@ unchanged.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `checkAlgorithmAdmission`, `validateExplicitParamOutputInvariant`,
-  `checkProgramAdmission`, `validateExplicitParamOutputInvariantExpr`, `withAdmittedProgram` and
-  `runResultM` as they stood at `a2bd9e1c`, verbatim except for the `structureTrusting` names of the
+* **The former definitions** (§ 1): `viewAdmittingCheckAlgorithmAdmission`, `viewAdmittingValidateExplicitParamOutputInvariant`,
+  `viewAdmittingCheckProgramAdmission`, `viewAdmittingValidateExplicitParamOutputInvariantExpr`, `viewAdmittingWithAdmittedProgram` and
+  `viewAdmittingRunResultM` as they stood at `a2bd9e1c`, verbatim except for the `structureTrusting` names of the
   definitions and of the calls between them. The checks they call are unchanged and not copied.
 * **The current checks over the former ones** (§ 2), for EVERY program and algorithm: the current check
   returns the declaration structure violation exactly when the host provenance check, the alias
@@ -74,6 +74,11 @@ which the duplicate name rule leaves true, and the witnesses (§ 4), whose trees
 per level, are stated over the current definitions.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.DeclarationStructureAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `a2bd9e1c`) -/
@@ -94,7 +99,7 @@ def structureTrustingCheckAlgorithmAdmission (a : Algorithm) (name : Ident := "c
 def structureTrustingValidateAlgorithm (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
   monadLift ((structureTrustingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def structureTrustingCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -106,18 +111,18 @@ def structureTrustingCheckProgramAdmission (e : Expr) : Except AdmissionViolatio
     .error violation
   validateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def structureTrustingValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((structureTrustingCheckProgramAdmission e).mapError AdmissionViolation.toError)
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `viewAdmittingWithAdmittedProgram`. -/
 def structureTrustingWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   validateIncomingProgram e
   let e := (identifyPropertyExpr e).run' 0
   structureTrustingValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def structureTrustingRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   structureTrustingWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }
@@ -225,8 +230,8 @@ theorem checkProgramAdmission_declarationStructure {e : Expr} {v : AdmissionViol
     (hv : hostProvenanceViolation? e = none) (hf : aliasDeclarationFieldViolation? e = none)
     (hd : declarationIdentityViolation? e = none) (hs : internalStepViolation? e = none)
     (h : declarationStructureViolation? e = some v) :
-    checkProgramAdmission e = .error v := by
-  unfold checkProgramAdmission
+    viewAdmittingCheckProgramAdmission e = .error v := by
+  unfold viewAdmittingCheckProgramAdmission
   rw [hv, hf, hd, hs, h]; rfl
 
 /-- The algorithm-level check before the duplicate name rule adds the same refusal. -/
@@ -248,8 +253,8 @@ theorem checkAlgorithmAdmission_declarationStructure {a : Algorithm} {v : Admiss
     (hd : declarationIdentityViolation? (.algorithmExpr a) = none)
     (hs : internalStepViolation? (.algorithmExpr a) = none)
     (h : declarationStructureViolation? (.algorithmExpr a) = some v) :
-    checkAlgorithmAdmission a name = .error v := by
-  unfold checkAlgorithmAdmission
+    viewAdmittingCheckAlgorithmAdmission a name = .error v := by
+  unfold viewAdmittingCheckAlgorithmAdmission
   rw [hv, hf, hd, hs, h]; rfl
 
 /-- The former algorithm entry returned its check's translated outcome and its entry state. -/
@@ -439,31 +444,31 @@ def refusal (v : AdmissionViolation) : String := reprStr v.toError
 -- DISTINCT VIEWS: `G` and `H` carry distinct view tokens of one owner declaration. Both runs read X
 -- through L and through R, `(10, 20)`.
 #guard observe (structureTrustingRunResultM (opensProgram (.sharedView 5 1) (.sharedView 5 2))) == tenTwenty
-#guard observe (runResultM (opensProgram (.sharedView 5 1) (.sharedView 5 2))) == tenTwenty
+#guard observe (viewAdmittingRunResultM (opensProgram (.sharedView 5 1) (.sharedView 5 2))) == tenTwenty
 -- ONE VIEW TOKEN FOR TWO OPEN LISTS: the second view token replaced by the first. The former run read
 -- both views as written, `(10, 20)`; the current run refuses the owner before any lookup.
 #guard observe (structureTrustingRunResultM (opensProgram (.sharedView 5 1) (.sharedView 5 1))) == tenTwenty
-#guard observe (runResultM (opensProgram (.sharedView 5 1) (.sharedView 5 1))) ==
+#guard observe (viewAdmittingRunResultM (opensProgram (.sharedView 5 1) (.sharedView 5 1))) ==
   refusal (.ownerOpensConflict "sharedView 5 1")
-#guard leavesEmpty (runResultM (opensProgram (.sharedView 5 1) (.sharedView 5 1)))
+#guard leavesEmpty (viewAdmittingRunResultM (opensProgram (.sharedView 5 1) (.sharedView 5 1)))
 -- THE UNMARKED DECLARATION: both views without a view token are one view of `shared 5`.
 #guard observe (structureTrustingRunResultM (opensProgram (.shared 5) (.shared 5))) == tenTwenty
-#guard observe (runResultM (opensProgram (.shared 5) (.shared 5))) == refusal (.ownerOpensConflict "shared 5")
-#guard leavesEmpty (runResultM (opensProgram (.shared 5) (.shared 5)))
+#guard observe (viewAdmittingRunResultM (opensProgram (.shared 5) (.shared 5))) == refusal (.ownerOpensConflict "shared 5")
+#guard leavesEmpty (viewAdmittingRunResultM (opensProgram (.shared 5) (.shared 5)))
 -- An unmarked occurrence is a view of every marked one: it must agree with each.
-#guard observe (runResultM (opensProgram (.sharedView 5 1) (.shared 5))) == refusal (.ownerOpensConflict "shared 5")
+#guard observe (viewAdmittingRunResultM (opensProgram (.sharedView 5 1) (.shared 5))) == refusal (.ownerOpensConflict "shared 5")
 -- THE BODY WITNESS: `B` keeps `A`'s declaration and returns 20. The former run returned `(10, 20)`; the
 -- current run refuses it before evaluation. Fresh declarations give `(10, 20)`, and a repeated body
 -- under one declaration is admitted, `(10, 10)`.
 #guard observe (structureTrustingRunResultM (bodyProgram 10 20 (.shared 7) (.shared 7))) == tenTwenty
-#guard observe (runResultM (bodyProgram 10 20 (.shared 7) (.shared 7))) == refusal (.algorithmBodyConflict .output)
-#guard leavesEmpty (runResultM (bodyProgram 10 20 (.shared 7) (.shared 7)))
+#guard observe (viewAdmittingRunResultM (bodyProgram 10 20 (.shared 7) (.shared 7))) == refusal (.algorithmBodyConflict .output)
+#guard leavesEmpty (viewAdmittingRunResultM (bodyProgram 10 20 (.shared 7) (.shared 7)))
 #guard observe (structureTrustingRunResultM (bodyProgram 10 20 (.shared 7) (.shared 8))) == tenTwenty
-#guard observe (runResultM (bodyProgram 10 20 (.shared 7) (.shared 8))) == tenTwenty
+#guard observe (viewAdmittingRunResultM (bodyProgram 10 20 (.shared 7) (.shared 8))) == tenTwenty
 #guard observe (structureTrustingRunResultM (bodyProgram 10 10 (.shared 7) (.shared 7))) == tenTen
-#guard observe (runResultM (bodyProgram 10 10 (.shared 7) (.shared 7))) == tenTen
+#guard observe (viewAdmittingRunResultM (bodyProgram 10 10 (.shared 7) (.shared 7))) == tenTen
 -- A view token does not separate bodies: two views of one declaration hold one written body.
-#guard observe (runResultM (bodyProgram 10 20 (.sharedView 7 1) (.sharedView 7 2))) ==
+#guard observe (viewAdmittingRunResultM (bodyProgram 10 20 (.sharedView 7 1) (.sharedView 7 2))) ==
   refusal (.algorithmBodyConflict .output)
 
 /-- Whether an admission check refuses with `v`. -/
@@ -480,10 +485,10 @@ def admittedBy (check : Except AdmissionViolation Unit) : Bool :=
 
 -- The admission checks themselves, without a run: the current check refuses the conflicting witnesses
 -- and the former one admitted them.
-#guard refusedBy (checkProgramAdmission (opensProgram (.sharedView 5 1) (.sharedView 5 1)))
+#guard refusedBy (viewAdmittingCheckProgramAdmission (opensProgram (.sharedView 5 1) (.sharedView 5 1)))
   (.ownerOpensConflict "sharedView 5 1")
 #guard admittedBy (structureTrustingCheckProgramAdmission (opensProgram (.sharedView 5 1) (.sharedView 5 1)))
-#guard refusedBy (checkProgramAdmission (bodyProgram 10 20 (.shared 7) (.shared 7))) (.algorithmBodyConflict .output)
+#guard refusedBy (viewAdmittingCheckProgramAdmission (bodyProgram 10 20 (.shared 7) (.shared 7))) (.algorithmBodyConflict .output)
 #guard admittedBy (structureTrustingCheckProgramAdmission (bodyProgram 10 20 (.shared 7) (.shared 7)))
 
 end Witness

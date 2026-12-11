@@ -471,16 +471,15 @@ internal static class AstStructuralPreflight
     /// validation walk, whose nodes all belong to the same graph, can skip building its alias-reach table
     /// with no change to any visit, check or verdict. <c>false</c> (also the <c>default</c>) is the
     /// conservative answer: the table is built and walked as before.</para>
-    /// <para><see cref="AliasDeclarationsAgree"/> is <c>true</c> only when this complete walk proved that every two
-    /// aliases of one declaration in the graph have one written target and one set of declaration fields — kind,
-    /// opens and own declarations (<see cref="AliasDeclarationGate"/>): the alias declaration rule and its field
-    /// rule (FWD-03, <see cref="AliasDeclarationTargets"/>) can then refuse nothing, so the
-    /// validation skips its scan. <c>false</c> (also the <c>default</c>) is the conservative answer: the scan runs.</para>
-    /// <para><see cref="AlgorithmBodiesAgree"/> is <c>true</c> only when this complete walk proved that every two standalone
-    /// algorithms of one declaration in the graph are of one kind and share their parameter and row lists (a family: its
-    /// branch list) (<see cref="AlgorithmBodyGate"/>): the algorithm body rule (owner decision of 2026-12-08, option 4,
-    /// <see cref="AlgorithmDeclarationBodies"/>) can then refuse nothing, so the validation skips its scan. <c>false</c>
-    /// (also the <c>default</c>) is the conservative answer: the scan runs.</para>
+    /// <para><see cref="DeclarationsAgree"/> is <c>true</c> only when this complete walk proved that every two
+    /// algorithms of one declaration identity in the graph are of one variant and hold their written fields in the same
+    /// objects (<see cref="DeclarationGate"/>): the one declaration rule (owner decision of 2026-12-10, option B-2,
+    /// <see cref="WrittenDeclarations"/>) can then refuse nothing, so the validation skips its scan. <c>false</c> (also
+    /// the <c>default</c>) is the conservative answer: the scan runs and compares contents.
+    /// <see cref="DeclarationPairs"/> is what such a walk left to compare when it met algorithms of one identity in
+    /// distinct objects (<see cref="DeclarationGate.Pairs"/>): the graph holds the rule exactly when every pair is one
+    /// written declaration (<see cref="WrittenDeclarations.PairsAgree"/>), so the validation compares the pairs and
+    /// scans only a graph in which one differs. <c>null</c> (also the <c>default</c>) says nothing.</para>
     /// <para><see cref="DeclaresEachNameOnce"/> is <c>true</c> only when this complete walk asked every level it
     /// visited — each algorithm that is no deferred placeholder and each host-supplied parent scope — and none declares
     /// a name twice (<see cref="DuplicatePropertyNames.LevelHoldsDuplicate"/>): the duplicate name rule (owner decision
@@ -492,8 +491,9 @@ internal static class AstStructuralPreflight
     /// </summary>
     internal readonly record struct AdmittedProgramFacts(
         bool MayCaptureCalls, bool MayReachRuntimeAlias, bool HasDeferredModuleRegion, bool HasMetaBinder = false,
-        int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false, bool AliasDeclarationsAgree = false,
-        bool AlgorithmBodiesAgree = false, bool DeclaresEachNameOnce = false, bool RepeatedNamesDecided = false)
+        int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false, bool DeclarationsAgree = false,
+        bool DeclaresEachNameOnce = false, bool RepeatedNamesDecided = false,
+        IReadOnlyList<DeclarationPair>? DeclarationPairs = null)
     {
         /// <summary>The J7 gate fired only through the builtin loops: no user META binder, no deferred region.</summary>
         internal bool IsLoopOnly => MayCaptureCalls && !HasMetaBinder && !HasDeferredModuleRegion;
@@ -574,12 +574,9 @@ internal static class AstStructuralPreflight
         var hasDeferredRegion = false;
         var hasMetaBinder = false;
         var hasValidationAlias = false;
-        // FWD-03: whether two aliases of one declaration with different written targets or declaration fields may
-        // exist (AliasDeclarationsAgree).
-        var aliasDeclarations = default(AliasDeclarationGate);
-        // Whether two standalone algorithms of one declaration with different written bodies may exist
-        // (AlgorithmBodiesAgree).
-        var algorithmBodies = default(AlgorithmBodyGate);
+        // THE ONE DECLARATION RULE: whether two algorithms of one declaration identity that are not one written
+        // declaration may exist (DeclarationsAgree).
+        var declarations = default(DeclarationGate);
         // THE DUPLICATE NAME RULE: whether some level this walk visited declares a name twice (DeclaresEachNameOnce;
         // a deferred-body check records it in its memo, which outlives the walk). Every level is asked, also after
         // one answered yes, so the ordered scan that reports the refusal decides no list again
@@ -650,8 +647,7 @@ internal static class AstStructuralPreflight
             hasDeferredRegion = root is Algorithm { DeferredRegion: not null };
             hasMetaBinder = IsMetaBinder(root);
             hasValidationAlias = IsValidationAlias(root);
-            aliasDeclarations.Note(root);
-            algorithmBodies.Note(root);
+            declarations.Note(root);
         }
         if (duplicateBindings is not null && DuplicatePropertyNames.LevelHoldsDuplicate(root, duplicateBindings, ref reads))
         {
@@ -764,8 +760,7 @@ internal static class AstStructuralPreflight
                     hasMetaBinder = IsMetaBinder(child);
                 if (!hasValidationAlias)
                     hasValidationAlias = IsValidationAlias(child);
-                aliasDeclarations.Note(child);
-                algorithmBodies.Note(child);
+                declarations.Note(child);
             }
             if (duplicateBindings is not null && DuplicatePropertyNames.LevelHoldsDuplicate(child, duplicateBindings, ref reads))
             {
@@ -789,11 +784,12 @@ internal static class AstStructuralPreflight
             TreeNodeCount: reachedTwice ? 0 : heights.Count, NodeCount: heights.Count,
             // Only the admission walk tests the predicate, and only a memo-free walk visits every node.
             IsAliasFree: detectCallCapture && deferredMemo is null && !hasValidationAlias,
-            AliasDeclarationsAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !aliasDeclarations.MayConflict,
-            AlgorithmBodiesAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !algorithmBodies.MayConflict,
+            DeclarationsAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !declarations.MayConflict
+                && declarations.Pairs is null,
             // Only a walk that asked every level proves either: one with the run's verdict table that skipped no subtree.
             DeclaresEachNameOnce: propertyBindings is not null && deferredMemo is null && moduleViews is null && !mayHoldDuplicate,
-            RepeatedNamesDecided: propertyBindings is not null && deferredMemo is null && moduleViews is null && mayHoldDuplicate);
+            RepeatedNamesDecided: propertyBindings is not null && deferredMemo is null && moduleViews is null && mayHoldDuplicate,
+            DeclarationPairs: detectCallCapture && deferredMemo is null && moduleViews is null ? declarations.Pairs : null);
         // The table's last use: its storage moves on to the run's validation walk, which clears it.
         tables?.HandOver(heights);
         return null;

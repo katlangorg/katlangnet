@@ -17,8 +17,9 @@ namespace KatLang.Tests;
 /// read paid about 140 B per level for its memo key as well). A level's facts — its structural chain identity
 /// and the nearest invocation-owning and nearest activation of its chain (<see cref="ScopeKeyFacts"/>) — are now
 /// memoized on the evaluator-owned level itself, and keys share the parent's chain identity.
-/// <para>Pinned here: (1) the identity is still the former flat-chain comparison, and the declaring
-/// identities still the former walks, on random chains with host levels, activations, empty and shared lists
+/// <para>Pinned here: (1) the identity is the flat-chain comparison — at every level its host object or, for an
+/// evaluator-owned level that declares something, its declaration (THE ONE DECLARATION RULE) — and the declaring
+/// identities are the former walks, on random chains with host levels, activations, empty and shared lists
 /// and <c>with</c> copies; (2) the work of a read does not grow with lexical depth or repeat count (level
 /// computations independent of the repeat count, allocation per read independent of the depth); (3) the
 /// cache law is unchanged at depth — per owning call, per activation, distinct owners, aliases, runtime
@@ -28,7 +29,7 @@ namespace KatLang.Tests;
 /// </summary>
 public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
 {
-    // ── 1. The identity is the former flat chain comparison ───────────────────────────────────
+    // ── 1. The identity is the flat chain comparison ──────────────────────────────────────────
 
     [Theory]
     [InlineData(1)]
@@ -132,20 +133,22 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AnOwnerIdentity_IsReusedOverOneLevel_OnlyForTheSameDeclarationAndLists()
+    public void AnOwnerIdentity_IsReusedOverOneLevel_OnlyForTheSameDeclaration()
     {
         var parent = new ScopeCtx(null, [], [NewProperty("a")]) { Owner = NewAlgorithm() };
         var owner = NewAlgorithm() with { Properties = [NewProperty("p")], Parent = parent };
 
         var first = StructuralOwnerIdentity.FromPropertyOwner(owner);
-        // A rebuilt owner over the same lists and declaration: the identity built over the level is reused.
+        // A rebuilt owner of the same declaration: the identity built over the level is reused, whatever objects hold its
+        // lists (one declaration identity is one written declaration).
         Assert.Same(first, StructuralOwnerIdentity.FromPropertyOwner(owner with { Output = [] }));
-        // Another list, or the declaration left out: a new identity, never the reused one.
-        var otherList = StructuralOwnerIdentity.FromPropertyOwner(owner with { Properties = [NewProperty("p")] });
-        Assert.NotEqual(first, otherList);
+        Assert.Same(first, StructuralOwnerIdentity.FromPropertyOwner(owner with { Properties = [NewProperty("p")] }));
+        // The declaration left out, another declaration over the same list, or a level that declares nothing: a new
+        // identity, never the reused one.
         var undeclared = StructuralOwnerIdentity.FromOwner(owner);
         Assert.NotEqual(first, undeclared);
         Assert.NotEqual(first, StructuralOwnerIdentity.FromPropertyOwner(NewAlgorithm() with { Properties = owner.Properties, Parent = parent }));
+        Assert.NotEqual(first, StructuralOwnerIdentity.FromPropertyOwner(owner with { Properties = [] }));
         // A rebuilt owner over a distinct but structurally equal parent compares equal.
         var twin = new ScopeCtx(null, parent.Opens, parent.Properties) { Owner = parent.Owner };
         Assert.Equal(first, StructuralOwnerIdentity.FromPropertyOwner(owner with { Parent = twin }));
@@ -809,24 +812,31 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
 
     private static Property NewProperty(string name) => new(name, NewAlgorithm(), IsPublic: true);
 
-    /// <summary>The former identity: the declaration and, from the first level outward, each level's host object (or none) and lists.</summary>
-    private sealed record Flat(object? Declaration, (ScopeCtx? Host, ICollection Opens, ICollection Properties)[] Levels);
+    /// <summary>
+    /// The identity: the declaration and, from the first level outward, each level's host object (or none) and component:
+    /// the declaration of an evaluator-owned level that declares something, none for a level that declares nothing. Which
+    /// objects hold a level's lists takes no part.
+    /// </summary>
+    private sealed record Flat(object? Declaration, (ScopeCtx? Host, object? Component)[] Levels);
 
-    private static IEnumerable<(ScopeCtx? Host, ICollection Opens, ICollection Properties)> Up(ScopeCtx? scope)
+    private static object? Component(DeclarationIdentity? declaration, ICollection opens, ICollection properties)
+        => opens.Count == 0 && properties.Count == 0 ? null : declaration;
+
+    private static IEnumerable<(ScopeCtx? Host, object? Component)> Up(ScopeCtx? scope)
     {
         for (var level = scope; level is not null; level = level.Parent)
-            yield return (level.Owner is null ? level : null, (ICollection)level.Opens, (ICollection)level.Properties);
+        {
+            yield return level.Owner is { } owner
+                ? (null, Component(owner.Declaration, (ICollection)level.Opens, (ICollection)level.Properties))
+                : (level, null);
+        }
     }
 
     private static bool FlatEquals(Flat x, Flat y)
         => ReferenceEquals(x.Declaration, y.Declaration)
             && x.Levels.Length == y.Levels.Length
             && x.Levels.Zip(y.Levels).All(static pair =>
-                ReferenceEquals(pair.First.Host, pair.Second.Host)
-                && SameComponent(pair.First.Opens, pair.Second.Opens)
-                && SameComponent(pair.First.Properties, pair.Second.Properties));
-
-    private static bool SameComponent(ICollection x, ICollection y) => ReferenceEquals(x, y) || (x.Count == 0 && y.Count == 0);
+                ReferenceEquals(pair.First.Host, pair.Second.Host) && ReferenceEquals(pair.First.Component, pair.Second.Component));
 
     private static ParameterActivation? WalkActivation(ScopeCtx? scope, bool invocation)
     {
@@ -936,14 +946,14 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
                     var declared = _random.Next(2) == 0;
                     var actual = declared ? StructuralOwnerIdentity.FromPropertyOwner(owner) : StructuralOwnerIdentity.FromOwner(owner);
                     return (actual, new Flat(declared ? owner.Declaration : null,
-                        [(null, (ICollection)owner.Opens, (ICollection)owner.Properties), .. Up(owner.Parent)]));
+                        [(null, Component(owner.Declaration, (ICollection)owner.Opens, (ICollection)owner.Properties)), .. Up(owner.Parent)]));
                 }
                 default:
                 {
                     if (Pick(_levels) is not { Owner: not null } level)
                         return Construct();
                     return (StructuralOwnerIdentity.FromPropertyScope(level), new Flat(level.Declaration,
-                        [(null, (ICollection)level.Opens, (ICollection)level.Properties), .. Up(level.Parent)]));
+                        [(null, Component(level.Owner.Declaration, (ICollection)level.Opens, (ICollection)level.Properties)), .. Up(level.Parent)]));
                 }
             }
         }

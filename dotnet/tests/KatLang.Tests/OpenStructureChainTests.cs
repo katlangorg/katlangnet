@@ -130,28 +130,29 @@ public class OpenStructureChainTests
     }
 
     /// <summary>
-    /// Two host views of ONE alias declaration with different targets (a record copy, <c>with</c>) in one acyclic
-    /// chain: <c>First = Inner.Second</c> declared by the root and its copy <c>Second = Lib</c> declared by the
-    /// member <c>Inner</c>. They sit in two declaring levels, so the FWD-03 alias declaration rule admits them, and
-    /// the walk follows each view under its own declaring context to <c>Lib</c>. In ONE declaring level the pair
-    /// <c>First = Second</c> / <c>Second = Lib</c> is refused before evaluation (owner decision of 2026-12-04,
-    /// option B; <c>AliasDeclarationConflictAdmissionTests</c>), and the host author's correction, the changed copy
-    /// constructed as a new alias, opens the chain.
+    /// Two copies of ONE alias declaration with different targets (a record copy, <c>with</c>) in one acyclic chain
+    /// are refused before evaluation wherever they are declared (THE ONE DECLARATION RULE,
+    /// <c>DeclarationAdmissionTests</c>): <c>First = Inner.Second</c> declared by the root with its copy
+    /// <c>Second = Lib</c> declared by the member <c>Inner</c>, and the pair <c>First = Second</c> /
+    /// <c>Second = Lib</c> in one level. The host author's correction, the changed copy constructed as a new alias,
+    /// opens each chain.
     /// </summary>
     [Fact]
-    public async Task HostAliasViewsWithDifferentTargetsCanOccurInOneAcyclicChain()
+    public async Task HostAliasCopiesWithDifferentTargets_AreRefusedWhereverDeclared_AndAFreshAliasOpensTheChain()
     {
+        static Algorithm.User Inner(Algorithm second)
+            => new(null, [], [], [new Property("Second", second, IsPublic: true), new Property("Lib", Lib())], [new Expr.Num(0)]);
         var member = MemberRef("Inner", "Second");
         var memberCopy = member with { Target = new Expr.Resolve("Lib") };
-        var inner = new Algorithm.User(null, [], [],
-            [new Property("Second", memberCopy, IsPublic: true), new Property("Lib", Lib())], [new Expr.Num(0)]);
-        var twoLevels = HostRoot("First", [new("First", member), new("Inner", inner)], new Expr.Resolve("X"));
+        var twoLevels = HostRoot("First", [new("First", member), new("Inner", Inner(memberCopy))], new Expr.Resolve("X"));
+        var twoLevelsCorrected = HostRoot("First", [new("First", member), new("Inner", Inner(Ref("Lib")))], new Expr.Resolve("X"));
 
         var first = Ref("Second");
         var second = first with { Target = new Expr.Resolve("Lib") };
-        var corrected = HostRoot("First",
+        var oneLevel = HostRoot("First", [new("First", first), new("Second", second), new("Lib", Lib())], new Expr.Resolve("X"));
+        var oneLevelCorrected = HostRoot("First",
             [new("First", first), new("Second", Ref("Lib")), new("Lib", Lib())], new Expr.Resolve("X"));
-        foreach (var program in new[] { twoLevels, corrected })
+        foreach (var program in new[] { twoLevelsCorrected, oneLevelCorrected })
         {
             var (sync, twin) = await BothRoutes(program);
             foreach (var result in new[] { sync, twin })
@@ -161,14 +162,16 @@ public class OpenStructureChainTests
             }
         }
 
-        var oneLevel = HostRoot("First", [new("First", first), new("Second", second), new("Lib", Lib())], new Expr.Resolve("X"));
-        var (syncRefused, twinRefused) = await BothRoutes(oneLevel);
-        foreach (var result in new[] { syncRefused, twinRefused })
+        foreach (var (program, kept, copy) in new[] { (twoLevels, member, memberCopy), (oneLevel, first, second) })
         {
-            Assert.True(result.IsError, result.IsError ? null : result.Value.ToString());
-            Assert.Equal(
-                Evaluator.AliasDeclarationConflictMessage(first.Target, second.Target),
-                Assert.IsType<EvalError.IllegalInEval>(Innermost(result.Error)).Reason);
+            var (syncRefused, twinRefused) = await BothRoutes(program);
+            foreach (var result in new[] { syncRefused, twinRefused })
+            {
+                Assert.True(result.IsError, result.IsError ? null : result.Value.ToString());
+                Assert.Equal(
+                    Evaluator.DeclarationConflictMessage(DeclarationField.AliasTarget, kept, copy),
+                    Assert.IsType<EvalError.IllegalInEval>(Innermost(result.Error)).Reason);
+            }
         }
     }
 
@@ -224,90 +227,95 @@ public class OpenStructureChainTests
         Assert.Equal(writtenTarget, Assert.IsType<Expr.Resolve>(selected.Target).Name);
     }
 
-    // ── Admitted views of one alias declaration: the walk key keeps what tells them apart ──
+    // ── Copies of one alias declaration: equal copies are one provider, changed copies are refused ──
 
     private static Algorithm.User LibOf(int value)
         => new(null, [], [], [new Property("X", new Algorithm.User(null, [], [], [], [new Expr.Num(value)]), IsPublic: true)], []);
 
     private static Algorithm.User Holder(int value) => new(null, [], [], [new Property("N", LibOf(value), IsPublic: true)], []);
 
-    /// <summary>A body copy of <paramref name="holder"/>: its declaration, another member <c>N</c>.</summary>
-    private static Algorithm.User BodyCopy(Algorithm.User holder, int value)
+    /// <summary>A copy of <paramref name="holder"/> under its declaration that declares another member <c>N</c>.</summary>
+    private static Algorithm.User ChangedCopy(Algorithm.User holder, int value)
         => holder with { Properties = [new Property("N", LibOf(value), IsPublic: true)] };
 
     private static Expr HolderPath(Algorithm.User holder) => new Expr.DotCall(new Expr.AlgorithmExpr(holder), "N", null);
 
-    /// <summary>Two views <c>A</c>, <c>B</c> of one alias declaration, the level's other declarations, and the value of <c>X</c> each opens alone.</summary>
-    private sealed record AdmittedViews(Algorithm.Alias A, Algorithm.Alias B, Property[] More, int AloneA, int AloneB);
+    /// <summary>Two copies <c>A</c>, <c>B</c> of one alias declaration, the level's other declarations, the value of
+    /// <c>X</c> each opens alone, and whether a program that holds both is refused.</summary>
+    private sealed record AliasCopies(Algorithm.Alias A, Algorithm.Alias B, Property[] More, int AloneA, int AloneB, bool Refused);
 
-    private static readonly Dictionary<string, Func<AdmittedViews>> AdmittedViewWitnesses = new()
+    private static readonly Dictionary<string, Func<AliasCopies>> AliasCopyWitnesses = new()
     {
-        // The written TARGET: A = { U }.N, B = { U' }.N with U' a body copy of U (HP-38a).
+        // The written TARGET: A = { U }.N, B = { U' }.N with U' a copy of U that declares another N (HP-38a).
         ["target"] = () =>
         {
             var u = Holder(1);
             var a = new Algorithm.Alias(null, [], [], HolderPath(u));
-            return new(a, a with { Target = HolderPath(BodyCopy(u, 2)) }, [], 1, 2);
+            return new(a, a with { Target = HolderPath(ChangedCopy(u, 2)) }, [], 1, 2, Refused: true);
         },
-        // The OWN DECLARATIONS, a body copy: A = H.N with its own H = U, B with its own H = U' (HP-38b).
-        ["own declaration body copy"] = () =>
+        // The OWN DECLARATIONS: A = H.N with its own H = U, B with its own H = U' (HP-38b).
+        ["own declaration changed copy"] = () =>
         {
             var u = Holder(1);
             var a = new Algorithm.Alias(null, [], [new Property("H", u)], new Expr.DotCall(new Expr.Resolve("H"), "N", null));
-            return new(a, a with { Properties = [new Property("H", BodyCopy(u, 2))] }, [], 1, 2);
+            return new(a, a with { Properties = [new Property("H", ChangedCopy(u, 2))] }, [], 1, 2, Refused: true);
         },
-        // The OWN DECLARATIONS, a rebuilt list around the SAME member: U is declared in two levels (HP-38c).
+        // The OWN DECLARATIONS, a rebuilt list around the SAME member (HP-38c).
         ["own declaration list rebuilt"] = () =>
         {
             var u = Holder(1);
             var a = new Algorithm.Alias(null, [], [new Property("H", u)], new Expr.DotCall(new Expr.Resolve("H"), "N", null));
-            return new(a, a with { Properties = [new Property("H", u)] }, [], 1, 1);
+            return new(a, a with { Properties = [new Property("H", u)] }, [], 1, 1, Refused: false);
         },
-        // The OPENS, rebuilt alike, of a view with own declarations: again two declaring levels of U (HP-38d).
+        // The OPENS, rebuilt alike, of an alias with own declarations (HP-38d).
         ["opens rebuilt"] = () =>
         {
             var a = new Algorithm.Alias(null, [new Expr.Resolve("Lib")], [new Property("H", Holder(1))],
                 new Expr.DotCall(new Expr.Resolve("H"), "N", null));
-            return new(a, a with { Opens = [new Expr.Resolve("Lib")] }, [new Property("Lib", LibOf(9))], 1, 1);
+            return new(a, a with { Opens = [new Expr.Resolve("Lib")] }, [new Property("Lib", LibOf(9))], 1, 1, Refused: false);
         },
     };
 
-    public static TheoryData<string> AdmittedViewWitnessNames() => [.. AdmittedViewWitnesses.Keys];
+    public static TheoryData<string> AliasCopyWitnessNames() => [.. AliasCopyWitnesses.Keys];
 
     /// <summary>
-    /// FWD-03 admits two views of ONE alias declaration in one declaring level when their written targets and fields agree
-    /// (<c>AliasDeclarationTargets</c>), but it compares a block or a member's algorithm by its DECLARATION, not its body,
-    /// and an opens or own-declaration list by its ITEMS, not its storage. The open walk reads the views' actual objects,
-    /// so two admitted views can still open different providers: a block-body copy in the target, an own declaration that
-    /// is a body copy, and — since a level's identity compares its lists by reference (<c>IsSameDeclaringLevel</c>) — the
-    /// own-declaration list rebuilt around the same member, or with own declarations the opens list rebuilt alike, each of
-    /// which declares the member in a second level. Opening both views is ambiguous on both routes, as in Lean (HP-38a…d).
-    /// So the walk's key (<c>Evaluator.OpenStructureKey</c>) keeps the view's target, own declarations and opens: a key
-    /// without the component a witness changes takes the second view for the first and opens one provider. Each view
-    /// alone opens its own provider, and one view object held under both names is one provider.
+    /// Two copies of ONE alias declaration opened together (THE ONE DECLARATION RULE, <c>WrittenDeclarations</c>). A
+    /// copy whose opens or own-declaration list is rebuilt with the same contents is the same written declaration, and
+    /// the walk's key (<c>Evaluator.OpenStructureKey</c>) is the declaration under its parent, never the storage of a
+    /// list: opening both opens ONE provider on both routes, as in Lean (HP-38c/d). A copy whose target block or own
+    /// member is a copy of <c>U</c> that declares another <c>N</c> holds two written declarations under <c>U</c>'s
+    /// identity, and the program is refused before evaluation (HP-38a/b). Each copy alone opens its own provider, and
+    /// one object held under both names is one provider.
     /// </summary>
     [Theory]
-    [MemberData(nameof(AdmittedViewWitnessNames))]
-    public async Task AdmittedViewsOfOneAliasDeclaration_OpeningDifferentProviders_AreAmbiguous_OnBothRoutes(string witness)
+    [MemberData(nameof(AliasCopyWitnessNames))]
+    public async Task CopiesOfOneAliasDeclaration_OpenOneProvider_OrAreRefused_OnBothRoutes(string witness)
     {
-        var views = AdmittedViewWitnesses[witness]();
-        // The root opens each named view and reads X.
-        Expr Opening(params (string Name, Algorithm.Alias View)[] opened)
+        var copies = AliasCopyWitnesses[witness]();
+        // The root opens each named alias and reads X.
+        Expr Opening(params (string Name, Algorithm.Alias Alias)[] opened)
             => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [.. opened.Select(o => (Expr)new Expr.Resolve(o.Name))],
-                [.. opened.Select(o => new Property(o.Name, o.View)), .. views.More], [new Expr.Resolve("X")]));
+                [.. opened.Select(o => new Property(o.Name, o.Alias)), .. copies.More], [new Expr.Resolve("X")]));
 
-        var (sync, twin) = await BothRoutes(Opening(("A", views.A), ("B", views.B)));
+        var (sync, twin) = await BothRoutes(Opening(("A", copies.A), ("B", copies.B)));
         foreach (var result in new[] { sync, twin })
         {
-            Assert.True(result.IsError, result.IsError ? null : result.Value.ToString());
-            var error = Assert.IsType<EvalError.AmbiguousOpen>(Innermost(result.Error));
-            Assert.Equal("X", error.Name);
-            Assert.Equal(["A", "B"], error.Providers);
+            if (copies.Refused)
+            {
+                Assert.True(result.IsError, result.IsError ? null : result.Value.ToString());
+                Assert.Equal(DeclarationAdmissionTests.DeclarationsMessage,
+                    Assert.IsType<EvalError.IllegalInEval>(Innermost(result.Error)).Reason);
+            }
+            else
+            {
+                Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+                Assert.Equal(new Result.Atom(copies.AloneA), result.Value);
+            }
         }
 
-        foreach (var (view, expected) in new[] { (views.A, views.AloneA), (views.B, views.AloneB) })
+        foreach (var (alias, expected) in new[] { (copies.A, copies.AloneA), (copies.B, copies.AloneB) })
         {
-            var (syncAlone, twinAlone) = await BothRoutes(Opening(("A", view)));
+            var (syncAlone, twinAlone) = await BothRoutes(Opening(("A", alias)));
             foreach (var result in new[] { syncAlone, twinAlone })
             {
                 Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
@@ -315,11 +323,11 @@ public class OpenStructureChainTests
             }
         }
 
-        var (syncOnce, twinOnce) = await BothRoutes(Opening(("A", views.A), ("B", views.A)));
+        var (syncOnce, twinOnce) = await BothRoutes(Opening(("A", copies.A), ("B", copies.A)));
         foreach (var result in new[] { syncOnce, twinOnce })
         {
             Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
-            Assert.Equal(new Result.Atom(views.AloneA), result.Value);
+            Assert.Equal(new Result.Atom(copies.AloneA), result.Value);
         }
     }
 

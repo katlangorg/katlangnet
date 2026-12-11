@@ -1797,7 +1797,7 @@ that day HP-25u…w were judged with a local-only member and HP-35n (§ Host-bui
 without one: the artifact now guards `exposureAgrees` on 99 programs and the control on 92. The 27
 other HP-19 and HP-20 trees are mis-exposed or renamed and stay unjudged; the scratch recount of 2026-12-08 found
 the judgment false on every one of them (ledger E-18.12). The comparison cannot select its own cohort, because it
-also accepts 92 host-built trees whose carried metadata happens to match the derivation (HP-29c among them). Two
+also accepts 159 host-built trees at `2394af51` whose carried metadata happens to match the derivation (HP-29c among them). Two
 oracles that do not depend on the claim fix the cohort instead: the reviewed lists in `HostParentDifferentialTests`
 and the corpus's classification provenance. The corpus records the source of every tree it builds by
 `Classified(source)`, which is the front end's unchanged classification, and the test parses each recorded source
@@ -1974,57 +1974,60 @@ that declares `count` twice, in the callee or in a pre-wired parent, refuses the
 is formed, in production and under full plan retention alike (`PerSiteInvocationPlanRetentionTests`, generic,
 optimized and async). Lean has no per-site planner.
 
-## The open walk's views of one admitted alias declaration (HP-38, 2026-12-07)
+## One declaration identity is one written declaration (HP-14, HP-34, HP-36, HP-37, HP-38, HP-42; 2026-12-10)
 
-FWD-03 admits two host views of ONE alias declaration in one declaring level when their written targets and
-declaration fields agree, but it compares a block or a member's algorithm by its declaration (not its body) and an
-opens or own-declaration list by its items (not its storage). The open walk reads each view's own objects, and a
-level's identity compares its lists by reference (C# `IsSameDeclaringLevel`, Lean `sameDeclaringScope` over the
-encoder's `sharedView` tokens). So two admitted views can open different providers, and both engines report the
-open of both as `ambiguousOpen`, publishing nothing:
+THE ONE DECLARATION RULE (owner decision of 2026-12-10, option B-2; FWD-03) holds every occurrence of one
+declaration identity in a submitted program to one written declaration, compared whole wherever the occurrence is
+declared: an alias's target, kind, own `open` targets and own declarations; a standalone algorithm's kind,
+parameters and output rows or branches, own `open` targets and own declarations. The parent and the arguments are
+wiring. A list built again with the same contents is the same declaration, for admission, for open providers and
+for cache keys. Both engines refuse a difference with `illegalInEval` before any row, and the host-parent corpus
+compares them case by case (`HostParentDifferentialCorpus`, the generated `CoreTests/HostParentDifferential.lean`).
+`DeclarationAdmissionTests` holds the table of refused and admitted programs by differing part on every C# entry.
 
-- HP-38a: `A = { U }.N` and its copy `B = { U' }.N`, `U'` a body copy of `U` (one declaration, another member `N`).
-- HP-38b: `A = H.N` with its own `H = U` and its copy `B` with its own `H = U'`, a body copy.
-- HP-38c: the copy `B` with its own-declaration list rebuilt around the same `U`, which is then declared in two
-  levels.
-- HP-38d: with own declarations, the copy's opens list rebuilt alike, again two declaring levels of the same `U`.
-- The controls succeed: each view of HP-38a opened alone gives its own provider (HP-38e: 1, 2), one view object held
-  as both `A` and `B` is one provider (HP-38f: 1), and copies whose rebuilt target (HP-38g) or opens list with no own
-  declaration (HP-38h) change no declaring level are one provider (7).
+The outcomes that changed with the rule, each measured in both engines (the former outcome is that of `70429f81`):
 
-C#'s open walk keys each view by its target, own declarations and opens by reference (`Evaluator.OpenStructureKey`).
-Measured on scratch mutants of that key (2026-12-07): without the target HP-38a's open gives 1, without the own
-declarations HP-38b and HP-38c give 1, and without the opens HP-38d gives 1; `OpenStructureChainTests` pins the
-same four witnesses on both evaluators.
-
-**Replay after the algorithm body rule (2026-12-09).** The owner decision of 2026-12-09 on list storage (option A)
-keeps FWD-03's comparison of an alias's own lists by their written contents: rebuilding an equivalent ordered list
-while copying an alias is no conflict, and two providers stay two however alike their member lists or values. The
-replay ran HP-38a…h at `2cc6ca04`, after the prerequisite `1bb43f81` (coherent owner opens and standalone algorithm
-bodies, owner decision of 2026-12-08 on declaration structure, option 4), with the C# trees and their
-`LeanAstEncoder` encodings. The outcomes and generated definitions for HP-38a…h stayed the same. Five cases joined the family:
-
-| Case | Written change | Deciding rule | First diagnostic or value |
+| Case | Program | Former outcome | Outcome |
 |---|---|---|---|
-| HP-38a, HP-38b | the copy `U'` of `U` changes its own declarations, a view component | admitted: `U'` keeps `U`'s parameters and rows, one body | `ambiguousOpen` for `X` from `A`, `B` |
-| HP-38c, HP-38d | the own-declaration or opens list rebuilt alike | admitted by the field rule, by written contents | `ambiguousOpen` for `X` from `A`, `B` |
-| HP-38e | HP-38a's views, each opened alone | admitted, as HP-38a | 1, 2 |
-| HP-38f, HP-38g, HP-38h | one view object; a rebuilt target; a rebuilt opens list with no own declarations | admitted, one provider | 1; 7; 7 |
-| HP-38i, HP-38j | HP-38c's and HP-38d's views, each opened alone | admitted, two providers | 1, 1 |
-| HP-38k | HP-38e with `U''`, a copy of `U` that also writes the row `0` | the algorithm body rule (output rows); FWD-03 admits the block by its declaration | refused before evaluation |
-| HP-38l | HP-38k's block and alias constructed anew | admitted: fresh declarations, distinct bodies | 1, 2 |
-| HP-38m | HP-38c's list rebuilt around `H` = a holder constructed anew | FWD-03, own declarations (the member is another declaration); the body rule admits it | refused before evaluation |
+| HP-14k, HP-14l | a callable and its copy whose nonempty property list (k) or opens list (l) is rebuilt alike | `type` error: two declaring scopes, two callables | 0: one declaring scope, one callable |
+| HP-14o | providers under a holder and its copy with a property list rebuilt alike, both opened | `ambiguousOpen` for `F` | 7: one provider, `F` cached once |
+| HP-34u | one alias declaration with another target in a nested level | 14: two declaring scopes | refused: alias target |
+| HP-37l, HP-37m | an alias and its copy with own lists rebuilt alike | the value, `X` cached twice | the same value, `X` cached once |
+| HP-37n | a reference and its carrier copy in a nested level | (1, 2) | refused: alias kind |
+| HP-38a, HP-38b | `A = { U }.N` (a) or `A = H.N` with its own `H = U` (b) and a copy holding `U'`, a copy of `U` that declares another `N`; both opened | `ambiguousOpen` for `X` | refused: own declarations |
+| HP-38c, HP-38d | the copy's own-declaration list (c) or opens list (d) rebuilt alike around the same `U`; both opened | `ambiguousOpen` for `X` | 1: one provider, `X` cached once |
+| HP-38e | HP-38a with each alias opened alone by its own reader | (1, 2) | refused: own declarations |
+| HP-38i, HP-38j | HP-38c's and HP-38d's aliases, each opened alone | (1, 1), `X` cached twice | (1, 1), `X` cached once |
+| HP-42a | `G` opens `L` and its copy `H` opens `R` under `G`'s declaration | (10, 20) | refused: `open` targets |
+| HP-42h | `A = P` with its own `P = 1` and its copy with its own `P = 2` under `A`'s declaration | (1, 2) | refused: own declarations |
 
-Observable behavior and raw graph differ in both directions. HP-38h's rebuilt opens list is a second view, with its
-own encoder view token, but both views reach `X` declared in the root's `Lib`: one provider. HP-38c's two views hold
-the same `U` and each reads 1 alone, yet `U` is declared in two scopes, so opening both reports two providers. The
-encoder numbers `U`'s owned slots in each view's context (`shared 0`, `shared 1` under `A`; `shared 2`, `shared 3`
-under `B`; in HP-38d the one `H` slot is `shared 0` and `shared 3`), and no admission rule compares slot identities
-across those contexts: FWD-03 has no property-slot requirement. The owner view rule (Lean-only, option D) refuses
-HP-38b only when `U'` carries `U`'s view token (`ownerViewConflict "sharedView 2 2"`), an encoding no C# graph has.
-`AdmittedAliasViewReplayTests` pins the outcomes on the applicable prebuilt-AST routes and checks the providers
-and deciding rules. `CoreTests/AliasDeclarationIdentity.lean` § 5 checks the encoder's trees rule by rule and pins
-the exact `ambiguousOpen` diagnostic for HP-38a…d.
+The cases that kept their outcomes: the refusals by target, kind, alias opens, alias declarations, parameters, output
+rows and branches (HP-34, HP-36, HP-37, HP-38k and m, HP-42b…d); the controls that construct the changed declaration
+anew (HP-38l, HP-42e); one object held twice and unchanged copies (HP-38f, HP-42f); a rebuilt target or an opens
+list rebuilt with no own declarations (HP-38g, HP-38h: 7); and one declaration under two parents, which is wiring
+(HP-42i, and HP-42g, rewritten as a block under two pre-wired host parents that reads `V` as 10 and as 20). No
+parsed program and no loaded-module program changes: the front end gives every written declaration one identity and
+every elaboration that changes its source's written body an identity of its own.
+
+The engines agree on every case, and they reach the verdict from different inputs. C# compares list contents at
+admission, and its declaring-level identity, open-provider identity and zero-argument cache key read a level's
+declaration identity and a binding's written member, never a list object (`ScopeChainIdentity`,
+`PropertyBindingIdentity`, `StructuralOwnerIdentity`, `AliasTargetKey`). Lean reads explicit identities: the encoder
+writes one view token for the lists of a declaration that agree and another only for a copy the rule refuses for its
+contents, every key reads a view as its declaration, and Lean's rule also refuses one shared property identity on two
+definitions (`DeclarationField.property`) and one member under two property slots, which no encoded C# graph
+reaches. `AdmittedAliasViewReplayTests` pins the HP-38 outcomes on the applicable prebuilt-AST routes with
+their providers, cache counts and deciding parts; `CoreTests/AliasDeclarationIdentity.lean` § 5 checks the encoder's trees and the part each refusal names.
+
+The scope a written block is pre-wired under (owner decision of 2026-12-11, on the Codex review's finding 1). The
+evaluator keeps a pre-wired `open` target's parent, and no key reads it apart from the declaration that writes the
+block, so before the decision a copy that opened the block's copy under another host level shared the first copy's
+cached `Y`: on the review's probe of HP-42j's shape C# read (10, 10) and Lean (10, 20). Both engines now compare a
+written block by its declaration and that scope (`WrittenDeclarations.SameBlock`, `sameBlockWiring`) and refuse
+HP-42j and HP-42k before evaluation, with nothing published; HP-42l, whose copy opens a record copy of the block
+under the same parent object, is (10, 10) with one entry for each watched name, and HP-42g and HP-42i keep (10, 20):
+an occurrence's own parent is wiring. HP-42m pins the encoder's slots for one member record that copies of two
+declarations hold (the review's finding 5): (1, 1, 2, 2) in both engines.
 
 For a selected deferred clause, the region compiles the recorded body. In
 `OpenStructureChainTests.SelectedDeferredBranch_OpensTheMaterializedAliasTarget`, the provisional and compiled
@@ -2032,21 +2035,47 @@ views of `A` have the same declaration and point to opposite providers. The bran
 recorded target is `L` and 2 when it is `R`. Only the compiled view supplies a key on this path. This case uses the
 async evaluator. Lean has no deferred regions.
 
-### Cost of the graph-wide alias declaration gate
+### Cost of the one declaration rule
 
-`First = Inner.Second`, with `Inner.Second` a copy of `First` targeting a local `Lib`, opens `Lib.X = 7`.
-The aliases have different declaring levels. An instrumented C# run on `841b54f2` visited 14 distinct nodes in
-the candidate walk. The context walk took 11 stack pops, five visits and one binding comparison. Constructing the second alias with a fresh
-declaration gave 7 without either walk. A gate keyed by the effective declaring level would see no repeated binding
-in this example. The current preflight visits a shared node once, so a change of key alone would miss its other
-declaring contexts.
+Measured on 2026-12-10 against `70429f81`, the commit before the rule (Release, .NET 11.0.1, one pinned core, the High
+performance plan on AC power, no standby in the window). Each program is host-built and its root row is a literal, so
+`Evaluator.Run` only admits it. Each time is the median of three alternating passes per library of 21 rounds each, the
+least time is the least of their rounds, and allocation is the least of a pass. Shapes the rule cannot touch set the
+noise band: programs that hold every declaration once, hold one object twice, or hold a `with` copy that changes
+nothing ran in 0.92 to 1.02 of the earlier median time and 0.95 to 1.02 of its least time, with the same allocation
+(24 cases; the alias cases allocate 0.1 to 0.2 % more).
 
-With 512 sibling levels each holding one copy, the context walk made 130,816 comparisons across levels. With 1,000
-unused expression rows per level the candidate walk visited 1,540,101 distinct nodes for separate bodies and 6,590 for a shared
-body. Best of five whole-evaluation times were 2,714 vs 2,171 ms for copies vs fresh declarations with separate bodies
-and 8.40 vs 3.64 ms with a shared body. These include instrumentation and all other evaluator work. They do not time
-an implemented per-level gate. A freshly allocated but structurally equal target also triggers preflight. The
-candidate walk rules it out before the context walk (`AliasDeclarationConflictAdmissionTests`).
+| Program | Before | With the rule | Time | Least time | Allocation |
+| --- | --- | --- | --- | --- | --- |
+| 10,000 declarations of two members, each held twice, the second with its lists built again | 32.9 ms | 26.3 ms | 0.80 | 0.81 | 0.79 |
+| the same with 100,000 declarations | 527 ms | 418 ms | 0.79 | 0.70 | 0.79 |
+| 10,000 declarations, member records and rows built again too | 37.4 ms | 33.6 ms | 0.90 | 0.80 | 0.82 |
+| 100 owners of 100 members, each held twice, the member list built again | 4.55 ms | 4.79 ms | 1.05 | 1.08 | 1.001 |
+| 1,000 owners of 100 members, likewise | 68.6 ms | 75.3 ms | 1.10 | 1.04 | 1.001 |
+| 1 owner of 10,000 members, likewise | 4.33 ms | 4.63 ms | 1.07 | 1.10 | 1.000 |
+| 10 owners of 10,000 members, likewise | 69.7 ms | 71.4 ms | 1.03 | 1.04 | 1.000 |
+| 1,000 owners of 100 members, the member records built again too | 71.3 ms | 58.4 ms | 0.82 | 1.03 | 1.001 |
+| 10 owners of 10,000 members, likewise | 72.4 ms | 73.6 ms | 1.02 | 1.01 | 1.000 |
+| 10,000 aliases, each held twice with its target and lists built again | 85.0 ms | 78.8 ms | 0.93 | 0.91 | 0.90 |
+
+The time grows with the program as it did before: from 1,000 to 100,000 declarations and from 100 to 1,000 owners
+the ratio stays level or falls. `Evaluator.RunAsync` gave the same ratios within its band (0.82 to 1.13 by the median,
+0.93 to 1.02 by the least time on the untouched shapes). A second probe of 15 rounds held 250 to 4,000 pairs of
+owners in which the second of each pair holds one member list shared by all of them: 0.146 ms became 0.166 ms and
+2.87 ms became 3.18 ms (1.02 to 1.14 of the time, 1.05 to 1.07 of the allocation, level across the sizes). That
+allocation is the pairs the preflight records, about 33 bytes a pair, which the owner rows above also show.
+
+The structural preflight proves by objects whatever it can and leaves each algorithm it met in other objects paired
+with the first one of its identity; the validation compares those pairs and does not walk the graph again
+(`WrittenDeclarations.PairsAgree`). A first form of the rule scanned the whole graph whenever one identity was met in
+two objects, and the owner shapes then cost 1.23 to 1.43 of the earlier time and 1.55 to 1.84 of its allocation. A
+second form kept a run table of the rebuilt lists and member records, so that a cache key could read them as one;
+review found it quadratic in the number of rebuilt objects, and keys now read the declaration identity
+(`ScopeChainIdentity`, `PropertyBindingIdentity`), never storage. The earlier rules ran their own scans on a repeated
+algorithm or alias, which is why the first three rows and the alias row are faster now.
+`DeclarationAdmissionTests.RebuiltOwnerLists_AreComparedAsPairs_NotByASecondWalkOfTheGraph` pins the work by count.
+The measuring probe is a scratch program and is not tracked.
+The owner accepted this cost on 2026-12-11 as a small fraction of admission time.
 
 ## Host-built `.Algorithm` member routes (HP-35, 2026-12-07)
 

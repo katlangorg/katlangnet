@@ -24,7 +24,7 @@ object received one token and distinct objects distinct tokens is the encoder's 
 corpus `CoreTests/HostParentDifferential.lean`, not proved here. The identification pass
 (`identifyPropertyScope` keeps every identity slot verbatim: `identifyPropertyScope_slots`,
 `CallableIdentityProvenance`) and the partial pre-evaluation consistency check
-(`hostProvenanceViolation?`) are executable (`CoreTests/HostScopeIdentity.lean`); their per-node
+(`hostTokenViolation?`) are executable (`CoreTests/HostScopeIdentity.lean`); their per-node
 identity decisions are proved below. The chase keys `aliasCellKey` / `aliasChaseKey` carry the host
 and component marks in `AliasChaseFields`, and the binding-cell key `aliasBindingCellKey` carries them
 in `AliasBindingCellFields` (ledger E-36), so their separation is a field projection. The prefix code
@@ -53,15 +53,19 @@ RESULTS.
 8. Token-free compatibility and renaming: `hostMarks_tokenFree`, `cacheKey_tokenFree`,
    `aliasCellKey_tokenFree`, `aliasCellKey_eq_iff_of_tokenFree`; `hostMarks_rename`,
    `hostMarks_rename_eq_iff`.
-9. Owned list views: `sharedView_declaration`, `moduleView_declaration`,
-   `preparedAlgorithmIdentity_sharedView` / `_moduleView`, `sameDeclaringScope_sharedView_distinct`,
-   `sameRepeatedCallableIdentity_sharedViews`, `aliasCellKey_sharedViews`. Scope comparison retains
-   the component view; callable and alias declaration comparisons erase it. The encoder's existing
+9. View tokens: `sharedView_declaration`, `moduleView_declaration`,
+   `preparedAlgorithmIdentity_sharedView` / `_moduleView`, `sameDeclaringScope_sharedViews`,
+   `sameDeclaringScope_sharedView_declarations_distinct`, `sameRepeatedCallableIdentity_sharedViews`,
+   `aliasCellKey_sharedViews`. Every view of a declaration is that declaration (THE ONE DECLARATION
+   RULE, owner decision of 2026-12-10, option B-2): the scope, callable and alias declaration
+   comparisons erase the view, and two declarations stay two declaring scopes. The encoder's existing
    context-qualified property ids are still required by cache/alias structural shapes.
 10. Actual component keys: `cacheKey_componentOwners`, `cacheKey_separates_components`,
     `aliasCellKey_separates_components`, `aliasChaseKey_separates_components`,
-    `cacheKey_componentFree`, `empty_component_token`. Zero is the equivalent empty-list pair;
-    nonempty component tokens are global across declarations.
+    `cacheKey_componentFree`, `empty_component_token`, `component_token_views`,
+    `module_component_token_views`. A level that declares nothing (read from its own lists)
+    contributes no component; every view of a declaration, and the declaration unmarked, is one
+    component, its declaration's.
 
 THE FORMER TEXTUAL HOST COMPONENT. `KatLang.hostKeyPrefix` is defined here, not in `KatLang.lean`: both
 alias keys carry their marks as fields, so no production definition reads it, and the correspondence
@@ -106,9 +110,22 @@ theorem sharedView_declaration (d v : Nat) :
 theorem moduleView_declaration (d v : Nat) :
     PropertyIdentity.callableDeclaration (some (.moduleView d v)) = some (.module d) := rfl
 
-/-- Empty component pairs are equivalent even across annotated input and runtime-created levels. -/
-theorem empty_component_token (d : Nat) :
-    PropertyIdentity.componentToken? (some (.sharedView d 0)) = none := rfl
+/-- A level that declares nothing contributes no component, whatever identity it carries: empty
+    component pairs are equivalent even across annotated input and runtime-created levels. -/
+theorem empty_component_token (i : Option PropertyIdentity) :
+    PropertyIdentity.componentToken? false i = none := by
+  rcases i with _ | i
+  · rfl
+  · cases i <;> rfl
+
+/-- Every view of a declaration, and the declaration unmarked, is one component: its declaration's. -/
+theorem component_token_views (declares : Bool) (d v : Nat) :
+    PropertyIdentity.componentToken? declares (some (.sharedView d v)) =
+      PropertyIdentity.componentToken? declares (some (.shared d)) := rfl
+
+theorem module_component_token_views (declares : Bool) (d v : Nat) :
+    PropertyIdentity.componentToken? declares (some (.moduleView d v)) =
+      PropertyIdentity.componentToken? declares (some (.module d)) := rfl
 
 /-- A declaration, module or runtime identity is never read as a host token. -/
 theorem hostToken_of_not_host (i : PropertyIdentity) (h : ∀ n, i ≠ .host n) :
@@ -287,8 +304,8 @@ theorem cacheKey_eq_of_owner_components (k : ZeroArgPropertyAccessKind) (o o' : 
     (hc : o.asScopeCtx.componentChain = o'.asScopeCtx.componentChain) :
     zeroArgPropertyCacheKey k o b ctx env obc = zeroArgPropertyCacheKey k o' b ctx env obc := by
   have ho : propertyKeyOwner o.asScopeCtx = propertyKeyOwner o'.asScopeCtx := by
-    change reprStr o.declarationId ++ reprStr (cacheScopeShape o.asScopeCtx) =
-      reprStr o'.declarationId ++ reprStr (cacheScopeShape o'.asScopeCtx)
+    change reprStr (PropertyIdentity.callableDeclaration o.declarationId) ++ reprStr (cacheScopeShape o.asScopeCtx) =
+      reprStr (PropertyIdentity.callableDeclaration o'.declarationId) ++ reprStr (cacheScopeShape o'.asScopeCtx)
     rw [hd, hs]
   simp only [zeroArgPropertyCacheKey, ho, hh, hc]
 
@@ -494,7 +511,7 @@ theorem sameDeclaringScope_host_distinct (p q : Option ScopeCtx) (ps qs : List I
     cases hb : (PropertyIdentity.host a == PropertyIdentity.host b)
     · rfl
     · exact absurd (by simpa using property_identity_eq_of_beq _ _ hb) h
-  cases p <;> cases q <;> simp [sameDeclaringScope, hne]
+  cases p <;> cases q <;> simp [sameDeclaringScope, PropertyIdentity.callableDeclaration, hne]
 
 /-- An identified level is never the same declaring scope as one whose parent chain is a different
     declaring scope: a host ancestor separates at any depth through this recursion. -/
@@ -503,7 +520,8 @@ theorem sameDeclaringScope_parent_distinct (p q : ScopeCtx) (ps qs : List Ident)
     (x y : PropertyIdentity) (h : sameDeclaringScope p q = false) :
     sameDeclaringScope (.mk (some p) ps o pr out br act (some x)) (.mk (some q) qs o' pr' out' br' act' (some y))
       = false := by
-  show ((x == y && ps == qs) && sameDeclaringScope p q) = false
+  show ((PropertyIdentity.callableDeclaration (some x) == PropertyIdentity.callableDeclaration (some y) &&
+    ps == qs) && sameDeclaringScope p q) = false
   rw [h]; simp
 
 /-- NEED-04 and Q-19 compare algorithms by `sameRepeatedCallableIdentity`: two user algorithms whose
@@ -519,16 +537,25 @@ theorem sameRepeatedCallableIdentity_parent_distinct (p q : ScopeCtx) (ps qs : L
 
 /-! ## 8. Token-free compatibility and renaming -/
 
-/-- Distinct component views of one declaration are distinct declaring scopes, even if every
-    printed field and host ancestor is equal. -/
-theorem sameDeclaringScope_sharedView_distinct (p : Option ScopeCtx) (ps : List Ident)
+/-- Two views of one declaration are one declaring scope (THE ONE DECLARATION RULE): the view tokens
+    separate nothing. -/
+theorem sameDeclaringScope_sharedViews (p : Option ScopeCtx) (ps : List Ident)
     (op : List Expr) (pr : List PropDef) (out : List Expr) (br : List CondBranch) (act : Option Nat)
-    (d v w : Nat) (h : v ≠ w) :
+    (d v w : Nat) :
     sameDeclaringScope (.mk p ps op pr out br act (some (.sharedView d v)))
-      (.mk p ps op pr out br act (some (.sharedView d w))) = false := by
-  have hn : (PropertyIdentity.sharedView d v == PropertyIdentity.sharedView d w) = false := by
-    simp [BEq.beq, instBEqPropertyIdentity.beq, h]
-  cases p <;> simp [sameDeclaringScope, hn]
+      (.mk p ps op pr out br act (some (.sharedView d w))) = true := by
+  cases p <;> simp [sameDeclaringScope, PropertyIdentity.callableDeclaration, same_declaring_scope_refl]
+
+/-- Views of two declarations are two declaring scopes, even if every printed field, view number and
+    host ancestor is equal. -/
+theorem sameDeclaringScope_sharedView_declarations_distinct (p : Option ScopeCtx) (ps : List Ident)
+    (op : List Expr) (pr : List PropDef) (out : List Expr) (br : List CondBranch) (act : Option Nat)
+    (d e v w : Nat) (h : d ≠ e) :
+    sameDeclaringScope (.mk p ps op pr out br act (some (.sharedView d v)))
+      (.mk p ps op pr out br act (some (.sharedView e w))) = false := by
+  have hn : (some (PropertyIdentity.shared d) == some (PropertyIdentity.shared e)) = false := by
+    simp [h]
+  cases p <;> simp [sameDeclaringScope, PropertyIdentity.callableDeclaration, hn]
 
 /-- Replacing a callable's own component lists never changes its declaration identity. Its
     declaring parent and captured activations remain determinants. -/

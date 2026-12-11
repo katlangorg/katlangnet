@@ -1,13 +1,13 @@
 import KatLangArityLaws.DeclarationStructureAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.DeclarationStructureAdmission
+open KatLang KatLang.ValidationFrame KatLang.DeclarationStructureAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the admission checks refuse every internal pipeline step
 
 The owner decision of 2026-12-08 (option 4) extends the refusal of the internal materializer to the
 other three internal pipeline steps and applies the rule to the algorithm-level check as well. Right
-after the declaration identity rules, `checkProgramAdmission` and `checkAlgorithmAdmission` in
+after the declaration identity rules, `viewAdmittingCheckProgramAdmission` and `viewAdmittingCheckAlgorithmAdmission` in
 `lean/KatLang.lean` refuse a tree that holds, anywhere and whether called or not, a builtin the
 evaluator allocates for a lazy stage (`internalStepViolation?`, `Expr.holdsBuiltin`). The rule checks the
 materializer first (`AdmissionViolation.internalMaterializer`, the refusal the program check already
@@ -19,9 +19,9 @@ own applications of the four builtins are unchanged.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `checkAlgorithmAdmission`, `validateExplicitParamOutputInvariant`,
-  `checkProgramAdmission`, `validateExplicitParamOutputInvariantExpr`, `withAdmittedProgram` and
-  `runResultM` as they stood at `0ab794db`, verbatim except for the `stepAdmitting` names of the
+* **The former definitions** (§ 1): `viewAdmittingCheckAlgorithmAdmission`, `viewAdmittingValidateExplicitParamOutputInvariant`,
+  `viewAdmittingCheckProgramAdmission`, `viewAdmittingValidateExplicitParamOutputInvariantExpr`, `viewAdmittingWithAdmittedProgram` and
+  `viewAdmittingRunResultM` as they stood at `0ab794db`, verbatim except for the `stepAdmitting` names of the
   definitions and of the calls between them. The checks they call are unchanged and not copied. The
   materializer scan the former program check calls, `Expr.holdsInternalMaterializer`, is now the builtin
   scan `Expr.holdsBuiltin` at the materializer: the same function, by its definition.
@@ -76,6 +76,11 @@ structure rules and the duplicate name rule leave true, and the witnesses (§ 4)
 current definitions.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.InternalStepAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `0ab794db`) -/
@@ -94,7 +99,7 @@ def stepAdmittingCheckAlgorithmAdmission (a : Algorithm) (name : Ident := "condi
 def stepAdmittingValidateAlgorithm (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
   monadLift ((stepAdmittingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def stepAdmittingCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -106,18 +111,18 @@ def stepAdmittingCheckProgramAdmission (e : Expr) : Except AdmissionViolation Un
     .error .internalMaterializer
   validateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def stepAdmittingValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((stepAdmittingCheckProgramAdmission e).mapError AdmissionViolation.toError)
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `viewAdmittingWithAdmittedProgram`. -/
 def stepAdmittingWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   validateIncomingProgram e
   let e := (identifyPropertyExpr e).run' 0
   stepAdmittingValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def stepAdmittingRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   stepAdmittingWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }
@@ -234,8 +239,8 @@ theorem stepAdmittingCheckProgramAdmission_internalMaterializer {e : Expr}
 theorem checkProgramAdmission_internalStep {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (hf : aliasDeclarationFieldViolation? e = none)
     (hd : declarationIdentityViolation? e = none) (h : internalStepViolation? e = some v) :
-    checkProgramAdmission e = .error v := by
-  unfold checkProgramAdmission
+    viewAdmittingCheckProgramAdmission e = .error v := by
+  unfold viewAdmittingCheckProgramAdmission
   rw [hv, hf, hd, h]
   rfl
 
@@ -257,8 +262,8 @@ theorem checkAlgorithmAdmission_internalStep {a : Algorithm} {v : AdmissionViola
     (hf : aliasDeclarationFieldViolation? (.algorithmExpr a) = none)
     (hd : declarationIdentityViolation? (.algorithmExpr a) = none)
     (h : internalStepViolation? (.algorithmExpr a) = some v) :
-    checkAlgorithmAdmission a name = .error v := by
-  unfold checkAlgorithmAdmission
+    viewAdmittingCheckAlgorithmAdmission a name = .error v := by
+  unfold viewAdmittingCheckAlgorithmAdmission
   rw [hv, hf, hd, h]
   rfl
 
@@ -414,11 +419,11 @@ private theorem ok_of_toBool {ε : Type} {x : Except ε Unit} (h : x.toBool = tr
     verdict steps; the current one refuses each with its violation. The kernel evaluates both checks. -/
 theorem programs_differ :
     (stepAdmittingCheckProgramAdmission (program .mappedBuiltin) = .ok () ∧
-      checkProgramAdmission (program .mappedBuiltin) = .error .internalMapElement) ∧
+      viewAdmittingCheckProgramAdmission (program .mappedBuiltin) = .error .internalMapElement) ∧
     (stepAdmittingCheckProgramAdmission (program .keptBuiltin) = .ok () ∧
-      checkProgramAdmission (program .keptBuiltin) = .error .internalFilterVerdict) ∧
+      viewAdmittingCheckProgramAdmission (program .keptBuiltin) = .error .internalFilterVerdict) ∧
     (stepAdmittingCheckProgramAdmission (program .takenBuiltin) = .ok () ∧
-      checkProgramAdmission (program .takenBuiltin) = .error .internalTakeVerdict) :=
+      viewAdmittingCheckProgramAdmission (program .takenBuiltin) = .error .internalTakeVerdict) :=
   ⟨⟨ok_of_toBool (by decide +kernel),
       checkProgramAdmission_internalStep (by decide +kernel) (by decide +kernel) (by decide +kernel)
         (by decide +kernel)⟩,
@@ -433,13 +438,13 @@ theorem programs_differ :
     violation, the materializer included. -/
 theorem algorithms_differ :
     (stepAdmittingCheckAlgorithmAdmission (root .materializedBuiltin) = .ok () ∧
-      checkAlgorithmAdmission (root .materializedBuiltin) = .error .internalMaterializer) ∧
+      viewAdmittingCheckAlgorithmAdmission (root .materializedBuiltin) = .error .internalMaterializer) ∧
     (stepAdmittingCheckAlgorithmAdmission (root .mappedBuiltin) = .ok () ∧
-      checkAlgorithmAdmission (root .mappedBuiltin) = .error .internalMapElement) ∧
+      viewAdmittingCheckAlgorithmAdmission (root .mappedBuiltin) = .error .internalMapElement) ∧
     (stepAdmittingCheckAlgorithmAdmission (root .keptBuiltin) = .ok () ∧
-      checkAlgorithmAdmission (root .keptBuiltin) = .error .internalFilterVerdict) ∧
+      viewAdmittingCheckAlgorithmAdmission (root .keptBuiltin) = .error .internalFilterVerdict) ∧
     (stepAdmittingCheckAlgorithmAdmission (root .takenBuiltin) = .ok () ∧
-      checkAlgorithmAdmission (root .takenBuiltin) = .error .internalTakeVerdict) :=
+      viewAdmittingCheckAlgorithmAdmission (root .takenBuiltin) = .error .internalTakeVerdict) :=
   ⟨⟨ok_of_toBool (by decide +kernel),
       checkAlgorithmAdmission_internalStep _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
         (by decide +kernel)⟩,
@@ -456,11 +461,11 @@ theorem algorithms_differ :
 /-- **THE REFUSAL.** From every entry state the current public run refuses each of the three witnesses
     with its step's message and returns that state, for every root-row input. -/
 theorem refused (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM (program .mappedBuiltin) rootRows).runState s =
+    (viewAdmittingRunResultM (program .mappedBuiltin) rootRows).runState s =
       (.error (.illegalInEval internalMapElementMessage), s) ∧
-    (runResultM (program .keptBuiltin) rootRows).runState s =
+    (viewAdmittingRunResultM (program .keptBuiltin) rootRows).runState s =
       (.error (.illegalInEval internalFilterVerdictMessage), s) ∧
-    (runResultM (program .takenBuiltin) rootRows).runState s =
+    (viewAdmittingRunResultM (program .takenBuiltin) rootRows).runState s =
       (.error (.illegalInEval internalTakeVerdictMessage), s) := by
   have mapped : receivedStepRefusal? (program .mappedBuiltin) = some .internalMapElement := by decide +kernel
   have kept : receivedStepRefusal? (program .keptBuiltin) = some .internalFilterVerdict := by decide +kernel
@@ -468,7 +473,7 @@ theorem refused (rootRows : RootRowInputs) (s : EvalState) :
   -- The declaration structure rules and the duplicate name rule come after the internal step rule, so
   -- they leave each witness to it.
   have later (b : Builtin) (hb : internalStepViolation? ((identifyPropertyExpr (program b)).run' 0) ≠ none) :
-      (runResultM (program b) rootRows).runState s = (structureTrustingRunResultM (program b) rootRows).runState s := by
+      (viewAdmittingRunResultM (program b) rootRows).runState s = (structureTrustingRunResultM (program b) rootRows).runState s := by
     obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hb
     have hn : DuplicateNameAdmission.receivedDuplicateRefusal? (program b) = none := by
       unfold DuplicateNameAdmission.receivedDuplicateRefusal?
@@ -500,12 +505,12 @@ def observe (run : EvalM Result) : String :=
 -- message. The materializer witness was refused by both runs.
 #guard [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin].all fun b =>
   observe (stepAdmittingRunResultM (program b)) == reprStr (Result.atom 7)
-#guard observe (runResultM (program .mappedBuiltin)) == reprStr (Error.illegalInEval internalMapElementMessage)
-#guard observe (runResultM (program .keptBuiltin)) == reprStr (Error.illegalInEval internalFilterVerdictMessage)
-#guard observe (runResultM (program .takenBuiltin)) == reprStr (Error.illegalInEval internalTakeVerdictMessage)
+#guard observe (viewAdmittingRunResultM (program .mappedBuiltin)) == reprStr (Error.illegalInEval internalMapElementMessage)
+#guard observe (viewAdmittingRunResultM (program .keptBuiltin)) == reprStr (Error.illegalInEval internalFilterVerdictMessage)
+#guard observe (viewAdmittingRunResultM (program .takenBuiltin)) == reprStr (Error.illegalInEval internalTakeVerdictMessage)
 #guard observe (stepAdmittingRunResultM (program .materializedBuiltin)) ==
   reprStr (Error.illegalInEval internalMaterializerMessage)
-#guard observe (runResultM (program .materializedBuiltin)) ==
+#guard observe (viewAdmittingRunResultM (program .materializedBuiltin)) ==
   reprStr (Error.illegalInEval internalMaterializerMessage)
 
 end Witness

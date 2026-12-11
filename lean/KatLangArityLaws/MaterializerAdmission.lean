@@ -1,23 +1,23 @@
 import KatLangArityLaws.AliasFieldAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.AliasFieldAdmission
+open KatLang KatLang.ValidationFrame KatLang.AliasFieldAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the public admission check refuses the internal materializer
 
 Option 2 adds one refusal to the public admission check of
-`lean/KatLang.lean`: `checkProgramAdmission` refuses a program that holds the internal materializer
+`lean/KatLang.lean`: `viewAdmittingCheckProgramAdmission` refuses a program that holds the internal materializer
 `materializedBuiltin` anywhere (`Expr.holdsInternalMaterializer`) with
 `AdmissionViolation.internalMaterializer`, after the host provenance check and before the walk. The
 scan matches the builtin, never a name, so an ordinary declaration named `M` is admitted, while a host
 binding `M = materializedBuiltin` is refused whether or not anything calls it. The algorithm-level
-check `checkAlgorithmAdmission`, which no runner calls, is unchanged, and so are the evaluator's own
+check `viewAdmittingCheckAlgorithmAdmission`, which no runner calls, is unchanged, and so are the evaluator's own
 materializations (`materializeVia`), which allocate their applications after admission.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `checkProgramAdmission`, `validateExplicitParamOutputInvariantExpr`,
-  `withAdmittedProgram` and `runResultM` as they stood at `a02e20c7`, verbatim except for the
+* **The former definitions** (§ 1): `viewAdmittingCheckProgramAdmission`, `viewAdmittingValidateExplicitParamOutputInvariantExpr`,
+  `viewAdmittingWithAdmittedProgram` and `viewAdmittingRunResultM` as they stood at `a02e20c7`, verbatim except for the
   `historical` names of the definitions and of the calls between them.
 * **The current check over the former one** (§ 2), for EVERY program: the current check refuses with
   `internalMaterializer` exactly a program whose host provenance is clean and that holds the
@@ -53,27 +53,32 @@ decision of 2026-12-07 (option 2) on activated host levels (`HostActivationAdmis
 current ones on every program that holds no activated host level.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.MaterializerAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `a02e20c7`) -/
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def historicalCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
   validateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def historicalValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((historicalCheckProgramAdmission e).mapError AdmissionViolation.toError)
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `viewAdmittingWithAdmittedProgram`. -/
 def historicalWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   let e := (identifyPropertyExpr e).run' 0
   historicalValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def historicalRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   historicalWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }

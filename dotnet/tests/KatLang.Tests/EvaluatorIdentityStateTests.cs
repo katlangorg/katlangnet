@@ -388,10 +388,13 @@ public class EvaluatorIdentityStateTests
     {
         // A scope whose owner points back at the scope's own subtree (as every evaluator-wired
         // scope's owner does through Parent) is neither a cycle nor extra depth to the
-        // preflight, which enumerates exactly Parent, Opens, and Properties.
+        // preflight, which enumerates exactly Parent, Opens, and Properties. The scope presents
+        // its owner's own lists, as every evaluator-wired scope does (an owned scope is an
+        // occurrence of its owner's declaration).
         var parent = new ScopeCtx(null, [], []);
-        var owner = new Algorithm.User(parent, [new CaptureParameterPattern("n")], [], [], [new Expr.Param("n")]);
-        var scope = new ScopeCtx(parent, [], [new Property("P", owner)], ["n"])
+        var member = new Algorithm.User(null, [], [], [], [new Expr.Num(1)]);
+        var owner = new Algorithm.User(parent, [new CaptureParameterPattern("n")], [], [new Property("P", member)], [new Expr.Param("n")]);
+        var scope = new ScopeCtx(parent, owner.Opens, owner.Properties, ["n"])
         {
             Owner = owner,
             Activation = ParameterActivation.Capture(["n"], Evaluator.EvalCtx.Empty, [("n", new Result.Atom(1))]),
@@ -402,7 +405,7 @@ public class EvaluatorIdentityStateTests
         var children = new List<object>();
         for (var index = 0; AstStructuralPreflight.TryGetChild(selfOwned, index, out var child); index++)
             children.Add(child);
-        Assert.Equal([parent, owner], children);
+        Assert.Equal([parent, member], children);
 
         var wired = owner with { Parent = selfOwned };
         Assert.Null(AstStructuralPreflight.Check(wired, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));

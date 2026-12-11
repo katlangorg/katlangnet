@@ -64,7 +64,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate name rule over the structural parent search's programs HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate name rule over the direct member selection's programs HP-40, a duplicate name before a missing output HP-41, the declaration structure rules HP-42, and the duplicate name rule over the `open` target's programs HP-43.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate name rule over the structural parent search's programs HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's copies of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate name rule over the direct member selection's programs HP-40, a duplicate name before a missing output HP-41, the declaration structure rules HP-42, and the duplicate name rule over the `open` target's programs HP-43.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -122,7 +122,7 @@ public class HostParentDifferentialTests
     /// floor to 360 and, with its three successes HP-36e/f/g, the success-cache-guard floor to 406; none has a pre-wired parent.
     /// The declaration fields HP-37 raised the comparable floor to 377 and, with their eight successes HP-37d/e/g/h/k/l/m/n,
     /// the success-cache-guard floor to 430; none has a pre-wired parent. The reference heads through a pre-wired host level
-    /// HP-33l…o and the open walk's views of one admitted alias declaration HP-38 raised the comparable floor to 389, the
+    /// HP-33l…o and the open walk's copies of one admitted alias declaration HP-38 raised the comparable floor to 389, the
     /// pre-wired floor to 136 (HP-33l…o) and, with their five successes HP-33n and HP-38e…h, the success-cache-guard floor
     /// to 444. Option K's worksheet and its two successful controls HP-39 raised the comparable floor to 392 and, with the
     /// controls HP-39b/c, the success-cache-guard floor to 446. HP-40 adds 17 comparable direct member selections and seven named cache guards
@@ -137,7 +137,7 @@ public class HostParentDifferentialTests
     /// source control HP-35n (2026-12-08) raise the comparable floor to 431 and, with their two successes, the
     /// success-cache-guard floor to 475; neither has a pre-wired parent. The written-target comparison's numbers in a static
     /// target HP-36u/v (owner decision of 2026-12-08, option 2) raise the comparable floor to 433 and, with HP-36u's three
-    /// guards, the success-cache-guard floor to 478; neither has a pre-wired parent. The admitted views' replay HP-38i…m
+    /// guards, the success-cache-guard floor to 478; neither has a pre-wired parent. The replay of the copies HP-38i…m
     /// (owner decision of 2026-12-09 on list storage, option A) raises the comparable floor to 438 and, with three guards
     /// on each of its successes HP-38i/j/l, the success-cache-guard floor to 487; none has a pre-wired parent. The
     /// duplicate refusal of an `open` target's member step HP-43 (owner decision of 2026-12-09, option 1) raises the comparable
@@ -147,11 +147,19 @@ public class HostParentDifferentialTests
     /// duplicate name rule (owner decision of 2026-12-10, option A-1) refuses at admission the fourteen controls that
     /// returned a value beside or below a level declaring a name twice — HP-33g/h/i/j/k/n, HP-40n/o/p/q and HP-43u/v/y/z,
     /// thirty success guards — so the success-cache-guard floor fell to 473; the comparable and pre-wired floors are
-    /// unchanged, and <see cref="ExpectedFailureCacheGuardNames"/> pins the fourteen as failures.)
+    /// unchanged, and <see cref="ExpectedFailureCacheGuardNames"/> pins the fourteen as failures. The one declaration
+    /// rule (owner decision of 2026-12-10, option B-2) refuses at admission the five copies that returned a value though
+    /// they differ from their declaration — HP-34u, HP-37n, HP-38e, HP-42a and HP-42h, sixteen success guards — and
+    /// admits as one declaration the rebuilt lists of HP-14k/l/o and HP-38c/d, seven success guards; with the fourth
+    /// guard of the reworked wiring control HP-42g the success-cache-guard floor fell to 465. The comparable and
+    /// pre-wired floors are unchanged. The pre-wired scope of a block a declaration writes (owner decision of 2026-12-11)
+    /// adds the refused copies HP-42j/k, the same-parent control HP-42l and the shared member record of two declarations'
+    /// copies HP-42m, raising the comparable floor to 470, the pre-wired floor to 142 (HP-42j/k/l) and, with the five
+    /// guards of each of HP-42l and HP-42m, the success-cache-guard floor to 475.)
     /// </summary>
-    private const int MinimumComparableCases = 466;
-    private const int MinimumComparableCasesWithPreWiredParents = 139;
-    private const int MinimumSuccessCacheGuards = 473;
+    private const int MinimumComparableCases = 470;
+    private const int MinimumComparableCasesWithPreWiredParents = 142;
+    private const int MinimumSuccessCacheGuards = 475;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -289,10 +297,10 @@ public class HostParentDifferentialTests
         ("HP-05c", []), ("HP-05d", []), ("HP-05e", []), ("HP-05f", []), ("HP-05g", []), ("HP-05h", []), ("HP-05i", []), ("HP-05j", []),
         ("HP-08g", []), ("HP-08h", []), ("HP-08i", []), ("HP-08j", []),
         ("HP-13c", []), ("HP-13d", []), ("HP-13e", []), ("HP-13m", ["M"]),
-        ("HP-14b", ["F"]), ("HP-14g", []), ("HP-14i", ["R"]), ("HP-14k", []), ("HP-14l", []), ("HP-14o", []),
+        ("HP-14b", ["F"]), ("HP-14g", []), ("HP-14i", ["R"]),
         ("HP-14s", []), ("HP-14t", []), ("HP-14u", []),
-        // The algorithm body rule (owner decision of 2026-12-08, option 4) refuses DECON-CACHE-2's record copies that change a
-        // written body under its declaration, before anything is published.
+        // The one declaration rule refuses DECON-CACHE-2's record copies that change what is written under their
+        // declaration, before anything is published.
         ("HP-15a", ["a", "c"]), ("HP-15b", ["a", "c"]), ("HP-15c", ["a", "c"]), ("HP-15d", ["a", "c"]), ("HP-15e", ["a", "c"]),
         ("HP-16a", ["X"]), ("HP-16b", ["P", "Run"]), ("HP-16c", ["P", "Run"]),
         // EXPORTED-DETACHED: the mis-exposed trees are refused, and publish nothing under the false key.
@@ -374,11 +382,12 @@ public class HostParentDifferentialTests
         // The same through a pre-wired host level under a static reference: the name run, the member path, the dotted
         // target's receiver walk, and a nearer declaration that shadows the duplicate (HP-33n).
         ("HP-33l", ["A"]), ("HP-33m", ["K"]), ("HP-33n", ["A"]), ("HP-33o", ["K"]),
-        // The alias declaration rule (FWD-03): every SYN_W variant and the level-kind witnesses are refused at admission
-        // (nothing published); with a fresh R the carrier variants fail with the carrier's missing output.
+        // The one declaration rule, an alias's target (FWD-03): every SYN_W variant, the copy in a nested level and the
+        // level-kind witnesses are refused at admission (nothing published); with a fresh R the carrier variants fail with
+        // the carrier's missing output.
         ("HP-34a", ["A", "R", "C"]), ("HP-34c", ["A", "R", "C"]), ("HP-34e", ["A", "R", "C"]), ("HP-34g", ["A", "R", "C"]),
         ("HP-34i", ["A", "R", "C"]), ("HP-34j", ["A", "R", "C"]), ("HP-34k", ["A", "R", "C"]), ("HP-34l", ["A", "R", "C"]),
-        ("HP-34m", ["A", "R", "C", "m"]), ("HP-34o", ["A", "P"]), ("HP-34q", ["A", "P"]),
+        ("HP-34m", ["A", "R", "C", "m"]), ("HP-34o", ["A", "P"]), ("HP-34q", ["A", "P"]), ("HP-34u", ["A", "C", "D", "L"]),
         ("HP-34x", ["C", "D"]), ("HP-34y", ["C", "D"]), ("HP-34z", ["A", "B"]),
         // The host-built `.Algorithm` member routes: the selected local-only member refused through the detaching exported P,
         // the branch-only member refused (nothing published), and the intrinsic control over Box's value (Box published).
@@ -389,16 +398,15 @@ public class HostParentDifferentialTests
         ("HP-36i", ["A", "B"]), ("HP-36j", ["A", "B"]), ("HP-36k", ["A", "B"]), ("HP-36l", ["A", "B"]), ("HP-36m", ["A", "B"]),
         ("HP-36n", ["A", "B"]), ("HP-36o", ["A", "B"]), ("HP-36p", ["A", "B"]), ("HP-36q", ["A", "B"]), ("HP-36r", ["A", "B"]),
         ("HP-36s", ["A", "B"]), ("HP-36t", ["A", "B"]), ("HP-36v", ["A", "B"]),
-        // The declaration fields: every copy that changes its kind, opens or own declarations is refused at admission
-        // (nothing published, the tick never runs), as is the target-and-kind copy, by its target; the fresh carrier
-        // without an X of its own fails to find one after A.X published G's X.
+        // An alias's kind, opens and own declarations: every copy that changes one is refused at admission, wherever it is
+        // declared (nothing published, the tick never runs), as is the target-and-kind copy, by its target; the fresh
+        // carrier without an X of its own fails to find one after A.X published G's X.
         ("HP-37a", ["A", "B"]), ("HP-37b", ["A", "B"]), ("HP-37c", ["A", "B", "X"]), ("HP-37f", ["A", "B"]), ("HP-37i", ["A", "B"]),
-        ("HP-37j", ["A", "B"]), ("HP-37o", ["A", "B"]), ("HP-37p", ["A", "B"]), ("HP-37q", ["A", "B"]),
-        // The open walk's views of one admitted alias declaration: two views that open different providers make the open
-        // of both ambiguous, before anything is published. A copy of the target block that adds an output row under its
-        // declaration (the algorithm body rule) and a rebuilt member list holding another declaration (FWD-03's own
-        // declarations) are refused before evaluation.
-        ("HP-38a", ["A", "B"]), ("HP-38b", ["A", "B"]), ("HP-38c", ["A", "B"]), ("HP-38d", ["A", "B"]),
+        ("HP-37j", ["A", "B"]), ("HP-37n", ["A", "L"]), ("HP-37o", ["A", "B"]), ("HP-37p", ["A", "B"]), ("HP-37q", ["A", "B"]),
+        // Copies of one declaration under the open walk: a copy of the block U that declares another N, in an alias's
+        // target or among its own declarations, opened together or alone, one that also adds an output row, and a rebuilt
+        // member list holding another declaration are refused before evaluation.
+        ("HP-38a", ["A", "B"]), ("HP-38b", ["A", "B"]), ("HP-38e", ["Ra", "Rb"]),
         ("HP-38k", ["Ra", "Rb"]), ("HP-38m", ["A", "B"]),
         // Option K's worksheet: B(1) refuses y inside F(1) during P's detached evaluation, before P publishes.
         ("HP-39a", ["P"]),
@@ -411,8 +419,11 @@ public class HostParentDifferentialTests
         // A duplicate name before a missing output: the property read, the anonymous row and the explicit call of one body
         // that has both are refused for D at admission, before anything is published.
         ("HP-41a", ["D", "Mid"]), ("HP-41b", ["D"]), ("HP-41c", ["D", "Mid"]),
-        // The algorithm body rule's refusals: an output row, a parameter list and a branch list changed in a record copy.
-        ("HP-42b", ["A", "B"]), ("HP-42c", ["F", "G"]), ("HP-42d", ["F", "G"]),
+        // The one declaration rule over standalone algorithms: an open list, an output row, a parameter list, a branch list
+        // and the own declarations changed in a record copy.
+        ("HP-42a", ["G", "H", "X"]), ("HP-42b", ["A", "B"]), ("HP-42c", ["F", "G"]), ("HP-42d", ["F", "G"]), ("HP-42h", ["A", "B", "P"]),
+        // A block the copy writes, pre-wired under another host parent: an `open` target (HP-42j) and a member (HP-42k).
+        ("HP-42j", ["A", "B", "Run", "V", "Y"]), ("HP-42k", ["A", "B", "Z"]),
         // The duplicate name rule over the `open` target's programs: Mid, or a pre-wired level, declares a name twice, in
         // both orders, whatever the `open` target does — step through the name, written or crossed, step through another
         // (HP-43u/v), miss (HP-43w/x/aa), or go unconsulted (HP-43y/z) — each refused at admission, before anything is
@@ -515,7 +526,7 @@ public class HostParentDifferentialTests
         // the member duplicate refusal's five controls HP-40m…q, the bare-first order HP-35m and its source control HP-35n, and
         // the algorithm body rule's constructed-anew twins HP-15f…j and successful declaration structure cases HP-42a/e/f/g/h/i
         // (that rule made DECON-CACHE-2's HP-15a…e refusals, so the count rose by six; the floor trailed at 221 until 2026-12-08),
-        // and the admitted views' controls HP-38i/j/l (2026-12-09), and the `open` step refusal's six controls HP-43s…v/y/z
+        // and the copies' replay controls HP-38i/j/l (2026-12-09), and the `open` step refusal's six controls HP-43s…v/y/z
         // (2026-12-09). The duplicate name rule (owner decision of 2026-12-10, option A-1) made fourteen of these controls
         // refusals — HP-33g/h/i/j/k/n, HP-40n/o/p/q and HP-43u/v/y/z — so the count fell by fourteen.
         const int MinimumStructuralGuards = 223;
@@ -1984,7 +1995,8 @@ public class HostParentDifferentialTests
     /// pinned divergence (C# <c>err ambiguousOpen</c>, Lean <c>ok raw=7 n=1</c>); its C# expectation is
     /// UNCHANGED and Lean now agrees through the generated guard. HP-14e/g/i separate identities that only
     /// an empty host ANCESTOR distinguishes (cache owner, NEED-04 callable, runtime-alias binding cell);
-    /// HP-14f/h/j are their one-object controls.
+    /// HP-14f/h/j are their one-object controls. HP-14k/l/o hold a declaration and a copy of it whose nonempty
+    /// list is rebuilt alike: one written declaration, so one callable and one provider (the one declaration rule).
     /// </summary>
     [Theory]
     [InlineData("HP-14a", "ok raw=7 n=1")]
@@ -1995,11 +2007,11 @@ public class HostParentDifferentialTests
     [InlineData("HP-14h", "ok raw=0 n=1")]
     [InlineData("HP-14i", "err type")]
     [InlineData("HP-14j", "ok raw=0 n=1")]
-    [InlineData("HP-14k", "err type")]
-    [InlineData("HP-14l", "err type")]
+    [InlineData("HP-14k", "ok raw=0 n=1")]
+    [InlineData("HP-14l", "ok raw=0 n=1")]
     [InlineData("HP-14m", "ok raw=0 n=1")]
     [InlineData("HP-14n", "ok raw=0 n=1")]
-    [InlineData("HP-14o", "err ambiguousOpen")]
+    [InlineData("HP-14o", "ok raw=7 n=1")]
     [InlineData("HP-14p", "ok raw=7 n=1")]
     [InlineData("HP-14q", "ok raw=S[7, 7] n=2")]
     [InlineData("HP-14r", "ok raw=S[7, 7] n=2")]

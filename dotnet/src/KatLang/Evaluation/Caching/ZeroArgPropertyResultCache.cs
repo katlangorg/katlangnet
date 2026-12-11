@@ -257,7 +257,7 @@ internal readonly record struct ZeroArgPropertyCacheKey(
     public static ZeroArgPropertyCacheKey FromExecution(ZeroArgPropertyExecution execution)
         => new(
             execution.Owner.CacheIdentity,
-            execution.Binding,
+            PropertyBindingIdentity.Of(execution.Binding),
             EnvironmentIdentity(
                 execution.Binding.Exposure == PropertyExposure.Exported,
                 execution.DeclaringScope,
@@ -273,7 +273,7 @@ internal readonly record struct ZeroArgPropertyCacheKey(
     /// structural scope, every ownerless host level by reference, HOST-ALIAS-R14 / HOST-NESTED-1),
     /// the alias's DECLARATION in the binding slot (an inline alias
     /// has no property and keeps its existing structural wiring identity; a declaration is never a
-    /// <see cref="Property"/>, so a cell key equals no
+    /// property binding (<see cref="PropertyBindingIdentity"/>), so a cell key equals no
     /// property key) and the SAME environment component (<see cref="EnvironmentIdentity"/>):
     /// <list type="bullet">
     ///   <item>an alias whose own property is <see cref="PropertyExposure.Exported"/> has one cell
@@ -347,13 +347,13 @@ internal sealed class StructuralOwnerIdentity
     private static readonly StructuralOwnerIdentity EmptyChain = new(declaration: null, chain: null);
 
     // The chain from the first level outward; null for the empty chain. Every level of it is structure only
-    // (ScopeChainIdentity): HOST-NESTED-1's ownerless host-built levels by reference, otherwise lists.
+    // (ScopeChainIdentity): HOST-NESTED-1's ownerless host-built levels by reference, otherwise declaration identities.
     private readonly ScopeChainIdentity? _chain;
     // By reference: the owner's declaration token (FromPropertyOwner, FromPropertyScope); null otherwise.
-    private readonly object? _declaration;
+    private readonly DeclarationIdentity? _declaration;
     private readonly int _hashCode;
 
-    internal StructuralOwnerIdentity(object? declaration, ScopeChainIdentity? chain)
+    internal StructuralOwnerIdentity(DeclarationIdentity? declaration, ScopeChainIdentity? chain)
     {
         _declaration = declaration;
         _chain = chain;
@@ -363,63 +363,65 @@ internal sealed class StructuralOwnerIdentity
     }
 
     public static StructuralOwnerIdentity FromOwner(Algorithm owner, bool includeDeclaration = false)
-        => FromOwnerComponents(owner.Opens, owner.Properties, owner.Parent, includeDeclaration ? owner.Declaration : null);
+        => FromOwnerComponents(
+            ScopeChainIdentity.ComponentOf(owner.Declaration, owner.Opens, owner.Properties),
+            owner.Parent,
+            includeDeclaration ? owner.Declaration : null);
 
     /// <summary>
     /// A property owner's wired scope: the same construction as <see cref="FromPropertyOwner"/>,
-    /// with the declaration from its owner and the resolving components from the actual scope view.
-    /// An evaluator-owned scope's identity is built once (<see cref="ScopeKeyFacts.PropertyScopeIdentity"/>).
+    /// with the declaration from its owner and the resolving chain from the actual scope view.
+    /// An evaluator-owned scope's identity is built once (<see cref="ScopeKeyFacts.PropertyScopeIdentity"/>);
+    /// an ownerless host level has no declaration and is its own object (<see cref="FromScope"/>).
     /// </summary>
     internal static StructuralOwnerIdentity FromPropertyScope(ScopeCtx scope)
         => scope.Owner is not null
             ? ScopeKeyFacts.Of(scope).PropertyScopeIdentity()
-            : FromOwnerComponents(scope.Opens, scope.Properties, scope.Parent, scope.Declaration);
+            : FromScope(scope);
 
     /// <summary>
-    /// The owner's components over its parent's chain. Every cache request computes its key (CACHE-PUB-1
+    /// The owner's own level over its parent's chain. Every cache request computes its key (CACHE-PUB-1
     /// added the explicit zero-supply invocations): over an evaluator-owned parent the chain is the
     /// parent's memoized identity and the identity last built over it is reused
     /// (<see cref="ScopeKeyFacts.ChildOwnerIdentity"/>); a host-built parent's chain is described afresh.
     /// The owner itself is an evaluator-owned level, never a host one.
     /// </summary>
     private static StructuralOwnerIdentity FromOwnerComponents(
-        IReadOnlyList<Expr> opens,
-        IReadOnlyList<Property> properties,
+        DeclarationIdentity? component,
         ScopeCtx? parent,
-        object? declaration)
+        DeclarationIdentity? declaration)
         => parent is { Owner: not null }
-            ? ScopeKeyFacts.Of(parent).ChildOwnerIdentity(declaration, opens, properties)
+            ? ScopeKeyFacts.Of(parent).ChildOwnerIdentity(declaration, component)
             : new StructuralOwnerIdentity(
                 declaration,
-                new ScopeChainIdentity(opens, properties, hostLevel: null, ScopeKeyFacts.Describe(parent).Chain));
+                new ScopeChainIdentity(component, hostLevel: null, ScopeKeyFacts.Describe(parent).Chain));
 
     internal static StructuralOwnerIdentity FromPropertyOwner(Algorithm owner)
         => FromOwner(owner, includeDeclaration: true);
 
     /// <summary>
     /// True when this is the property-owner identity of an owner with the declaration token
-    /// <paramref name="declaration"/> whose OWN property list is <paramref name="properties"/>
-    /// (by reference): the root-owner check of <see cref="RootPropertyObservationSink"/>. The
+    /// <paramref name="declaration"/>, whichever lists the occurrence holds (one declaration identity is one written
+    /// declaration): the root-owner check of <see cref="RootPropertyObservationSink"/>. The
     /// parent chain is deliberately not compared — wiring gives the root a run-specific parent.
     /// </summary>
-    internal bool IsPropertyOwner(object? declaration, IReadOnlyList<Property> properties)
-        => ReferenceEquals(_declaration, declaration)
-            && _chain is { } first
-            && ReferenceEquals(first.Properties, properties);
+    internal bool IsPropertyOwner(DeclarationIdentity? declaration)
+        => declaration is not null
+            && ReferenceEquals(_declaration, declaration)
+            && _chain is { HostLevel: null };
 
     /// <summary>
-    /// Whether this identity was built for exactly these owner components — the same declaration and the
-    /// same opens and property LISTS — so it may stand for a new construction over the same parent chain
+    /// Whether this identity was built for exactly this owner level — the same declaration token and the same
+    /// component — so it may stand for a new construction over the same parent chain
     /// (<see cref="ScopeKeyFacts.ChildOwnerIdentity"/>).
     /// </summary>
-    internal bool IsOwnerIdentityOf(object? declaration, IReadOnlyList<Expr> opens, IReadOnlyList<Property> properties)
+    internal bool IsOwnerIdentityOf(DeclarationIdentity? declaration, DeclarationIdentity? component)
         => ReferenceEquals(_declaration, declaration)
             && _chain is { HostLevel: null } first
-            && ReferenceEquals(first.Opens, opens)
-            && ReferenceEquals(first.Properties, properties);
+            && ReferenceEquals(first.Component, component);
 
     /// <summary>
-    /// The resolving identity of a SCOPE chain itself — each level's opens and properties, from
+    /// The resolving identity of a SCOPE chain itself — each level's component, from
     /// <paramref name="scope"/> outward — with no owner declaration: what a name looked up from a
     /// body wired under <paramref name="scope"/> can select. A null scope is the empty chain.
     /// <para>Every OWNERLESS host-built level of the chain — <paramref name="scope"/> itself or any
@@ -431,7 +433,7 @@ internal sealed class StructuralOwnerIdentity
     /// property entries are already separate — share no alias memo either, whether the alias is
     /// declared in the host level itself (HOST-ALIAS-R14) or in an evaluator-owned level beneath it.
     /// Evaluator-created levels always have an owner, so rebuilt evaluator scopes keep comparing
-    /// structurally. An evaluator-owned scope's identity is built once
+    /// by declaration. An evaluator-owned scope's identity is built once
     /// (<see cref="ScopeKeyFacts.ScopeIdentity"/>); a host-built one is described afresh.</para>
     /// </summary>
     internal static StructuralOwnerIdentity FromScope(ScopeCtx? scope)
@@ -444,14 +446,14 @@ internal sealed class StructuralOwnerIdentity
 
     /// <summary>
     /// The same declaration token and the same resolving chain (<see cref="ScopeChainIdentity.ChainsEqual"/>):
-    /// at every level the same ownerless host level (or none), and opens/properties that are the same list or
-    /// both empty. A scope level participates in name resolution ONLY through its opens and properties, so
-    /// two EMPTY lists resolve identically no matter which instance they are. Comparing them by
-    /// reference would split otherwise-equivalent chains: the parser gives every elaborated
-    /// helper — for example each target of one assignment deconstruction — its own empty
-    /// collections, so a per-target wrapper level would make every target look like a different
-    /// owner. Non-empty lists still compare by REFERENCE: they are the live declaration lists,
-    /// and two distinct lists are two distinct scopes even when their contents look alike.
+    /// at every level the same ownerless host level (or none) and the same component, the declaration identity of a
+    /// level that declares something (<see cref="ScopeChainIdentity.ComponentOf"/>). A scope level participates in
+    /// name resolution ONLY through its opens and properties, so every level that declares nothing resolves alike:
+    /// the parser gives every elaborated helper — for example each target of one assignment deconstruction — its own
+    /// empty collections, and a per-target wrapper level must not make every target look like a different owner. A
+    /// level that declares something is its declaration (THE ONE DECLARATION RULE): an occurrence that holds a list
+    /// built again with the same contents is the same level, and two declarations are two levels even when they share
+    /// a list.
     /// </summary>
     public override bool Equals(object? obj)
         => ReferenceEquals(this, obj)
@@ -461,6 +463,46 @@ internal sealed class StructuralOwnerIdentity
                 && ScopeChainIdentity.ChainsEqual(_chain, other._chain));
 
     public override int GetHashCode() => _hashCode;
+}
+
+/// <summary>
+/// THE BINDING COMPONENT of a property-style key (<see cref="ZeroArgPropertyCacheKey.BindingIdentity"/>, the alias memo
+/// <c>Evaluator.AliasTargetKey</c>; Lean: the key's <c>propertyName</c> and <c>propertyAlgorithm</c>): the property's
+/// WRITTEN MEMBER, as THE ONE DECLARATION RULE compares one (<see cref="WrittenDeclarations.SameMember"/>: its name,
+/// visibility, exposure, owner metadata, the declaration its value is and the scope that value is pre-wired under).
+/// The component holds the record the key was
+/// made from, and two records of one written member are one binding: one declaration identity is one written
+/// declaration, its own declarations included, so a property list built again around record copies keys no second
+/// entry. The member is compared whole, never by its name alone, because a binding is not always a declaration of the
+/// level the key's owner names: a loaded module root that is an alias is wired under its chain's root level while its
+/// holder is declared elsewhere, so two holders spelled alike that hold two different modules are two bindings. Any
+/// other binding component (a declaration identity, an evaluator object) is no property and compares by reference.
+/// </summary>
+internal static class PropertyBindingIdentity
+{
+    /// <summary>The binding component of <paramref name="property"/>: the record itself.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static object Of(Property property) => property;
+
+    /// <summary>Whether two binding components are one: the same object, or two records of one written member.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool Equal(object x, object y)
+        => ReferenceEquals(x, y) || (x is Property first && y is Property second && WrittenDeclarations.SameMember(first, second));
+
+    /// <summary>The hash of a binding component, from parts <see cref="Equal"/> compares.</summary>
+    internal static int Hash(object binding)
+        => binding is Property property
+            ? HashCode.Combine(
+                property.Name is { } name ? StringComparer.Ordinal.GetHashCode(name) : 0,
+                property.IsPublic,
+                property.Exposure,
+                property.Value switch
+                {
+                    Algorithm.Builtin builtin => builtin.Id.GetHashCode(),
+                    { Declaration: { } declaration } => RuntimeHelpers.GetHashCode(declaration),
+                    var value => RuntimeHelpers.GetHashCode(value),
+                })
+            : RuntimeHelpers.GetHashCode(binding);
 }
 
 internal sealed class ZeroArgPropertyCacheKeyComparer : IEqualityComparer<ZeroArgPropertyCacheKey>
@@ -473,15 +515,15 @@ internal sealed class ZeroArgPropertyCacheKeyComparer : IEqualityComparer<ZeroAr
 
     // The reference components first: they decide most mismatches without reading the owner's chain.
     public bool Equals(ZeroArgPropertyCacheKey x, ZeroArgPropertyCacheKey y)
-        => ReferenceEquals(x.BindingIdentity, y.BindingIdentity)
+        => PropertyBindingIdentity.Equal(x.BindingIdentity, y.BindingIdentity)
             && ReferenceEquals(x.ValueEnvironmentIdentity, y.ValueEnvironmentIdentity)
             && ReferenceEquals(x.RunIdentity, y.RunIdentity)
             && OwnerIdentityEquals(x.OwnerIdentity, y.OwnerIdentity);
 
     /// <summary>
     /// Declaring-scope identity is a computed <see cref="StructuralOwnerIdentity"/>
-    /// whose equality treats empty scope components as resolution-equivalent and
-    /// compares non-empty components by reference — or, for a property declared in an
+    /// whose equality treats levels that declare nothing as resolution-equivalent and
+    /// compares every other evaluator-owned level by its declaration identity (THE ONE DECLARATION RULE) — or, for a property declared in an
     /// ownerless host-built level (<see cref="PropertyDeclaringOwner"/>, CACHE-OWNER-D3), that
     /// <see cref="ScopeCtx"/> object itself, compared by REFERENCE (never its record equality).
     /// The two kinds never collide: a structural identity equals only a structural identity.
@@ -496,7 +538,7 @@ internal sealed class ZeroArgPropertyCacheKeyComparer : IEqualityComparer<ZeroAr
         hash.Add(obj.OwnerIdentity is StructuralOwnerIdentity structural
             ? structural.GetHashCode()
             : RuntimeHelpers.GetHashCode(obj.OwnerIdentity));
-        hash.Add(RuntimeHelpers.GetHashCode(obj.BindingIdentity));
+        hash.Add(PropertyBindingIdentity.Hash(obj.BindingIdentity));
         hash.Add(RuntimeHelpers.GetHashCode(obj.ValueEnvironmentIdentity));
         hash.Add(RuntimeHelpers.GetHashCode(obj.RunIdentity));
         return hash.ToHashCode();

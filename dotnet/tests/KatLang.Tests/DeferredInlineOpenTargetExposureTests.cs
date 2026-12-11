@@ -441,7 +441,7 @@ public class DeferredInlineOpenTargetExposureTests
             loader.DeferredRegionCount > 0, null, out var deferredOperation, CancellationToken.None);
         Assert.Null(rejected);
         Assert.Empty(diagnostics);
-        var exposed = PropertyExposureResolver.ResolveCompilation(input.Take(), null, null, modules, CancellationToken.None);
+        var exposed = PropertyExposureResolver.ResolveCompilation(input.Take(), null, null, modules, input.TakeExposureElaborations(), CancellationToken.None);
         modules.Publish(deferredOperation?.Freeze());
         return (exposed, Outcome(await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(exposed), null, CancellationToken.None)));
     }

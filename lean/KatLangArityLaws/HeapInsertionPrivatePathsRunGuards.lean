@@ -40,7 +40,7 @@ caller recovers the E-26 replay at every fuel (`replayEdges_entry`).
   agrees for the other `k` from 0 to 12 (the original forged witness in `HeapInsertionPrivatePathsGuards` is
   unchanged). These are low-level runs from `ctxM`: under option 2 the public
   run refuses every program that holds the internal materializer at admission
-  (`AdmissionViolation.internalMaterializer`), the nested-discovery program included (checked below).
+  (`AdmissionViolation.internalOperation`), the nested-discovery program included (checked below).
 * § 4 A VERDICT CELL THAT IS A RECORD. On a framed heap whose pending source names a recorded path cell as a
   candidate's verdict cell, discovery reads the record: production `[1]`, the plan side `[3]`, in the verdict
   error. Kept as data, the sides agree. The chain's `NoRecord` requests are needed for verdict reads too.

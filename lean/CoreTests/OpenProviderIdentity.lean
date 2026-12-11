@@ -84,9 +84,12 @@ def declared (name : String) (value : Int) : KatLang.PropDef :=
 
 -- ONE shared declaration (one written declaration reached at two syntax sites, as the C#
 -- encoder carries it: one `.shared` id) held by two properties of one scope is one provider —
--- NEED-04 already calls the two holders one callable.
+-- NEED-04 already calls the two holders one callable. Its member is shared with it (one
+-- property slot, one algorithm): an unmarked member block would be a fresh declaration at each
+-- site, and the one declaration rule refuses a declaration that holds two.
 def sharedProvider : Algorithm :=
-  (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] []).withDeclarationId (some (.shared 0))
+  (alg [] [] [{ publicProp "X" ((alg [] [] [] [.num 7]).withDeclarationId (some (.shared 1)))
+    with identity := some (.shared 1) }] []).withDeclarationId (some (.shared 0))
 
 #guard evaluatesTo (openAtRoot [.resolve "A", .resolve "B"]
   [privateProp "A" sharedProvider, privateProp "B" sharedProvider]) (.atom 7)

@@ -2,33 +2,35 @@ import KatLang
 import CoreTests.Common
 
 /-!
-The declaration identity rules (owner decision of 2026-12-07, option D): the public admission check
-(`checkProgramAdmission`, after the alias declaration rules) refuses a hand-built program whose
-explicit declaration identities are incoherent, before evaluation or publication
-(`declarationIdentityViolation?`).
+Lean's explicit identities under the one declaration rule (owner decision of 2026-12-10, option B-2):
+the public admission check (`checkProgramAdmission`) refuses a hand-built program whose explicit
+identities do not state one written declaration for every declaration identity, before evaluation or
+publication (`declarationViolation?`). Two parts of the rule read them.
 
-1. THE PROPERTY IDENTITY RULE (`propertyIdentityViolation?`): one shared property identity must
-   denote one property definition — the same name, visibility, exposure, owner metadata and declared
-   algorithm (`propertyDefinitionsAgree`). Reusing the identity for the same property stays valid.
-2. THE OWNER VIEW RULE (`ownerViewViolation?`): one owner declaration requires distinct tokens for distinguishably different
-   lists (`propertyListsAgree`, including explicit slot identities within a declaring context). Distinct lists need distinct view tokens (`.sharedView`, `.moduleView`); an identical
-   view reached repeatedly is legitimate sharing.
+1. `DeclarationField.property`: one shared property identity denotes one property definition — the
+   same name, visibility, exposure, owner metadata and declared algorithm, pre-wired under the same
+   scope (`declarationMembersAgree`).
+   Reusing the identity for the same property stays valid.
+2. `DeclarationField.declarations`: every occurrence of one declaration presents one list of own
+   declarations and, in one enclosing scope, writes each of them under one property slot
+   (`memberSlotsDiffer`). A view token (`.sharedView`, `.moduleView`) separates nothing: every view of
+   a declaration is that declaration, in the rule and in every key, and a changed copy takes a fresh
+   declaration identity.
 
-Both compare declaration data only: no property is evaluated. In a program that breaks both rules
-the property identity conflict is reported.
+All compare declaration data only: no property is evaluated. A property identity conflict is reported
+before a different list.
 
 The fixtures are the fixed-activation runtime witness of
-`docs/design/experiments/alias-scope-identity/ScopeIdentity.lean` § 2: `F(k)` declares two owner views
+`docs/design/experiments/alias-scope-identity/ScopeIdentity.lean` § 2: `F(k)` declares two occurrences
 `L` and `M` of one declaration, each with the slots `A` (exported) and `B` (local-only on `k`), and every
 slot holds an alias whose row `Pick(tick()).Algorithm` selects `Ten` on its first establishment and
-`Hun` on a second one. So `(10, 10)` is one binding cell and `(10, 100)` two. Before the rules the
+`Hun` on a second one. So `(10, 10)` is one binding cell and `(10, 100)` two. Without the rule the
 unmarked permutation was admitted and read one cell for an exported and a local-only slot of
-different owner views, `(10, 10)`; `KatLangArityLaws/IdentityCoherenceAdmission.lean` keeps that
-former outcome as its witness. The C# encoder's views of the same host graphs (`witness-dag`,
-`witness-copy`, `witness-c3` in the experiment's census) mark one owner reached twice with shared
-slot identities and give distinct component lists distinct view tokens; the generated corpora
-(`CoreTests/HostParentDifferential.lean`, among them HP-14q, HP-14r and HP-34x with view tokens) run
-the encoder's actual output.
+different lists, `(10, 10)`; `KatLangArityLaws/IdentityCoherenceAdmission.lean` keeps that former
+outcome as its witness. The C# encoder marks one owner reached twice with one declaration identity
+and shared slot identities, and numbers the own declarations of every occurrence of one written
+declaration alike; the generated corpora (`CoreTests/HostParentDifferential.lean`) run the encoder's
+actual output.
 -/
 
 namespace KatLangTests.DeclarationIdentityCoherence
@@ -60,8 +62,8 @@ def row : Expr := .dotCall (.call (.resolve "Pick") [.call (.resolve "tick") []]
 
 def aliasOf (declaration : Nat) : Algorithm := .alias none [] [] row (some (.shared declaration))
 
-/-- An owner view of declaration `owner`: slot `A` (exported) holds alias `first`, slot `B` (local-only
-    on `k`) holds alias `second`; `a` and `b` are the slots' property identities (`none`:
+/-- An occurrence of the declaration `owner`: slot `A` (exported) holds alias `first`, slot `B`
+    (local-only on `k`) holds alias `second`; `a` and `b` are the slots' property identities (`none`:
     identification assigns fresh ones). -/
 def view (first second : Nat) (owner : PropertyIdentity) (a b : Option PropertyIdentity) : Algorithm :=
   (alg [] []
@@ -91,7 +93,7 @@ def shared (n : Nat) : Option PropertyIdentity := some (.shared n)
 def permutation (ownerL ownerM : PropertyIdentity) (aL bL aM bM : Option PropertyIdentity) : Expr :=
   program (view 7 8 ownerL aL bL) (view 8 7 ownerM aM bM) "B"
 
-/-- THE COPY: both views hold alias 7 in `A` and alias 8 in `B`; the rows read `L.A` and `M.A`. -/
+/-- THE COPY: both occurrences hold alias 7 in `A` and alias 8 in `B`; the rows read `L.A` and `M.A`. -/
 def copy (ownerL ownerM : PropertyIdentity) (aL bL aM bM : Option PropertyIdentity) : Expr :=
   program (view 7 8 ownerL aL bL) (view 7 8 ownerM aM bM) "A"
 
@@ -112,57 +114,79 @@ def refusedWith (e : Expr) (v : AdmissionViolation) : Bool :=
    | (.error err, state) => reprStr err == reprStr v.toError && reprStr state == reprStr EvalState.empty
    | (.ok _, _) => false)
 
-/-- Which of the two rules a program breaks, each judged on its own: (property identity, owner view). -/
+/-- Whether the rule finds, somewhere in the identified tree, a property identity conflict and a
+    different list of own declarations. -/
 def broken (e : Expr) : Bool × Bool :=
-  ((propertyIdentityViolation? (identified e)).isSome, (ownerViewViolation? (identified e)).isSome)
+  let differences := declarationDifferences (identified e)
+  (differences.any fun d => match d with | .property .. => true | _ => false,
+   differences.contains .declarations)
 
-def propertyConflict : AdmissionViolation := .propertyIdentityConflict 10 "A" "A"
-def ownerConflict : AdmissionViolation := .ownerViewConflict "shared 20"
+def propertyConflict : AdmissionViolation := .declarationConflict (.property 10 "A" "A")
+def listConflict : AdmissionViolation := .declarationConflict .declarations
 
-/-! ## 1. Each rule on its own -/
+/-! ## 1. Each part on its own -/
 
--- THE PROPERTY IDENTITY RULE ALONE. Distinct view tokens keep the owners apart, but the slot identity
--- 10 is given to `A` holding alias 7 in `L` and to `A` holding alias 8 in `M`: two definitions.
+-- A PROPERTY IDENTITY ON TWO DEFINITIONS. The slot identity 10 is given to `A` holding alias 7 in `L`
+-- and to `A` holding alias 8 in `M`. The two lists differ as well; the property identity is reported.
 def tokensKeptIds : Expr := permutation (.sharedView 20 1) (.sharedView 20 2) (shared 10) (shared 11) (shared 10) (shared 11)
-#guard broken tokensKeptIds == (true, false)
+#guard broken tokensKeptIds == (true, true)
 #guard refusedWith tokensKeptIds propertyConflict
 -- The diagnostic names the identity and both definitions' names, then asks for a fresh identity.
 #guard observe tokensKeptIds == ("refused: " ++ propertyIdentityConflictMessage 10 "A" "A", 0)
 #guard propertyIdentityConflictMessage 10 "A" "A" ==
   "property identity 10 is given to two different property definitions (A and A); " ++
     "one property identity must denote one definition: give the changed property a fresh identity"
--- The conflict is in declaration data: the two definitions name different alias declarations.
-#guard match propertyIdentityConflictExpr? (identified tokensKeptIds) with
-  | some (10, first, second) => first.alg.declarationId == some (.shared 7) &&
-      second.alg.declarationId == some (.shared 8) && !propertyDefinitionsAgree first second
-  | _ => false
 
--- THE OWNER VIEW RULE ALONE. Identification gives the unmarked slots fresh identities, so no property
--- identity is reused, but one owner declaration without view tokens presents two property lists.
+-- TWO LISTS OF OWN DECLARATIONS. Identification gives the unmarked slots fresh identities, so no
+-- property identity is reused, but one declaration presents two lists.
 def unmarkedFresh : Expr := permutation (.shared 20) (.shared 20) none none none none
 #guard broken unmarkedFresh == (false, true)
-#guard refusedWith unmarkedFresh ownerConflict
-#guard observe unmarkedFresh == ("refused: " ++ ownerViewConflictMessage "shared 20", 0)
-#guard ownerViewConflictMessage "shared 20" ==
-  "owner declaration shared 20 presents two different property lists without distinct view tokens; " ++
-    "give each distinct view of the owner its own view token, or present one property list"
--- Distinct explicit slot identities, still without view tokens: the same refusal.
-#guard refusedWith (permutation (.shared 20) (.shared 20) (shared 10) (shared 11) (shared 12) (shared 13)) ownerConflict
--- A module owner is judged the same way, and named as such.
-#guard refusedWith (permutation (.module 20) (.module 20) none none none none) (.ownerViewConflict "module 20")
--- Indistinguishable lists of unmarked slots stay admissible after identification.
+#guard refusedWith unmarkedFresh listConflict
+#guard observe unmarkedFresh == ("refused: " ++ declarationConflictMessage .declarations, 0)
+#guard declarationConflictMessage .declarations ==
+  "algorithms that share one declaration identity differ in their own declarations; one algorithm declaration " ++
+    "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
+    "algorithm instead of copying one and changing its declarations)"
+-- Distinct explicit slot identities: the same refusal.
+#guard refusedWith (permutation (.shared 20) (.shared 20) (shared 10) (shared 11) (shared 12) (shared 13)) listConflict
+-- A module declaration is judged the same way.
+#guard refusedWith (permutation (.module 20) (.module 20) none none none none) listConflict
+-- Equal lists of unmarked slots are one written declaration; each unmarked slot is a slot of its own,
+-- so the two reads establish two cells.
 #guard verdict (copy (.shared 20) (.shared 20) none none none none) == none
+#guard observe (copy (.shared 20) (.shared 20) none none none none) == ("S[10, 100]", 2)
 
-/-! ## 2. Both rules: the combined unmarked permutation -/
+-- TWO VIEW TOKENS. The same lists under two view tokens are ONE declaration: every view of it is that
+-- declaration in every key, so both reads use ONE cell, `(10, 10)` (formerly two views, `(10, 100)`
+-- from two cells).
+def markedCopy : Expr := copy (.sharedView 20 1) (.sharedView 20 2) (shared 10) (shared 11) (shared 10) (shared 11)
+#guard broken markedCopy == (false, false)
+#guard verdict markedCopy == none
+#guard observe markedCopy == ("S[10, 10]", 1)
+-- With unmarked slots each read has a slot of its own, as without view tokens.
+#guard verdict (copy (.sharedView 20 1) (.sharedView 20 2) none none none none) == none
+#guard observe (copy (.sharedView 20 1) (.sharedView 20 2) none none none none) == ("S[10, 100]", 2)
+-- One occurrence under a view token and one unmarked are one declaration too, in either order: a key
+-- reads whether a level declares something from its own lists, never from a view token, so both reads
+-- use ONE cell.
+#guard verdict (copy (.sharedView 20 1) (.shared 20) (shared 10) (shared 11) (shared 10) (shared 11)) == none
+#guard observe (copy (.sharedView 20 1) (.shared 20) (shared 10) (shared 11) (shared 10) (shared 11)) ==
+  ("S[10, 10]", 1)
+#guard observe (copy (.shared 20) (.sharedView 20 1) (shared 10) (shared 11) (shared 10) (shared 11)) ==
+  ("S[10, 10]", 1)
+-- The same lists whose members are written under different property slots in one enclosing scope: one
+-- member would be two cache entries, a difference in the own declarations.
+#guard refusedWith (copy (.shared 20) (.shared 20) (shared 10) (shared 11) (shared 12) (shared 13)) listConflict
 
--- The C3 tree of the experiment, which the former check admitted and ran to `(10, 10)` from ONE cell
--- (`IdentityCoherenceAdmission.Witness`): one owner declaration, no view tokens and the SAME slot
--- identities in both views while the alias declarations change places. Both rules refuse it.
+/-! ## 2. Several parts broken: the first diagnostic -/
+
+-- The C3 tree of the experiment, which the check before the declaration identity rules admitted and
+-- ran to `(10, 10)` from ONE cell (`IdentityCoherenceAdmission.Witness`): one declaration, no view
+-- tokens and the SAME slot identities in both lists while the alias declarations change places.
 def unmarkedC3 : Expr := permutation (.shared 20) (.shared 20) (shared 10) (shared 11) (shared 10) (shared 11)
 #guard broken unmarkedC3 == (true, true)
--- THE FIRST DIAGNOSTIC: the property identity rule comes first.
-#guard declarationIdentityViolation? (identified unmarkedC3) == some propertyConflict
-#guard ownerViewViolation? (identified unmarkedC3) == some ownerConflict
+-- THE FIRST DIAGNOSTIC: the property identity comes before the list.
+#guard declarationViolation? (identified unmarkedC3) == some propertyConflict
 #guard refusedWith unmarkedC3 propertyConflict
 #guard observe unmarkedC3 == ("refused: " ++ propertyIdentityConflictMessage 10 "A" "A", 0)
 -- The algorithm-level check agrees.
@@ -171,9 +195,9 @@ def unmarkedC3 : Expr := permutation (.shared 20) (.shared 20) (shared 10) (shar
       | .error v => v == propertyConflict
       | .ok () => false
   | _ => false
--- Precedence against the earlier steps: the alias declaration rules come first. `A` and `R` give the
--- property identity 5 to two definitions AND are aliases of one declaration: with different written
--- targets the written-target rule reports, with one target and different kinds the field rule does.
+-- An alias's parts come before a property identity. `A` and `R` give the property identity 5 to two
+-- definitions AND are aliases of one declaration: with different written targets the target is
+-- reported, with one target and different kinds the kind.
 def precedenceLevel (r : Algorithm) : Expr :=
   .algorithmExpr (alg [] []
     [{ privateProp "A" (.alias none [] [] (.resolve "C") (some (.shared 1))) with identity := shared 5 },
@@ -182,77 +206,65 @@ def precedenceLevel (r : Algorithm) : Expr :=
     [.resolve "A"])
 def targetConflict : Expr := precedenceLevel (.alias none [] [] (.resolve "D") (some (.shared 1)))
 def fieldConflict : Expr := precedenceLevel (.alias none [] [] (.resolve "C") (some (.shared 1)) false)
-#guard (propertyIdentityViolation? (identified targetConflict)).isSome
-#guard (propertyIdentityViolation? (identified fieldConflict)).isSome
-#guard refusedWith targetConflict (.aliasDeclarationConflict "C" "D")
-#guard refusedWith fieldConflict (.aliasDeclarationFieldConflict "C" (.kind true))
--- Without the alias declaration conflict the property identity rule reports the same pair.
+#guard refusedWith targetConflict (.declarationConflict (.aliasTarget "C" "D"))
+#guard refusedWith fieldConflict (.declarationConflict (.aliasKind "C" true))
+-- Without the alias conflict the property identity is reported for the same pair.
 #guard refusedWith (precedenceLevel (.alias none [] [] (.resolve "C") (some (.shared 2))))
-  (.propertyIdentityConflict 5 "A" "R")
+  (.declarationConflict (.property 5 "A" "R"))
 
-/-! ## 3. Fixing one violation is not satisfying both rules -/
+/-! ## 3. The correction is a fresh declaration identity -/
 
--- Fixing the property identities alone (fresh slot identities) leaves the owner view conflict.
-#guard refusedWith unmarkedFresh ownerConflict
--- Fixing the owner views alone (view tokens) leaves the property identity conflict.
+-- Fresh slot identities alone leave the two lists; view tokens alone leave the property identity.
+#guard refusedWith unmarkedFresh listConflict
 #guard refusedWith tokensKeptIds propertyConflict
--- Fixing both admits the permutation, and its two reads establish TWO cells, `(10, 100)`.
-def bothFixed : Expr := permutation (.sharedView 20 1) (.sharedView 20 2) none none none none
-#guard broken bothFixed == (false, false)
-#guard verdict bothFixed == none
-#guard observe bothFixed == ("S[10, 100]", 2)
--- So does fixing both with explicit, coherent slot identities: one identity per definition.
-def bothFixedExplicit : Expr :=
-  permutation (.sharedView 20 1) (.sharedView 20 2) (shared 10) (shared 11) (shared 12) (shared 13)
-#guard verdict bothFixedExplicit == none
-#guard observe bothFixedExplicit == ("S[10, 100]", 2)
+-- View tokens with fresh or coherent slot identities leave the two lists too: a view token separates
+-- nothing (both formerly admitted, `(10, 100)` from two cells).
+def viewTokens : Expr := permutation (.sharedView 20 1) (.sharedView 20 2) none none none none
+#guard broken viewTokens == (false, true)
+#guard refusedWith viewTokens listConflict
+#guard refusedWith (permutation (.sharedView 20 1) (.sharedView 20 2) (shared 10) (shared 11) (shared 12) (shared 13))
+  listConflict
+-- A fresh declaration identity for the changed copy admits the permutation, and its two reads
+-- establish TWO cells, `(10, 100)`: with fresh slot identities, and with explicit, coherent ones.
+def freshDeclaration : Expr := permutation (.shared 20) (.shared 21) none none none none
+#guard broken freshDeclaration == (false, false)
+#guard verdict freshDeclaration == none
+#guard observe freshDeclaration == ("S[10, 100]", 2)
+#guard verdict (permutation (.shared 20) (.shared 21) (shared 10) (shared 11) (shared 12) (shared 13)) == none
+#guard observe (permutation (.shared 20) (.shared 21) (shared 10) (shared 11) (shared 12) (shared 13)) ==
+  ("S[10, 100]", 2)
 
-/-! ## 4. Legitimate sharing and correctly marked views -/
+/-! ## 4. Legitimate sharing -/
 
--- ONE OWNER REACHED TWICE: an identical unmarked view, the same slots under the same identities. It is
--- admitted, and both reads use ONE cell, `(10, 10)` — the encoder's view of `witness-dag`.
+-- ONE OWNER REACHED TWICE: the same lists under one identity, the same slots under the same
+-- identities. It is admitted, and both reads use ONE cell, `(10, 10)` — the encoder's view of
+-- `witness-dag`.
 def sharedOwner : Expr := copy (.shared 20) (.shared 20) (shared 10) (shared 11) (shared 10) (shared 11)
 #guard broken sharedOwner == (false, false)
 #guard verdict sharedOwner == none
 #guard observe sharedOwner == ("S[10, 10]", 1)
--- THE DISTINCTLY ENCODED COPY: the same lists under distinct view tokens. The shared slot identities
--- still denote one definition each, so it is admitted, and the two views read TWO cells, `(10, 100)`.
-def markedCopy : Expr := copy (.sharedView 20 1) (.sharedView 20 2) (shared 10) (shared 11) (shared 10) (shared 11)
-#guard verdict markedCopy == none
-#guard observe markedCopy == ("S[10, 100]", 2)
--- The same copy with fresh slot identities and view tokens: admitted, two cells.
-#guard verdict (copy (.sharedView 20 1) (.sharedView 20 2) none none none none) == none
-#guard observe (copy (.sharedView 20 1) (.sharedView 20 2) none none none none) == ("S[10, 100]", 2)
--- THE DISTINCTLY ENCODED PERMUTATION: `bothFixed` above, `(10, 100)` from two cells.
--- Views that only the token distinguishes: equal property lists under two tokens are two owners.
-#guard verdict (copy (.sharedView 20 1) (.sharedView 20 2) (shared 10) (shared 11) (shared 10) (shared 11)) == none
--- Two owner declarations that happen to present different lists are no conflict.
-#guard verdict (permutation (.shared 20) (.shared 21) none none none none) == none
-#guard observe (permutation (.shared 20) (.shared 21) none none none none) == ("S[10, 100]", 2)
--- A repeated owner whose view token is the same is ONE view: an identical list is admitted, a different
--- one is refused.
+-- One view token on both occurrences is one identity slot: the same sharing.
 #guard verdict (copy (.sharedView 20 1) (.sharedView 20 1) (shared 10) (shared 11) (shared 10) (shared 11)) == none
+#guard observe (copy (.sharedView 20 1) (.sharedView 20 1) (shared 10) (shared 11) (shared 10) (shared 11)) ==
+  ("S[10, 10]", 1)
 #guard verdict (copy (.sharedView 20 1) (.sharedView 20 1) none none none none) == none
-#guard refusedWith (permutation (.sharedView 20 1) (.sharedView 20 1) none none none none)
-  (.ownerViewConflict "sharedView 20 1")
--- A single marked view cannot distinguish two different lists; check both input orders.
-#guard refusedWith (permutation (.shared 20) (.sharedView 20 1) none none none none)
-  (.ownerViewConflict "sharedView 20 1")
-#guard refusedWith (permutation (.moduleView 20 1) (.module 20) none none none none)
-  (.ownerViewConflict "module 20")
--- Two marked views followed by an unmarked copy of the newer list. It must agree with the older one too.
+-- Under one token, under one token and none, and under two tokens and none, a different list is
+-- refused; both input orders.
+#guard refusedWith (permutation (.sharedView 20 1) (.sharedView 20 1) none none none none) listConflict
+#guard refusedWith (permutation (.shared 20) (.sharedView 20 1) none none none none) listConflict
+#guard refusedWith (permutation (.moduleView 20 1) (.module 20) none none none none) listConflict
 #guard refusedWith (.listLiteral [.algorithmExpr (view 7 8 (.sharedView 20 1) none none),
   .algorithmExpr (view 8 7 (.sharedView 20 2) none none), .algorithmExpr (view 8 7 (.shared 20) none none)])
-  (.ownerViewConflict "shared 20")
+  listConflict
 
-/-! ## 5. The rules read declaration data, not values -/
+/-! ## 5. The rule reads declaration data, not values -/
 
 -- Two definitions whose algorithms compute the same value but are different declarations are not one
 -- definition: the rule never evaluates them.
 def ten (declaration : Nat) : Algorithm := (alg [] [] [] [.num 10]).withDeclarationId (some (.shared declaration))
 #guard refusedWith (.algorithmExpr (alg [] []
     [{ privateProp "P" (ten 1) with identity := shared 5 }, privateProp "Q" (alg [] [] [{ privateProp "P" (ten 2) with identity := shared 5 }] [.resolve "P"])]
-    [.resolve "P"])) (.propertyIdentityConflict 5 "P" "P")
+    [.resolve "P"])) (.declarationConflict (.property 5 "P" "P"))
 -- The same declaration under one property identity is one definition, wherever it is declared.
 #guard verdict (.algorithmExpr (alg [] []
     [{ privateProp "P" (ten 1) with identity := shared 5 }, privateProp "Q" (alg [] [] [{ privateProp "P" (ten 1) with identity := shared 5 }] [.resolve "P"])]
@@ -260,13 +272,13 @@ def ten (declaration : Nat) : Algorithm := (alg [] [] [] [.num 10]).withDeclarat
 -- A changed name or visibility under one identity is another definition.
 #guard (verdict (.algorithmExpr (alg [] []
     [{ privateProp "P" (ten 1) with identity := shared 5 }, privateProp "Q" (alg [] [] [{ privateProp "R" (ten 1) with identity := shared 5 }] [.num 0])]
-    [.num 0]))) == some (.propertyIdentityConflict 5 "P" "R")
+    [.num 0]))) == some (.declarationConflict (.property 5 "P" "R"))
 #guard (verdict (.algorithmExpr (alg [] []
     [{ privateProp "P" (ten 1) with identity := shared 5 }, privateProp "Q" (alg [] [] [{ publicProp "P" (ten 1) with identity := shared 5 }] [.num 0])]
-    [.num 0]))) == some (.propertyIdentityConflict 5 "P" "P")
+    [.num 0]))) == some (.declarationConflict (.property 5 "P" "P"))
 -- Builtins: the same builtin is one declared algorithm.
-#guard sameDeclaredAlgorithm (.builtin .tickBuiltin) (.builtin .tickBuiltin)
-#guard !sameDeclaredAlgorithm (.builtin .tickBuiltin) (ten 1)
+#guard aliasTargetsAgree (.algorithmExpr (.builtin .tickBuiltin)) (.algorithmExpr (.builtin .tickBuiltin))
+#guard !aliasTargetsAgree (.algorithmExpr (.builtin .tickBuiltin)) (.algorithmExpr (ten 1))
 
 /-! ## 6. Sharing and differences in the written declaration data -/
 
@@ -274,43 +286,41 @@ def repeatedProperty (a b : Algorithm) : Expr :=
   .algorithmExpr (alg [] [] [{ privateProp "P" a with identity := shared 5 },
     privateProp "Q" (alg [] [] [{ privateProp "P" b with identity := shared 5 }] [.resolve "P"])] [.resolve "P"])
 
--- One explicit property identity can carry the same unmarked value at two positions.
-#guard verdict (repeatedProperty (alg [] [] [] [.num 10]) (alg [] [] [] [.num 10])) == none
--- Reusing the algorithm identity cannot hide a changed row, even across scopes or when both compute 10.
+-- One explicit property identity carries one declared algorithm at two positions.
+#guard verdict (repeatedProperty (ten 1) (ten 1)) == none
+#guard observe (repeatedProperty (ten 1) (ten 1)) == ("10", 0)
+-- An unmarked block is a fresh declaration at each position, so one property identity on two unmarked
+-- values is two definitions, even when they are written alike: a raw tree that repeats a property
+-- marks its value (the encoder marks everything under a repeated object).
+#guard refusedWith (repeatedProperty (alg [] [] [] [.num 10]) (alg [] [] [] [.num 10]))
+  (.declarationConflict (.property 5 "P" "P"))
+-- Reusing the algorithm identity cannot hide a changed row, even across scopes or when both compute
+-- 10: the definitions agree (one declared algorithm), and that declaration has two bodies.
 def bodyWithId (e : Expr) : Algorithm := (alg [] [] [] [e]).withDeclarationId (shared 1)
-#guard refusedWith (repeatedProperty (ten 1) (bodyWithId (.num 100))) (.propertyIdentityConflict 5 "P" "P")
+#guard refusedWith (repeatedProperty (ten 1) (bodyWithId (.num 100))) (.declarationConflict .output)
 #guard refusedWith (repeatedProperty (ten 1) (bodyWithId (.binary .add (.num 9) (.num 1))))
-  (.propertyIdentityConflict 5 "P" "P")
--- The algorithm-level raw check sees changed bodies even before identification assigns identities.
-#guard match repeatedProperty (alg [] [] [] [.num 10]) (alg [] [] [] [.num 100]) with
-  | .algorithmExpr a => match checkAlgorithmAdmission a with
-    | .error v => v == .propertyIdentityConflict 5 "P" "P"
-    | _ => false
-  | _ => false
+  (.declarationConflict .output)
 
-def unmarkedOwner (n : Int) : Algorithm :=
-  (alg [] [] [publicProp "X" (alg [] [] [] [.num n])] []).withDeclarationId (shared 30)
+def markedOwner (n : Int) : Algorithm :=
+  (alg [] [] [{ publicProp "X" ((alg [] [] [] [.num n]).withDeclarationId (shared (40 + n.toNat))) with
+    identity := shared (40 + n.toNat) }] []).withDeclarationId (shared 30)
 def underTwoParents (a b : Algorithm) : Expr :=
   .listLiteral [.algorithmExpr (alg [] [] [privateProp "A" a] [.num 0]),
     .algorithmExpr (alg [] [] [privateProp "B" b] [.num 0])]
--- The owner declaration keeps its list at every reach, including reaches through different holders.
-#guard verdict (underTwoParents (unmarkedOwner 10) (unmarkedOwner 10)) == none
-#guard refusedWith (underTwoParents (unmarkedOwner 10) (unmarkedOwner 100)) (.ownerViewConflict "shared 30")
-#guard verdict (underTwoParents ((unmarkedOwner 10).withDeclarationId (some (.sharedView 30 1)))
-  ((unmarkedOwner 100).withDeclarationId (some (.sharedView 30 2)))) == none
+-- The declaration keeps its list at every reach, including reaches through different holders, and a
+-- view token separates nothing there either (the last formerly admitted).
+#guard verdict (underTwoParents (markedOwner 10) (markedOwner 10)) == none
+#guard refusedWith (underTwoParents (markedOwner 10) (markedOwner 100)) listConflict
+#guard refusedWith (underTwoParents ((markedOwner 10).withDeclarationId (some (.sharedView 30 1)))
+  ((markedOwner 100).withDeclarationId (some (.sharedView 30 2)))) listConflict
 
--- Owned slot numbers inside a property value are qualified by the declaring context. Replacing
--- a nested slot in one context is visible in the definition of P. The same slot reached through
--- different holders can have two numbers in the encoder's output.
-def nestedSlots (slot : Nat) : Algorithm :=
-  let value := alg [] [] [{ publicProp "X" (ten 1) with identity := shared slot }] [.num 0]
-  (alg [] [] [{ privateProp "P" value with identity := shared 5 }] [.num 0]).withDeclarationId (shared 30)
-#guard refusedWith (.listLiteral [.algorithmExpr (nestedSlots 81), .algorithmExpr (nestedSlots 82)])
-  (.propertyIdentityConflict 5 "P" "P")
-#guard verdict (underTwoParents (nestedSlots 81) (nestedSlots 82)) == none
--- A change between an explicit and an unmarked slot is visible even across holders.
-#guard refusedWith (underTwoParents (view 7 8 (.shared 20) none none)
-  (view 7 8 (.shared 20) (shared 10) none)) (.ownerViewConflict "shared 20")
+-- Across two enclosing scopes the encoder numbers the slots of one declaration anew, so there the rule
+-- compares only whether each member carries an explicit slot: two numbers are one declaration, an
+-- explicit slot against an unmarked one is not.
+#guard verdict (underTwoParents (view 7 8 (.shared 20) (shared 10) (shared 11))
+  (view 7 8 (.shared 20) (shared 12) (shared 13))) == none
+#guard refusedWith (underTwoParents (view 7 8 (.shared 20) none none) (view 7 8 (.shared 20) (shared 10) none))
+  listConflict
 
 -- A C# record copy can keep its declaration and its property-list object but replace a
 -- prewired host parent. LeanAstEncoder consequently numbers the same owned property twice.
@@ -323,9 +333,72 @@ def prewired (host slot : Nat) : Algorithm :=
 def prewiredPair (secondHost secondSlot : Nat) : Expr :=
   .capture [.algorithmExpr (prewired 0 0), .algorithmExpr (prewired secondHost secondSlot)]
 
+-- Under two host parents the two numbers are one declaration; under one host parent they are two
+-- slots for one member.
 #guard verdict (prewiredPair 1 1) == none
 #guard observe (prewiredPair 1 1) == ("S[10, 10]", 0)
-#guard refusedWith (prewiredPair 0 1) (.ownerViewConflict "shared 1")
+#guard refusedWith (prewiredPair 0 1) listConflict
 #guard verdict (prewiredPair 0 0) == none
+
+-- The slots of an occurrence are compared with the first occurrence of its identity in ITS enclosing
+-- scope, whichever scope the identity was first declared in: the two occurrences under host 1 that
+-- write the member under slots 1 and 2 are refused in every order of the three occurrences.
+def prewiredTriple (order : List (Nat × Nat)) : Expr :=
+  .capture (order.map fun (host, slot) => .algorithmExpr (prewired host slot))
+
+#guard refusedWith (prewiredTriple [(0, 0), (1, 1), (1, 2)]) listConflict
+#guard refusedWith (prewiredTriple [(1, 1), (1, 2), (0, 0)]) listConflict
+#guard refusedWith (prewiredTriple [(1, 1), (0, 0), (1, 2)]) listConflict
+#guard verdict (prewiredTriple [(0, 0), (1, 1), (1, 1)]) == none
+#guard observe (prewiredTriple [(0, 0), (1, 1), (1, 1)]) == ("S[10, 10, 10]", 0)
+
+/-! ## 8. The scope a written block is pre-wired under (owner decision of 2026-12-11)
+
+A block a declaration writes — an `open` target, a row, a member, a branch body — is compared by its
+declaration and by the scope a host pre-wired it under (`sameBlockWiring`): the evaluator keeps a
+pre-wired `open` target's parent, and no key reads it apart from the declaration that holds the block.
+The occurrence's own parent stays its wiring, so two DIFFERENT declarations may hold the block under two
+host levels. The former comparison (`aliasTargetsAgree`) reads the declaration alone. -/
+
+/-- A host level with the token `host` and no declarations. -/
+def hostLevel (host : Nat) : ScopeCtx := .mk none [] [] [] [] [] none (some (.host host))
+
+/-- Declaration 3, pre-wired under the host level `host` when one is given. -/
+def wiredBlock (host : Option Nat) : Algorithm :=
+  .mk (host.map hostLevel) [] [] [publicProp "Run" (ten 4)] [.num 1] (shared 3)
+
+/-- Two occurrences `A` and `B` of declaration 2, made by `occurrence` from the block each writes. -/
+def copies (occurrence : Algorithm → Algorithm) (first second : Algorithm) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (occurrence first), privateProp "B" (occurrence second)] [.num 0])
+
+def opening (block : Algorithm) : Algorithm := (alg [] [.algorithmExpr block] [] [.num 0]).withDeclarationId (shared 2)
+def writing (block : Algorithm) : Algorithm := (alg [] [] [] [.algorithmExpr block]).withDeclarationId (shared 2)
+def holding (block : Algorithm) : Algorithm := (alg [] [] [privateProp "Z" block] [.num 0]).withDeclarationId (shared 2)
+def branching (block : Algorithm) : Algorithm := .conditional none [] [{ pattern := .bind "x", body := block }] (shared 2)
+def aliasing (block : Algorithm) : Algorithm := .alias none [.algorithmExpr block] [] (.resolve "Run") (shared 2)
+
+#guard aliasTargetsAgree (.algorithmExpr (wiredBlock (some 0))) (.algorithmExpr (wiredBlock (some 1)))
+#guard !writtenExprsAgree (.algorithmExpr (wiredBlock (some 0))) (.algorithmExpr (wiredBlock (some 1)))
+#guard writtenExprsAgree (.algorithmExpr (wiredBlock (some 0))) (.algorithmExpr (wiredBlock (some 0)))
+#guard !sameBlockWiring (wiredBlock none) (wiredBlock (some 0))
+#guard sameBlockWiring (wiredBlock none) (wiredBlock none)
+
+-- Under two host levels the copies are refused, by the part that writes the block.
+#guard refusedWith (copies opening (wiredBlock (some 0)) (wiredBlock (some 1))) (.declarationConflict .opens)
+#guard refusedWith (copies writing (wiredBlock (some 0)) (wiredBlock (some 1))) (.declarationConflict .output)
+#guard refusedWith (copies holding (wiredBlock (some 0)) (wiredBlock (some 1))) listConflict
+#guard refusedWith (copies branching (wiredBlock (some 0)) (wiredBlock (some 1))) (.declarationConflict .branches)
+#guard refusedWith (copies aliasing (wiredBlock (some 0)) (wiredBlock (some 1)))
+  (.declarationConflict (.aliasOpens "Run"))
+-- Pre-wired in one copy and unwired in the other is a difference too.
+#guard refusedWith (copies opening (wiredBlock none) (wiredBlock (some 0))) (.declarationConflict .opens)
+-- Under one host level, or unwired in both, the copies are one written declaration.
+#guard verdict (copies opening (wiredBlock (some 0)) (wiredBlock (some 0))) == none
+#guard verdict (copies holding (wiredBlock (some 0)) (wiredBlock (some 0))) == none
+#guard verdict (copies opening (wiredBlock none) (wiredBlock none)) == none
+-- Two different declarations opening the block under two host levels: each holds its own occurrence.
+#guard verdict (.algorithmExpr (alg [] [] [privateProp "A" (opening (wiredBlock (some 0))),
+    privateProp "B" ((alg [] [.algorithmExpr (wiredBlock (some 1))] [] [.num 0]).withDeclarationId (shared 5))]
+    [.num 0])) == none
 
 end KatLangTests.DeclarationIdentityCoherence

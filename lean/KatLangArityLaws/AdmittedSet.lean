@@ -18,16 +18,12 @@ not depend on the entry state. This module states WHICH trees it accepts.
   path or a runtime alias row, and no static alias cycle), with the static chain and alias count
   the validator uses at that node, and every child the validator visits — opens, properties, output rows,
   branch bodies, alias targets, host-built parent scopes and their members, every
-  subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check,
-  which ends with the FWD-03 alias declaration rule (§ 5), the FWD-03 alias declaration field rule
-  (§ 5, `aliasDeclarationFieldViolation?`), the declaration identity rules (§ 5,
-  `declarationIdentityViolation?`) and the absence of every internal pipeline step anywhere in
-  the tree (`internalStepViolation?`, owner decision of 2026-12-08, option 4: the materializer, the
-  map element, filter verdict and take verdict steps; `public_refused_internalMaterializer`,
-  `public_refused_internalStep`), then the declaration structure rules (`declarationStructureViolation?`,
-  the owner decision of 2026-12-08 on declaration structure, its option 4: an owner view presents one
-  ordered list of written `open` targets, and a standalone algorithm declaration one written body;
-  `public_refused_declarationStructure`, `public_refused_ownerOpens`, `public_refused_algorithmBody`),
+  subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 host token check
+  (`hostTokenViolation?`), the one declaration rule (`declarationViolation?`, FWD-03, owner decision
+  of 2026-12-10, option B-2: every occurrence of a declaration identity is one written declaration;
+  `public_refused_declaration`), the absence of every internal pipeline step anywhere in the tree
+  (`internalOperationViolation?`: the materializer, the map element, filter verdict and take verdict
+  steps; `public_refused_internalMaterializer`, `public_refused_internalOperation`),
   then the duplicate name rule (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: no
   declaration level of the tree declares a name more than once; `public_refused_duplicateName`).
   `AdmittedRoot` adds the same conditions to an algorithm tree.
@@ -63,24 +59,18 @@ not depend on the entry state. This module states WHICH trees it accepts.
   (`public_incomplete_from_empty`). This relates outcomes only, through
   `PublicRunBridge.Incomplete`; it does not say whether a public incomplete outcome may or should
   occur (Constitution Q-82, open).
-* **The alias declaration rule** (§ 5, FWD-03): the host-provenance check splits into the
-  host-token scan and the alias declaration rule (`hostProvenanceViolation_none_iff`); a reported
-  conflict is never spurious (`aliasDeclarationConflictIn_sound`); a conflicting identified tree is
-  refused at admission with the entry state (`public_refused_aliasDeclaration`, exact form
-  `public_refused_aliasDeclaration_exact`). The field rule (owner decision of 2026-12-07, option 2)
-  scans the same occurrences (`aliasFieldOccurrencesExpr_toOccurrence`), never refuses spuriously
-  (`aliasDeclarationFieldConflictIn_sound`) and refuses at admission with the entry state
-  (`public_refused_aliasDeclarationField`, exact form `public_refused_aliasDeclarationField_exact`).
-  The declaration identity rules (owner decision of 2026-12-07, option D) follow: a property identity
-  or owner view refusal is never spurious (`propertyIdentityConflictIn_sound`,
-  `ownerViewConflictIn_sound`), and such a tree is refused at admission with the entry state
-  (`public_refused_declarationIdentity`, `public_refused_propertyIdentity`, `public_refused_ownerView`;
-  exact forms `public_refused_propertyIdentity_exact`, `public_refused_ownerView_exact`).
-  The exact forms, `public_refused_internalMaterializer` and `public_refused_internalStep` read a
+* **The rules before the walk** (§ 5): the host token check passes exactly on a clean host-token
+  scan (`hostTokenViolation_none_iff`); a tree that breaks the one declaration rule, holds an
+  internal pipeline step or declares a name twice in one level is refused at admission with the
+  entry state and the error of that rule's violation (`public_refused_declaration`,
+  `public_refused_internalOperation`, `public_refused_internalMaterializer`,
+  `public_refused_duplicateName`), each under the rules the check applies before it. They read a
   received program that holds no activated host level, which the incoming check refuses first.
+  The statements `70429f81` made here about the six rules the one declaration rule replaced are kept
+  over the former check (`FormerDeclarationRules` § 5).
 
 What is NOT re-expressed: the node conditions are the validator's own total executable checks
-(`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostProvenanceViolation?`, …), named
+(`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostTokenViolation?`, …), named
 as such, not restated in a second vocabulary; and the admitted set is a set of IDENTIFIED trees —
 how identification moves a source tree into or out of it is not characterized here.
 -/
@@ -241,31 +231,24 @@ termination_by sizeOf e
 decreasing_by validation_decreasing
 end
 
-/-- **THE ADMITTED SET** of the pre-evaluation validation: a program tree whose host provenance is
-    coherent (HOST-LEAN-O6, `hostProvenanceViolation?`), whose aliases of one declaration in one
-    declaring scope agree on their declaration fields (`aliasDeclarationFieldViolation?`, FWD-03
-    option 2), whose explicit declaration identities are coherent (`declarationIdentityViolation?`,
-    owner decision of 2026-12-07, option D), that holds no internal pipeline step (`internalStepViolation?`,
-    owner decision of 2026-12-08, option 4: no materializer, map element, filter verdict or take
-    verdict step), whose declaration structure agrees with its declaration identities
-    (`declarationStructureViolation?`, the owner decision of 2026-12-08 on declaration structure, option 4),
-    in which no declaration level declares a name more than once (`duplicateNameViolation?`, owner
-    decision of 2026-12-10, option A-1)
-    and that is admitted at the root, with the empty static chain and the tree's own alias count. The
-    conjuncts follow the order of the check (`checkProgramAdmission`). -/
+/-- **THE ADMITTED SET** of the pre-evaluation validation: a program tree whose host tokens are
+    coherent (HOST-LEAN-O6, `hostTokenViolation?`), in which every occurrence of a declaration
+    identity is one written declaration (`declarationViolation?`, FWD-03, owner decision of
+    2026-12-10, option B-2), that holds no internal pipeline step (`internalOperationViolation?`: no
+    materializer, map element, filter verdict or take verdict step), in which no declaration level
+    declares a name more than once (`duplicateNameViolation?`, owner decision of 2026-12-10, option
+    A-1) and that is admitted at the root, with the empty static chain and the tree's own alias
+    count. The conjuncts follow the order of the check (`checkProgramAdmission`). -/
 def Admitted (e : Expr) : Prop :=
-  hostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
-    declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
-    declarationStructureViolation? e = none ∧ duplicateNameViolation? e = none ∧
+  hostTokenViolation? e = none ∧ declarationViolation? e = none ∧
+    internalOperationViolation? e = none ∧ duplicateNameViolation? e = none ∧
     AdmittedExpr e [] e.aliasCount
 
 /-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`): the conditions of
-    `Admitted` in the order of its check (`checkAlgorithmAdmission`), the internal step rule, the
-    declaration structure rules and the duplicate name rule included, over the algorithm's own walk. -/
+    `Admitted` in the order of its check (`checkAlgorithmAdmission`), over the algorithm's own walk. -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
-  hostProvenanceViolation? (.algorithmExpr a) = none ∧ aliasDeclarationFieldViolation? (.algorithmExpr a) = none ∧
-    declarationIdentityViolation? (.algorithmExpr a) = none ∧ internalStepViolation? (.algorithmExpr a) = none ∧
-    declarationStructureViolation? (.algorithmExpr a) = none ∧ duplicateNameViolation? (.algorithmExpr a) = none ∧
+  hostTokenViolation? (.algorithmExpr a) = none ∧ declarationViolation? (.algorithmExpr a) = none ∧
+    internalOperationViolation? (.algorithmExpr a) = none ∧ duplicateNameViolation? (.algorithmExpr a) = none ∧
     AdmittedAlgorithm a name [] a.aliasCount
 
 /-! ## 3. The characterization -/
@@ -344,53 +327,32 @@ end
     in the admitted set. -/
 theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok () ↔ Admitted e := by
   unfold checkProgramAdmission Admitted
-  cases hv : hostProvenanceViolation? e with
-  | some violation =>
-    dsimp only
-    simp only [ok_error_bind, reduceCtorEq, false_and]
+  cases hostTokenViolation? e with
+  | some violation => simp [ok_error_bind]
   | none =>
-    dsimp only
-    cases hf : aliasDeclarationFieldViolation? e with
+    cases declarationViolation? e with
     | some violation =>
-      dsimp only
-      simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
+      -- A declaration conflict refuses the tree before or after the internal operation rule.
+      cases hp : violation.precedesInternalOperations <;> cases internalOperationViolation? e <;>
+        simp [ok_error_bind, Option.filter, hp]
     | none =>
-      dsimp only
-      cases hd : declarationIdentityViolation? e with
-      | some violation =>
-        dsimp only
-        simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
-      | none =>
-        dsimp only
-        cases hs : internalStepViolation? e with
-        | some violation =>
-          dsimp only
-          simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
-        | none =>
-          dsimp only
-          cases hstructure : declarationStructureViolation? e with
-          | some violation =>
-            dsimp only
-            simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
-          | none =>
-            dsimp only
-            cases hduplicate : duplicateNameViolation? e with
-            | some violation =>
-              dsimp only
-              simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
-            | none =>
-              dsimp only
-              simp only [true_and]
-              exact validateExprTree_passes e [] e.aliasCount
+      cases internalOperationViolation? e <;> cases duplicateNameViolation? e <;>
+        simp [ok_error_bind, Option.filter, validateExprTree_passes]
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
 theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
     checkAlgorithmAdmission a name = .ok () ↔ AdmittedRoot a name := by
   unfold checkAlgorithmAdmission AdmittedRoot
-  cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
-    cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;>
-    cases declarationStructureViolation? (.algorithmExpr a) <;> cases duplicateNameViolation? (.algorithmExpr a) <;>
-    simp [ok_error_bind, validateAlgorithmTree_passes]
+  cases hostTokenViolation? (.algorithmExpr a) with
+  | some violation => simp [ok_error_bind]
+  | none =>
+    cases declarationViolation? (.algorithmExpr a) with
+    | some violation =>
+      cases hp : violation.precedesInternalOperations <;> cases internalOperationViolation? (.algorithmExpr a) <;>
+        simp [ok_error_bind, Option.filter, hp]
+    | none =>
+      cases internalOperationViolation? (.algorithmExpr a) <;> cases duplicateNameViolation? (.algorithmExpr a) <;>
+        simp [ok_error_bind, Option.filter, validateAlgorithmTree_passes]
 
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
     returns `ok` exactly when `e` is in the admitted set. -/
@@ -527,495 +489,277 @@ theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
           exact v.toError_ne_fuelExhausted (Except.error.inj he)),
         fun hi => absurd hi.1 h⟩
 
-/-! ## 5. The alias declaration rule (FWD-03, owner decision of 2026-12-04)
+/-! ## 5. The refusals of the rules before the walk
 
-The host-provenance check ends with the alias declaration rule (`aliasDeclarationViolation?`):
-a declaring level holding two aliases of one declaration identity whose written targets disagree
-is refused. `hostProvenanceViolation_none_iff` splits the clean check into the host-token scan and
-the rule; `hostProvenanceViolation_tokens_clean` — with a clean token scan, the check IS the rule.
-`aliasDeclarationConflictIn_sound` — a refusal is never spurious: the two reported targets disagree
-and belong to two aliases of the level that carry one declaration identity (no spelling, source
-position or target alone makes a conflict). `public_refused_aliasDeclaration` and its exact form —
-a conflicting identified tree is refused at admission with the entry state, before evaluation or
-publication. The converse of soundness (a disagreeing pair in one declaring context is found, and
-which pair the scan reports) is `AliasDeclarationConverse`; the guards of `ValidationFrameGuards`
-and `CoreTests/AliasDeclarationIdentity` exercise the rule executably. -/
+`hostTokenViolation_none_iff` — the host token check passes exactly when the host-token scan is
+clean. `public_refused_declaration` — a tree whose host tokens are coherent and that breaks the one
+declaration rule (`declarationViolation?`, FWD-03, owner decision of 2026-12-10, option B-2) is
+refused at admission with the entry state, before evaluation or publication, with the error of the
+rule's violation, when the violation is one the check reports before the internal operation rule or
+the tree holds no internal operation. `public_refused_internalOperation`,
+`public_refused_internalMaterializer` and `public_refused_duplicateName` state the same of the
+internal operation rule and the duplicate name rule, each under the rules the check applies before
+it. `internalOperationViolation?_eq_scans` — the internal operation rule, which reads the four steps
+in one pass (`Expr.heldInternalOperations`), reports what the builtin scan finds at each step
+(`Expr.heldInternalOperations_has`). The guards of `ValidationFrameGuards` and of
+`CoreTests/AliasDeclarationIdentity`, `CoreTests/DeclarationIdentityCoherence` and
+`CoreTests/DeclarationStructure` exercise the rules executably. What these theorems do not state:
+which difference the one declaration rule reports, and that a reported difference is a real one. -/
 
-/-- A reported pair comes from one binding in the scanned occurrences. The first occurrence
-    can already be in the prefix the scan remembered. -/
-theorem aliasDeclarationConflictGo_sound {seen l : List AliasDeclarationOccurrence}
-    {f t : Expr} (h : aliasDeclarationConflictIn?.go seen l = some (f, t)) :
-    aliasTargetsAgree f t = false ∧ ∃ a ∈ seen ++ l, ∃ b ∈ l,
-      a.sameBinding b = true ∧ a.target = f ∧ b.target = t := by
-  induction l generalizing seen with
-  | nil => simp [aliasDeclarationConflictIn?.go] at h
-  | cons b rest ih =>
-    cases hf : seen.find? (fun a => a.sameBinding b) with
-    | none =>
-      simp only [aliasDeclarationConflictIn?.go, hf] at h
-      obtain ⟨hne, x, hx, y, hy, heq⟩ := ih h
-      refine ⟨hne, x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
-      simp only [List.mem_append, List.mem_cons] at hx ⊢
-      rcases hx with (he | hseen) | hrest
-      · exact Or.inr (Or.inl he)
-      · exact Or.inl hseen
-      · exact Or.inr (Or.inr hrest)
-    | some a =>
-      simp only [aliasDeclarationConflictIn?.go, hf] at h
-      split at h
-      · obtain ⟨hne, x, hx, y, hy, heq⟩ := ih h
-        refine ⟨hne, x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
-        simp only [List.mem_append, List.mem_cons] at hx ⊢
-        exact hx.elim Or.inl (fun hrest => Or.inr (Or.inr hrest))
-      · next hne =>
-        cases h
-        have agreed := List.find?_some hf
-        exact ⟨by simpa using hne, a, List.mem_append_left _ (List.mem_of_find?_eq_some hf),
-          b, List.mem_cons_self .., agreed, rfl, rfl⟩
-
-/-- Both targets belong to input occurrences of one declaration in the same declaring context,
-    as judged by the evaluator's callable identity relation. -/
-theorem aliasDeclarationConflictIn_sound {l : List AliasDeclarationOccurrence} {f t : Expr}
-    (h : aliasDeclarationConflictIn? l = some (f, t)) :
-    aliasTargetsAgree f t = false ∧ ∃ a ∈ l, ∃ b ∈ l,
-      a.sameBinding b = true ∧ a.target = f ∧ b.target = t := by
-  simpa using aliasDeclarationConflictGo_sound h
-
-/-- The host-provenance check passes exactly when the host-token scan is clean and no declaring
-    level holds an alias declaration conflict. -/
-theorem hostProvenanceViolation_none_iff (e : Expr) :
-    hostProvenanceViolation? e = none ↔
+/-- The host token check passes exactly when the host-token scan is clean. -/
+theorem hostTokenViolation_none_iff (e : Expr) :
+    hostTokenViolation? e = none ↔
       ((scanHostProvenanceExpr e).run {}).2.misplaced = false ∧
-      ((scanHostProvenanceExpr e).run {}).2.conflict = none ∧
-      aliasDeclarationConflictExpr? e = none := by
-  unfold hostProvenanceViolation? aliasDeclarationViolation?
+      ((scanHostProvenanceExpr e).run {}).2.conflict = none := by
+  unfold hostTokenViolation?
   generalize ((scanHostProvenanceExpr e).run {}).2 = scan
   obtain ⟨levels, misplaced, conflict⟩ := scan
   cases misplaced <;> cases conflict <;> simp
 
-/-- With a clean host-token scan, the host-provenance check is the alias declaration rule: a host
-    token violation outranks an alias declaration conflict. -/
-theorem hostProvenanceViolation_tokens_clean (e : Expr)
-    (hm : ((scanHostProvenanceExpr e).run {}).2.misplaced = false)
-    (hc : ((scanHostProvenanceExpr e).run {}).2.conflict = none) :
-    hostProvenanceViolation? e = aliasDeclarationViolation? e := by
-  unfold hostProvenanceViolation?
-  simp only [hm, hc]
-  rfl
+/-- The early declaration check keeps a violation the checks report before the internal operation
+    rule. -/
+theorem filter_precedes_of_true {v : AdmissionViolation} (h : v.precedesInternalOperations = true) :
+    (some v).filter AdmissionViolation.precedesInternalOperations = some v := by
+  simp [Option.filter, h]
 
-/-- **A CONFLICTING ALIAS DECLARATION IS REFUSED AT ADMISSION.** If a declaring level of the
-    identified tree holds an alias declaration conflict, the public run fails with a validator error
-    and returns its entry state: nothing is evaluated or published. -/
-theorem public_refused_aliasDeclaration (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (h : aliasDeclarationConflictExpr? (identified e) ≠ none) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
-  public_refused e rootRows s fun ⟨hv, _⟩ => h ((hostProvenanceViolation_none_iff _).1 hv).2.2
+/-- The early declaration check leaves every other violation to the late one. -/
+theorem filter_precedes_of_false {v : AdmissionViolation} (h : v.precedesInternalOperations = false) :
+    (some v).filter AdmissionViolation.precedesInternalOperations = none := by
+  simp [Option.filter, h]
 
-/-- The refusal's exact error: for a received program with no activated host level (`incoming`) and a
-    clean host-token scan, the alias declaration conflict found first, reported with its earlier and
-    its conflicting target, before any walk violation. -/
-theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (first second : Expr)
+/-- **A DECLARATION CONFLICT IS REFUSED AT ADMISSION** (owner decision of 2026-12-10, option B-2). For
+    a received program with no activated host level and coherent host tokens, an identified tree in
+    which two occurrences of one declaration identity are not one written declaration
+    (`declarationViolation?`) is refused at admission, before the walk, with the violation's error and
+    the entry state, for every root-row input — when the violation ranks before the internal operation
+    rule (`AdmissionViolation.precedesInternalOperations`) or the tree holds no internal operation:
+    nothing is looked up, evaluated or published. -/
+theorem public_refused_declaration (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
     (incoming : e.holdsActivatedHostLevel = false)
-    (hm : ((scanHostProvenanceExpr (identified e)).run {}).2.misplaced = false)
-    (hc : ((scanHostProvenanceExpr (identified e)).run {}).2.conflict = none)
-    (h : aliasDeclarationConflictExpr? (identified e) = some (first, second)) :
-    (runResultM e rootRows).runState s =
-      (.error (.illegalInEval (aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second))), s) := by
-  rw [public_split_clean e rootRows s incoming]
-  have hv : hostProvenanceViolation? (identified e) =
-      some (.aliasDeclarationConflict (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)) := by
-    rw [hostProvenanceViolation_tokens_clean _ hm hc]
-    unfold aliasDeclarationViolation?
-    rw [h]; rfl
-  unfold checkProgramAdmission
-  rw [hv]
-  rfl
-
-/-- **A HELD INTERNAL PIPELINE STEP IS REFUSED** (owner decision of 2026-12-08, option 4). For a
-    received program with no activated host level, a clean host provenance check, a clean alias
-    declaration field rule and coherent declaration identities, an identified tree that holds an
-    internal pipeline step — called or not — is refused at admission, before the walk, with the error
-    of the internal step rule's violation (`internalStepViolation?`) and the entry state, for every
-    root-row input: nothing is evaluated. -/
-theorem public_refused_internalStep (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hd : declarationIdentityViolation? (identified e) = none)
-    (h : internalStepViolation? (identified e) = some v) :
+    (hv : hostTokenViolation? (identified e) = none)
+    (h : declarationViolation? (identified e) = some v)
+    (order : v.precedesInternalOperations = true ∨ internalOperationViolation? (identified e) = none) :
     (runResultM e rootRows).runState s = (.error v.toError, s) := by
   rw [public_split_clean e rootRows s incoming]
   unfold checkProgramAdmission
-  rw [hv, hf, hd, h]
+  cases hp : v.precedesInternalOperations
+  · have hi : internalOperationViolation? (identified e) = none := by
+      rcases order with ho | ho
+      · rw [hp] at ho; cases ho
+      · exact ho
+    simp only [hv, h, filter_precedes_of_false hp, hi]
+    rfl
+  · simp only [hv, h, filter_precedes_of_true hp]
+    rfl
+
+/-! ### The one-pass internal operation scan -/
+
+/-- The operations a union holds are those either part holds. -/
+theorem HeldInternalOperations.has_union (a b : HeldInternalOperations) (op : InternalOperation) :
+    (a.union b).has op = (a.has op || b.has op) := by
+  cases op <;> rfl
+
+/-- The empty flags hold no operation. -/
+theorem HeldInternalOperations.has_empty (op : InternalOperation) : ({} : HeldInternalOperations).has op = false := by
+  cases op <;> rfl
+
+/-- The operations a union of mapped parts holds are those some part holds. -/
+theorem HeldInternalOperations.has_unionAll_map {α : Type} (l : List α) (f : α → HeldInternalOperations)
+    (op : InternalOperation) :
+    (HeldInternalOperations.unionAll (l.map f)).has op = (l.map (fun x => (f x).has op)).any id := by
+  induction l with
+  | nil => exact HeldInternalOperations.has_empty op
+  | cons x xs ih =>
+    show ((f x).union (HeldInternalOperations.unionAll (xs.map f))).has op = _
+    rw [HeldInternalOperations.has_union, ih]
+    rfl
+
+/-- A builtin holds the operation it is. -/
+theorem HeldInternalOperations.has_ofBuiltin (b : Builtin) (op : InternalOperation) :
+    (HeldInternalOperations.ofBuiltin b).has op = (b == op.builtin) := by
+  cases op <;> rfl
+
+/-- Two maps of one list that agree on every member hold alike. -/
+theorem any_map_congr {α : Type} {l : List α} {f g : α → Bool} (h : ∀ x ∈ l, f x = g x) :
+    (l.map f).any id = (l.map g).any id := by
+  rw [List.map_congr_left h]
+
+set_option maxHeartbeats 1000000 in
+mutual
+/-- **THE ONE-PASS SCAN IS THE BUILTIN SCAN.** Each flag of the internal operation scan of an
+    expression (`Expr.heldInternalOperations`) is the builtin scan (`Expr.holdsBuiltin`) at that step's
+    builtin. -/
+theorem Expr.heldInternalOperations_has (op : InternalOperation) (e : Expr) :
+    e.heldInternalOperations.has op = e.holdsBuiltin op.builtin := by
+  have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf e) => Expr.heldInternalOperations_has op x
+  have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf e) => Algorithm.heldInternalOperations_has op x
+  rw [Expr.heldInternalOperations.eq_def, Expr.holdsBuiltin.eq_def]
+  cases e
+  all_goals dsimp only
+  case algorithmExpr alg => exact ihA alg (by validation_decreasing)
+  case unary _ operand => exact ihE operand (by validation_decreasing)
+  case binary _ left right =>
+    simp only [HeldInternalOperations.has_union]
+    rw [ihE left (by validation_decreasing), ihE right (by validation_decreasing)]
+  case comparison first links =>
+    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+    rw [ihE first (by validation_decreasing),
+      any_map_congr (l := links) fun link _ => ihE link.operand (by validation_decreasing)]
+  case index target selectors =>
+    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+    rw [ihE target (by validation_decreasing),
+      any_map_congr (l := selectors) fun selector _ => ihE selector (by validation_decreasing)]
+  case sequenceConstruct left right =>
+    simp only [HeldInternalOperations.has_union]
+    rw [ihE left (by validation_decreasing), ihE right (by validation_decreasing)]
+  case sequenceSpread operand => exact ihE operand (by validation_decreasing)
+  case listLiteral items =>
+    simp only [HeldInternalOperations.has_unionAll_map]
+    exact any_map_congr fun item _ => ihE item (by validation_decreasing)
+  case capture rows =>
+    simp only [HeldInternalOperations.has_unionAll_map]
+    exact any_map_congr fun row _ => ihE row (by validation_decreasing)
+  case call fn args =>
+    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+    rw [ihE fn (by validation_decreasing),
+      any_map_congr (l := args) fun arg _ => ihE arg (by validation_decreasing)]
+  case dotMember target _ fallback args? =>
+    cases args? with
+    | none =>
+      simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_empty]
+      rw [ihE target (by validation_decreasing), ihE fallback (by validation_decreasing)]
+    | some args =>
+      simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+      rw [ihE target (by validation_decreasing), ihE fallback (by validation_decreasing),
+        any_map_congr (l := args) fun arg _ => ihE arg (by validation_decreasing)]
+  all_goals exact HeldInternalOperations.has_empty op
+termination_by sizeOf e
+decreasing_by all_goals (simp_wf; assumption)
+
+/-- The one-pass scan of an algorithm is the builtin scan at each step. -/
+theorem Algorithm.heldInternalOperations_has (op : InternalOperation) (a : Algorithm) :
+    a.heldInternalOperations.has op = a.holdsBuiltin op.builtin := by
+  have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf a) => Expr.heldInternalOperations_has op x
+  have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf a) => Algorithm.heldInternalOperations_has op x
+  have ihS := fun (x : Option ScopeCtx) (_ : sizeOf x < sizeOf a) =>
+    ScopeCtx.parentHeldInternalOperations_has op x
+  rw [Algorithm.heldInternalOperations.eq_def, Algorithm.holdsBuiltin.eq_def]
+  cases a
+  all_goals dsimp only
+  case mk p _ opens props out _ =>
+    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+    rw [ihS p (by validation_decreasing),
+      any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
+      any_map_congr (l := props) fun prop _ => ihA prop.alg (by validation_decreasing),
+      any_map_congr (l := out) fun x _ => ihE x (by validation_decreasing)]
+  case builtin held => exact HeldInternalOperations.has_ofBuiltin held op
+  case conditional p opens branches _ =>
+    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+    rw [ihS p (by validation_decreasing),
+      any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
+      any_map_congr (l := branches) fun branch _ => ihA branch.body (by validation_decreasing)]
+  case alias p opens props target _ _ =>
+    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+    rw [ihS p (by validation_decreasing),
+      any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
+      any_map_congr (l := props) fun prop _ => ihA prop.alg (by validation_decreasing),
+      ihE target (by validation_decreasing)]
+termination_by sizeOf a
+decreasing_by all_goals (simp_wf; assumption)
+
+/-- The one-pass scan of a parent scope chain is the builtin scan at each step. -/
+theorem ScopeCtx.parentHeldInternalOperations_has (op : InternalOperation) (p : Option ScopeCtx) :
+    (ScopeCtx.parentHeldInternalOperations p).has op = ScopeCtx.parentHoldsBuiltin op.builtin p := by
+  have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf p) => Expr.heldInternalOperations_has op x
+  have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf p) => Algorithm.heldInternalOperations_has op x
+  have ihS := fun (x : Option ScopeCtx) (_ : sizeOf x < sizeOf p) =>
+    ScopeCtx.parentHeldInternalOperations_has op x
+  rw [ScopeCtx.parentHeldInternalOperations.eq_def, ScopeCtx.parentHoldsBuiltin.eq_def]
+  cases p with
+  | none => exact HeldInternalOperations.has_empty op
+  | some scope =>
+    cases scope with
+    | mk parent? _ opens props out branches _ _ =>
+      dsimp only
+      simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
+      rw [ihS parent? (by validation_decreasing),
+        any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
+        any_map_congr (l := props) fun prop _ => ihA prop.alg (by validation_decreasing),
+        any_map_congr (l := out) fun x _ => ihE x (by validation_decreasing),
+        any_map_congr (l := branches) fun branch _ => ihA branch.body (by validation_decreasing)]
+termination_by sizeOf p
+decreasing_by all_goals (simp_wf; assumption)
+end
+
+/-- **THE ONE-PASS RULE IS THE FOUR SCANS.** The internal operation rule reports what the builtin
+    scan finds at each step, in the rule's order: the materializer, then the map element, filter
+    verdict and take verdict steps. -/
+theorem internalOperationViolation?_eq_scans (e : Expr) :
+    internalOperationViolation? e =
+      if e.holdsInternalMaterializer then some (.internalOperation .materializer)
+      else if e.holdsBuiltin .mappedBuiltin then some (.internalOperation .mapElement)
+      else if e.holdsBuiltin .keptBuiltin then some (.internalOperation .filterVerdict)
+      else if e.holdsBuiltin .takenBuiltin then some (.internalOperation .takeVerdict)
+      else none := by
+  have hm := Expr.heldInternalOperations_has .materializer e
+  have hp := Expr.heldInternalOperations_has .mapElement e
+  have hk := Expr.heldInternalOperations_has .filterVerdict e
+  have ht := Expr.heldInternalOperations_has .takeVerdict e
+  simp only [HeldInternalOperations.has, InternalOperation.builtin] at hm hp hk ht
+  unfold internalOperationViolation? Expr.holdsInternalMaterializer
+  simp only [hm, hp, hk, ht]
+
+/-- A tree that holds the internal materializer is refused with the materializer's violation. -/
+theorem internalOperationViolation?_of_materializer {e : Expr} (h : e.holdsInternalMaterializer = true) :
+    internalOperationViolation? e = some (.internalOperation .materializer) := by
+  simp [internalOperationViolation?_eq_scans, h]
+
+/-- **A HELD INTERNAL PIPELINE STEP IS REFUSED.** For a received program with no activated host
+    level, coherent host tokens and no declaration conflict, an identified tree that holds an internal
+    pipeline step — called or not — is refused at admission, before the walk, with the error of the
+    internal operation rule's violation (`internalOperationViolation?`) and the entry state, for every
+    root-row input: nothing is evaluated. -/
+theorem public_refused_internalOperation (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
+    (incoming : e.holdsActivatedHostLevel = false)
+    (hv : hostTokenViolation? (identified e) = none)
+    (hd : declarationViolation? (identified e) = none)
+    (h : internalOperationViolation? (identified e) = some v) :
+    (runResultM e rootRows).runState s = (.error v.toError, s) := by
+  rw [public_split_clean e rootRows s incoming]
+  unfold checkProgramAdmission
+  rw [hv, hd, h]
   rfl
 
-/-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. For a received program with no activated host level,
-    a clean host provenance check, a clean alias declaration field rule and coherent declaration
-    identities, an identified tree that holds the internal materializer
-    (`Expr.holdsInternalMaterializer`) is refused at admission, before the walk, with the exact
-    error of `AdmissionViolation.internalMaterializer` and the entry state, for every root-row input:
-    nothing is evaluated. The internal step rule reads the materializer first, whatever other step
-    the tree holds. -/
+/-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. Under the conditions of
+    `public_refused_internalOperation`, an identified tree that holds the internal materializer
+    (`Expr.holdsInternalMaterializer`) is refused with the exact error of the materializer's violation
+    and the entry state, for every root-row input: nothing is evaluated. The internal operation rule
+    reads the materializer first, whatever other step the tree holds. -/
 theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hd : declarationIdentityViolation? (identified e) = none)
+    (hv : hostTokenViolation? (identified e) = none)
+    (hd : declarationViolation? (identified e) = none)
     (h : (identified e).holdsInternalMaterializer = true) :
     (runResultM e rootRows).runState s = (.error (.illegalInEval internalMaterializerMessage), s) := by
-  have hs : internalStepViolation? (identified e) = some .internalMaterializer := by
-    unfold internalStepViolation?
-    rw [h]
-    rfl
-  exact public_refused_internalStep e rootRows s incoming hv hf hd hs
-
-/-- **A DECLARATION STRUCTURE CONFLICT IS REFUSED** (the owner decision of 2026-12-08 on declaration
-    structure, option 4). For a received program with no activated host level whose identified tree
-    passes the host provenance check, the alias declaration field rule, the declaration identity rules and
-    the internal step rule, a declaration structure violation of that tree is refused at admission, before
-    the walk, with the violation's error and the entry state, for every root-row input: nothing is looked
-    up, evaluated or published. -/
-theorem public_refused_declarationStructure (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    {v : AdmissionViolation}
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hd : declarationIdentityViolation? (identified e) = none)
-    (hs : internalStepViolation? (identified e) = none)
-    (h : declarationStructureViolation? (identified e) = some v) :
-    (runResultM e rootRows).runState s = (.error v.toError, s) := by
-  rw [public_split_clean e rootRows s incoming]
-  unfold checkProgramAdmission
-  rw [hv, hf, hd, hs, h]
-  rfl
-
-/-- **ONE VIEW, TWO OPEN LISTS.** Under the conditions of `public_refused_declarationStructure`, an
-    owner view open conflict (`ownerOpensViolation?`) is refused with its error and the entry state;
-    it is reported before any algorithm body conflict. -/
-theorem public_refused_ownerOpens (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hd : declarationIdentityViolation? (identified e) = none)
-    (hs : internalStepViolation? (identified e) = none)
-    (h : ownerOpensViolation? (identified e) = some v) :
-    (runResultM e rootRows).runState s = (.error v.toError, s) :=
-  public_refused_declarationStructure e rootRows s incoming hv hf hd hs (by unfold declarationStructureViolation?; rw [h])
-
-/-- **ONE DECLARATION, TWO BODIES.** Under the conditions of `public_refused_declarationStructure`, a
-    tree with no owner view open conflict whose algorithm body rule reports a conflict
-    (`algorithmBodyViolation?`) is refused with its error and the entry state. -/
-theorem public_refused_algorithmBody (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hd : declarationIdentityViolation? (identified e) = none)
-    (hs : internalStepViolation? (identified e) = none)
-    (ho : ownerOpensViolation? (identified e) = none)
-    (h : algorithmBodyViolation? (identified e) = some v) :
-    (runResultM e rootRows).runState s = (.error v.toError, s) :=
-  public_refused_declarationStructure e rootRows s incoming hv hf hd hs (by unfold declarationStructureViolation?; rw [ho, h])
+  exact public_refused_internalOperation e rootRows s incoming hv hd (internalOperationViolation?_of_materializer h)
 
 /-- **A NAME DECLARED TWICE IS REFUSED** (owner decision of 2026-12-10, option A-1). For a received
-    program with no activated host level whose identified tree passes the host provenance check, the
-    alias declaration field rule, the declaration identity rules, the internal step rule and the
-    declaration structure rules, a duplicate name violation of that tree (`duplicateNameViolation?`: a
-    declaration level, read or not, that declares a name more than once) is refused at admission, before
-    the walk, with the violation's error and the entry state, for every root-row input: nothing is
-    looked up, evaluated or published. -/
+    program with no activated host level whose identified tree passes the host token check, the one
+    declaration rule and the internal operation rule, a duplicate name violation of that tree
+    (`duplicateNameViolation?`: a declaration level, read or not, that declares a name more than once)
+    is refused at admission, before the walk, with the violation's error and the entry state, for
+    every root-row input: nothing is looked up, evaluated or published. -/
 theorem public_refused_duplicateName (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     {v : AdmissionViolation}
     (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hd : declarationIdentityViolation? (identified e) = none)
-    (hs : internalStepViolation? (identified e) = none)
-    (ht : declarationStructureViolation? (identified e) = none)
+    (hv : hostTokenViolation? (identified e) = none)
+    (hd : declarationViolation? (identified e) = none)
+    (hs : internalOperationViolation? (identified e) = none)
     (h : duplicateNameViolation? (identified e) = some v) :
     (runResultM e rootRows).runState s = (.error v.toError, s) := by
   rw [public_split_clean e rootRows s incoming]
   unfold checkProgramAdmission
-  rw [hv, hf, hd, hs, ht, h]
-  rfl
-
-/-! ### The alias declaration field rule (FWD-03, owner decision of 2026-12-07, option 2)
-
-Aliases of one declaration in one declaring scope that agree on their written target must also
-agree on their kind, their own `open` targets and their own declarations
-(`aliasDeclarationFieldViolation?`). The public admission check applies the rule right after the
-host provenance check. `aliasFieldOccurrencesExpr_toOccurrence` — the rule scans exactly the occurrences
-the written-target rule scans, in its order and under its declaring scopes, so the two rules read one
-binding relation; `aliasDeclarationFieldConflictIn_sound` — a refusal is never spurious: the
-reported field differs between two occurrences of one binding, the later of which carries the
-reported target; `public_refused_aliasDeclarationField` and its exact form — such a tree is refused at
-admission with the entry state, before the materializer refusal and the walk. -/
-
-theorem aliasFieldOccurrencesExpr_toOccurrence (e : Expr) (parent : ScopeCtx) (openHead : Bool) :
-    (aliasFieldOccurrencesExpr e parent openHead).map AliasFieldOccurrence.toOccurrence =
-      aliasOccurrencesExpr e parent openHead := rfl
-
-theorem aliasFieldOccurrencesAlgorithm_toOccurrence (a : Algorithm) (parent : ScopeCtx) (openHead : Bool) :
-    (aliasFieldOccurrencesAlgorithm a parent openHead).map AliasFieldOccurrence.toOccurrence =
-      aliasOccurrencesAlgorithm a parent openHead := rfl
-
-theorem aliasFieldOccurrencesScope_toOccurrence (s : ScopeCtx) :
-    (aliasFieldOccurrencesScope s).map AliasFieldOccurrence.toOccurrence = aliasOccurrencesScope s := rfl
-
-/-- A reported field conflict comes from two occurrences of one binding in the scanned occurrences
-    that differ in the reported field; the later one carries the reported target. The earlier one
-    can already be in the prefix the scan remembered. -/
-theorem aliasDeclarationFieldConflictGo_sound {seen l : List AliasFieldOccurrence}
-    {t : Expr} {field : AliasDeclarationField}
-    (h : aliasDeclarationFieldConflictIn?.go seen l = some (t, field)) :
-    ∃ a ∈ seen ++ l, ∃ b ∈ l,
-      a.sameBinding b = true ∧ aliasFieldDifference? a b = some field ∧ b.target = t := by
-  induction l generalizing seen with
-  | nil => simp [aliasDeclarationFieldConflictIn?.go] at h
-  | cons b rest ih =>
-    cases hf : seen.find? (fun a => a.sameBinding b) with
-    | none =>
-      simp only [aliasDeclarationFieldConflictIn?.go, hf] at h
-      obtain ⟨x, hx, y, hy, heq⟩ := ih h
-      refine ⟨x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
-      simp only [List.mem_append, List.mem_cons] at hx ⊢
-      rcases hx with (he | hseen) | hrest
-      · exact Or.inr (Or.inl he)
-      · exact Or.inl hseen
-      · exact Or.inr (Or.inr hrest)
-    | some a =>
-      simp only [aliasDeclarationFieldConflictIn?.go, hf] at h
-      cases hd : aliasFieldDifference? a b with
-      | some found =>
-        rw [hd] at h
-        cases h
-        have agreed := List.find?_some hf
-        exact ⟨a, List.mem_append_left _ (List.mem_of_find?_eq_some hf),
-          b, List.mem_cons_self .., agreed, hd, rfl⟩
-      | none =>
-        rw [hd] at h
-        obtain ⟨x, hx, y, hy, heq⟩ := ih h
-        refine ⟨x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
-        simp only [List.mem_append, List.mem_cons] at hx ⊢
-        exact hx.elim Or.inl (fun hrest => Or.inr (Or.inr hrest))
-
-/-- **A FIELD REFUSAL IS NEVER SPURIOUS.** The reported field differs between two occurrences of one
-    declaration in one declaring context, as judged by the written-target rule's binding relation
-    (`AliasFieldOccurrence.sameBinding`); the later occurrence carries the reported target. -/
-theorem aliasDeclarationFieldConflictIn_sound {l : List AliasFieldOccurrence} {t : Expr}
-    {field : AliasDeclarationField} (h : aliasDeclarationFieldConflictIn? l = some (t, field)) :
-    ∃ a ∈ l, ∃ b ∈ l,
-      a.sameBinding b = true ∧ aliasFieldDifference? a b = some field ∧ b.target = t := by
-  simpa using aliasDeclarationFieldConflictGo_sound h
-
-/-- **A CONFLICTING ALIAS DECLARATION FIELD IS REFUSED AT ADMISSION.** If a declaring scope of the
-    identified tree holds two aliases of one declaration that differ in a declaration field, the
-    public run fails with a validator error and returns its entry state: nothing is evaluated or
-    published. -/
-theorem public_refused_aliasDeclarationField (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (h : aliasDeclarationFieldConflictExpr? (identified e) ≠ none) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
-  public_refused e rootRows s fun ⟨_, hf, _⟩ => h (by
-    unfold aliasDeclarationFieldViolation? at hf
-    exact Option.map_eq_none_iff.1 hf)
-
-/-- The refusal's exact error: for a received program with no activated host level and a clean host
-    provenance check, the field conflict found first, reported with its alias's target and the first
-    differing field, before the materializer refusal and the walk. -/
-theorem public_refused_aliasDeclarationField_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (target : Expr) (field : AliasDeclarationField)
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (h : aliasDeclarationFieldConflictExpr? (identified e) = some (target, field)) :
-    (runResultM e rootRows).runState s =
-      (.error (.illegalInEval
-        (aliasDeclarationFieldConflictMessage (aliasDeclarationTargetName target) field)), s) := by
-  rw [public_split_clean e rootRows s incoming]
-  have hf : aliasDeclarationFieldViolation? (identified e) =
-      some (.aliasDeclarationFieldConflict (aliasDeclarationTargetName target) field) := by
-    unfold aliasDeclarationFieldViolation?
-    rw [h]; rfl
-  unfold checkProgramAdmission
-  rw [hv, hf]
-  rfl
-
-/-! ### The declaration identity rules (owner decision of 2026-12-07, option D)
-
-An explicit shared property identity must denote one property definition, and one owner
-declaration must give distinguishably different property lists distinct view tokens
-(`declarationIdentityViolation?`). The public admission check applies the property identity rule,
-then the owner view rule, right after the alias declaration field rule and before the materializer
-refusal and the walk. Both read declaration data only (`propertyDefinitionsAgree`,
-`propertyListsAgree`): no property is evaluated. `propertyIdentityConflictIn_sound` — a property
-identity refusal is never spurious: the two reported definitions are declarations of the scanned
-program, both carry the reported shared identity, and they are not one definition.
-`ownerViewConflictIn_sound` — an owner view refusal is never spurious: the two reported views are
-declaration levels of the scanned program, views of one owner (`OwnerViewOccurrence.sameOwnerView`:
-one owner declaration without two distinguishing tokens), the later one names the
-reported owner, and their property lists differ. `public_refused_declarationIdentity` and the exact
-forms — such a tree is refused at admission with the entry state, before evaluation or publication;
-in a tree that breaks both rules the property identity conflict is the reported error. -/
-
-/-- The first conflicting occurrence has the reported identity and disagrees with a prior definition
-    under that identity. The prior occurrence can already be in the remembered prefix. -/
-theorem propertyIdentityConflictGo_sound {seen l : List DeclaredPropertyOccurrence} {n : Nat}
-    {a b : DeclaredPropertyOccurrence} (h : propertyIdentityConflictIn?.go seen l = some (n, a, b)) :
-    a.prop.sharedIdentity? = some n ∧ b.prop.sharedIdentity? = some n ∧ a.agrees b = false ∧
-      (a ∈ seen ∨ a ∈ l) ∧ b ∈ l := by
-  induction l generalizing seen with
-  | nil => simp [propertyIdentityConflictIn?.go] at h
-  | cons c rest ih =>
-    cases hc : c.prop.sharedIdentity? with
-    | none =>
-      simp only [propertyIdentityConflictIn?.go, hc] at h
-      obtain ⟨h1, h2, h3, h4, h5⟩ := ih h
-      exact ⟨h1, h2, h3, h4.imp_right (List.mem_cons_of_mem _), List.mem_cons_of_mem _ h5⟩
-    | some m =>
-      cases hf : seen.find? (fun x => x.prop.sharedIdentity? == some m && !x.agrees c) with
-      | some x =>
-        simp only [propertyIdentityConflictIn?.go, hc, hf] at h
-        cases h
-        have both := List.find?_some hf
-        simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at both
-        exact ⟨both.1, hc, both.2, Or.inl (List.mem_of_find?_eq_some hf), List.mem_cons_self ..⟩
-      | none =>
-        simp only [propertyIdentityConflictIn?.go, hc, hf] at h
-        obtain ⟨h1, h2, h3, h4, h5⟩ := ih h
-        refine ⟨h1, h2, h3, ?_, List.mem_cons_of_mem _ h5⟩
-        rcases h4 with hs | hr
-        · rcases List.mem_cons.1 hs with he | hs
-          · subst he
-            exact Or.inr (List.mem_cons_self ..)
-          · exact Or.inl hs
-        · exact Or.inr (List.mem_cons_of_mem _ hr)
-
-/-- A property identity refusal reports two occurrences from the scanned program. They carry the
-    reported shared identity and disagree on their written definitions. -/
-theorem propertyIdentityConflictIn_sound {l : List DeclaredPropertyOccurrence} {n : Nat}
-    {a b : DeclaredPropertyOccurrence} (h : propertyIdentityConflictIn? l = some (n, a, b)) :
-    a.prop.sharedIdentity? = some n ∧ b.prop.sharedIdentity? = some n ∧ a.agrees b = false ∧
-      a ∈ l ∧ b ∈ l := by
-  unfold propertyIdentityConflictIn? at h
-  obtain ⟨h1, h2, h3, h4, h5⟩ := propertyIdentityConflictGo_sound h
-  exact ⟨h1, h2, h3, h4.resolve_left (by simp), h5⟩
-
-/-- A reported owner view conflict comes from two views of one owner whose property lists differ.
-    The later one is in the scanned list and names the reported owner; the earlier one can already
-    be in the prefix the scan remembered. -/
-theorem ownerViewConflictGo_sound {seen l : List OwnerViewOccurrence} {owner : PropertyIdentity}
-    {a b : OwnerViewOccurrence} (h : ownerViewConflictIn?.go seen l = some (owner, a, b)) :
-    PropertyIdentity.ownerDeclaration? b.declaration = some owner ∧ a.sameOwnerView b = true ∧
-      a.listsAgree b = false ∧ (a ∈ seen ∨ a ∈ l) ∧ b ∈ l := by
-  induction l generalizing seen with
-  | nil => simp [ownerViewConflictIn?.go] at h
-  | cons c rest ih =>
-    cases hc : PropertyIdentity.ownerDeclaration? c.declaration with
-    | none =>
-      simp only [ownerViewConflictIn?.go, hc] at h
-      obtain ⟨h1, h2, h3, h4, h5⟩ := ih h
-      exact ⟨h1, h2, h3, h4.imp_right (List.mem_cons_of_mem _), List.mem_cons_of_mem _ h5⟩
-    | some o =>
-      cases hf : seen.find? (fun x => x.sameOwnerView c && !x.listsAgree c) with
-      | some x =>
-        simp only [ownerViewConflictIn?.go, hc, hf] at h
-        cases h
-        have both := List.find?_some hf
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at both
-        exact ⟨hc, both.1, both.2, Or.inl (List.mem_of_find?_eq_some hf), List.mem_cons_self ..⟩
-      | none =>
-        simp only [ownerViewConflictIn?.go, hc, hf] at h
-        obtain ⟨h1, h2, h3, h4, h5⟩ := ih h
-        refine ⟨h1, h2, h3, ?_, List.mem_cons_of_mem _ h5⟩
-        rcases h4 with hs | hr
-        · rcases List.mem_cons.1 hs with he | hs
-          · subst he
-            exact Or.inr (List.mem_cons_self ..)
-          · exact Or.inl hs
-        · exact Or.inr (List.mem_cons_of_mem _ hr)
-
-/-- **AN OWNER VIEW REFUSAL IS NEVER SPURIOUS.** The two reported views are among the scanned
-    declaration levels, they are views of one owner (one owner declaration without two distinguishing tokens, `OwnerViewOccurrence.sameOwnerView`), the later one names the reported owner,
-    and their property lists differ (`propertyListsAgree`). -/
-theorem ownerViewConflictIn_sound {l : List OwnerViewOccurrence} {owner : PropertyIdentity}
-    {a b : OwnerViewOccurrence} (h : ownerViewConflictIn? l = some (owner, a, b)) :
-    PropertyIdentity.ownerDeclaration? b.declaration = some owner ∧ a.sameOwnerView b = true ∧
-      a.listsAgree b = false ∧ a ∈ l ∧ b ∈ l := by
-  unfold ownerViewConflictIn? at h
-  obtain ⟨h1, h2, h3, h4, h5⟩ := ownerViewConflictGo_sound h
-  exact ⟨h1, h2, h3, h4.resolve_left (by simp), h5⟩
-
-/-- **INCOHERENT DECLARATION IDENTITIES ARE REFUSED AT ADMISSION.** If the identified tree breaks a
-    declaration identity rule, the public run fails with a validator error and returns its entry
-    state: nothing is evaluated or published. -/
-theorem public_refused_declarationIdentity (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (h : declarationIdentityViolation? (identified e) ≠ none) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
-  public_refused e rootRows s fun ⟨_, _, hd, _⟩ => h hd
-
-/-- A property identity conflict in the identified tree is refused at admission. -/
-theorem public_refused_propertyIdentity (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (h : propertyIdentityConflictExpr? (identified e) ≠ none) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
-  public_refused_declarationIdentity e rootRows s (by
-    unfold declarationIdentityViolation? propertyIdentityViolation?
-    cases hc : propertyIdentityConflictExpr? (identified e) with
-    | none => exact absurd hc h
-    | some t => simp)
-
-/-- An owner view conflict in the identified tree is refused at admission (with the property identity
-    error when the tree breaks that rule too). -/
-theorem public_refused_ownerView (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (h : ownerViewConflictExpr? (identified e) ≠ none) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
-  public_refused_declarationIdentity e rootRows s (by
-    unfold declarationIdentityViolation? propertyIdentityViolation? ownerViewViolation?
-    cases hp : propertyIdentityConflictExpr? (identified e) with
-    | some t => simp
-    | none =>
-      cases hc : ownerViewConflictExpr? (identified e) with
-      | none => exact absurd hc h
-      | some t => simp)
-
-/-- The exact error of a property identity conflict: for a received program with no activated host
-    level, a clean host provenance check and a clean alias declaration field rule, the conflict found
-    first, reported with its identity and the names of the remembered and the conflicting
-    definition, before the owner view rule, the materializer refusal and the walk. -/
-theorem public_refused_propertyIdentity_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (identity : Nat) (first second : PropDef)
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (h : propertyIdentityConflictExpr? (identified e) = some (identity, first, second)) :
-    (runResultM e rootRows).runState s =
-      (.error (.illegalInEval (propertyIdentityConflictMessage identity first.name second.name)), s) := by
-  rw [public_split_clean e rootRows s incoming]
-  have hd : declarationIdentityViolation? (identified e) =
-      some (.propertyIdentityConflict identity first.name second.name) := by
-    unfold declarationIdentityViolation? propertyIdentityViolation?
-    rw [h]; rfl
-  unfold checkProgramAdmission
-  rw [hv, hf, hd]
-  rfl
-
-/-- The exact error of an owner view conflict: for a received program with no activated host level,
-    a clean host provenance check, a clean alias declaration field rule and no property identity
-    conflict, the owner view conflict found first, reported with its owner declaration, before the
-    materializer refusal and the walk. -/
-theorem public_refused_ownerView_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (owner : PropertyIdentity) (first second : OwnerViewOccurrence)
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostProvenanceViolation? (identified e) = none)
-    (hf : aliasDeclarationFieldViolation? (identified e) = none)
-    (hp : propertyIdentityConflictExpr? (identified e) = none)
-    (h : ownerViewConflictExpr? (identified e) = some (owner, first, second)) :
-    (runResultM e rootRows).runState s =
-      (.error (.illegalInEval (ownerViewConflictMessage owner.label)), s) := by
-  rw [public_split_clean e rootRows s incoming]
-  have hd : declarationIdentityViolation? (identified e) = some (.ownerViewConflict owner.label) := by
-    unfold declarationIdentityViolation? propertyIdentityViolation? ownerViewViolation?
-    rw [hp, h]; rfl
-  unfold checkProgramAdmission
-  rw [hv, hf, hd]
+  rw [hv, hd, hs, h]
   rfl
 
 /-! ## 6. Success of arbitrary EvalM steps -/

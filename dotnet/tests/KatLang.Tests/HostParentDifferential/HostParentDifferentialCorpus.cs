@@ -67,10 +67,10 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate name rule over the structural parent search's programs, HP-33, the alias declaration rule's
 /// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
 /// member, HP-35, with three ordinary-source controls, the alias declaration rule's written-target comparison
-/// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
-/// views of one admitted alias declaration, HP-38, Option K's worksheet with its two successful controls, HP-39,
+/// constructor by constructor, HP-36, its kind, opens and own declarations, HP-37, copies of one declaration under the
+/// open walk, HP-38, Option K's worksheet with its two successful controls, HP-39,
 /// the duplicate name rule over the direct member selection's programs, HP-40, a duplicate name before a missing output,
-/// HP-41, the declaration structure rules, HP-42, and the duplicate name rule over the `open` target's programs, HP-43)
+/// HP-41, the one declaration rule over standalone algorithms, HP-42, and the duplicate name rule over the `open` target's programs, HP-43)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-19 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -887,17 +887,17 @@ public static class HostParentDifferentialCorpus
             Case("HP-14j", "control: runtime alias cells under ONE empty host ancestor object project one callable",
                 AliasAncestors(oneEmpty, oneEmpty));
 
-            // One evaluator-owned declaration can have several host-built views. C# compares each
-            // nonempty opens/property list by reference, and separately allocated empty lists as
-            // equivalent. Neither equal printed lists nor a shared declaration can replace that fact.
+            // One declaration, one written declaration (the one declaration rule): a host copy whose
+            // opens or property list is built again with the same contents is the same declaration and
+            // the same declaring scope, whatever objects hold its lists.
             Expr Need04Views(Algorithm.User first, Algorithm.User second)
                 => Program([Wrapper(first, oneEmpty, AliasTo("FA", "F")), Wrapper(second, oneEmpty, AliasTo("FB", "F"))],
                     [Prop("P", Fn(["f", "f"], N(0)))], Call("P", R("FA"), R("FB")));
-            Case("HP-14k", "NEED-04: owned views with distinct nonempty property lists are distinct declaring scopes",
+            Case("HP-14k", "NEED-04: a copy whose nonempty property list is rebuilt alike is the same declaring scope (one callable)",
                 Need04Views(callableBlock, callableBlock with { Properties = L(callableBlock.Properties.ToArray()) }));
             var open = Block(Namespace(Public("Unused", Body(N(3)))));
             var withOpen = callableBlock with { Opens = L(open) };
-            Case("HP-14l", "NEED-04: owned views with distinct nonempty opens lists are distinct declaring scopes",
+            Case("HP-14l", "NEED-04: a copy whose nonempty opens list is rebuilt alike is the same declaring scope (one callable)",
                 Need04Views(withOpen, withOpen with { Opens = L(open) }));
             Case("HP-14m", "NEED-04 control: copied empty opens lists keep equivalent owned scopes",
                 Need04Views(callableBlock, callableBlock with { Opens = L<Expr>() }));
@@ -909,7 +909,7 @@ public static class HostParentDifferentialCorpus
             Expr Providers(Algorithm.User second)
                 => Program([Dot(R("A"), "Lib"), Dot(R("B"), "Lib")],
                     [Prop("A", holder), Prop("B", second)], R("F"));
-            Case("HP-14o", "Q-19: provider declarations under owned views with different nonempty lists stay distinct",
+            Case("HP-14o", "Q-19: providers under a holder and its copy with a property list rebuilt alike are one provider (7)",
                 Providers(holder with { Properties = L(holder.Properties.ToArray()) }));
             Case("HP-14p", "Q-19 control: providers under equivalent owned reconstructions share identity",
                 Providers(holder with { }));
@@ -922,8 +922,9 @@ public static class HostParentDifferentialCorpus
                     Prop("R", Body(Call("Capture", Call("F")))));
                 var literal = new Algorithm.Alias(null, L<Expr>(), L<Property>(), Dot(R("R"), "Algorithm")) { HasRuntimeTarget = true };
                 var opens = L(Block(Namespace(Public("Unused", Body(N(3))))));
-                // Distinct declarations, no properties in either owned parent: a shared literal's
-                // alias key must retain the opens-list identity directly, without a binding id.
+                // Distinct declarations, no properties in either owned parent: a shared literal's alias key must
+                // retain each parent's declaration directly, without a binding id, whether or not the two parents
+                // share their opens list object (THE ONE DECLARATION RULE: list storage is no key).
                 var first = new Algorithm.User(host, L<ParameterPattern>(), opens, L<Property>(), new OutputBundle([Block(literal)]));
                 var second = new Algorithm.User(host, L<ParameterPattern>(), sameComponents ? opens : L(opens.ToArray()),
                     L<Property>(), new OutputBundle([Block(literal)]));
@@ -933,7 +934,7 @@ public static class HostParentDifferentialCorpus
             }
             Case("HP-14q", "shared runtime alias literal under property-free owned parents with distinct opens lists",
                 LiteralAliases(false), "R", "F");
-            Case("HP-14r", "control: shared runtime alias literal under owned parents sharing their opens list",
+            Case("HP-14r", "shared runtime alias literal under property-free owned parents sharing their opens list: two declarations, keyed apart as in HP-14q",
                 LiteralAliases(true), "R", "F");
 
             // FG-I1: one declaration under an identified and under an anonymous level. One block object
@@ -1833,13 +1834,13 @@ public static class HostParentDifferentialCorpus
                 OpenedUnder(Scope(Scope(null, NsPath(4), NsPath(5)), Prop("R", ReferenceTo("M"))), Dot(R("R"), "N"), "K"), "K");
         }
 
-        // HP-34: ONE ALIAS DECLARATION, ONE WRITTEN TARGET PER DECLARING LEVEL (FWD-03; owner decision 2026-12-04, option B).
+        // HP-34: ONE DECLARATION, ONE WRITTEN DECLARATION: AN ALIAS'S TARGET (FWD-03).
         // The source report's SYN witnesses: A = R.m, and the host builds R by copying A (`with`, which keeps A's declaration,
-        // so the encoder gives both one `shared` identity) and changing its target to C. Before the rule a bare read returned 5
-        // in C# and an alias cycle in Lean; both now refuse every variant at admission, before evaluation or publication. With
-        // a FRESH R (a newly constructed alias) both admit it. The controls reuse one declaration consistently, place it under
-        // two levels or two activations, share spellings and source positions, and judge inline aliases, branch bodies and
-        // host-built parent scopes as their levels' aliases.
+        // so the encoder gives both one `shared` identity) and changing its target to C. Both engines refuse every variant at
+        // admission, before evaluation or publication, wherever the copy is declared (a nested level included, HP-34u). With
+        // a FRESH R (a newly constructed alias) both admit it. The controls reuse one declaration consistently, run one level
+        // in two activations and share spellings and source positions; inline aliases, branch bodies and host-built parent
+        // scopes hold occurrences like any level.
         {
             static Algorithm.User Five() => BodyWith([Public("q", Body(N(7)))], N(5));
             static Algorithm.User Holder(Algorithm member, params Property[] more) => BodyWith([Public("m", member), .. more], N(0));
@@ -1889,7 +1890,7 @@ public static class HostParentDifferentialCorpus
             Case("HP-34t", "control: a copy whose new target is written alike is consistent reuse",
                 Program([], [Prop("A", copied), Prop("B", copied with { Target = R("C") }), Prop("C", Five())], Add(R("A"), R("B"))), "A", "B", "C");
             var twoLevels = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
-            Case("HP-34u", "control: one declaration with a different target in a nested level",
+            Case("HP-34u", "one declaration with a different target in a nested level is refused wherever it is declared",
                 Program([], [Prop("A", twoLevels), Prop("C", Five()), Prop("D", Body(N(9))),
                     Prop("L", BodyWith([Prop("A", twoLevels with { Target = R("D") })], R("A")))], Add(R("A"), R("L"))), "A", "C", "D", "L");
             var activations = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
@@ -2063,13 +2064,14 @@ public static class HostParentDifferentialCorpus
                 Pair(MemberOr(1), MemberOr(2)), "A", "B");
         }
 
-        // HP-37 (FWD-03, owner decision of 2026-12-07, option 2): THE DECLARATION FIELDS. Two aliases of one declaration in
-        // one level with ONE written target G must also agree on their kind, their own opens and their own declarations.
-        // The host copies A (`with`, which keeps its declaration, so the encoder gives both one `shared` identity) and changes
-        // one field: the copy is refused at admission in both engines, before evaluation or publication. A fresh alias (a
-        // newly constructed one) runs and shows what the field decides: where B.X looks for X (G's members or the carrier's
-        // own), which G a lookup-relevant open names, and which member a carrier exposes. The controls are unchanged and
-        // structurally equivalent copies, a copy differing only in source positions, and a copy in a nested level.
+        // HP-37 (FWD-03): ONE DECLARATION, ONE WRITTEN DECLARATION: AN ALIAS'S KIND, OPENS AND OWN DECLARATIONS. Two
+        // aliases of one declaration with ONE written target G must also agree on their kind, their own opens and their own
+        // declarations. The host copies A (`with`, which keeps its declaration, so the encoder gives both one `shared`
+        // identity) and changes one of them: the copy is refused at admission in both engines, before evaluation or
+        // publication, wherever it is declared (a nested level included, HP-37n). A fresh alias (a newly constructed one)
+        // runs and shows what the part decides: where B.X looks for X (G's members or the carrier's own), which G a
+        // lookup-relevant open names, and which member a carrier exposes. The controls are unchanged and structurally
+        // equivalent copies, whose member X is one declaration cached once, and a copy differing only in source positions.
         {
             static Algorithm.User GWith(int v) => BodyWith([Public("X", Body(N(v)))], N(0));
             static Algorithm.User Library(int v) => BodyWith([Public("G", GWith(v))], N(0));
@@ -2123,7 +2125,7 @@ public static class HostParentDifferentialCorpus
                     Properties = L(located.Properties[0] with { DeclarationSpans = L(span) }),
                 })], ReadsX()), "A", "B");
             var nested = Reference();
-            Case("HP-37n", "control: the carrier copy in a nested level is another binding (1, 2)",
+            Case("HP-37n", "kind: the carrier copy in a nested level is refused wherever it is declared",
                 Program([], [Prop("G", GWith(1)), Prop("A", nested), Prop("L", BodyWith(
                     [Prop("G", GWith(1)), Prop("B", nested with { IsReference = false, Properties = L(Public("X", Body(N(2)))) })],
                     Dot(R("B"), "X")))], Dot(R("A"), "X"), R("L")), "A", "L");
@@ -2140,62 +2142,55 @@ public static class HostParentDifferentialCorpus
                 KindLevel(ticking, ticking with { IsReference = false }, Tick()), L("A", "B")) { ExpectedTickCount = 0 });
         }
 
-        // HP-38: THE OPEN WALK'S VIEWS AFTER ADMISSION (C# `Evaluator.OpenStructureKey`; Lean's `openStructure` keeps no key).
-        // FWD-03 (HP-34, HP-36, HP-37) admits two host views of ONE alias declaration in one declaring level whose written
-        // targets and fields agree. It compares a block or a member's algorithm by its declaration, not its body, and an opens
-        // or own-declaration list by its items, not its storage, so two admitted views can still open DIFFERENT providers. The
-        // open of both is ambiguous in both engines: a block-body copy in the written target (HP-38a), an own declaration that
-        // is a body copy (HP-38b), the own-declaration list rebuilt around the same member (HP-38c) and, with own declarations,
-        // the opens list rebuilt alike (HP-38d). In the last two the member is one object, but it is declared in two levels: a
-        // level's identity compares its lists by reference (C# `IsSameDeclaringLevel`; Lean `sameDeclaringScope` over the
-        // encoder's `sharedView` tokens). The controls: each view of HP-38a opened alone gives its own provider (HP-38e), one
-        // view object under two names is one provider (HP-38f), and copies whose rebuilt target (HP-38g) or opens list with no
-        // own declaration (HP-38h) changes no declaring level open one provider.
-        // The owner decision of 2026-12-09 on list storage (option A) keeps that comparison by written contents: rebuilding an
-        // equivalent list is no conflict, and two providers stay two however alike their member lists or values. Each view of
-        // HP-38c (HP-38i) and of HP-38d (HP-38j) opened alone reads X = 1. The algorithm body rule (owner decision of
-        // 2026-12-08 on declaration structure, option 4) admits HP-38a/b/e, whose copies of U change only its own
-        // declarations, a view component. A copy of U that also writes an output row passes FWD-03, which compares the
-        // target block by its declaration, and the body rule refuses it before the walk (HP-38k). A genuinely distinct
-        // body needs a fresh declaration of the block AND of the alias (HP-38l: 1, 2), since an alias copy whose block or
-        // member is another declaration is an FWD-03 conflict: HP-38m rebuilds HP-38c's list around H = a holder
-        // constructed anew, the same contents under another declaration, and is refused for its own declarations.
+        // HP-38: COPIES OF ONE DECLARATION UNDER THE OPEN WALK (C# `Evaluator.OpenStructureKey`; Lean's `openStructure`
+        // keeps no key). One declaration is one written declaration, compared whole wherever its copies stand. A copy whose
+        // own-declaration list is rebuilt around the same member (HP-38c) or whose opens list is rebuilt alike (HP-38d, and
+        // HP-38h with no own declarations) is the same declaration and the same declaring scope, so the open of both opens ONE
+        // provider and reads X once; each opened alone reads the same cached X (HP-38i/j). A copy of the block U that declares
+        // another N is a second written declaration of U's identity: the program is refused before evaluation whether the
+        // copy stands in an alias's written target (HP-38a, and each alias opened alone, HP-38e) or among its own
+        // declarations (HP-38b); a copy that also writes an output row is reported for its own declarations, which rank
+        // before the rows (HP-38k). The controls: one object under two names is one provider (HP-38f), a rebuilt target is
+        // one provider (HP-38g), and a genuinely distinct body needs a fresh declaration of the block AND of the alias
+        // (HP-38l: 1, 2), since an alias copy whose member is another declaration differs in its own declarations: HP-38m
+        // rebuilds HP-38c's list around H = a holder constructed anew, the same contents under another declaration, and is
+        // refused.
         {
             static Algorithm.User Lib(int value) => Namespace(Public("X", Body(N(value))));
             static Algorithm.User Holder(int value) => Namespace(Public("N", Lib(value)));
-            static Algorithm.User BodyCopy(Algorithm.User holder, int value) => holder with { Properties = L(Public("N", Lib(value))) };
+            static Algorithm.User ChangedCopy(Algorithm.User holder, int value) => holder with { Properties = L(Public("N", Lib(value))) };
             static Expr OpensBoth(Algorithm a, Algorithm b, params Property[] more)
                 => Program([R("A"), R("B")], [Prop("A", a), Prop("B", b), .. more], R("X"));
 
             var u = Holder(1);
             var inTarget = new Algorithm.Alias(null, L<Expr>(), L<Property>(), Dot(Block(u), "N"));
-            var inTargetCopy = inTarget with { Target = Dot(Block(BodyCopy(u, 2)), "N") };
-            Case("HP-38a", "A = { U }.N and its copy B = { U' }.N, U' a body copy of U (one declaration): open A, B is ambiguous",
+            var inTargetCopy = inTarget with { Target = Dot(Block(ChangedCopy(u, 2)), "N") };
+            Case("HP-38a", "A = { U }.N and its copy B = { U' }.N, U' a copy of U declaring another N: refused before evaluation",
                 OpensBoth(inTarget, inTargetCopy), "A", "B");
 
             var own = Holder(1);
             var ownDeclared = new Algorithm.Alias(null, L<Expr>(), L(Prop("H", own)), Dot(R("H"), "N"));
-            Case("HP-38b", "A = H.N with its own H = U and its copy B with its own H = U', a body copy: open A, B is ambiguous",
-                OpensBoth(ownDeclared, ownDeclared with { Properties = L(Prop("H", BodyCopy(own, 2))) }), "A", "B");
+            Case("HP-38b", "A = H.N with its own H = U and its copy B with its own H = U', a copy of U declaring another N: refused before evaluation",
+                OpensBoth(ownDeclared, ownDeclared with { Properties = L(Prop("H", ChangedCopy(own, 2))) }), "A", "B");
 
             var shared = Holder(1);
             var listed = new Algorithm.Alias(null, L<Expr>(), L(Prop("H", shared)), Dot(R("H"), "N"));
             var listedCopy = listed with { Properties = L(Prop("H", shared)) };
-            Case("HP-38c", "A = H.N with its own H = U and its copy B with a rebuilt list holding the same U: open A, B is ambiguous",
+            Case("HP-38c", "A = H.N with its own H = U and its copy B with a rebuilt list holding the same U: open A, B is one provider (1)",
                 OpensBoth(listed, listedCopy), "A", "B");
 
             var opening = new Algorithm.Alias(null, L(R("Lib")), L(Prop("H", Holder(1))), Dot(R("H"), "N"));
             var openingCopy = opening with { Opens = L(R("Lib")) };
-            Case("HP-38d", "A = H.N with its own H = U and its own open Lib, its copy B with the opens list rebuilt alike: open A, B is ambiguous",
+            Case("HP-38d", "A = H.N with its own H = U and its own open Lib, its copy B with the opens list rebuilt alike: open A, B is one provider (1)",
                 OpensBoth(opening, openingCopy, Prop("Lib", Lib(9))), "A", "B");
 
             static Algorithm.User OpensAndReads(string opened) => new(null, L<ParameterPattern>(), L(R(opened)), L<Property>(), new OutputBundle([R("X")]));
-            Case("HP-38e", "control: each view of HP-38a opened alone gives its own provider (1, 2)",
+            Case("HP-38e", "HP-38a with each alias opened alone by its own reader: refused before evaluation",
                 Program([], [Prop("A", inTarget), Prop("B", inTargetCopy), Prop("Ra", OpensAndReads("A")), Prop("Rb", OpensAndReads("B"))],
                     R("Ra"), R("Rb")), "Ra", "Rb");
 
             var once = new Algorithm.Alias(null, L(R("Lib")), L(Prop("H", Holder(1))), Dot(R("H"), "N"));
-            Case("HP-38f", "control: one view object A = H.N held as both A and B is one provider (1)",
+            Case("HP-38f", "control: one object A = H.N held as both A and B is one provider (1)",
                 OpensBoth(once, once, Prop("Lib", Lib(9))), "A", "B");
 
             var named = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("Lib"));
@@ -2206,21 +2201,21 @@ public static class HostParentDifferentialCorpus
             Case("HP-38h", "control: A = Lib opening Lib, no own declarations, and its copy B with the opens list rebuilt alike are one provider (7)",
                 OpensBoth(plain, plain with { Opens = L(R("Lib")) }, Prop("Lib", Lib(7))), "A", "B");
 
-            // Each view opened alone by its own reader Ra or Rb, the shape of HP-38e.
+            // Each alias opened alone by its own reader Ra or Rb, the shape of HP-38e.
             static Expr ReadsEachAlone(Algorithm a, Algorithm b, params Property[] more)
                 => Program([], [Prop("A", a), Prop("B", b), .. more, Prop("Ra", OpensAndReads("A")), Prop("Rb", OpensAndReads("B"))],
                     R("Ra"), R("Rb"));
-            Case("HP-38i", "control: each view of HP-38c opened alone reads X = 1, two providers with equal values (1, 1)",
+            Case("HP-38i", "control: each alias of HP-38c opened alone reads X = 1, one declaration cached once (1, 1)",
                 ReadsEachAlone(listed, listedCopy), "Ra", "Rb");
-            Case("HP-38j", "control: each view of HP-38d opened alone reads X = 1, two providers with equal values (1, 1)",
+            Case("HP-38j", "control: each alias of HP-38d opened alone reads X = 1, one declaration cached once (1, 1)",
                 ReadsEachAlone(opening, openingCopy, Prop("Lib", Lib(9))), "Ra", "Rb");
-            var rowAdded = inTarget with { Target = Dot(Block(BodyCopy(u, 2) with { Output = new OutputBundle([N(0)]) }), "N") };
-            Case("HP-38k", "algorithm body: HP-38e with U' also writing the row 0 under U's declaration is refused before evaluation",
+            var rowAdded = inTarget with { Target = Dot(Block(ChangedCopy(u, 2) with { Output = new OutputBundle([N(0)]) }), "N") };
+            Case("HP-38k", "HP-38e with U' also writing the row 0 under U's declaration is refused for its own declarations, compared before its rows",
                 ReadsEachAlone(inTarget, rowAdded), "Ra", "Rb");
             var freshBody = new Algorithm.User(null, L<ParameterPattern>(), L<Expr>(), L(Public("N", Lib(2))), new OutputBundle([N(0)]));
             Case("HP-38l", "control: HP-38k's block and alias constructed anew are fresh declarations with distinct bodies (1, 2)",
                 ReadsEachAlone(inTarget, new Algorithm.Alias(null, L<Expr>(), L<Property>(), Dot(Block(freshBody), "N"))), "Ra", "Rb");
-            Case("HP-38m", "alias field: HP-38c's copy with its list rebuilt around H = a holder constructed anew is refused before evaluation",
+            Case("HP-38m", "HP-38c's copy with its list rebuilt around H = a holder constructed anew is refused for its own declarations",
                 OpensBoth(listed, listed with { Properties = L(Prop("H", Holder(1))) }), "A", "B");
         }
 
@@ -2322,53 +2317,74 @@ public static class HostParentDifferentialCorpus
                 Program([], [Prop("Mid", duplicateWithoutOutput)], Call("Mid")), "Mid", "D");
         }
 
-        // HP-42: THE DECLARATION STRUCTURE RULES (owner decision of 2026-12-08 on declaration structure, option 4; Lean
-        // `declarationStructureViolation?`, C# `AlgorithmDeclarationBodies`). Owner opens: an owner view identifies one
-        // ordered list of written open targets. C# distinguishes the views of one declaration by their component lists, and
-        // the encoder writes a distinct `sharedView` token for each, so a `with` copy that opens R instead of L is a second
-        // view and both resolve X (HP-42a). Algorithm bodies: one standalone algorithm declaration denotes one written body.
-        // A copy returning 20 that keeps the declaration of A returning 10 is refused before evaluation in both engines
-        // (HP-42b), and so are copies that change the parameters (HP-42c) or a clause family's branches (HP-42d);
-        // constructing the copy anew gives (10, 20) (HP-42e). Before the rule both engines returned (10, 20) for HP-42b and
-        // (10, 30) for HP-42d, and failed HP-42c with unknownName x while evaluating the call to G (the copy's row still
-        // reads x). Controls that keep the body: one object read twice and an unchanged copy (HP-42f), a copy under another
-        // pre-wired host parent, opened (the route that keeps a pre-wired parent) with its own reader (HP-42g), a copy with
-        // other own declarations, a distinct view (HP-42h), and one body object declared under two owners, which the
-        // evaluator wires to each, so one declaration and one body return two results (HP-42i).
+        // HP-42: ONE DECLARATION, ONE WRITTEN DECLARATION: A STANDALONE ALGORITHM (RUN-07(e); Lean `declarationConflict?`,
+        // C# `WrittenDeclarations`). A `with` copy keeps its declaration, so a copy that changes anything written is refused
+        // before evaluation in both engines: its own open targets (HP-42a), its output rows (HP-42b), its parameters
+        // (HP-42c), a clause family's branches (HP-42d), its own declarations (HP-42h) or the scope a block it writes is
+        // pre-wired under (HP-42j, HP-42k). Constructing the copy anew gives (10, 20) (HP-42e). Controls that keep the
+        // written declaration: one object read twice and an unchanged copy (HP-42f), a copy under another pre-wired host
+        // parent, opened (the route that keeps a pre-wired parent) by its own reader (HP-42g), one body object declared
+        // under two owners, which the evaluator wires to each, so one declaration returns two results (HP-42i), a record
+        // copy of an opened block under the same host parent object (HP-42l), and one member record held by copies of two
+        // declarations (HP-42m): an occurrence's own wiring is no part of what is written.
         {
             static Algorithm.User Lib(int value) => Namespace(Public("X", Body(N(value))));
             var viewL = new Algorithm.User(null, L<ParameterPattern>(), L(R("L")), L<Property>(), new OutputBundle([R("X")]));
-            Case("HP-42a", "owner opens: G opens L and its copy H opens R (distinct views of one declaration): G, H read X as (10, 20)",
+            Case("HP-42a", "own opens: G opens L and its copy H opens R keeping G's declaration are refused before evaluation",
                 Program([], [Prop("L", Lib(10)), Prop("R", Lib(20)), Prop("G", viewL), Prop("H", viewL with { Opens = L(R("R")) })], R("G"), R("H")),
                 "G", "H", "X");
 
             var ten = Body(N(10));
-            Case("HP-42b", "algorithm body: A = 10 and its copy B = 20 keeping A's declaration are refused before evaluation",
+            Case("HP-42b", "output rows: A = 10 and its copy B = 20 keeping A's declaration are refused before evaluation",
                 Program([], [Prop("A", ten), Prop("B", ten with { Output = new OutputBundle([N(20)]) })], R("A"), R("B")), "A", "B");
             var identity = Fn(["x"], X("x"));
-            Case("HP-42c", "algorithm body: F(x) = x and its copy G(y) = x keeping F's declaration are refused before evaluation",
+            Case("HP-42c", "parameters: F(x) = x and its copy G(y) = x keeping F's declaration are refused before evaluation",
                 Program([], [Prop("F", identity), Prop("G", identity with { ParameterPatterns = L<ParameterPattern>(new CaptureParameterPattern("y")) })],
                     Call("F", N(1)), Call("G", N(1))), "F", "G");
             var family = new Algorithm.Conditional(null, L<Expr>(), L(new CondBranch(new Pattern.LitInt(0), Body(N(10))), new CondBranch(new Pattern.Bind("x"), Body(N(20)))));
-            Case("HP-42d", "algorithm body: a clause family and its copy with another branch list keeping its declaration are refused before evaluation",
+            Case("HP-42d", "branches: a clause family and its copy with another branch list keeping its declaration are refused before evaluation",
                 Program([], [Prop("F", family), Prop("G", family with { Branches = L(new CondBranch(new Pattern.Bind("x"), Body(N(30)))) })],
                     Call("F", N(0)), Call("G", N(0))), "F", "G");
-            Case("HP-42e", "algorithm body: A = 10 and B = 20 constructed anew are two declarations: A, B is (10, 20)",
+            Case("HP-42e", "control: A = 10 and B = 20 constructed anew are two declarations: A, B is (10, 20)",
                 Program([], [Prop("A", ten), Prop("B", Body(N(20)))], R("A"), R("B")), "A", "B");
 
-            Case("HP-42f", "control: A = 10 held as A and B, and an unchanged copy C, are one body: (10, 10, 10)",
+            Case("HP-42f", "control: A = 10 held as A and B, and an unchanged copy C, are one declaration: (10, 10, 10)",
                 Program([], [Prop("A", ten), Prop("B", ten), Prop("C", ten with { })], R("A"), R("B"), R("C")), "A", "B", "C");
-            var opened = new Algorithm.User(Scope(null, Prop("V", Body(N(10)))), L<ParameterPattern>(), L<Expr>(), L(Public("RunA", Body(R("V")))), OutputBundle.Empty);
-            var reopened = opened with { Parent = Scope(null, Prop("V", Body(N(20)))), Properties = L(Public("RunB", Body(R("V")))) };
-            Case("HP-42g", "control: an opened block under a pre-wired host parent with V = 10 and its copy under one with V = 20 keep one body: RunA, RunB is (10, 20)",
-                Program([Block(opened), Block(reopened)], [], R("RunA"), R("RunB")), "V");
+            var opened = new Algorithm.User(Scope(null, Prop("V", Body(N(10)))), L<ParameterPattern>(), L<Expr>(), L(Public("Run", Body(R("V")))), OutputBundle.Empty);
+            var reopened = opened with { Parent = Scope(null, Prop("V", Body(N(20)))) };
+            static Algorithm.User OpensAndRuns(Algorithm.User block) => new(null, L<ParameterPattern>(), L(Block(block)), L<Property>(), new OutputBundle([R("Run")]));
+            Case("HP-42g", "control: an opened block under a pre-wired host parent with V = 10 and its copy under one with V = 20 are one declaration under two parents: Ra, Rb is (10, 20)",
+                Program([], [Prop("Ra", OpensAndRuns(opened)), Prop("Rb", OpensAndRuns(reopened))], R("Ra"), R("Rb")), "Ra", "Rb", "Run", "V");
             var own = BodyWith([Prop("P", Body(N(1)))], R("P"));
-            Case("HP-42h", "control: A = P with its own P = 1 and its copy with its own P = 2 are two views of one body: (1, 2)",
+            Case("HP-42h", "own declarations: A = P with its own P = 1 and its copy with its own P = 2 keeping A's declaration are refused before evaluation",
                 Program([], [Prop("A", own), Prop("B", own with { Properties = L(Prop("P", Body(N(2)))) })], R("A"), R("B")), "A", "B", "P");
             var shared = Body(R("V"));
-            Case("HP-42i", "control: one body object S = V declared under two owners with V = 10 and V = 20 is one declaration and one body: (10, 20)",
+            Case("HP-42i", "control: one body object S = V declared under two owners with V = 10 and V = 20 is one declaration under two parents: (10, 20)",
                 Program([], [Prop("A", BodyWith([Prop("V", Body(N(10))), Prop("S", shared)], R("S"))),
                              Prop("B", BodyWith([Prop("V", Body(N(20))), Prop("S", shared)], R("S")))], R("A"), R("B")), "A", "B", "S");
+
+            // The scope a written block is pre-wired under belongs to the declaration that writes the block (owner
+            // decision 2026-12-11, refusing the Codex review's finding 1): the evaluator keeps a pre-wired `open` target's
+            // parent and no key reads it apart from that declaration, so before the decision C# cached HP-42j's Y once and
+            // read (10, 10) where Lean read (10, 20). HP-42m: the encoder formerly numbered the member of one declaration's
+            // copies in two slots (the review's finding 5).
+            var openingReader = new Algorithm.User(null, L<ParameterPattern>(), L(Block(opened)), L(Prop("Y", Body(R("Run")))), new OutputBundle([R("Y")]));
+            Case("HP-42j", "pre-wired open target: A opens a block under a host parent with V = 10 and its copy B opens the block's copy under one with V = 20, keeping A's declaration: refused before evaluation",
+                Program([], [Prop("A", openingReader), Prop("B", openingReader with { Opens = L(Block(reopened)) })], R("A"), R("B")), "A", "B", "Run", "V", "Y");
+            var wiredMember = new Algorithm.User(Scope(null, Prop("V", Body(N(10)))), L<ParameterPattern>(), L<Expr>(), L<Property>(), new OutputBundle([N(5)]));
+            var memberHolder = BodyWith([Prop("Z", wiredMember)], R("Z"));
+            Case("HP-42k", "pre-wired member: A holds Z = 5 under a host parent with V = 10 and its copy B holds Z's copy under one with V = 20, keeping A's declaration: refused before evaluation",
+                Program([], [Prop("A", memberHolder), Prop("B", memberHolder with { Properties = L(Prop("Z", wiredMember with { Parent = Scope(null, Prop("V", Body(N(20)))) })) })],
+                    R("A"), R("B")), "A", "B", "Z");
+            Case("HP-42l", "control: A opens a block under a host parent with V = 10 and its copy B opens a record copy of the block under the SAME host parent object: one written declaration, (10, 10)",
+                Program([], [Prop("A", openingReader), Prop("B", openingReader with { Opens = L(Block(opened with { })) })], R("A"), R("B")), "A", "B", "Run", "V", "Y");
+            var sharedMember = Body(N(7));
+            var (firstP, sharedP, otherP) = (Prop("P", sharedMember), Prop("P", sharedMember), Prop("P", sharedMember));
+            var (oneHolder, twoHolder) = (BodyWith([firstP], N(1)), BodyWith([otherP], N(2)));
+            Case("HP-42m", "control: copies of two declarations X (own P) and Y (own P) that hold one shared member record P each keep their declaration's slot: (1, 1, 2, 2)",
+                Program([], [Prop("A", oneHolder), Prop("B", oneHolder with { Properties = L(sharedP) }),
+                             Prop("C", twoHolder), Prop("D", twoHolder with { Properties = L(sharedP) })], R("A"), R("B"), R("C"), R("D")),
+                "A", "B", "C", "D", "P");
         }
 
         // HP-43: THE DUPLICATE NAME RULE OVER THE `open` TARGET'S PROGRAMS (owner decision 2026-12-10, option A-1; Lean

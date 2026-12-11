@@ -272,17 +272,12 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
   have identified : (identifyPropertyExpr (.num value)).run' 0 = .num value := by
     rw [identifyPropertyExpr]; rfl
   have admit : checkProgramAdmission (program (.num value)) = .ok () := by
-    simp [program, callee, checkProgramAdmission, hostProvenanceViolation?, scanHostProvenanceExpr,
-      aliasDeclarationViolation?, aliasDeclarationConflictExpr?, aliasOccurrencesExpr,
-      aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go, aliasDeclarationFieldViolation?,
-      aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr, aliasDeclarationFieldConflictIn?,
-      aliasDeclarationFieldConflictIn?.go, declarationIdentityViolation?, propertyIdentityViolation?,
-      propertyIdentityConflictExpr?, declaredPropertiesExpr, propertyIdentityConflictIn?,
-      propertyIdentityConflictIn?.go, ownerViewViolation?, ownerViewConflictExpr?, ownerViewConflictIn?,
-      ownerViewConflictIn?.go, ownerViewOccurrencesExpr, internalStepViolation?, Expr.holdsInternalMaterializer,
-      Expr.holdsBuiltin, declarationStructureViolation?, ownerOpensViolation?, ownerOpensConflictIn?,
-      ownerOpensConflictIn?.go, algorithmBodyViolation?, algorithmBodyConflictIn?, algorithmBodyConflictIn?.go,
-      structureOccurrencesExpr, duplicateNameViolation?, Algorithm.findDuplicatePropName.firstDuplicateName,
+    simp [program, callee, checkProgramAdmission, hostTokenViolation?, scanHostProvenanceExpr,
+      declarationViolation?, declarationConflict?, declarationDifferences, declarationOccurrencesExpr,
+      declarationDifferencesIn, declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      ownerViewOccurrencesExpr, internalOperationViolation?, Expr.heldInternalOperations,
+      HeldInternalOperations.union, HeldInternalOperations.unionAll,
+      duplicateNameViolation?, Algorithm.findDuplicatePropName.firstDuplicateName,
       validateExprTree, List.attach_cons]
     rfl
   have h := public_count_written (.num value) rows (by simp [Expr.holdsActivatedHostLevel])
@@ -354,14 +349,10 @@ private theorem forward_entry (rec : EvalRec) (rows : RootRowInputs) :
     forward_identified]
   have admission : checkProgramAdmission forwardedPrepared = .ok () := by
     cbv
-    simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
-      aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
-      aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
-      aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
-      declarationIdentityViolation?, propertyIdentityViolation?, propertyIdentityConflictExpr?,
-      declaredPropertiesExpr, propertyIdentityConflictIn?, propertyIdentityConflictIn?.go, ownerViewViolation?,
-      ownerViewConflictExpr?, ownerViewConflictIn?, ownerViewConflictIn?.go, ownerViewOccurrencesExpr,
-      validateExprTree, List.attach_cons] <;> first | rfl | cbv
+    simp [scanHostProvenanceExpr, declarationViolation?, declarationConflict?, declarationDifferences,
+      declarationOccurrencesExpr, declarationOccurrencesAlgorithm, declarationDifferencesIn,
+      declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      DeclarationOccurrence.identity?, validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv
   rw [admission]
@@ -495,14 +486,10 @@ private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : Ro
     pair_identified]
   have admission : checkProgramAdmission (preparedPair i j fails) = .ok () := by
     cases fails <;> cbv
-    all_goals simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
-      aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
-      aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
-      aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
-      declarationIdentityViolation?, propertyIdentityViolation?, propertyIdentityConflictExpr?,
-      declaredPropertiesExpr, propertyIdentityConflictIn?, propertyIdentityConflictIn?.go, ownerViewViolation?,
-      ownerViewConflictExpr?, ownerViewConflictIn?, ownerViewConflictIn?.go, ownerViewOccurrencesExpr,
-      validateExprTree, List.attach_cons] <;> first | rfl | cbv
+    all_goals simp [scanHostProvenanceExpr, declarationViolation?, declarationConflict?, declarationDifferences,
+      declarationOccurrencesExpr, declarationOccurrencesAlgorithm, declarationDifferencesIn,
+      declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      DeclarationOccurrence.identity?, validateExprTree, List.attach_cons] <;> first | rfl | cbv
     all_goals simp only [scanHostProvenanceExpr]
     all_goals cbv
   rw [admission]
@@ -726,14 +713,10 @@ private theorem property_entry (rec : EvalRec) (rows : RootRowInputs) :
     property_identified]
   have admission : checkProgramAdmission propertyPrepared = .ok () := by
     cbv
-    simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
-      aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
-      aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
-      aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
-      declarationIdentityViolation?, propertyIdentityViolation?, propertyIdentityConflictExpr?,
-      declaredPropertiesExpr, propertyIdentityConflictIn?, propertyIdentityConflictIn?.go, ownerViewViolation?,
-      ownerViewConflictExpr?, ownerViewConflictIn?, ownerViewConflictIn?.go, ownerViewOccurrencesExpr,
-      validateExprTree, List.attach_cons] <;> first | rfl | cbv
+    simp [scanHostProvenanceExpr, declarationViolation?, declarationConflict?, declarationDifferences,
+      declarationOccurrencesExpr, declarationOccurrencesAlgorithm, declarationDifferencesIn,
+      declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      DeclarationOccurrence.identity?, validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv
   rw [admission]

@@ -177,7 +177,7 @@ internal sealed class DeferredBodyAdmission(
         // order, for the verdict: every level it can reach was asked by a check of this memo or by the run's
         // admission, so the traversal reads the stored verdicts.
         if (memo.MayHoldDuplicate
-            && DuplicatePropertyNames.FindFirst(structuralBody, AlgorithmDeclarationBodies.CancellableWork(cancellationToken),
+            && DuplicatePropertyNames.FindFirst(structuralBody, WrittenDeclarations.CancellableWork(cancellationToken),
                 bindings: PropertyBindings, levelsDecided: true) is { } duplicate)
         {
             return new EvalError.DuplicateProperty(duplicate.Name) { Span = duplicate.Span ?? region.ImportSite };

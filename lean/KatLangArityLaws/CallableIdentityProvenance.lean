@@ -104,10 +104,11 @@ theorem walk_aligned_of_follows (T : PresenceTable) : ∀ x y : ScopeCtx,
       · intros; trivial
       · intros; trivial
       · intro hab _
-        subst hab
         simp only [ChainFollows] at hx hy
         have hp := hx.1 rfl
         have hq := hy.1 rfl
+        have hk : declKey (some a) = declKey (some b) := hab
+        rw [hk] at hp
         exact walk_aligned_of_follows T p q (presence_of_table hp hq) hx.2 hy.2
   | .mk _ _ _ _ _ _ _ none, .mk _ _ _ _ _ _ _ none, _, _, _ => by simp only [WalkAligned]
   | .mk _ _ _ _ _ _ _ (some _), .mk _ _ _ _ _ _ _ none, h, _, _ => by

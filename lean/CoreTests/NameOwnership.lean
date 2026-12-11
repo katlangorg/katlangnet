@@ -920,9 +920,14 @@ def memberSharedComponentsKeepDistinctOwners : Bool :=
 
 /-- A wired/copied view of ONE declaration retains its owner identity. This is the
     positive control for the distinct-owner guard above and for C# host `with` copies;
-    the AST encoder must preserve their shared declaration id, not their object ids. -/
+    the AST encoder must preserve their shared declaration id, not their object ids.
+    The member the two copies hold is marked like the owner: an unmarked block is a
+    fresh declaration at each position, which the one declaration rule refuses under
+    one owner declaration. -/
 def memberCopiesKeepOneDeclarationOwner : Bool :=
-  let x := publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [.param "n"])
+  let x := { publicLocalProp "X" (.localCapturedAncestorParams ["n"])
+      ((alg [] [] [] [.param "n"]).withDeclarationId (some (.shared 1)))
+    with identity := some (.shared 1) }
   let f := (alg ["n"] [] [x] [Expr.dotCall (.resolve "G") "X" none]).withDeclarationId (some (.shared 0))
   let g := f.withParent none
   let program := algPrivate [] [] [("F", f), ("G", g)] [.call (.resolve "F") [.num 5]]

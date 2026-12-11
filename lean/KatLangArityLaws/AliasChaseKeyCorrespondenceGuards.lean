@@ -64,12 +64,29 @@ def aliasUnder (scope : ScopeCtx) : Algorithm :=
 #guard sameDecision (aliasUnder (blockLevel (hostAt 1))) (aliasUnder (blockLevel (hostAt 1)))
 #guard (legacyAliasChaseKey (aliasUnder (blockLevel (hostAt 1)))).startsWith "huzuz@@"
 
--- Owned component marks: two views of one declaration are two steps, under both keys.
-def ownedView (view : Nat) : ScopeCtx :=
-  ((alg [] [] [] []).withDeclarationId (some (.sharedView 42 view))).asScopeCtx
-#guard (aliasChaseFields (aliasUnder (ownedView 1))).componentMarks == [(0, 1)]
-#guard aliasChaseKey (aliasUnder (ownedView 1)) != aliasChaseKey (aliasUnder (ownedView 2))
+-- Owned component marks: a level whose own lists declare something (here one `open` target) is
+-- marked by its declaration (`componentToken?`). Two views of one declaration, and the declaration
+-- unmarked, are one step, as every view of a declaration is that declaration (THE ONE DECLARATION
+-- RULE); two declarations are two steps, under both keys.
+def declaringLevel (id : PropertyIdentity) : ScopeCtx :=
+  ((alg [] [.algorithmExpr (alg [] [] [] [.num 9])] [] []).withDeclarationId (some id)).asScopeCtx
+def ownedView (view : Nat) : ScopeCtx := declaringLevel (.sharedView 42 view)
+def otherDeclaration : ScopeCtx := declaringLevel (.sharedView 43 1)
+#guard (aliasChaseFields (aliasUnder (ownedView 1))).componentMarks == [(0, 85)]
+#guard aliasChaseKey (aliasUnder (ownedView 1)) == aliasChaseKey (aliasUnder (ownedView 2))
 #guard sameDecision (aliasUnder (ownedView 1)) (aliasUnder (ownedView 2))
+#guard aliasChaseKey (aliasUnder (ownedView 1)) == aliasChaseKey (aliasUnder (declaringLevel (.shared 42)))
+#guard sameDecision (aliasUnder (ownedView 1)) (aliasUnder (declaringLevel (.shared 42)))
+#guard aliasChaseKey (aliasUnder (ownedView 1)) != aliasChaseKey (aliasUnder otherDeclaration)
+#guard sameDecision (aliasUnder (ownedView 1)) (aliasUnder otherDeclaration)
+-- A level that declares nothing contributes no component, whatever identity it carries: nothing a
+-- lookup reads there could separate two such levels, so their declarations are no part of the key.
+def emptyLevel (id : PropertyIdentity) : ScopeCtx :=
+  ((alg [] [] [] []).withDeclarationId (some id)).asScopeCtx
+#guard (aliasChaseFields (aliasUnder (emptyLevel (.sharedView 42 0)))).componentMarks == []
+#guard aliasChaseKey (aliasUnder (emptyLevel (.sharedView 42 0)))
+  == aliasChaseKey (aliasUnder (emptyLevel (.sharedView 43 0)))
+#guard sameDecision (aliasUnder (emptyLevel (.sharedView 42 0))) (aliasUnder (emptyLevel (.sharedView 43 0)))
 
 -- DISTINCT ACTIVATION CHAINS: activations of the declaring level (a carrier passed from one call into
 -- the next) …
@@ -92,7 +109,9 @@ def chained (outer : Option Nat) : Algorithm :=
 -- Every pair of the inputs above decides alike.
 def keyInputs : List Algorithm :=
   [anonA, anonB, namedRef, namedCarrier, aliasUnder (blockLevel (hostAt 1)), aliasUnder (blockLevel (hostAt 2)),
-   aliasUnder (ownedView 1), aliasUnder (ownedView 2), keyedAlias .exported (some 0), keyedAlias .exported none,
+   aliasUnder (ownedView 1), aliasUnder (ownedView 2), aliasUnder (declaringLevel (.shared 42)),
+   aliasUnder otherDeclaration, aliasUnder (emptyLevel (.sharedView 42 0)), aliasUnder (emptyLevel (.sharedView 43 0)),
+   keyedAlias .exported (some 0), keyedAlias .exported none,
    keyedAlias (.localCapturedAncestorParams ["p"]) (some 0), keyedAlias (.localCapturedAncestorParams ["p"]) (some 2),
    chained none, chained (some 0), chained (some 2)]
 #guard keyInputs.all fun a => keyInputs.all fun b => sameDecision a b

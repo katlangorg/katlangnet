@@ -255,7 +255,7 @@ def equalDepthFork : Expr :=
   program forkHolders [callName "Same" [forkRead "P", forkRead "Q", forkRead "R"]]
 
 -- The group stops at the first conflict: the printed text of the mixed pair refused it.
-#guard (hostProvenanceViolation? equalDepthFork).isNone
+#guard (hostTokenViolation? equalDepthFork).isNone && (declarationViolation? equalDepthFork).isNone
 #guard callableConflict (run equalDepthFork).1
 #guard (published (run equalDepthFork).2).length == 2
 #guard !identitiesFollowATable (published (run equalDepthFork).2)
@@ -382,7 +382,8 @@ def under (p : ScopeCtx) (d : Nat := 9) : Algorithm := .mk (some p) [] [] [] [] 
   (under (lvl (some anon) (some (.syntax 1)) (some 0)))
 
 -- Host provenance and owned views. A table key erases a callable's own view, as the comparison
--- does; a PARENT's view stays in `sameDeclaringScope`. Same token: one scope; distinct tokens: two.
+-- does, and `sameDeclaringScope` erases a PARENT's view too: every view of a declaration is that
+-- declaration (THE ONE DECLARATION RULE). Same host token: one scope; distinct tokens: two.
 def host (n : Nat) : ScopeCtx := lvl none (some (.host n))
 def viewed (view : Nat) : Algorithm :=
   .mk (some (host 1)) [] [] [] [] (some (.sharedView 4 view))
@@ -393,8 +394,9 @@ def viewed (view : Nat) : Algorithm :=
 #guard !sameRepeatedCallableIdentity (under (host 1)) (under (host 2))
 #guard identitiesFollowATable [under (host 1), under (host 2)]
 def viewParent (view : Nat) : ScopeCtx := lvl none (some (.sharedView 4 view))
-#guard !sameRepeatedCallableIdentity (under (viewParent 1)) (under (viewParent 2))
+#guard sameRepeatedCallableIdentity (under (viewParent 1)) (under (viewParent 2))
 #guard sameRepeatedCallableIdentity (under (viewParent 1)) (under (viewParent 1))
+#guard !sameRepeatedCallableIdentity (under (viewParent 1)) (under (lvl none (some (.sharedView 5 1))))
 -- A module member is wired under the chain root, wherever it is reached.
 def moduleAlg : Algorithm := .mk none [] [] [] [] (some (.module 5))
 #guard (moduleAlg.withParent (some (lvl (some anon) (some (.syntax 1)) (some 3)))).parent.map

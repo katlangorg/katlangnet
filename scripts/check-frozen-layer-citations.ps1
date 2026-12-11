@@ -306,16 +306,43 @@ $claims = @(
         'algorithm_bridge_dot_of_bodies', 'algorithm_bridge_grouped_of_bodies'
     )
     New-SectionClaim 'KatLang' 'KatLang' @(
-        'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'AdmissionViolation.aliasDeclarationFieldConflict'
-        'AdmissionViolation.propertyIdentityConflict', 'AdmissionViolation.ownerViewConflict', 'declarationIdentityViolation?'
-        'AdmissionViolation.internalMapElement', 'AdmissionViolation.internalFilterVerdict'
-        'AdmissionViolation.internalTakeVerdict', 'internalStepViolation?'
-        'AdmissionViolation.ownerOpensConflict', 'AdmissionViolation.algorithmBodyConflict'
-        'declarationStructureViolation?', 'AdmissionViolation.duplicateProperty', 'duplicateNameViolation?'
+        'AdmissionViolation', 'AdmissionViolation.declarationConflict', 'AdmissionViolation.internalOperation'
+        'DeclarationField', 'declarationViolation?', 'AdmissionViolation.duplicateProperty', 'duplicateNameViolation?'
+        'DeclarationField.ownerView', 'DeclarationField.ownerOpens', 'ownerViewConflictMessage', 'ownerOpensConflictMessage'
+        'AdmissionViolation.precedesInternalOperations', 'Expr.heldInternalOperations', 'PropertyIdentity'
         'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell', 'LazyList.checkStageCallback', 'LazyList.stageCallback'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
         'resolveAlgForOpen', 'openNavigateWith', 'openStructure'
+    )
+    # The rules and violations that the one declaration rule replaced (owner decision of 2026-12-10, option B-2)
+    # are definitions of the module that keeps them for the frozen layers; the section cites their former spellings.
+    New-SectionClaim 'FormerDeclarationRules' 'KatLang' @(
+        'AdmissionViolation.internalMaterializer', 'AdmissionViolation.aliasDeclarationFieldConflict'
+        'AdmissionViolation.propertyIdentityConflict', 'AdmissionViolation.ownerViewConflict'
+        'AdmissionViolation.internalMapElement', 'AdmissionViolation.internalFilterVerdict'
+        'AdmissionViolation.internalTakeVerdict', 'AdmissionViolation.ownerOpensConflict'
+        'AdmissionViolation.algorithmBodyConflict', 'hostProvenanceViolation?', 'aliasDeclarationViolation?'
+        'aliasDeclarationFieldViolation?', 'declarationIdentityViolation?', 'internalStepViolation?'
+        'declarationStructureViolation?', 'viewRetainingSameDeclaringScope'
+        'FormerDeclarationRules.viewAdmittingCheckProgramAdmission'
+        'FormerDeclarationRules.viewAdmittingCheckAlgorithmAdmission'
+        'FormerDeclarationRules.viewAdmittingValidateExplicitParamOutputInvariant'
+        'FormerDeclarationRules.viewAdmittingValidateExplicitParamOutputInvariantExpr'
+        'FormerDeclarationRules.viewAdmittingWithAdmittedProgram', 'FormerDeclarationRules.viewAdmittingRunResultM'
+        'FormerDeclarationRules.ViewAdmitted', 'FormerDeclarationRules.viewAdmittingCheckProgramAdmission_ok_iff'
+        'FormerDeclarationRules.public_refused_aliasDeclaration'
+        'FormerDeclarationRules.public_refused_aliasDeclarationField'
+        'FormerDeclarationRules.public_refused_declarationIdentity'
+        'FormerDeclarationRules.public_refused_internalStep'
+        'FormerDeclarationRules.public_refused_declarationStructure', 'FormerDeclarationRules.public_refused_ownerOpens'
+        'FormerDeclarationRules.public_refused_algorithmBody', 'FormerDeclarationRules.public_refused_ownerView_exact'
+    )
+    New-SectionClaim 'ValidationFrameGuards' 'KatLang' @(
+        'ValidationFrameGuards.declarationCases'
+    )
+    New-SectionClaim 'AliasDeclarationConverse' 'KatLang' @(
+        'AliasDeclarationConverse.public_refused_context', 'AliasDeclarationConverse.public_refused_first_conflict'
     )
     New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
         'legacyBranchArities_eq', 'legacyAlgorithmTree_eq', 'legacyScopeTree_eq', 'legacyExprTree_eq'
@@ -366,6 +393,7 @@ $claims = @(
     )
     New-SectionClaim 'AliasFieldAdmission' 'KatLang' @(
         'AliasFieldAdmission.Witness.program', 'AliasFieldAdmission.fieldRefusal?'
+        'AliasFieldAdmission.checkProgramAdmission_fieldConflict'
     )
     New-SectionClaim 'AliasFieldAdmission' 'KatLang.AliasFieldAdmission' @(
         'targetOnlyCheckAlgorithmAdmission', 'targetOnlyValidateAlgorithm'
@@ -385,6 +413,7 @@ $claims = @(
     )
     New-SectionClaim 'IdentityCoherenceAdmission' 'KatLang' @(
         'IdentityCoherenceAdmission.Witness.program'
+        'IdentityCoherenceAdmission.checkProgramAdmission_declarationIdentity'
     )
     New-SectionClaim 'IdentityCoherenceAdmission' 'KatLang.IdentityCoherenceAdmission' @(
         'identityTrustingCheckProgramAdmission', 'identityTrustingCheckAlgorithmAdmission'
@@ -400,6 +429,7 @@ $claims = @(
         'InternalStepAdmission.receivedStepRefusal?', 'InternalStepAdmission.Witness.refused'
         'InternalStepAdmission.checkProgramAdmission_internalStep'
         'InternalStepAdmission.checkAlgorithmAdmission_internalStep'
+        'InternalStepAdmission.Witness.programs_differ', 'InternalStepAdmission.Witness.algorithms_differ'
     )
     New-SectionClaim 'InternalStepAdmission' 'KatLang.InternalStepAdmission' @(
         'stepAdmittingCheckProgramAdmission', 'stepAdmittingCheckAlgorithmAdmission', 'stepAdmittingValidateAlgorithm'
@@ -427,6 +457,9 @@ $claims = @(
     New-SectionClaim 'DuplicateNameAdmission' 'KatLang' @(
         'DuplicateNameAdmission.Witness.unread', 'DuplicateNameAdmission.duplicateRefusal?'
         'DuplicateNameAdmission.receivedDuplicateRefusal?'
+        'DuplicateNameAdmission.checkProgramAdmission_duplicateName'
+        'DuplicateNameAdmission.duplicateNameViolation?_of_admitted'
+        'DuplicateNameAdmission.checkAlgorithmAdmission_duplicateName'
     )
     New-SectionClaim 'DuplicateNameAdmission' 'KatLang.DuplicateNameAdmission' @(
         'duplicateAdmittingCheckProgramAdmission', 'duplicateAdmittingCheckAlgorithmAdmission'
@@ -439,9 +472,9 @@ $claims = @(
     )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
         'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived', 'AdmittedSet.AdmittedRoot'
-        'AdmittedSet.public_refused_internalMaterializer', 'AdmittedSet.public_refused_internalStep'
-        'AdmittedSet.public_refused_declarationStructure', 'AdmittedSet.public_refused_ownerOpens'
-        'AdmittedSet.public_refused_algorithmBody', 'AdmittedSet.public_refused_duplicateName'
+        'AdmittedSet.public_refused_internalMaterializer', 'AdmittedSet.public_refused_declaration'
+        'AdmittedSet.public_refused_internalOperation', 'AdmittedSet.public_refused_duplicateName'
+        'AdmittedSet.internalOperationViolation?_eq_scans'
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'

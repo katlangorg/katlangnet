@@ -537,7 +537,7 @@ public sealed class ExposureSettlementFrameChargeTests
         Assert.Equal(charged, ledger.WorkCharged);
 
         var error = Assert.Throws<InvalidOperationException>(() => PropertyExposureResolver.ResolveCompilation(
-            exposed, observations: null, hostOperations: null, modules: null, CancellationToken.None));
+            exposed, observations: null, hostOperations: null, modules: null, elaborations: null, CancellationToken.None));
         Assert.Contains("source exposure requires the unsealed structural unit", error.Message, StringComparison.Ordinal);
     }
 }

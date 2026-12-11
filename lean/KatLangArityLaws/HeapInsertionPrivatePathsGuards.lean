@@ -29,7 +29,7 @@ no allocation proof. The history-indexed claims are in
 `HeapInsertionPrivatePaths`. The guards also cover raw host-supplied paths, a source/path alias,
 the helper on `[999]`, and full-state breakpoint replay. Under option 2 the
 public run refuses a program that holds the internal materializer at admission
-(`AdmissionViolation.internalMaterializer`): the raw host programs `M([tick()], [k])` and
+(`AdmissionViolation.internalOperation`): the raw host programs `M([tick()], [k])` and
 `F([tick()])` with `F(p) = M(p, p)`, and the `[3]` and `[5]` witnesses as whole programs, are refused
 with the exact diagnostic, and their former outcomes are checked through the frozen former run
 (`MaterializerAdmission.historicalRunResultM`). The low-level plan and production runs from `ctxM`

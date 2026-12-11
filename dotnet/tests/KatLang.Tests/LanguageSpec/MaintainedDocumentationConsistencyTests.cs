@@ -735,6 +735,39 @@ public class MaintainedDocumentationConsistencyTests
             @"\ban\s+error\s+of\s+the\s+path\s+that\s+makes\s+it,\s+when\s+that\s+path\s+runs\b|\bgives\s+`Box\.R`\s+=\s+`0`",
             "a read that can never pass refused only when its path runs (superseded by the owner decision of 2026-12-09, Option B: a read through a statically known receiver whose check can never pass is refused before the program runs)"
         },
+        // THE ONE DECLARATION RULE (owner decision of 2026-12-10, option B-2): one declaration identity is one written
+        // declaration, compared whole at admission; a list built again with the same contents is the same declaration
+        // for admission, providers and cache keys, and Lean reads every view token of a declaration as that
+        // declaration. So no current text keys a level by the run's written storage (the `WrittenStorage` of the first
+        // candidate), says that a rebuilt list creates a distinct view or that a level's lists compare by reference, or
+        // that Lean requires distinct view tokens for, or refuses one view token on, two lists of one declaration, or
+        // refuses one declaration under two identity slots.
+        {
+            @"\bWrittenStorage\b|\bthe\s+run's\s+written\s+storage\b|\brebuilt\s+(?:nonempty\s+)?list\s+creates\s+a\s+distinct\s+view\b|\bcompares\s+a\s+level's\s+lists\s+by\s+reference\b|\brequires\s+distinct\s+view\s+tokens\b|\brefuses\s+one\s+view\s+token\b|\bone\s+declaration\s+under\s+two\s+identity\s+slots\b",
+            "list storage in keys, a rebuilt list as a distinct view, or view tokens that separate one declaration (superseded by the owner decision of 2026-12-10, option B-2: one declaration identity is one written declaration, and equal lists and every view of a declaration are that declaration)"
+        },
+        // THE RULES THE ONE DECLARATION RULE REPLACED (owner decision of 2026-12-10, option B-2): C#'s alias declaration
+        // rule and algorithm body rule are removed with their classes (`AliasDeclarationTargets`,
+        // `AlgorithmDeclarationBodies`, their gates), their three violations and their message builders; the one rule is
+        // `WrittenDeclarations`, `PreEvaluationAstViolation.DeclarationConflict` and `Evaluator.DeclarationConflictMessage`.
+        // Lean's ten former `AdmissionViolation` constructors and the replaced checks survive only as the definitions
+        // `FormerDeclarationRules.lean` keeps for the frozen layers, which name them legitimately, so they are not these
+        // shapes. So no current text names a removed C# class, violation or message builder, and no C# documentation
+        // cites a replaced Lean check (`<c>…Violation?</c>`) as the counterpart of a current one.
+        {
+            @"\bAliasDeclarationTargets\b|\bAlgorithmDeclarationBodies\b|\bAliasDeclarationGate\b|\bAlgorithmBodyGate\b|\bPreEvaluationAstViolation\.(?:AliasDeclarationConflict|AliasDeclarationFieldConflict|AlgorithmBodyConflict)\b|\bEvaluator\.(?:AliasDeclarationConflictMessage|AliasDeclarationFieldConflictMessage|AlgorithmBodyConflictMessage)\b|<c>(?:hostProvenance|aliasDeclaration|aliasDeclarationField|declarationIdentity|propertyIdentity|ownerView|ownerOpens|internalStep|declarationStructure|algorithmBody)Violation\?</c>",
+            "a C# class, violation or message builder of the replaced alias declaration and algorithm body rules, or a replaced Lean check cited from C# (superseded by the owner decision of 2026-12-10, option B-2: the one declaration rule, `WrittenDeclarations` in C# and `declarationViolation?` in Lean)"
+        },
+        // THE PRE-WIRED SCOPE OF A WRITTEN BLOCK (owner decision of 2026-12-11, on the Codex review of option B-2): a
+        // block a declaration writes is compared by its declaration and by the scope a host pre-wired it under, and
+        // only an occurrence's own parent and its arguments are wiring; Lean's key component reads a level's declaration
+        // whenever its own lists declare something, marked with a view or not. So no current text says that only "the
+        // wiring (parent, arguments)" may differ, that a nested block compares by its identity alone or by its
+        // declaration and never anything else, or that view 0 is what gives a level that declares nothing no component.
+        {
+            @"\bonly\s+the\s+wiring\s+\(parent,\s+arguments\)\s+may\s+differ\b|\ba\s+nested\s+block\s+by\s+its\s+identity\s*[.;]|\bcompared\s+by\s+their\s+declaration(?:\s+identity)?,\s+never\s+by\s+their\s+contents\b|\(view\s+0\)\s+carr(?:y|ies)\s+none\b",
+            "a written block compared by its declaration alone, the parent and arguments of every block as wiring, or a component told apart by view 0 (superseded by the owner decision of 2026-12-11: a written block is compared by its declaration and the scope a host pre-wired it under, and a key component reads the declaration of a level whose own lists declare something)"
+        },
     };
 
     [Theory]

@@ -1,6 +1,6 @@
 import KatLangArityLaws.MaterializerAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.MaterializerAdmission KatLang.AliasFieldAdmission
+open KatLang KatLang.ValidationFrame KatLang.MaterializerAdmission KatLang.AliasFieldAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the typed public admission check is the former pure check
@@ -8,9 +8,9 @@ open KatLang KatLang.ValidationFrame KatLang.MaterializerAdmission KatLang.Alias
 The public admission check of `lean/KatLang.lean` returns a closed violation type: the walk —
 `validateConditionalBranchArities` and the mutual `validateAlgorithmTree` / `validateScopeTree` /
 `validateExprTree` — the host provenance check `hostProvenanceViolation?` with its alias declaration
-rule `aliasDeclarationViolation?`, and the two checks `checkProgramAdmission` and
-`checkAlgorithmAdmission` all refuse with an `AdmissionViolation`. The admission boundary, the two
-`EvalM` entries `validateExplicitParamOutputInvariantExpr` and `validateExplicitParamOutputInvariant`,
+rule `aliasDeclarationViolation?`, and the two checks `viewAdmittingCheckProgramAdmission` and
+`viewAdmittingCheckAlgorithmAdmission` all refuse with an `AdmissionViolation`. The admission boundary, the two
+`EvalM` entries `viewAdmittingValidateExplicitParamOutputInvariantExpr` and `viewAdmittingValidateExplicitParamOutputInvariant`,
 translates the first violation through the ONE function `AdmissionViolation.toError`; their names and
 signatures are unchanged. Through commit `06bc4999` the same definitions returned `Except Error Unit`
 (the host check `Option String`), each refusal its `Error` directly.
@@ -18,7 +18,7 @@ signatures are unchanged. Through commit `06bc4999` the same definitions returne
 This module is the FROZEN LAYER of that change:
 
 * **The former definitions** (§ 1): the walk, the host provenance check, the alias declaration rule,
-  the two checks, the two `EvalM` entries and `runResultM` as they stood at `06bc4999`, verbatim
+  the two checks, the two `EvalM` entries and `viewAdmittingRunResultM` as they stood at `06bc4999`, verbatim
   except for the `untyped` names of the definitions and of the calls between them.
 * **The translation** (§ 2): `Except.mapError` commutes with everything the walk is written with —
   `pure`, binds, an early error, `if`, `for` loops and `attach`ed `forM`s.
@@ -47,6 +47,11 @@ The kernel checks the equalities; that the frozen copies are the former source t
 comparison. `PureAdmission`, the frozen layer of the change before this one, states its theorems
 over these copies.
 -/
+
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
 
 namespace KatLang.TypedAdmission
 
@@ -191,27 +196,27 @@ def untypedHostProvenanceViolation? (e : Expr) : Option String :=
     | some token => some (hostProvenanceIncoherentMessage token)
     | none => untypedAliasDeclarationViolation? e
 
-/-- The former `checkAlgorithmAdmission`. -/
+/-- The former `viewAdmittingCheckAlgorithmAdmission`. -/
 def untypedCheckAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except Error Unit := do
   if let some message := untypedHostProvenanceViolation? (.algorithmExpr a) then
     .error (Error.illegalInEval message)
   untypedValidateAlgorithmTree a name [] a.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariant`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariant`. -/
 def untypedValidateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
   monadLift (untypedCheckAlgorithmAdmission a name)
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def untypedCheckProgramAdmission (e : Expr) : Except Error Unit := do
   if let some message := untypedHostProvenanceViolation? e then
     .error (Error.illegalInEval message)
   untypedValidateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def untypedValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift (untypedCheckProgramAdmission e)
 
-/-- `runResultM` with the former validation; the rest of its text is unchanged. -/
+/-- `viewAdmittingRunResultM` with the former validation; the rest of its text is unchanged. -/
 def untypedRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
   let e := (identifyPropertyExpr e).run' 0
   untypedValidateExplicitParamOutputInvariantExpr e

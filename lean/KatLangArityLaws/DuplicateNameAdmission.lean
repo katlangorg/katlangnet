@@ -1,13 +1,13 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.FormerDeclarationRules
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the public admission check applies the duplicate name rule
 
 The owner decision of 2026-12-10 (option A-1) adds one step to the public admission check of
-`lean/KatLang.lean`: right after the declaration structure rules, `checkProgramAdmission` and
-`checkAlgorithmAdmission` refuse a tree in which any declaration level declares a name more than once
+`lean/KatLang.lean`: right after the declaration structure rules, `viewAdmittingCheckProgramAdmission` and
+`viewAdmittingCheckAlgorithmAdmission` refuse a tree in which any declaration level declares a name more than once
 (`duplicateNameViolation?`, `AdmissionViolation.duplicateProperty`, the structured error
 `Error.duplicateProperty`). The levels are every algorithm and every host-supplied parent scope of the
 tree in the order of the owner view rule's traversal (`ownerViewOccurrencesExpr`), whether or not a run
@@ -18,9 +18,9 @@ and identification are unchanged.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `checkAlgorithmAdmission`, `validateExplicitParamOutputInvariant`,
-  `checkProgramAdmission`, `validateExplicitParamOutputInvariantExpr`, `withAdmittedProgram` and
-  `runResultM` as they stood at `cae2d26c`, verbatim except for the `duplicateAdmitting` names of the
+* **The former definitions** (§ 1): `viewAdmittingCheckAlgorithmAdmission`, `viewAdmittingValidateExplicitParamOutputInvariant`,
+  `viewAdmittingCheckProgramAdmission`, `viewAdmittingValidateExplicitParamOutputInvariantExpr`, `viewAdmittingWithAdmittedProgram` and
+  `viewAdmittingRunResultM` as they stood at `cae2d26c`, verbatim except for the `duplicateAdmitting` names of the
   definitions and of the calls between them. The checks they call are unchanged and not copied.
 * **The current checks over the former ones** (§ 2), for EVERY program and algorithm: the current check
   returns the duplicate name violation exactly when the host provenance check, the alias declaration
@@ -66,6 +66,11 @@ level a run reaches is a level of the admitted tree or of the prelude, which thi
 state.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.DuplicateNameAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `cae2d26c`) -/
@@ -88,7 +93,7 @@ def duplicateAdmittingCheckAlgorithmAdmission (a : Algorithm) (name : Ident := "
 def duplicateAdmittingValidateAlgorithm (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
   monadLift ((duplicateAdmittingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def duplicateAdmittingCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -102,18 +107,18 @@ def duplicateAdmittingCheckProgramAdmission (e : Expr) : Except AdmissionViolati
     .error violation
   validateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def duplicateAdmittingValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((duplicateAdmittingCheckProgramAdmission e).mapError AdmissionViolation.toError)
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `viewAdmittingWithAdmittedProgram`. -/
 def duplicateAdmittingWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   validateIncomingProgram e
   let e := (identifyPropertyExpr e).run' 0
   duplicateAdmittingValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def duplicateAdmittingRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   duplicateAdmittingWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }
@@ -211,18 +216,18 @@ theorem duplicateRefusal?_some {e : Expr} {v : AdmissionViolation} (h : duplicat
 /-- For every program, the current check returns the duplicate name violation when it takes precedence
     and the former outcome otherwise. -/
 theorem checkProgramAdmission_eq_duplicateAdmitting (e : Expr) :
-    checkProgramAdmission e =
+    viewAdmittingCheckProgramAdmission e =
       match duplicateRefusal? e with
       | some v => .error v
       | none => duplicateAdmittingCheckProgramAdmission e := by
-  unfold checkProgramAdmission duplicateAdmittingCheckProgramAdmission duplicateRefusal?
+  unfold viewAdmittingCheckProgramAdmission duplicateAdmittingCheckProgramAdmission duplicateRefusal?
   cases hostProvenanceViolation? e <;> cases aliasDeclarationFieldViolation? e <;>
     cases declarationIdentityViolation? e <;> cases internalStepViolation? e <;>
     cases declarationStructureViolation? e <;> cases duplicateNameViolation? e <;> rfl
 
 /-- Outside the duplicate name rule's domain the two program checks have the same outcome. -/
 theorem duplicateAdmittingCheckProgramAdmission_eq {e : Expr} (h : duplicateRefusal? e = none) :
-    duplicateAdmittingCheckProgramAdmission e = checkProgramAdmission e := by
+    duplicateAdmittingCheckProgramAdmission e = viewAdmittingCheckProgramAdmission e := by
   rw [checkProgramAdmission_eq_duplicateAdmitting, h]
 
 /-- **THE EXACT REFUSAL.** With a clean host provenance check, a clean alias declaration field rule,
@@ -233,13 +238,13 @@ theorem checkProgramAdmission_duplicateName {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (hf : aliasDeclarationFieldViolation? e = none)
     (hd : declarationIdentityViolation? e = none) (hs : internalStepViolation? e = none)
     (ht : declarationStructureViolation? e = none) (h : duplicateNameViolation? e = some v) :
-    checkProgramAdmission e = .error v := by
-  unfold checkProgramAdmission
+    viewAdmittingCheckProgramAdmission e = .error v := by
+  unfold viewAdmittingCheckProgramAdmission
   rw [hv, hf, hd, hs, ht, h]; rfl
 
 /-- **AN ADMITTED PROGRAM DECLARES EACH NAME ONCE PER LEVEL.** A program the current check admits
     passes the duplicate name rule, whatever the other rules say. -/
-theorem duplicateNameViolation?_of_admitted {e : Expr} (h : checkProgramAdmission e = .ok ()) :
+theorem duplicateNameViolation?_of_admitted {e : Expr} (h : viewAdmittingCheckProgramAdmission e = .ok ()) :
     duplicateNameViolation? e = none := by
   cases hn : duplicateNameViolation? e with
   | none => rfl
@@ -254,11 +259,11 @@ theorem duplicateNameViolation?_of_admitted {e : Expr} (h : checkProgramAdmissio
 
 /-- The algorithm-level check adds the same refusal. -/
 theorem checkAlgorithmAdmission_eq_duplicateAdmitting (a : Algorithm) (name : Ident) :
-    checkAlgorithmAdmission a name =
+    viewAdmittingCheckAlgorithmAdmission a name =
       match duplicateRefusal? (.algorithmExpr a) with
       | some v => .error v
       | none => duplicateAdmittingCheckAlgorithmAdmission a name := by
-  unfold checkAlgorithmAdmission duplicateAdmittingCheckAlgorithmAdmission duplicateRefusal?
+  unfold viewAdmittingCheckAlgorithmAdmission duplicateAdmittingCheckAlgorithmAdmission duplicateRefusal?
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
     cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;>
     cases declarationStructureViolation? (.algorithmExpr a) <;> cases duplicateNameViolation? (.algorithmExpr a) <;> rfl
@@ -272,8 +277,8 @@ theorem checkAlgorithmAdmission_duplicateName {a : Algorithm} {v : AdmissionViol
     (hs : internalStepViolation? (.algorithmExpr a) = none)
     (ht : declarationStructureViolation? (.algorithmExpr a) = none)
     (h : duplicateNameViolation? (.algorithmExpr a) = some v) :
-    checkAlgorithmAdmission a name = .error v := by
-  unfold checkAlgorithmAdmission
+    viewAdmittingCheckAlgorithmAdmission a name = .error v := by
+  unfold viewAdmittingCheckAlgorithmAdmission
   rw [hv, hf, hd, hs, ht, h]; rfl
 
 /-- The former algorithm entry returned its check's translated outcome and its entry state. -/
@@ -284,11 +289,11 @@ theorem duplicateAdmittingValidateAlgorithm_runState (a : Algorithm) (name : Ide
 
 /-- The algorithm entry returns exactly the translated check and the original state. -/
 theorem validateAlgorithm_runState_duplicateAdmitting (a : Algorithm) (name : Ident) (s : EvalState) :
-    (validateExplicitParamOutputInvariant a name).runState s =
+    (viewAdmittingValidateExplicitParamOutputInvariant a name).runState s =
       match duplicateRefusal? (.algorithmExpr a) with
       | some v => (.error v.toError, s)
       | none => (duplicateAdmittingValidateAlgorithm a name).runState s := by
-  rw [validateAlgorithm_runState, checkAlgorithmAdmission_eq_duplicateAdmitting]
+  rw [viewAdmittingValidateAlgorithm_runState, checkAlgorithmAdmission_eq_duplicateAdmitting]
   cases duplicateRefusal? (.algorithmExpr a) with
   | none => exact (lift_runState _ _).symm
   | some _ => rfl
@@ -303,8 +308,8 @@ theorem duplicateAdmittingValidate_runState (e : Expr) (s : EvalState) :
 
 /-- Outside the duplicate name rule's domain the two entries are equal. -/
 theorem duplicateAdmittingValidate_eq {e : Expr} (h : duplicateRefusal? e = none) :
-    duplicateAdmittingValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold duplicateAdmittingValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    duplicateAdmittingValidateExplicitParamOutputInvariantExpr e = viewAdmittingValidateExplicitParamOutputInvariantExpr e := by
+  unfold duplicateAdmittingValidateExplicitParamOutputInvariantExpr viewAdmittingValidateExplicitParamOutputInvariantExpr
   rw [duplicateAdmittingCheckProgramAdmission_eq h]
 
 /-- The former admission of a received program: the incoming check of the tree as received, then the
@@ -363,32 +368,32 @@ def receivedDuplicateRefusal? (e : Expr) : Option AdmissionViolation :=
     agree. -/
 theorem withAdmittedProgram_runState_duplicateAdmitting {α : Type} (e : Expr) (run : Expr → EvalM α)
     (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (viewAdmittingWithAdmittedProgram e run).runState s =
       match receivedDuplicateRefusal? e with
       | some v => (.error v.toError, s)
       | none => (duplicateAdmittingWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, duplicateAdmittingWithAdmittedProgram_runState]
+  rw [viewAdmittingWithAdmittedProgram_runState, duplicateAdmittingWithAdmittedProgram_runState]
   unfold receivedDuplicateRefusal?
   cases h : e.holdsActivatedHostLevel with
   | true =>
-    rw [admitReceived_of_activated h, duplicateAdmittingAdmitReceived_of_activated h]
+    rw [viewAdmittingAdmitReceived_of_activated h, duplicateAdmittingAdmitReceived_of_activated h]
   | false =>
-    rw [admitReceived_of_clean h, duplicateAdmittingAdmitReceived_of_clean h,
+    rw [viewAdmittingAdmitReceived_of_clean h, duplicateAdmittingAdmitReceived_of_clean h,
       checkProgramAdmission_eq_duplicateAdmitting]
     cases duplicateRefusal? ((identifyPropertyExpr e).run' 0) <;> rfl
 
 /-- The two prefixes are equal outside the duplicate name rule's domain on the received program. -/
 theorem duplicateAdmittingWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : receivedDuplicateRefusal? e = none) :
-    duplicateAdmittingWithAdmittedProgram e run = withAdmittedProgram e run :=
+    duplicateAdmittingWithAdmittedProgram e run = viewAdmittingWithAdmittedProgram e run :=
   EvalM.ext fun s => by rw [withAdmittedProgram_runState_duplicateAdmitting, h]
 
 /-- For every root-row input the two public runs are equal computations outside the duplicate name
     rule's domain on the received program. -/
 theorem duplicateAdmittingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : receivedDuplicateRefusal? e = none) :
-    duplicateAdmittingRunResultM e rootRows = runResultM e rootRows := by
-  unfold duplicateAdmittingRunResultM runResultM
+    duplicateAdmittingRunResultM e rootRows = viewAdmittingRunResultM e rootRows := by
+  unfold duplicateAdmittingRunResultM viewAdmittingRunResultM
   rw [duplicateAdmittingWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
@@ -397,14 +402,14 @@ theorem duplicateAdmittingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     with no activated host level yields its error and the entry state. In every other case the public
     runs agree. -/
 theorem runResultM_runState_duplicateAdmitting (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (viewAdmittingRunResultM e rootRows).runState s =
       match receivedDuplicateRefusal? e with
       | some v => (.error v.toError, s)
       | none => (duplicateAdmittingRunResultM e rootRows).runState s := by
   cases h : receivedDuplicateRefusal? e with
   | none => rw [duplicateAdmittingRunResultM_eq e rootRows h]
   | some v =>
-    unfold runResultM
+    unfold viewAdmittingRunResultM
     rw [withAdmittedProgram_runState_duplicateAdmitting, h]
 
 /-! ## 4. The witnesses -/
@@ -544,34 +549,34 @@ def duplicate (name : Ident) : String := reprStr (Error.duplicateProperty name)
 -- current run refuses the tree with the repeated name, from the entry state. Visibility takes no part.
 #guard [(true, true), (true, false), (false, true), (false, false)].all fun (first, second) =>
   observe (duplicateAdmittingRunResultM (unread first second)) == five &&
-    observe (runResultM (unread first second)) == duplicate "D" &&
-    leavesEmpty (runResultM (unread first second))
+    observe (viewAdmittingRunResultM (unread first second)) == duplicate "D" &&
+    leavesEmpty (viewAdmittingRunResultM (unread first second))
 -- A ROW THAT FAILS FIRST: the former run reported the division of its first row; the current run
 -- reports the duplicate, before any row.
 #guard observe (duplicateAdmittingRunResultM failingRowFirst) == reprStr Error.divByZero
-#guard observe (runResultM failingRowFirst) == duplicate "D"
-#guard leavesEmpty (runResultM failingRowFirst)
+#guard observe (viewAdmittingRunResultM failingRowFirst) == duplicate "D"
+#guard leavesEmpty (viewAdmittingRunResultM failingRowFirst)
 -- A HOST-SUPPLIED PARENT LEVEL: the former run read `V` beside the two `W`, `5`, and the child's own `V`
 -- before the level's two, `7`.
 #guard observe (duplicateAdmittingRunResultM hostLevel) == five
-#guard observe (runResultM hostLevel) == duplicate "W"
-#guard leavesEmpty (runResultM hostLevel)
+#guard observe (viewAdmittingRunResultM hostLevel) == duplicate "W"
+#guard leavesEmpty (viewAdmittingRunResultM hostLevel)
 #guard observe (duplicateAdmittingRunResultM shadowedHostLevel) == reprStr (Result.atom 7)
-#guard observe (runResultM shadowedHostLevel) == duplicate "V"
+#guard observe (viewAdmittingRunResultM shadowedHostLevel) == duplicate "V"
 -- A CLAUSE BODY NO CALL SELECTS: the former run of `Fam(0)` returned `1` and refused only `Fam(7)`, which
 -- enters the body; the current run refuses the tree whatever the call.
 #guard observe (duplicateAdmittingRunResultM (family 0)) == reprStr (Result.atom 1)
 #guard observe (duplicateAdmittingRunResultM (family 7)) ==
   reprStr (Error.withContext "while evaluating call to Fam" (Error.duplicateProperty "D"))
-#guard [0, 7].all fun arg => observe (runResultM (family arg)) == duplicate "D" && leavesEmpty (runResultM (family arg))
+#guard [0, 7].all fun arg => observe (viewAdmittingRunResultM (family arg)) == duplicate "D" && leavesEmpty (viewAdmittingRunResultM (family arg))
 -- A CLAUSE GROUP is one declaration of its name: `F(0)` is `1` and `F(7)` is `7`, as before.
 #guard [(0, 1), (7, 7)].all fun (arg, value) =>
   observe (duplicateAdmittingRunResultM (clauseGroup arg)) == reprStr (Result.atom value) &&
-    observe (runResultM (clauseGroup arg)) == reprStr (Result.atom value)
+    observe (viewAdmittingRunResultM (clauseGroup arg)) == reprStr (Result.atom value)
 -- AN ALIAS'S OWN DECLARATIONS, of a transparent reference and of a carrier: the former run returned `5`.
 #guard [true, false].all fun transparent =>
   observe (duplicateAdmittingRunResultM (aliasOwn transparent)) == five &&
-    observe (runResultM (aliasOwn transparent)) == duplicate "X" && leavesEmpty (runResultM (aliasOwn transparent))
+    observe (viewAdmittingRunResultM (aliasOwn transparent)) == duplicate "X" && leavesEmpty (viewAdmittingRunResultM (aliasOwn transparent))
 -- AN OPENED PROVIDER: the former run read the provider's first public `D`, so the value followed the
 -- declaration order and the visibilities. The current run refuses each tree.
 #guard observe (duplicateAdmittingRunResultM (openedProvider [decl "D" 1, decl "D" 2])) == reprStr (Result.atom 1)
@@ -580,15 +585,15 @@ def duplicate (name : Ident) : String := reprStr (Error.duplicateProperty name)
 #guard observe (duplicateAdmittingRunResultM (openedProvider [decl "D" 1, decl "D" 2 false])) == reprStr (Result.atom 1)
 #guard [[decl "D" 1, decl "D" 2], [decl "D" 2, decl "D" 1], [decl "D" 1 false, decl "D" 2],
     [decl "D" 1, decl "D" 2 false]].all fun ds =>
-  observe (runResultM (openedProvider ds)) == duplicate "D" && leavesEmpty (runResultM (openedProvider ds))
+  observe (viewAdmittingRunResultM (openedProvider ds)) == duplicate "D" && leavesEmpty (viewAdmittingRunResultM (openedProvider ds))
 -- ONE NAME IN TWO LEVELS is no duplicate: both runs return `(7, 1)`.
 #guard observe (duplicateAdmittingRunResultM oneNameTwoLevels) == reprStr (Result.sequenceValue [.atom 7, .atom 1])
-#guard observe (runResultM oneNameTwoLevels) == reprStr (Result.sequenceValue [.atom 7, .atom 1])
+#guard observe (viewAdmittingRunResultM oneNameTwoLevels) == reprStr (Result.sequenceValue [.atom 7, .atom 1])
 -- THE REPORTED NAME: the first repeated name of the first level in traversal order, a declared level
 -- before the parent level.
-#guard observe (runResultM firstRepeated) == duplicate "B"
-#guard observe (runResultM firstLevel) == duplicate "X"
-#guard observe (runResultM declaredBeforeParent) == duplicate "D"
+#guard observe (viewAdmittingRunResultM firstRepeated) == duplicate "B"
+#guard observe (viewAdmittingRunResultM firstLevel) == duplicate "X"
+#guard observe (viewAdmittingRunResultM declaredBeforeParent) == duplicate "D"
 
 /-- Whether an admission check refuses with `v`. -/
 def refusedBy (check : Except AdmissionViolation Unit) (v : AdmissionViolation) : Bool :=
@@ -604,18 +609,18 @@ def admittedBy (check : Except AdmissionViolation Unit) : Bool :=
 
 -- The admission checks themselves, without a run: the current check refuses the unread level and the
 -- former one admitted it; the algorithm-level check refuses it too.
-#guard refusedBy (checkProgramAdmission (unread true true)) (.duplicateProperty "D")
+#guard refusedBy (viewAdmittingCheckProgramAdmission (unread true true)) (.duplicateProperty "D")
 #guard admittedBy (duplicateAdmittingCheckProgramAdmission (unread true true))
-#guard refusedBy (checkAlgorithmAdmission (twoD true false)) (.duplicateProperty "D")
+#guard refusedBy (viewAdmittingCheckAlgorithmAdmission (twoD true false)) (.duplicateProperty "D")
 #guard admittedBy (duplicateAdmittingCheckAlgorithmAdmission (twoD true false))
 -- THE ORDER AGAINST THE NEIGHBOURING RULES, pinned once. The declaration structure rules come first: a
 -- tree that breaks the algorithm body rule and declares a name twice reports the body conflict.
-#guard refusedBy (checkProgramAdmission bodyConflictAndDuplicate) (.algorithmBodyConflict .output)
+#guard refusedBy (viewAdmittingCheckProgramAdmission bodyConflictAndDuplicate) (.algorithmBodyConflict .output)
 #guard refusedBy (duplicateAdmittingCheckProgramAdmission bodyConflictAndDuplicate) (.algorithmBodyConflict .output)
 -- The walk comes after: the former check refused this tree in the walk; the current one reports the
 -- duplicate.
 #guard refusedBy (duplicateAdmittingCheckProgramAdmission walkViolationAndDuplicate) .explicitParamsRequireOutput
-#guard refusedBy (checkProgramAdmission walkViolationAndDuplicate) (.duplicateProperty "D")
+#guard refusedBy (viewAdmittingCheckProgramAdmission walkViolationAndDuplicate) (.duplicateProperty "D")
 -- The prelude declares each name once.
 #guard preludeAlg.findDuplicatePropName == none
 
@@ -635,13 +640,13 @@ def unreadWide (names : List Ident) : Expr :=
 
 -- An unread level of 2,000 names is admitted when no name repeats, and refused for its first repeated
 -- name wherever the repeat stands — first, in the middle, last — and for the earlier of two repeats.
-#guard admittedBy (checkProgramAdmission (unreadWide (wideNames 2000)))
-#guard observe (runResultM (unreadWide (wideNames 2000))) == five
-#guard refusedBy (checkProgramAdmission (unreadWide ("P7" :: wideNames 2000))) (.duplicateProperty "P7")
-#guard refusedBy (checkProgramAdmission (unreadWide (wideNames 1000 ++ ["P3"] ++ (wideNames 2000).drop 1000)))
+#guard admittedBy (viewAdmittingCheckProgramAdmission (unreadWide (wideNames 2000)))
+#guard observe (viewAdmittingRunResultM (unreadWide (wideNames 2000))) == five
+#guard refusedBy (viewAdmittingCheckProgramAdmission (unreadWide ("P7" :: wideNames 2000))) (.duplicateProperty "P7")
+#guard refusedBy (viewAdmittingCheckProgramAdmission (unreadWide (wideNames 1000 ++ ["P3"] ++ (wideNames 2000).drop 1000)))
   (.duplicateProperty "P3")
-#guard refusedBy (checkProgramAdmission (unreadWide (wideNames 2000 ++ ["P1999"]))) (.duplicateProperty "P1999")
-#guard refusedBy (checkProgramAdmission (unreadWide (wideNames 2000 ++ ["P5", "P4"]))) (.duplicateProperty "P5")
+#guard refusedBy (viewAdmittingCheckProgramAdmission (unreadWide (wideNames 2000 ++ ["P1999"]))) (.duplicateProperty "P1999")
+#guard refusedBy (viewAdmittingCheckProgramAdmission (unreadWide (wideNames 2000 ++ ["P5", "P4"]))) (.duplicateProperty "P5")
 -- The sorted test agrees with the ordered scan at every position of one repeat. The body admission's
 -- question (`Algorithm.findDuplicatePropName`) was compiled before the theorem and runs the ordered
 -- scan itself.

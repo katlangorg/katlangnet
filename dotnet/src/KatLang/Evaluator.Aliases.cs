@@ -285,7 +285,8 @@ public static partial class Evaluator
             if (_parkedIn is null || ReferenceEquals(_parkedIn, observation)
                 || chase != _rootChase || !ReferenceEquals(binding, _rootBinding)
                 || !ReferenceEquals(alias.Declaration, _rootAlias!.Declaration) || alias.Declaration is null
-                || AliasChaseVisit.Of(alias) != AliasChaseVisit.Of(_rootAlias) || !ctx.Equals(_root!.Ctx))
+                || AliasChaseVisit.Of(alias) != AliasChaseVisit.Of(_rootAlias)
+                || !ctx.Equals(_root!.Ctx))
                 return false;
             observation.Record!.ParkedChase = null;
             _parkedIn = null;
@@ -1007,7 +1008,7 @@ public static partial class Evaluator
             return null;
 
         var memo = AliasMemoOwner(wired) is { } activation ? activation.AliasTargets : ctx.Budget.AliasTargets;
-        return memo.TryGetValue(new AliasTargetKey(binding, StructuralOwnerIdentity.FromScope(wired.Parent), followCarriers), out var end)
+        return memo.TryGetValue(AliasTargetKey.Of(binding, wired.Parent, followCarriers), out var end)
             ? end
             : null;
     }
@@ -1377,7 +1378,7 @@ public static partial class Evaluator
             return null;
 
         var memo = AliasMemoOwner(wired) is { } activation ? activation.AliasTargets : ctx.Budget.AliasTargets;
-        var key = new AliasTargetKey(binding, StructuralOwnerIdentity.FromScope(wired.Parent), followCarriers);
+        var key = AliasTargetKey.Of(binding, wired.Parent, followCarriers);
         if (memo.TryGetValue(key, out var end))
             return end;
         (pending ??= []).Add((memo, key));
@@ -1385,14 +1386,14 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The memo key of an alias BINDING (a <see cref="Property"/>) for its static end or, for a settled
-    /// route decision, of an alias DECLARATION (a <see cref="DeclarationIdentity"/>, which covers inline
-    /// aliases too), together with the resolving identity of the scope chain it is wired under (each level's opens and
-    /// properties, by reference; every ownerless host-built level of the chain — the declaring level or
-    /// any ancestor — is itself part of it, also by reference:
+    /// The memo key of an alias BINDING (a <see cref="Property"/>, by its binding component,
+    /// <see cref="PropertyBindingIdentity"/>) for its static end or, for a settled route decision, of an alias
+    /// DECLARATION (a <see cref="DeclarationIdentity"/>, which covers inline aliases too), together with the resolving
+    /// identity of the scope chain it is wired under (each level's declaration component; every ownerless host-built
+    /// level of the chain — the declaring level or any ancestor — is itself part of it, by reference:
     /// <see cref="StructuralOwnerIdentity.FromScope"/>) and, for a static end, whether the chase follows
     /// carriers — everything its static part reads besides the activation, which selects the memo the key
-    /// lives in. Compared by reference. A runtime alias's BINDING CELL is not keyed here: it has its
+    /// lives in. A declaration compares by reference. A runtime alias's BINDING CELL is not keyed here: it has its
     /// property's lifetime (<see cref="AliasBindingCellKey"/>), never an activation's.
     /// </summary>
     internal readonly struct AliasTargetKey(object binding, StructuralOwnerIdentity scope, bool followCarriers = false) : IEquatable<AliasTargetKey>
@@ -1401,13 +1402,21 @@ public static partial class Evaluator
         private readonly StructuralOwnerIdentity _scope = scope;
         private readonly bool _followCarriers = followCarriers;
 
+        /// <summary>
+        /// The key of an alias property's static end: the property's binding component under its declaring chain
+        /// (<see cref="PropertyBindingIdentity"/>), so one written property is one binding whichever record of it the chase
+        /// read.
+        /// </summary>
+        internal static AliasTargetKey Of(Property binding, ScopeCtx? declaringScope, bool followCarriers)
+            => new(PropertyBindingIdentity.Of(binding), StructuralOwnerIdentity.FromScope(declaringScope), followCarriers);
+
         public bool Equals(AliasTargetKey other)
-            => ReferenceEquals(_binding, other._binding) && _scope.Equals(other._scope) && _followCarriers == other._followCarriers;
+            => PropertyBindingIdentity.Equal(_binding, other._binding) && _scope.Equals(other._scope) && _followCarriers == other._followCarriers;
 
         public override bool Equals(object? obj) => obj is AliasTargetKey other && Equals(other);
 
         public override int GetHashCode()
-            => HashCode.Combine(RuntimeHelpers.GetHashCode(_binding), _scope.GetHashCode(), _followCarriers);
+            => HashCode.Combine(PropertyBindingIdentity.Hash(_binding), _scope.GetHashCode(), _followCarriers);
     }
 
     /// <summary>
@@ -1444,58 +1453,51 @@ public static partial class Evaluator
         => $"callable alias target {ExprNameRenderer.Render(target, ExprNameMode.Open)} is not a name or a declared member path";
 
     /// <summary>
-    /// Lean: <c>aliasDeclarationConflictMessage</c> over <c>aliasDeclarationTargetName</c> of both targets — the refusal of a
-    /// declaring level holding two aliases of one declaration with different written targets (FWD-03), telling
-    /// the host author the correction.
+    /// Lean: <c>declarationConflictMessage</c> — the refusal of two algorithms of one declaration identity that are not
+    /// one written declaration (THE ONE DECLARATION RULE, <see cref="WrittenDeclarations"/>), naming the first
+    /// differing part and telling the host author the correction. A difference between two callable aliases names the
+    /// alias by its written target (<c>aliasDeclarationTargetName</c>; both targets when the targets differ); every other
+    /// difference has the algorithm wording.
     /// </summary>
-    internal static string AliasDeclarationConflictMessage(Expr firstTarget, Expr conflictingTarget)
-        => $"callable aliases with targets {AliasDeclarationTargetName(firstTarget)} and "
-            + $"{AliasDeclarationTargetName(conflictingTarget)} share one declaration identity in one declaring scope; "
-            + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)";
-
-    /// <summary>
-    /// Lean: <c>aliasDeclarationFieldConflictMessage</c> over <c>aliasDeclarationTargetName</c> of the conflicting alias's
-    /// target — the refusal of a declaring level holding two aliases of one declaration with one written target that
-    /// differ in their kind, their own <c>open</c> targets or their own declarations (FWD-03, option 2), naming the
-    /// field and telling the host author the correction.
-    /// </summary>
-    internal static string AliasDeclarationFieldConflictMessage(Expr target, AliasDeclarationField field, bool firstIsReference)
+    internal static string DeclarationConflictMessage(DeclarationField field, Algorithm first, Algorithm conflicting)
     {
+        if (field == DeclarationField.AliasTarget)
+        {
+            return $"callable aliases with targets {AliasDeclarationTargetName(((Algorithm.Alias)first).Target)} and "
+                + $"{AliasDeclarationTargetName(((Algorithm.Alias)conflicting).Target)} share one declaration identity; "
+                + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)";
+        }
+
         var (difference, change) = field switch
         {
-            AliasDeclarationField.Kind => (firstIsReference
+            DeclarationField.AliasKind => (((Algorithm.Alias)first).IsReference
                 ? "kind (the first is a transparent reference, the other a structural forwarding carrier)"
                 : "kind (the first is a structural forwarding carrier, the other a transparent reference)", "its kind"),
-            AliasDeclarationField.Opens => ("their open targets", "its open targets"),
-            AliasDeclarationField.Declarations => ("their own declarations", "its declarations"),
+            DeclarationField.Kind => (
+                $"kind (the first is {DeclarationVariantName(first)}, the other {DeclarationVariantName(conflicting)})", "its kind"),
+            DeclarationField.Parameters => ("their parameters", "its parameters"),
+            DeclarationField.Output => ("their output rows", "its output rows"),
+            DeclarationField.Branches => ("their branches", "its branches"),
+            DeclarationField.AliasOpens or DeclarationField.Opens => ("their open targets", "its open targets"),
+            DeclarationField.AliasDeclarations or DeclarationField.Declarations => ("their own declarations", "its declarations"),
             _ => throw new ArgumentOutOfRangeException(nameof(field)),
         };
-        return $"callable aliases with target {AliasDeclarationTargetName(target)} share one declaration identity in one "
-            + $"declaring scope but differ in {difference}; give the changed copy a fresh declaration identity "
-            + $"(construct a new alias instead of copying one and changing {change})";
+        return WrittenDeclarations.Rank(field) < 2
+            ? $"callable aliases with target {AliasDeclarationTargetName(((Algorithm.Alias)conflicting).Target)} share one declaration identity "
+                + $"but differ in {difference}; give the changed copy a fresh declaration identity "
+                + $"(construct a new alias instead of copying one and changing {change})"
+            : $"algorithms that share one declaration identity differ in {difference}; one algorithm declaration must "
+                + "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm "
+                + $"instead of copying one and changing {change})";
     }
 
-    /// <summary>
-    /// Lean: <c>algorithmBodyConflictMessage</c> — the refusal of two standalone algorithms of one declaration whose
-    /// written bodies differ (owner decision of 2026-12-08, option 4), naming the first differing part and telling the
-    /// host author the correction.
-    /// </summary>
-    internal static string AlgorithmBodyConflictMessage(AlgorithmBodyField field, bool firstIsFamily)
+    /// <summary>Lean: <c>DeclarationVariant.describe</c>.</summary>
+    private static string DeclarationVariantName(Algorithm algorithm) => algorithm switch
     {
-        var (difference, change) = field switch
-        {
-            AlgorithmBodyField.Kind => (firstIsFamily
-                ? "kind (the first is a clause family, the other an algorithm with output rows)"
-                : "kind (the first is an algorithm with output rows, the other a clause family)", "its kind"),
-            AlgorithmBodyField.Parameters => ("their parameters", "its parameters"),
-            AlgorithmBodyField.Output => ("their output rows", "its output rows"),
-            AlgorithmBodyField.Branches => ("their branches", "its branches"),
-            _ => throw new ArgumentOutOfRangeException(nameof(field)),
-        };
-        return $"algorithms that share one declaration identity differ in {difference}; one algorithm declaration must "
-            + "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm "
-            + $"instead of copying one and changing {change})";
-    }
+        Algorithm.Conditional => "a clause family",
+        Algorithm.Alias => "a callable alias",
+        _ => "an algorithm with output rows",
+    };
 
     private static string AliasDeclarationTargetName(Expr target)
     {

@@ -21,7 +21,7 @@ Boolean at count one. These guards run the compiled evaluator:
   evaluator, allocates a `keptBuiltin` application over two cells: a verdict suspension that is no well-formed verdict
   cell. No pending list names it; its demand stored the arity refusal, not a value. So the memo clause covers it and
   the provenance clause is stated for the cells pending lists name. The public run no longer reaches that heap: both
-  admission checks refuse a tree that holds an internal pipeline step (`internalStepViolation?`, owner decision of
+  admission checks refuse a tree that holds an internal pipeline step (`internalOperationViolation?`, owner decision of
   2026-12-08, option 4), and the guards run the identified tree as the former public run did after admission.
 * THE INVARIANT IS A REAL PREMISE. On a host-built heap (`LazyStepVerdictsGuards.hostHeap`) with a forged Ready pending
   list whose verdict cell holds the number `5`, the check fails and the VALUE demand of that verdict address succeeds
@@ -168,7 +168,7 @@ private def checkDemand (s : EvalState) (a : Nat) (expected : Bool) : Bool := Id
 /-! ## Not a census of every kept application -/
 
 /-- `reduce([1], <the internal keptBuiltin>, 0)`, host-built. Both public admission checks refuse it
-    (`internalStepViolation?`, owner decision of 2026-12-08, option 4); the evaluator still runs it. -/
+    (`internalOperationViolation?`); the evaluator still runs it. -/
 def reduceJunk : Expr :=
   .algorithmExpr (algPrivate [] [] [] [call "reduce" [lst [.num 1], .algorithmExpr (.builtin .keptBuiltin), .num 0]])
 

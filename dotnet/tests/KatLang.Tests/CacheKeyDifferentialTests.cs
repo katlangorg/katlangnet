@@ -146,7 +146,7 @@ public class CacheKeyDifferentialTests
             ("owner", ZeroArgPropertyCacheKey.FromExecution(
                 baseline with { Owner = NewAlgorithm() with { Properties = [baseline.Binding] } })),
             ("binding", ZeroArgPropertyCacheKey.FromExecution(
-                baseline with { Binding = NewProperty("Value") })),
+                baseline with { Binding = NewProperty("Value") with { Exposure = PropertyExposure.LocalOnlyCapturedAncestorParameters } })),
             ("value environment", ZeroArgPropertyCacheKey.FromExecution(
                 baseline with { ValueEnvironmentIdentity = new object() })),
             ("run identity", ZeroArgPropertyCacheKey.FromExecution(
@@ -158,14 +158,21 @@ public class CacheKeyDifferentialTests
 
         Assert.True(comparer.Equals(baselineKey, ZeroArgPropertyCacheKey.FromExecution(
             baseline with { AccessKind = ZeroArgPropertyAccessKind.Structural })));
+
+        // The binding is its written member (PropertyBindingIdentity: name, visibility, exposure and declared algorithm),
+        // so the changed binding above, one name declaring another algorithm, misses, while another record of the same
+        // written property, as a list built again around record copies holds, is the same binding.
+        var rebuiltRecord = ZeroArgPropertyCacheKey.FromExecution(baseline with { Binding = baseline.Binding with { } });
+        Assert.True(comparer.Equals(baselineKey, rebuiltRecord));
+        Assert.Equal(comparer.GetHashCode(baselineKey), comparer.GetHashCode(rebuiltRecord));
     }
 
     /// <summary>
     /// The exported twin of the one-dimension matrix (the cache's scope law, F3): an
     /// exported binding's value is self-contained, so the three environment identities
     /// are NOT key components — fresh environments HIT — while the declaring scope
-    /// (resolution-relevant declaration lists), the binding, and the
-    /// run still separate entries.
+    /// (the declaration of each level that declares something), the binding (its written member:
+    /// name, visibility, exposure and declared algorithm), and the run still separate entries.
     /// </summary>
     [Fact]
     public void ZeroArgPropertyKey_ExportedBinding_KeepsOnlyScopeBindingAndRun()
@@ -181,12 +188,14 @@ public class CacheKeyDifferentialTests
             new object());
         var baselineKey = ZeroArgPropertyCacheKey.FromExecution(baseline);
 
-        // Environment identities, a rebuilt owner record over the same scope, and the
-        // plain/counted spelling: HIT.
+        // Environment identities, a rebuilt owner record over the same scope, the owner's list or the binding's record
+        // built again with the same contents (THE ONE DECLARATION RULE), and the plain/counted spelling: HIT.
         var hits = new[]
         {
             ("value environment", baseline with { ValueEnvironmentIdentity = new object() }),
             ("rebuilt owner", baseline with { Owner = owner with { } }),
+            ("rebuilt owner list", baseline with { Owner = owner with { Properties = [binding] } }),
+            ("rebuilt binding record", baseline with { Binding = binding with { } }),
             ("counted spelling", baseline with { AccessKind = ZeroArgPropertyAccessKind.CountedLexical }),
             ("structural spelling", baseline with { AccessKind = ZeroArgPropertyAccessKind.Structural }),
             ("counted structural spelling", baseline with { AccessKind = ZeroArgPropertyAccessKind.CountedStructural }),
@@ -198,12 +207,13 @@ public class CacheKeyDifferentialTests
             Assert.Equal(comparer.GetHashCode(baselineKey), comparer.GetHashCode(key));
         }
 
-        // A resolution-distinct declaring scope, another binding,
+        // Another declaring declaration, another binding (another name, or the same name declaring another algorithm),
         // and another run: MISS.
         var misses = new[]
         {
             ("declaring scope", baseline with { Owner = NewAlgorithm() with { Properties = [binding, NewProperty("Other")] } }),
-            ("binding", baseline with { Binding = NewProperty("Value") }),
+            ("binding", baseline with { Binding = NewProperty("Other") }),
+            ("binding declaring another algorithm", baseline with { Binding = NewProperty("Value") }),
             ("run identity", baseline with { RunIdentity = new object() }),
         };
         foreach (var (dimension, execution) in misses)
@@ -246,11 +256,13 @@ public class CacheKeyDifferentialTests
         foreach (var (dimension, key) in changed)
             Assert.False(comparer.Equals(baseline, key), $"changed {dimension} must miss");
 
-        // A source key built over a rebuilt-but-resolution-equivalent structural owner still HITS: the
-        // source key's owner rule is the zero-arg property cache's structural owner identity.
+        // A source key built over another occurrence of the same owner declaration still HITS, its lists built again with
+        // the same contents: the source key's owner rule is the zero-arg property cache's owner identity, which reads the
+        // declaration and never a list (THE ONE DECLARATION RULE).
         var opens = new List<Expr> { new Expr.Num(1m) };
         var properties = new List<Property> { NewProperty("P") };
-        Algorithm.User RebuildOwner() => NewAlgorithm() with { Opens = opens, Properties = properties };
+        var ownerDeclaration = NewAlgorithm() with { Opens = opens, Properties = properties };
+        Algorithm.User RebuildOwner() => ownerDeclaration with { Opens = opens.ToList(), Properties = properties.ToList() };
         var structural = baseline with { SourceKey = sourceKey with { OwnerIdentity = StructuralOwnerIdentity.FromOwner(RebuildOwner()) } };
         var rebuiltStructural = baseline with { SourceKey = sourceKey with { OwnerIdentity = StructuralOwnerIdentity.FromOwner(RebuildOwner()) } };
         Assert.True(comparer.Equals(structural, rebuiltStructural));
@@ -258,12 +270,12 @@ public class CacheKeyDifferentialTests
     }
 
     /// <summary>
-    /// Scope-chain adversaries for <see cref="StructuralOwnerIdentity"/>: rebuilt owners over the
-    /// same resolving scope are equivalent (including separately allocated EMPTY components); a
-    /// changed chain length, or a reference-distinct non-empty component at any level, is a
-    /// different owner even when its contents look alike (the live declaration lists ARE the
-    /// scope). The parent levels are evaluator-OWNED, as every rebuilt evaluator scope is: an
-    /// ownerless level would be a host object, compared by reference (HOST-NESTED-1).
+    /// Scope-chain adversaries for <see cref="StructuralOwnerIdentity"/>: occurrences of one owner declaration over one
+    /// resolving scope are equivalent, whatever list objects they hold (THE ONE DECLARATION RULE: a list built again with
+    /// the same contents is the same declaration), and so are levels that declare nothing, separately allocated EMPTY
+    /// lists included; a changed chain length, or another declaration at any level, is a different owner even over the
+    /// very same lists. The parent levels are evaluator-OWNED, as every rebuilt evaluator scope is: an ownerless level
+    /// would be a host object, compared by reference (HOST-NESTED-1).
     /// </summary>
     [Fact]
     public void StructuralOwnerIdentity_DistinguishesResolutionRelevantChains()
@@ -273,11 +285,12 @@ public class CacheKeyDifferentialTests
         var ownerOpens = new List<Expr> { new Expr.Num(2m) };
         var ownerProperties = new List<Property> { NewProperty("Value") };
 
+        var ownerDeclaration = NewAlgorithm() with { Opens = ownerOpens, Properties = ownerProperties };
         Algorithm.User BuildOwner(
             IReadOnlyList<Expr> opens,
             IReadOnlyList<Property> properties,
             ScopeCtx? parent)
-            => NewAlgorithm() with { Opens = opens, Properties = properties, Parent = parent };
+            => ownerDeclaration with { Opens = opens, Properties = properties, Parent = parent };
 
         var parentOwner = NewAlgorithm() with { Opens = parentOpens, Properties = parentProperties };
         ScopeCtx ParentScope() => new(null, parentOpens, parentProperties) { Owner = parentOwner };
@@ -289,9 +302,20 @@ public class CacheKeyDifferentialTests
         Assert.True(baseline.Equals(rebuilt));
         Assert.Equal(baseline.GetHashCode(), rebuilt.GetHashCode());
 
-        // Separately allocated EMPTY components resolve identically: equivalent.
-        var emptyA = StructuralOwnerIdentity.FromOwner(BuildOwner(new List<Expr>(), new List<Property>(), null));
-        var emptyB = StructuralOwnerIdentity.FromOwner(BuildOwner(new List<Expr>(), new List<Property>(), null));
+        // The owner's lists built again with the same contents: the same declaration, equivalent.
+        var rebuiltLists = StructuralOwnerIdentity.FromOwner(BuildOwner(ownerOpens.ToList(), ownerProperties.ToList(), ParentScope()));
+        Assert.True(baseline.Equals(rebuiltLists));
+        Assert.Equal(baseline.GetHashCode(), rebuiltLists.GetHashCode());
+
+        // The parent level's lists built again with the same contents: equivalent too.
+        var rebuiltParent = StructuralOwnerIdentity.FromOwner(BuildOwner(ownerOpens, ownerProperties,
+            new ScopeCtx(null, parentOpens.ToList(), parentProperties.ToList()) { Owner = parentOwner }));
+        Assert.True(baseline.Equals(rebuiltParent));
+        Assert.Equal(baseline.GetHashCode(), rebuiltParent.GetHashCode());
+
+        // Levels that declare nothing resolve identically, separately allocated EMPTY lists of two declarations included.
+        var emptyA = StructuralOwnerIdentity.FromOwner(NewAlgorithm() with { Opens = new List<Expr>(), Properties = new List<Property>() });
+        var emptyB = StructuralOwnerIdentity.FromOwner(NewAlgorithm() with { Opens = new List<Expr>(), Properties = new List<Property>() });
         Assert.True(emptyA.Equals(emptyB));
         Assert.Equal(emptyA.GetHashCode(), emptyB.GetHashCode());
 
@@ -299,15 +323,15 @@ public class CacheKeyDifferentialTests
         var chainless = StructuralOwnerIdentity.FromOwner(BuildOwner(ownerOpens, ownerProperties, null));
         Assert.False(baseline.Equals(chainless));
 
-        // Reference-distinct non-empty property list with lookalike contents: different owner.
-        var lookalikeProperties = new List<Property> { NewProperty("Value") };
-        var lookalike = StructuralOwnerIdentity.FromOwner(BuildOwner(ownerOpens, lookalikeProperties, ParentScope()));
-        Assert.False(baseline.Equals(lookalike));
+        // Another declaration over the very SAME lists: different owner.
+        var otherDeclaration = StructuralOwnerIdentity.FromOwner(
+            NewAlgorithm() with { Opens = ownerOpens, Properties = ownerProperties, Parent = ParentScope() });
+        Assert.False(baseline.Equals(otherDeclaration));
 
-        // Reference-distinct non-empty component at the PARENT level only: different owner.
-        var otherParentProperties = new List<Property> { NewProperty("Parent") };
+        // Another declaration at the PARENT level only, over the parent's very same lists: different owner.
+        var otherParentOwner = NewAlgorithm() with { Opens = parentOpens, Properties = parentProperties };
         var otherParent = StructuralOwnerIdentity.FromOwner(
-            BuildOwner(ownerOpens, ownerProperties, new ScopeCtx(null, parentOpens, otherParentProperties) { Owner = parentOwner }));
+            BuildOwner(ownerOpens, ownerProperties, new ScopeCtx(null, parentOpens, parentProperties) { Owner = otherParentOwner }));
         Assert.False(baseline.Equals(otherParent));
 
         // An ownerless (host-built) parent over the SAME lists is a different owner kind.

@@ -16,34 +16,38 @@ state is returned unchanged. The fixtures draw on `CoreTests/ParentScopeValidati
 
 The translation guards pin each violation's error, literal messages included. The
 diagnostic-precedence guards check which violation is reported first for competing clause arities,
-host tokens, alias declaration conflicts (FWD-03), alias declaration field conflicts (FWD-03, option 2:
-kind, opens and own declarations, with fresh-identity, equivalent-copy and two-level controls), the
-declaration identity rules (owner decision of 2026-12-07, option D: one property identity for two
-definitions, one owner declaration with two property lists and no distinguishing view tokens, both
-broken, and their controls), the internal pipeline steps (owner decision of 2026-12-08, option 4) and
-the declaration structure rules (the owner decision of 2026-12-08 on declaration structure, option 4:
-one view token or an unmarked owner declaration for two open lists, one declaration for two bodies,
-their controls, and a structure conflict beside each earlier violation and beside a walk violation).
+host tokens, the one declaration rule (FWD-03, owner decision of 2026-12-10, option B-2: two aliases
+of one declaration with different targets, kinds, own `open` targets or own declarations; one property
+identity for two definitions; one declaration with two lists of own declarations, two lists of own
+`open` targets or two bodies; one member under two property slots; each in one declaring level and
+across two, with fresh-identity and equal-copy controls, and one declaration under two view tokens read
+as one declaration), the internal pipeline operations and the
+duplicate name rule, and a declaration conflict beside each other violation and beside a walk
+violation.
 The materializer, the map element step, the filter verdict step and the take verdict step are each
 refused wherever a tree holds one, with its own violation, by the program check, its entry, the public
 run, the algorithm-level check and its entry: bound to a name and never called, called directly,
 nested in a property, in a clause-family branch, in a host-built parent scope's member or branch, as an
 alias target, in an `open` target and among a member call's arguments. Mixed-violation controls pin the
-order: the earlier rules outrank the internal step rule, the rule outranks every walk violation, and it
-reads the materializer first, then the map element, filter verdict and take verdict steps. Ordinary
-declarations named `M`, `map`, `mapped`, `kept`, `taken` or `materialized` are admitted, and so are the
-public `map`, `filter` and `take` calls, whose runs still allocate and apply all four steps. Literal
-expectations pin the arity payload, the host-token messages, the alias declaration message, the four
-field messages, the two declaration identity messages, the four internal step messages, the two
-declaration structure messages and the duplicate name error.
+order: the host token check and the one declaration rule outrank the internal operation rule, the rule
+outranks every walk violation, and it reads the materializer first, then the map element, filter
+verdict and take verdict steps. Ordinary declarations named `M`, `map`, `mapped`, `kept`, `taken` or
+`materialized` are admitted, and so are the public `map`, `filter` and `take` calls, whose runs still
+allocate and apply all four steps. Literal expectations pin the arity payload, the host-token
+messages, the messages of the one declaration rule (the alias target message, the messages of an
+alias's other parts, of an algorithm's parts and own lists, of a property identity and of the two
+owner parts kept for the frozen layers), the four internal operation messages and the duplicate name error.
 The differential guards compare the former `Except Error Unit` check (`TypedAdmission`) with the typed
 check before the materializer refusal (`MaterializerAdmission`), that check with the check before the
 field rule (`AliasFieldAdmission`), that check with the check before the declaration identity rules
 (`IdentityCoherenceAdmission`), that check with the check before the internal step rule
 (`InternalStepAdmission`), that check with the check before the declaration structure rules
 (`DeclarationStructureAdmission`), that check with the check before the duplicate name rule
-(`DuplicateNameAdmission`), and that check with the current one, on every fixture, raw and identified,
-and the wrappers from two entry states. The incoming-check guards (owner decision of 2026-12-07,
+(`DuplicateNameAdmission`), that check with the check before the one declaration rule
+(`FormerDeclarationRules`), and that check with the current one, on every fixture, raw and identified,
+and the wrappers from two entry states. The last comparison is exact: the current check differs from
+the one before the one declaration rule on the fixtures `declarationCases` lists with two different
+verdicts, and on no other. The incoming-check guards (owner decision of 2026-12-07,
 option 2) pin the regression `hostWithActivation` — a block whose body is `1` under the host level of
 token `4` carrying the activation `3`, refused by the raw check and, since this decision, by the
 public run with the misplaced-token error and its entry state although its identified tree is
@@ -57,8 +61,9 @@ before the incoming check (`HostActivationAdmission`), the prefix before the int
 one before the declaration identity rules (`IdentityCoherenceAdmission`), the prefix before the
 declaration structure rules with the one before the internal step rule (`InternalStepAdmission`), the
 prefix before the duplicate name rule with the one before the declaration structure rules
-(`DeclarationStructureAdmission`), and the current prefix with the one before the duplicate name rule
-(`DuplicateNameAdmission`), on every fixture.
+(`DeclarationStructureAdmission`), the prefix before the one declaration rule with the one before the
+duplicate name rule (`DuplicateNameAdmission`), and the current prefix with the one before the one
+declaration rule (`FormerDeclarationRules`), on every fixture.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -118,8 +123,8 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates .hostMisplaced
   (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
 #guard translates (.hostIncoherent 23) (.illegalInEval "host scope identity 23 marks two different scope levels")
-#guard translates (.aliasDeclarationConflict "R.m" "C") (.illegalInEval
-  ("callable aliases with targets R.m and C share one declaration identity in one declaring scope; " ++
+#guard translates (.declarationConflict (.aliasTarget "R.m" "C")) (.illegalInEval
+  ("callable aliases with targets R.m and C share one declaration identity; " ++
    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)"))
 #guard translates .singletonSequencePattern (.illegalInEval
   ("A sequence pattern with exactly one non-collecting item is invalid: KatLang has no one-item sequence value. " ++
@@ -138,72 +143,83 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates (.aliasTargetNotStaticPath "(num)")
   (.illegalInEval "callable alias target (num) is not a name or a declared member path")
 #guard translates .aliasCycle (.illegalInEval "callable alias cycle: an alias target leads back to an alias already on its chain")
-#guard translates .internalMaterializer (.illegalInEval
+#guard translates (.internalOperation .materializer) (.illegalInEval
   "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
-#guard translates (.aliasDeclarationFieldConflict "G" (.kind true)) (.illegalInEval
-  ("callable aliases with target G share one declaration identity in one declaring scope but differ in " ++
+#guard translates (.declarationConflict (.aliasKind "G" true)) (.illegalInEval
+  ("callable aliases with target G share one declaration identity but differ in " ++
    "kind (the first is a transparent reference, the other a structural forwarding carrier); " ++
    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its kind)"))
-#guard translates (.aliasDeclarationFieldConflict "R.m" (.kind false)) (.illegalInEval
-  ("callable aliases with target R.m share one declaration identity in one declaring scope but differ in " ++
+#guard translates (.declarationConflict (.aliasKind "R.m" false)) (.illegalInEval
+  ("callable aliases with target R.m share one declaration identity but differ in " ++
    "kind (the first is a structural forwarding carrier, the other a transparent reference); " ++
    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its kind)"))
-#guard translates (.aliasDeclarationFieldConflict "G" .opens) (.illegalInEval
-  ("callable aliases with target G share one declaration identity in one declaring scope but differ in " ++
+#guard translates (.declarationConflict (.aliasOpens "G")) (.illegalInEval
+  ("callable aliases with target G share one declaration identity but differ in " ++
    "their open targets; " ++
    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its open targets)"))
-#guard translates (.aliasDeclarationFieldConflict "G" .declarations) (.illegalInEval
-  ("callable aliases with target G share one declaration identity in one declaring scope but differ in " ++
+#guard translates (.declarationConflict (.aliasDeclarations "G")) (.illegalInEval
+  ("callable aliases with target G share one declaration identity but differ in " ++
    "their own declarations; " ++
    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its declarations)"))
-#guard translates (.propertyIdentityConflict 970 "P" "Q") (.illegalInEval
+#guard translates (.declarationConflict (.property 970 "P" "Q")) (.illegalInEval
   ("property identity 970 is given to two different property definitions (P and Q); " ++
    "one property identity must denote one definition: give the changed property a fresh identity"))
-#guard translates (.ownerViewConflict "shared 980") (.illegalInEval
-  ("owner declaration shared 980 presents two different property lists without distinct view tokens; " ++
-   "give each distinct view of the owner its own view token, or present one property list"))
-#guard translates .internalMapElement (.illegalInEval
+#guard translates (.declarationConflict .declarations) (.illegalInEval
+  ("algorithms that share one declaration identity differ in their own declarations; one algorithm declaration " ++
+   "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
+   "algorithm instead of copying one and changing its declarations)"))
+#guard translates (.internalOperation .mapElement) (.illegalInEval
   ("a program may not hold the internal map element step: only the evaluator applies it, " ++
    "when it computes one position of a lazy map result"))
-#guard translates .internalFilterVerdict (.illegalInEval
+#guard translates (.internalOperation .filterVerdict) (.illegalInEval
   ("a program may not hold the internal filter verdict step: only the evaluator applies it, " ++
    "when it decides whether a lazy filter result keeps one candidate"))
-#guard translates .internalTakeVerdict (.illegalInEval
+#guard translates (.internalOperation .takeVerdict) (.illegalInEval
   ("a program may not hold the internal take verdict step: only the evaluator applies it, " ++
    "when it decides whether a lazy take result keeps one candidate"))
-#guard translates (.ownerOpensConflict "sharedView 990 1") (.illegalInEval
-  ("owner declaration sharedView 990 1 presents two different open lists without distinct view tokens; " ++
-   "give each distinct view of the owner its own view token, or present one open list"))
-#guard translates (.algorithmBodyConflict .output) (.illegalInEval
+#guard translates (.declarationConflict .opens) (.illegalInEval
+  ("algorithms that share one declaration identity differ in their open targets; one algorithm declaration " ++
+   "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
+   "algorithm instead of copying one and changing its open targets)"))
+#guard translates (.declarationConflict .output) (.illegalInEval
   ("algorithms that share one declaration identity differ in their output rows; one algorithm declaration " ++
    "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
    "algorithm instead of copying one and changing its output rows)"))
-#guard translates (.algorithmBodyConflict .parameters) (.illegalInEval
+#guard translates (.declarationConflict .parameters) (.illegalInEval
   ("algorithms that share one declaration identity differ in their parameters; one algorithm declaration " ++
    "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
    "algorithm instead of copying one and changing its parameters)"))
-#guard translates (.algorithmBodyConflict .branches) (.illegalInEval
+#guard translates (.declarationConflict .branches) (.illegalInEval
   ("algorithms that share one declaration identity differ in their branches; one algorithm declaration " ++
    "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
    "algorithm instead of copying one and changing its branches)"))
-#guard translates (.algorithmBodyConflict (.kind false)) (.illegalInEval
+#guard translates (.declarationConflict (.kind .algorithm .family)) (.illegalInEval
   ("algorithms that share one declaration identity differ in kind (the first is an algorithm with output " ++
    "rows, the other a clause family); one algorithm declaration must denote one written body: give the " ++
    "changed copy a fresh declaration identity (construct a new algorithm instead of copying one and " ++
    "changing its kind)"))
-#guard translates (.algorithmBodyConflict (.kind true)) (.illegalInEval
+#guard translates (.declarationConflict (.kind .family .algorithm)) (.illegalInEval
   ("algorithms that share one declaration identity differ in kind (the first is a clause family, the other " ++
    "an algorithm with output rows); one algorithm declaration must denote one written body: give the " ++
    "changed copy a fresh declaration identity (construct a new algorithm instead of copying one and " ++
    "changing its kind)"))
+-- The parts kept for the frozen layers translate to the errors of the former owner view rules, with the
+-- owner's label.
+#guard translates (.declarationConflict (.ownerView "shared 980")) (.illegalInEval
+  ("owner declaration shared 980 presents two different property lists without distinct view tokens; " ++
+   "give each distinct view of the owner its own view token, or present one property list"))
+#guard translates (.declarationConflict (.ownerOpens "sharedView 990 1")) (.illegalInEval
+  ("owner declaration sharedView 990 1 presents two different open lists without distinct view tokens; " ++
+   "give each distinct view of the owner its own view token, or present one open list"))
 -- The translation adds no context, and none is the incomplete outcome.
-#guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .aliasDeclarationConflict "F" "G",
-    .aliasDeclarationFieldConflict "G" (.kind true), .aliasDeclarationFieldConflict "G" .opens,
-    .aliasDeclarationFieldConflict "G" .declarations, .propertyIdentityConflict 970 "P" "Q",
-    .ownerViewConflict "shared 980", .ownerOpensConflict "shared 990", .algorithmBodyConflict (.kind false),
-    .algorithmBodyConflict (.kind true), .algorithmBodyConflict .parameters, .algorithmBodyConflict .output,
-    .algorithmBodyConflict .branches, .internalMaterializer, .internalMapElement, .internalFilterVerdict,
-    .internalTakeVerdict,
+#guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .declarationConflict (.aliasTarget "F" "G"),
+    .declarationConflict (.ownerView "shared 980"), .declarationConflict (.ownerOpens "shared 990"),
+    .declarationConflict (.aliasKind "G" true), .declarationConflict (.aliasOpens "G"),
+    .declarationConflict (.aliasDeclarations "G"), .declarationConflict (.property 970 "P" "Q"),
+    .declarationConflict .declarations, .declarationConflict .opens, .declarationConflict (.kind .algorithm .family),
+    .declarationConflict (.kind .family .algorithm), .declarationConflict .parameters, .declarationConflict .output,
+    .declarationConflict .branches, (.internalOperation .materializer), (.internalOperation .mapElement), (.internalOperation .filterVerdict),
+    (.internalOperation .takeVerdict),
     .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
     .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
     .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
@@ -220,7 +236,7 @@ def hostOnAlgorithm : Expr := .algorithmExpr ((alg [] [] [] [.num 1]).withDeclar
 -- hostIncoherent
 def hostReused : Expr := twoOpened (hostAt 0 [pShared]) (hostAt 0)
 #guard refuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
--- aliasDeclarationConflict (FWD-03): one declaration with two written targets in one declaring level
+-- declarationConflict (FWD-03): one alias declaration with two written targets
 def aliasCopied : Expr :=
   holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
     privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
@@ -370,11 +386,11 @@ def checkAccepts (e : Expr) : Bool :=
 
 #guard checkRefuses hostOnAlgorithm .hostMisplaced
 #guard checkRefuses hostReused (.hostIncoherent 0)
-#guard checkRefuses aliasCopied (.aliasDeclarationConflict "F" "G")
-#guard checkRefuses materializerHeld .internalMaterializer
-#guard checkRefuses materializerCalled .internalMaterializer
-#guard checkRefuses materializerInHostScope .internalMaterializer
-#guard checkAccepts ownM && checkRefuses otherInternalSteps .internalMapElement
+#guard checkRefuses aliasCopied (.declarationConflict (.aliasTarget "F" "G"))
+#guard checkRefuses materializerHeld (.internalOperation .materializer)
+#guard checkRefuses materializerCalled (.internalOperation .materializer)
+#guard checkRefuses materializerInHostScope (.internalOperation .materializer)
+#guard checkAccepts ownM && checkRefuses otherInternalSteps (.internalOperation .mapElement)
 #guard checkRefuses singletonPattern .singletonSequencePattern
 #guard checkRefuses twoCollectors .multipleCollectingCaptures
 #guard checkRefuses repeatedCollector .repeatedNameIncludesCollecting
@@ -566,7 +582,7 @@ def anonymousCopies : Expr :=
 #guard checkRefuses (.listLiteral [aliasCopied, hostReused17]) (.hostIncoherent 17)
 #guard checkRefuses (.listLiteral [aliasCopied, hostOnAlgorithm]) .hostMisplaced
 -- An alias declaration conflict outranks every walk violation, even an earlier one.
-#guard checkRefuses (.listLiteral [noOutput, aliasCopied]) (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses (.listLiteral [noOutput, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
 #guard refuses (.listLiteral [aliasLoop, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 #guard runRefuses (.listLiteral [numberAlias, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 
@@ -577,31 +593,35 @@ def aliasCopiedTo (first second : Ident) : Expr :=
 -- The first conflicting occurrence in traversal order is reported, with the first target recorded
 -- for the declaration and the first one that disagrees with it.
 #guard checkRefuses (.listLiteral [aliasCopiedTo "F" "G", aliasCopiedTo "H" "K"])
-  (.aliasDeclarationConflict "F" "G")
+  (.declarationConflict (.aliasTarget "F" "G"))
 #guard checkRefuses (.listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"])
-  (.aliasDeclarationConflict "H" "K")
+  (.declarationConflict (.aliasTarget "H" "K"))
 #guard checkRefuses (holding [privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "B" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "C" (.alias none [] [] (resolve "G") (some (.shared 900))),
     privateProp "D" (.alias none [] [] (resolve "H") (some (.shared 900)))])
-  (.aliasDeclarationConflict "F" "G")
--- One target per declaration in each level: two levels with one declaration and different targets,
--- one target repeated in one level, and two declarations with one spelling are admitted.
+  (.declarationConflict (.aliasTarget "F" "G"))
+-- One target per declaration, wherever it is declared: one declaration with different targets in two
+-- levels is refused; one target repeated in one level and in two, and two declarations with one
+-- spelling, are admitted.
 #guard checkAccepts (.listLiteral [aliasCopiedTo "F" "F", holding [privateProp "F" (alg [] [] [] [num 1]),
   privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900)))]])
-#guard checkAccepts (holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
-  privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
-  privateProp "L" (alg [] [] [privateProp "A" (.alias none [] [] (resolve "G") (some (.shared 900)))] [resolve "A"])])
+/-- One alias declaration with the target `F` at the root and the target `G` in the nested level `L`. -/
+def aliasTwoLevels : Expr :=
+  holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
+    privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
+    privateProp "L" (alg [] [] [privateProp "A" (.alias none [] [] (resolve "G") (some (.shared 900)))] [resolve "A"])]
+#guard checkRefuses aliasTwoLevels (.declarationConflict (.aliasTarget "F" "G"))
 #guard checkAccepts (holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
   privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 901))),
   privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 902)))])
 
-/-! ## The internal materializer: after the host provenance check, before the walk -/
+/-! ## The internal materializer: after the host token check and the one declaration rule, before the walk -/
 
 -- A host-token violation and an alias declaration conflict outrank it, in either order.
 #guard checkRefuses (.listLiteral [materializerHeld, hostReused17]) (.hostIncoherent 17)
 #guard checkRefuses (.listLiteral [hostOnAlgorithm, materializerCalled]) .hostMisplaced
-#guard checkRefuses (.listLiteral [materializerHeld, aliasCopied]) (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses (.listLiteral [materializerHeld, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
 -- It outranks every walk violation, even an earlier one.
 open KatLang.MaterializerAdmission in
 #guard [materializerHeld, materializerCalled, materializerInHostScope].all fun e =>
@@ -609,14 +629,14 @@ open KatLang.MaterializerAdmission in
 open KatLang.MaterializerAdmission in
 #guard reprStr (historicalCheckProgramAdmission (.listLiteral [noOutput, materializerHeld])) ==
   reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
-#guard checkRefuses (.listLiteral [noOutput, materializerHeld]) .internalMaterializer
+#guard checkRefuses (.listLiteral [noOutput, materializerHeld]) (.internalOperation .materializer)
 #guard refuses (.listLiteral [unevenHeads, materializerCalled]) (.illegalInEval internalMaterializerMessage)
 #guard runRefuses (.listLiteral [aliasLoop, materializerInHostScope]) (.illegalInEval internalMaterializerMessage)
 
-/-! ## The alias declaration field rule (FWD-03, option 2): after the host provenance check
+/-! ## An alias's other parts (FWD-03): its kind, own `open` targets and own declarations
 
-Two aliases of one declaration in one declaring level with the one written target `G` must also
-agree on their kind, their own `open` targets and their own declarations. -/
+Two aliases of one declaration with the one written target `G` also agree on their kind, their own
+`open` targets and their own declarations, wherever they are declared. -/
 
 /-- The shared target `G`, whose public member is `X = 1`. -/
 def gShared : PropDef := privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [num 1])] [num 0])
@@ -638,60 +658,67 @@ def kindCopied : Expr := fieldLevel (gAlias 930) (gAlias 930 false)
 def kindCopiedCarrierFirst : Expr := fieldLevel (gAlias 930 false) (gAlias 930)
 def opensCopied : Expr := fieldLevel (gAlias 931 true [resolve "L1"]) (gAlias 931 true [resolve "L2"])
 def declarationsCopied : Expr := fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [ownX 941])
-#guard checkRefuses kindCopied (.aliasDeclarationFieldConflict "G" (.kind true))
-#guard checkRefuses kindCopiedCarrierFirst (.aliasDeclarationFieldConflict "G" (.kind false))
-#guard checkRefuses opensCopied (.aliasDeclarationFieldConflict "G" .opens)
-#guard checkRefuses declarationsCopied (.aliasDeclarationFieldConflict "G" .declarations)
-#guard refuses kindCopied (.illegalInEval (aliasDeclarationFieldConflictMessage "G" (.kind true)))
-#guard refuses opensCopied (.illegalInEval (aliasDeclarationFieldConflictMessage "G" .opens))
-#guard runRefuses kindCopiedCarrierFirst (.illegalInEval (aliasDeclarationFieldConflictMessage "G" (.kind false)))
-#guard runRefuses declarationsCopied (.illegalInEval (aliasDeclarationFieldConflictMessage "G" .declarations))
+#guard checkRefuses kindCopied (.declarationConflict (.aliasKind "G" true))
+#guard checkRefuses kindCopiedCarrierFirst (.declarationConflict (.aliasKind "G" false))
+#guard checkRefuses opensCopied (.declarationConflict (.aliasOpens "G"))
+#guard checkRefuses declarationsCopied (.declarationConflict (.aliasDeclarations "G"))
+#guard refuses kindCopied (.illegalInEval (declarationConflictMessage (.aliasKind "G" true)))
+#guard refuses opensCopied (.illegalInEval (declarationConflictMessage (.aliasOpens "G")))
+#guard runRefuses kindCopiedCarrierFirst (.illegalInEval (declarationConflictMessage (.aliasKind "G" false)))
+#guard runRefuses declarationsCopied (.illegalInEval (declarationConflictMessage (.aliasDeclarations "G")))
 -- A declaration differs in its visibility, its name, an added member or the order of two opens.
 #guard checkRefuses (fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [ownX 940 false]))
-  (.aliasDeclarationFieldConflict "G" .declarations)
+  (.declarationConflict (.aliasDeclarations "G"))
 #guard checkRefuses (fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [{ ownX 940 with name := "Y" }]))
-  (.aliasDeclarationFieldConflict "G" .declarations)
+  (.declarationConflict (.aliasDeclarations "G"))
 #guard checkRefuses (fieldLevel (gAlias 932 false [] []) (gAlias 932 false [] [ownX 940]))
-  (.aliasDeclarationFieldConflict "G" .declarations)
+  (.declarationConflict (.aliasDeclarations "G"))
 #guard checkRefuses (fieldLevel (gAlias 931 true [resolve "L1", resolve "L2"]) (gAlias 931 true [resolve "L2", resolve "L1"]))
-  (.aliasDeclarationFieldConflict "G" .opens)
+  (.declarationConflict (.aliasOpens "G"))
 -- The fields are compared in order: the kind, then the opens, then the declarations.
 #guard checkRefuses (fieldLevel (gAlias 933 true [resolve "L1"] [ownX 940]) (gAlias 933 false [resolve "L2"] [ownX 941]))
-  (.aliasDeclarationFieldConflict "G" (.kind true))
+  (.declarationConflict (.aliasKind "G" true))
 #guard checkRefuses (fieldLevel (gAlias 933 true [resolve "L1"] [ownX 940]) (gAlias 933 true [resolve "L2"] [ownX 941]))
-  (.aliasDeclarationFieldConflict "G" .opens)
--- Controls: a fresh identity, an equivalent copy and one declaration under two declaring levels are
--- admitted.
+  (.declarationConflict (.aliasOpens "G"))
+-- Controls: a fresh identity and an equal copy are admitted.
 #guard checkAccepts (fieldLevel (gAlias 930) (gAlias 934 false))
 #guard checkAccepts (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]))
--- A property identity of its own is no field difference (the field rule does not compare it), but
--- since the owner decision of 2026-12-07 (option D) it gives the alias declaration a second property
--- list in one declaring level, which the owner view rule refuses.
-#guard aliasDeclarationFieldViolation? (fieldLevel (gAlias 932 false [] [ownX 940])
-  (gAlias 932 false [] [{ ownX 940 with identity := some (.shared 950) }])) == none
-#guard checkRefuses (fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [{ ownX 940 with identity := some (.shared 950) }]))
-  (.ownerViewConflict "shared 932")
-#guard checkAccepts (holding [gShared, privateProp "A" (gAlias 930),
-  privateProp "L" (alg [] [] [gShared, privateProp "B" (gAlias 930 false)] [num 0])])
 #guard accepts (fieldLevel (gAlias 930) (gAlias 934 false))
+/-- One alias declaration that is a transparent reference at the root and a structural forwarding
+    carrier in the nested level `L`. -/
+def kindTwoLevels : Expr :=
+  holding [gShared, privateProp "A" (gAlias 930),
+    privateProp "L" (alg [] [] [gShared, privateProp "B" (gAlias 930 false)] [num 0])]
+-- The rule holds across declaring levels.
+#guard checkRefuses kindTwoLevels (.declarationConflict (.aliasKind "G" true))
+/-- Two copies of one alias declaration in one level whose own member `X` is the same written
+    declaration, the second under a property identity of its own. -/
+def memberSlot : Expr :=
+  fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [{ ownX 940 with identity := some (.shared 950) }])
+-- A property identity of its own is no difference between the written members (`aliasMemberListsAgree`),
+-- but it writes one member under two property slots in one enclosing scope (`memberSlotsDiffer`,
+-- Lean-only): a difference in the own declarations, with the rank of a standalone algorithm's.
+#guard checkRefuses memberSlot (.declarationConflict .declarations)
+#guard refuses memberSlot (.illegalInEval (declarationConflictMessage .declarations))
 -- A host-token violation and a written-target conflict outrank it, in either order.
 #guard checkRefuses (.listLiteral [kindCopied, hostReused17]) (.hostIncoherent 17)
-#guard checkRefuses (.listLiteral [kindCopied, aliasCopied]) (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses (.listLiteral [kindCopied, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
 #guard checkRefuses (fieldLevel (gAlias 935) (.alias none [] [] (resolve "L1") (some (.shared 935)) false))
-  (.aliasDeclarationConflict "G" "L1")
+  (.declarationConflict (.aliasTarget "G" "L1"))
 -- It outranks the materializer and every walk violation, even earlier ones.
-#guard checkRefuses (.listLiteral [materializerHeld, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
-#guard checkRefuses (.listLiteral [noOutput, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
-#guard runRefuses (.listLiteral [aliasLoop, opensCopied]) (.illegalInEval (aliasDeclarationFieldConflictMessage "G" .opens))
+#guard checkRefuses (.listLiteral [materializerHeld, kindCopied]) (.declarationConflict (.aliasKind "G" true))
+#guard checkRefuses (.listLiteral [noOutput, kindCopied]) (.declarationConflict (.aliasKind "G" true))
+#guard runRefuses (.listLiteral [aliasLoop, opensCopied]) (.illegalInEval (declarationConflictMessage (.aliasOpens "G")))
 -- The first field conflict in traversal order is reported.
-#guard checkRefuses (.listLiteral [opensCopied, kindCopied]) (.aliasDeclarationFieldConflict "G" .opens)
-#guard checkRefuses (.listLiteral [kindCopied, opensCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard checkRefuses (.listLiteral [opensCopied, kindCopied]) (.declarationConflict (.aliasOpens "G"))
+#guard checkRefuses (.listLiteral [kindCopied, opensCopied]) (.declarationConflict (.aliasKind "G" true))
 
-/-! ## The declaration identity rules (owner decision of 2026-12-07, option D): after the field rule
+/-! ## The property identities and the own declarations of one declaration
 
-One shared property identity must denote one property definition (`propertyIdentityViolation?`), and
-different lists of the same owner declaration require distinct view tokens
-(`ownerViewViolation?`). The property identity rule comes first. Both compare declaration data. -/
+One shared property identity denotes one property definition (`DeclarationField.property`), and every
+occurrence of one declaration presents one list of own declarations (`DeclarationField.declarations`),
+whatever view token it carries. A property identity conflict is reported before a different list. Both
+compare declaration data. -/
 
 /-- An algorithm `{ value }` of the declaration `n`. -/
 def declared (n : Nat) (value : Int) : Algorithm := (alg [] [] [] [num value]).withDeclarationId (some (.shared n))
@@ -704,7 +731,7 @@ def propertyLevel (x y : Algorithm) : Expr :=
 /-- One property identity for two declarations that compute the same value. -/
 def identityReused : Expr := propertyLevel (declared 971 1) (declared 972 1)
 
-/-- A view of the owner declaration 980 holding `props`, with the view token `token` if any. -/
+/-- An occurrence of the declaration 980 holding `props`, under the view token `token` if any. -/
 def ownerView (props : List PropDef) (token : Option Nat) : Algorithm :=
   (alg [] [] props [num 0]).withDeclarationId (some (match token with
     | none => .shared 980
@@ -714,7 +741,7 @@ def ownerView (props : List PropDef) (token : Option Nat) : Algorithm :=
     property wherever it is declared. -/
 def sharedX : PropDef := { ownX 940 with identity := some (.shared 960) }
 
-/-- Two views of the owner declaration 980 in one level, `{ X }` and `{ X; Y }`, with the tokens
+/-- Two occurrences of the declaration 980 in one level, `{ X }` and `{ X; Y }`, under the view tokens
     `first` and `second`. -/
 def twoViews (first second : Option Nat) : Expr :=
   holding [privateProp "U" (ownerView [{ privateProp "X" (declared 981 1) with identity := some (.shared 983) }] first),
@@ -723,39 +750,49 @@ def twoViews (first second : Option Nat) : Expr :=
 
 def viewsUnmarked : Expr := twoViews none none
 
-#guard checkRefuses identityReused (.propertyIdentityConflict 970 "P" "P")
+#guard checkRefuses identityReused (.declarationConflict (.property 970 "P" "P"))
 #guard refuses identityReused (.illegalInEval (propertyIdentityConflictMessage 970 "P" "P"))
 #guard runRefuses identityReused (.illegalInEval (propertyIdentityConflictMessage 970 "P" "P"))
-#guard checkRefuses viewsUnmarked (.ownerViewConflict "shared 980")
-#guard refuses viewsUnmarked (.illegalInEval (ownerViewConflictMessage "shared 980"))
-#guard runRefuses viewsUnmarked (.illegalInEval (ownerViewConflictMessage "shared 980"))
--- Controls: the same declaration under one identity, and distinct views under distinct tokens.
+#guard checkRefuses viewsUnmarked (.declarationConflict .declarations)
+#guard refuses viewsUnmarked (.illegalInEval (declarationConflictMessage .declarations))
+#guard runRefuses viewsUnmarked (.illegalInEval (declarationConflictMessage .declarations))
+-- Control: the same declaration under one property identity.
 #guard checkAccepts (propertyLevel (declared 971 1) (declared 971 1)) && accepts (propertyLevel (declared 971 1) (declared 971 1))
-#guard checkAccepts (twoViews (some 1) (some 2)) && accepts (twoViews (some 1) (some 2))
--- One token for two different lists is one view with two lists.
-#guard checkRefuses (twoViews (some 1) (some 1)) (.ownerViewConflict "sharedView 980 1")
+-- A view token separates nothing: two different lists of one declaration are refused under two tokens
+-- and under one.
+#guard checkRefuses (twoViews (some 1) (some 2)) (.declarationConflict .declarations)
+#guard checkRefuses (twoViews (some 1) (some 1)) (.declarationConflict .declarations)
+/-- Two occurrences of the declaration 980 in one level with the one list `{ X }`, under the view
+    tokens `first` and `second`. -/
+def oneList (first second : Option Nat) : Expr :=
+  holding [privateProp "U" (ownerView [{ privateProp "X" (declared 981 1) with identity := some (.shared 983) }] first),
+    privateProp "V" (ownerView [{ privateProp "X" (declared 981 1) with identity := some (.shared 983) }] second)]
+-- One list is one declaration under one view token, under two and under a token and none.
+#guard checkAccepts (oneList (some 1) (some 2)) && accepts (oneList (some 1) (some 2))
+#guard checkAccepts (oneList none (some 2)) && accepts (oneList none (some 2))
+#guard checkAccepts (oneList (some 1) (some 1)) && accepts (oneList (some 1) (some 1)) && checkAccepts (oneList none none)
 -- Both rules broken: the property identity conflict is reported, in either order.
-#guard checkRefuses (.listLiteral [viewsUnmarked, identityReused]) (.propertyIdentityConflict 970 "P" "P")
-#guard checkRefuses (.listLiteral [identityReused, viewsUnmarked]) (.propertyIdentityConflict 970 "P" "P")
+#guard checkRefuses (.listLiteral [viewsUnmarked, identityReused]) (.declarationConflict (.property 970 "P" "P"))
+#guard checkRefuses (.listLiteral [identityReused, viewsUnmarked]) (.declarationConflict (.property 970 "P" "P"))
 -- A host-token violation, a written-target conflict and a field conflict outrank them.
 #guard checkRefuses (.listLiteral [identityReused, hostReused17]) (.hostIncoherent 17)
-#guard checkRefuses (.listLiteral [viewsUnmarked, aliasCopied]) (.aliasDeclarationConflict "F" "G")
-#guard checkRefuses (.listLiteral [identityReused, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard checkRefuses (.listLiteral [viewsUnmarked, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
+#guard checkRefuses (.listLiteral [identityReused, kindCopied]) (.declarationConflict (.aliasKind "G" true))
 -- They outrank the materializer and every walk violation, even earlier ones.
-#guard checkRefuses (.listLiteral [materializerHeld, viewsUnmarked]) (.ownerViewConflict "shared 980")
-#guard checkRefuses (.listLiteral [noOutput, identityReused]) (.propertyIdentityConflict 970 "P" "P")
-#guard runRefuses (.listLiteral [aliasLoop, viewsUnmarked]) (.illegalInEval (ownerViewConflictMessage "shared 980"))
+#guard checkRefuses (.listLiteral [materializerHeld, viewsUnmarked]) (.declarationConflict .declarations)
+#guard checkRefuses (.listLiteral [noOutput, identityReused]) (.declarationConflict (.property 970 "P" "P"))
+#guard runRefuses (.listLiteral [aliasLoop, viewsUnmarked]) (.illegalInEval (declarationConflictMessage .declarations))
 -- The algorithm-level check applies them in the same place.
 #guard match identityReused with
   | .algorithmExpr a => match checkAlgorithmAdmission a with
-      | .error v => v == .propertyIdentityConflict 970 "P" "P"
+      | .error v => v == .declarationConflict (.property 970 "P" "P")
       | .ok () => false
   | _ => false
 
-/-! ## The internal pipeline steps (owner decision of 2026-12-08, option 4): after the declaration identity rules
+/-! ## The internal pipeline operations: after the one declaration rule
 
 Both admission checks refuse a tree that holds, anywhere and whether called or not, a builtin the
-evaluator allocates for a lazy stage (`internalStepViolation?`): the materializer first, then the map
+evaluator allocates for a lazy stage (`internalOperationViolation?`): the materializer first, then the map
 element step, the filter verdict step and the take verdict step, each scanned over the whole tree. The
 scan matches the builtin, never a name. The evaluator still allocates and applies all four after
 admission. -/
@@ -834,10 +871,10 @@ def bothRefuse (e : Expr) (v : AdmissionViolation) : Bool :=
   checkRefuses e v && refuses e v.toError && runRefuses e v.toError && algorithmRefuses e v
 
 -- Each operation on its own, at every placement, through both checks, with its own diagnostic.
-#guard (stepPlacements .mappedBuiltin).all fun e => bothRefuse e .internalMapElement
-#guard (stepPlacements .keptBuiltin).all fun e => bothRefuse e .internalFilterVerdict
-#guard (stepPlacements .takenBuiltin).all fun e => bothRefuse e .internalTakeVerdict
-#guard (stepPlacements .materializedBuiltin).all fun e => bothRefuse e .internalMaterializer
+#guard (stepPlacements .mappedBuiltin).all fun e => bothRefuse e (.internalOperation .mapElement)
+#guard (stepPlacements .keptBuiltin).all fun e => bothRefuse e (.internalOperation .filterVerdict)
+#guard (stepPlacements .takenBuiltin).all fun e => bothRefuse e (.internalOperation .takeVerdict)
+#guard (stepPlacements .materializedBuiltin).all fun e => bothRefuse e (.internalOperation .materializer)
 -- The exact messages, through the public run.
 #guard runRefuses (stepHeld .mappedBuiltin) (.illegalInEval
   "a program may not hold the internal map element step: only the evaluator applies it, when it computes one position of a lazy map result")
@@ -868,36 +905,35 @@ open KatLang.InternalStepAdmission in
 
 -- The order of the steps: the materializer first, then the map element, filter verdict and take verdict
 -- steps, wherever each occurs.
-#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepHeld .keptBuiltin]) .internalFilterVerdict
-#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepInBranch .mappedBuiltin]) .internalMapElement
-#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, materializerHeld]) .internalMaterializer
-#guard checkRefuses (.listLiteral [materializerCalled, stepInHostScope .keptBuiltin]) .internalMaterializer
+#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepHeld .keptBuiltin]) (.internalOperation .filterVerdict)
+#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepInBranch .mappedBuiltin]) (.internalOperation .mapElement)
+#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, materializerHeld]) (.internalOperation .materializer)
+#guard checkRefuses (.listLiteral [materializerCalled, stepInHostScope .keptBuiltin]) (.internalOperation .materializer)
 #guard bothRefuse (holding [privateProp "T" (.builtin .takenBuiltin), privateProp "K" (.builtin .keptBuiltin)])
-  .internalFilterVerdict
+  (.internalOperation .filterVerdict)
 #guard bothRefuse (holding [privateProp "P" (.builtin .mappedBuiltin), privateProp "M" (.builtin .materializedBuiltin)])
-  .internalMaterializer
-#guard bothRefuse otherInternalSteps .internalMapElement
--- The host provenance check, the alias declaration rules and the declaration identity rules outrank it,
--- in either order.
+  (.internalOperation .materializer)
+#guard bothRefuse otherInternalSteps (.internalOperation .mapElement)
+-- The host token check and the one declaration rule outrank it, in either order.
 #guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, hostReused17]) (.hostIncoherent 17)
 #guard checkRefuses (.listLiteral [hostOnAlgorithm, stepCalled .takenBuiltin]) .hostMisplaced
-#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, aliasCopied]) (.aliasDeclarationConflict "F" "G")
-#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
-#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, identityReused]) (.propertyIdentityConflict 970 "P" "P")
-#guard checkRefuses (.listLiteral [viewsUnmarked, stepHeld .mappedBuiltin]) (.ownerViewConflict "shared 980")
+#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
+#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, kindCopied]) (.declarationConflict (.aliasKind "G" true))
+#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, identityReused]) (.declarationConflict (.property 970 "P" "P"))
+#guard checkRefuses (.listLiteral [viewsUnmarked, stepHeld .mappedBuiltin]) (.declarationConflict .declarations)
 -- The same at the algorithm level: a host token on the root, two property definitions of one identity.
 #guard bothRefuse (.algorithmExpr ((alg [] [] [privateProp "S" (.builtin .takenBuiltin)] [num 1]).withDeclarationId
   (some (.host 0)))) .hostMisplaced
 #guard bothRefuse (holding [{ privateProp "P" (declared 971 1) with identity := some (.shared 970) },
     privateProp "Q" (alg [] [] [{ privateProp "P" (declared 972 1) with identity := some (.shared 970) }] [num 0]),
     privateProp "S" (.builtin .keptBuiltin)])
-  (.propertyIdentityConflict 970 "P" "P")
+  (.declarationConflict (.property 970 "P" "P"))
 -- It outranks every walk violation, even an earlier one; the former checks reported the walk violation.
-#guard checkRefuses (.listLiteral [noOutput, stepHeld .keptBuiltin]) .internalFilterVerdict
+#guard checkRefuses (.listLiteral [noOutput, stepHeld .keptBuiltin]) (.internalOperation .filterVerdict)
 #guard refuses (.listLiteral [unevenHeads, stepCalled .takenBuiltin]) (.illegalInEval internalTakeVerdictMessage)
 #guard runRefuses (.listLiteral [aliasLoop, stepInOpen .mappedBuiltin]) (.illegalInEval internalMapElementMessage)
 #guard bothRefuse (holding [privateProp "Bad" (alg ["x"] [] [] []), privateProp "K" (.builtin .keptBuiltin)])
-  .internalFilterVerdict
+  (.internalOperation .filterVerdict)
 open KatLang.InternalStepAdmission in
 #guard reprStr (stepAdmittingCheckProgramAdmission (.listLiteral [noOutput, stepHeld .keptBuiltin])) ==
   reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
@@ -907,7 +943,7 @@ open KatLang.InternalStepAdmission in
       reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
   | _ => false
 -- A non-static alias target that IS an internal step reports the step, not the walk's alias violation.
-#guard checkRefuses (stepAliasTarget .takenBuiltin) .internalTakeVerdict
+#guard checkRefuses (stepAliasTarget .takenBuiltin) (.internalOperation .takeVerdict)
 #guard checkRefuses (holding [privateProp "A" (.alias none [] [] (num 1))]) (.aliasTargetNotStaticPath "(num)")
 -- An activated host level outranks it on the public run, as received.
 #guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, hostWithActivation]) .hostMisplaced
@@ -996,7 +1032,7 @@ def mixedDefects : List (Expr × Error) :=
    (.listLiteral [hostWithActivation, anonymousCopies], .illegalInEval (hostProvenanceIncoherentMessage 17)),
    (.listLiteral [aliasCopied, hostWithActivation], .illegalInEval (aliasDeclarationConflictMessage "F" "G")),
    (.listLiteral [hostWithActivation, kindCopied],
-     .illegalInEval (aliasDeclarationFieldConflictMessage "G" (.kind true))),
+     .illegalInEval (declarationConflictMessage (.aliasKind "G" true))),
    (.listLiteral [materializerHeld, hostWithActivation], .illegalInEval internalMaterializerMessage),
    (.listLiteral [noOutput, hostWithActivation], .explicitParamsRequireOutput)]
 
@@ -1039,7 +1075,7 @@ def materializerOverFormer (e : Expr) : Bool :=
   let new := targetOnlyValidateExplicitParamOutputInvariantExpr e
   if newlyRefused e then
     reprStr (targetOnlyCheckProgramAdmission e) ==
-        reprStr (Except.error .internalMaterializer : Except AdmissionViolation Unit) &&
+        reprStr (Except.error (.internalOperation .materializer) : Except AdmissionViolation Unit) &&
       reprStr (new.runState EvalState.empty) ==
         reprStr ((Except.error (.illegalInEval internalMaterializerMessage) : Except Error Unit), EvalState.empty) &&
       reprStr (new.runState busy) ==
@@ -1107,7 +1143,7 @@ def structureTrustingOverStepAdmitting (e : Expr) : Bool :=
         reprStr ((Except.error v.toError : Except Error Unit), EvalState.empty) &&
       reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
       (reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (structureTrustingCheckProgramAdmission e)) ==
-        (v == .internalMaterializer)
+        (v == (.internalOperation .materializer))
   | none =>
     reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (structureTrustingCheckProgramAdmission e) &&
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
@@ -1180,43 +1216,71 @@ def duplicateAdmittingAlgorithmOverStructureTrusting (e : Expr) : Bool :=
         reprStr (old.runState busy) == reprStr (new.runState busy)
   | _ => true
 
-open KatLang.DuplicateNameAdmission in
-/-- Compare the current check with the one before the duplicate name rule (owner decision of 2026-12-10,
-    option A-1): the outcome and the two stateful entries. When the new diagnostic applies
-    (`duplicateRefusal?`), the current check and entry refuse with it, and the former check admitted the
-    tree or refused it for a walk violation. -/
-def currentOverDuplicateAdmitting (e : Expr) : Bool :=
+open KatLang.DuplicateNameAdmission KatLang.FormerDeclarationRules in
+/-- Compare the check after the duplicate name rule (owner decision of 2026-12-10, option A-1) and before
+    the one declaration rule (`FormerDeclarationRules`) with the one before the duplicate name rule: the
+    outcome and the two stateful entries. When the new diagnostic applies (`duplicateRefusal?`), the later
+    check and entry refuse with it, and the former check admitted the tree or refused it for a walk
+    violation. -/
+def viewAdmittingOverDuplicateAdmitting (e : Expr) : Bool :=
   let old := duplicateAdmittingValidateExplicitParamOutputInvariantExpr e
-  let new := validateExplicitParamOutputInvariantExpr e
+  let new := viewAdmittingValidateExplicitParamOutputInvariantExpr e
   match duplicateRefusal? e with
   | some v =>
-    checkRefuses e v && refuses e v.toError &&
-      reprStr (duplicateAdmittingCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+    reprStr (viewAdmittingCheckProgramAdmission e) == reprStr (Except.error v : Except AdmissionViolation Unit) &&
+      reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Unit), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+      reprStr (duplicateAdmittingCheckProgramAdmission e) != reprStr (viewAdmittingCheckProgramAdmission e)
   | none =>
-    reprStr (duplicateAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+    reprStr (duplicateAdmittingCheckProgramAdmission e) == reprStr (viewAdmittingCheckProgramAdmission e) &&
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
-open KatLang.DuplicateNameAdmission in
+open KatLang.DuplicateNameAdmission KatLang.FormerDeclarationRules in
 /-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
     entry from two entry states. The former check refused no duplicate name, so where the new diagnostic
     applies the two outcomes differ. -/
-def currentAlgorithmOverDuplicateAdmitting (e : Expr) : Bool :=
+def viewAdmittingAlgorithmOverDuplicateAdmitting (e : Expr) : Bool :=
   match e with
   | .algorithmExpr a =>
     let old := duplicateAdmittingValidateAlgorithm a "G"
-    let new := validateExplicitParamOutputInvariant a "G"
+    let new := viewAdmittingValidateExplicitParamOutputInvariant a "G"
     match duplicateRefusal? e with
     | some v =>
-      (match checkAlgorithmAdmission a "G" with
+      (match viewAdmittingCheckAlgorithmAdmission a "G" with
        | .error w => w == v
        | .ok _ => false) &&
         reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
-        reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") != reprStr (checkAlgorithmAdmission a "G")
+        reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") != reprStr (viewAdmittingCheckAlgorithmAdmission a "G")
     | none =>
-      reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
+      reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") == reprStr (viewAdmittingCheckAlgorithmAdmission a "G") &&
         reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
         reprStr (old.runState busy) == reprStr (new.runState busy)
+  | _ => true
+
+open KatLang.FormerDeclarationRules in
+/-- The current check and the one before the one declaration rule (owner decision of 2026-12-10, option
+    B-2; `FormerDeclarationRules`) give `e` the same outcome, and so do their entries from two entry
+    states. -/
+def currentOverViewAdmitting (e : Expr) : Bool :=
+  let old := viewAdmittingValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  reprStr (viewAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+    reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+    reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.FormerDeclarationRules in
+/-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
+    entry from two entry states. -/
+def currentAlgorithmOverViewAdmitting (e : Expr) : Bool :=
+  match e with
+  | .algorithmExpr a =>
+    let old := viewAdmittingValidateExplicitParamOutputInvariant a "G"
+    let new := validateExplicitParamOutputInvariant a "G"
+    reprStr (viewAdmittingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
+      reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
   | _ => true
 
 /-- Every fixture above, refused or admitted. -/
@@ -1290,11 +1354,11 @@ open KatLang.IdentityCoherenceAdmission in
 open KatLang.DeclarationStructureAdmission in
 #guard fixtures.all fun e => (structureRefusal? e).isNone && (structureRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 -- Raw and identified, every fixture: the duplicate name rule (`DuplicateNameAdmission`) applies to none
--- of them either, so the current checks and entries are the ones before it.
-#guard fixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+-- of them either, so the checks and entries after it (`FormerDeclarationRules`) are the ones before it.
+#guard fixtures.all fun e => viewAdmittingOverDuplicateAdmitting e && viewAdmittingAlgorithmOverDuplicateAdmitting e
 #guard fixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+  viewAdmittingOverDuplicateAdmitting i && viewAdmittingAlgorithmOverDuplicateAdmitting i
 open KatLang.DuplicateNameAdmission in
 #guard fixtures.all fun e => (duplicateRefusal? e).isNone && (duplicateRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.InternalStepAdmission in
@@ -1345,10 +1409,10 @@ def stepFixtures : List Expr :=
 open KatLang.DeclarationStructureAdmission in
 #guard stepFixtures.all fun e =>
   (structureRefusal? e).isNone && (structureRefusal? ((identifyPropertyExpr e).run' 0)).isNone
-#guard stepFixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+#guard stepFixtures.all fun e => viewAdmittingOverDuplicateAdmitting e && viewAdmittingAlgorithmOverDuplicateAdmitting e
 #guard stepFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+  viewAdmittingOverDuplicateAdmitting i && viewAdmittingAlgorithmOverDuplicateAdmitting i
 open KatLang.DuplicateNameAdmission in
 #guard stepFixtures.all fun e =>
   (duplicateRefusal? e).isNone && (duplicateRefusal? ((identifyPropertyExpr e).run' 0)).isNone
@@ -1356,19 +1420,18 @@ open KatLang.InternalStepAdmission in
 #guard (stepFixtures.filter fun e => (stepRefusal? e).isSome).length == 53 &&
   (stepFixtures.filter fun e => (stepRefusal? ((identifyPropertyExpr e).run' 0)).isSome).length == 53 &&
   (stepFixtures.filter fun e => match stepRefusal? e with
-    | some v => v != .internalMaterializer
+    | some v => v != (.internalOperation .materializer)
     | none => false).length == 40
 
-/-! ## The declaration structure rules
+/-! ## One declaration, one list of `open` targets and one body
 
-The owner decision of 2026-12-08 on declaration structure (option 4): an owner view identifies one
-ordered list of written `open` targets (`ownerOpensViolation?`), and one standalone algorithm declaration
-identifies one written body (`algorithmBodyViolation?`). The fixtures are the witnesses of
-`DeclarationStructureAdmission` under declaration identities no other fixture uses, their controls, and
-one body conflict beside each earlier violation and beside a walk violation. -/
+The fixtures are the witnesses of the frozen layer `DeclarationStructureAdmission` (the former
+declaration structure rules) under declaration identities no other fixture uses, their controls, and
+one body conflict beside each other violation and beside a walk violation, each with the verdict of
+the current check. -/
 
 open KatLang.DeclarationStructureAdmission.Witness in
-/-- Two views `G` and `H` of the owner declaration 990 that read `X` through the opened blocks `L` (10)
+/-- Two occurrences `G` and `H` of the declaration 990 that read `X` through the opened blocks `L` (10)
     and `R` (20), with the identities `first` and `second`. -/
 def opensFixture (first second : PropertyIdentity) : Expr := opensProgram first second
 
@@ -1382,25 +1445,39 @@ def opensShared : Expr := opensFixture (.sharedView 990 1) (.sharedView 990 1)
 /-- One declaration for the bodies returning 10 and 20. -/
 def bodyCopied : Expr := bodyFixture 10 20 (.shared 991) (.shared 991)
 
-/-- The fixtures of the declaration structure rules, with the violation each is refused with, if any.
-    Every earlier rule outranks them, and they outrank every walk violation, wherever it is written. -/
+/-- The fixtures of the former declaration structure rules, with the violation the current check refuses
+    each with, if any. A view token separates neither two `open` lists nor two bodies. The host token
+    check and the earlier parts of the one declaration rule (an alias's parts, a property identity, the
+    own declarations) outrank a different list of own `open` targets and a body difference; the internal
+    operation rule outranks both; a different `open` list outranks a body difference, wherever each is
+    written; and the rule outranks every walk violation. -/
 def structureCases : List (Expr × Option AdmissionViolation) :=
-  [(opensFixture (.sharedView 990 1) (.sharedView 990 2), none),
-   (opensShared, some (.ownerOpensConflict "sharedView 990 1")),
-   (opensFixture (.shared 990) (.shared 990), some (.ownerOpensConflict "shared 990")),
-   (opensFixture (.sharedView 990 1) (.shared 990), some (.ownerOpensConflict "shared 990")),
-   (bodyCopied, some (.algorithmBodyConflict .output)),
+  [(opensFixture (.sharedView 990 1) (.sharedView 990 2), some (.declarationConflict .opens)),
+   (opensShared, some (.declarationConflict .opens)),
+   (opensFixture (.shared 990) (.shared 990), some (.declarationConflict .opens)),
+   (opensFixture (.sharedView 990 1) (.shared 990), some (.declarationConflict .opens)),
+   (bodyCopied, some (.declarationConflict .output)),
    (bodyFixture 10 20 (.shared 991) (.shared 992), none),
    (bodyFixture 10 10 (.shared 991) (.shared 991), none),
-   (bodyFixture 10 20 (.sharedView 991 1) (.sharedView 991 2), some (.algorithmBodyConflict .output)),
-   (.listLiteral [opensShared, bodyCopied], some (.ownerOpensConflict "sharedView 990 1")),
+   (bodyFixture 10 20 (.sharedView 991 1) (.sharedView 991 2), some (.declarationConflict .output)),
+   (.listLiteral [opensShared, bodyCopied], some (.declarationConflict .opens)),
    (.listLiteral [hostReused17, bodyCopied], some (.hostIncoherent 17)),
-   (.listLiteral [aliasCopied, bodyCopied], some (.aliasDeclarationConflict "F" "G")),
-   (.listLiteral [kindCopied, bodyCopied], some (.aliasDeclarationFieldConflict "G" (.kind true))),
-   (.listLiteral [identityReused, bodyCopied], some (.propertyIdentityConflict 970 "P" "P")),
-   (.listLiteral [stepHeld .keptBuiltin, bodyCopied], some .internalFilterVerdict),
-   (.listLiteral [noOutput, bodyCopied], some (.algorithmBodyConflict .output)),
-   (.listLiteral [bodyCopied, noOutput], some (.algorithmBodyConflict .output))]
+   (.listLiteral [aliasCopied, bodyCopied], some (.declarationConflict (.aliasTarget "F" "G"))),
+   (.listLiteral [kindCopied, bodyCopied], some (.declarationConflict (.aliasKind "G" true))),
+   (.listLiteral [identityReused, bodyCopied], some (.declarationConflict (.property 970 "P" "P"))),
+   (.listLiteral [stepHeld .keptBuiltin, bodyCopied], some (.internalOperation .filterVerdict)),
+   (.listLiteral [noOutput, bodyCopied], some (.declarationConflict .output)),
+   (.listLiteral [bodyCopied, noOutput], some (.declarationConflict .output))]
+
+/-- What the former declaration structure rules refused each of those fixtures with
+    (`DeclarationStructureAdmission.structureRefusal?`), if they applied: distinct view tokens separated
+    two `open` lists, a different `open` list was the owner view open conflict with the owner's label,
+    the `open` rule came before the body rule, and the internal step rule came before both. -/
+def formerStructureRefusals : List (Option AdmissionViolation) :=
+  [none, some (.ownerOpensConflict "sharedView 990 1"), some (.ownerOpensConflict "shared 990"),
+   some (.ownerOpensConflict "shared 990"), some (.algorithmBodyConflict .output), none, none,
+   some (.algorithmBodyConflict .output), some (.ownerOpensConflict "sharedView 990 1"), none, none, none, none,
+   none, some (.algorithmBodyConflict .output), some (.algorithmBodyConflict .output)]
 
 def structureFixtures : List Expr := structureCases.map Prod.fst
 
@@ -1423,32 +1500,30 @@ def structureFixtures : List Expr := structureCases.map Prod.fst
   let i := (identifyPropertyExpr e).run' 0
   agreesWithFormer i && materializerOverFormer i && currentOverTargetOnly i && stepAdmittingOverIdentityTrusting i &&
     structureTrustingOverStepAdmitting i && structureTrustingAlgorithmOverStepAdmitting i
--- Raw and identified, every fixture: the declaration structure rules are the only difference from the
--- check before them, for the program check and the algorithm-level check with their entries. They apply
--- exactly where the fixture's violation is a declaration structure violation: one view token, an
--- unmarked owner or a mixed one for two open lists, one declaration for two bodies (view tokens do not
--- separate bodies), the open rule before the body rule, and the body rule before the walk on either side
--- of it. The former check admitted the witnesses and reported the walk violation of the last two.
+-- Raw and identified, every fixture: the former declaration structure rules are the only difference
+-- between the checks after and before them (`DeclarationStructureAdmission`), for the program check and
+-- the algorithm-level check with their entries. They applied exactly where `formerStructureRefusals`
+-- lists a violation: one view token, an unmarked owner or a mixed one for two open lists, one
+-- declaration for two bodies (view tokens did not separate bodies), the open rule before the body rule,
+-- and the body rule before the walk on either side of it. The check before them admitted the witnesses
+-- and reported the walk violation of the last two.
 #guard structureFixtures.all fun e =>
   duplicateAdmittingOverStructureTrusting e && duplicateAdmittingAlgorithmOverStructureTrusting e
 #guard structureFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
   duplicateAdmittingOverStructureTrusting i && duplicateAdmittingAlgorithmOverStructureTrusting i
--- The duplicate name rule applies to none of them: the current checks and entries are the ones before it.
-#guard structureFixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+-- The duplicate name rule applies to none of them: the checks and entries after it are the ones before it.
+#guard structureFixtures.all fun e => viewAdmittingOverDuplicateAdmitting e && viewAdmittingAlgorithmOverDuplicateAdmitting e
 #guard structureFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+  viewAdmittingOverDuplicateAdmitting i && viewAdmittingAlgorithmOverDuplicateAdmitting i
 open KatLang.DuplicateNameAdmission in
 #guard structureFixtures.all fun e =>
   (duplicateRefusal? e).isNone && (duplicateRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.DeclarationStructureAdmission in
-#guard structureCases.all fun (e, expected) =>
-  let structural := match expected with
-    | some (.ownerOpensConflict _) | some (.algorithmBodyConflict _) => expected
-    | _ => none
-  reprStr (structureRefusal? e) == reprStr structural &&
-    reprStr (structureRefusal? ((identifyPropertyExpr e).run' 0)) == reprStr structural
+#guard (structureFixtures.map fun e => reprStr (structureRefusal? e)) == formerStructureRefusals.map reprStr &&
+  (structureFixtures.map fun e => reprStr (structureRefusal? ((identifyPropertyExpr e).run' 0))) ==
+    formerStructureRefusals.map reprStr
 open KatLang.DeclarationStructureAdmission in
 #guard (structureFixtures.filter fun e => (structureRefusal? e).isSome).length == 8 &&
   (structureTrustingCheckProgramAdmission opensShared).toBool &&
@@ -1487,12 +1562,12 @@ def duplicateCases : List (Expr × Option AdmissionViolation) :=
    (clauseGroup 0, none),
    (openedProvider [decl "D" 1], none),
    (.listLiteral [hostReused17, unread true true], some (.hostIncoherent 17)),
-   (.listLiteral [aliasCopied, unread true true], some (.aliasDeclarationConflict "F" "G")),
-   (.listLiteral [kindCopied, unread true true], some (.aliasDeclarationFieldConflict "G" (.kind true))),
-   (.listLiteral [identityReused, unread true true], some (.propertyIdentityConflict 970 "P" "P")),
-   (.listLiteral [stepHeld .keptBuiltin, unread true true], some .internalFilterVerdict),
-   (.listLiteral [bodyCopied, unread true true], some (.algorithmBodyConflict .output)),
-   (.listLiteral [unread true true, bodyCopied], some (.algorithmBodyConflict .output)),
+   (.listLiteral [aliasCopied, unread true true], some (.declarationConflict (.aliasTarget "F" "G"))),
+   (.listLiteral [kindCopied, unread true true], some (.declarationConflict (.aliasKind "G" true))),
+   (.listLiteral [identityReused, unread true true], some (.declarationConflict (.property 970 "P" "P"))),
+   (.listLiteral [stepHeld .keptBuiltin, unread true true], some (.internalOperation .filterVerdict)),
+   (.listLiteral [bodyCopied, unread true true], some (.declarationConflict .output)),
+   (.listLiteral [unread true true, bodyCopied], some (.declarationConflict .output)),
    (.listLiteral [noOutput, unread true true], some (.duplicateProperty "D")),
    (.listLiteral [unread true true, noOutput], some (.duplicateProperty "D"))]
 
@@ -1524,12 +1599,12 @@ def duplicateFixtures : List Expr := duplicateCases.map Prod.fst
 -- where the fixture's violation is a duplicate name: an unread level in every visibility of its two
 -- declarations, a level a failing row precedes, a host-supplied level (shadowed or not), a clause body
 -- (selected or not), an alias's own declarations, an opened provider, the first repeated name of the
--- first level, and the rule before the walk on either side of it. The former check admitted the
+-- first level, and the rule before the walk on either side of it. The check before it admitted the
 -- witnesses and reported the walk violation of the last two.
-#guard duplicateFixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+#guard duplicateFixtures.all fun e => viewAdmittingOverDuplicateAdmitting e && viewAdmittingAlgorithmOverDuplicateAdmitting e
 #guard duplicateFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+  viewAdmittingOverDuplicateAdmitting i && viewAdmittingAlgorithmOverDuplicateAdmitting i
 open KatLang.DuplicateNameAdmission in
 #guard duplicateCases.all fun (e, expected) =>
   let duplicate := match expected with
@@ -1543,6 +1618,93 @@ open KatLang.DuplicateNameAdmission KatLang.DuplicateNameAdmission.Witness in
   (duplicateAdmittingCheckProgramAdmission hostLevel).toBool &&
   reprStr (duplicateAdmittingCheckProgramAdmission (.listLiteral [noOutput, unread true true])) ==
     reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
+
+/-! ## The one declaration rule
+
+The owner decision of 2026-12-10 (option B-2): one declaration identity is one written declaration, in
+one declaring level and across two, and a view token separates nothing (`declarationViolation?`). The
+cases are the fixtures on which the rule and the per-part rules before it (`FormerDeclarationRules`)
+give different verdicts, and five controls on which they agree. -/
+
+/-- The cases of the one declaration rule: a fixture, the verdict of the check before the rule and the
+    verdict of the current check. The former rules compared an alias's parts in one declaring level
+    only, let distinct view tokens separate two lists of own declarations or of `open` targets, and
+    refused a different list of own declarations or of `open` targets under one token as an owner view
+    conflict with the owner's label, a different member slot included. The order of the parts is
+    theirs. -/
+def declarationCases : List (Expr × Option AdmissionViolation × Option AdmissionViolation) :=
+  [(aliasTwoLevels, none, some (.declarationConflict (.aliasTarget "F" "G"))),
+   (kindTwoLevels, none, some (.declarationConflict (.aliasKind "G" true))),
+   (twoViews (some 1) (some 2), none, some (.declarationConflict .declarations)),
+   (opensFixture (.sharedView 990 1) (.sharedView 990 2), none, some (.declarationConflict .opens)),
+   (oneList (some 1) (some 2), none, none),
+   (oneList none (some 2), none, none),
+   (memberSlot, some (.ownerViewConflict "shared 932"), some (.declarationConflict .declarations)),
+   (opensShared, some (.ownerOpensConflict "sharedView 990 1"), some (.declarationConflict .opens)),
+   (opensFixture (.shared 990) (.shared 990), some (.ownerOpensConflict "shared 990"),
+     some (.declarationConflict .opens)),
+   (opensFixture (.sharedView 990 1) (.shared 990), some (.ownerOpensConflict "shared 990"),
+     some (.declarationConflict .opens)),
+   (.listLiteral [opensShared, bodyCopied], some (.ownerOpensConflict "sharedView 990 1"),
+     some (.declarationConflict .opens)),
+   (.listLiteral [stepHeld .keptBuiltin, bodyCopied], some .internalFilterVerdict,
+     some (.internalOperation .filterVerdict)),
+   (oneList (some 1) (some 1), none, none),
+   (bodyCopied, some (.algorithmBodyConflict .output), some (.declarationConflict .output)),
+   (viewsUnmarked, some (.ownerViewConflict "shared 980"), some (.declarationConflict .declarations))]
+
+/-- The fixtures of the one declaration rule that no other fixture list holds. -/
+def declarationFixtures : List Expr :=
+  [aliasTwoLevels, kindTwoLevels, oneList (some 1) (some 2), oneList none (some 2), memberSlot, oneList (some 1) (some 1)]
+
+/-- Whether the one declaration rule changes the verdict of the fixture `e` (`declarationCases`). -/
+def changedByDeclarationRule (e : Expr) : Bool :=
+  declarationCases.any fun (fixture, former, current) => former != current && reprStr fixture == reprStr e
+
+open KatLang.FormerDeclarationRules in
+/-- The check before the one declaration rule gives `e` the verdict `expected`, and its entry translates
+    that verdict from two entry states and returns each unchanged. -/
+def formerVerdict (e : Expr) (expected : Option AdmissionViolation) : Bool :=
+  let v := viewAdmittingValidateExplicitParamOutputInvariantExpr e
+  let outcome : Except AdmissionViolation Unit := match expected with
+    | some violation => .error violation
+    | none => .ok ()
+  reprStr (viewAdmittingCheckProgramAdmission e) == reprStr outcome &&
+    reprStr (v.runState EvalState.empty) == reprStr (outcome.mapError AdmissionViolation.toError, EvalState.empty) &&
+    reprStr (v.runState busy) == reprStr (outcome.mapError AdmissionViolation.toError, busy)
+
+/-- The current check gives `e` the verdict `expected`, and so does its entry from two entry states. -/
+def currentVerdict (e : Expr) (expected : Option AdmissionViolation) : Bool :=
+  match expected with
+  | some v => checkRefuses e v && refuses e v.toError
+  | none => checkAccepts e && accepts e
+
+-- Raw and identified, every case: the check before the rule gives the former verdict and the current
+-- check the current one, each with its entry from two entry states; the public run refuses every case
+-- the current check refuses, with the same error.
+#guard declarationCases.all fun (e, former, current) =>
+  [e, (identifyPropertyExpr e).run' 0].all fun t => formerVerdict t former && currentVerdict t current
+#guard declarationCases.all fun (e, _, current) =>
+  match current with
+  | some v => runRefuses e v.toError
+  | none => true
+-- Ten cases change their verdict: four formerly admitted trees are refused, and six refused trees are
+-- refused with another part: a different list of own declarations or `open` targets without distinct
+-- view tokens, which the former rules refused with the owner's label.
+#guard (declarationCases.filter fun (_, former, current) => former != current).length == 10 &&
+  (declarationCases.filter fun (_, former, current) => former.isNone && current.isSome).length == 4
+-- Raw and identified, every new fixture: the comparisons of the frozen layers hold on them as well.
+#guard declarationFixtures.all fun e =>
+  agreesWithFormer e && materializerOverFormer e && currentOverTargetOnly e && stepAdmittingOverIdentityTrusting e &&
+    structureTrustingOverStepAdmitting e && structureTrustingAlgorithmOverStepAdmitting e &&
+    duplicateAdmittingOverStructureTrusting e && duplicateAdmittingAlgorithmOverStructureTrusting e &&
+    viewAdmittingOverDuplicateAdmitting e && viewAdmittingAlgorithmOverDuplicateAdmitting e
+#guard declarationFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  agreesWithFormer i && materializerOverFormer i && currentOverTargetOnly i && stepAdmittingOverIdentityTrusting i &&
+    structureTrustingOverStepAdmitting i && structureTrustingAlgorithmOverStepAdmitting i &&
+    duplicateAdmittingOverStructureTrusting i && duplicateAdmittingAlgorithmOverStructureTrusting i &&
+    viewAdmittingOverDuplicateAdmitting i && viewAdmittingAlgorithmOverDuplicateAdmitting i
 
 /-! ## Admission in `runResultM` and the corpus `runCountedM` definitions
 
@@ -1597,24 +1759,25 @@ def incomingFixtures : List Expr :=
     mixedDefects.map Prod.fst
 
 /-- Every fixture of this module. -/
-def allFixtures : List Expr := fixtures ++ stepFixtures ++ structureFixtures ++ duplicateFixtures ++ incomingFixtures
+def allFixtures : List Expr :=
+  fixtures ++ stepFixtures ++ structureFixtures ++ duplicateFixtures ++ incomingFixtures ++ declarationFixtures
 
 -- Every fixture, malformed host-built trees included: the prefix decides it as the pure admission of
 -- the RECEIVED program decides it (the incoming check, then the check of the identified tree),
 -- refusing with the public run's error before its run starts.
 #guard allFixtures.all fun e => if admitsReceived e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: twenty fixtures are admitted (among them `ownM`, the alias declaration field
--- rule's two controls, a fresh identity and an unchanged copy whose own member carries one property
--- identity, the declaration identity rules' three controls, the incoming check's three controls, the
--- unchanged copy whose own member carries no identity, the internal step rule's three controls:
--- `similarNames`, `incrementWorksheet` and `publicPipeline`; `otherInternalSteps` is no longer among
--- them; the declaration structure rules' three controls: distinct view tokens, fresh declarations
--- and one body repeated under one declaration; and the duplicate name rule's three controls: one name in
--- two levels, a clause group and a provider that declares the opened name once); ten hold an activated
--- host level, and of those the four without another defect have an
--- identified tree the public admission check accepts: the former public run evaluated them, and the
--- current one refuses them.
-#guard (allFixtures.filter admitsReceived).length == 20
+-- Both outcomes occur: twenty-one fixtures are admitted (a clause family with a nested collector, two
+-- copies of one host level, `ownM`, the three controls of an alias's other parts: a fresh identity and an
+-- unchanged copy whose own member carries one property identity or none, one property identity on one
+-- definition, the internal operation rule's three controls: `similarNames`, `incrementWorksheet` and
+-- `publicPipeline`, fresh declarations for two bodies and one body repeated under one declaration, the
+-- duplicate name rule's three controls: one name in two levels, a clause group and a provider that
+-- declares the opened name once, the incoming check's three controls, and one list of own declarations
+-- under one view token twice, under two and under a token and none); ten hold an activated host level,
+-- and of those the four without another
+-- defect have an identified tree the public admission check accepts: the public run before the incoming
+-- check evaluated them, and the current one refuses them.
+#guard (allFixtures.filter admitsReceived).length == 21
 #guard (allFixtures.filter (·.holdsActivatedHostLevel)).length == 10
 #guard (allFixtures.filter fun e => e.holdsActivatedHostLevel && admitsIdentified e).map reprStr ==
   [hostWithActivation, activatedGrandparent, activatedInProperty, activatedInOpen].map reprStr
@@ -1758,14 +1921,15 @@ open KatLang.DeclarationStructureAdmission in
   (match (structureTrustingWithAdmittedProgram e probeRun).runState busy with
    | (.ok 42, t) => t.tickCounter == 105
    | _ => false) && prefixRefuses e
-open KatLang.DuplicateNameAdmission in
-/-- Compare the current prefix with the one before the duplicate name rule (owner decision of 2026-12-10,
-    option A-1), from two entry states: a received program whose new diagnostic applies
-    (`receivedDuplicateRefusal?`) is refused with its error and the entry state, and every other program
-    has the former outcome and final state. -/
-def currentOverDuplicateAdmittingPrefix (e : Expr) : Bool :=
+open KatLang.DuplicateNameAdmission KatLang.FormerDeclarationRules in
+/-- Compare the prefix after the duplicate name rule (owner decision of 2026-12-10, option A-1) and before
+    the one declaration rule (`FormerDeclarationRules`) with the one before the duplicate name rule, from
+    two entry states: a received program whose new diagnostic applies (`receivedDuplicateRefusal?`) is
+    refused with its error and the entry state, and every other program has the former outcome and final
+    state. -/
+def viewAdmittingOverDuplicateAdmittingPrefix (e : Expr) : Bool :=
   let old := duplicateAdmittingWithAdmittedProgram e probeRun
-  let new := withAdmittedProgram e probeRun
+  let new := viewAdmittingWithAdmittedProgram e probeRun
   match receivedDuplicateRefusal? e with
   | some v =>
     reprStr (new.runState EvalState.empty) ==
@@ -1776,7 +1940,41 @@ def currentOverDuplicateAdmittingPrefix (e : Expr) : Bool :=
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
 -- Every fixture: the duplicate name rule is the only difference from the prefix before it.
-#guard allFixtures.all currentOverDuplicateAdmittingPrefix
+#guard allFixtures.all viewAdmittingOverDuplicateAdmittingPrefix
+
+open KatLang.FormerDeclarationRules in
+/-- The current prefix and the one before the one declaration rule (`FormerDeclarationRules`) give `e`
+    the same outcome and final state from two entry states. -/
+def currentOverViewAdmittingPrefix (e : Expr) : Bool :=
+  let old := viewAdmittingWithAdmittedProgram e probeRun
+  let new := withAdmittedProgram e probeRun
+  reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+    reprStr (old.runState busy) == reprStr (new.runState busy)
+
+-- Raw and identified, every fixture of this module: the one declaration rule is the only difference
+-- from the check before it. The current check, its entry, the algorithm-level check of a root algorithm
+-- with its entry, and the prefix are the ones before the rule exactly on the fixtures whose verdict the
+-- rule does not change (`declarationCases`); it changes ten of them.
+#guard allFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  let same := !changedByDeclarationRule e
+  currentOverViewAdmitting e == same && currentOverViewAdmitting i == same
+#guard allFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  match e with
+  | .algorithmExpr _ =>
+      let same := !changedByDeclarationRule e
+      currentAlgorithmOverViewAdmitting e == same && currentAlgorithmOverViewAdmitting i == same
+  | _ => currentAlgorithmOverViewAdmitting e && currentAlgorithmOverViewAdmitting i
+#guard allFixtures.all fun e => currentOverViewAdmittingPrefix e == !changedByDeclarationRule e
+#guard (allFixtures.filter changedByDeclarationRule).length == 10
+open KatLang.FormerDeclarationRules in
+-- The prefix before the rule reached the run with the four formerly admitted cases; the current one
+-- refuses each before the run starts.
+#guard (declarationCases.filter fun (_, former, current) => former.isNone && current.isSome).all fun (e, _, _) =>
+  (match (viewAdmittingWithAdmittedProgram e probeRun).runState busy with
+   | (.ok 42, t) => t.tickCounter == 105
+   | _ => false) && prefixRefuses e
 open KatLang.DuplicateNameAdmission KatLang.DuplicateNameAdmission.Witness in
 -- The former prefix reached the run with a level that declares a name twice, read or not; the current
 -- one refuses each before the run starts.
@@ -1842,17 +2040,25 @@ example (a : Algorithm) (name : Ident) : Frame (validateExplicitParamOutputInvar
 example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Admitted e :=
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
 
--- The current admitted set requires clean host provenance, agreeing alias declaration fields, coherent
--- declaration identities, the absence of every internal pipeline step (owner decision of 2026-12-08,
--- option 4; formerly only of the materializer), a declaration structure that agrees with the
--- declaration identities (the owner decision of 2026-12-08 on declaration structure, option 4) and
--- declaration levels that each declare a name once (owner decision of 2026-12-10, option A-1).
+-- The current admitted set requires clean host tokens, one written declaration for every declaration
+-- identity (owner decision of 2026-12-10, option B-2), the absence of every internal pipeline operation,
+-- declaration levels that each declare a name once (owner decision of 2026-12-10, option A-1) and the
+-- walk.
+example (e : Expr) :
+    (hostTokenViolation? e = none ∧ declarationViolation? e = none ∧ internalOperationViolation? e = none ∧
+      duplicateNameViolation? e = none ∧ AdmittedExpr e [] e.aliasCount) ↔ Admitted e := Iff.rfl
+
+-- The admitted set before the one declaration rule (`FormerDeclarationRules.ViewAdmitted`) required clean
+-- host provenance, agreeing alias declaration fields, coherent declaration identities, the absence of
+-- every internal pipeline step, a declaration structure that agrees with the declaration identities and
+-- declaration levels that each declare a name once.
+open KatLang.FormerDeclarationRules in
 example (e : Expr) :
     (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
       declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
       declarationStructureViolation? e = none ∧ duplicateNameViolation? e = none ∧
-      AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
-  unfold Admitted
+      AdmittedExpr e [] e.aliasCount) ↔ ViewAdmitted e := by
+  unfold ViewAdmitted
   have h := TypedAdmission.untypedHostProvenanceViolation_eq e
   cases h₁ : TypedAdmission.untypedHostProvenanceViolation? e <;>
     cases h₂ : hostProvenanceViolation? e <;> simp_all

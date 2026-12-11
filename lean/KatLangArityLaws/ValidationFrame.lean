@@ -19,14 +19,11 @@ FG-I1 identification and wiring are total; since this module's task the validati
 
 The validation is PURE and TYPED: the walk and `validateConditionalBranchArities` return
 `Except AdmissionViolation Unit`, the public admission checks `checkProgramAdmission` /
-`checkAlgorithmAdmission` apply the host provenance check (`hostProvenanceViolation?`, also typed),
-the alias declaration field rule (`aliasDeclarationFieldViolation?`), the declaration identity
-rules (`declarationIdentityViolation?`: one shared property identity, one definition; one owner view,
-one property list), the internal step rule (`internalStepViolation?`, owner decision of
-2026-12-08, option 4: a tree that holds the internal materializer, map element, filter verdict or
-take verdict step is refused), the declaration structure rules (`declarationStructureViolation?`,
-the owner decision of 2026-12-08 on declaration structure, option 4: one owner view, one open list;
-one standalone algorithm declaration, one written body) and the duplicate name rule
+`checkAlgorithmAdmission` apply the host token check (`hostTokenViolation?`, also typed), the one
+declaration rule (`declarationViolation?`, owner decision of 2026-12-10, option B-2: every occurrence
+of a declaration identity is one written declaration), the internal operation rule
+(`internalOperationViolation?`: a tree that holds the internal materializer, map element, filter
+verdict or take verdict step is refused) and the duplicate name rule
 (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: one name, one declaration per
 level), and each `EvalM` entry is ONE
 explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toError`.
@@ -374,12 +371,11 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
 
 /-! ## 2. The error set of the admission boundary -/
 
-/-- THE VALIDATOR'S ERROR SET: every error the pre-evaluation validation can raise — the
-    host-provenance check's three messages (HOST-LEAN-O6 and the alias declaration rule of FWD-03),
-    the alias declaration field rule (FWD-03, option 2), the property identity and owner view
-    rules (option D), the owner view open and algorithm body rules (option 4 of 2026-12-08), the
-    duplicate name rule's structured `duplicateProperty` (option A-1 of 2026-12-10),
-    the refusals of the four internal pipeline steps (the materializer, and since option 4 the map
+/-- THE VALIDATOR'S ERROR SET: every error the pre-evaluation validation can raise — the host token
+    check's two messages (HOST-LEAN-O6), the message of a declaration conflict for each differing
+    part (`declarationConflictMessage`, the one declaration rule of FWD-03, option B-2 of 2026-12-10),
+    the duplicate name rule's structured `duplicateProperty` (option A-1 of 2026-12-10),
+    the message of each internal pipeline step (`InternalOperation.message`: the materializer, the map
     element, filter verdict and take verdict steps), the six fixed pattern/alias messages (a clause
     family's direct collector among them, Q-47), a non-static alias target, explicit parameters
     without output, and the two conditional arity mismatches. It is exactly the range of the
@@ -387,21 +383,10 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
 inductive ValidatorError : Error → Prop
   | hostMisplaced : ValidatorError (.illegalInEval hostIdentityMisplacedMessage)
   | hostIncoherent (t : Nat) : ValidatorError (.illegalInEval (hostProvenanceIncoherentMessage t))
-  | aliasDeclaration (first second : String) :
-      ValidatorError (.illegalInEval (aliasDeclarationConflictMessage first second))
-  | aliasDeclarationField (target : String) (field : AliasDeclarationField) :
-      ValidatorError (.illegalInEval (aliasDeclarationFieldConflictMessage target field))
-  | propertyIdentity (identity : Nat) (first second : Ident) :
-      ValidatorError (.illegalInEval (propertyIdentityConflictMessage identity first second))
-  | ownerView (owner : String) : ValidatorError (.illegalInEval (ownerViewConflictMessage owner))
-  | ownerOpens (owner : String) : ValidatorError (.illegalInEval (ownerOpensConflictMessage owner))
-  | algorithmBody (field : AlgorithmBodyField) :
-      ValidatorError (.illegalInEval (algorithmBodyConflictMessage field))
+  | declaration (field : DeclarationField) :
+      ValidatorError (.illegalInEval (declarationConflictMessage field))
   | duplicateProperty (name : Ident) : ValidatorError (.duplicateProperty name)
-  | internalMaterializer : ValidatorError (.illegalInEval internalMaterializerMessage)
-  | internalMapElement : ValidatorError (.illegalInEval internalMapElementMessage)
-  | internalFilterVerdict : ValidatorError (.illegalInEval internalFilterVerdictMessage)
-  | internalTakeVerdict : ValidatorError (.illegalInEval internalTakeVerdictMessage)
+  | internalOperation (operation : InternalOperation) : ValidatorError (.illegalInEval operation.message)
   | illegal (m : String) : m ∈ [singletonSequencePatternMessage, multipleCollectingBindingsPerLevelMessage,
       repeatedNameIncludesCollectingMessage, invalidMetaParameterMessage, aliasCycleMessage,
       familyDirectCollectorMessage] →
@@ -438,17 +423,9 @@ theorem _root_.KatLang.AdmissionViolation.validatorError (v : AdmissionViolation
   cases v
   · exact .hostMisplaced
   · exact .hostIncoherent _
-  · exact .aliasDeclaration _ _
-  · exact .aliasDeclarationField _ _
-  · exact .propertyIdentity _ _ _
-  · exact .ownerView _
-  · exact .ownerOpens _
-  · exact .algorithmBody _
+  · exact .declaration _
   · exact .duplicateProperty _
-  · exact .internalMaterializer
-  · exact .internalMapElement
-  · exact .internalFilterVerdict
-  · exact .internalTakeVerdict
+  · exact .internalOperation _
   · exact ValidatorError.singleton
   · exact ValidatorError.multipleCollecting
   · exact ValidatorError.repeatedName
@@ -471,17 +448,9 @@ theorem validatorError_iff (err : Error) : ValidatorError err ↔ ∃ v : Admiss
   cases h with
   | hostMisplaced => exact ⟨.hostMisplaced, rfl⟩
   | hostIncoherent t => exact ⟨.hostIncoherent t, rfl⟩
-  | aliasDeclaration first second => exact ⟨.aliasDeclarationConflict first second, rfl⟩
-  | aliasDeclarationField target field => exact ⟨.aliasDeclarationFieldConflict target field, rfl⟩
-  | propertyIdentity identity first second => exact ⟨.propertyIdentityConflict identity first second, rfl⟩
-  | ownerView owner => exact ⟨.ownerViewConflict owner, rfl⟩
-  | ownerOpens owner => exact ⟨.ownerOpensConflict owner, rfl⟩
-  | algorithmBody field => exact ⟨.algorithmBodyConflict field, rfl⟩
+  | declaration field => exact ⟨.declarationConflict field, rfl⟩
   | duplicateProperty name => exact ⟨.duplicateProperty name, rfl⟩
-  | internalMaterializer => exact ⟨.internalMaterializer, rfl⟩
-  | internalMapElement => exact ⟨.internalMapElement, rfl⟩
-  | internalFilterVerdict => exact ⟨.internalFilterVerdict, rfl⟩
-  | internalTakeVerdict => exact ⟨.internalTakeVerdict, rfl⟩
+  | internalOperation operation => exact ⟨.internalOperation operation, rfl⟩
   | illegal m hm =>
     cases hm with
     | head => exact ⟨.singletonSequencePattern, rfl⟩

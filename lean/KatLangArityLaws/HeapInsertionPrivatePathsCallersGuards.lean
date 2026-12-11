@@ -177,15 +177,14 @@ def cycleInM : Except Error Result := .error (.withContext "while evaluating cal
 set_option maxRecDepth 8192 in
 /-- The identified program contains the internal materializer at its declaration of `M`, for every path
     number. Membership in the public admitted set requires the absence of every internal pipeline step
-    (`internalStepViolation?`), the materializer first. -/
+    (`internalOperationViolation?`), the materializer first. -/
 theorem forged_not_admitted (k : Int) : ¬ AdmittedSet.Admitted (AdmittedSet.identified (forgedProgram k)) := by
   intro h
   have held : (AdmittedSet.identified (forgedProgram k)).holdsInternalMaterializer = true := by cbv
-  have refused : internalStepViolation? (AdmittedSet.identified (forgedProgram k)) = some .internalMaterializer := by
-    unfold internalStepViolation?
-    rw [held]
-    rfl
-  have absent := refused.symm.trans h.2.2.2.1
+  have refused : internalOperationViolation? (AdmittedSet.identified (forgedProgram k)) =
+      some (.internalOperation .materializer) :=
+    AdmittedSet.internalOperationViolation?_of_materializer held
+  have absent := refused.symm.trans h.2.2.1
   cases absent
 
 -- At the public boundary both distinguishing numbers give the exact admission diagnostic.

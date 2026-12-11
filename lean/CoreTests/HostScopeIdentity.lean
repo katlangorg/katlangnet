@@ -105,11 +105,14 @@ def refusedWith (e : Expr) (message : String) : Bool :=
 --------------------------------------------------------------------------------
 -- 3. Ancestors: identity only an EMPTY host ancestor distinguishes (HOST-NESTED-1).
 --    One evaluator-owned block, ONE declaration with shared members, pre-wired under an empty host
---    level and opened by its own wrapper.
+--    level and opened by its own wrapper. The block occurs twice, so its members' algorithms are
+--    marked too: every occurrence of a declaration identity is one written declaration (the one
+--    declaration rule), and an unmarked block is a fresh declaration at each position.
 --------------------------------------------------------------------------------
 
 def dynBlock : Algorithm :=
-  (alg [] [] [{ pDyn with identity := some (.shared 901) }, { gReader with identity := some (.shared 902) }] [])
+  (alg [] [] [{ pDyn with alg := pDyn.alg.withDeclarationId (some (.shared 903)), identity := some (.shared 901) },
+    { gReader with alg := gReader.alg.withDeclarationId (some (.shared 904)), identity := some (.shared 902) }] [])
     |>.withDeclarationId (some (.shared 900))
 
 def wrapper (block : Algorithm) (parent : ScopeCtx) (members : List PropDef) : Expr :=
@@ -203,7 +206,8 @@ def aliasObservation (e : Expr) : Option (Result × Nat × Nat) :=
 -- Q-19 over EMPTY host levels (C#: HP-14a/HP-14b): one provider declaration opened under one empty
 -- host object twice is one provider; under two empty host objects it is two, and `F` is ambiguous.
 def provider : Algorithm :=
-  (alg [] [] [publicProp "F" (alg [] [] [] [.num 7])] []).withDeclarationId (some (.shared 970))
+  (alg [] [] [{ publicProp "F" ((alg [] [] [] [.num 7]).withDeclarationId (some (.shared 971))) with
+    identity := some (.shared 972) }] []).withDeclarationId (some (.shared 970))
 def openTwice (first second : ScopeCtx) : Expr :=
   .algorithmExpr (alg [] [.algorithmExpr (Algorithm.withParent (some first) provider),
     .algorithmExpr (Algorithm.withParent (some second) provider)] [] [.resolve "F"])
@@ -258,8 +262,8 @@ def openedUnder (scope : ScopeCtx) : Expr :=
 #guard refusedWith (twoOpened (hostAt 0 [pShared]) (hostAt 0)) (hostProvenanceIncoherentMessage 0)
 #guard refusedWith (twoOpened (hostAt 0 [] (some (hostAt 1))) (hostAt 0 [] (some (hostAt 2)))) (hostProvenanceIncoherentMessage 0)
 -- Ordinary programs and coherent host programs pass the check.
-#guard hostProvenanceViolation? (twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared])) == none
-#guard hostProvenanceViolation? (.algorithmExpr (alg [] [] [pDyn] [.resolve "P"])) == none
+#guard hostTokenViolation? (twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared])) == none
+#guard hostTokenViolation? (.algorithmExpr (alg [] [] [pDyn] [.resolve "P"])) == none
 
 --------------------------------------------------------------------------------
 -- 7. Preparation and derived owners.
@@ -296,24 +300,34 @@ def identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
   == aliasObservation (aliasTwice (hostAt 0 aliasMembers) (hostAt 1 aliasMembers))
 
 --------------------------------------------------------------------------------
--- 9. Evaluator-owned list views. Declaration and resolving-scope identity stay separate.
---    The encoder supplies view provenance when record copies replace nonempty lists;
---    per-binding ids still preserve their reference-sensitive declaring context in cache shapes.
+-- 9. View tokens. A nonzero view marks an evaluator-owned level that declares something. Every view
+--    of one declaration, and the declaration unmarked, is that declaration in every key (THE ONE
+--    DECLARATION RULE): a key reads from a level's own lists whether it declares something. Two
+--    declarations are two components whatever view numbers they carry.
 --------------------------------------------------------------------------------
 
 def ownedView (view : Nat) : Algorithm :=
   (alg ["x"] [.algorithmExpr (alg [] [] [] [.num 9])] [] [.param "x"]).withDeclarationId (some (.sharedView 42 view))
 
-#guard !sameDeclaringScope (ownedView 1).asScopeCtx (ownedView 2).asScopeCtx
+#guard sameDeclaringScope (ownedView 1).asScopeCtx (ownedView 2).asScopeCtx
 #guard sameRepeatedCallableIdentity (ownedView 1) (ownedView 2)
-#guard aliasCellKey (aliasUnder (ownedView 1).asScopeCtx) != aliasCellKey (aliasUnder (ownedView 2).asScopeCtx)
-#guard aliasChaseKey (aliasUnder (ownedView 1).asScopeCtx) != aliasChaseKey (aliasUnder (ownedView 2).asScopeCtx)
-#guard cellKey (ownedView 1).asScopeCtx != cellKey (ownedView 2).asScopeCtx
-#guard cellKey (ownedView 1).asScopeCtx == cellKey ((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx
-#guard aliasCellKey (aliasUnder (ownedView 1).asScopeCtx) ==
+#guard aliasCellKey (aliasUnder (ownedView 1).asScopeCtx) == aliasCellKey (aliasUnder (ownedView 2).asScopeCtx)
+#guard aliasChaseKey (aliasUnder (ownedView 1).asScopeCtx) == aliasChaseKey (aliasUnder (ownedView 2).asScopeCtx)
+#guard cellKey (ownedView 1).asScopeCtx == cellKey (ownedView 2).asScopeCtx
+#guard cellKey (ownedView 1).asScopeCtx != cellKey ((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx
+#guard aliasCellKey (aliasUnder (ownedView 1).asScopeCtx) !=
   aliasCellKey (aliasUnder ((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx)
-#guard (zeroArgPropertyCacheKey .lexical (ownedView 1) pShared { callStack := [] } []).componentOwners == [(0, 1)]
-#guard PropertyIdentity.componentToken? (some (.sharedView 42 0)) == none
+#guard (zeroArgPropertyCacheKey .lexical (ownedView 1) pShared { callStack := [] } []).componentOwners == [(0, 85)]
+#guard PropertyIdentity.componentToken? false (some (.sharedView 42 1)) == none
+#guard PropertyIdentity.componentToken? false (some (.shared 42)) == none
+#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) == PropertyIdentity.componentToken? true (some (.sharedView 42 7))
+#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) == PropertyIdentity.componentToken? true (some (.shared 42))
+#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) != PropertyIdentity.componentToken? true (some (.moduleView 42 1))
+#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) != PropertyIdentity.componentToken? true (some (.sharedView 43 1))
+#guard PropertyIdentity.componentToken? true (some (.runtime 42)) == none
+-- A marked and an unmarked occurrence of one declaration are one cache owner and one alias parent.
+#guard (zeroArgPropertyCacheKey .lexical ((ownedView 1).withDeclarationId (some (.shared 42))) pShared { callStack := [] } []).componentOwners == [(0, 85)]
+#guard cellKey (ownedView 1).asScopeCtx == cellKey ((ownedView 1).withDeclarationId (some (.shared 42))).asScopeCtx
 #guard aliasCellKey (aliasUnder ((alg [] [] [] []).withDeclarationId (some (.sharedView 42 0))).asScopeCtx) ==
   aliasCellKey (aliasUnder ((alg [] [] [] []).withDeclarationId (some (.runtime 3))).asScopeCtx)
 #guard aliasCellKey ((aliasUnder (hostAt 1)).withDeclarationId (some (.sharedView 950 1)))
@@ -331,10 +345,16 @@ def capturedMember : PropDef :=
 def atView (view : Nat) : EvalCtx :=
   { callStack := [], headScope := some ((ownedView view).asScopeCtx.withActivation 5) }
 #guard memberAccessible? (atView 1) (ownedView 1) capturedMember
-#guard !memberAccessible? (atView 2) (ownedView 1) capturedMember
+-- Another view of the declaration is its declaring scope too; another declaration is not.
+#guard memberAccessible? (atView 2) (ownedView 1) capturedMember
+def atOtherDeclaration : EvalCtx :=
+  { callStack := [], headScope :=
+      some (((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx.withActivation 5) }
+#guard !memberAccessible? atOtherDeclaration (ownedView 1) capturedMember
 
 -- A shared runtime alias LITERAL has no binding property in its parents. Their component
--- provenance alone preserves the two cells; the same-list control must retain exactly one.
+-- provenance alone preserves the two cells, and the two parents are two declarations whatever view
+-- numbers they carry: the same view number is no shared list (C#: HP-14q, HP-14r).
 def literalHost : ScopeCtx := hostAt 0 (aliasMembers ++
   [{ privateProp "Ignore" ((alg [] [] [] []).withDeclarationId (some (.shared 998))) with identity := some (.shared 999) }])
 def literalOwner (declaration components : Nat) : Expr :=
@@ -344,7 +364,7 @@ def literalOwner (declaration components : Nat) : Expr :=
 def literalPair (first second : Nat) : Expr :=
   .algorithmExpr (alg [] [] literalHost.props [literalOwner 990 first, literalOwner 991 second])
 #guard aliasObservation (literalPair 1 2) == some (pair 7 7, 2, 1)
-#guard aliasObservation (literalPair 1 1) == some (pair 7 7, 1, 1)
+#guard aliasObservation (literalPair 1 1) == some (pair 7 7, 2, 1)
 
 -- C#'s flat-family adapter is a record view of the branch body. It preserves both declaration
 -- and list-component provenance while replacing the binder view.

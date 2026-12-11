@@ -1,13 +1,13 @@
 import KatLangArityLaws.InternalStepAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.InternalStepAdmission
+open KatLang KatLang.ValidationFrame KatLang.InternalStepAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the public admission check applies the declaration identity rules
 
 The owner decision of 2026-12-07 (option D) adds one step to the public admission check of
-`lean/KatLang.lean`: right after the alias declaration field rule, `checkProgramAdmission` and
-`checkAlgorithmAdmission` refuse a program whose explicit declaration identities are incoherent
+`lean/KatLang.lean`: right after the alias declaration field rule, `viewAdmittingCheckProgramAdmission` and
+`viewAdmittingCheckAlgorithmAdmission` refuse a program whose explicit declaration identities are incoherent
 (`declarationIdentityViolation?`). First THE PROPERTY IDENTITY RULE: one shared property identity must
 denote one property definition (`propertyIdentityViolation?`, `AdmissionViolation.propertyIdentityConflict`).
 Then THE OWNER VIEW RULE: different ordered property lists of one owner declaration must carry
@@ -17,9 +17,9 @@ the refusal of the internal materializer, the walk, the incoming check and ident
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `checkAlgorithmAdmission`, `validateExplicitParamOutputInvariant`,
-  `checkProgramAdmission`, `validateExplicitParamOutputInvariantExpr`, `withAdmittedProgram` and
-  `runResultM` as they stood at `99b3aa48`, verbatim except for the `identityTrusting` names of the
+* **The former definitions** (§ 1): `viewAdmittingCheckAlgorithmAdmission`, `viewAdmittingValidateExplicitParamOutputInvariant`,
+  `viewAdmittingCheckProgramAdmission`, `viewAdmittingValidateExplicitParamOutputInvariantExpr`, `viewAdmittingWithAdmittedProgram` and
+  `viewAdmittingRunResultM` as they stood at `99b3aa48`, verbatim except for the `identityTrusting` names of the
   definitions and of the calls between them. The checks they call are unchanged and not copied.
 * **The current check over the former one** (§ 2), for EVERY program: the current check returns the
   declaration identity violation exactly when the host provenance check and the alias declaration
@@ -71,6 +71,11 @@ rules and the duplicate name rule leave true, and the witness (§ 4) are stated 
 definitions.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.IdentityCoherenceAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `99b3aa48`) -/
@@ -87,7 +92,7 @@ def identityTrustingCheckAlgorithmAdmission (a : Algorithm) (name : Ident := "co
 def identityTrustingValidateAlgorithm (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
   monadLift ((identityTrustingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def identityTrustingCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -97,18 +102,18 @@ def identityTrustingCheckProgramAdmission (e : Expr) : Except AdmissionViolation
     .error .internalMaterializer
   validateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def identityTrustingValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((identityTrustingCheckProgramAdmission e).mapError AdmissionViolation.toError)
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `viewAdmittingWithAdmittedProgram`. -/
 def identityTrustingWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   validateIncomingProgram e
   let e := (identifyPropertyExpr e).run' 0
   identityTrustingValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def identityTrustingRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   identityTrustingWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }
@@ -230,8 +235,8 @@ theorem validateAlgorithm_runState_identityTrusting (a : Algorithm) (name : Iden
 theorem checkProgramAdmission_declarationIdentity {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (hf : aliasDeclarationFieldViolation? e = none)
     (h : declarationIdentityViolation? e = some v) :
-    checkProgramAdmission e = .error v := by
-  unfold checkProgramAdmission
+    viewAdmittingCheckProgramAdmission e = .error v := by
+  unfold viewAdmittingCheckProgramAdmission
   rw [hv, hf, h]; rfl
 
 /-! ## 3. The entry, the prefix and the public run -/
@@ -399,21 +404,21 @@ def observe (run : EvalM Result) : String × Nat :=
 -- conflict of slot identity 10, which both views give to `A`.
 #guard reprStr (identityTrustingCheckProgramAdmission identified) ==
   reprStr (Except.ok () : Except AdmissionViolation Unit)
-#guard reprStr (checkProgramAdmission identified) ==
+#guard reprStr (viewAdmittingCheckProgramAdmission identified) ==
   reprStr (Except.error (.propertyIdentityConflict 10 "A" "A") : Except AdmissionViolation Unit)
 #guard reprStr (identityRefusal? identified) ==
   reprStr (some (AdmissionViolation.propertyIdentityConflict 10 "A" "A"))
 #guard match identified with
   | .algorithmExpr a =>
       (identityTrustingCheckAlgorithmAdmission a).isOk &&
-      reprStr (checkAlgorithmAdmission a) ==
+      reprStr (viewAdmittingCheckAlgorithmAdmission a) ==
         reprStr (Except.error (.propertyIdentityConflict 10 "A" "A") : Except AdmissionViolation Unit)
   | _ => false
 
 -- The former run evaluated it and read one binding cell for both reads, `(10, 10)`; the current run
 -- refuses it at admission with the property identity diagnostic and records no cell.
 #guard observe (identityTrustingRunResultM program) == ("(10, 10)", 1)
-#guard observe (runResultM program) ==
+#guard observe (viewAdmittingRunResultM program) ==
   (reprStr (Error.illegalInEval (propertyIdentityConflictMessage 10 "A" "A")), 0)
 
 end Witness

@@ -407,7 +407,7 @@ internal static class PropertyExposureResolver
         HostOperations? hostOperations = null,
         ModuleUnits? modules = null,
         CancellationToken cancellationToken = default)
-        => ResolveRoot(root, observations, hostOperations, modules, sourceUnit: false, cancellationToken);
+        => ResolveRoot(root, observations, hostOperations, modules, sourceUnit: false, elaborations: null, cancellationToken);
 
     /// <summary>
     /// The eager pipeline's entry (<c>FrontEndPipeline.ResolveExposure</c>): <c>Resolve</c> of a compilation's resolved
@@ -419,8 +419,9 @@ internal static class PropertyExposureResolver
         FrontEndTraversalObservations? observations,
         HostOperations? hostOperations,
         ModuleUnits? modules,
+        FrontEndElaborations? elaborations,
         CancellationToken cancellationToken)
-        => ResolveRoot(root, observations, hostOperations, modules, sourceUnit: true, cancellationToken);
+        => ResolveRoot(root, observations, hostOperations, modules, sourceUnit: true, elaborations, cancellationToken);
 
     private static Algorithm ResolveRoot(
         Algorithm root,
@@ -428,6 +429,7 @@ internal static class PropertyExposureResolver
         HostOperations? hostOperations,
         ModuleUnits? modules,
         bool sourceUnit,
+        FrontEndElaborations? elaborations,
         CancellationToken cancellationToken)
     {
         try
@@ -442,7 +444,7 @@ internal static class PropertyExposureResolver
             while (chain.TryPop(out var level))
                 parent = new(parent, level, NoSummaries,
                     level.CompletedContext?.Facts.Facts(level.CompletedContext.Key)?.Parameters, level.OwnerAlgorithm);
-            return ResolveInScope(root, parent!, observations, modules, context, sourceUnit, deferred: null, cancellationToken);
+            return ResolveInScope(root, parent!, observations, modules, context, sourceUnit, deferred: null, elaborations, cancellationToken);
         }
         catch
         {
@@ -521,6 +523,7 @@ internal static class PropertyExposureResolver
         CompletedStructureContext? structuralContext,
         bool sourceUnit,
         DeferredBranchCheck? deferred,
+        FrontEndElaborations? elaborations,
         CancellationToken cancellationToken)
     {
         var unit = CompletingUnit(root, structuralContext);
@@ -533,6 +536,10 @@ internal static class PropertyExposureResolver
         run.SharedBodies = deferred is not null
             ? SharedBodyCensus.OfLoadedBody(root, modules?.CompletedViews, cancellationToken)
             : SharedBodyCensus.Of(root, cancellationToken);
+        // A standalone analysis completes no operation's unit and is handed no table: it reads its own input.
+        run.Elaborations = elaborations ?? (deferred is null && !sourceUnit
+            ? WrittenDeclarations.StandaloneElaborations(root, run.SharedBodies is not null, cancellationToken)
+            : null);
         var summaryMemo = new PropertyDependencyGraphBuilder.SummaryMemo(observations)
         {
             SharedBodies = run.SharedBodies,
@@ -633,6 +640,20 @@ internal static class PropertyExposureResolver
 
         /// <summary>What this exposure input shares across paths; null when nothing is.</summary>
         public SharedBodyCensus? SharedBodies;
+
+        /// <summary>
+        /// The declaration identities of this run's classifications (<see cref="FrontEndElaborations"/>); null when the
+        /// run's output holds every declaration once, and in a deferred unit's own run, whose body joins after admission.
+        /// </summary>
+        public FrontEndElaborations? Elaborations;
+
+        /// <summary>
+        /// <paramref name="classified"/>, this run's classification of <paramref name="source"/>, under its declaration
+        /// identity (see <see cref="Elaborations"/>): one shared body classified in two regions can receive different
+        /// member metadata or hold differently identified members, and is then two written declarations.
+        /// </summary>
+        public T Identify<T>(Algorithm source, T classified) where T : Algorithm
+            => Elaborations is { } elaborations ? elaborations.Identify(source, classified) : classified;
 
         /// <summary>Rewritten shared bodies across parents (see <see cref="SharedExposureRegion"/>).</summary>
         public Dictionary<SharedExposureRegion, Algorithm>? SharedRegions;
@@ -971,7 +992,7 @@ internal static class PropertyExposureResolver
             // A hoisted source's rows are this level's own written rows, rewritten in their own region: what they
             // nest is wired below the source at runtime (ExposureWalkMemos.ForDeconstructionSourceRows).
             var rewrittenPropertyValue = property.Value is Algorithm.User { IsAssignmentDeconstructionSource: true } source
-                ? source with { Output = RewriteExprList(source.Output, memos.ForDeconstructionSourceRows()) }
+                ? run.Identify(source, source with { Output = RewriteExprList(source.Output, memos.ForDeconstructionSourceRows()) })
                 : ProcessSharedNestedAlgorithm(property.Value, memos);
 
             // Equal final summaries are one canonical set, and the run materializes each distinct
@@ -994,7 +1015,9 @@ internal static class PropertyExposureResolver
         var rewrittenOutput = RewriteExprList(algorithm.Output, memos);
 
         // The same variant back: a user's rewritten bundle, or an alias's one rewritten target row.
-        return algorithm.WithOwnScopeBody(rewrittenOpens, rewrittenProperties ?? (IReadOnlyList<Property>)Array.Empty<Property>(), rewrittenOutput);
+        // One declaration identity, one written declaration (FrontEndElaborations): identified before it is memoized or embedded.
+        return run.Identify(algorithm,
+            algorithm.WithOwnScopeBody(rewrittenOpens, rewrittenProperties ?? (IReadOnlyList<Property>)Array.Empty<Property>(), rewrittenOutput));
     }
 
     /// <summary>
@@ -5990,11 +6013,11 @@ internal static class PropertyExposureResolver
             rewrittenBranches.Add(branch with { Body = rewrittenBody });
         }
 
-        return algorithm with
+        return memos.Run.Identify(algorithm, algorithm with
         {
             Opens = rewrittenOpens,
             Branches = rewrittenBranches,
-        };
+        });
     }
 
     /// <summary>
@@ -6123,7 +6146,7 @@ internal static class PropertyExposureResolver
     {
         var check = new DeferredBranchCheck(context, pattern);
         var exposed = ResolveInScope(resolvedBody, context.Scope, observations, modules, structuralContext: null, sourceUnit: true,
-            check, cancellationToken);
+            check, elaborations: null, cancellationToken);
         uncharged = check.Uncharged;
         return exposed;
     }

@@ -6,12 +6,12 @@ namespace KatLang.Evaluation.Caching;
 /// in publication order, those that belong to a source-declared root property of the run's final
 /// elaborated root. It never evaluates, charges, renders, or observes cancellation, and it cannot
 /// change a publication decision — it is told about one only after the law made it.
-/// <para><b>Root membership.</b> A publication is kept when its binding is one of the root's own
-/// <see cref="Property"/> instances (reference identity — never the name, a span, or record
-/// equality), that property is <see cref="PropertyExposure.Exported"/> and has a real declaration
-/// anchor, and the key's owner is the root itself: the root's declaration token and its own
-/// property list (<see cref="StructuralOwnerIdentity.IsPropertyOwner"/>), so a binding object
-/// reused under another owner is not mistaken for the root's. Spanless properties — the hoisted
+/// <para><b>Root membership.</b> A publication is kept when the key's owner is the root itself — the root's
+/// declaration token (<see cref="StructuralOwnerIdentity.IsPropertyOwner"/>), so a binding reused under another
+/// owner is not mistaken for the root's — and its binding is one of the root's own properties that is
+/// <see cref="PropertyExposure.Exported"/> and has a real declaration anchor: a record of that written member
+/// (<see cref="PropertyBindingIdentity"/>, THE ONE DECLARATION RULE), looked up by its name, which the root declares
+/// once (THE DUPLICATE NAME RULE). The record kept is the root's own. Spanless properties — the hoisted
 /// <c>$deconstruct$N</c> source of an assignment deconstruction, host-built nodes — are never
 /// kept, and neither is anything nested, imported, or local-only.</para>
 /// <para><b>Lifetime.</b> One sink per engine run, created only when observation is requested, and
@@ -21,22 +21,21 @@ namespace KatLang.Evaluation.Caching;
 /// </summary>
 internal sealed class RootPropertyObservationSink
 {
-    // Value: whether the binding already has a kept publication (duplicate detection).
-    private readonly Dictionary<Property, bool> _eligible = new(ReferenceEqualityComparer.Instance);
-    private readonly object? _rootDeclaration;
-    private readonly IReadOnlyList<Property> _rootProperties;
+    // By name: the root's eligible property, and whether it already has a kept publication (duplicate detection).
+    private readonly Dictionary<string, (Property Binding, bool Seen)> _eligible = new(StringComparer.Ordinal);
+    private readonly DeclarationIdentity? _rootDeclaration;
     private readonly List<(Property Binding, ZeroArgPropertyResult Published)> _records = [];
 
     internal RootPropertyObservationSink(Algorithm root)
     {
         _rootDeclaration = root.Declaration;
-        _rootProperties = root.Properties;
         foreach (var property in root.Properties)
         {
             if (property.Exposure == PropertyExposure.Exported
-                && property.FirstDeclarationSpan is { Start.Line: >= 1 })
+                && property.FirstDeclarationSpan is { Start.Line: >= 1 }
+                && property.Name is { } name)
             {
-                _eligible.TryAdd(property, false);
+                _eligible.TryAdd(name, (property, false));
             }
         }
     }
@@ -52,20 +51,21 @@ internal sealed class RootPropertyObservationSink
     /// <summary>Called by <see cref="ZeroArgPropertyPublications"/> right after it published <paramref name="key"/>.</summary>
     internal void Published(in ZeroArgPropertyCacheKey key, ZeroArgPropertyResult published)
     {
-        if (key.BindingIdentity is not Property binding
-            || !_eligible.TryGetValue(binding, out var seen)
+        if (key.BindingIdentity is not Property { Name: { } name } binding
+            || !_eligible.TryGetValue(name, out var eligible)
+            || !PropertyBindingIdentity.Equal(binding, eligible.Binding)
             || key.OwnerIdentity is not StructuralOwnerIdentity owner
-            || !owner.IsPropertyOwner(_rootDeclaration, _rootProperties))
+            || !owner.IsPropertyOwner(_rootDeclaration))
         {
             return;
         }
 
-        if (seen)
+        if (eligible.Seen)
             DuplicateBindingPublications++;
         else
-            _eligible[binding] = true;
+            _eligible[name] = (eligible.Binding, true);
 
-        _records.Add((binding, published));
+        _records.Add((eligible.Binding, published));
     }
 
     /// <summary>

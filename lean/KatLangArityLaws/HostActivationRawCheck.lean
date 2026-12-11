@@ -18,8 +18,8 @@ This module proves the claim for every tree:
 * **The scan raises its flag** (§ 2). On a tree that holds an activated host level, the scan ends
   misplaced from every start (`raisesIf_expr`): it reads every part the predicate reads, and
   `HostProvenanceScan.level` marks a host level that carries an activation as misplaced.
-* **The checks** (§ 3). On such a tree the host provenance check is `hostMisplaced`
-  (`hostProvenanceViolation_of_holds`), so the raw admission check refuses the tree with
+* **The checks** (§ 3). On such a tree the host token check is `hostMisplaced`
+  (`hostTokenViolation_of_holds`), so the raw admission check refuses the tree with
   `hostMisplaced` before any later rule (`checkProgramAdmission_of_holds`), and so does the
   algorithm-level check (`checkAlgorithmAdmission_of_holds`). Every refusal of the incoming check is
   the raw check's refusal of the same tree (`checkProgramAdmission_of_incoming`).
@@ -333,21 +333,21 @@ theorem scan_misplaced_of_holds (e : Expr) (h : e.holdsActivatedHostLevel = true
     ((scanHostProvenanceExpr e).run {}).2.misplaced = true :=
   (raisesIf_expr e).2 h {}
 
-/-- The host provenance check of a tree that holds an activated host level is `hostMisplaced`. -/
-theorem hostProvenanceViolation_of_holds (e : Expr) (h : e.holdsActivatedHostLevel = true) :
-    hostProvenanceViolation? e = some .hostMisplaced := by
-  simp only [hostProvenanceViolation?, scan_misplaced_of_holds e h, ↓reduceIte]
+/-- The host token check of a tree that holds an activated host level is `hostMisplaced`. -/
+theorem hostTokenViolation_of_holds (e : Expr) (h : e.holdsActivatedHostLevel = true) :
+    hostTokenViolation? e = some .hostMisplaced := by
+  simp only [hostTokenViolation?, scan_misplaced_of_holds e h, ↓reduceIte]
 
 /-- **THE RAW CLAIM.** The raw admission check refuses every tree that holds an activated host level
-    with `hostMisplaced`, whatever other defects the tree has: the host provenance check is its first
+    with `hostMisplaced`, whatever other defects the tree has: the host token check is its first
     rule. -/
 theorem checkProgramAdmission_of_holds (e : Expr) (h : e.holdsActivatedHostLevel = true) :
     checkProgramAdmission e = .error .hostMisplaced := by
   unfold checkProgramAdmission
-  rw [hostProvenanceViolation_of_holds e h]
+  rw [hostTokenViolation_of_holds e h]
   rfl
 
-/-- The algorithm-level check, whose first rule is the same host provenance check, refuses such an
+/-- The algorithm-level check, whose first rule is the same host token check, refuses such an
     algorithm in the same way. -/
 theorem checkAlgorithmAdmission_of_holds (a : Algorithm) (name : Ident)
     (h : a.holdsActivatedHostLevel = true) :
@@ -355,7 +355,7 @@ theorem checkAlgorithmAdmission_of_holds (a : Algorithm) (name : Ident)
   have he : (Expr.algorithmExpr a).holdsActivatedHostLevel = true := by
     rw [Expr.holdsActivatedHostLevel.eq_def]; exact h
   unfold checkAlgorithmAdmission
-  rw [hostProvenanceViolation_of_holds _ he]
+  rw [hostTokenViolation_of_holds _ he]
   rfl
 
 /-- Every refusal of the incoming check is the raw check's refusal of the same tree. -/
@@ -416,7 +416,7 @@ theorem competing_refused : checkProgramAdmission (competing true true true true
 #guard rawRefuses (competing true true true true) .hostMisplaced
 #guard !(competing false true true true).holdsActivatedHostLevel
 #guard rawRefuses (competing false true true true) (.hostIncoherent 0)
-#guard rawRefuses (competing false false true true) .internalMaterializer
+#guard rawRefuses (competing false false true true) (.internalOperation .materializer)
 #guard rawRefuses (competing false false false true) .explicitParamsRequireOutput
 #guard rawAccepts (competing false false false false)
 #guard rawRefuses (competing true false false false) .hostMisplaced

@@ -83,8 +83,11 @@ public sealed class StandaloneStructureIntegrationTests(ITestOutputHelper output
         Assert.Null(root.CompletedStructure);
     }
 
+    // The static structure reads the graph it is given: two host copies of one declaration with different members each
+    // select their own member. Evaluation never sees the difference: admission refuses a program that holds two written
+    // declarations under one identity (the one declaration rule, DeclarationAdmissionTests X-B2).
     [Fact]
-    public void DistinctHostViewsKeepOneDeclarationAndTheirOwnMemberSelections()
+    public void HostCopiesOfOneDeclarationWithOtherMembers_SelectTheirOwnMembersStatically_AndAreRefusedAtAdmission()
     {
         var left = new Algorithm.User(null, [], [],
             [new Property("V", new Algorithm.User(null, [], [], [], [new Expr.Num(7)]))], [new Expr.Num(0)]);
@@ -101,15 +104,19 @@ public sealed class StandaloneStructureIntegrationTests(ITestOutputHelper output
             Assert.Equal((Decimal128)expected, Assert.IsType<Expr.Num>(member.Output.Single()).Value);
         }
         Assert.NotNull(SemanticModelBuilder.Build(root));
-        var actual = Evaluator.RunFlat(new Expr.AlgorithmExpr(root));
+        AssertRefusedForItsDeclarations(root);
+        var fresh = root with { Properties = [new Property("A", left), new Property("B", new Algorithm.User(null, [], [], right.Properties, right.Output))] };
+        var actual = Evaluator.RunFlat(new Expr.AlgorithmExpr(fresh));
         Assert.False(actual.IsError);
         Assert.Equal(new Decimal128[] { 7, 9 }, actual.Value);
     }
 
+    // X-B1 and X-B1r through the front end: the static structure counts the two copies as one provider, in either
+    // open order, and admission refuses the program before any row reads V.
     [Theory]
-    [InlineData(false, 7)]
-    [InlineData(true, 9)]
-    public void HostViewsOfOneProviderAreDeduplicatedInWrittenOpenOrder(bool reversed, int expected)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HostCopiesOfOneProviderWithOtherMembers_AreOneStaticProvider_AndRefusedAtAdmission(bool reversed)
     {
         var first = new Algorithm.User(null, [], [],
             [new Property("V", new Algorithm.User(null, [], [], [], [new Expr.Num(7)])) { IsPublic = true }], [new Expr.Num(0)]);
@@ -119,7 +126,7 @@ public sealed class StandaloneStructureIntegrationTests(ITestOutputHelper output
         var input = ParameterDetector.Detect(raw);
         Assert.Empty(input.Diagnostics);
         var root = PropertyExposureResolver.Resolve(ImplicitArgumentResolver.Resolve(input));
-        AssertValue(root, expected);
+        AssertRefusedForItsDeclarations(root);
         var context = AnalyzedStaticStructures.ForBoundAst(root);
         var scope = ElaboratedScopeLookup.CreateScope(root, completedContext: context);
         Assert.Single(scope.GetResolvedOpenProviders());
@@ -285,6 +292,13 @@ public sealed class StandaloneStructureIntegrationTests(ITestOutputHelper output
             }
             previous = stats;
         }
+    }
+
+    private static void AssertRefusedForItsDeclarations(Algorithm root)
+    {
+        var result = Evaluator.RunFlat(new Expr.AlgorithmExpr(root));
+        Assert.True(result.IsError);
+        Assert.Equal(DeclarationAdmissionTests.DeclarationsMessage, Assert.IsType<EvalError.IllegalInEval>(result.Error).Reason);
     }
 
     private static void AssertValue(Algorithm root, int expected)

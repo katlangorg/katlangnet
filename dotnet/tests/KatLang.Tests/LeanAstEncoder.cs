@@ -43,7 +43,7 @@ namespace KatLang.Tests;
 /// targets a number must moreover be stored in the representation its digits
 /// parse to, because FWD-03 compares stored representations there, and so must
 /// a literal in a clause family's branch patterns or the output rows of distinct
-/// copies of one declaration. The algorithm body rule compares these by representation (see
+/// copies of one declaration. The one declaration rule compares these by representation (see
 /// <c>RequireParsedLiteralRepresentations</c> and <c>RequireParsedPatternRepresentations</c>).
 /// </para>
 ///
@@ -61,7 +61,7 @@ namespace KatLang.Tests;
 /// and at every ancestor, empty and opens-only levels included — is an explicit input of the
 /// Lean cache owner, alias cell, callable, open-provider and accessibility identities. Lean
 /// cannot rediscover object identity from equal values; this reference map is the encoder's half
-/// of the host-token contract, and Lean's <c>hostProvenanceViolation?</c> checks the
+/// of the host-token contract, and Lean's <c>hostTokenViolation?</c> checks the
 /// consistency half. The deliberate boundaries: evaluator-created scopes (internal
 /// owner/activation state) are refused, and a cyclic or over-deep graph is refused by the
 /// evaluator's own structural preflight.
@@ -213,10 +213,12 @@ internal sealed class LeanAstEncoding
     // OBJECT; the declaring host object is the level's token above, never part of this id.
     private readonly Dictionary<Property, int> _hostPropertyIdentities = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<DeclarationIdentity, int> _algorithmIdentities = new();
-    // IsSameDeclaringScope also compares nonempty lists by reference (empty lists are equivalent).
-    // Component tokens are global across declarations. When owned variants or shared alias literals
-    // need them, every owned node is annotated coherently; ordinary source keeps its existing text.
-    private readonly Dictionary<StructuralOwnerIdentity, int> _componentIdentities = new();
+    // A declaring scope names its nonempty lists by the written-content class of its declaration's occurrences
+    // (SharedDeclarations.ContentClass; empty lists are view 0). Component tokens are global across declarations: they
+    // tell apart the lists of different declarations, and two differing lists a refused program claims for one.
+    // When owned variants or shared alias literals need them, every owned node is annotated
+    // coherently; ordinary source keeps its existing text.
+    private readonly Dictionary<object, int> _componentIdentities = new(ReferenceEqualityComparer.Instance);
     private readonly bool _needsComponentProvenance;
     private int _nextIdentity;
     private ScopeCtx? _scope;
@@ -362,8 +364,11 @@ internal sealed class LeanAstEncoding
         var scopeIdentity = StructuralOwnerIdentity.FromOwner(rewiredOwner);
         if (!_identities.TryGetValue(scopeIdentity, out var byProperty))
             _identities[scopeIdentity] = byProperty = new(ReferenceEqualityComparer.Instance);
-        if (!byProperty.TryGetValue(property, out var identity))
-            byProperty[property] = identity = _nextIdentity++;
+        // THE ONE DECLARATION RULE: a member of an occurrence whose own lists agree with an earlier one's is that one's
+        // member, whichever record its list holds (SharedDeclarations.WrittenRecord).
+        var written = _sharing.WrittenRecord(property);
+        if (!byProperty.TryGetValue(written, out var identity))
+            byProperty[written] = identity = _nextIdentity++;
         return identity;
     }
 
@@ -383,7 +388,8 @@ internal sealed class LeanAstEncoding
 
     /// <summary>
     /// The shared Lean DECLARATION identity of <paramref name="property"/> as declared in a host-built
-    /// level: one per property OBJECT (its declaration), wherever it is declared. Which host OBJECT
+    /// level: one per property OBJECT (its declaration; the record of an earlier occurrence's agreeing list,
+    /// <see cref="SharedDeclarations.WrittenRecord"/>), wherever it is declared. Which host OBJECT
     /// declares it is not a declaration fact: it is the level's host-scope token
     /// (<see cref="HostToken"/>), which every Lean identity built from the declaring chain reads
     /// (HOST-LEAN-O6). So one host object reached twice is one token with one declaration, and two
@@ -393,8 +399,9 @@ internal sealed class LeanAstEncoding
     /// </summary>
     private int HostDeclarationIdentity(Property property)
     {
-        if (!_hostPropertyIdentities.TryGetValue(property, out var identity))
-            _hostPropertyIdentities[property] = identity = _nextIdentity++;
+        var written = _sharing.WrittenRecord(property);
+        if (!_hostPropertyIdentities.TryGetValue(written, out var identity))
+            _hostPropertyIdentities[written] = identity = _nextIdentity++;
         return identity;
     }
 
@@ -406,9 +413,9 @@ internal sealed class LeanAstEncoding
         // empty owners that carry no input component annotation.
         if (algorithm.Opens.Count == 0 && algorithm.Properties.Count == 0)
             return $"(.{kind}View {identity} 0)";
-        // Reuse production's component comparison and hashing. This is an evaluator-owned
-        // traversal level, with no parent: ancestry is compared separately by Lean's relation.
-        var components = ComponentIdentity(algorithm);
+        // One view per written content of a declaration's own lists (SharedDeclarations.ContentClass): every
+        // occurrence of an admitted declaration carries one, and a refused copy that changed a list another.
+        var components = _sharing.ContentClass(algorithm);
         if (!_componentIdentities.TryGetValue(components, out var view))
         {
             view = _componentIdentities.Count + 1;
@@ -416,9 +423,6 @@ internal sealed class LeanAstEncoding
         }
         return $"(.{kind}View {identity} {view})";
     }
-
-    private static StructuralOwnerIdentity ComponentIdentity(Algorithm algorithm)
-        => StructuralOwnerIdentity.FromScope(new ScopeCtx(null, algorithm.Opens, algorithm.Properties) { Owner = algorithm });
 
     // Two graph-bounded walks preserve host sharing without confusing equal
     // bodies with one declaration. A repeated subtree marks all its properties.
@@ -436,26 +440,30 @@ internal sealed class LeanAstEncoding
         private readonly HashSet<Property> _properties = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<ScopeCtx> _scopes = new(ReferenceEqualityComparer.Instance);
         private readonly SharedMarker _marker = new();
-        private readonly Dictionary<DeclarationIdentity, StructuralOwnerIdentity> _firstComponents = new();
+        // THE ONE DECLARATION RULE: the written contents of each declaration's own lists, each by its first occurrence in
+        // walk order, and the class of every occurrence compared. An occurrence whose lists agree with an earlier class's
+        // (WrittenDeclarations.SameWrittenList, SameDeclarations) presents that class's lists whatever objects it holds,
+        // and its member records are that class's members (`_writtenRecords`), sharing one Lean property identity like
+        // one record reached twice. A second class of one declaration is a copy that changed a list, which both engines
+        // refuse.
+        private readonly Dictionary<DeclarationIdentity, List<Algorithm>> _contentClasses = new();
+        private readonly Dictionary<Algorithm, Algorithm> _classOf = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Property, Property> _writtenRecords = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<Property> _recordsWithCopies = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<Algorithm.Alias> _literalAliases = new(ReferenceEqualityComparer.Instance);
         private bool _hasOwnedVariants;
         public bool NeedsComponentProvenance => _hasOwnedVariants || _literalAliases.Any(Contains);
-        public bool Contains(Property property) => _marker.Properties.Contains(property);
+        public bool Contains(Property property) => _marker.Properties.Contains(property) || _recordsWithCopies.Contains(property);
         public bool Contains(Algorithm algorithm) => _marker.Algorithms.Contains(algorithm)
             || HasDeclarationCopies(algorithm);
         protected override bool VisitsExplicitParameterDeclarations => false;
         public override void VisitAlgorithm(Algorithm algorithm)
         {
             if (algorithm.Declaration is { } ownerDeclaration)
-            {
-                var components = ComponentIdentity(algorithm);
-                if (_firstComponents.TryGetValue(ownerDeclaration, out var previous))
-                    _hasOwnedVariants |= !previous.Equals(components);
-                else _firstComponents.Add(ownerDeclaration, components);
-            }
+                _hasOwnedVariants |= !ReferenceEquals(ContentClass(algorithm), _contentClasses[ownerDeclaration][0]);
             // A host `with` copy is another object representing the SAME declaration.
-            // Visit distinct object graphs normally (copies may have different children),
-            // but give every view of a repeated declaration the same Lean shared id.
+            // Visit distinct object graphs normally (a copy a refused program changed may have
+            // different children), but give every copy of a repeated declaration the same Lean shared id.
             if (_algorithms.Add(algorithm))
             {
                 if (algorithm.Declaration is { } declaration && !_declarations.Add(declaration))
@@ -467,6 +475,55 @@ internal sealed class LeanAstEncoding
         }
         public bool HasDeclarationCopies(Algorithm algorithm)
             => algorithm.Declaration is { } declaration && _sharedDeclarations.Contains(declaration);
+
+        /// <summary>
+        /// The written-content class of <paramref name="algorithm"/>'s own lists among the occurrences of its declaration:
+        /// the first occurrence, in the order asked, whose <c>open</c> targets and own declarations agree with its own.
+        /// An algorithm without a declaration is a class of its own.
+        /// </summary>
+        public object ContentClass(Algorithm algorithm)
+        {
+            if (algorithm.Declaration is not { } declaration)
+                return algorithm;
+            if (_classOf.TryGetValue(algorithm, out var known))
+                return known;
+            if (!_contentClasses.TryGetValue(declaration, out var classes))
+                _contentClasses.Add(declaration, classes = []);
+            var representative = classes.FirstOrDefault(first => SameOwnLists(first, algorithm));
+            if (representative is null)
+                classes.Add(representative = algorithm);
+            else if (!ReferenceEquals(representative, algorithm))
+            {
+                // A union of the two members' classes, joined root to root: a record an earlier class already joined
+                // (one record held by copies of two declarations) keeps that link, and the two classes become one.
+                for (var index = 0; index < algorithm.Properties.Count; index++)
+                {
+                    var (record, first) = (algorithm.Properties[index], WrittenRecord(representative.Properties[index]));
+                    var root = WrittenRecord(record);
+                    if (ReferenceEquals(root, first))
+                        continue;
+                    _writtenRecords[root] = first;
+                    _recordsWithCopies.Add(record);
+                    _recordsWithCopies.Add(root);
+                    _recordsWithCopies.Add(first);
+                }
+            }
+            _classOf.Add(algorithm, representative);
+            return representative;
+        }
+
+        /// <summary>The record that stands for <paramref name="property"/>: the first record of its member.</summary>
+        public Property WrittenRecord(Property property)
+        {
+            while (_writtenRecords.TryGetValue(property, out var first))
+                property = first;
+            return property;
+        }
+
+        private static bool SameOwnLists(Algorithm first, Algorithm next)
+            => ReferenceEquals(first, next)
+                || (WrittenDeclarations.SameWrittenList(first.Opens, next.Opens, work: null)
+                    && WrittenDeclarations.SameDeclarations(first.Properties, next.Properties, work: null));
         public override void VisitExpr(Expr expression)
         {
             if (expression is Expr.AlgorithmExpr { Algorithm: Algorithm.Alias literal }) _literalAliases.Add(literal);
@@ -792,6 +849,11 @@ internal sealed class LeanAstEncoding
             {
                 foreach (var branch in conditional.Branches)
                     RequireParsedPatternRepresentations(branch.Pattern);
+                if (_sharing.HasDeclarationCopies(conditional))
+                {
+                    foreach (var open in conditional.Opens)
+                        RequireParsedLiteralRepresentations(open, "in a copied declaration's own open target");
+                }
             }
             return $"(.conditional none [{conditionalOpens}] [{branches}])";
         }
@@ -829,7 +891,9 @@ internal sealed class LeanAstEncoding
         if (!_exposureLiterals && _sharing.HasDeclarationCopies(user))
         {
             foreach (var row in user.Output)
-                RequireParsedLiteralRepresentations(row, inOutputRow: true);
+                RequireParsedLiteralRepresentations(row, "in a copied declaration's output row");
+            foreach (var open in user.Opens)
+                RequireParsedLiteralRepresentations(open, "in a copied declaration's own open target");
         }
         var (constructor, parameters) = EncodeParameterChannel(user);
         return $"({constructor} [{parameters}] [{opens}] [{properties}] [{output}])";
@@ -1024,15 +1088,15 @@ internal sealed class LeanAstEncoding
     /// Decimal128-only numeric tier (the numeric row in
     /// <c>dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md</c>); a case that needs it is
     /// excluded with a <c>LeanExclusionReason</c>, never given a Lean encoding.
-    /// Encoding by value is faithful where a number is evaluated. Where FWD-03
-    /// compares it as written data — an alias's target and its own open targets —
-    /// <see cref="RequireParsedLiteralRepresentations"/> also refuses a
-    /// representation other than the one its digits parse to, and so does
+    /// Encoding by value is faithful where a number is evaluated. Where the one
+    /// declaration rule (<c>WrittenDeclarations</c>) compares it as written data —
+    /// an alias's target and its own open targets — <see cref="RequireParsedLiteralRepresentations"/>
+    /// also refuses a representation other than the one its digits parse to, and so does
     /// <see cref="RequireParsedPatternRepresentations"/> in a clause family's
-    /// branch patterns, which the algorithm body rule (<c>AlgorithmDeclarationBodies</c>)
-    /// compares by representation. For output rows, that comparison arises only
-    /// between distinct algorithm objects with the same declaration identity.
-    /// A declaration without another copy keeps its ordinary integer encoding.
+    /// branch patterns. For output rows and an algorithm's own open targets, that
+    /// comparison arises only between distinct algorithm objects with the same
+    /// declaration identity. A declaration without another copy keeps its ordinary
+    /// integer encoding.
     /// </summary>
     private static string EncodeNumber(Decimal128 value)
     {
@@ -1070,9 +1134,8 @@ internal sealed class LeanAstEncoding
     }
 
     /// <summary>
-    /// FWD-03 (owner decision of 2026-12-08, option 2) compares a number written in an alias's target or in its own
-    /// <c>open</c> targets by its stored Decimal128 representation, all 128 bits
-    /// (<see cref="AliasDeclarationTargets.SameLiteralRepresentation"/>), while Lean's <c>aliasTargetsAgree</c> compares
+    /// The one declaration rule compares a number written in a declaration by its stored Decimal128 representation, all
+    /// 128 bits (<see cref="WrittenDeclarations.SameLiteralRepresentation"/>), while Lean's <c>aliasTargetsAgree</c> compares
     /// printed <c>.num</c> literals, and an <c>Int</c> has one representation per value. So in these positions the
     /// encoder prints only the representation the number's own digits parse to (<c>1000</c>, never <c>1e3</c> or
     /// <c>10e2</c>; <c>0</c>, never <c>0e5</c>): on those the two comparisons agree. Any other representation is refused,
@@ -1080,11 +1143,11 @@ internal sealed class LeanAstEncoding
     /// (a fraction, a quantum, negative zero, a NaN or an infinity) is already refused by <see cref="EncodeNumber"/> when
     /// the target is encoded. A block written in a target is compared by its declaration
     /// (<c>Expr.writtenTargetView</c>), so its body is not visited here: the numbers in it keep the ordinary
-    /// encoding unless its own declaration has copies. Output rows of a copied declaration
-    /// use the same written-target traversal under the algorithm body rule. The exposure-literal encoding prints all 128 bits and is not checked. C#-only coverage:
-    /// <c>AliasDeclarationConflictAdmissionTests</c>.
+    /// encoding unless its own declaration has copies. The output rows and own <c>open</c> targets of a copied
+    /// declaration use the same traversal. The exposure-literal encoding prints all 128 bits and is not checked.
+    /// C#-only coverage: <c>AliasDeclarationConflictAdmissionTests</c>, <c>DeclarationAdmissionTests</c>.
     /// </summary>
-    private static void RequireParsedLiteralRepresentations(Expr written, bool inOutputRow = false)
+    private static void RequireParsedLiteralRepresentations(Expr written, string position = "in an alias target or an alias's own open target")
     {
         var pending = new Stack<Expr>();
         var visited = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
@@ -1095,16 +1158,11 @@ internal sealed class LeanAstEncoding
                 continue;
             if (expr is Expr.Num(var value))
             {
-                if (inOutputRow)
-                    RequireParsedRepresentation(value, "in a copied declaration's output row", "the algorithm body rule",
-                        ".num", "C#-only behavior (AlgorithmDeclarationBodies)");
-                else
-                    RequireParsedRepresentation(value, "in an alias target or an alias's own open target", "FWD-03", ".num",
-                        "C#-only coverage (AliasDeclarationConflictAdmissionTests)");
+                RequireParsedRepresentation(value, position, ".num");
                 continue;
             }
 
-            // The children AliasDeclarationTargets.SameWrittenTarget compares.
+            // The children WrittenDeclarations.SameWritten compares.
             IEnumerable<Expr> children = expr switch
             {
                 Expr.Num or Expr.StringLiteral or Expr.BoolLiteral or Expr.EmptySequence or Expr.Resolve or Expr.Param
@@ -1127,9 +1185,9 @@ internal sealed class LeanAstEncoding
     }
 
     /// <summary>
-    /// The algorithm body rule (<see cref="AlgorithmDeclarationBodies"/>, owner decision of 2026-12-08, option 4) compares
-    /// a clause family's branch patterns, and so each literal number in them, by its stored Decimal128 representation
-    /// (<see cref="AliasDeclarationTargets.SameLiteralRepresentation"/>), while Lean's <c>algorithmBodyViolation?</c>
+    /// The one declaration rule (<see cref="WrittenDeclarations"/>) compares a clause family's branch patterns, and so
+    /// each literal number in them, by its stored Decimal128 representation
+    /// (<see cref="WrittenDeclarations.SameLiteralRepresentation"/>), while Lean's <c>branchListsAgree</c>
     /// compares the printed patterns, in which an <c>Int</c> has one representation per value. So in a branch pattern, at
     /// any depth of its sequence and list patterns, the encoder prints only the representation a number's own digits
     /// parse to, as in an alias's target (<see cref="RequireParsedLiteralRepresentations"/>), and refuses any other, never
@@ -1146,8 +1204,7 @@ internal sealed class LeanAstEncoding
             switch (next)
             {
                 case Pattern.LitInt(var value):
-                    RequireParsedRepresentation(value, "in a clause family's literal pattern", "the algorithm body rule",
-                        ".litInt", "C#-only behavior (AlgorithmDeclarationBodies)");
+                    RequireParsedRepresentation(value, "in a clause family's literal pattern", ".litInt");
                     break;
                 case Pattern.SequenceValue(var items):
                     foreach (var item in items)
@@ -1161,21 +1218,21 @@ internal sealed class LeanAstEncoding
         }
     }
 
-    private static void RequireParsedRepresentation(Decimal128 value, string position, string rule, string leanLiteral, string elsewhere)
+    private static void RequireParsedRepresentation(Decimal128 value, string position, string leanLiteral)
     {
         // The evaluator encoding's own refusals come first: this number is an Int Lean can print.
         EncodeNumber(value);
         var digits = value.ToString("F0", CultureInfo.InvariantCulture);
         var parsed = Decimal128.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        if (AliasDeclarationTargets.SameLiteralRepresentation(value, parsed))
+        if (WrittenDeclarations.SameLiteralRepresentation(value, parsed))
             return;
         static string Bits(Decimal128 number)
             => System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(number).ToString("X32", CultureInfo.InvariantCulture);
         throw new NotSupportedException(
             $"{nameof(LeanAstEncoder)} cannot encode the number {digits} stored as 0x{Bits(value)} {position}: " +
-            $"{rule} compares a written literal by its stored Decimal128 representation, and the " +
+            "the one declaration rule compares a written literal by its stored Decimal128 representation, and the " +
             $"Lean literal {leanLiteral} {digits} would also stand for 0x{Bits(parsed)}, the representation its digits parse to. " +
-            $"Only that representation is encoded here; any other is {elsewhere}.");
+            "Only that representation is encoded here; any other is C#-only coverage (DeclarationAdmissionTests).");
     }
 
     private static string EncodeLiteralNumber(Decimal128 value, bool exposureLiterals)

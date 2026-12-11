@@ -248,10 +248,10 @@ public class DeconstructionMemoEligibilityTests
     }
 
     /// <summary>
-    /// V07: <c>c</c> is <c>a</c>'s body plus a LOCAL <c>$deconstruct$0 = (7, 8)</c> its helper reads. <c>c</c> is a
-    /// view of <c>a</c>'s body (its own declarations are a component of its view, not of its body); the local source,
-    /// as a <c>with</c> copy of the hoisted source, is a second written body of that declaration (refused), and built
-    /// <paramref name="fresh"/> (V07-NEW) it is a new declaration.
+    /// V07: <c>c</c> is <c>a</c>'s body plus a LOCAL <c>$deconstruct$0 = (7, 8)</c> its helper reads. As <c>with</c>
+    /// copies, <c>c</c> declares what <c>a</c>'s body does not and the local source writes other rows than the hoisted
+    /// source, each a second written declaration of its identity (refused); built <paramref name="fresh"/> (V07-NEW),
+    /// both are new declarations over the same shared helper.
     /// </summary>
     private static Algorithm.User LocallyShadowedSourceCopy(bool fresh, params string[] rows)
     {
@@ -259,7 +259,7 @@ public class DeconstructionMemoEligibilityTests
         var aBody = TargetBody(root, "a");
         var source = root.Properties.First(property => property.Name == "$deconstruct$0");
         var shadow = source with { Value = Changed(Assert.IsType<Algorithm.User>(source.Value) with { Output = [new Expr.Num(7), new Expr.Num(8)] }, fresh) };
-        return WithPropertyAndRows(root, new Property("c", aBody with { Properties = [shadow] }), rows);
+        return WithPropertyAndRows(root, new Property("c", Changed(aBody with { Properties = [shadow] }, fresh)), rows);
     }
 
     /// <summary>

@@ -1,7 +1,7 @@
-import KatLangArityLaws.AdmittedSet
+import KatLangArityLaws.FormerDeclarationRules
 import KatLangArityLaws.HostScopeIdentity
 
-open KatLang KatLang.EvaluatorCore KatLang.ValidationFrame KatLang.RepeatedNameLaws
+open KatLang KatLang.EvaluatorCore KatLang.ValidationFrame KatLang.RepeatedNameLaws KatLang.FormerDeclarationRules
 
 /-!
 # FWD-03: the converse of the alias declaration rule
@@ -66,13 +66,18 @@ it to a semantic notion of target equality, and nothing here changes the rule.
 What is NOT proved: transitivity of `sameBinding` outside its domain. There the declaring-scope
 comparison falls back to comparing printed declarations of differently shaped levels, which no
 kernel fact relates; § 3 needs no transitivity, § 4 and § 5 assume it. The Lean scan looks up the
-NEWEST remembered binding-sharing occurrence, C#'s `AliasDeclarationTargets.Scan.Hold` the
+NEWEST remembered binding-sharing occurrence, the replaced rule's C# scan the
 OLDEST; remembered occurrences never share a binding with each other (`remembered_pairwise`), so
 on the transitivity domain at most one remembered occurrence matches and the two lookups agree.
 The cross-engine evidence is the generated HP-34 and HP-36 rows of
 `CoreTests/HostParentDifferential.lean`; the C#-only and encoder-refused inputs are listed in
 `docs/design/language-rules/ownership-and-lookup.md` (FWD-03).
 -/
+
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
 
 namespace KatLang.AliasDeclarationConverse
 
@@ -105,11 +110,133 @@ theorem agree_of_view_eq {x y : Expr} (h : x.writtenTargetView = y.writtenTarget
     aliasTargetsAgree x y = true := by
   simp [aliasTargetsAgree, h]
 
+/-! ### The declaring-scope comparison of `70429f81`
+
+`AliasDeclarationOccurrence.sameBinding` reads the comparison as it stood at `70429f81`
+(`viewRetainingSameDeclaringScope`, kept in `FormerDeclarationRules.lean` when the one declaration rule
+made the production comparison read every view of a declaration as that declaration). Its reflexivity,
+symmetry and transitivity on one presence profile are the proofs `RepeatedNameLaws` gave at that
+commit, over the kept copy. -/
+
+theorem viewRetaining_same_declaring_scope_refl : ∀ s : ScopeCtx, viewRetainingSameDeclaringScope s s = true
+  | .mk p _ _ _ _ _ _ (some _) => by
+      cases p with
+      | none => simp [viewRetainingSameDeclaringScope]
+      | some q => simp [viewRetainingSameDeclaringScope, viewRetaining_same_declaring_scope_refl q]
+  | .mk p _ _ _ _ _ _ none => by cases p <;> simp [viewRetainingSameDeclaringScope]
+
+theorem viewRetaining_same_declaring_scope_symm : ∀ l r : ScopeCtx,
+    viewRetainingSameDeclaringScope l r = viewRetainingSameDeclaringScope r l
+  | .mk lp lps _ _ _ _ _ (some a), .mk rp rps _ _ _ _ _ (some b) => by
+      rcases lp with _ | p <;> rcases rp with _ | q
+      · simp only [viewRetainingSameDeclaringScope]; rw [beq_comm_of_lawful a b, beq_comm_of_lawful lps rps]
+      · simp [viewRetainingSameDeclaringScope]
+      · simp [viewRetainingSameDeclaringScope]
+      · simp only [viewRetainingSameDeclaringScope]
+        rw [beq_comm_of_lawful a b, beq_comm_of_lawful lps rps, viewRetaining_same_declaring_scope_symm p q]
+  | .mk lp _ _ _ _ _ _ none, .mk rp _ _ _ _ _ _ rid => by
+      rcases lp with _ | p <;> rcases rp with _ | q <;> rcases rid with _ | b <;>
+        simp only [viewRetainingSameDeclaringScope] <;> exact beq_comm_of_lawful _ _
+  | .mk lp _ _ _ _ _ _ (some a), .mk rp _ _ _ _ _ _ none => by
+      rcases lp with _ | p <;> rcases rp with _ | q <;>
+        simp only [viewRetainingSameDeclaringScope] <;> exact beq_comm_of_lawful _ _
+
+theorem viewRetaining_same_declaring_scope_trans : ∀ x y z : ScopeCtx,
+    idProfile x = idProfile y → idProfile y = idProfile z →
+    viewRetainingSameDeclaringScope x y = true → viewRetainingSameDeclaringScope y z = true →
+      viewRetainingSameDeclaringScope x z = true
+  | .mk xp xps _ _ _ _ _ xid, .mk yp yps _ _ _ _ _ yid, .mk zp zps _ _ _ _ _ zid => by
+      intro hxy hyz h1 h2
+      rcases xid with _ | a <;> rcases yid with _ | b <;> rcases zid with _ | c <;>
+        rcases xp with _ | p <;> rcases yp with _ | q <;> rcases zp with _ | r <;>
+        simp only [idProfile, List.cons.injEq, Option.isSome_some, Option.isSome_none,
+          Bool.false_eq_true, Bool.true_eq_false, false_and, true_and,
+          List.nil_eq, and_true] at hxy hyz <;>
+        simp only [viewRetainingSameDeclaringScope, Bool.and_eq_true, beq_iff_eq, and_true,
+          Bool.false_eq_true, and_false] at h1 h2 ⊢
+      all_goals first
+        | exact h1.trans h2
+        | exact ⟨h1.1.trans h2.1, h1.2.trans h2.2⟩
+        | exact ⟨⟨h1.1.1.trans h2.1.1, h1.1.2.trans h2.1.2⟩,
+            viewRetaining_same_declaring_scope_trans p q r hxy hyz h1.2 h2.2⟩
+
+theorem viewRetaining_same_parent_refl (p : Option ScopeCtx) : viewRetainingSameParent p p = true := by
+  cases p <;> simp [viewRetainingSameParent, viewRetaining_same_declaring_scope_refl]
+
+theorem viewRetaining_same_parent_symm (p q : Option ScopeCtx) :
+    viewRetainingSameParent p q = viewRetainingSameParent q p := by
+  cases p <;> cases q <;> simp [viewRetainingSameParent, viewRetaining_same_declaring_scope_symm]
+
+theorem viewRetaining_same_parent_trans (p q r : Option ScopeCtx)
+    (h1 : p.map idProfile = q.map idProfile) (h2 : q.map idProfile = r.map idProfile)
+    (hpq : viewRetainingSameParent p q = true) (hqr : viewRetainingSameParent q r = true) :
+    viewRetainingSameParent p r = true := by
+  rcases p with _ | p <;> rcases q with _ | q <;> rcases r with _ | r <;>
+    simp_all [viewRetainingSameParent]
+  exact viewRetaining_same_declaring_scope_trans p q r (h1.trans h2.symm) h2 hpq hqr
+
+/-- The comparison of two non-builtin algorithms (`RepeatedNameLaws.identityCore` at `70429f81`). -/
+def viewRetainingIdentityCore (a b : Algorithm) : Bool :=
+  PropertyIdentity.callableDeclaration a.declarationId == PropertyIdentity.callableDeclaration b.declarationId &&
+    viewRetainingSameParent a.parent b.parent &&
+    compatibleActivations a.parent b.parent && compatibleActivations b.parent a.parent
+
+theorem viewRetaining_same_identity_eq (a b : Algorithm) :
+    viewRetainingSameRepeatedCallableIdentity a b =
+      match asBuiltin? a, asBuiltin? b with
+      | some x, some y => x == y
+      | none, none => viewRetainingIdentityCore a b
+      | _, _ => false := by
+  cases a <;> cases b <;> rfl
+
+theorem viewRetaining_identity_core_refl (a : Algorithm) : viewRetainingIdentityCore a a = true := by
+  simp [viewRetainingIdentityCore, viewRetaining_same_parent_refl, compatible_activations_refl]
+
+theorem viewRetaining_identity_core_symm (a b : Algorithm) :
+    viewRetainingIdentityCore a b = viewRetainingIdentityCore b a := by
+  simp only [viewRetainingIdentityCore]
+  rw [beq_comm_of_lawful (PropertyIdentity.callableDeclaration a.declarationId),
+    viewRetaining_same_parent_symm a.parent]
+  cases compatibleActivations a.parent b.parent <;> cases compatibleActivations b.parent a.parent <;>
+    simp
+
+theorem viewRetaining_identity_core_trans (a b c : Algorithm)
+    (h1 : parentProfile a = parentProfile b) (h2 : parentProfile b = parentProfile c)
+    (hab : viewRetainingIdentityCore a b = true) (hbc : viewRetainingIdentityCore b c = true) :
+    viewRetainingIdentityCore a c = true := by
+  simp only [viewRetainingIdentityCore, Bool.and_eq_true, beq_iff_eq] at hab hbc ⊢
+  obtain ⟨⟨⟨d1, s1⟩, c1⟩, c1'⟩ := hab
+  obtain ⟨⟨⟨d2, s2⟩, c2⟩, c2'⟩ := hbc
+  have e1 := (compatible_activations_both_iff a.parent b.parent).mp ⟨c1, c1'⟩
+  have e2 := (compatible_activations_both_iff b.parent c.parent).mp ⟨c2, c2'⟩
+  have e := (compatible_activations_both_iff a.parent c.parent).mpr (e1.trans e2)
+  exact ⟨⟨⟨d1.trans d2, viewRetaining_same_parent_trans _ _ _ h1 h2 s1 s2⟩, e.1⟩, e.2⟩
+
+theorem viewRetaining_same_identity_refl (a : Algorithm) :
+    viewRetainingSameRepeatedCallableIdentity a a = true := by
+  rw [viewRetaining_same_identity_eq]
+  cases h : asBuiltin? a <;> simp [viewRetaining_identity_core_refl]
+
+theorem viewRetaining_same_identity_symm (a b : Algorithm) :
+    viewRetainingSameRepeatedCallableIdentity a b = viewRetainingSameRepeatedCallableIdentity b a := by
+  rw [viewRetaining_same_identity_eq, viewRetaining_same_identity_eq]
+  cases asBuiltin? a <;> cases asBuiltin? b <;> simp [viewRetaining_identity_core_symm, beq_comm_of_lawful]
+
+theorem viewRetaining_same_identity_trans (a b c : Algorithm)
+    (h1 : parentProfile a = parentProfile b) (h2 : parentProfile b = parentProfile c)
+    (hab : viewRetainingSameRepeatedCallableIdentity a b = true)
+    (hbc : viewRetainingSameRepeatedCallableIdentity b c = true) :
+    viewRetainingSameRepeatedCallableIdentity a c = true := by
+  rw [viewRetaining_same_identity_eq] at hab hbc ⊢
+  cases ha : asBuiltin? a <;> cases hb : asBuiltin? b <;> cases hc : asBuiltin? c <;>
+    simp_all [beq_iff_eq]
+  exact viewRetaining_identity_core_trans a b c (h1.trans h2.symm) h2 hab hbc
+
 theorem sameBinding_refl (a : AliasDeclarationOccurrence) : a.sameBinding a = true := by
-  unfold AliasDeclarationOccurrence.sameBinding; exact same_identity_refl _
+  unfold AliasDeclarationOccurrence.sameBinding; exact viewRetaining_same_identity_refl _
 
 theorem sameBinding_symm (a b : AliasDeclarationOccurrence) : a.sameBinding b = b.sameBinding a := by
-  unfold AliasDeclarationOccurrence.sameBinding; exact same_identity_symm _ _
+  unfold AliasDeclarationOccurrence.sameBinding; exact viewRetaining_same_identity_symm _ _
 
 /-- The binding relation of two occurrences, unfolded: one callable declaration (views erased),
     one declaring chain and compatible activations both ways. Targets take no part. -/
@@ -117,11 +244,12 @@ theorem sameBinding_eq (a b : AliasDeclarationOccurrence) :
     a.sameBinding b =
       (PropertyIdentity.callableDeclaration (some a.declaration) ==
           PropertyIdentity.callableDeclaration (some b.declaration) &&
-        sameParent a.parent b.parent && compatibleActivations a.parent b.parent &&
+        viewRetainingSameParent a.parent b.parent && compatibleActivations a.parent b.parent &&
         compatibleActivations b.parent a.parent) := by
   cases ha : a.parent <;> cases hb : b.parent <;>
     simp [AliasDeclarationOccurrence.sameBinding, AliasDeclarationOccurrence.binding,
-      sameRepeatedCallableIdentity, Algorithm.declarationId, Algorithm.parent, sameParent, ha, hb]
+      viewRetainingSameRepeatedCallableIdentity, Algorithm.declarationId, Algorithm.parent,
+      viewRetainingSameParent, ha, hb]
 
 /-- Two occurrences IN ONE DECLARING CONTEXT: one callable declaration identity (owned views
     erased, `PropertyIdentity.callableDeclaration`) wired under one declaring chain. -/
@@ -384,12 +512,13 @@ def BindingTransitive (l : List AliasDeclarationOccurrence) : Prop :=
     x.sameBinding y = true → y.sameBinding z = true → x.sameBinding z = true
 
 /-- A sufficient condition: binding-sharing occurrences have declaring chains with one
-    declaration-id presence profile (the domain of `RepeatedNameLaws.same_identity_trans`). -/
+    declaration-id presence profile (the domain of `RepeatedNameLaws.same_identity_trans` at
+    `70429f81`, `viewRetaining_same_identity_trans` over the kept comparison). -/
 theorem bindingTransitive_of_profiles {l : List AliasDeclarationOccurrence}
     (h : ∀ x ∈ l, ∀ y ∈ l, x.sameBinding y = true → x.parent.map idProfile = y.parent.map idProfile) :
     BindingTransitive l := by
   intro x hx y hy z hz hxy hyz
-  exact same_identity_trans x.binding y.binding z.binding (h x hx y hy hxy) (h y hy z hz hyz) hxy hyz
+  exact viewRetaining_same_identity_trans x.binding y.binding z.binding (h x hx y hy hxy) (h y hy z hz hyz) hxy hyz
 
 /-- In particular, occurrences whose declaring chains all have one profile. -/
 theorem bindingTransitive_of_uniform_profile {l : List AliasDeclarationOccurrence} (p : Option (List Bool))
@@ -588,8 +717,8 @@ theorem conflictIn_first_conflict (pre₁ pre₂ post : List AliasDeclarationOcc
 
 The rule scans `aliasOccurrencesExpr e preludeAlg.asScopeCtx false`: each identified alias at the
 scope its occurrence binds in, in INPUT TRAVERSAL ORDER — an alias's own occurrence first, then
-its level's opens, properties, rows (an alias: its target) and host parent scope (C#
-`AliasDeclarationTargets.Scan`, the same preorder). The public run applies it to the IDENTIFIED
+its level's opens, properties, rows (an alias: its target) and host parent scope (the replaced
+rule's C# scan used the same preorder). The public run applies it to the IDENTIFIED
 tree (`AdmittedSet.identified`). -/
 
 /-- The occurrences the alias declaration rule scans for an expression, in input traversal order. -/
@@ -716,7 +845,7 @@ theorem public_refused_context (e : Expr) (rootRows : RootRowInputs) (s : EvalSt
     (h : occurrences (identified e) = pre ++ a :: mid ++ b :: post)
     (hfirst : ∀ x ∈ pre, x.sameBinding a = false) (hctx : OneContext a b)
     (hdis : aliasTargetsAgree a.target b.target = false) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
+    ∃ err, (viewAdmittingRunResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
   public_refused_aliasDeclaration e rootRows s
     (conflictExpr_context _ pre mid post a b h hfirst hctx hdis)
 
@@ -735,7 +864,7 @@ theorem public_refused_first_conflict (e : Expr) (rootRows : RootRowInputs) (s :
       x.sameBinding y = true → aliasTargetsAgree x.target y.target = true)
     (hfirst : ∀ x ∈ pre₁, x.sameBinding b = false)
     (hab : a.sameBinding b = true) (hdis : aliasTargetsAgree a.target b.target = false) :
-    (runResultM e rootRows).runState s =
+    (viewAdmittingRunResultM e rootRows).runState s =
       (.error (.illegalInEval (aliasDeclarationConflictMessage
         (aliasDeclarationTargetName a.target) (aliasDeclarationTargetName b.target))), s) :=
   public_refused_aliasDeclaration_exact e rootRows s a.target b.target incoming hm hc
@@ -757,7 +886,7 @@ theorem sameBinding_distinct_levels (d₁ d₂ : PropertyIdentity) (t₁ t₂ : 
       ⟨d₂, some (.mk q qs o' pr' out' br' act' (some y)), t₂⟩ = false := by
   have hxy : (x == y) = false := by simpa using h
   rw [sameBinding_eq]
-  cases p <;> cases q <;> simp [sameParent, sameDeclaringScope, hxy]
+  cases p <;> cases q <;> simp [viewRetainingSameParent, viewRetainingSameDeclaringScope, hxy]
 
 /-- One declaring level in two ACTIVATIONS is two declaring contexts: its occurrences never share a
     binding, whatever their targets. -/
@@ -821,9 +950,11 @@ theorem order_interleaved_contexts {a₁ b₁ a₂ b₂ : AliasDeclarationOccurr
 print one, so the kernel proves AGREEMENT from equal views (`agree_of_view_eq`) and never
 disagreement. Each constructor's view is its own constructor over its children's views, except
 that an algorithm written in a target is replaced by its callable declaration alone and a leaf is
-itself. C# `AliasDeclarationTargets.SameWrittenTarget` makes the same structural comparison
-directly: spans and front-end metadata take no part (a Lean expression has none), a block is its
-declaration object (a builtin its id). -/
+itself. C# `WrittenDeclarations.SameWritten` (the replaced rule's comparison, moved) makes the same
+structural comparison directly: spans and front-end metadata take no part (a Lean expression has
+none), a block is its declaration object (a builtin its id). Since the owner decision of 2026-12-11
+it also compares the scope a block is pre-wired under, as the one declaration rule's
+`writtenExprsAgree` does over this view; the former rule stated here never did. -/
 
 /-- A block written in a target is its callable declaration: body, kind, parent wiring and owned
     view take no part. -/
@@ -892,7 +1023,7 @@ theorem order_reports_first_block (d : PropertyIdentity) (parent : Option ScopeC
 The concrete fixtures below are interpreter checks (`#guard` evaluates `reprStr`). The
 `bindingTransitive_of_B` and `pairsAgree_of_B` implications are kernel theorems. The checks show, per supported constructor,
 a pair of targets that differ in exactly that constructor's own field (the C# twin is
-`AliasDeclarationTargets.SameWrittenTarget`, pinned in `AliasDeclarationConflictAdmissionTests`
+`WrittenDeclarations.SameWritten`, pinned in `AliasDeclarationConflictAdmissionTests`
 and, end to end through the encoder, by HP-36), the traversal order through real expressions,
 the distinct-level controls through real expressions, and that the fixtures' occurrence lists lie
 in the transitivity domain, where the scan's verdict is § 4's characterization. -/

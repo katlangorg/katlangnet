@@ -234,7 +234,7 @@ public class DeferredSharedOpenTargetBlockTests
             deferred, null, out var deferredOperation, CancellationToken.None);
         Assert.Null(rejected);
         Assert.Empty(diagnostics);
-        var exposed = PropertyExposureResolver.ResolveCompilation(input.Take(), null, null, modules, CancellationToken.None);
+        var exposed = PropertyExposureResolver.ResolveCompilation(input.Take(), null, null, modules, input.TakeExposureElaborations(), CancellationToken.None);
         modules.Publish(deferredOperation?.Freeze());
         var program = new Expr.AlgorithmExpr(exposed);
 

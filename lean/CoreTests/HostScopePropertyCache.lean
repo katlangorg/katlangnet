@@ -121,7 +121,12 @@ def twoScopes (a b : PropDef) : KatLang.Expr :=
 --     The provenance-aware pair (HOST-LEAN-O6) is `CoreTests/HostScopeIdentity.lean` § 2 — ONE object
 --     (one token) reuses the owner, TWO objects sharing the declaration (two tokens) are two owners, as
 --     C# keeps them (`HostScopePropertyCacheTests.DistinctHostScopeObjects_NeverShareAnOwner_*`, HP-08b).
-def pShared : PropDef := { pDyn with identity := some (.shared 888) }
+--     One shared property identity is one property definition (THE ONE DECLARATION RULE), so the
+--     algorithm it declares is shared too; with an unmarked algorithm the program is refused.
+def pShared : PropDef :=
+  { privateProp "P" ((alg [] [] [] [tick]).withDeclarationId (some (.shared 889))) with identity := some (.shared 888) }
+def pSharedSlotOnly : PropDef := { pDyn with identity := some (.shared 888) }
+#guard pEntries (twoScopes pSharedSlotOnly pSharedSlotOnly) == none
 #guard (pEntries (twoScopes pShared pShared)).map (·.1) == some (.sequenceValue [.atom 1, .atom 1])
 
 -- 6. THE FORMER TECHNIQUE IS REFUSED (EXPORTED-DETACHED, November 2026). An exported host property is

@@ -474,8 +474,9 @@ public sealed class DuplicateNameAdmissionTests
 
     /// <summary>
     /// Which error wins when a program breaks two admission rules, whichever of the two is declared first: the
-    /// structural preflight, the alias declaration rule and the algorithm body rule win against the duplicate, and the
-    /// duplicate wins against every violation of the validation walk and against every run-time error (A-U11).
+    /// structural preflight and the one declaration rule (a changed copy of an alias or of an algorithm) win against the
+    /// duplicate, and the duplicate wins against every violation of the validation walk and against every run-time error
+    /// (A-U11).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -489,9 +490,9 @@ public sealed class DuplicateNameAdmissionTests
         var members = new List<Property>();
         var cyclic = new Algorithm.User(null, [], [], members, Rows(N(1)));
         members.Add(new Property("Self", cyclic));
-        // The alias declaration rule: a copy of A with another target.
+        // The one declaration rule: a copy of A with another target.
         var alias = new Algorithm.Alias(null, [], [], Dot(R("Holder"), "m"));
-        // The algorithm body rule: a copy of Ten with other rows.
+        // The one declaration rule again: a copy of Ten with other rows.
         var ten = Body(N(10));
 
         foreach (var entry in Entries)
@@ -576,8 +577,8 @@ public sealed class DuplicateNameAdmissionTests
         // The rules before it keep their precedence on this entry too, whichever is declared first.
         var ten = Body(N(10));
         Property[] conflict = [Prop("Ten", ten), Prop("Copy", ten with { Output = Rows(N(20)) })];
-        Assert.IsType<PreEvaluationAstViolation.AlgorithmBodyConflict>(Gate(Program([Mid(TwoD()), .. conflict], N(5))));
-        Assert.IsType<PreEvaluationAstViolation.AlgorithmBodyConflict>(Gate(Program([.. conflict, Mid(TwoD())], N(5))));
+        Assert.IsType<PreEvaluationAstViolation.DeclarationConflict>(Gate(Program([Mid(TwoD()), .. conflict], N(5))));
+        Assert.IsType<PreEvaluationAstViolation.DeclarationConflict>(Gate(Program([.. conflict, Mid(TwoD())], N(5))));
     }
 
     /// <summary>
@@ -640,23 +641,21 @@ public sealed class DuplicateNameAdmissionTests
             AstConsumerProfile.EvaluatorIterativeJoinSpines, out _, propertyBindings: new PropertyBindingIndexCache()));
         Assert.Equal(edges.Reads + scan.Reads, walk.Reads);
         var (bodies, bodiesProgram) = Refusing();
-        Assert.Null(AlgorithmDeclarationBodies.FindFirstConflict(bodiesProgram, work: null, nodeCountHint: 0));
+        Assert.Null(WrittenDeclarations.FindConflict(bodiesProgram));
         var (run, runProgram) = Refusing();
         Assert.Equal("D", Assert.IsType<EvalError.DuplicateProperty>(Evaluator.Run(runProgram).Error).Name);
         Assert.Equal(walk.Reads + bodies.Reads, run.Reads);
 
-        // The validation entry has no admission walk: its alias scan visits the level, its body scan visits it
-        // and asks it once, and the ordered scan reads the stored verdict.
-        var (aliases, aliasesProgram) = Refusing();
-        Assert.Null(AliasDeclarationTargets.FindFirstConflict(aliasesProgram, work: null, nodeCountHint: 0));
+        // The validation entry has no admission walk: its declaration scan visits the level and asks it once, and the
+        // ordered scan reads the stored verdict.
         var (asking, askingProgram) = Refusing();
-        Assert.Null(AlgorithmDeclarationBodies.FindFirstConflictAskingLevels(
+        Assert.Null(WrittenDeclarations.FindFirstConflictAskingLevels(
             askingProgram, work: null, nodeCountHint: 0, new PropertyBindingIndexCache(), out var someLevelRepeatsName));
         Assert.True(someLevelRepeatsName);
         Assert.Equal(bodies.Reads + scan.Reads, asking.Reads);
         var (gate, gateProgram) = Refusing();
         Assert.Equal("D", Assert.IsType<PreEvaluationAstViolation.DuplicateProperty>(Gate(gateProgram)).Name);
-        Assert.Equal(aliases.Reads + asking.Reads, gate.Reads);
+        Assert.Equal(asking.Reads, gate.Reads);
     }
 
     // ── The diagnostic: the parser's message, at the second declaration when the tree records it ────

@@ -56,7 +56,7 @@ property for host-built trees: an internal step written as a callee allocates a 
 cells no stage arranged (the guards show one over two cells, through `reduce`, in the production run of the
 identified tree); the provenance clause constrains the verdict cells pending lists name, and the memo clause every
 verdict application. The public run no longer starts such a run: both admission checks refuse a tree that holds an
-internal pipeline step (`internalStepViolation?`, owner decision of 2026-12-08, option 4), but `Reachable` does not
+internal pipeline step (`internalOperationViolation?`), but `Reachable` does not
 go through admission.
 -/
 

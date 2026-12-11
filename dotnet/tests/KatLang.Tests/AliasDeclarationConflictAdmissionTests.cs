@@ -1,33 +1,20 @@
 using System.Globalization;
 using System.Numerics;
-using KatLang.Evaluation.Caching;
-using KatLang.Tests.AsyncEvaluation;
 
 namespace KatLang.Tests;
 
 /// <summary>
-/// FWD-03 alias declaration identities (owner decision of 2026-12-04, option B): a host-built tree in which one
-/// declaring level holds two aliases of ONE declaration (<see cref="Algorithm.Declaration"/>) with DIFFERENT
-/// written targets is refused before evaluation (<see cref="AliasDeclarationTargets"/>), with a message telling
-/// the host author to construct the changed copy as a new alias. The witnesses are the source report's: <c>A</c>
-/// points to <c>R.m</c>, and the host builds <c>R</c> by copying <c>A</c> (<c>with</c>) and changing its target to
-/// <c>C</c> (SYN_W). Before the rule a bare read of <c>A</c> returned 5 here (the static-end memo took <c>R</c>'s
-/// binding for <c>A</c>'s) while Lean reported an alias cycle. Giving <c>R</c> a fresh identity (SYN_C1) admits it.
-/// Every variant runs on every prebuilt-AST route — the synchronous entry points (plain, flat, counted generic and
-/// optimized, top-level properties, cancellable) and the asynchronous ones (<c>RunAsync</c>, the forced async twin and
-/// the suspending twin) — which must agree. Lean: <c>CoreTests/AliasDeclarationIdentity.lean</c>; the
-/// differential rows are HP-34.
+/// WHAT IS WRITTEN IN AN EXPRESSION (THE ONE DECLARATION RULE, <see cref="WrittenDeclarations"/>; FWD-03): the
+/// comparison of two written expressions that decides whether two algorithms of one declaration identity are one
+/// written declaration (<see cref="WrittenDeclarations.SameWritten"/>): an alias's target, a row, an <c>open</c> target.
+/// It is structural and blind to source positions and front-end metadata, compares a written block by its declaration
+/// identity and a numeric literal by its stored representation, and agrees with the comparison Lean makes of the
+/// encoded expressions. The refusals and controls of whole programs, on every entry, are the rows of
+/// <see cref="DeclarationAdmissionTests"/>. Lean: <c>CoreTests/AliasDeclarationIdentity.lean</c>,
+/// <c>KatLangArityLaws/AliasDeclarationConverse.lean</c>; the differential rows are HP-34 and HP-36.
 /// </summary>
 public sealed class AliasDeclarationConflictAdmissionTests
 {
-    private const string SynMessage =
-        "callable aliases with targets R.m and C share one declaration identity in one declaring scope; "
-        + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)";
-
-    internal enum Route { Plain, Flat, Generic, Optimized, TopLevel, Cancellable, Async, ForcedTwin, SuspendingTwin }
-
-    internal static readonly Route[] AllRoutes = Enum.GetValues<Route>();
-
     // ----- witnesses ---------------------------------------------------------------------------
 
     private static Algorithm.User Block(params Expr[] rows) => new(null, [], [], [], OutputBundle.From(rows));
@@ -42,15 +29,6 @@ public sealed class AliasDeclarationConflictAdmissionTests
 
     private static Algorithm.User FiveHolder() => Holder(Five());
 
-    /// <summary>A member <c>m</c> that is a structural carrier <c>{ G }</c> of an outputless <c>G</c>.</summary>
-    private static Algorithm.User CarrierHolder()
-        => Holder(new Algorithm.Alias(null, [], [], new Expr.Resolve("G")) { IsReference = false },
-            new Property("G", new Algorithm.User(null, [], [], [new Property("X", Block(new Expr.Num(1)))], []), IsPublic: true));
-
-    private static Expr Tick() => new Expr.Call(new Expr.Resolve("tick"), []);
-
-    private static Algorithm.User TickHolder() => Holder(Block(Tick()));
-
     /// <summary><c>A = R.m</c>, its SYN_W copy <c>R = C</c> (same declaration) and SYN_C1's fresh <c>R = C</c>.</summary>
     private sealed record Witness(Algorithm.Alias A, Algorithm.Alias Copied, Algorithm.Alias Fresh)
     {
@@ -59,350 +37,17 @@ public sealed class AliasDeclarationConflictAdmissionTests
             var a = new Algorithm.Alias(null, [], [], new Expr.DotCall(new Expr.Resolve("R"), "m"));
             return new(a, a with { Target = new Expr.Resolve("C") }, new Algorithm.Alias(null, [], [], new Expr.Resolve("C")));
         }
-
-        public Algorithm.Alias R(bool fresh) => fresh ? Fresh : Copied;
     }
 
     private static Expr Root(Algorithm.Alias a, Algorithm r, Algorithm c, params Expr[] rows)
         => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
             [new Property("A", a), new Property("R", r), new Property("C", c)], OutputBundle.From(rows)));
 
-    /// <summary>The level as the body of <c>F(y)</c>, called once, with a property <c>P = A</c> read detached.</summary>
-    private static Expr InF(Algorithm.Alias a, Algorithm r, Expr row)
-    {
-        var body = new Algorithm.User(null, Algorithm.NormalParameters(["y"]), [],
-            [new Property("A", a), new Property("R", r), new Property("C", FiveHolder()),
-             new Property("P", Block(new Expr.Resolve("A")))], [row]) { HasExplicitParameterList = true };
-        return new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("F", body)],
-            [new Expr.Call(new Expr.Resolve("F"), [new Expr.Num(1)])]));
-    }
-
     private static Expr ReadA() => new Expr.Resolve("A");
 
-    /// <summary>The SYN variants: the program for a fresh or copied <c>R</c>, and the admitted (fresh) outcome.</summary>
-    public static TheoryData<string> Variants => new(VariantTable.Keys);
+    private static string Describe(EvalResult<Result> result) => DeclarationAdmissionTests.Describe(result);
 
-    private static readonly Dictionary<string, (Func<Witness, bool, Expr> Program, string Fresh)> VariantTable = new()
-    {
-        // SYN_W / SYN_C1: the bare read.
-        ["bare A"] = ((w, fresh) => Root(w.A, w.R(fresh), FiveHolder(), ReadA()), "ok 5"),
-        ["A()"] = ((w, fresh) => Root(w.A, w.R(fresh), FiveHolder(), new Expr.Call(ReadA(), [])), "ok 5"),
-        ["A.q"] = ((w, fresh) => Root(w.A, w.R(fresh), FiveHolder(), new Expr.DotCall(ReadA(), "q")), "ok 7"),
-        ["A + 1"] = ((w, fresh) => Root(w.A, w.R(fresh), FiveHolder(), new Expr.Binary(BinaryOp.Add, ReadA(), new Expr.Num(1))), "ok 6"),
-        // The chase ends at a structural carrier: read bare and spread.
-        ["carrier A"] = ((w, fresh) => Root(w.A, w.R(fresh), CarrierHolder(), ReadA()), "err missingOutput"),
-        ["carrier [A*]"] = ((w, fresh) => Root(w.A, w.R(fresh), CarrierHolder(),
-            new Expr.ListLiteral([new Expr.SequenceSpread(ReadA())])), "err missingOutput"),
-        // Publication-sensitive: `A(), C.m` over a ticking member publishes one owner when admitted.
-        ["tick A(), C.m"] = ((w, fresh) => Root(w.A, w.R(fresh), TickHolder(),
-            new Expr.Call(ReadA(), []), new Expr.DotCall(new Expr.Resolve("C"), "m")), "ok S[1, 1]"),
-        // Inside an activation: attached (a row reads A) and detached (the property P = A).
-        ["F attached"] = ((w, fresh) => InF(w.A, w.R(fresh), ReadA()), "ok 5"),
-        ["F detached"] = ((w, fresh) => InF(w.A, w.R(fresh), new Expr.Resolve("P")), "ok 5"),
-    };
-
-    // ----- routes ------------------------------------------------------------------------------
-
-    private static string Describe(EvalResult<Result> result)
-        => result.IsOk ? "ok " + SemanticExplorerHarness.Neutral(result.Value) : DescribeError(result.Error);
-
-    private static string Describe(EvalResult<Evaluator.CountedResult> result)
-        => result.IsOk ? "ok " + SemanticExplorerHarness.Neutral(result.Value.Value) : DescribeError(result.Error);
-
-    private static string DescribeError(EvalError error)
-        => error is EvalError.IllegalInEval illegal
-            ? "illegal " + illegal.Reason
-            : "err " + SemanticExplorerHarness.ErrorCategory(error);
-
-    /// <summary>The outcome on <paramref name="route"/>, and whether the run charged any evaluation step (null: not observed).
-    /// Shared with <see cref="AliasDeclarationFieldAdmissionTests"/>.</summary>
-    internal static async Task<(string Outcome, long? Steps)> Run(Route route, Expr expr)
-    {
-        switch (route)
-        {
-            case Route.Plain:
-                return (Describe(Evaluator.Run(expr)), null);
-            case Route.Flat:
-            {
-                var flat = Evaluator.RunFlat(expr);
-                return (flat.IsOk ? "ok-flat" : DescribeError(flat.Error), null);
-            }
-            case Route.Generic or Route.Optimized:
-            {
-                var (result, budget) = Evaluator.RunCountedObserved(expr, enableOptimizations: route is Route.Optimized);
-                return (Describe(result), budget.ConsumedSteps);
-            }
-            case Route.TopLevel:
-            {
-                var result = Evaluator.RunCountedWithTopLevelProperties(expr, ["A"], UncachedZeroArgPropertyResultCache.Instance);
-                return (result.IsOk ? "ok-top" : DescribeError(result.Error), null);
-            }
-            case Route.Cancellable:
-            {
-                using var cancellation = new CancellationTokenSource();
-                return (Describe(Evaluator.Run(expr, limits: null, cancellation.Token)), null);
-            }
-            case Route.Async:
-                return (Describe(await Evaluator.RunAsync(expr)), null);
-            default:
-            {
-                IZeroArgPropertyResultCache cache = route is Route.SuspendingTwin
-                    ? new SuspendingAsyncZeroArgPropertyResultCache()
-                    : new RunScopedAsyncZeroArgPropertyResultCache();
-                var (result, budget) = await AsyncEvaluationHarness.Complete(
-                    Evaluator.RunCountedObservedAsync(expr, zeroArgPropertyResultCache: cache));
-                return (Describe(result), budget.ConsumedSteps);
-            }
-        }
-    }
-
-    internal static string Expected(Route route, string outcome)
-        => !outcome.StartsWith("ok ", StringComparison.Ordinal) ? outcome
-            : route switch { Route.Flat => "ok-flat", Route.TopLevel => "ok-top", _ => outcome };
-
-    // ----- the refusal --------------------------------------------------------------------------
-
-    [Theory]
-    [MemberData(nameof(Variants))]
-    public async Task CopiedTargetChange_IsRefusedAtAdmissionOnEveryRoute(string variant)
-    {
-        foreach (var route in AllRoutes)
-        {
-            var (outcome, steps) = await Run(route, VariantTable[variant].Program(Witness.Create(), false));
-            Assert.True("illegal " + SynMessage == outcome, $"{variant} on {route}: {outcome}");
-            // Refused before evaluation: nothing was charged, so nothing was evaluated or published.
-            if (steps is { } charged)
-                Assert.True(charged == 0, $"{variant} on {route} charged {charged} steps");
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(Variants))]
-    public async Task FreshIdentity_IsAdmittedOnEveryRoute(string variant)
-    {
-        var (program, fresh) = VariantTable[variant];
-        foreach (var route in AllRoutes)
-        {
-            var (outcome, _) = await Run(route, program(Witness.Create(), true));
-            Assert.True(Expected(route, fresh) == outcome, $"{variant} on {route}: {outcome}");
-        }
-    }
-
-    [Fact]
-    public void Refusal_IsTheValidationViolationWithBothTargets()
-    {
-        var witness = Witness.Create();
-        var violation = Assert.IsType<PreEvaluationAstViolation.AliasDeclarationConflict>(
-            AlgorithmValidation.FindFirstPreEvaluationViolation(Root(witness.A, witness.Copied, FiveHolder(), ReadA())));
-        Assert.Same(witness.A.Target, violation.FirstTarget);
-        Assert.Same(witness.Copied.Target, violation.ConflictingTarget);
-    }
-
-    [Fact]
-    public void Refusal_CarriesTheConflictingTargetsSpan()
-    {
-        var span = new SourceSpan(new SourcePosition(3, 5), new SourcePosition(3, 6));
-        var a = new Algorithm.Alias(null, [], [], new Expr.DotCall(new Expr.Resolve("R"), "m"));
-        var copied = a with { Target = new Expr.Resolve("C") { Span = span } };
-        var result = Evaluator.Run(Root(a, copied, FiveHolder(), ReadA()));
-        var error = Assert.IsType<EvalError.IllegalInEval>(result.Error);
-        Assert.Equal(SynMessage, error.Reason);
-        Assert.Equal(span, error.Span);
-        Assert.Equal("Illegal in eval: " + SynMessage, KatLangError.FromEvalError(result.Error).Message);
-    }
-
-    [Fact]
-    public void Refusal_PrecedesEveryValidationWalkViolation()
-    {
-        // An earlier explicit-parameter violation and an alias whose target is no static path: the conflict wins.
-        var noOutput = new Algorithm.User(null, Algorithm.NormalParameters(["x"]), [], [], []) { HasExplicitParameterList = true };
-        var witness = Witness.Create();
-        var program = new Expr.ListLiteral([new Expr.AlgorithmExpr(noOutput),
-            new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("Bad", new Algorithm.Alias(null, [], [], new Expr.Num(1)))], [new Expr.Num(0)])),
-            Root(witness.A, witness.Copied, FiveHolder(), ReadA())]);
-        Assert.IsType<PreEvaluationAstViolation.AliasDeclarationConflict>(AlgorithmValidation.FindFirstPreEvaluationViolation(program));
-        Assert.Equal(SynMessage, Assert.IsType<EvalError.IllegalInEval>(Evaluator.Run(program).Error).Reason);
-    }
-
-    [Fact]
-    public void FirstConflictInPreorder_IsReported()
-    {
-        static Expr Level(string first, string second)
-        {
-            var alias = new Algorithm.Alias(null, [], [], new Expr.Resolve(first));
-            return new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-                [new Property("A", alias), new Property("B", alias with { Target = new Expr.Resolve(second) })], [new Expr.Num(0)]));
-        }
-
-        static string Message(Expr program) => Assert.IsType<EvalError.IllegalInEval>(Evaluator.Run(program).Error).Reason;
-
-        Assert.StartsWith("callable aliases with targets F and G ", Message(new Expr.ListLiteral([Level("F", "G"), Level("H", "K")])));
-        Assert.StartsWith("callable aliases with targets H and K ", Message(new Expr.ListLiteral([Level("H", "K"), Level("F", "G")])));
-
-        // Within a level: the first target recorded for the declaration and the first one disagreeing with it.
-        var a = new Algorithm.Alias(null, [], [], new Expr.Resolve("F"));
-        var level = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("A", a), new Property("B", a with { }), new Property("C", a with { Target = new Expr.Resolve("G") }),
-             new Property("D", a with { Target = new Expr.Resolve("H") })], [new Expr.Num(0)]));
-        Assert.StartsWith("callable aliases with targets F and G ", Message(level));
-    }
-
-    [Fact]
-    public void InlineAliasesBranchBodiesAndHostParentScopes_AreTheirLevelsAliases()
-    {
-        static string Message(Expr program) => Assert.IsType<EvalError.IllegalInEval>(Evaluator.Run(program).Error).Reason;
-        var expected = "callable aliases with targets C and D ";
-
-        var inline = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
-        Assert.StartsWith(expected, Message(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("C", Five()), new Property("D", Block(new Expr.Num(9)))],
-            [new Expr.AlgorithmExpr(inline), new Expr.AlgorithmExpr(inline with { Target = new Expr.Resolve("D") })]))));
-
-        var body = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
-        var family = new Algorithm.Conditional(null, [],
-            [new CondBranch(new Pattern.LitInt(0), body), new CondBranch(new Pattern.LitInt(1), body with { Target = new Expr.Resolve("D") })]);
-        Assert.StartsWith(expected, Message(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("C", Five()), new Property("D", Block(new Expr.Num(9))), new Property("K", family)], [new Expr.Num(0)]))));
-
-        var member = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
-        var scope = new ScopeCtx(null, [], [new Property("A", member), new Property("B", member with { Target = new Expr.Resolve("D") })]);
-        Assert.StartsWith(expected, Message(new Expr.AlgorithmExpr(new Algorithm.User(scope, [], [], [], [new Expr.Num(1)]))));
-    }
-
-    // ----- positive controls: a repeated identity alone is no conflict --------------------------
-
-    [Fact]
-    public async Task ConsistentReuse_IsAdmitted()
-    {
-        var b = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
-        Expr Program(Algorithm second) => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("A", b), new Property("B", second), new Property("C", Five())],
-            [new Expr.Binary(BinaryOp.Add, new Expr.Resolve("A"), new Expr.Resolve("B"))]));
-
-        // One object twice, an unchanged copy, and a copy whose new target is written alike.
-        foreach (var second in new Algorithm[] { b, b with { }, b with { Target = new Expr.Resolve("C") } })
-        {
-            foreach (var route in AllRoutes)
-                Assert.Equal(Expected(route, "ok 10"), (await Run(route, Program(second))).Outcome);
-        }
-    }
-
-    [Fact]
-    public async Task OneDeclarationUnderTwoLevels_IsAdmitted()
-    {
-        var b = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
-        var nested = new Algorithm.User(null, [], [], [new Property("A", b with { Target = new Expr.Resolve("D") })], [new Expr.Resolve("A")]);
-        var program = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("A", b), new Property("C", Five()), new Property("D", Block(new Expr.Num(9))), new Property("L", nested)],
-            [new Expr.Binary(BinaryOp.Add, new Expr.Resolve("A"), new Expr.Resolve("L"))]));
-        foreach (var route in AllRoutes)
-            Assert.Equal(Expected(route, "ok 14"), (await Run(route, program)).Outcome);
-    }
-
-    [Fact]
-    public async Task OneLevelInTwoActivations_IsAdmitted()
-    {
-        var b = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
-        var body = new Algorithm.User(null, Algorithm.NormalParameters(["y"]), [],
-            [new Property("A", b), new Property("C", Block(Tick()))],
-            [new Expr.Binary(BinaryOp.Add, new Expr.Resolve("A"), new Expr.Resolve("A"))]) { HasExplicitParameterList = true };
-        var program = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("F", body)],
-            [new Expr.Binary(BinaryOp.Add,
-                new Expr.Call(new Expr.Resolve("F"), [new Expr.Num(1)]), new Expr.Call(new Expr.Resolve("F"), [new Expr.Num(2)]))]));
-        // Each activation is its own binding: its C ticks once and A + A reads it twice (1 + 1, then 2 + 2).
-        foreach (var route in AllRoutes)
-            Assert.Equal(Expected(route, "ok 6"), (await Run(route, program)).Outcome);
-    }
-
-    [Fact]
-    public async Task SharedSourceLocationsAndSpellings_AreNoConflict()
-    {
-        var span = new SourceSpan(new SourcePosition(1, 5), new SourcePosition(1, 6));
-        var other = new SourceSpan(new SourcePosition(7, 1), new SourcePosition(7, 2));
-        // Two declarations with one target position and one spelling, different targets.
-        var first = new Algorithm.Alias(null, [], [], new Expr.Resolve("C") { Span = span });
-        var second = new Algorithm.Alias(null, [], [], new Expr.Resolve("D") { Span = span });
-        // One declaration whose copy's target differs only in its position.
-        var moved = first with { Target = new Expr.Resolve("C") { Span = other } };
-        var program = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("A", first), new Property("B", second), new Property("E", moved),
-             new Property("C", Five()), new Property("D", Block(new Expr.Num(9)))],
-            [new Expr.Binary(BinaryOp.Add, new Expr.Binary(BinaryOp.Add, new Expr.Resolve("A"), new Expr.Resolve("B")), new Expr.Resolve("E"))]));
-        foreach (var route in AllRoutes)
-            Assert.Equal(Expected(route, "ok 19"), (await Run(route, program)).Outcome);
-    }
-
-    [Fact]
-    public async Task SeparateEvaluations_EachHoldingOneAlias_AreAdmitted()
-    {
-        var witness = Witness.Create();
-        var first = Root(witness.A, witness.Fresh, FiveHolder(), ReadA());
-        var second = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("R", witness.Copied), new Property("C", FiveHolder())], [new Expr.Resolve("R")]));
-        foreach (var route in AllRoutes)
-        {
-            Assert.Equal(Expected(route, "ok 5"), (await Run(route, first)).Outcome);
-            Assert.Equal(Expected(route, "ok 0"), (await Run(route, second)).Outcome);
-        }
-    }
-
-    [Fact]
-    public async Task RawExpressionAndCopiesOfOneOwnerUseTheirDeclaringContext()
-    {
-        var w = Witness.Create();
-        var raw = new Expr.ListLiteral([new Expr.AlgorithmExpr(w.A), new Expr.AlgorithmExpr(w.Copied)]);
-        var owner = Block(new Expr.AlgorithmExpr(w.A));
-        var copy = owner with { Output = [new Expr.AlgorithmExpr(w.Copied)] };
-        var siblings = new Expr.ListLiteral([new Expr.AlgorithmExpr(owner), new Expr.AlgorithmExpr(copy)]);
-        foreach (var route in AllRoutes)
-        {
-            Assert.Equal("illegal " + SynMessage, (await Run(route, raw)).Outcome);
-            Assert.Equal("illegal " + SynMessage, (await Run(route, siblings)).Outcome);
-        }
-
-        // Two separate declarations with identical empty opens and property lists are separate owners.
-        var separate = new Expr.ListLiteral([new Expr.AlgorithmExpr(owner),
-            new Expr.AlgorithmExpr(Block(new Expr.AlgorithmExpr(w.Copied)))]);
-        Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(separate));
-    }
-
-    [Fact]
-    public void OpenHeadsUseTheirHostParentOrThePreludeAndModulesUseTheChainRoot()
-    {
-        var w = Witness.Create();
-        static Expr HolderOf(Algorithm alias, bool open) => new Expr.AlgorithmExpr(open
-            ? new Algorithm.User(null, [], [new Expr.AlgorithmExpr(alias)], [], [new Expr.Num(0)])
-            : new Algorithm.User(null, [], [], [new Property("A", alias)], [new Expr.Num(0)]));
-        static Expr Pair(Expr a, Expr b) => new Expr.ListLiteral([a, b]);
-        static void Refuses(Expr e) =>
-            Assert.Equal(SynMessage, Assert.IsType<EvalError.IllegalInEval>(Evaluator.Run(e).Error).Reason);
-
-        // Independent open lists can reach one binding at the prelude or under one host object.
-        Refuses(Pair(HolderOf(w.A, true), HolderOf(w.Copied, true)));
-        var host = new ScopeCtx(null, [], []);
-        Refuses(Pair(HolderOf(w.A with { Parent = host }, true), HolderOf(w.Copied with { Parent = host }, true)));
-        var distinct = new Expr.AlgorithmExpr(new Algorithm.User(null, [],
-            [new Expr.AlgorithmExpr(w.A with { Parent = host }), new Expr.AlgorithmExpr(w.Copied with { Parent = host with { } })],
-            [], [new Expr.Num(0)]));
-        Assert.Equal("ok 0", Describe(Evaluator.Run(distinct)));
-
-        var owner = Block(new Expr.Num(1));
-        var activation = ParameterActivation.Capture(["x"], Evaluator.EvalCtx.Empty, []);
-        var firstScope = new ScopeCtx(null, [], [], ["x"]) { Owner = owner, Activation = activation };
-        var secondScope = firstScope with { Activation = ParameterActivation.Capture(["x"], Evaluator.EvalCtx.Empty, []) };
-        Expr OpenPair(ScopeCtx second) => Pair(HolderOf(w.A with { Parent = firstScope }, true),
-            HolderOf(w.Copied with { Parent = second }, true));
-        Refuses(OpenPair(firstScope with { }));
-        Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(OpenPair(secondScope)));
-
-        // An open head and a property of the opener bind at different scopes.
-        var mixed = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [new Expr.AlgorithmExpr(w.A)],
-            [new Property("R", w.Copied)], [new Expr.Num(0)]));
-        Assert.Equal("ok 0", Describe(Evaluator.Run(mixed)));
-
-        var module = w.A with { IsModuleElaborated = true };
-        Refuses(Pair(HolderOf(module, false), HolderOf(module with { Target = w.Copied.Target }, false)));
-    }
+    // ----- the comparison ------------------------------------------------------------------------
 
     [Fact]
     public void SharedTargetSubexpressionsCompareByTheirWrittenContents()
@@ -413,8 +58,8 @@ public sealed class AliasDeclarationConflictAdmissionTests
                 leaf = new Expr.Binary(BinaryOp.Add, leaf, leaf);
             return leaf;
         }
-        Assert.True(AliasDeclarationTargets.SameWrittenTarget(Shared(new Expr.Resolve("n")), Shared(new Expr.Resolve("n"))));
-        Assert.False(AliasDeclarationTargets.SameWrittenTarget(Shared(new Expr.Resolve("n")), Shared(new Expr.Resolve("m"))));
+        Assert.True(WrittenDeclarations.SameWritten(Shared(new Expr.Resolve("n")), Shared(new Expr.Resolve("n"))));
+        Assert.False(WrittenDeclarations.SameWritten(Shared(new Expr.Resolve("n")), Shared(new Expr.Resolve("m"))));
     }
 
     [Fact]
@@ -428,11 +73,12 @@ public sealed class AliasDeclarationConflictAdmissionTests
             var right = Block(new Expr.AlgorithmExpr(shared));
             shared = Block(new Expr.AlgorithmExpr(left), new Expr.AlgorithmExpr(right));
         }
+        // A second occurrence of the alias, an unchanged copy: the scan compares it once and holds.
         var program = Block(new Expr.AlgorithmExpr(shared),
-            new Expr.AlgorithmExpr(Block(new Expr.AlgorithmExpr(w.Copied))));
+            new Expr.AlgorithmExpr(Block(new Expr.AlgorithmExpr(w.A with { }))));
         using var source = new CancellationTokenSource();
         var observations = new FrontEndTraversalObservations();
-        Assert.Null(AliasDeclarationTargets.FindFirstConflict(new Expr.AlgorithmExpr(program),
+        Assert.Null(WrittenDeclarations.FindConflict(new Expr.AlgorithmExpr(program),
             new ValidationWork(observations, source.Token)));
         // Fewer than five 1,024-edge blocks suffice for the distinct bodies and their edges.
         Assert.InRange(observations.CancellationCheckpointsOf(FrontEndCancellationCheckpoint.EvaluatorValidationBlock), 0, 4);
@@ -444,7 +90,7 @@ public sealed class AliasDeclarationConflictAdmissionTests
         var first = new Algorithm.Alias(null, [], [], new Expr.Num(1));
         var second = first with { Target = new Expr.StringLiteral("two") };
         var error = Assert.IsType<EvalError.IllegalInEval>(Evaluator.Run(Root(first, second, Five(), new Expr.Num(0))).Error);
-        Assert.Equal(SynMessage.Replace("R.m and C", "(num) and (stringLiteral)", StringComparison.Ordinal), error.Reason);
+        Assert.Equal(DeclarationAdmissionTests.AliasTargetMessage("(num)", "(stringLiteral)"), error.Reason);
     }
 
     [Fact]
@@ -456,26 +102,27 @@ public sealed class AliasDeclarationConflictAdmissionTests
         Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
             [new Property("A", reused), new Property("B", reused with { Target = new Expr.DotCall(new Expr.AlgorithmExpr(holder with { }), "m") })],
             [new Expr.Num(0)]))));
-        Assert.IsType<PreEvaluationAstViolation.AliasDeclarationConflict>(AlgorithmValidation.FindFirstPreEvaluationViolation(
+        var conflict = Assert.IsType<PreEvaluationAstViolation.DeclarationConflict>(AlgorithmValidation.FindFirstPreEvaluationViolation(
             new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
                 [new Property("A", reused), new Property("B", reused with { Target = new Expr.DotCall(new Expr.AlgorithmExpr(FiveHolder()), "m") })],
                 [new Expr.Num(0)]))));
+        Assert.Equal(DeclarationField.AliasTarget, conflict.Field);
     }
 
     [Fact]
     public void SameWrittenTarget_IsStructuralAndPositionBlind()
     {
         var span = new SourceSpan(new SourcePosition(2, 1), new SourcePosition(2, 4));
-        Assert.True(AliasDeclarationTargets.SameWrittenTarget(
+        Assert.True(WrittenDeclarations.SameWritten(
             new Expr.DotCall(new Expr.Resolve("R"), "m") { Span = span }, new Expr.DotCall(new Expr.Resolve("R"), "m")));
-        Assert.False(AliasDeclarationTargets.SameWrittenTarget(new Expr.DotCall(new Expr.Resolve("R"), "m"), new Expr.Resolve("C")));
-        Assert.False(AliasDeclarationTargets.SameWrittenTarget(
+        Assert.False(WrittenDeclarations.SameWritten(new Expr.DotCall(new Expr.Resolve("R"), "m"), new Expr.Resolve("C")));
+        Assert.False(WrittenDeclarations.SameWritten(
             new Expr.DotCall(new Expr.Resolve("R"), "m"), new Expr.DotCall(new Expr.Resolve("R"), "n")));
-        Assert.False(AliasDeclarationTargets.SameWrittenTarget(
+        Assert.False(WrittenDeclarations.SameWritten(
             new Expr.DotCall(new Expr.Resolve("R"), "m"), new Expr.DotCall(new Expr.Resolve("R"), "m") { LexicalFallback = new Expr.Param("m") }));
-        Assert.False(AliasDeclarationTargets.SameWrittenTarget(
+        Assert.False(WrittenDeclarations.SameWritten(
             new Expr.DotCall(new Expr.Resolve("R"), "m"), new Expr.DotCall(new Expr.Resolve("R"), "m", [])));
-        Assert.True(AliasDeclarationTargets.SameWrittenTarget(
+        Assert.True(WrittenDeclarations.SameWritten(
             new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.@tick)), new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.@tick))));
     }
 
@@ -492,8 +139,8 @@ public sealed class AliasDeclarationConflictAdmissionTests
 
     private static void AssertSameWrittenTarget(Expr left, Expr right, bool expected, string label)
     {
-        Assert.True(expected == AliasDeclarationTargets.SameWrittenTarget(left, right), $"{label}: left/right");
-        Assert.True(expected == AliasDeclarationTargets.SameWrittenTarget(right, left), $"{label}: right/left");
+        Assert.True(expected == WrittenDeclarations.SameWritten(left, right), $"{label}: left/right");
+        Assert.True(expected == WrittenDeclarations.SameWritten(right, left), $"{label}: right/left");
     }
 
     [Fact]
@@ -629,11 +276,11 @@ public sealed class AliasDeclarationConflictAdmissionTests
         }
     }
 
-    // ----- numeric literals: the stored representation (owner decision of 2026-12-08, option 2) -----------------------
+    // ----- numeric literals: the stored representation ---------------------------------------------------------------
     //
-    // A number written in an alias target, at any depth outside a written block, or in an alias's own open target is ONE
-    // literal exactly when it stores the same Decimal128 representation, all 128 bits
-    // (AliasDeclarationTargets.SameLiteralRepresentation), whatever spelling or rendered text produced it. The rule
+    // A number written in an expression, at any depth outside a written block, is ONE literal exactly when it stores the
+    // same Decimal128 representation, all 128 bits
+    // (WrittenDeclarations.SameLiteralRepresentation), whatever spelling or rendered text produced it. The rule
     // decides admission only: `==` still evaluates value equality. Lean's literal is an Int, so the encoder prints a
     // number in these positions only in the representation its digits parse to
     // (LeanAstEncoderTests.AliasPositionNumbers_AreEncodedOnlyInTheRepresentationTheirDigitsParseTo). Every row here that
@@ -720,16 +367,16 @@ public sealed class AliasDeclarationConflictAdmissionTests
             AssertSameWrittenTarget(left, right, same, label);
 
         // A block in a target is its declaration: a copy whose row holds another representation is the same block here.
-        // (The algorithm body rule, not FWD-03, compares the copy's rows: AlgorithmDeclarationBodies.)
+        // (The copy is an occurrence of the block's declaration in its own right, and its rows are compared there.)
         var block = Block(new Expr.Num(1));
         AssertSameWrittenTarget(new Expr.DotCall(new Expr.AlgorithmExpr(block), "m"),
             new Expr.DotCall(new Expr.AlgorithmExpr(block with { Output = OutputBundle.From([new Expr.Num(Literal("1.0"))]) }), "m"),
             expected: true, "block row");
 
-        // An alias's own open targets are compared the same way (the declaration fields).
+        // An alias's own open targets are compared the same way.
         var opening = new Algorithm.Alias(null, [Call(1)], [], new Expr.Resolve("G"));
-        Assert.Equal(AliasDeclarationField.Opens, AliasDeclarationTargets.FieldDifference(opening, opening with { Opens = [Call(Literal("1.0"))] }));
-        Assert.Null(AliasDeclarationTargets.FieldDifference(opening, opening with { Opens = [Call(Literal("1"))] }));
+        Assert.Equal(DeclarationField.AliasOpens, WrittenDeclarations.Difference(opening, opening with { Opens = [Call(Literal("1.0"))] }));
+        Assert.Null(WrittenDeclarations.Difference(opening, opening with { Opens = [Call(Literal("1"))] }));
     }
 
     /// <summary>The level holding <c>A</c>, <c>B</c> (a copy of <c>A</c> or a fresh alias) and <c>R = { public m = … }</c>,
@@ -739,92 +386,20 @@ public sealed class AliasDeclarationConflictAdmissionTests
             [new Property("A", a), new Property("B", b), new Property("R", FiveHolder())],
             [new Expr.Binary(BinaryOp.Add, ReadA(), new Expr.Resolve("B"))]));
 
-    private static string ConflictMessage(string first, string conflicting)
-        => SynMessage.Replace("R.m and C", $"{first} and {conflicting}", StringComparison.Ordinal);
-
-    /// <summary>The public cases: a copy <c>B</c> of <c>A</c> (one declaration) or a fresh <c>B</c>, and the outcome.</summary>
-    public static TheoryData<string> LiteralCases => new(LiteralTable.Keys);
-
-    private static readonly Dictionary<string, (Func<Expr> Program, string Outcome)> LiteralTable = new()
-    {
-        // A static target holding a number: the conflict refuses the copy; one representation or a fresh identity runs.
-        ["static target, copy's fallback 1 written as 1.0"] = (() =>
-        {
-            var a = AliasTo(MemberOr(1));
-            return LiteralLevel(a, a with { Target = MemberOr(Literal("1.0")) });
-        }, "illegal " + ConflictMessage("R.m", "R.m")),
-        ["static target, copy's fallback 1000 written as 1e3"] = (() =>
-        {
-            var a = AliasTo(MemberOr(Literal("1000")));
-            return LiteralLevel(a, a with { Target = MemberOr(Literal("1e3")) });
-        }, "illegal " + ConflictMessage("R.m", "R.m")),
-        ["static target, copy's fallback rebuilt in one representation"] = (() =>
-        {
-            var a = AliasTo(MemberOr(1));
-            return LiteralLevel(a, a with { Target = MemberOr(Literal("1")) });
-        }, "ok 10"),
-        ["static target, fresh alias with the fallback 1.0"] = (() =>
-            LiteralLevel(AliasTo(MemberOr(1)), AliasTo(MemberOr(Literal("1.0")))), "ok 10"),
-        // A literal target, which the walk refuses as no static path: the conflict takes precedence; a pair that passes
-        // FWD-03 (one representation, or a fresh identity) still reaches the walk, which refuses the program.
-        ["literal target, copy's 1 written as 1.0"] = (() =>
-        {
-            var a = AliasTo(new Expr.Num(1));
-            return LiteralLevel(a, a with { Target = new Expr.Num(Literal("1.0")) });
-        }, "illegal " + ConflictMessage("(num)", "(num)")),
-        ["literal target, copy's 0 written as -0"] = (() =>
-        {
-            var a = AliasTo(new Expr.Num(Decimal128.Zero));
-            return LiteralLevel(a, a with { Target = new Expr.Num(Decimal128.NegativeZero) });
-        }, "illegal " + ConflictMessage("(num)", "(num)")),
-        ["literal target, copy's NaN with another payload"] = (() =>
-        {
-            var a = AliasTo(new Expr.Num(QuietNaN()));
-            return LiteralLevel(a, a with { Target = new Expr.Num(QuietNaNWithPayload()) });
-        }, "illegal " + ConflictMessage("(num)", "(num)")),
-        ["literal target, copy's 1 rebuilt in one representation"] = (() =>
-        {
-            var a = AliasTo(new Expr.Num(1));
-            return LiteralLevel(a, a with { Target = new Expr.Num(Literal("1")) });
-        }, "illegal " + Evaluator.AliasTargetNotStaticPathMessage(new Expr.Num(1))),
-        ["literal target, copy's identical NaN"] = (() =>
-        {
-            var a = AliasTo(new Expr.Num(QuietNaN()));
-            return LiteralLevel(a, a with { Target = new Expr.Num(QuietNaN()) });
-        }, "illegal " + Evaluator.AliasTargetNotStaticPathMessage(new Expr.Num(QuietNaN()))),
-        ["literal target, fresh alias with 1.0"] = (() =>
-            LiteralLevel(AliasTo(new Expr.Num(1)), AliasTo(new Expr.Num(Literal("1.0")))),
-            "illegal " + Evaluator.AliasTargetNotStaticPathMessage(new Expr.Num(1))),
-    };
-
-    [Theory]
-    [MemberData(nameof(LiteralCases))]
-    public async Task LiteralRepresentations_DecideTheConflictOnEveryRoute(string name)
-    {
-        var (program, expected) = LiteralTable[name];
-        foreach (var route in AllRoutes)
-        {
-            var (outcome, steps) = await Run(route, program());
-            Assert.True(Expected(route, expected) == outcome, $"{name} on {route}: {outcome}");
-            // Every refusal here precedes evaluation: nothing was charged.
-            if (!expected.StartsWith("ok ", StringComparison.Ordinal) && steps is { } charged)
-                Assert.True(charged == 0, $"{name} on {route} charged {charged} steps");
-        }
-    }
-
     [Fact]
     public void LiteralRepresentationRefusals_AreTheConflictOrTheWalksTargetRefusal()
     {
         // The observed diagnostics, pinned as text: the conflict names both targets by their short names, so two
         // representations of one literal print alike in it; the walk names the refused target.
         var a = AliasTo(new Expr.Num(1));
-        var conflict = Assert.IsType<PreEvaluationAstViolation.AliasDeclarationConflict>(
+        var conflict = Assert.IsType<PreEvaluationAstViolation.DeclarationConflict>(
             AlgorithmValidation.FindFirstPreEvaluationViolation(LiteralLevel(a, a with { Target = new Expr.Num(Literal("1.0")) })));
-        Assert.Same(a.Target, conflict.FirstTarget);
+        Assert.Same(a, conflict.First);
+        Assert.Equal(DeclarationField.AliasTarget, conflict.Field);
         Assert.Equal(
-            "callable aliases with targets (num) and (num) share one declaration identity in one declaring scope; "
+            "callable aliases with targets (num) and (num) share one declaration identity; "
             + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)",
-            Evaluator.AliasDeclarationConflictMessage(conflict.FirstTarget, conflict.ConflictingTarget));
+            Evaluator.DeclarationConflictMessage(conflict.Field, conflict.First, conflict.Conflicting));
         Assert.IsType<PreEvaluationAstViolation.AliasTargetNotStaticPath>(
             AlgorithmValidation.FindFirstPreEvaluationViolation(LiteralLevel(a, a with { Target = new Expr.Num(Literal("1")) })));
         Assert.Equal("callable alias target 1 is not a name or a declared member path",
@@ -837,10 +412,10 @@ public sealed class AliasDeclarationConflictAdmissionTests
         // The walk accepts this runtime target shape. The output leaves both aliases unused.
         static Expr Target(Decimal128 value) => new Expr.DotCall(new Expr.Num(value), "Algorithm");
         var alias = AliasTo(Target(1));
-        var differentTarget = Target(Literal("1.0"));
-        var conflict = Evaluator.Run(Root(alias, alias with { Target = differentTarget }, FiveHolder(), new Expr.Num(7)));
+        var copy = alias with { Target = Target(Literal("1.0")) };
+        var conflict = Evaluator.Run(Root(alias, copy, FiveHolder(), new Expr.Num(7)));
         var error = Assert.IsType<EvalError.IllegalInEval>(conflict.Error);
-        Assert.Equal(Evaluator.AliasDeclarationConflictMessage(alias.Target, differentTarget), error.Reason);
+        Assert.Equal(Evaluator.DeclarationConflictMessage(DeclarationField.AliasTarget, alias, copy), error.Reason);
 
         var matching = Evaluator.Run(Root(alias, alias with { Target = Target(Literal("1")) }, FiveHolder(), new Expr.Num(7)));
         Assert.Equal("ok 7", Describe(matching));
@@ -875,7 +450,7 @@ public sealed class AliasDeclarationConflictAdmissionTests
         {
             Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, EvaluationLimits.MaxSupportedAstDepth,
                 AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
-            return facts.AliasDeclarationsAgree;
+            return facts.DeclarationsAgree;
         }
 
         var witness = Witness.Create();
@@ -890,11 +465,14 @@ public sealed class AliasDeclarationConflictAdmissionTests
         Assert.False(Agree(rebuilt));
         Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(rebuilt));
 
-        // Conservative across levels: the exact scan then admits the tree.
-        var acrossLevels = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
-            [new Property("A", b), new Property("L", new Algorithm.User(null, [], [],
-                [new Property("A", b with { Target = new Expr.Resolve("D") })], [new Expr.Num(0)]))], [new Expr.Num(0)]));
-        Assert.False(Agree(acrossLevels));
-        Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(acrossLevels));
+        // Two objects of one declaration in two levels: the exact scan decides, and refuses a changed target wherever it stands.
+        Expr AcrossLevels(Algorithm.Alias nested) => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
+            [new Property("A", b), new Property("L", new Algorithm.User(null, [], [], [new Property("A", nested)], [new Expr.Num(0)]))],
+            [new Expr.Num(0)]));
+        Assert.False(Agree(AcrossLevels(b with { Target = new Expr.Resolve("C") })));
+        Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(AcrossLevels(b with { Target = new Expr.Resolve("C") })));
+        Assert.False(Agree(AcrossLevels(b with { Target = new Expr.Resolve("D") })));
+        Assert.IsType<PreEvaluationAstViolation.DeclarationConflict>(
+            AlgorithmValidation.FindFirstPreEvaluationViolation(AcrossLevels(b with { Target = new Expr.Resolve("D") })));
     }
 }

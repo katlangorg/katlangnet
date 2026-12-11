@@ -48,7 +48,7 @@ PRIVACY THEOREM is not proved here: that along an admitted production run every 
 records private, so that the `needs` hold. This remains open in E-18.11. A call-reference receiver value runs
 the callee, so its general `ctail` stays a premise. The binder's whole read is a further top-level caller.
 THE FORGED WITNESS STAYS OUTSIDE. `(M([tick()], [k]) == [1]).Algorithm(0)` holds the internal materializer, which
-public admission refuses (`AdmissionViolation.internalMaterializer`). At its flight from `ctxM` the receiver read
+public admission refuses (`AdmissionViolation.internalOperation`). At its flight from `ctxM` the receiver read
 itself disagrees for `k = 3, 5` (`HeapInsertionPrivatePathsCallersGuards`). So `cread`, and with it the
 `needs` of `comparisonReceiver`, fails there. The refused-tail theorem still applies to production's successful
 receiver value at `k = 5`.

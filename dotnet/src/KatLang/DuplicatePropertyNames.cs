@@ -20,11 +20,12 @@ namespace KatLang;
 /// at it when the tree records where it was written (<see cref="Property.FirstDeclarationSpan"/>). A host-built list
 /// can hold nameless properties; a second one is a duplicate like any repeated name. A clause family is ONE
 /// declaration of its name, however many clauses it has.</para>
-/// <para><b>Order.</b> Among the admission checks the rule comes after the structural preflight, the alias
-/// declaration rule and the algorithm body rule, and before the validation walk, so it wins against every violation
-/// the walk reports. It comes before every run-time error: a program whose first row fails is refused for a
+/// <para><b>Order.</b> Among the admission checks the rule comes after the structural preflight and the one
+/// declaration rule (<see cref="WrittenDeclarations"/>), and before the validation walk, so it wins against every
+/// violation the walk reports. It comes before every run-time error: a program whose first row fails is refused for a
 /// duplicate in a level no row reads. Lean: <c>duplicateNameViolation?</c> over <c>ownerViewOccurrencesExpr</c>, applied
-/// by <c>checkProgramAdmission</c> after <c>declarationStructureViolation?</c> and before the walk.</para>
+/// by <c>checkProgramAdmission</c> after the host token check, the one declaration rule (<c>declarationViolation?</c>)
+/// and the internal operation rule, and before the walk.</para>
 /// <para><b>Bodies produced later.</b> A deferred module region's body does not exist at admission: the placeholder
 /// contributes only its parent scope here, and the materialized body is held to the rule by the run that consumes it,
 /// before the evaluator enters it (<see cref="DeferredBodyAdmission"/>). The evaluator builds no declaration list of
@@ -32,8 +33,8 @@ namespace KatLang;
 /// (<see cref="HostOperations"/>).</para>
 /// <para><b>Work.</b> The admission walk asks every level it visits (<see cref="LevelHoldsDuplicate"/>), so a program
 /// that holds the rule pays no traversal of its own for it; for a caller without that walk — the public validation
-/// entry — the algorithm body scan, which visits the same levels, asks them
-/// (<see cref="AlgorithmDeclarationBodies.FindFirstConflictAskingLevels"/>).
+/// entry — the declaration scan, which visits the same levels, asks them
+/// (<see cref="WrittenDeclarations.FindFirstConflictAskingLevels"/>).
 /// Each list is decided by THE duplicate name scan
 /// (<see cref="DuplicateNameScan"/>): linear in its names, and without a heap allocation when it repeats none. A list
 /// longer than <see cref="AlgorithmAccessors.LinearDuplicatePropertyScanLimit"/> names is decided once per run

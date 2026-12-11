@@ -799,12 +799,14 @@ public static partial class Evaluator
         return left is null && right is null;
     }
 
-    /// <summary>One level of <see cref="IsSameDeclaringScope"/>: the declaration and the binder view, parents aside.</summary>
+    /// <summary>
+    /// One level of <see cref="IsSameDeclaringScope"/>: the declaration and the binder view, parents aside. A level's
+    /// lists are its declaration's (one declaration identity is one written declaration, <see cref="WrittenDeclarations"/>,
+    /// and an ownerless host level is itself), so their storage takes no part: a list built again with the same
+    /// contents is the same level.
+    /// </summary>
     private static bool IsSameDeclaringLevel(ScopeCtx left, ScopeCtx right)
-        => SameDeclarationBody(left, right)
-            && IsSameScopeComponent(left.Opens, right.Opens)
-            && IsSameScopeComponent(left.Properties, right.Properties)
-            && SameParameterNames(left.Parameters, right.Parameters);
+        => SameDeclarationBody(left, right) && SameParameterNames(left.Parameters, right.Parameters);
 
     /// <summary>
     /// Evaluator-created scopes carry the identity of their algorithm declaration across wiring
@@ -821,9 +823,6 @@ public static partial class Evaluator
         return left.Declaration is { } leftDeclaration
             && ReferenceEquals(leftDeclaration, right.Declaration);
     }
-
-    private static bool IsSameScopeComponent<T>(IReadOnlyList<T> left, IReadOnlyList<T> right)
-        => ReferenceEquals(left, right) || (left.Count == 0 && right.Count == 0);
 
     /// <summary>
     /// Parameter names are compared by content because projection and conditional matching
@@ -1992,30 +1991,24 @@ public static partial class Evaluator
     }
 
     // The resolved algorithm carries its declaring scope. Two owners can share every property in a
-    // host-built tree and still give the same member distinct provider identities. Two views of one
-    // alias declaration also stay distinct after admission: FWD-03 (AliasDeclarationTargets) compares
-    // a block or a member's algorithm by its declaration and an opens or own-declaration list by its
-    // items, but the walk reads each view's own objects, and a level's identity compares its lists by
-    // reference (IsSameDeclaringLevel). So admitted views can open different providers (a block-body
-    // copy in the target, a body copy or a rebuilt list among the own declarations, a rebuilt opens
-    // list; OpenStructureChainTests, HP-38), and the key keeps all three. Views declared in different
-    // levels or activations differ by their parent or callable identity.
+    // host-built tree and still give the same member distinct provider identities, so the key is the
+    // alias's declaration under its wiring: the same parent, or the same callable identity. Every alias
+    // of one declaration in an admitted program is one written declaration (WrittenDeclarations), so the
+    // storage of its target and lists takes no part: a copy built again with the same contents walks to
+    // the same end.
     internal readonly struct OpenStructureKey(Algorithm.Alias reference) : IEquatable<OpenStructureKey>
     {
         private readonly Algorithm.Alias _reference = reference;
         internal bool IsMemberPath => _reference.Target is Expr.DotCall;
 
         public bool Equals(OpenStructureKey other)
-            => ReferenceEquals(_reference.Target, other._reference.Target)
-                && ReferenceEquals(_reference.Properties, other._reference.Properties)
-                && ReferenceEquals(_reference.Opens, other._reference.Opens)
-                && ReferenceEquals(_reference.Declaration, other._reference.Declaration)
-                && (ReferenceEquals(_reference.Parent, other._reference.Parent)
-                    || SameRepeatedCallableIdentity(_reference, other._reference));
+            => ReferenceEquals(_reference, other._reference)
+                || (ReferenceEquals(_reference.Declaration, other._reference.Declaration)
+                    && (ReferenceEquals(_reference.Parent, other._reference.Parent)
+                        || SameRepeatedCallableIdentity(_reference, other._reference)));
 
         public override bool Equals(object? obj) => obj is OpenStructureKey other && Equals(other);
-        public override int GetHashCode() => HashCode.Combine(_reference.Declaration, _reference.Parent?.Declaration,
-            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_reference.Target));
+        public override int GetHashCode() => HashCode.Combine(_reference.Declaration, _reference.Parent?.Declaration);
     }
 
     // All targets of one open list are resolved from one reader. A completed member path can be
@@ -4510,14 +4503,14 @@ public static partial class Evaluator
     /// passes handed over (<paramref name="tables"/>, cleared), and builds no alias-reach table when the
     /// preflight proved the graph alias-free (<see cref="AstStructuralPreflight.AdmittedProgramFacts.IsAliasFree"/>):
     /// none of it changes a visit, a check, their order or a verdict.</para>
-    /// <para>Before the walk, the alias declaration rule (FWD-03; Lean: the end of <c>hostProvenanceViolation?</c>)
-    /// refuses a level holding two aliases of one declaration with different written targets. It is skipped when the
-    /// preflight proved every two aliases of one declaration agree
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>), where it could find nothing.
-    /// Then the algorithm body rule (owner decision of 2026-12-08, option 4; Lean: <c>algorithmBodyViolation?</c>) refuses
-    /// two standalone algorithms of one declaration with different written bodies; it is skipped when the preflight
-    /// proved every two of them share their body lists
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>).
+    /// <para>Before the walk, THE ONE DECLARATION RULE (owner decision of 2026-12-10, option B-2; Lean:
+    /// <c>declarationConflict?</c>) refuses a program in which two algorithms of one declaration identity are not one
+    /// written declaration (<see cref="WrittenDeclarations"/>). It is skipped when the preflight proved every two of them
+    /// hold their written fields in the same objects
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclarationsAgree"/>), where it could find nothing; and
+    /// when the preflight met some of them in distinct objects it compares those pairs alone
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclarationPairs"/>) and scans the graph only when one
+    /// differs.
     /// Then THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1; Lean: <c>duplicateNameViolation?</c>)
     /// refuses a program in which any level — an algorithm's declarations or a host-supplied parent scope's, read or
     /// not — declares a name twice, with <see cref="EvalError.DuplicateProperty"/> for the first repeated name at its
@@ -4531,8 +4524,8 @@ public static partial class Evaluator
         Expr expr,
         int nodeCountHint,
         bool graphIsAliasFree,
-        bool aliasDeclarationsAgree,
-        bool algorithmBodiesAgree,
+        bool declarationsAgree,
+        IReadOnlyList<DeclarationPair>? declarationPairs,
         bool declaresEachNameOnce,
         bool repeatedNamesDecided,
         PropertyBindingIndexCache propertyBindings,
@@ -4544,8 +4537,8 @@ public static partial class Evaluator
         try
         {
             violation = AlgorithmValidation.FindFirstPreEvaluationViolation(
-                expr, observations, nodeCountHint, tables, graphIsAliasFree, aliasDeclarationsAgree, algorithmBodiesAgree,
-                declaresEachNameOnce, repeatedNamesDecided, propertyBindings, cancellationToken);
+                expr, observations, nodeCountHint, tables, graphIsAliasFree, declarationsAgree,
+                declaresEachNameOnce, repeatedNamesDecided, propertyBindings, declarationPairs, cancellationToken);
         }
         catch (FrontEndStackExhaustedException)
         {
@@ -4575,18 +4568,12 @@ public static partial class Evaluator
                 new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(v.Target)) { Span = v.Target.Span },
             PreEvaluationAstViolation.AliasCycle v =>
                 new EvalError.IllegalInEval(AliasCycleMessage) { Span = v.Target.Span },
-            PreEvaluationAstViolation.AliasDeclarationConflict v =>
-                new EvalError.IllegalInEval(AliasDeclarationConflictMessage(v.FirstTarget, v.ConflictingTarget))
+            PreEvaluationAstViolation.DeclarationConflict v =>
+                new EvalError.IllegalInEval(DeclarationConflictMessage(v.Field, v.First, v.Conflicting))
                 {
-                    Span = v.ConflictingTarget.Span,
+                    // An alias's refusal points at the conflicting alias's written target; an algorithm's names no position.
+                    Span = v.Conflicting is Algorithm.Alias alias && WrittenDeclarations.Rank(v.Field) < 2 ? alias.Target.Span : null,
                 },
-            PreEvaluationAstViolation.AliasDeclarationFieldConflict v =>
-                new EvalError.IllegalInEval(AliasDeclarationFieldConflictMessage(v.Target, v.Field, v.FirstIsReference))
-                {
-                    Span = v.Target.Span,
-                },
-            PreEvaluationAstViolation.AlgorithmBodyConflict v =>
-                new EvalError.IllegalInEval(AlgorithmBodyConflictMessage(v.Field, v.FirstIsFamily)),
             PreEvaluationAstViolation.DuplicateProperty v =>
                 new EvalError.DuplicateProperty(v.Name) { Span = v.Span },
         };
@@ -4745,7 +4732,7 @@ public static partial class Evaluator
         // Every program is judged alike, the source engine's compiler output included: the front end gives each
         // elaboration that changes its source's written body its own declaration identity (FrontEndElaborations).
         if (PreEvaluationValidationError(expr, programFacts.NodeCount, programFacts.IsAliasFree,
-                programFacts.AliasDeclarationsAgree, programFacts.AlgorithmBodiesAgree, programFacts.DeclaresEachNameOnce,
+                programFacts.DeclarationsAgree, programFacts.DeclarationPairs, programFacts.DeclaresEachNameOnce,
                 programFacts.RepeatedNamesDecided, budget.PropertyBindings, tables, admissionObservations, cancellationToken)
             is { } validationError)
         {

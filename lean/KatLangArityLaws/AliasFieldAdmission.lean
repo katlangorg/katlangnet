@@ -1,6 +1,6 @@
 import KatLangArityLaws.HostActivationAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.HostActivationAdmission KatLang.IdentityCoherenceAdmission
+open KatLang KatLang.ValidationFrame KatLang.HostActivationAdmission KatLang.IdentityCoherenceAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the public admission check applies the alias declaration field rule
@@ -8,16 +8,16 @@ open KatLang KatLang.ValidationFrame KatLang.HostActivationAdmission KatLang.Ide
 The owner decision of 2026-12-07 (option 2) adds one refusal to the public admission check of
 `lean/KatLang.lean`: within one declaring scope, two aliases of one declaration identity with one
 written target must also agree on their kind (`reference`), their own `open` targets and their own
-declarations (`aliasDeclarationFieldViolation?`, FWD-03). `checkProgramAdmission` applies the rule
+declarations (`aliasDeclarationFieldViolation?`, FWD-03). `viewAdmittingCheckProgramAdmission` applies the rule
 right after the host provenance check, whose written-target rule therefore reports a target conflict
 first, and before the refusal of the internal materializer and the walk. The algorithm-level
 admission check applies the same field rule before its walk.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `checkAlgorithmAdmission`, `validateExplicitParamOutputInvariant`,
-  `checkProgramAdmission`, `validateExplicitParamOutputInvariantExpr`,
-  `withAdmittedProgram` and `runResultM` as they stood at `2f18f721`, verbatim except for the
+* **The former definitions** (§ 1): `viewAdmittingCheckAlgorithmAdmission`, `viewAdmittingValidateExplicitParamOutputInvariant`,
+  `viewAdmittingCheckProgramAdmission`, `viewAdmittingValidateExplicitParamOutputInvariantExpr`,
+  `viewAdmittingWithAdmittedProgram` and `viewAdmittingRunResultM` as they stood at `2f18f721`, verbatim except for the
   `targetOnly` names of the definitions and of the calls between them.
 * **The current check over the former one** (§ 2), for EVERY program: the current check returns the
   field rule's violation exactly when the host provenance check is clean and the rule refuses
@@ -63,6 +63,11 @@ the witness (§ 4) are stated over the current check and run: the field rule sti
 declaration identity rules.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.AliasFieldAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `2f18f721`) -/
@@ -77,7 +82,7 @@ def targetOnlyCheckAlgorithmAdmission (a : Algorithm) (name : Ident := "conditio
 def targetOnlyValidateAlgorithm (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
   monadLift ((targetOnlyCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
-/-- The former `checkProgramAdmission`. -/
+/-- The former `viewAdmittingCheckProgramAdmission`. -/
 def targetOnlyCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -85,17 +90,17 @@ def targetOnlyCheckProgramAdmission (e : Expr) : Except AdmissionViolation Unit 
     .error .internalMaterializer
   validateExprTree e [] e.aliasCount
 
-/-- The former `validateExplicitParamOutputInvariantExpr`. -/
+/-- The former `viewAdmittingValidateExplicitParamOutputInvariantExpr`. -/
 def targetOnlyValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((targetOnlyCheckProgramAdmission e).mapError AdmissionViolation.toError)
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `viewAdmittingWithAdmittedProgram`. -/
 def targetOnlyWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   let e := (identifyPropertyExpr e).run' 0
   targetOnlyValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def targetOnlyRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   targetOnlyWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }
@@ -184,8 +189,8 @@ theorem validateAlgorithm_runState_targetOnly (a : Algorithm) (name : Ident) (s 
     refused with that violation, before the materializer refusal and the walk. -/
 theorem checkProgramAdmission_fieldConflict {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (h : aliasDeclarationFieldViolation? e = some v) :
-    checkProgramAdmission e = .error v := by
-  unfold checkProgramAdmission
+    viewAdmittingCheckProgramAdmission e = .error v := by
+  unfold viewAdmittingCheckProgramAdmission
   rw [hv, h]
   rfl
 
@@ -286,14 +291,14 @@ def identified : Expr := (identifyPropertyExpr program).run' 0
 -- The former check admitted the witness; the current one refuses it, the first occurrence
 -- being the transparent reference.
 #guard reprStr (targetOnlyCheckProgramAdmission identified) == reprStr (Except.ok () : Except AdmissionViolation Unit)
-#guard reprStr (checkProgramAdmission identified) ==
+#guard reprStr (viewAdmittingCheckProgramAdmission identified) ==
   reprStr (Except.error (.aliasDeclarationFieldConflict "G" (.kind true)) : Except AdmissionViolation Unit)
 #guard reprStr (fieldRefusal? identified) ==
   reprStr (some (AdmissionViolation.aliasDeclarationFieldConflict "G" (.kind true)))
 #guard match identified with
   | .algorithmExpr a =>
       (targetOnlyCheckAlgorithmAdmission a).isOk &&
-      reprStr (checkAlgorithmAdmission a) ==
+      reprStr (viewAdmittingCheckAlgorithmAdmission a) ==
         reprStr (Except.error (.aliasDeclarationFieldConflict "G" (.kind true)) : Except AdmissionViolation Unit)
   | _ => false
 

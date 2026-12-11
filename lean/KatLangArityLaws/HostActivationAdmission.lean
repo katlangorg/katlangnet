@@ -1,26 +1,26 @@
 import KatLangArityLaws.IdentityCoherenceAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.IdentityCoherenceAdmission
+open KatLang KatLang.ValidationFrame KatLang.IdentityCoherenceAdmission KatLang.FormerDeclarationRules
 
 /-!
 # E-6: the public run refuses an activated host level as received
 
 The owner decision of 2026-12-07 (option 2) adds one check to the admission prefix
-`withAdmittedProgram` of `lean/KatLang.lean`, which `runResultM` and the counted runners of the test
+`viewAdmittingWithAdmittedProgram` of `lean/KatLang.lean`, which `viewAdmittingRunResultM` and the counted runners of the test
 corpora share. Before identification, the prefix checks the program AS RECEIVED
 (`validateIncomingProgram`, pure `checkIncomingProgram`): a host level — a scope level whose identity
 slot holds a host-scope token, `PropertyIdentity.host` — that also carries a runtime activation is
 refused with `AdmissionViolation.hostMisplaced` (`Expr.holdsActivatedHostLevel`). Identification
 (`identifyPropertyScope`) gives every scope level no activation, so the public admission check of
 the identified tree never saw that combination: the former public run admitted such a tree, or
-refused it for a violation of the identified tree, while the raw check `checkProgramAdmission`, given
+refused it for a violation of the identified tree, while the raw check `viewAdmittingCheckProgramAdmission`, given
 the tree as received, already refused it as misplaced. The raw check, the algorithm-level check
-`checkAlgorithmAdmission`, identification and the checks of the identified tree are unchanged, and a
+`viewAdmittingCheckAlgorithmAdmission`, identification and the checks of the identified tree are unchanged, and a
 level that carries an activation and no host token is still admitted.
 
 This module is the FROZEN LAYER of that change:
 
-* **The former definitions** (§ 1): `withAdmittedProgram` and `runResultM` as they stood at
+* **The former definitions** (§ 1): `viewAdmittingWithAdmittedProgram` and `viewAdmittingRunResultM` as they stood at
   `9c1d57a3`, verbatim except for the `identifiedOnly` names of the definitions and of the call
   between them. The checks they call are unchanged and not copied.
 * **The prefix and the public run over the former ones** (§ 2), for EVERY program, continuation,
@@ -69,18 +69,23 @@ rule, owner decision of 2026-12-10, option A-1: `withAdmittedProgram_runState_du
 public run.
 -/
 
+/-! Since the owner decision of 2026-12-10, option B-2, the check this module calls current is the
+check of `70429f81`, kept as `viewAdmittingCheckProgramAdmission` with its entries, prefix and run
+(`FormerDeclarationRules` § 3): the one declaration rule replaced six of its rules, and no statement
+here relates the two. -/
+
 namespace KatLang.HostActivationAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `9c1d57a3`) -/
 
-/-- The former `withAdmittedProgram`. Its entry is the one it called before the declaration identity
+/-- The former `viewAdmittingWithAdmittedProgram`. Its entry is the one it called before the declaration identity
     rules (`IdentityCoherenceAdmission`). -/
 def identifiedOnlyWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   let e := (identifyPropertyExpr e).run' 0
   identityTrustingValidateExplicitParamOutputInvariantExpr e
   run e
 
-/-- The former `runResultM`. -/
+/-- The former `viewAdmittingRunResultM`. -/
 def identifiedOnlyRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   identifiedOnlyWithAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }
@@ -181,7 +186,7 @@ theorem holds : program.holdsActivatedHostLevel = true ∧ hostOnly.holdsActivat
 /-- **THE REFUSAL.** From every entry state the current public run refuses the witness with the
     misplaced-token error and returns that state, for every root-row input. -/
 theorem refused (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM program rootRows).runState s = (.error (.illegalInEval hostIdentityMisplacedMessage), s) := by
+    (viewAdmittingRunResultM program rootRows).runState s = (.error (.illegalInEval hostIdentityMisplacedMessage), s) := by
   have hn : DuplicateNameAdmission.receivedDuplicateRefusal? program = none := by
     unfold DuplicateNameAdmission.receivedDuplicateRefusal?
     rw [holds.1]
@@ -207,10 +212,10 @@ theorem refused (rootRows : RootRowInputs) (s : EvalState) :
 
 -- The raw check refuses the received witness as misplaced. Identification clears its activation, so
 -- the identified tree holds no activated host level and the public admission check accepts it.
-#guard reprStr (checkProgramAdmission program) ==
+#guard reprStr (viewAdmittingCheckProgramAdmission program) ==
   reprStr (Except.error .hostMisplaced : Except AdmissionViolation Unit)
 #guard !((identifyPropertyExpr program).run' 0).holdsActivatedHostLevel
-#guard reprStr (checkProgramAdmission ((identifyPropertyExpr program).run' 0)) ==
+#guard reprStr (viewAdmittingCheckProgramAdmission ((identifyPropertyExpr program).run' 0)) ==
   reprStr (Except.ok () : Except AdmissionViolation Unit)
 
 -- The former public run admitted the witness and returned `1`, as both runs do for the host level
