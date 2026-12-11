@@ -945,7 +945,13 @@ public static partial class Evaluator
                 memo[frame.Pattern] = create(frame.Pattern, nested.Select(child => memo[child]).ToArray());
             }
         }
-        return source.Select(root => memo[root]).ToArray();
+        // A lifted head is immutable and has an exact count. Keep the original enumeration for
+        // caller-owned lists, whose enumerator and indexer can observe different host operations.
+        if (source is not ImplicitSignatureTemplate)
+            return source.Select(root => memo[root]).ToArray();
+        var roots = new NeedPattern[source.Count];
+        for (var i = 0; i < roots.Length; i++) roots[i] = memo[source[i]];
+        return roots;
     }
 
     private static IReadOnlyList<NeedPattern> NeedParameterPatterns(IReadOnlyList<ParameterPattern> patterns)
@@ -1534,8 +1540,14 @@ public static partial class Evaluator
         => new EvalError.WithContext(new DeconstructionBindingContext(SafeReadOnlyCollection.Over(helper.Parameters.Select(parameter => parameter.DisplayName).ToArray()),
             helper.Parameters.Any(parameter => parameter.Kind == ParameterKind.Collecting)), shape);
 
+    // A round's state bindings: name i to cell i, in one exactly sized array (an indexed LINQ Select
+    // has no count, so its ToArray rented segments from ArrayPool; implementation-only, December 2026).
     internal static EvalCtx LoopNeedBindingContext(EvalCtx ctx, IReadOnlyList<string> names, IReadOnlyList<NeedCell> cells)
-        => WithNeedBindings(ctx, names.Select((name, index) => (name, cells[index])).ToArray(), names);
+    {
+        (string Name, NeedCell Cell)[] bindings = names.Count == 0 ? [] : new (string Name, NeedCell Cell)[names.Count];
+        for (var i = 0; i < bindings.Length; i++) bindings[i] = (names[i], cells[i]);
+        return WithNeedBindings(ctx, bindings, names);
+    }
 
     /// <summary>
     /// A LOOP STEP IS AN ORDINARY CALLABLE INVOKED OVER THE CURRENT STATE SUPPLY (LOOP-08, Q-23 decided

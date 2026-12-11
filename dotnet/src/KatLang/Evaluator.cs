@@ -3775,12 +3775,36 @@ public static partial class Evaluator
     /// Build the inclusive integer result for <c>range(start, stop)</c> as one
     /// list value. Counts upward when <c>start &lt;= stop</c>
     /// and downward otherwise (inclusive bounds always yield at least one
-    /// element). The array is freshly materialized, so ownership transfer is
-    /// safe.
+    /// element). The values of <see cref="EnumerateInclusiveRangeValues"/> fill ONE array of
+    /// exactly <see cref="CountInclusiveRangeValues"/> items, the count the caller has already
+    /// reserved, and that array becomes the list, so ownership transfer is safe.
+    /// Implementation-only (December 2026): LINQ's <c>ToArray</c> over the enumeration rented
+    /// growing segments from <c>ArrayPool</c> and copied them into the result. After a pool trim
+    /// (a gen-2 collection under high memory pressure) the next range allocated those segments
+    /// again, 16,424 bytes at 1,024 items and 32,832 at 2,048, so the allocation of a run that
+    /// builds a range varied from run to run.
     /// </summary>
-    private static Result BuildInclusiveRange(InclusiveRange range)
-        => Result.ListValue.TakeOwnership(
-            EnumerateInclusiveRangeValues(range).Select(static value => (Result)new Result.Atom(value)).ToArray());
+    private static Result BuildInclusiveRange(InclusiveRange range, int count)
+    {
+        var items = new Result[count];
+        var filled = 0;
+        foreach (var value in EnumerateInclusiveRangeValues(range))
+        {
+            if (filled == items.Length)
+                throw RangeCountInvariantViolation(range, items.Length);
+            items[filled++] = new Result.Atom(value);
+        }
+
+        if (filled != items.Length)
+            throw RangeCountInvariantViolation(range, items.Length);
+        return Result.ListValue.TakeOwnership(items);
+    }
+
+    private static InvalidOperationException RangeCountInvariantViolation(InclusiveRange range, int counted)
+        => new(
+            $"range({Rendering.ValueTextRenderer.FormatNumberInvariant(range.Start)}, "
+            + $"{Rendering.ValueTextRenderer.FormatNumberInvariant(range.Stop)}) enumerated a different number of values "
+            + $"than the {counted} CountInclusiveRangeValues reserved.");
 
     // ── Built-in prelude ────────────────────────────────────────────────────
 

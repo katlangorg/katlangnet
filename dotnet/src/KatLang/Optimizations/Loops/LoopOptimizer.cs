@@ -459,8 +459,20 @@ internal static partial class LoopOptimizer
         // top-level patterns, read here and nowhere else in the planned run. The planned frame binds
         // one plain fixed capture per state slot by position. The shape gate admitted the head as
         // exactly that (Evaluator.IsOptimizedLoopShapeEligible); a snapshot that is not exactly that is
-        // refused here too, so the planner never binds a head it cannot represent.
-        var admittedHead = userStep.ParameterPatterns.ToArray();
+        // refused here too, so the planner never binds a head it cannot represent. The concrete
+        // lifted template supplies an exact count. Keep the original snapshot for host-owned lists.
+        var livePatterns = userStep.ParameterPatterns;
+        ParameterPattern[] admittedHead;
+        if (livePatterns is ImplicitSignatureTemplate template)
+        {
+            admittedHead = template.Count == 0 ? [] : new ParameterPattern[template.Count];
+            for (var index = 0; index < admittedHead.Length; index++)
+                admittedHead[index] = template[index];
+        }
+        else
+        {
+            admittedHead = livePatterns.ToArray();
+        }
         if (AdmittedStateNames(admittedHead, stateArity) is not { } stateNames)
         {
             RecordLoopPlanFallbackDiagnostic(kind, step, stateArity, ctx, "loop plan parameter/property shape mismatch");

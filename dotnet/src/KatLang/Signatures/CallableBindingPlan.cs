@@ -143,7 +143,7 @@ internal sealed record PatternListBindingPlan
         MinSlotCount = minSlotCount;
         MaxSlotCount = maxSlotCount;
         CollectingCountAtThisLevel = collectingCountAtThisLevel;
-        Captures = Nodes.SelectMany(static node => node.Captures).ToArray();
+        Captures = ConcatenateCaptures(Nodes);
         HasCollectingInDescendants = Nodes
             .Select(static node => node switch
             {
@@ -154,6 +154,30 @@ internal sealed record PatternListBindingPlan
             })
             .Any(static children => children is not null
                 && (children.HasCollectingAtThisLevel || children.HasCollectingInDescendants));
+    }
+
+    // Every node's captures in node order, in one array of exactly their total count; no captures give
+    // the shared empty array. Implementation-only (December 2026): LINQ's SelectMany(...).ToArray()
+    // cannot count its result, so a level of more than eight captures rented growing segments from
+    // ArrayPool, and the planned loop's shape gate builds this plan on every loop it runs.
+    private static CallableBindingCapture[] ConcatenateCaptures(IReadOnlyList<CallableBindingNode> nodes)
+    {
+        var count = 0;
+        for (var index = 0; index < nodes.Count; index++)
+            count += nodes[index].Captures.Count;
+        if (count == 0)
+            return [];
+
+        var captures = new CallableBindingCapture[count];
+        var filled = 0;
+        for (var index = 0; index < nodes.Count; index++)
+        {
+            var nodeCaptures = nodes[index].Captures;
+            for (var item = 0; item < nodeCaptures.Count; item++)
+                captures[filled++] = nodeCaptures[item];
+        }
+
+        return captures;
     }
 
     public IReadOnlyList<CallableBindingNode> Nodes { get; }

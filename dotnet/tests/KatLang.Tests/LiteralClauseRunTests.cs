@@ -880,9 +880,8 @@ public class LiteralClauseRunTests
         if (!GcIsolatedAllocation.EnterChild())
             return;
 
-        // Each pass reads every literal and the same number of misses. Write the keys into the program
-        // before measuring: materializing range() inside a window can refill shared ArrayPool buffers
-        // after a blocking GC, even in this child. The ordered and indexed routes run the same program.
+        // Each pass reads every literal and the same number of misses, from keys written into the program.
+        // The ordered and indexed routes run the same program.
         const int Size = 512;
         var table = Table("T", Size, Int, Int) + "\nT(k) = -1";
         var keys = string.Join(", ", Enumerable.Range(0, 2 * Size).Select(Int));

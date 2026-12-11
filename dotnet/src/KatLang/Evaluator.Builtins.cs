@@ -240,9 +240,12 @@ public static partial class Evaluator
         EvalCtx ctx,
         InclusiveRange range,
         SourceSpan? span = null)
-        => ReserveCollection(ctx, CountInclusiveRangeValues(range), span) is { } error
+    {
+        var count = CountInclusiveRangeValues(range);
+        return ReserveCollection(ctx, count, span) is { } error
             ? error
-            : EvalResult<Result>.Ok(BuildInclusiveRange(range));
+            : EvalResult<Result>.Ok(BuildInclusiveRange(range, checked((int)count)));
+    }
 
     // Re-count a counted result at a public property/call/builtin RESULT boundary.
     // A property/call boundary always returns ONE value: the body may internally
