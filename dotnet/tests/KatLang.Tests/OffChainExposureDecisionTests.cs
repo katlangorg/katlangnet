@@ -28,16 +28,21 @@ public sealed class OffChainExposureDecisionTests
         finally { PropertyExposureResolver.SettlementShareModeForTesting.Value = previous; }
     }
 
-    /// <summary>The eager parse of a clean <paramref name="source"/>: every property's metadata and the counters.</summary>
+    /// <summary>
+    /// The eager parse of <paramref name="source"/>: every property's metadata and the counters. The front end accepts the
+    /// source or refuses only its never-passing reads (owner decision of 2026-12-09, Option B), a pass that runs after the
+    /// exposure judgment and changes no metadata: a program whose impossible check is written outside its owner is refused
+    /// before it runs, and still publishes the classification these pins check.
+    /// </summary>
     internal static (string Metadata, FrontEndTraversalObservations Observations) Parse(string source)
     {
         var observations = new FrontEndTraversalObservations();
         var parsed = Parser.ParseObserved(source, options: null, observations);
-        Assert.Empty(parsed.Diagnostics);
+        Assert.All(parsed.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
         return (ExposureSettlementFrameChargeTests.Metadata(parsed.Root), observations);
     }
 
-    private static Algorithm.User Root(string source) => SourceProvenance.ParseValid(source).Root;
+    private static Algorithm.User Root(string source) => SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
 
     private static Property Member(Algorithm root, params string[] path) => ExposureOpenChainComplexityTests.Member(root, path);
 
@@ -52,16 +57,12 @@ public sealed class OffChainExposureDecisionTests
 
     internal static string Value(string source) => Assert.IsType<RunResult.Success>(RunClean(source)).ToDisplayString();
 
-    internal static void AssertRefused(string source, string member, int line, int column)
-    {
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(RunClean(source)).Errors);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-        Assert.Equal(new SourcePosition(line, column), error.Span?.Start);
-        var inner = error.Source;
-        while (inner is EvalError.WithContext context)
-            inner = context.Inner;
-        Assert.Equal(member, Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName);
-    }
+    /// <summary>
+    /// The program is refused before it runs (owner decision of 2026-12-09, Option B): one of its never-passing reads is
+    /// written at <paramref name="line"/>, <paramref name="column"/> and selects <paramref name="member"/>.
+    /// </summary>
+    internal static void AssertRefusedBeforeRunning(string source, string member, int line, int column)
+        => NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), member, line, column);
 
     /// <summary>
     /// Reuse changes no classification: production (footprints), the exact-bound-owner share and the unshared settlement
@@ -87,7 +88,10 @@ public sealed class OffChainExposureDecisionTests
     /// <c>Box</c>'s declaring chain meet, the root, where <c>F</c> is on no level: <c>H</c> is exported and <c>F.H(1)</c>
     /// is <c>1</c>. Before the decision <c>R</c>'s seed was settled from <c>H</c>'s own site, <c>H</c> was published local-only
     /// on <c>y</c>, and the outer call was refused with <c>LocalOnlyProperty(H)</c> at line 7, column 1, although no read of
-    /// <c>y</c> can ever succeed through <c>R</c> (the census recorded it as M2 <c>model-false-admission</c>).
+    /// <c>y</c> can ever succeed through <c>R</c> (the census recorded it as M2 <c>model-false-admission</c>). Since the
+    /// owner decision of 2026-12-09 (Option B, THE NEVER-PASSING READ) the read <c>F.A</c>, written in <c>Box</c> outside
+    /// <c>F</c>, is itself a program error: every program here is refused before it runs, at line 6, column 30 (until then
+    /// <c>F.H(1)</c> and <c>F(5)</c> gave <c>1</c> and <c>Box.R</c> gave <c>0</c>). The classification is unchanged.
     /// </summary>
     [Fact]
     public void ACheckThatCanNeverPass_IsNoRequirementOfAReaderInsideTheOwner()
@@ -98,16 +102,16 @@ public sealed class OffChainExposureDecisionTests
         AssertRequires(Member(root, "Box", "R"));
         AssertRequires(Member(root, "F", "A"), ("y", 0));
         AssertRequires(Member(root, "F", "H"));
-        Assert.Equal("1", Value(owner + "F.H(1)\n"));
-        Assert.Equal("1", Value(owner + "F(5)\n"));
-        Assert.Equal("0", Value(owner + "Box.R\n"));
+        foreach (var row in new[] { "F.H(1)", "F(5)", "Box.R" })
+            AssertRefusedBeforeRunning(owner + row + "\n", "A", 6, 30);
     }
 
     /// <summary>
-    /// The owner's own brief, written with its indentation: the approved outcome of witness A.
+    /// The owner's own brief, written with its indentation: the approved outcome of witness A, <c>1</c>, until the owner
+    /// decision of 2026-12-09 (Option B) refused the program before it runs, at <c>F.A</c>.
     /// </summary>
     [Fact]
-    public void WitnessA_AsApproved_ReturnsOne()
+    public void WitnessA_AsApproved_IsRefusedBeforeRunning()
     {
         const string program = """
             F(y) = {
@@ -121,7 +125,7 @@ public sealed class OffChainExposureDecisionTests
             """;
         AssertEveryModeAgrees(program);
         AssertRequires(Member(Root(program), "F", "H"));
-        Assert.Equal("1", Value(program));
+        AssertRefusedBeforeRunning(program, "A", 6, 30);
     }
 
     /// <summary>
@@ -129,7 +133,8 @@ public sealed class OffChainExposureDecisionTests
     /// <c>Box.R</c>'s own stored answer and was exported, while <c>H(k) = Box.R + k</c>, whose key differs, computed the
     /// answer afresh and required <c>y</c>; and likewise <c>H = K.M(1)</c> (exported) against <c>H(y) = K.M(1) + y</c>
     /// (<c>x@0</c>). Both forms of both programs are exported now, in every share mode: the never-passing check is
-    /// charged to neither.
+    /// charged to neither. (Each program holds that check written outside its owner, a read that can never pass, so the
+    /// front end refuses it before it runs since the owner decision of 2026-12-09, Option B; <c>F.H</c> gave <c>0</c>.)
     /// </summary>
     [Fact]
     public void TheSameCheck_IsExportedWhateverTheReadersKey()
@@ -137,7 +142,7 @@ public sealed class OffChainExposureDecisionTests
         const string boxReader = "F(y) = {\nA = y + 1\npublic H = Box.R\nH\n}\n" + BoxR;
         AssertEveryModeAgrees(boxReader + "0\n");
         AssertRequires(Member(Root(boxReader + "0\n"), "F", "H"));
-        Assert.Equal("0", Value(boxReader + "F.H\n"));
+        AssertRefusedBeforeRunning(boxReader + "F.H\n", "A", 6, 30);
 
         const string library = "K = { public M(z) = F.G + z }\n";
         const string plain = library + "F(x) = {\npublic G = x + 1\npublic H = K.M(1)\n0\n}\n0\n";
@@ -151,10 +156,12 @@ public sealed class OffChainExposureDecisionTests
     }
 
     /// <summary>
-    /// THE LATENT CHECK IS UNCHANGED: the off-chain read itself is refused where the evaluator makes it, at <c>G</c> inside
-    /// <c>K.M</c>, on every route, while <c>H</c> passes its own check from outside <c>F</c> (and inside <c>F</c>). A reader
-    /// that never demands the read (a lazy list slot it does not select) runs: <c>F.H</c> with <c>H = [K.M(1), 7][1]</c> is
-    /// <c>7</c>. The runtime check is not weakened: a demanded impossible access still fails at the inner member.
+    /// THE LATENT CHECK IS UNCHANGED: the off-chain read itself is refused, at <c>G</c> inside <c>K.M</c>, on every route,
+    /// while <c>H</c> passes its own check from outside <c>F</c> (and inside <c>F</c>). Until the owner decision of
+    /// 2026-12-09 (Option B) the evaluator refused that read where it made it, and a reader that never demanded it (a lazy
+    /// list slot it does not select) ran: <c>F.H</c> with <c>H = [K.M(1), 7][1]</c> was <c>7</c>. The read is written in
+    /// <c>K</c>, outside <c>F</c>, so it can never pass: every one of these programs is now refused before it runs, at
+    /// <c>F.G</c>.
     /// </summary>
     [Fact]
     public void TheLatentCheck_FailsAtTheMemberTheEvaluatorChecks()
@@ -166,10 +173,10 @@ public sealed class OffChainExposureDecisionTests
         AssertEveryModeAgrees(lazy + "0\n");
         AssertRequires(Member(Root(demanding + "0\n"), "F", "H"));
         AssertRequires(Member(Root(lazy + "0\n"), "F", "H"));
-        AssertRefused(demanding + "F.H\n", "G", 1, 21);
-        AssertRefused(demanding + "F(5)\n", "G", 1, 21);
-        Assert.Equal("7", Value(lazy + "F.H\n"));
-        Assert.Equal("7", Value(lazy + "F(5)\n"));
+        AssertRefusedBeforeRunning(demanding + "F.H\n", "G", 1, 21);
+        AssertRefusedBeforeRunning(demanding + "F(5)\n", "G", 1, 21);
+        AssertRefusedBeforeRunning(lazy + "F.H\n", "G", 1, 21);
+        AssertRefusedBeforeRunning(lazy + "F(5)\n", "G", 1, 21);
     }
 
     /// <summary>
@@ -179,7 +186,9 @@ public sealed class OffChainExposureDecisionTests
     /// <c>R = F.W</c>, settled first from the root where <c>F</c> is off the chain, made the exact-key share hand its answer
     /// (nothing) to <c>W</c>'s and <c>X</c>'s settlements: both were published exported and <c>F.X</c> read <c>7</c>. Now
     /// that kept answer records <c>F</c> as absent from its site's chain, a site inside <c>F</c> is refused it, and the
-    /// program with <c>R</c> publishes what the program without it publishes.
+    /// program with <c>R</c> publishes what the program without it publishes. (<c>F.X</c>, and <c>R = F.W</c>, are reads
+    /// written outside <c>F</c> that can never pass: since the owner decision of 2026-12-09, Option B, the front end refuses
+    /// them before the program runs, where the evaluator refused <c>F.X</c> at <c>X</c>.)
     /// </summary>
     [Fact]
     public void ADetachedReadSettledFirst_NoLongerHidesARequirementThatCanPass()
@@ -199,14 +208,15 @@ public sealed class OffChainExposureDecisionTests
         }
 
         AssertRequires(Member(Root(withRootRead + "0\n"), "R"));
-        AssertRefused(owner + "F.X\n", "X", 7, 1);
-        AssertRefused(withRootRead + "F.X\n", "X", 8, 1);
+        AssertRefusedBeforeRunning(owner + "F.X\n", "X", 7, 1);
+        AssertRefusedBeforeRunning(withRootRead + "F.X\n", "X", 8, 1);
         // The kept answer of the detached read was tested against the readers inside F, and refused.
         Assert.True(Parse(withRootRead + "0\n").Observations.SettlementAbsenceRefusals > 0);
     }
 
     /// <summary>
-    /// The owner's own brief, written with its indentation: the approved outcome of witness B, with and without <c>R</c>.
+    /// The owner's own brief, written with its indentation: the approved outcome of witness B, with and without <c>R</c>,
+    /// a refusal at <c>X</c> — made before the program runs since the owner decision of 2026-12-09 (Option B).
     /// </summary>
     [Theory]
     [InlineData(true, 8)]
@@ -219,7 +229,7 @@ public sealed class OffChainExposureDecisionTests
         var root = Root(program);
         AssertRequires(Member(root, "F", "W"), ("x", 0));
         AssertRequires(Member(root, "F", "X"), ("x", 0));
-        AssertRefused(program, "X", line, 1);
+        AssertRefusedBeforeRunning(program, "X", line, 1);
     }
 
     /// <summary>
@@ -228,7 +238,8 @@ public sealed class OffChainExposureDecisionTests
     /// that the members took that settlement's exact-key answer and not the fresh discovery walk's, which charged
     /// <c>x</c> (the asking-site answer). Under the check-site rule both walks compute the same thing: <c>G</c>'s check
     /// inside <c>K.M</c> can never pass, so <c>B0</c>, <c>B1</c> and <c>R</c> are exported in every share mode, the
-    /// component is solved by its equations, and <c>F.R</c> reads <c>7</c>.
+    /// component is solved by its equations. <c>F.R</c> read <c>7</c> until the owner decision of 2026-12-09 (Option B):
+    /// the program is refused before it runs, at <c>F.G</c> written in <c>K</c>, a read that can never pass.
     /// </summary>
     [Fact]
     public void ALaterComponent_IsSolvedByItsEquations_AndKeepsItsClassification()
@@ -242,7 +253,7 @@ public sealed class OffChainExposureDecisionTests
         AssertRequires(Member(root, "F", "L0", "B0"));
         AssertRequires(Member(root, "F", "L1", "B1"));
         AssertRequires(Member(root, "F", "R"));
-        Assert.Equal("7", Value(program + "F.R\n"));
+        AssertRefusedBeforeRunning(program + "F.R\n", "G", 1, 21);
     }
 
     // ── Costs ───────────────────────────────────────────────────────────────
@@ -273,7 +284,9 @@ public sealed class OffChainExposureDecisionTests
     /// libraries) to 831 / 29,091 / 229,287. It now costs the two frames it costs when declared after the component, and
     /// the component is completed by its equations in both orders. The metadata of the libraries is the same in all three
     /// programs. (Since 2026-12-10 the component itself takes 180 / 680 / 1,500 frames, 4 / 12 / 20 fewer: the writes
-    /// of one reference share one settlement key.)
+    /// of one reference share one settlement key.) The off-chain read <c>OffF.G</c> is written in <c>OffK</c>, outside
+    /// <c>OffF</c>: a read that can never pass, refused before the program runs since the owner decision of 2026-12-09
+    /// (Option B), where the program ran to <c>0</c>; the exposure resolution is the same either way.
     /// </summary>
     [Theory]
     [InlineData(4, 180, 182, 6)]
@@ -295,7 +308,7 @@ public sealed class OffChainExposureDecisionTests
             => string.Concat(metadata.Split('\n').Where(line => line.StartsWith(".L", StringComparison.Ordinal)).Select(line => line + "\n"));
         Assert.Equal(Libraries(plain.Metadata), Libraries(before.Metadata));
         Assert.Equal(Libraries(plain.Metadata), Libraries(after.Metadata));
-        Assert.Equal("0", Value(ComponentWithUnrelatedOffChainRead(libraries, "first")));
+        AssertRefusedBeforeRunning(ComponentWithUnrelatedOffChainRead(libraries, "first"), "G", 5, 24);
     }
 
     /// <summary>The branching chain over <paramref name="terminal"/>: <c>P{i}.A</c> reads <c>P{i-1}.A</c> and <c>P{i-2}.A</c>.</summary>

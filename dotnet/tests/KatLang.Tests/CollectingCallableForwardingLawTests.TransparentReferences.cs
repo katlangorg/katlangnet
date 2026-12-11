@@ -183,12 +183,26 @@ public sealed partial class CollectingCallableForwardingLawTests
     public async Task TransparentReference_FollowsTheRetainedCell(string source, string expected)
         => Assert.Equal(expected, (await AllRoutesAsync(source)).Outcome);
 
-    /// <summary>The reference inaccessible where it is written stays refused by the ordinary read.</summary>
+    /// <summary>
+    /// The reference inaccessible where it is written stays refused by the ordinary read. Written where no call of its
+    /// owner can be active, a static member path can never pass, so the program is refused before it runs (the
+    /// never-passing read, owner decision of 2026-12-09, Option B; formerly the same <c>LocalOnlyProperty</c> was raised
+    /// when the spread ran): a same-named parameter of the site is not the member's owner.
+    /// </summary>
     [Theory]
-    [InlineData("Coll(*ys) = ys\nBox(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = {\nY = Box.A\nColl(Y*)\n}\nF(1, 2)", "LocalOnlyProperty")]
-    // The member path itself: a same-named parameter of the site is not the member's owner.
-    [InlineData("Coll(*ys) = ys\nBox(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Coll(Box.A*)\nF(1, 2)", "LocalOnlyProperty")]
-    [InlineData("Coll(*ys) = 0\nBox(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Coll(Box.A*)\nF(1 / 0)", "LocalOnlyProperty")]
+    [InlineData("Coll(*ys) = ys\nBox(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = {\nY = Box.A\nColl(Y*)\n}\nF(1, 2)")]
+    [InlineData("Coll(*ys) = ys\nBox(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Coll(Box.A*)\nF(1, 2)")]
+    [InlineData("Coll(*ys) = 0\nBox(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Coll(Box.A*)\nF(1 / 0)")]
+    public async Task TransparentReference_NeverWidensAccess_AStaticPathOutsideItsOwnerIsRefusedBeforeRunning(string source)
+    {
+        var observation = await AllRoutesAsync(source, requireCleanParse: false);
+        Assert.Equal("parse", observation.Kind);
+        Assert.Equal("LocalOnlyProperty/front-end", Assert.Single(observation.Causes));
+        Assert.Contains("can be active where this read is written.", Assert.Single(observation.Errors), StringComparison.Ordinal);
+    }
+
+    /// <summary>The run-time receivers and the branch-only member keep the run-time refusal.</summary>
+    [Theory]
     // A receiver handed over as an argument leaves its owner's activation behind.
     [InlineData("Coll(*ys) = 0\nG(b) = Coll(b.A*)\nF(*xs) = {\n" + BoxA + "\nG(Box)\n}\nF(1 / 0)", "LocalOnlyProperty")]
     [InlineData("Coll(*ys) = 0\nG(b) = {\nY = b.A\nColl(Y*)\n}\nF(*xs) = {\n" + BoxA + "\nG(Box)\n}\nF(1 / 0)", "LocalOnlyProperty")]

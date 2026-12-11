@@ -130,9 +130,19 @@ public class ExposureShapeDeferredRouteTests
         var expected = ExpectedOf(Outcomes(cell, variant), rowName);
 
         // A source-based test parses cleanly first: a deferred branch is never judged by the parse,
-        // so the refused shapes are legal source too.
-        var parsed = await SourceProvenance.ParseValidAsync(source, new ModuleHost().Options);
-        Assert.DoesNotContain(parsed.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        // so the shapes refused at materialization are legal source too. The only front-end refusal
+        // is the never-passing read `F.A` of the outside rows when `A` is local-only (Option B).
+        if (expected.Outcome == DeferredRefusedBeforeRunning)
+        {
+            var refused = await SourceProvenance.ParseAllowingNeverPassingReadsAsync(source, new ModuleHost().Options);
+            var read = Assert.Single(refused.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            Assert.StartsWith("Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`", read.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            var parsed = await SourceProvenance.ParseValidAsync(source, new ModuleHost().Options);
+            Assert.DoesNotContain(parsed.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        }
 
         var host = new ModuleHost();
         var result = await KatLangEngine.RunAsync(source, host.Options);
@@ -244,14 +254,22 @@ public class ExposureShapeDeferredRouteTests
             expected => Assert.Equal(0, expected.Downloads)));
         Assert.All(DeferredCells, cell => Assert.Equal("ok 0, 0", cell.NeverSelected.Inside.Outcome));
 
-        // Each kind of outcome the route can have is present: per-call values, the access refusal,
-        // the forwarding refusal of an inadmissible shape, and an admissible module-provided shape.
+        // Each kind of outcome the route can have is present: per-call values, the refusal before
+        // running of a never-passing outside read, the forwarding refusal of an inadmissible shape,
+        // and an admissible module-provided shape.
         var selected = DeferredCells.SelectMany(cell => new[] { cell.Selected.Inside, cell.Selected.OutsideAfterCall, cell.Selected.OutsideBeforeCall })
             .Select(expected => expected.Outcome).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("ok 5, 7", selected);
         Assert.Contains("ok 1, 1", selected);
-        Assert.Contains(DeferredLocalOnly, selected);
+        Assert.Contains(DeferredRefusedBeforeRunning, selected);
         Assert.Contains(DeferredForwardingRefused, selected);
+
+        // A refusal before running evaluates no row, so it selects no branch: only the eager twin's
+        // front-end load is ever charged to it.
+        Assert.All(DeferredCells, cell => Assert.All(
+            new[] { cell.Selected.OutsideAfterCall, cell.Selected.OutsideBeforeCall, cell.NeverSelected.OutsideAfterCall, cell.NeverSelected.OutsideBeforeCall }
+                .Where(expected => expected.Outcome == DeferredRefusedBeforeRunning),
+            expected => Assert.Equal(0, expected.Downloads)));
 
         // An accepted selected shape has exactly its eager twin's outcomes (eager parity); a refused
         // one is the only place the two differ.

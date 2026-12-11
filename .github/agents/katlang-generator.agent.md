@@ -409,7 +409,7 @@ If ANY checklist item fails, fix the output before emitting it.
       open A, B
       X                  # error: 'X' is ambiguous: 2 different opened algorithms provide it (A, B)
 
-- `open` imports only public members; in an `open Lib.Sub` target path, each dotted member after the direct head must be public. Ordinary structural dot-access is more permissive — `Lib.UseHelper` may reach a private self-contained structural member (e.g. `Lib = { UseHelper = x + 1 }` then `Lib.UseHelper(10)` is `11`). Capturing (local-only) members are usable through `open` and dot access only from bodies inside the exact activation that owns each captured parameter; outside it they are refused even when marked `public`, and conditional-branch declarations are unreachable by name from outside their branch. An `open` target must be an algorithm that needs no call: `open Lib` with `Lib(p) = { ... }` (or an implicitly parameterized `Lib`, or a clause family) is a front-end error — call it instead, or open a parameterless provider. Every `open` target must also resolve, because `open` is static: `open Nope` (nothing visible named `Nope`), `open Lib.Missing` (no such member), and `open Lib.Helper` (a private path step) are front-end errors even when no name is looked up through them, and a target's first name resolves through the enclosing declarations and the prelude, never through another open (`open Outer, Lib` cannot reach a `Lib` that only `Outer` provides).
+- `open` imports only public members; in an `open Lib.Sub` target path, each dotted member after the direct head must be public. Ordinary structural dot-access is more permissive — `Lib.UseHelper` may reach a private self-contained structural member (e.g. `Lib = { UseHelper = x + 1 }` then `Lib.UseHelper(10)` is `11`). Capturing (local-only) members are usable through `open` and dot access only from bodies inside the exact activation that owns each captured parameter; outside it they are refused even when marked `public` (a read of such a member through a declaration named in the source, written outside the owner, is an error reported before the program runs, even in a branch that is never taken), and conditional-branch declarations are unreachable by name from outside their branch. An `open` target must be an algorithm that needs no call: `open Lib` with `Lib(p) = { ... }` (or an implicitly parameterized `Lib`, or a clause family) is a front-end error — call it instead, or open a parameterless provider. Every `open` target must also resolve, because `open` is static: `open Nope` (nothing visible named `Nope`), `open Lib.Missing` (no such member), and `open Lib.Helper` (a private path step) are front-end errors even when no name is looked up through them, and a target's first name resolves through the enclosing declarations and the prelude, never through another open (`open Outer, Lib` cannot reach a `Lib` that only `Outer` provides).
 - `open` is static, and the target name obeys the same lexical ownership as every other name: if the target's first name is owned by a PARAMETER of the opening algorithm or of an enclosing one (written, inferred, collecting, grouped, or a branch-pattern binder), that parameter owns the name and cannot be opened — the program is rejected (`Cannot open 'Lib': 'Lib' refers to a parameter`), and KatLang never looks farther outward for another declaration named `Lib`. Never generate `open Lib` inside `F(Lib) = { ... }` or in a body nested in it; use the parameter directly (`Lib.X`) or open a declared algorithm the body does not bind.
 - The `open` target itself only needs to be lexically visible — it may be a private property; `open` still imports only its public members:
 
@@ -1721,7 +1721,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (191 of the 922-case canonical language specification,
+Verified reference examples (191 of the 954-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -2835,7 +2835,7 @@ Regenerate this block from the repo root with:
   Displays:
     5
 
-[dot-local-only-member-outside-owner] Outside the owner of the captured parameter the same local-only member is selected and then refused: the root, an unrelated algorithm, and a callee written outside `Outer` are not inside `Outer`, so no activation of it is lexically available there — even when some same-named binding happens to be live (the rule is lexical ownership, never a dynamic lookup). Selection never depends on exposure, so the refusal is an accessibility error at the access, not a fallback or an invented meaning.
+[dot-local-only-member-outside-owner] Outside the owner of the captured parameter the local-only member can never be read: the root, an unrelated algorithm, and a callee written outside `Outer` are not inside `Outer`, so no call of it can be active where the read is written — even when some same-named binding happens to be live (the rule is lexical ownership, never a dynamic lookup). Such a read is a program error, refused before the program runs wherever it is written, like an unknown name. A receiver known only when the program runs (`Apply(f) = f.X`, the probes) is checked when the read runs: inside a call of `Outer` it passes, otherwise it is refused then.
 
     Outer(n) = {
         Inner = {
@@ -2845,7 +2845,7 @@ Regenerate this block from the repo root with:
     }
     Outer.Inner.X
 
-  Fails with an evaluation error (localOnlyProperty).
+  Rejected by the parser: "Property 'X' on `Outer.Inner` is local-only because it depends on parameter 'n' of `Outer`, and no call of `Outer` can be active where this read is written. ..."
 
 [open-two-spellings-one-provider] Opening the same provider twice still opens it once, however the paths are spelled: inside `Lib.R`, `Sub` and `Lib.Sub` name the one declaration `Sub`, so `X` has one provider in either order, exactly like `open M, M` and `open M, (M)`. Provider identity is the declaration in its declaring scope, never the written text or its position in the list.
 

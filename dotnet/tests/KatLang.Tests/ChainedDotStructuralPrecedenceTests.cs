@@ -113,9 +113,33 @@ public class ChainedDotStructuralPrecedenceTests
     /// sync-delegating mirror; a receiver-resolution change that reached only
     /// one family would show up here first).
     /// </summary>
-    private static async Task AssertTwinPathMatches(string source)
+    /// <summary>
+    /// The tree of <paramref name="source"/>, whose static read of a local-only member is written at the root, where no
+    /// call of its owner can be active: since the never-passing read (owner decision of 2026-12-09, Option B) the front
+    /// end refuses the source before it runs, naming <paramref name="member"/>. The tree is the one a host hands the
+    /// evaluator, whose selection and run-time refusal these tests pin.
+    /// </summary>
+    private static Expr RefusedSourceTree(string source, string member)
     {
-        var ast = AsyncEvaluationHarness.Ast(source);
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
+        Assert.Contains(parsed.Diagnostics, diagnostic => diagnostic.Message.StartsWith($"Property '{member}' on ", StringComparison.Ordinal));
+        Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        return new Expr.AlgorithmExpr(parsed.Root);
+    }
+
+    /// <summary><see cref="InnermostErrorOf"/> for the tree of a refused source (<see cref="RefusedSourceTree"/>).</summary>
+    private static EvalError InnermostHostTreeErrorOf(string source, string member)
+    {
+        var result = Evaluator.Run(RefusedSourceTree(source, member));
+        Assert.True(result.IsError, "Expected an evaluation error but the tree evaluated successfully.");
+        return Innermost(result.Error);
+    }
+
+    private static async Task AssertTwinPathMatches(string source)
+        => await AssertTwinPathMatches(AsyncEvaluationHarness.Ast(source));
+
+    private static async Task AssertTwinPathMatches(Expr ast)
+    {
         var (sync, syncBudget) = Evaluator.RunCountedObserved(ast, enableOptimizations: false);
         var (twin, twinBudget) = await AsyncEvaluationHarness.Complete(
             Evaluator.RunCountedObservedAsync(
@@ -316,14 +340,16 @@ public class ChainedDotStructuralPrecedenceTests
     public void LocalOnlyIntermediateMember_IsAnError_NeverAFallback()
     {
         // The established rule for a declared but local-only member is a hard
-        // LocalOnlyProperty error even when a same-named extension is visible.
-        var chained = InnermostErrorOf(LocalOnlyIntermediate + "\nQ(v) = 99\n\nG.Sub.Q");
+        // LocalOnlyProperty error even when a same-named extension is visible. (Written at
+        // the root, the read can never pass: the source is refused before it runs, and its
+        // tree keeps the evaluator's refusal pinned here.)
+        var chained = InnermostHostTreeErrorOf(LocalOnlyIntermediate + "\nQ(v) = 99\n\nG.Sub.Q", "Sub");
         var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(chained);
         Assert.Equal(("G", "Sub", PropertyExposure.LocalOnlyCapturedAncestorParameters),
             (localOnly.ObjectDesc, localOnly.PropertyName, localOnly.Exposure));
 
         // Exactly the error that evaluating the intermediate edge itself reports.
-        Assert.Equal(localOnly with { Span = null }, InnermostErrorOf(LocalOnlyIntermediate + "\nG.Sub"));
+        Assert.Equal(localOnly with { Span = null }, InnermostHostTreeErrorOf(LocalOnlyIntermediate + "\nG.Sub", "Sub"));
     }
 
     [Fact]
@@ -346,14 +372,20 @@ public class ChainedDotStructuralPrecedenceTests
         string declarations, string receiver, string tail)
     {
         // Keep every tail name bound so the root's unresolved-input check
-        // cannot pre-empt the structural failure under test.
+        // cannot pre-empt the structural failure under test. The local-only
+        // intermediate's read is written at the root, where it can never pass:
+        // its sources are refused before running (Option B, 2026-12-09), and
+        // their trees keep the evaluator's refusal pinned here.
         var prefix = declarations + "\nR(v) = 99\nS(v) = 99\n";
-        var direct = EvalFull(prefix + receiver);
+        Expr Tree(string source) => declarations == LocalOnlyIntermediate
+            ? RefusedSourceTree(source, "Sub")
+            : AsyncEvaluationHarness.Ast(source);
+        var direct = Evaluator.Run(Tree(prefix + receiver));
         Assert.True(direct.IsError);
         var expected = Assert.IsType<EvalError.LocalOnlyProperty>(Innermost(direct.Error));
         Assert.NotNull(direct.Error.Span);
 
-        var ast = AsyncEvaluationHarness.Ast(prefix + receiver + tail);
+        var ast = Tree(prefix + receiver + tail);
         var plain = Evaluator.Run(ast);
         Assert.True(plain.IsError);
         Assert.Equal(direct.Error.Span, plain.Error.Span);
@@ -391,7 +423,7 @@ public class ChainedDotStructuralPrecedenceTests
             G.Sub.Q
             """;
 
-        var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(InnermostErrorOf(source));
+        var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(InnermostHostTreeErrorOf(source, "Q"));
         Assert.Equal(("G.Sub", "Q"), (localOnly.ObjectDesc, localOnly.PropertyName));
     }
 
@@ -453,10 +485,14 @@ public class ChainedDotStructuralPrecedenceTests
     [InlineData("A = x + 7\nB = x * 5\n\n3.A.B")]
     [InlineData("A = {\n    public B = {\n        public C = {\n            public D = 7\n        }\n    }\n}\n\nA.B.C.D")]
     [InlineData("Lib = {\n    public Sub = {\n        7\n    }\n}\n\nLib.Sub.string")]
-    [InlineData(LocalOnlyIntermediate + "\nQ(v) = 99\n\nG.Sub.Q")]
     [InlineData("Lib = {\n    public Sub = {\n        public Q = 1\n        5\n    }\n}\n\nQ(x) = x * 10\n\n(Lib.Sub).Q")]
     public async Task AsyncTwinPath_MatchesTheSyncGenericStrategy(string source)
         => await AssertTwinPathMatches(source);
+
+    /// <summary>The local-only intermediate's tree: its source is refused before running (Option B, 2026-12-09).</summary>
+    [Fact]
+    public async Task AsyncTwinPath_MatchesTheSyncGenericStrategy_OnTheLocalOnlyIntermediatesTree()
+        => await AssertTwinPathMatches(RefusedSourceTree(LocalOnlyIntermediate + "\nQ(v) = 99\n\nG.Sub.Q", "Sub"));
 
     [Fact]
     public void SequencePipelineOptimizer_SeesTheSameStructuralShadowing()
@@ -548,7 +584,8 @@ public class ChainedDotStructuralPrecedenceTests
         // a fallback), so the chain keeps navigating and the leaf edge's declared member
         // never selects the fallback. A conditional-branch member stays a known failure: the
         // family exposes no structural members at all.
-        var localOnlyRoot = SourceProvenance.ParseValid(LocalOnlyIntermediate + "\nG.Sub.Q").Root;
+        // (Written at the root, the read can never pass: the source is refused before it runs, Option B.)
+        var localOnlyRoot = SourceProvenance.ParseAllowingNeverPassingReads(LocalOnlyIntermediate + "\nG.Sub.Q").Root;
         var g = Assert.Single(localOnlyRoot.Properties, p => p.Name == "G").Value;
         var localOnlyEdge = Assert.IsType<Expr.DotCall>(localOnlyRoot.Output[^1]);
         var navigated = localOnlyEdge.Target.ResolveStaticStructuralMemberProvider(
@@ -643,8 +680,9 @@ public class ChainedDotStructuralPrecedenceTests
         // Selection is by declaration in every view: the editor resolves `Sub` to G's member
         // and `Q` to Sub's own member (never to the root extension `Q(v)`), exactly the
         // declarations the runtime selects before it refuses the root-level access to the
-        // local-only `Sub` (an accessibility error at the site, not a different resolution).
-        var model = Model(LocalOnlyIntermediate + "\nQ(v) = 99\n\nG.Sub.Q");
+        // local-only `Sub` (an accessibility error at the site, not a different resolution;
+        // the front end refuses it before running, Option B, 2026-12-09).
+        var model = SemanticModelBuilder.Build(SourceProvenance.ParseAllowingNeverPassingReads(LocalOnlyIntermediate + "\nQ(v) = 99\n\nG.Sub.Q").Parsed);
 
         var sub = ResolutionAt(model, 10, 3);
         Assert.Equal(IdentifierClassification.PropertyReference, sub.Classification);

@@ -418,6 +418,13 @@ internal static class FrontEndPipeline
             ResolveExposure(input, hostOperations, modules, traversalObservations, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
+            // THE NEVER-PASSING READ (owner decision of 2026-12-09, Option B): a read that can never pass its owner's
+            // access check where the evaluator makes it is refused here, before anything runs. It reads the
+            // classification exposure resolution just published, and judges a tree the earlier passes accepted.
+            if (!passDiagnostics.HasReportedErrors)
+                ValidateNeverPassingReads(input, passDiagnostics, hostOperations, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
             // The program's later operations (deferred materializations) receive these module units —
             // the very declarations this tree holds — when this elaboration is the evaluable one.
             if (!provisional && !diagnostics.HasReportedErrors)
@@ -643,6 +650,10 @@ internal static class FrontEndPipeline
         InferredParameterOutputValidator.ValidateProgram(input.Current, passDiagnostics, observations, cancellationToken);
         FrontEndTraversalObservations.PassBoundary(observations, FrontEndPassStage.Outputs, begin: false);
     }
+
+    private static void ValidateNeverPassingReads(ElaborationInput input, DiagnosticBag passDiagnostics, HostOperations? hostOperations,
+        CancellationToken cancellationToken)
+        => NeverPassingReadValidator.Validate(input.Current, passDiagnostics, hostOperations, cancellationToken);
 
     private static void ResolveExposure(ElaborationInput input, HostOperations? hostOperations, ModuleUnits modules,
         FrontEndTraversalObservations? observations, CancellationToken cancellationToken)

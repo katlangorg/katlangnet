@@ -37,7 +37,7 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
 
     private static string Origin(string source, ParseResult parsed, string path, string name)
     {
-        Assert.False(parsed.HasErrors, string.Join("; ", parsed.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        AssertOnlyNeverPassingReads(parsed);
         var capture = Capture(parsed.Root, path, name);
         if (capture.InferredProvenance?.CycleOrigin is { } cycle)
         {
@@ -49,6 +49,36 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
     }
 
     private const string Rotation = "P(p) = p\nQ(p) = p\nA = B + P\nB = A + Q\n0";
+
+    /// <summary>
+    /// A front end clean except for never-passing reads. The rootless fixtures (<see cref="Rootless"/>,
+    /// <see cref="RootlessLater"/>) read a local-only member of <c>Outer</c> at the root, which can never pass there, so since
+    /// 2026-12-09 (Option B) the front end refuses them before they run. That refusal reads the finished tree and changes
+    /// nothing in it: the published records these tests read are the ones a clean parse publishes.
+    /// </summary>
+    private static void AssertOnlyNeverPassingReads(ParseResult parsed)
+        => Assert.All(parsed.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
+
+    /// <summary>A rootless fixture's parse: refused before running for its never-passing read, and for nothing else.</summary>
+    private static ParseResult ParseRefused(string source)
+    {
+        var parsed = Parser.Parse(source);
+        Assert.NotEmpty(parsed.Diagnostics);
+        AssertOnlyNeverPassingReads(parsed);
+        return parsed;
+    }
+
+    /// <summary>
+    /// A rootless fixture's run-time report: the public run refuses it before running (at <c>Outer.C</c>, line 7), so the
+    /// report is read from its tree, run as a host that builds that tree would run it.
+    /// </summary>
+    private static string HostTreeReport(string source)
+    {
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "C", 7, 9);
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(ParseRefused(source).Root));
+        Assert.True(result.IsError);
+        return KatLangError.FromEvalError(result.Error).Message;
+    }
 
     // ── the law ─────────────────────────────────────────────────────────────────────────────────
 
@@ -367,7 +397,11 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
         0
         """;
 
-    /// <summary>The same fact, through a collector list reaching the group a round later (independent review's trace).</summary>
+    /// <summary>
+    /// The same fact, through a collector list reaching the group a round later (independent review's trace). <c>C</c>
+    /// lifts <c>k</c> from <c>Q</c> through <c>D</c> and <c>E</c>, so it is local-only on <c>Outer</c>'s <c>k</c>, and the
+    /// root's read <c>Outer.C</c> is refused before running (Option B).
+    /// </summary>
     private const string RootlessLater = """
         P(n) = n
         Q(k, *n) = 0
@@ -385,8 +419,7 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
     [Fact]
     public void ALaterRootlessCycle_NamesItsGroup()
     {
-        var parsed = Parser.Parse(RootlessLater);
-        Assert.False(parsed.HasErrors, string.Join("; ", parsed.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        var parsed = ParseRefused(RootlessLater);
         var cycle = Capture(parsed.Root, "A", "n").InferredProvenance!.CycleOrigin!;
         Assert.Empty(cycle.Roots);
         Assert.Equal(["A", "B"], cycle.Members.Select(static member => member.Path));
@@ -399,16 +432,16 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
         var parameter = Assert.Single(Assert.Single(SemanticModelBuilder.Build(Parser.Parse(RootlessLater)).FindProperties("A")).Parameters);
         Assert.True(parameter.HasSharedCycleOrigin);
         Assert.Empty(parameter.OriginSpans);
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(RootlessLater.Replace("\n0", "\nA(1, 2)", StringComparison.Ordinal)));
         Assert.Contains("Parameter 'n' is inferred around the recursive group 'A', 'B'; no source declaration supplies it.",
-            failure.Errors[0].Message, StringComparison.Ordinal);
+            HostTreeReport(RootlessLater.Replace("\n0", "\nA(1, 2)", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 
     [Fact]
     public void ASettledCycleWithNoSource_NamesTheGroupAndNoRoot()
     {
-        var parsed = Parser.Parse(Rootless);
-        Assert.False(parsed.HasErrors, string.Join("; ", parsed.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        var parsed = ParseRefused(Rootless);
+        // `T` lifts `w` from `Vs`'s collector call, so the root's read `Outer.T` can never pass (Option B).
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(Rootless), "T", 9, 10);
         Assert.Equal("T(*n)", SemanticModelBuilder.Build(parsed).FindProperties("T").Single().DisplaySignature);
         foreach (var member in new[] { "Outer.I", "Outer.J" })
         {
@@ -441,8 +474,7 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
     public void AReader_InheritsARootlessOrigin()
     {
         var source = RootlessLater[..RootlessLater.LastIndexOf('\n')] + "\nR = A + 0\nS = R + T\nT = S + 0\n0";
-        var parsed = Parser.Parse(source);
-        Assert.False(parsed.HasErrors, string.Join("; ", parsed.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        var parsed = ParseRefused(source);
         var origin = Capture(parsed.Root, "A", "n").InferredProvenance!.CycleOrigin!;
         foreach (var reader in new[] { "R", "S", "T" })
         {
@@ -452,9 +484,8 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
             Assert.Empty(parameter.OriginSpans);
         }
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source[..source.LastIndexOf('\n')] + "\nR(1, 2)"));
         Assert.Contains("Parameter 'n' is inferred around the recursive group 'A', 'B'; no source declaration supplies it.",
-            failure.Errors[0].Message, StringComparison.Ordinal);
+            HostTreeReport(source[..source.LastIndexOf('\n')] + "\nR(1, 2)"), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -503,14 +534,12 @@ public sealed class CycleOriginConsumerTests(ITestOutputHelper output)
     public void ALaterCycle_GainsNoRootFromARootlessOrigin()
     {
         var earlier = RootlessLater[..RootlessLater.LastIndexOf('\n')];
-        var alone = Parser.Parse(earlier + "\nR = T + A\nT = R + 0\n0");
-        Assert.False(alone.HasErrors, string.Join("; ", alone.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        var alone = ParseRefused(earlier + "\nR = T + A\nT = R + 0\n0");
         var cycle = Capture(alone.Root, "R", "n").InferredProvenance!.CycleOrigin!;
         Assert.Equal(["R", "T"], cycle.Members.Select(static member => member.Path));
         Assert.Empty(cycle.Roots);
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(earlier + "\nR = T + A\nT = R + 0\nR(1, 2)"));
         Assert.Contains("Parameter 'n' is inferred around the recursive group 'R', 'T'; no source declaration supplies it.",
-            failure.Errors[0].Message, StringComparison.Ordinal);
+            HostTreeReport(earlier + "\nR = T + A\nT = R + 0\nR(1, 2)"), StringComparison.Ordinal);
 
         var source = earlier + "\nZ(n) = n\nR = T + A\nT = R + Z\n0";
         foreach (var member in new[] { "R", "T" })

@@ -2327,6 +2327,15 @@ def pcnHostAliasTargetParameter : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.param "f"))] [.resolve "A"])
 #guard pcnObserve pcnHostAliasTargetParameter == "unknownName f"
 
+/-! Since the never-passing read (owner decision of 2026-12-09, Option B) the five open cases above are refused before
+they run: each open is written outside `G`, where no call of `G` can be active. Their guards pin the evaluator's report
+of the same trees, as a host hands them over. -/
+#guard [pcnOpenReferenceLocalOnlyMember, pcnOpenStaticReferenceLocalOnlyMember, pcnOpenDirectLocalOnlyMember,
+    pcnOpenReferenceSecondStepLocalOnlyMember, pcnOpenDirectSecondStepLocalOnlyMember].all (fun program =>
+  match KatLang.neverPassingReads program with
+  | some (_ :: _) => true
+  | _ => false)
+
 end ParameterCalleeNames
 
 end KatLangTests

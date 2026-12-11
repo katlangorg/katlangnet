@@ -23,27 +23,15 @@ private def ticks (program : ProgramCase) : Nat :=
 #guard ticks case_loop_step_inline_algorithm_projects_when_the_step_runs == 3
 #guard ticks case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration == 2
 
--- Every spelling of an `.Algorithm` step (owner decision 2026-12-09, Option 1): the member check of
--- `G(x) = { public Algorithm = x; 0 }` waits for the first iteration whatever the receiver, so a loop
--- with no iteration runs nothing and a counted loop's `tick()` runs before the refusal (1 tick; the
--- three dotted spellings ran none before, when the setup refused the member).
-#guard ticks case_loop_step_algorithm_member_check_dotted_zero_iterations == 0
-#guard ticks case_loop_step_algorithm_member_check_dotted_one_iteration == 0
-#guard ticks case_loop_step_algorithm_member_check_dotted_counted == 1
-#guard ticks case_loop_step_algorithm_member_check_dotted_through_alias_zero_iterations == 0
-#guard ticks case_loop_step_algorithm_member_check_dotted_through_alias_one_iteration == 0
-#guard ticks case_loop_step_algorithm_member_check_dotted_through_alias_counted == 1
+-- An `.Algorithm` step whose receiver is a parameter (owner decision 2026-12-09, Option 1): the member
+-- check of `G(x) = { public Algorithm = x; 0 }` waits for the first iteration, so a loop with no
+-- iteration runs nothing and a counted loop's `tick()` runs before the refusal (1 tick). The spellings
+-- whose receiver is the declaration `G` itself — dotted, grouped, through the reference `R = G` and
+-- through the callable alias `A = G.Algorithm` — read the member where no call of `G` can be active:
+-- the owner decision of 2026-12-09 (Option B) refuses them before anything runs (`neverPassingReads`),
+-- so their cases are front-end rejections with no Lean program, and no `tick()` of theirs runs.
 #guard ticks case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations == 0
 #guard ticks case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration == 0
 #guard ticks case_loop_step_algorithm_member_check_dotted_through_parameter_counted == 1
-#guard ticks case_loop_step_algorithm_member_check_grouped_zero_iterations == 0
-#guard ticks case_loop_step_algorithm_member_check_grouped_one_iteration == 0
-#guard ticks case_loop_step_algorithm_member_check_grouped_counted == 1
-#guard ticks case_loop_step_algorithm_member_check_grouped_through_alias_zero_iterations == 0
-#guard ticks case_loop_step_algorithm_member_check_grouped_through_alias_one_iteration == 0
-#guard ticks case_loop_step_algorithm_member_check_grouped_through_alias_counted == 1
-#guard ticks case_loop_step_algorithm_member_check_callable_alias_zero_iterations == 0
-#guard ticks case_loop_step_algorithm_member_check_callable_alias_one_iteration == 0
-#guard ticks case_loop_step_algorithm_member_check_callable_alias_counted == 1
 
 end KatLang.SupplyTimeClassificationGuards

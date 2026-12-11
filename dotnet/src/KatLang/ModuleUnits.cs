@@ -69,6 +69,19 @@ internal sealed class ModuleUnitRegistry
     /// </summary>
     internal bool HasCompleted(Algorithm resolved) => _published[(int)ModuleUnitPass.Exposure].ContainsKey(resolved);
 
+    // The CLASSIFIED declarations of the completed modules (the exposure pass's published values), which the tree a rule
+    // that runs after exposure walks holds in place of the resolved declarations HasCompleted is asked about.
+    private readonly HashSet<Algorithm> _completedClassifications = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// <see cref="HasCompleted"/> for a rule that runs AFTER exposure, over the classified tree (the never-passing read
+    /// rule, <see cref="NeverPassingReadValidator"/>): whether <paramref name="classified"/> is the declaration the
+    /// exposure of an earlier error-free operation published for a module. That operation ran the rule over its whole
+    /// tree, the module in its own prelude-rooted region included, and found nothing, or it would have published
+    /// nothing; a later operation receives exactly this declaration from its own exposure.
+    /// </summary>
+    internal bool HasCompletedClassification(Algorithm classified) => _completedClassifications.Contains(classified);
+
     /// <summary>
     /// <see cref="HasCompleted"/> asked by a rule that is about to walk <paramref name="resolved"/> and, on a yes, does
     /// not: the collision, open-provider and output rules of a deferred materialization, each of which judged the
@@ -93,7 +106,10 @@ internal sealed class ModuleUnitRegistry
         for (var pass = 0; pass < units.Length; pass++)
         {
             foreach (var (module, elaborated) in units[pass])
-                _published[pass].TryAdd(module, elaborated);
+            {
+                if (_published[pass].TryAdd(module, elaborated) && pass == (int)ModuleUnitPass.Exposure)
+                    _completedClassifications.Add(elaborated);
+            }
         }
         if (continuation is not null) StructuralContinuation = continuation;
     }

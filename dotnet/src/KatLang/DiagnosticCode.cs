@@ -600,4 +600,23 @@ public enum DiagnosticCode
     /// a host-built tree is not judged.
     /// </summary>
     ReservedLoadBinding = 72,
+
+    /// <summary>
+    /// A written read that can never pass its owner's access check where the evaluator makes that check (owner
+    /// decision of 2026-12-09, Option B; Lean <c>neverPassingReads</c>): the member a written dot path selects from
+    /// a statically known declaration — reached directly (<c>G.F</c>) or through transparent references to
+    /// declarations (<c>R = G</c>, then <c>R.F</c>) —, the member an <c>open</c> provides for a written name, or a
+    /// member an <c>open</c> target's walk selects, is local-only on a parameter or clause binder of an owner that
+    /// is not lexically around the site of that check, so no call of the owner can ever be active there. Reported
+    /// before anything is evaluated, wherever the read is written — a row, a property body, an unused branch or
+    /// property, a transparent reference's own row, a callee or argument, a loop step, an <c>.Algorithm</c> member
+    /// step — at the written path's span (an <c>open</c> target's, or the name's), naming the member, the
+    /// parameter and the owner, as <see cref="KatLangErrorCode.LocalOnlyProperty"/>, the code the evaluator's
+    /// refusal of the same access carries. A receiver known only at run time (a parameter, a call result, a value
+    /// <c>.Algorithm</c> or a builtin produces), a host-built tree, a detached exported evaluation and a retained
+    /// alias cell stay with the evaluator's refusal. A transparent reference's own row is judged where it is
+    /// written, whatever reads the reference (owner decision of 2026-12-10), and an <c>open</c> walk through the
+    /// reference where the <c>open</c> is written; neither judgment rescues the other.
+    /// </summary>
+    LocalOnlyProperty = 73,
 }

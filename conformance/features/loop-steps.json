@@ -552,67 +552,61 @@
     "id": "loop-step-algorithm-member-check-dotted-zero-iterations",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the dotted step `G.Algorithm(1)`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
-    "notes": "Owner decision 2026-12-09 (Option 1). Before it (4ed3d112) the dotted spelling decided its route while setting the loop up and was refused there (LocalOnlyProperty), while the grouped and alias spellings gave 1."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the dotted step `G.Algorithm(1)`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and `repeat(…, 0)` would never project the step.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly `1`: the zero-iteration loop never read the member. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-dotted-one-iteration",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(1)",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "The first iteration projects the dotted step `G.Algorithm(1)`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty).",
-    "notes": "Owner decision 2026-12-09 (Option 1): the same error, now at the first iteration. Before it (4ed3d112) the dotted spelling was refused while setting the loop up."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the dotted step `G.Algorithm(1)`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and no iteration runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) when the first iteration projected the step. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-dotted-counted",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(tick())",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "`repeat` demands its count before the first iteration projects the dotted step `G.Algorithm(1)`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
-    "notes": "Owner decision 2026-12-09 (Option 1): one `tick()` before the refusal, as through the grouped and alias spellings. Before it (4ed3d112) the dotted spelling was refused while setting the loop up, before the count, so no `tick()` ran. The Option 2 candidate kept that for the direct receiver only; an alias or a parameter receiver already ran the count first."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the dotted step `G.Algorithm(1)`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and the count's `tick()` never runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) at the first iteration, after the count's `tick()` ran. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-dotted-through-alias-zero-iterations",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nR.Algorithm(1).repeat(0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the dotted step `R.Algorithm(1)` through the alias `R = G`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
-    "notes": "Owner decision 2026-12-09 (Option 1). Before it (4ed3d112) the dotted spelling decided its route while setting the loop up and was refused there (LocalOnlyProperty), while the grouped and alias spellings gave 1. The Option 2 candidate already gave 1 here, but only because it treated an alias or a parameter receiver as a runtime receiver, while the direct `G.Algorithm(1)` stayed refused (Reviewer 1's witness)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the dotted step `R.Algorithm(1)` through the reference `R = G`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and `repeat(…, 0)` would never project the step.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly `1`: the zero-iteration loop never read the member. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-dotted-through-alias-one-iteration",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nR.Algorithm(1).repeat(1)",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "The first iteration projects the dotted step `R.Algorithm(1)` through the alias `R = G`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty).",
-    "notes": "Owner decision 2026-12-09 (Option 1): the same error, now at the first iteration. Before it (4ed3d112) the dotted spelling was refused while setting the loop up."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the dotted step `R.Algorithm(1)` through the reference `R = G`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and no iteration runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) when the first iteration projected the step. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-dotted-through-alias-counted",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nR.Algorithm(1).repeat(tick())",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "`repeat` demands its count before the first iteration projects the dotted step `R.Algorithm(1)` through the alias `R = G`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
-    "notes": "Owner decision 2026-12-09 (Option 1): one `tick()` before the refusal, as through the grouped and alias spellings. Before it (4ed3d112) the dotted spelling was refused while setting the loop up, before the count, so no `tick()` ran."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the dotted step `R.Algorithm(1)` through the reference `R = G`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and the count's `tick()` never runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) at the first iteration, after the count's `tick()` ran. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-dotted-through-parameter-zero-iterations",
@@ -651,97 +645,91 @@
     "id": "loop-step-algorithm-member-check-grouped-zero-iterations",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nrepeat((G.Algorithm)(1), 0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the grouped step `(G.Algorithm)(1)`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
-    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling never read the member while setting the loop up. The six spellings of this step now agree (Option 1)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the grouped step `(G.Algorithm)(1)`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and `repeat(…, 0)` would never project the step.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly `1`: the zero-iteration loop never read the member. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-grouped-one-iteration",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nrepeat((G.Algorithm)(1), 1)",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "The first iteration projects the grouped step `(G.Algorithm)(1)`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the grouped step `(G.Algorithm)(1)`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and no iteration runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) when the first iteration projected the step. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-grouped-counted",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nrepeat((G.Algorithm)(1), tick())",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "`repeat` demands its count before the first iteration projects the grouped step `(G.Algorithm)(1)`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
-    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling always ran the count first. The six spellings of this step now agree (Option 1)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the grouped step `(G.Algorithm)(1)`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and the count's `tick()` never runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) at the first iteration, after the count's `tick()` ran. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-grouped-through-alias-zero-iterations",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nrepeat((R.Algorithm)(1), 0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the grouped step `(R.Algorithm)(1)` through the alias `R = G`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
-    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling never read the member while setting the loop up. The six spellings of this step now agree (Option 1)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the grouped step `(R.Algorithm)(1)` through the reference `R = G`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and `repeat(…, 0)` would never project the step.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly `1`: the zero-iteration loop never read the member. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-grouped-through-alias-one-iteration",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nrepeat((R.Algorithm)(1), 1)",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "The first iteration projects the grouped step `(R.Algorithm)(1)` through the alias `R = G`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the grouped step `(R.Algorithm)(1)` through the reference `R = G`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and no iteration runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) when the first iteration projected the step. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-grouped-through-alias-counted",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nrepeat((R.Algorithm)(1), tick())",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "`repeat` demands its count before the first iteration projects the grouped step `(R.Algorithm)(1)` through the alias `R = G`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
-    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling always ran the count first. The six spellings of this step now agree (Option 1)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the grouped step `(R.Algorithm)(1)` through the reference `R = G`, the step is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and the count's `tick()` never runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) at the first iteration, after the count's `tick()` ran. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-callable-alias-zero-iterations",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nA = G.Algorithm\nA(1).repeat(0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the step `A(1)` through the callable alias `A = G.Algorithm`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
-    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling never read the member while setting the loop up. The six spellings of this step now agree (Option 1)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the callable alias `A = G.Algorithm` the step `A(1)` calls, the alias row is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and `repeat(…, 0)` would never project the step.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly `1`: the zero-iteration loop never read the member. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-callable-alias-one-iteration",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nA = G.Algorithm\nA(1).repeat(1)",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "The first iteration projects the step `A(1)` through the callable alias `A = G.Algorithm`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the callable alias `A = G.Algorithm` the step `A(1)` calls, the alias row is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and no iteration runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) when the first iteration projected the step. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-check-callable-alias-counted",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nA = G.Algorithm\nA(1).repeat(tick())",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "`repeat` demands its count before the first iteration projects the step `A(1)` through the callable alias `A = G.Algorithm`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
-    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling always ran the count first. The six spellings of this step now agree (Option 1)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `Algorithm` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. In the callable alias `A = G.Algorithm` the step `A(1)` calls, the alias row is written at the root, where no call of `G` can be active: the read can never pass its access check, so the program is refused before it runs and the count's `tick()` never runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Every spelling of the step and every count is refused alike. Formerly refused (`localOnlyProperty`) at the first iteration, after the count's `tick()` ran. The runtime-receiver spelling (`Use(o) = o.Algorithm(1).repeat(…)`) keeps the check at the first iteration (Option 1, 2026-12-09)."
   },
   {
     "id": "loop-step-algorithm-member-admission-waits-for-the-first-iteration",
@@ -771,17 +759,10 @@
     "id": "loop-step-member-route-is-decided-at-the-setup",
     "category": "access-boundaries",
     "source": "G(x) = {\n    public F = x\n    0\n}\nG.F(1).repeat(0)",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
     "probes": [
-      {
-        "source": "G(x) = {\n    public F = x\n    0\n}\nrepeat((G.F)(1), 0)",
-        "expectedNeutral": "ok raw=1 n=1"
-      },
-      {
-        "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(0)",
-        "expectedNeutral": "ok raw=1 n=1"
-      },
       {
         "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n    public Step(z) = z * 10\n    k\n}\nF(y) = {\n  R = y\n  repeat(R.Step(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
         "expectedNeutral": "ok raw=S[1, 2] n=1"
@@ -791,8 +772,8 @@
         "expectedNeutral": "ok raw=S[1, 1] n=1"
       }
     ],
-    "explanation": "A dotted step `t.N(args)` whose name is not `Algorithm` gets its route while the loop is set up, because the route decides the loop's initial state: on the member route it is `args`, on the extension route the receiver comes first (`5.Inc()` starts from 5), and a value intrinsic such as `5.string()` is refused (D-1A). Choosing the route selects `G`'s member `F` (members first) and checks its access with the selection, so `G.F(1).repeat(0)` is refused (LocalOnlyProperty) although no iteration runs, and a runtime receiver runs while the loop is set up (the third probe: S[1, 2]). A grouped step `(t.N)(args)` starts from `args` on every route, so its member is read only when an iteration projects the step (the first and fourth probes), as every spelling of an `.Algorithm` step is (the second probe).",
-    "notes": "Owner decisions 2026-12-09 (Options 2 and 1) move the route of `.Algorithm` steps only. This case pins the setup refusal that remains for other member steps, with its reason; it is unchanged since 4ed3d112."
+    "explanation": "A dotted step `t.N(args)` whose name is not `Algorithm` gets its route while the loop is set up, because the route decides the loop's initial state: on the member route it is `args`, on the extension route the receiver comes first (`5.Inc()` starts from 5), and a value intrinsic such as `5.string()` is refused (D-1A). Here the receiver is the declaration `G`, and `G`'s member `F` reads `G`'s parameter `x`: `G.F(1)`, written at the root where no call of `G` can be active, can never pass its access check, so the program is refused before it runs, for every spelling of the step. A runtime receiver runs while the loop is set up on the dotted spelling (the first probe: S[1, 2]) and only when an iteration projects the step on the grouped one (the second probe: S[1, 1]).",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error at the loop's setup (`localOnlyProperty`, since 4ed3d112), while the grouped `repeat((G.F)(1), 0)` and the `.Algorithm` step `G.Algorithm(1).repeat(0)` gave `1` (two probes, now refused alike). Options 2 and 1 of 2026-12-09 move the route of `.Algorithm` steps only."
   },
   {
     "id": "loop-step-family-no-match-is-ordinary",

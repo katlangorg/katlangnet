@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 922
-- excluded parse-level cases (Lean has no surface parser): 112
+- specification surface cases: 954
+- excluded parse-level cases (Lean has no surface parser): 199
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 786
-- probe observations (checked by surface runners): 1894
+- Lean-guarded cases: 731
+- probe observations (checked by surface runners): 1816
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
   (7 with entries, 6 with an empty cache; 5 of them fail);
-  the other 773 programs have no cache observation, which is not an empty cache;
+  the other 718 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -781,36 +781,6 @@ def case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteratio
   .algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Boom" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.binary .div (.param "t") (.num 0)) [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Boom") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])])
 #guard obs case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration == "err div0"
 
--- loop-step-algorithm-member-check-dotted-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n G.Algorithm(1).repeat(0)
-def case_loop_step_algorithm_member_check_dotted_zero_iterations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "G") "Algorithm" (some [.num 1])) "repeat" (some [.num 0]))])
-#guard obs case_loop_step_algorithm_member_check_dotted_zero_iterations == "ok raw=1 n=1"
-
--- loop-step-algorithm-member-check-dotted-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n G.Algorithm(1).repeat(1)
-def case_loop_step_algorithm_member_check_dotted_one_iteration : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "G") "Algorithm" (some [.num 1])) "repeat" (some [.num 1]))])
-#guard obs case_loop_step_algorithm_member_check_dotted_one_iteration == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-dotted-counted [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n G.Algorithm(1).repeat(tick())
-def case_loop_step_algorithm_member_check_dotted_counted : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "G") "Algorithm" (some [.num 1])) "repeat" (some [(.call (.resolve "tick") [])]))])
-#guard obs case_loop_step_algorithm_member_check_dotted_counted == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-dotted-through-alias-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n R = G \n R.Algorithm(1).repeat(0)
-def case_loop_step_algorithm_member_check_dotted_through_alias_zero_iterations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "R") "Algorithm" (some [.num 1])) "repeat" (some [.num 0]))])
-#guard obs case_loop_step_algorithm_member_check_dotted_through_alias_zero_iterations == "ok raw=1 n=1"
-
--- loop-step-algorithm-member-check-dotted-through-alias-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n R = G \n R.Algorithm(1).repeat(1)
-def case_loop_step_algorithm_member_check_dotted_through_alias_one_iteration : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "R") "Algorithm" (some [.num 1])) "repeat" (some [.num 1]))])
-#guard obs case_loop_step_algorithm_member_check_dotted_through_alias_one_iteration == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-dotted-through-alias-counted [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n R = G \n R.Algorithm(1).repeat(tick())
-def case_loop_step_algorithm_member_check_dotted_through_alias_counted : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "R") "Algorithm" (some [.num 1])) "repeat" (some [(.call (.resolve "tick") [])]))])
-#guard obs case_loop_step_algorithm_member_check_dotted_through_alias_counted == "err localOnlyProperty"
-
 -- loop-step-algorithm-member-check-dotted-through-parameter-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n Use(o) = o.Algorithm(1).repeat(0) \n Use(G)
 def case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["o"] [] [] [(.dotCall (.dotCall (.param "o") "Algorithm" (some [.num 1])) "repeat" (some [.num 0]))])] [(.call (.resolve "Use") [.resolve "G"])])
@@ -826,60 +796,10 @@ def case_loop_step_algorithm_member_check_dotted_through_parameter_counted : Exp
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["o"] [] [] [(.dotCall (.dotCall (.param "o") "Algorithm" (some [.num 1])) "repeat" (some [(.call (.resolve "tick") [])]))])] [(.call (.resolve "Use") [.resolve "G"])])
 #guard obs case_loop_step_algorithm_member_check_dotted_through_parameter_counted == "err localOnlyProperty"
 
--- loop-step-algorithm-member-check-grouped-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n repeat((G.Algorithm)(1), 0)
-def case_loop_step_algorithm_member_check_grouped_zero_iterations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "G") "Algorithm" none) [.num 1]), .num 0])])
-#guard obs case_loop_step_algorithm_member_check_grouped_zero_iterations == "ok raw=1 n=1"
-
--- loop-step-algorithm-member-check-grouped-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n repeat((G.Algorithm)(1), 1)
-def case_loop_step_algorithm_member_check_grouped_one_iteration : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "G") "Algorithm" none) [.num 1]), .num 1])])
-#guard obs case_loop_step_algorithm_member_check_grouped_one_iteration == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-grouped-counted [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n repeat((G.Algorithm)(1), tick())
-def case_loop_step_algorithm_member_check_grouped_counted : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "G") "Algorithm" none) [.num 1]), (.call (.resolve "tick") [])])])
-#guard obs case_loop_step_algorithm_member_check_grouped_counted == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-grouped-through-alias-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n R = G \n repeat((R.Algorithm)(1), 0)
-def case_loop_step_algorithm_member_check_grouped_through_alias_zero_iterations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 0])])
-#guard obs case_loop_step_algorithm_member_check_grouped_through_alias_zero_iterations == "ok raw=1 n=1"
-
--- loop-step-algorithm-member-check-grouped-through-alias-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n R = G \n repeat((R.Algorithm)(1), 1)
-def case_loop_step_algorithm_member_check_grouped_through_alias_one_iteration : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 1])])
-#guard obs case_loop_step_algorithm_member_check_grouped_through_alias_one_iteration == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-grouped-through-alias-counted [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n R = G \n repeat((R.Algorithm)(1), tick())
-def case_loop_step_algorithm_member_check_grouped_through_alias_counted : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), (.call (.resolve "tick") [])])])
-#guard obs case_loop_step_algorithm_member_check_grouped_through_alias_counted == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-callable-alias-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n A = G.Algorithm \n A(1).repeat(0)
-def case_loop_step_algorithm_member_check_callable_alias_zero_iterations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "G") "Algorithm" none))), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.call (.resolve "A") [.num 1]) "repeat" (some [.num 0]))])
-#guard obs case_loop_step_algorithm_member_check_callable_alias_zero_iterations == "ok raw=1 n=1"
-
--- loop-step-algorithm-member-check-callable-alias-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n A = G.Algorithm \n A(1).repeat(1)
-def case_loop_step_algorithm_member_check_callable_alias_one_iteration : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "G") "Algorithm" none))), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.call (.resolve "A") [.num 1]) "repeat" (some [.num 1]))])
-#guard obs case_loop_step_algorithm_member_check_callable_alias_one_iteration == "err localOnlyProperty"
-
--- loop-step-algorithm-member-check-callable-alias-counted [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n A = G.Algorithm \n A(1).repeat(tick())
-def case_loop_step_algorithm_member_check_callable_alias_counted : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "G") "Algorithm" none))), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.call (.resolve "A") [.num 1]) "repeat" (some [(.call (.resolve "tick") [])]))])
-#guard obs case_loop_step_algorithm_member_check_callable_alias_counted == "err localOnlyProperty"
-
 -- loop-step-algorithm-member-admission-waits-for-the-first-iteration [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], repeat(v, 0)) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
 def case_loop_step_algorithm_member_admission_waits_for_the_first_iteration : Expr :=
   .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.call (.resolve "repeat") [.param "v", .num 0])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])])
 #guard obs case_loop_step_algorithm_member_admission_waits_for_the_first_iteration == "ok raw=S[7, L[6], 5, L[6]] n=4"
-
--- loop-step-member-route-is-decided-at-the-setup [access-boundaries]: G(x) = { \n     public F = x \n     0 \n } \n G.F(1).repeat(0)
-def case_loop_step_member_route_is_decided_at_the_setup : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "G") "F" (some [.num 1])) "repeat" (some [.num 0]))])
-#guard obs case_loop_step_member_route_is_decided_at_the_setup == "err localOnlyProperty"
 
 -- loop-step-family-no-match-is-ordinary [conditionals]: F(0) = 1 \n F(1) = 2 \n repeat(F(5), 1)
 def case_loop_step_family_no_match_is_ordinary : Expr :=
@@ -1579,45 +1499,10 @@ def case_open_local_only_member_read_by_inferring_sibling : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 1)] }] []), { (privateLocalProp "Y" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Y"])] [(.call (.resolve "Outer") [.num 1])])
 #guard obs case_open_local_only_member_read_by_inferring_sibling == "ok raw=1 n=1"
 
--- dot-local-only-member-outside-owner [access-boundaries]: Outer(n) = { \n     Inner = { \n         public X = n \n     } \n     Inner.X \n } \n Outer.Inner.X
-def case_dot_local_only_member_outside_owner : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [])] [(.dotCall (.resolve "Inner") "X" none)])] [(.dotCall (.dotCall (.resolve "Outer") "Inner" none) "X" none)])
-#guard obs case_dot_local_only_member_outside_owner == "err localOnlyProperty"
-
--- dot-local-only-reference-target-walk [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   L = Lib.Sub \n   A = L.Q + 0 \n   A \n } \n F(5), F.A
-def case_dot_local_only_reference_target_walk : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_dot_local_only_reference_target_walk == "err localOnlyProperty"
-
--- dot-local-only-inline-block-head [access-boundaries]: F(y) = { \n   A = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n   }.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_dot_local_only_inline_block_head : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_dot_local_only_inline_block_head == "err localOnlyProperty"
-
--- open-local-only-through-reference [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   L = Lib.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_open_local_only_through_reference : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_open_local_only_through_reference == "err localOnlyProperty"
-
--- open-local-only-enclosing-level [access-boundaries]: F(y) = { \n   open Lib.Sub \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_open_local_only_enclosing_level : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_open_local_only_enclosing_level == "err localOnlyProperty"
-
 -- open-block-headed-reference-keeps-requirement [access-boundaries]: F(y) = { \n   open L \n   L = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_open_block_headed_reference_keeps_requirement : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_open_block_headed_reference_keeps_requirement == "ok raw=S[5, 7] n=2"
-
--- impossible-read-in-untaken-branch-charges-nothing [access-boundaries]: F(y) = { \n   A = y + 1 \n   A \n } \n Box = { \n   public R = if(false, F.A, 0) \n } \n Box.R
-def case_impossible_read_in_untaken_branch_charges_nothing : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.dotCall (.resolve "Box") "R" none)])
-#guard obs case_impossible_read_in_untaken_branch_charges_nothing == "ok raw=0 n=1"
-
--- open-reference-checked-where-it-is-opened [access-boundaries]: F(y) = { \n   L = Lib.Mid.Sub \n   Lib = { \n     public Mid(p) = { \n       public Sub = { \n         public Q = 1 \n         p \n       } \n       B(z) = { \n         open L \n         Q + 0 \n       } \n       B(0) \n     } \n     0 \n   } \n   Lib.Mid(y) \n } \n F(5)
-def case_open_reference_checked_where_it_is_opened : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none))), privateProp "Lib" (alg [] [] [publicProp "Mid" (alg ["p"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["p"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "p") none false)) with requiredOwnerDepths := some [("p", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["p"]) (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("p", some 0)] }] [(.call (.resolve "B") [.num 0])])] [.num 0])] [(.dotCall (.resolve "Lib") "Mid" (some [.param "y"]))])] [(.call (.resolve "F") [.num 5])])
-#guard obs case_open_reference_checked_where_it_is_opened == "ok raw=1 n=1"
 
 -- dot-exported-inline-block-head-member [access-boundaries]: F(y) = { \n   A = { \n     public Q = 1 \n     y + 0 \n   }.Q + 0 \n   A \n } \n F(5), F.A
 def case_dot_exported_inline_block_head_member : Expr :=
@@ -1673,11 +1558,6 @@ def case_dot_chain_extension_fallback_composes : Expr :=
 def case_dot_chain_nested_structural_members : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [publicProp "B" (alg [] [] [publicProp "C" (alg [] [] [publicProp "D" (alg [] [] [] [.num 7])] [])] [])] []), privateProp "D" (alg ["x"] [] [] [.num 93])] [(.dotCall (.dotCall (.dotCall (.resolve "A") "B" none) "C" none) "D" none)])
 #guard obs case_dot_chain_nested_structural_members == "ok raw=7 n=1"
-
--- dot-chain-local-only-member-is-not-a-fallback [access-boundaries]: G(x) = { \n     public Sub = { \n         public Q = 1 \n         x \n     } \n     0 \n } \n Q(v) = 99 \n  \n G.Sub.Q
-def case_dot_chain_local_only_member_is_not_a_fallback : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["x"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "x") none false)) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Q" (alg ["v"] [] [] [.num 99])] [(.dotCall (.dotCall (.resolve "G") "Sub" none) "Q" none)])
-#guard obs case_dot_chain_local_only_member_is_not_a_fallback == "err localOnlyProperty"
 
 -- capture-suppresses-higher-order-identity [access-boundaries]: Apply = f(9) \n Increment(x) = x + 1 \n Probe(u) = Apply((Increment, Increment)) \n Probe(0)
 def case_capture_suppresses_higher_order_identity : Expr :=
@@ -2555,16 +2435,6 @@ def case_dot_string_intrinsic_rejects_arguments : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 42])] [(.dotCall (.resolve "A") "string" (some [.num 1]))])
 #guard obs case_dot_string_intrinsic_rejects_arguments == "err arity"
 
--- ownership-open-provided-captured-member-read-by-sibling-is-local-only [access-boundaries]: Outer(p) = { \n     open Lib \n     Lib = { public X = p } \n     public Y = X \n     Y \n } \n Outer.Y
-def case_ownership_open_provided_captured_member_read_by_sibling_is_local_only : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 1)] }] []), { (publicLocalProp "Y" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.resolve "X"))) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Y"])] [(.dotCall (.resolve "Outer") "Y" none)])
-#guard obs case_ownership_open_provided_captured_member_read_by_sibling_is_local_only == "err localOnlyProperty"
-
--- ownership-open-head-between-opener-and-settling-level-charges-the-capture [access-boundaries]: Outer(p) = { \n     Mid = { \n         Lib = { public X = p } \n         Inner = { \n             open Lib \n             X \n         } \n         Inner \n     } \n     Mid \n } \n Outer.Mid
-def case_ownership_open_head_between_opener_and_settling_level_charges_the_capture : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["p"]) (.alias none [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 2)] }] []), { (privateLocalProp "Inner" (.localCapturedAncestorParams ["p"]) (.alias none [.resolve "Lib"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("p", some 1)] }] (.resolve "Inner") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Mid"])] [(.dotCall (.resolve "Outer") "Mid" none)])
-#guard obs case_ownership_open_head_between_opener_and_settling_level_charges_the_capture == "err localOnlyProperty"
-
 -- grace-in-redundant-group-is-grace-on-the-name [name-resolution]: V(x) = x * 2 \n F = b + (~a).V \n F(5, 1)
 def case_grace_in_redundant_group_is_grace_on_the_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["a", "b"] [] [] [(.binary .add (.param "b") (.dotCall (.param "a") "V" none))]), privateProp "V" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [(.call (.resolve "F") [.num 5, .num 1])])
@@ -3012,325 +2882,150 @@ def case_exposure_shape_member_dot_path_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_dot_path_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-member-dot-path-row-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = Lib.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_dot_path_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_dot_path_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-member-dot-path-member-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   A = Lib.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_dot_path_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_dot_path_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-member-dot-path-member-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   A = Lib.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_dot_path_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_dot_path_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-member-dotted-open-row-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = { \n     open Lib.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_dotted_open_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_dotted_open_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-member-dotted-open-row-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = { \n     open Lib.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_dotted_open_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_dotted_open_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-member-dotted-open-member-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   A = { \n     open Lib.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_dotted_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_dotted_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-member-dotted-open-member-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   A = { \n     open Lib.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_dotted_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_dotted_open_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-member-open-of-reference-row-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   L = Lib.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_open_of_reference_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_open_of_reference_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-member-open-of-reference-row-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   L = Lib.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_open_of_reference_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_open_of_reference_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-member-open-of-reference-member-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   L = Lib.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_open_of_reference_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_open_of_reference_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-member-open-of-reference-member-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   L = Lib.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_open_of_reference_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_open_of_reference_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-member-enclosing-open-row-capture-inside [access-boundaries]: F(y) = { \n   open Lib.Sub \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_enclosing_open_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_enclosing_open_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-member-enclosing-open-row-capture-outside [access-boundaries]: F(y) = { \n   open Lib.Sub \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_enclosing_open_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_enclosing_open_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-member-enclosing-open-member-capture-inside [access-boundaries]: F(y) = { \n   open Lib.Sub \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_enclosing_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_member_enclosing_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-member-enclosing-open-member-capture-outside [access-boundaries]: F(y) = { \n   open Lib.Sub \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_member_enclosing_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_member_enclosing_open_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-reference-dot-path-row-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   A = Ref.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_dot_path_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_dot_path_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-reference-dot-path-row-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   A = Ref.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_dot_path_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_dot_path_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-reference-dot-path-member-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   A = Ref.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_dot_path_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_dot_path_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-reference-dot-path-member-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   A = Ref.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_dot_path_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_dot_path_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-reference-dotted-open-row-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   A = { \n     open Ref.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_dotted_open_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_dotted_open_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-reference-dotted-open-row-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   A = { \n     open Ref.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_dotted_open_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_dotted_open_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-reference-dotted-open-member-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   A = { \n     open Ref.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_dotted_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_dotted_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-reference-dotted-open-member-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   A = { \n     open Ref.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_dotted_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_dotted_open_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-reference-open-of-reference-row-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   L = Ref.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_open_of_reference_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_open_of_reference_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-reference-open-of-reference-row-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   L = Ref.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_open_of_reference_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_open_of_reference_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-reference-open-of-reference-member-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   L = Ref.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_open_of_reference_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_open_of_reference_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-reference-open-of-reference-member-capture-outside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   L = Ref.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_open_of_reference_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_open_of_reference_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-reference-enclosing-open-row-capture-inside [access-boundaries]: F(y) = { \n   open Ref.Sub \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_enclosing_open_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_enclosing_open_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-reference-enclosing-open-row-capture-outside [access-boundaries]: F(y) = { \n   open Ref.Sub \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   Ref = Lib \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_enclosing_open_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_enclosing_open_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-reference-enclosing-open-member-capture-inside [access-boundaries]: F(y) = { \n   open Ref.Sub \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_reference_enclosing_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_reference_enclosing_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-reference-enclosing-open-member-capture-outside [access-boundaries]: F(y) = { \n   open Ref.Sub \n   Lib = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     0 \n   } \n   Ref = Lib \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_reference_enclosing_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_reference_enclosing_open_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-carrier-dot-path-row-capture-inside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   A = Car.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_dot_path_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_dot_path_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-carrier-dot-path-row-capture-outside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   A = Car.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_dot_path_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_dot_path_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-carrier-dot-path-member-capture-inside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   A = Car.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_dot_path_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_dot_path_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-carrier-dot-path-member-capture-outside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   A = Car.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_dot_path_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_dot_path_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-carrier-dotted-open-row-capture-inside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   A = { \n     open Car.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_dotted_open_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_dotted_open_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-carrier-dotted-open-row-capture-outside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   A = { \n     open Car.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_dotted_open_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_dotted_open_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-carrier-dotted-open-member-capture-inside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   A = { \n     open Car.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_dotted_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_dotted_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-carrier-dotted-open-member-capture-outside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   A = { \n     open Car.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_dotted_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_dotted_open_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-carrier-open-of-reference-row-capture-inside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   L = Car.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_open_of_reference_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_open_of_reference_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-carrier-open-of-reference-row-capture-outside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   L = Car.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_open_of_reference_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_open_of_reference_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-carrier-open-of-reference-member-capture-inside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   L = Car.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_open_of_reference_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_open_of_reference_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-carrier-open-of-reference-member-capture-outside [access-boundaries]: F(y) = { \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   L = Car.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_open_of_reference_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_open_of_reference_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-carrier-enclosing-open-row-capture-inside [access-boundaries]: F(y) = { \n   open Car.Sub \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_enclosing_open_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_enclosing_open_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-carrier-enclosing-open-row-capture-outside [access-boundaries]: F(y) = { \n   open Car.Sub \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     Base \n   } \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_enclosing_open_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_enclosing_open_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-carrier-enclosing-open-member-capture-inside [access-boundaries]: F(y) = { \n   open Car.Sub \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_carrier_enclosing_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_carrier_enclosing_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-carrier-enclosing-open-member-capture-outside [access-boundaries]: F(y) = { \n   open Car.Sub \n   Base = { \n     0 \n   } \n   Car = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n     Base \n   } \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_carrier_enclosing_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_carrier_enclosing_open_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-inline-head-dot-path-row-capture-inside [access-boundaries]: F(y) = { \n   A = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n   }.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_inline_head_dot_path_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_inline_head_dot_path_row_capture_inside == "ok raw=S[1, 1] n=2"
 
--- exposure-shape-inline-head-dot-path-row-capture-outside [access-boundaries]: F(y) = { \n   A = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n   }.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_inline_head_dot_path_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_inline_head_dot_path_row_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-inline-head-dot-path-member-capture-inside [access-boundaries]: F(y) = { \n   A = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_inline_head_dot_path_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_inline_head_dot_path_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-inline-head-dot-path-member-capture-outside [access-boundaries]: F(y) = { \n   A = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub.Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_inline_head_dot_path_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_inline_head_dot_path_member_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-inline-head-dotted-open-member-capture-inside [access-boundaries]: F(y) = { \n   A = { \n     open { \n       public Sub = { \n         public Q = y \n         0 \n       } \n     }.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_inline_head_dotted_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_inline_head_dotted_open_member_capture_inside == "ok raw=S[5, 7] n=2"
 
--- exposure-shape-inline-head-dotted-open-member-capture-outside [access-boundaries]: F(y) = { \n   A = { \n     open { \n       public Sub = { \n         public Q = y \n         0 \n       } \n     }.Sub \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_inline_head_dotted_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_inline_head_dotted_open_member_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-inline-head-open-of-reference-row-capture-inside [access-boundaries]: F(y) = { \n   L = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n   }.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_inline_head_open_of_reference_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_inline_head_open_of_reference_row_capture_inside == "ok raw=S[1, 1] n=2"
-
--- exposure-shape-inline-head-open-of-reference-row-capture-outside [access-boundaries]: F(y) = { \n   L = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n   }.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_inline_head_open_of_reference_row_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_inline_head_open_of_reference_row_capture_outside == "err localOnlyProperty"
 
 -- exposure-shape-inline-head-open-of-reference-member-capture-inside [access-boundaries]: F(y) = { \n   L = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F(7)
 def case_exposure_shape_inline_head_open_of_reference_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_inline_head_open_of_reference_member_capture_inside == "ok raw=S[5, 7] n=2"
 
--- exposure-shape-inline-head-open-of-reference-member-capture-outside [access-boundaries]: F(y) = { \n   L = { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub \n   A = { \n     open L \n     Q + 0 \n   } \n   A \n } \n F(5), F.A
-def case_exposure_shape_inline_head_open_of_reference_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_inline_head_open_of_reference_member_capture_outside == "err localOnlyProperty"
-
 -- exposure-shape-inline-head-enclosing-open-member-capture-inside [access-boundaries]: F(y) = { \n   open { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub \n   A = Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_inline_head_enclosing_open_member_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 #guard obs case_exposure_shape_inline_head_enclosing_open_member_capture_inside == "ok raw=S[5, 7] n=2"
-
--- exposure-shape-inline-head-enclosing-open-member-capture-outside [access-boundaries]: F(y) = { \n   open { \n     public Sub = { \n       public Q = y \n       0 \n     } \n   }.Sub \n   A = Q + 0 \n   A \n } \n F(5), F.A
-def case_exposure_shape_inline_head_enclosing_open_member_capture_outside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
-#guard obs case_exposure_shape_inline_head_enclosing_open_member_capture_outside == "err localOnlyProperty"
-
--- check-site-never-passing-check-reader-inside-owner [access-boundaries]: F(y) = { \n     A = y + 1 \n     public H(k) = Box.R + k \n     H(1) \n } \n Box = { public R = if(false, F.A, 0) } \n F.H(1)
-def case_check_site_never_passing_check_reader_inside_owner : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
-#guard obs case_check_site_never_passing_check_reader_inside_owner == "ok raw=1 n=1"
-
--- check-site-never-passing-check-opened-name [access-boundaries]: F(y) = { \n     open Box \n     A = y + 1 \n     public H(k) = R + k \n     H(1) \n } \n Box = { public R = if(false, F.A, 0) } \n F.H(1)
-def case_check_site_never_passing_check_opened_name : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [.resolve "Box"] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.resolve "R") (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
-#guard obs case_check_site_never_passing_check_opened_name == "ok raw=1 n=1"
-
--- check-site-never-passing-check-receiver-value [access-boundaries]: Inc(a) = a + 1 \n F(y) = { \n     A = y + 1 \n     public H(k) = Box.R.Inc + k \n     H(1) \n } \n Box = { public R = if(false, F.A, 0) } \n F.H(1)
-def case_check_site_never_passing_check_receiver_value : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "Inc" (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "R" none) "Inc" none) (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
-#guard obs case_check_site_never_passing_check_receiver_value == "ok raw=2 n=1"
-
--- check-site-unrelated-declaration-keeps-requirement [access-boundaries]: F(x) = { \n     public G = x + 1 \n     public W = F.G \n     public X = [W, 7][1] \n     X \n } \n R = F.W \n F.X
-def case_check_site_unrelated_declaration_keeps_requirement : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] ((.dotCall (.resolve "F") "W" none))), privateProp "F" (alg ["x"] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "W" (.localCapturedAncestorParams ["x"]) (.alias none [] [] ((.dotCall (.resolve "F") "G" none)))) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "X" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.index (.listLiteral [.resolve "W", .num 7]) [.num 1])])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "X"])] [(.dotCall (.resolve "F") "X" none)])
-#guard obs case_check_site_unrelated_declaration_keeps_requirement == "err localOnlyProperty"
-
--- check-site-demanded-impossible-access-fails-at-inner-member [access-boundaries]: K = { public M(z) = F.G + z } \n F(x) = { \n     public G = x + 1 \n     public H = K.M(1) \n     H \n } \n F.H
-def case_check_site_demanded_impossible_access_fails_at_inner_member : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "K" (alg [] [] [publicProp "M" (alg ["z"] [] [] [(.binary .add (.dotCall (.resolve "F") "G" none) (.param "z"))])] []), privateProp "F" (alg ["x"] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, publicProp "H" (alg [] [] [] [(.dotCall (.resolve "K") "M" (some [.num 1]))])] [.resolve "H"])] [(.dotCall (.resolve "F") "H" none)])
-#guard obs case_check_site_demanded_impossible_access_fails_at_inner_member == "err localOnlyProperty"
 
 -- hunt-exposure-inline-block-head-per-call [access-boundaries]: F(y) = { \n   A = { public Q = y * 10 }.Q + 0 \n   A \n } \n F(1), F(2), map([3, 4], F)
 def case_hunt_exposure_inline_block_head_per_call : Expr :=
@@ -3406,11 +3101,6 @@ def case_hunt_cache_collecting_only_owner_read_and_calls : Expr :=
 def case_hunt_cache_collecting_only_owner_exported_member : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "V") (.dotCall (.param "xs") "count" none))])] [.resolve "Only", (.dotCall (.resolve "Only") "V" none), (.call (.resolve "Only") []), (.call (.resolve "Only") [.num 7])])
 #guard obs case_hunt_cache_collecting_only_owner_exported_member == "ok raw=S[1, 1, 2, 4] n=4"
-
--- hunt-collecting-owner-dependent-member-refused-at-root [access-boundaries]: Only(*xs) = { \n   V = tick() + xs.count \n   V \n } \n Only, Only.V, Only, Only.V
-def case_hunt_collecting_owner_dependent_member_refused_at_root : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "V" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.dotCall (.param "xs") "count" none))])) with requiredOwnerDepths := some [("xs", some 0)] }] [.resolve "V"])] [.resolve "Only", (.dotCall (.resolve "Only") "V" none), .resolve "Only", (.dotCall (.resolve "Only") "V" none)])
-#guard obs case_hunt_collecting_owner_dependent_member_refused_at_root == "err localOnlyProperty"
 
 -- hunt-cache-declared-algorithm-member-grouped-call [access-boundaries]: Box = { public Algorithm = tick() } \n (Box.Algorithm)(), Box.Algorithm, (Box.Algorithm)()
 def case_hunt_cache_declared_algorithm_member_grouped_call : Expr :=
@@ -4271,7 +3961,42 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 786 canonical Lean-guarded specification cases.
+-- never-passing-read-control-member-without-parameter [access-boundaries]: H(x) = { \n     public K(z) = z * 2 \n     0 \n } \n H.K(3)
+def case_never_passing_read_control_member_without_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "H" (alg ["x"] [] [publicProp "K" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 2))])] [.num 0])] [(.dotCall (.resolve "H") "K" (some [.num 3]))])
+#guard obs case_never_passing_read_control_member_without_parameter == "ok raw=6 n=1"
+
+-- never-passing-read-control-read-inside-owner [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     G.F(1) \n } \n G(5)
+def case_never_passing_read_control_read_inside_owner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "G") "F" (some [.num 1]))])] [(.call (.resolve "G") [.num 5])])
+#guard obs case_never_passing_read_control_read_inside_owner == "ok raw=6 n=1"
+
+-- never-passing-read-control-runtime-receiver [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = y.F(1) \n Use(G)
+def case_never_passing_read_control_runtime_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.dotCall (.param "y") "F" (some [.num 1]))])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_never_passing_read_control_runtime_receiver == "err localOnlyProperty"
+
+-- never-passing-read-open-target-step-inside-owner [access-boundaries]: G(x) = { \n     public Sub = { \n         public Q = 1 \n         x \n     } \n     B = { \n         open G.Sub \n         Q \n     } \n     B \n } \n G(5)
+def case_never_passing_read_open_target_step_inside_owner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["x"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "x") none false)) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["x"]) (.alias none [(.dotCall (.resolve "G") "Sub" none)] [] (.resolve "Q") none false)) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "B"])] [(.call (.resolve "G") [.num 5])])
+#guard obs case_never_passing_read_open_target_step_inside_owner == "ok raw=1 n=1"
+
+-- never-passing-read-opened-name-inside-owner [access-boundaries]: open F.Box \n F(y) = { \n     public Box = { \n         public R = y \n         0 \n     } \n     R + 1 \n } \n F(4)
+def case_never_passing_read_opened_name_inside_owner : Expr :=
+  .algorithmExpr (alg [] [(.dotCall (.resolve "F") "Box" none)] [privateProp "F" (alg ["y"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0])] [(.binary .add (.resolve "R") (.num 1))])] [(.call (.resolve "F") [.num 4])])
+#guard obs case_never_passing_read_opened_name_inside_owner == "ok raw=5 n=1"
+
+-- never-passing-read-in-deconstruction-source-inside-owner [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     a, b = G.F(1), 2 \n     a \n } \n G(5)
+def case_never_passing_read_in_deconstruction_source_inside_owner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1])), .num 2])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "a"])] [(.call (.resolve "G") [.num 5])])
+#guard obs case_never_passing_read_in_deconstruction_source_inside_owner == "ok raw=6 n=1"
+
+-- never-passing-read-in-member-body-inside-owner [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     public Box = { \n         public R = G.F(1) \n     } \n     Box.R \n } \n G(5)
+def case_never_passing_read_in_member_body_inside_owner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
+#guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
+
+-- 731 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4378,26 +4103,10 @@ def specCaseIds : List String := [
   "loop-step-inline-algorithm-setup-projects-nothing",
   "loop-step-inline-algorithm-projects-when-the-step-runs",
   "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration",
-  "loop-step-algorithm-member-check-dotted-zero-iterations",
-  "loop-step-algorithm-member-check-dotted-one-iteration",
-  "loop-step-algorithm-member-check-dotted-counted",
-  "loop-step-algorithm-member-check-dotted-through-alias-zero-iterations",
-  "loop-step-algorithm-member-check-dotted-through-alias-one-iteration",
-  "loop-step-algorithm-member-check-dotted-through-alias-counted",
   "loop-step-algorithm-member-check-dotted-through-parameter-zero-iterations",
   "loop-step-algorithm-member-check-dotted-through-parameter-one-iteration",
   "loop-step-algorithm-member-check-dotted-through-parameter-counted",
-  "loop-step-algorithm-member-check-grouped-zero-iterations",
-  "loop-step-algorithm-member-check-grouped-one-iteration",
-  "loop-step-algorithm-member-check-grouped-counted",
-  "loop-step-algorithm-member-check-grouped-through-alias-zero-iterations",
-  "loop-step-algorithm-member-check-grouped-through-alias-one-iteration",
-  "loop-step-algorithm-member-check-grouped-through-alias-counted",
-  "loop-step-algorithm-member-check-callable-alias-zero-iterations",
-  "loop-step-algorithm-member-check-callable-alias-one-iteration",
-  "loop-step-algorithm-member-check-callable-alias-counted",
   "loop-step-algorithm-member-admission-waits-for-the-first-iteration",
-  "loop-step-member-route-is-decided-at-the-setup",
   "loop-step-family-no-match-is-ordinary",
   "loop-step-lazy-builtin-roles",
   "loop-step-builtin-argument-blame",
@@ -4536,14 +4245,7 @@ def specCaseIds : List String := [
   "closed-list-may-fallback-name-is-runtime",
   "open-local-only-member-inside-owner",
   "open-local-only-member-read-by-inferring-sibling",
-  "dot-local-only-member-outside-owner",
-  "dot-local-only-reference-target-walk",
-  "dot-local-only-inline-block-head",
-  "open-local-only-through-reference",
-  "open-local-only-enclosing-level",
   "open-block-headed-reference-keeps-requirement",
-  "impossible-read-in-untaken-branch-charges-nothing",
-  "open-reference-checked-where-it-is-opened",
   "dot-exported-inline-block-head-member",
   "dot-exported-value-only-reference",
   "open-exported-runtime-reference",
@@ -4555,7 +4257,6 @@ def specCaseIds : List String := [
   "dot-chain-structural-member-beats-extension",
   "dot-chain-extension-fallback-composes",
   "dot-chain-nested-structural-members",
-  "dot-chain-local-only-member-is-not-a-fallback",
   "capture-suppresses-higher-order-identity",
   "capture-suppresses-structural-members",
   "output-dotted-access-ordinary",
@@ -4730,8 +4431,6 @@ def specCaseIds : List String := [
   "parameter-named-if-carries-the-supplied-callable",
   "if-spread-builds-values-before-branch-selection",
   "dot-string-intrinsic-rejects-arguments",
-  "ownership-open-provided-captured-member-read-by-sibling-is-local-only",
-  "ownership-open-head-between-opener-and-settling-level-charges-the-capture",
   "grace-in-redundant-group-is-grace-on-the-name",
   "string-single-quoted-text-is-raw",
   "string-literal-pattern-selects-a-clause",
@@ -4819,70 +4518,35 @@ def specCaseIds : List String := [
   "output-spread-lifted-call-ends-known-positions",
   "output-spread-reference-certainly-read",
   "exposure-shape-member-dot-path-row-capture-inside",
-  "exposure-shape-member-dot-path-row-capture-outside",
   "exposure-shape-member-dot-path-member-capture-inside",
-  "exposure-shape-member-dot-path-member-capture-outside",
   "exposure-shape-member-dotted-open-row-capture-inside",
-  "exposure-shape-member-dotted-open-row-capture-outside",
   "exposure-shape-member-dotted-open-member-capture-inside",
-  "exposure-shape-member-dotted-open-member-capture-outside",
   "exposure-shape-member-open-of-reference-row-capture-inside",
-  "exposure-shape-member-open-of-reference-row-capture-outside",
   "exposure-shape-member-open-of-reference-member-capture-inside",
-  "exposure-shape-member-open-of-reference-member-capture-outside",
   "exposure-shape-member-enclosing-open-row-capture-inside",
-  "exposure-shape-member-enclosing-open-row-capture-outside",
   "exposure-shape-member-enclosing-open-member-capture-inside",
-  "exposure-shape-member-enclosing-open-member-capture-outside",
   "exposure-shape-reference-dot-path-row-capture-inside",
-  "exposure-shape-reference-dot-path-row-capture-outside",
   "exposure-shape-reference-dot-path-member-capture-inside",
-  "exposure-shape-reference-dot-path-member-capture-outside",
   "exposure-shape-reference-dotted-open-row-capture-inside",
-  "exposure-shape-reference-dotted-open-row-capture-outside",
   "exposure-shape-reference-dotted-open-member-capture-inside",
-  "exposure-shape-reference-dotted-open-member-capture-outside",
   "exposure-shape-reference-open-of-reference-row-capture-inside",
-  "exposure-shape-reference-open-of-reference-row-capture-outside",
   "exposure-shape-reference-open-of-reference-member-capture-inside",
-  "exposure-shape-reference-open-of-reference-member-capture-outside",
   "exposure-shape-reference-enclosing-open-row-capture-inside",
-  "exposure-shape-reference-enclosing-open-row-capture-outside",
   "exposure-shape-reference-enclosing-open-member-capture-inside",
-  "exposure-shape-reference-enclosing-open-member-capture-outside",
   "exposure-shape-carrier-dot-path-row-capture-inside",
-  "exposure-shape-carrier-dot-path-row-capture-outside",
   "exposure-shape-carrier-dot-path-member-capture-inside",
-  "exposure-shape-carrier-dot-path-member-capture-outside",
   "exposure-shape-carrier-dotted-open-row-capture-inside",
-  "exposure-shape-carrier-dotted-open-row-capture-outside",
   "exposure-shape-carrier-dotted-open-member-capture-inside",
-  "exposure-shape-carrier-dotted-open-member-capture-outside",
   "exposure-shape-carrier-open-of-reference-row-capture-inside",
-  "exposure-shape-carrier-open-of-reference-row-capture-outside",
   "exposure-shape-carrier-open-of-reference-member-capture-inside",
-  "exposure-shape-carrier-open-of-reference-member-capture-outside",
   "exposure-shape-carrier-enclosing-open-row-capture-inside",
-  "exposure-shape-carrier-enclosing-open-row-capture-outside",
   "exposure-shape-carrier-enclosing-open-member-capture-inside",
-  "exposure-shape-carrier-enclosing-open-member-capture-outside",
   "exposure-shape-inline-head-dot-path-row-capture-inside",
-  "exposure-shape-inline-head-dot-path-row-capture-outside",
   "exposure-shape-inline-head-dot-path-member-capture-inside",
-  "exposure-shape-inline-head-dot-path-member-capture-outside",
   "exposure-shape-inline-head-dotted-open-member-capture-inside",
-  "exposure-shape-inline-head-dotted-open-member-capture-outside",
   "exposure-shape-inline-head-open-of-reference-row-capture-inside",
-  "exposure-shape-inline-head-open-of-reference-row-capture-outside",
   "exposure-shape-inline-head-open-of-reference-member-capture-inside",
-  "exposure-shape-inline-head-open-of-reference-member-capture-outside",
   "exposure-shape-inline-head-enclosing-open-member-capture-inside",
-  "exposure-shape-inline-head-enclosing-open-member-capture-outside",
-  "check-site-never-passing-check-reader-inside-owner",
-  "check-site-never-passing-check-opened-name",
-  "check-site-never-passing-check-receiver-value",
-  "check-site-unrelated-declaration-keeps-requirement",
-  "check-site-demanded-impossible-access-fails-at-inner-member",
   "hunt-exposure-inline-block-head-per-call",
   "hunt-exposure-opened-member-read-per-call",
   "hunt-exposure-carrier-of-dependent-property-per-call",
@@ -4898,7 +4562,6 @@ def specCaseIds : List String := [
   "hunt-cache-deconstruction-call-establishes-target-entry",
   "hunt-cache-collecting-only-owner-read-and-calls",
   "hunt-cache-collecting-only-owner-exported-member",
-  "hunt-collecting-owner-dependent-member-refused-at-root",
   "hunt-cache-declared-algorithm-member-grouped-call",
   "hunt-cache-alias-of-member-path-shares-member-entry",
   "hunt-cache-carrier-own-member-and-forwarded-read",
@@ -5064,9 +4727,16 @@ def specCaseIds : List String := [
   "root-input-nested-parameter-is-not-a-root-input",
   "root-input-spread-rows-are-ordered-like-other-rows",
   "root-input-no-output-row-requires-is-reported-first",
-  "capitalized-load-is-an-ordinary-name"
+  "capitalized-load-is-an-ordinary-name",
+  "never-passing-read-control-member-without-parameter",
+  "never-passing-read-control-read-inside-owner",
+  "never-passing-read-control-runtime-receiver",
+  "never-passing-read-open-target-step-inside-owner",
+  "never-passing-read-opened-name-inside-owner",
+  "never-passing-read-in-deconstruction-source-inside-owner",
+  "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 786
+#guard specCaseIds.length == 731
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

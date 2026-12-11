@@ -218,6 +218,11 @@ public class SemanticExplorerLeanArtifactTests
                 "special__openTwoProvidersAmbiguous",
                 "special__openDuplicateInlineBlocksAmbiguous",
                 "special__openLocalOnlyMemberIsASecondProvider",
+                // The never-passing read (owner decision of 2026-12-09, Option B): a read that can never pass its
+                // owner's access check where it is written is refused before the program runs (LocalOnlyProperty),
+                // so it never reaches evaluation either (Lean's `neverPassingReads` judges the same reads).
+                "special__openLocalOnlyCapturedParamsOutsideOwner",
+                "special__huntA7Anchor1H09ContainerReadAtRoot",
             ])
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToList();

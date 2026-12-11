@@ -291,9 +291,21 @@ public sealed class CollectorReferenceArgumentTransportTests
 
     [Theory]
     [InlineData("Reader(b) = Pass(b.A)\nF(*xs) = {\n" + BoxA + "\nReader(Box)\n}\nF(1 / 0)")]
-    [InlineData("Box(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Pass(Box.A)\nF(1 / 0)")]
     public Task AnInaccessibleOrRuntimeMember_KeepsItsRefusal(string source)
         => Fails(Ignore + source, "LocalOnlyProperty");
+
+    /// <summary>
+    /// The same member written through its declaration outside every call of <c>Box</c> can never pass its check (owner
+    /// decision of 2026-12-09, Option B): the program is refused before it runs, and the host-built tree keeps the
+    /// evaluator's refusal at the argument boundary.
+    /// </summary>
+    [Fact]
+    public async Task AnInaccessibleMember_ReadThroughAStaticPath_IsRefusedBeforeRunning()
+    {
+        var tree = await SixRouteAgreement.RefusedBeforeRunningAsync(
+            Ignore + "Box(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Pass(Box.A)\nF(1 / 0)", "A");
+        Assert.True(tree.Kind == "err" && tree.Errors.Single().StartsWith("LocalOnlyProperty:", StringComparison.Ordinal), tree.ToString());
+    }
 
     // ── Whole VALUE and structural inspection stay eager ────────────────────────────────────────
 

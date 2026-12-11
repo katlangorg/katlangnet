@@ -3767,13 +3767,11 @@ def hp_22k : Expr :=
 #guard openInvokeCalleeConsumptions hp_22k == some []
 #guard heldPlanEvents hp_22k == some []
 
--- HP-22l: R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)
+-- HP-22l: R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P; a host tree of source the front end refuses)
 def hp_22l : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "Other", (.dotCall (.resolve "Lib") "Inner" none)] [privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Lib" (alg ["p"] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["p"]) (.alias none [] [publicProp "Z" (alg [] [] [] [.num 1])] (.param "p") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.param "p"])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22l == "err localOnlyProperty"
 #guard errorObs hp_22l == .matched (some { kind := "localOnlyProperty", names := ["Inner", "captured"], counts := [] })
-#guard exposureAgrees hp_22l
-#guard !exposureAgrees (eraseExposure hp_22l)
 #guard cacheEntries hp_22l "P" == some 0
 #guard cacheTotal hp_22l == some 0
 #guard openConsumptions hp_22l == some []

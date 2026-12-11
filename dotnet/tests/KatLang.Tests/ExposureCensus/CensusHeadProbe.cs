@@ -45,6 +45,9 @@ internal static class CensusHeadProbe
     /// <c>LocalOnlyProperty</c>, <c>UnknownName</c> or <c>UnknownProperty</c>), <c>PARSE &lt;codes&gt;</c> (error
     /// diagnostics, on all three routes) or <c>EXCEPTION &lt;type&gt;</c>.</item>
     /// </list>
+    /// A never-passing read (owner decision 2026-12-09, Option B), which today's front end refuses after every other pass
+    /// and without changing the tree, is no <c>PARSE</c> outcome: the probe evaluates that tree, so its outcomes stay
+    /// comparable with <see cref="Revision"/>, which has no such refusal, and with the census's own tree outcomes.
     /// </summary>
     public static async Task<(int Programs, int DuplicatePaths)> RunAsync(string programsPath, string outputPath)
     {
@@ -62,7 +65,7 @@ internal static class CensusHeadProbe
                 var (id, probe, source) = (parts[0], parts[1], parts[2].Replace("\\n", "\n"));
                 var text = new StringBuilder();
                 var parsed = parts.Length == 4 ? await ParseModules(source, parts[3]) : Parser.Parse(source);
-                if (parsed.HasErrors)
+                if (parsed.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && !IsNeverPassingRead(d)))
                 {
                     var codes = string.Join(",", parsed.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                         .Select(d => d.Code.ToString()).Distinct().Order(StringComparer.Ordinal));
@@ -101,6 +104,12 @@ internal static class CensusHeadProbe
         await File.WriteAllTextAsync(outputPath, string.Concat(outputs));
         return (lines.Length, duplicates);
     }
+
+    // Today's refusal of a never-passing read, spelled with API both revisions have (Revision has no such diagnostic).
+    private static bool IsNeverPassingRead(Diagnostic diagnostic)
+        => diagnostic.Severity == DiagnosticSeverity.Error
+           && diagnostic.Code.ToString() == "LocalOnlyProperty"
+           && diagnostic.Message.EndsWith("can be active where this read is written.", StringComparison.Ordinal);
 
     private static Task<ParseResult> ParseModules(string source, string json)
     {

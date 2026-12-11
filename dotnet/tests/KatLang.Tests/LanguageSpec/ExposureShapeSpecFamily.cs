@@ -120,29 +120,38 @@ internal static class ExposureShapeSpecFamily
         RowOutcomes EagerTwin,
         RowOutcomes NeverSelected);
 
-    internal const string DeferredLocalOnly = "error LocalOnlyProperty";
+    /// <summary>
+    /// The outside rows' read <c>F.A</c> of a local-only <c>A</c> can never pass (the never-passing read, owner
+    /// decision of 2026-12-09, Option B): the program is refused before it runs, after the front end's own work.
+    /// </summary>
+    internal const string DeferredRefusedBeforeRunning = "parse-error LocalOnlyProperty";
     internal const string DeferredForwardingRefused = "error DeferredBranchForwardsEnclosingParameter";
 
     // SITE placement. `A` reaches the owner's `y` through a route written in the program, so the
-    // family charges it and `A` is local-only: one value per call inside, refused outside in both
-    // row orders. Outside AFTER a call the first row already selected the branch (one download);
-    // outside BEFORE a call the refused access is the first row, so nothing was selected yet. The
-    // eager twin loads its holder before the run, whatever the rows do. The never-selected control
-    // keeps the classification (it never depends on what a run selects) and downloads nothing.
-    private static readonly RowOutcomes SiteRowCaptureSelected = new(new("ok 1, 1", 1), new(DeferredLocalOnly, 1), new(DeferredLocalOnly, 0));
-    private static readonly RowOutcomes SiteRowCaptureEager = new(new("ok 1, 1", 1), new(DeferredLocalOnly, 1), new(DeferredLocalOnly, 1));
-    private static readonly RowOutcomes SiteMemberCaptureSelected = new(new("ok 5, 7", 1), new(DeferredLocalOnly, 1), new(DeferredLocalOnly, 0));
-    private static readonly RowOutcomes SiteMemberCaptureEager = new(new("ok 5, 7", 1), new(DeferredLocalOnly, 1), new(DeferredLocalOnly, 1));
-    private static readonly RowOutcomes SiteNeverSelected = new(new("ok 0, 0", 0), new(DeferredLocalOnly, 0), new(DeferredLocalOnly, 0));
+    // family charges it and `A` is local-only: one value per call inside. Outside, the written read
+    // `F.A` can never pass, so the program is refused BEFORE IT RUNS in both row orders: no row is
+    // evaluated and no branch is selected, so nothing is downloaded (until 2026-12-09 the access was
+    // refused when it ran, after the first row of the outside-after-call program had selected the
+    // branch). The eager twin loads its holder in the front end, before the refusal, whatever the
+    // rows are. The never-selected control keeps the classification (it never depends on what a run
+    // selects), so it is refused the same way and downloads nothing.
+    private static readonly RowOutcomes SiteRowCaptureSelected = new(new("ok 1, 1", 1), new(DeferredRefusedBeforeRunning, 0), new(DeferredRefusedBeforeRunning, 0));
+    private static readonly RowOutcomes SiteRowCaptureEager = new(new("ok 1, 1", 1), new(DeferredRefusedBeforeRunning, 1), new(DeferredRefusedBeforeRunning, 1));
+    private static readonly RowOutcomes SiteMemberCaptureSelected = new(new("ok 5, 7", 1), new(DeferredRefusedBeforeRunning, 0), new(DeferredRefusedBeforeRunning, 0));
+    private static readonly RowOutcomes SiteMemberCaptureEager = new(new("ok 5, 7", 1), new(DeferredRefusedBeforeRunning, 1), new(DeferredRefusedBeforeRunning, 1));
+    private static readonly RowOutcomes SiteNeverSelected = new(new("ok 0, 0", 0), new(DeferredRefusedBeforeRunning, 0), new(DeferredRefusedBeforeRunning, 0));
 
     // MODULE placement, MEMBER capture. In module text the free `y` of `Q` is `Q`'s own implicit
     // parameter, so the branch's formula would forward the enclosing `y` to a member of the module
     // it loads on demand. Nothing in the program charged that, so `A` is exported, and EVERY
     // selection of the branch is refused when it materializes — inside a call and from outside one
-    // alike, with the download charged. The eager twin forwards `y` as usual: `A` is local-only
-    // there. Never selected, the branch is never judged: `A` stays the exported `0`.
+    // alike, with the download charged (the front end cannot know the module's text, so the outside
+    // read is not refused before running). The eager twin forwards `y` as usual: `A` is local-only
+    // there, so its outside read `F.A` can never pass and is refused before running, after the
+    // front end loaded the holder. Never selected, the branch is never judged: `A` stays the
+    // exported `0`.
     private static readonly RowOutcomes ModuleMemberCaptureSelected = new(new(DeferredForwardingRefused, 1), new(DeferredForwardingRefused, 1), new(DeferredForwardingRefused, 1));
-    private static readonly RowOutcomes ModuleMemberCaptureEager = new(new("ok 5, 7", 1), new(DeferredLocalOnly, 1), new(DeferredLocalOnly, 1));
+    private static readonly RowOutcomes ModuleMemberCaptureEager = new(new("ok 5, 7", 1), new(DeferredRefusedBeforeRunning, 1), new(DeferredRefusedBeforeRunning, 1));
     private static readonly RowOutcomes ModuleNeverSelected = new(new("ok 0, 0", 0), new("ok 0, 0", 0), new("ok 0, 0", 0));
 
     // MODULE placement, OUTPUT-ROW capture. In module text the free `y` of `Sub`'s output row is

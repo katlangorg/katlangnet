@@ -60,9 +60,11 @@
     "id": "hunt-collecting-owner-dependent-member-refused-at-root",
     "category": "access-boundaries",
     "source": "Only(*xs) = {\n  V = tick() + xs.count\n  V\n}\nOnly, Only.V, Only, Only.V",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "`V` reads `xs`, so it is local-only and needs an activation of `Only`; the root path `Only.V` lies outside every activation and is refused as `LocalOnlyProperty`."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'V' on `Only` is local-only because it depends on parameter 'xs' of `Only`, and no call of `Only` can be active where this read is written.",
+    "explanation": "`V` reads `xs`, so it is local-only and needs an activation of `Only`; the root path `Only.V` is written where no call of `Only` can be active, so it can never pass and the program is refused before it runs (`LocalOnlyProperty`): no `tick()` runs and nothing is cached.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) at the first `Only.V`, after the first `Only` ran."
   },
   {
     "id": "hunt-cache-declared-algorithm-member-grouped-call",

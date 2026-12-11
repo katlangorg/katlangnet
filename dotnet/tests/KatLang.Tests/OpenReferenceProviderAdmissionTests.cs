@@ -69,11 +69,19 @@ public class OpenReferenceProviderAdmissionTests
     public void InaccessibleOrAmbiguousName_StaysRefused(string source, string expected)
         => Assert.Equal(expected, Outcome(KatLangEngine.Run(source)));
 
+    /// <summary>
+    /// The provided <c>Q</c> captures <c>F</c>'s parameter, so it stays local-only. Read at the root, where no call of
+    /// <c>F</c> can be active, the opened name can never pass: since 2026-12-09 (Option B) the front end refuses it at
+    /// the read, before the program runs; a parameter receiver (<c>G(p) = p.Q</c>) keeps the run-time refusal.
+    /// </summary>
     [Fact]
     public void MemberWhoseOwnerActivationIsUnavailable_StaysLocalOnly()
     {
         const string source = "open A\nF(v) = { Sub = { public Q = v\n0 }\n1 }\nA = F.Sub\nQ";
-        Assert.Equal("err LocalOnlyProperty", Outcome(KatLangEngine.Run(source)));
+        Assert.Equal("front LocalOnlyProperty", Outcome(KatLangEngine.Run(source)));
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "Q", 6, 1);
+        const string runtime = "F(v) = { Sub = { public Q = v\n0 }\n1 }\nA = F.Sub\nG(p) = p.Q\nG(A)";
+        Assert.Equal("err LocalOnlyProperty", Outcome(KatLangEngine.Run(runtime)));
     }
 
     [Fact]

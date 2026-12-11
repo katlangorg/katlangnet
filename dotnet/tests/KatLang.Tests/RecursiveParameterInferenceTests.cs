@@ -298,7 +298,9 @@ public sealed class RecursiveParameterInferenceTests
 
     /// <summary>
     /// Completing a signature evaluates nothing, so a completion can still fail when used: a cycle through a member path
-    /// completes, and reading the local member from outside fails at run time.
+    /// completes, and the local member read from outside every call of its owner (<c>Outer.Y</c> in the root property
+    /// <c>X</c>) can never pass its check. Since the owner decision of 2026-12-09 (Option B) that read is refused before
+    /// the program runs; the host-built tree still fails at run time.
     /// </summary>
     [Fact]
     public async Task ACompletion_CanStillFailWhenUsed()
@@ -307,7 +309,7 @@ public sealed class RecursiveParameterInferenceTests
         const string Outer = "Outer(p) = {\n    Y = X + 0\n    Y\n}";
         foreach (var declared in Permutations([X, Outer]))
         {
-            var observation = await SixRouteAgreement.OnEveryRouteAsync(Program(declared, "Outer(5)"));
+            var observation = await SixRouteAgreement.RefusedBeforeRunningAsync(Program(declared, "Outer(5)"), "Y");
             Assert.True(observation.Kind == "err", observation.ToString());
             Assert.StartsWith($"{nameof(KatLangErrorCode.LocalOnlyProperty)}: ", observation.Errors[0], StringComparison.Ordinal);
         }

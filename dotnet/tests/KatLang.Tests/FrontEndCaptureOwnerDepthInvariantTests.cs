@@ -404,14 +404,20 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     /// <summary>
     /// A valid capture still refuses a reader without the owner's activation. <c>F.G</c> read outside <c>F</c> is
     /// <c>LocalOnlyProperty(G)</c>, and the invariant has nothing to say about it: the capture names a reachable owner.
+    /// Since 2026-12-09 (Option B) the read can never pass where it is written, so the public run refuses it before
+    /// running; the evaluator refuses it at <c>G</c> on the same tree.
     /// </summary>
     [Fact]
     public void AValidCapture_StillRefusesADetachedReader()
     {
         var source = DepthZero.Replace("F(5)", "F.G", StringComparison.Ordinal);
         FrontEndInvariants.Check(source);
-        Assert.Equal(1, AssertPasses(SourceProvenance.ParseValid(source).Root));
-        Assert.Equal("refused at G", Outcome(KatLangEngine.Run(source)));
+        var root = SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
+        Assert.Equal(1, AssertPasses(root));
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "G", 5, 1);
+        var run = Evaluator.Run(new Expr.AlgorithmExpr(root));
+        Assert.True(run.IsError);
+        Assert.Equal("G", Assert.IsType<EvalError.LocalOnlyProperty>(EvaluatorTestSupport.Innermost(run.Error)).PropertyName);
     }
 
     // ── Deferred branches ───────────────────────────────────────────────────

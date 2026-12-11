@@ -44,6 +44,16 @@ internal sealed class CensusCaseResult
     public List<string> UnsuppliedRequirements { get; } = [];
     public List<CensusLeanItem> Lean { get; } = [];
     public Dictionary<string, string> Outcomes { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The front end's refusal of each probe it refuses before running (owner decision 2026-12-09, Option B: a read
+    /// through a statically known receiver whose access check can never pass where it is written), as
+    /// <see cref="CensusRunner.Refusal"/> renders it; a probe the front end lets run is absent. The census still
+    /// evaluates such a probe's tree, which is the one a clean parse would publish (<see cref="Outcomes"/>); check E
+    /// requires every engine route to give exactly this refusal, and check S that an escaped read refused this way
+    /// fails on its tree at a refused member.
+    /// </summary>
+    public Dictionary<string, string> Refusals { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> Metadata { get; } = new(StringComparer.Ordinal);
     public bool InsideWorks { get; set; }
 
@@ -90,8 +100,36 @@ internal static class CensusRunner
         RunResult.Success success => "ok " + SemanticExplorerHarness.Neutral(success.Value),
         RunResult.EvalFailure failure => string.Join(" | ", failure.Errors.Select(e => e.Source is { } source
             ? Render(EvalResult<Result>.Err(source)) : $"diagnostic {e.Code}")),
+        RunResult.ParseFailure failure when failure.Errors.All(static e => e.Code == KatLangErrorCode.LocalOnlyProperty
+            && e.Message.EndsWith(NeverPassingSuffix, StringComparison.Ordinal))
+            => RenderRefusal(failure.Errors.Select(static e => e.Message)),
         _ => result.GetType().Name,
     };
+
+    private const string NeverPassingSuffix = "can be active where this read is written.";
+
+    /// <summary>
+    /// The front end's refusal of never-passing reads among <paramref name="diagnostics"/> (Option B), rendered as the
+    /// engines' <see cref="RenderEngine"/> renders the public <c>ParseFailure</c> it causes, or null when there is none.
+    /// </summary>
+    internal static string? Refusal(IEnumerable<Diagnostic> diagnostics)
+    {
+        var messages = diagnostics.Where(SourceProvenance.IsNeverPassingRead).Select(static d => d.Message).ToArray();
+        return messages.Length == 0 ? null : RenderRefusal(messages);
+    }
+
+    private static string RenderRefusal(IEnumerable<string> messages)
+        => "refused " + string.Join(",", messages.Select(static m => "localOnlyProperty:" + RefusedMember(m))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+
+    /// <summary>The member a never-passing read's message names: <c>Property 'A' on `F` is local-only …</c> gives <c>A</c>.</summary>
+    internal static string RefusedMember(string message)
+    {
+        const string prefix = "Property '";
+        if (!message.StartsWith(prefix, StringComparison.Ordinal))
+            throw new InvalidDataException($"Not a never-passing read: {message}");
+        return message[prefix.Length..message.IndexOf('\'', prefix.Length)];
+    }
 
     /// <summary>The three evaluator routes over a tree; disagreement is reported, the sync outcome returned.</summary>
     public static async Task<(string Outcome, string? Disagreement)> EvaluateTree(Algorithm.User root)
@@ -103,7 +141,9 @@ internal static class CensusRunner
         return (sync, sync == ordinary && sync == forced ? null : $"sync={sync}; async={ordinary}; forced-async={forced}");
     }
 
-    private static async Task<string?> EngineDisagreement(CensusCase @case, string source, string treeOutcome)
+    // The engines run the SOURCE: they give the tree's outcome, or for a probe the front end refuses before running
+    // (Option B) exactly that refusal, which is then the expected outcome.
+    private static async Task<string?> EngineDisagreement(CensusCase @case, string source, string expected)
     {
         if (@case.Modules is not null)
         {
@@ -111,16 +151,16 @@ internal static class CensusRunner
             // with synchronous and with asynchronous host operations.
             var loaded = RenderEngine(await KatLangEngine.RunAsync(source, ModuleServer(@case).Options()));
             var loadedForced = RenderEngine(await KatLangEngine.RunAsync(source, ModuleServer(@case).Options(AsyncRoute)));
-            return loaded == treeOutcome && loadedForced == treeOutcome
+            return loaded == expected && loadedForced == expected
                 ? null
-                : $"tree={treeOutcome}; RunAsync={loaded}; RunAsync(async)={loadedForced}";
+                : $"expected={expected}; RunAsync={loaded}; RunAsync(async)={loadedForced}";
         }
         var run = RenderEngine(KatLangEngine.Run(source));
         var ordinary = RenderEngine(await KatLangEngine.RunAsync(source));
         var forced = RenderEngine(await KatLangEngine.RunAsync(source, new RunOptions { HostOperations = AsyncRoute }));
-        return run == treeOutcome && ordinary == treeOutcome && forced == treeOutcome
+        return run == expected && ordinary == expected && forced == expected
             ? null
-            : $"tree={treeOutcome}; Run={run}; RunAsync={ordinary}; RunAsync(async)={forced}";
+            : $"expected={expected}; Run={run}; RunAsync={ordinary}; RunAsync(async)={forced}";
     }
 
     /// <summary>A fresh deterministic in-memory module server over exactly the case's sources (unknown URLs fail).</summary>
@@ -130,12 +170,17 @@ internal static class CensusRunner
 
     /// <summary>
     /// The front end of one probe source: the synchronous parser, or for a case that loads modules the asynchronous front
-    /// end over a fresh server of its sources. Returns the error codes, or null for a clean parse.
+    /// end over a fresh server of its sources. Returns the error codes, or null for a clean parse or one whose only
+    /// errors are never-passing reads (owner decision 2026-12-09, Option B): the front end refuses such a probe before
+    /// it runs, after every other pass and without changing its tree, so the census keeps it (see
+    /// <see cref="CensusCaseResult.Refusals"/>).
     /// </summary>
     private static async Task<string?> Prescreen(CensusCase @case, string source)
     {
         var result = @case.Modules is null ? Parser.Parse(source) : await Parser.ParseAsync(source, ModuleServer(@case).Options());
-        return result.HasErrors ? ErrorCodes(result) : null;
+        return result.Diagnostics.Any(static d => d.Severity == DiagnosticSeverity.Error && !SourceProvenance.IsNeverPassingRead(d))
+            ? ErrorCodes(result)
+            : null;
     }
 
     internal static string ErrorCodes(ParseResult result)
@@ -143,18 +188,31 @@ internal static class CensusRunner
             .Select(d => d.Code.ToString()).Distinct().Order(StringComparer.Ordinal));
 
     /// <summary>
-    /// The clean tree of one probe source through the repository's explicit clean-source assertion boundary
-    /// (<see cref="SourceProvenance.ParseValid"/>, or <see cref="SourceProvenance.ParseValidAsync"/> over a fresh module
-    /// server), with the URLs that server was asked for (empty for a case that loads nothing).
+    /// The tree of one probe source through the repository's explicit assertion boundary for a front end that is clean
+    /// except for never-passing reads (<see cref="SourceProvenance.ParseAllowingNeverPassingReads"/>, or its asynchronous
+    /// form over a fresh module server), with the URLs that server was asked for (empty for a case that loads nothing),
+    /// the front end's refusal (<see cref="Refusal"/>, null when it lets the probe run) and the members it refuses at
+    /// the probe's last line, the row the probe adds to the case's body.
     /// </summary>
-    internal static async Task<(Algorithm.User Root, IReadOnlyList<string> Fetched)> ParseValid(CensusCase @case, string source)
+    internal static async Task<(Algorithm.User Root, IReadOnlyList<string> Fetched, string? Refusal, IReadOnlyList<string> RowRefusals)> ParseProbe(
+        CensusCase @case, string source)
     {
-        if (@case.Modules is null) return (SourceProvenance.ParseValid(source).Root, []);
+        var row = source.Count(static c => c == '\n');
+        if (@case.Modules is null)
+        {
+            var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
+            return (parsed.Root, [], Refusal(parsed.Diagnostics), RowRefusals(parsed.Diagnostics, row));
+        }
         var server = ModuleServer(@case);
-        var root = (await SourceProvenance.ParseValidAsync(source, server.Options())).Root;
+        var loaded = await SourceProvenance.ParseAllowingNeverPassingReadsAsync(source, server.Options());
         lock (server.Fetches)
-            return (root, server.Fetches.Keys.Order(StringComparer.Ordinal).ToArray());
+            return (loaded.Root, server.Fetches.Keys.Order(StringComparer.Ordinal).ToArray(), Refusal(loaded.Diagnostics),
+                RowRefusals(loaded.Diagnostics, row));
     }
+
+    private static string[] RowRefusals(IReadOnlyList<Diagnostic> diagnostics, int row)
+        => [.. diagnostics.Where(d => SourceProvenance.IsNeverPassingRead(d) && d.Span?.Start.Line == row)
+            .Select(static d => RefusedMember(d.Message)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     /// <summary>
     /// The distinct loaded-module identities of a tree: every module root (<c>IsModuleRoot</c>) reachable through
@@ -370,7 +428,7 @@ internal static class CensusRunner
         {
             var source = @case.Body + row + "\n";
             if (await Prescreen(@case, source) is not null) return null;
-            var (root, _) = await ParseValid(@case, source);
+            var (root, _, _, _) = await ParseProbe(@case, source);
             outcomes.Add((label, Render(Evaluator.Run(new Expr.AlgorithmExpr(root)))));
         }
         return outcomes;
@@ -403,6 +461,8 @@ internal static class CensusRunner
         var parsed = new Dictionary<string, Algorithm.User>(StringComparer.Ordinal);
         var sources = new Dictionary<string, string>(StringComparer.Ordinal);
         var fetched = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var refusals = new Dictionary<string, string>(StringComparer.Ordinal);
+        var rowRefusals = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var (label, source) in probes)
         {
             if (await Prescreen(@case, source) is { } codes)
@@ -417,14 +477,17 @@ internal static class CensusRunner
                 return skipped;
             }
             // The pre-screen above keeps diagnostics for skipped cells; every evaluated source then
-            // crosses the repository's explicit clean-source assertion boundary.
-            var (root, urls) = await ParseValid(@case, source);
+            // crosses the repository's explicit assertion boundary (clean but for never-passing reads).
+            var (root, urls, refusal, refusedRow) = await ParseProbe(@case, source);
             parsed[label] = hostBuilt is null ? root : hostBuilt(root);
             sources[label] = source;
             fetched[label] = urls;
+            if (refusal is not null) refusals[label] = refusal;
+            rowRefusals[label] = refusedRow;
         }
 
         var outcome = new CensusCaseResult { Case = @case };
+        foreach (var (label, refusal) in refusals) outcome.Refusals[label] = refusal;
         outcome.UnsuppliedRequirements.AddRange(UnsuppliedRequirements(parsed["in5"]));
         foreach (var reader in @case.Readers)
         {
@@ -441,7 +504,7 @@ internal static class CensusRunner
             outcome.Outcomes[label] = result;
             if (disagreement is not null)
                 outcome.Gaps.Add(new CensusGap("E", "engine-disagreement", @case.Id, "-", $"{label}: {disagreement}"));
-            else if (hostBuilt is null && await EngineDisagreement(@case, sources[label], result) is { } engine)
+            else if (hostBuilt is null && await EngineDisagreement(@case, sources[label], refusals.GetValueOrDefault(label) ?? result) is { } engine)
                 outcome.Gaps.Add(new CensusGap("E", "engine-disagreement", @case.Id, "-", $"{label}: {engine}"));
             if (collectLean)
                 outcome.Lean.Add(new CensusLeanItem($"{@case.Id}#real#{label}", @case.Id, "real", "real", parsed[label], result));
@@ -449,6 +512,19 @@ internal static class CensusRunner
 
         var o = outcome.Outcomes;
         outcome.InsideWorks = o["in5"].StartsWith("ok ", StringComparison.Ordinal) && o["in7"].StartsWith("ok ", StringComparison.Ordinal);
+
+        // S: the front end refuses a read only where its check can never pass (Option B). An escaped read is the probe's
+        // own row, which its run evaluates first: refused there, it must fail on its tree at a member the front end
+        // refused. Any other outcome would be a read the rule refuses although it can pass at that site. A host-built
+        // tree is not the tree the front end judged (its classification was rewritten), so S compares the source only.
+        foreach (var reader in hostBuilt is null ? @case.Readers : [])
+        {
+            var label = $"esc:{reader.Label}";
+            if (rowRefusals[label].Count == 0) continue;
+            if (!rowRefusals[label].Any(member => o[label] == $"err localOnlyProperty:{member}"))
+                outcome.Gaps.Add(new CensusGap("S", "refused-read-differs", @case.Id, reader.Label,
+                    $"front end refused {string.Join(",", rowRefusals[label])}; tree={o[label]}"));
+        }
 
         // U: an exported reader is under-charged when the same run gives other values than separate runs (U1),
         // or its escaped read alone fails on an access check (U2).
@@ -702,7 +778,8 @@ internal static class CensusRunner
     /// <summary>
     /// The facts check T compares of a rows twin, on the synchronous route (check E covers the cell's routes): every
     /// probe's outcome and every reader's metadata, read from the <c>in5</c> probe as for the cell. A probe that does not
-    /// parse cleanly has the outcome <c>invalid</c>, which no evaluated cell outcome equals.
+    /// parse cleanly has the outcome <c>invalid</c>, which no evaluated cell outcome equals; one the front end refuses
+    /// only for never-passing reads (Option B) is evaluated on its tree, as the cell's probes are.
     /// </summary>
     internal static (Dictionary<string, string> Outcomes, Dictionary<string, string> Metadata) TwinFacts(CensusCase twin, IReadOnlyList<string> labels)
     {
@@ -713,12 +790,12 @@ internal static class CensusRunner
         foreach (var label in labels)
         {
             var source = twin.Body + rows[label] + "\n";
-            if (Parser.Parse(source).HasErrors)
+            if (Parser.Parse(source).Diagnostics.Any(static d => d.Severity == DiagnosticSeverity.Error && !SourceProvenance.IsNeverPassingRead(d)))
             {
                 outcomes[label] = "invalid";
                 continue;
             }
-            var root = SourceProvenance.ParseValid(source).Root;
+            var root = SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
             if (label == "in5")
                 foreach (var reader in twin.Readers)
                     metadata[reader.Label] = Describe(Find(root, reader.Path));

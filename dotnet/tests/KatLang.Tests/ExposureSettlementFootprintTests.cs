@@ -47,10 +47,19 @@ public sealed class ExposureSettlementFootprintTests
         return (diagnostics, ExposureSettlementFrameChargeTests.Metadata(parsed.Root), observations);
     }
 
+    /// <summary>
+    /// Every share mode publishes the same diagnostics and metadata, and the only diagnostics are the front end's refusals
+    /// of reads that can never pass where they are written, which the off-chain programs write (owner decision of
+    /// 2026-12-09, Option B).
+    /// </summary>
     private static void AssertModesAgree(string source, bool includeUnshared = true)
     {
         var footprint = Parse(source, Mode.Footprint);
-        Assert.Equal("", footprint.Diagnostics);
+        Assert.All(footprint.Diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries), static line =>
+        {
+            Assert.StartsWith(nameof(DiagnosticCode.LocalOnlyProperty) + "/Error@", line, StringComparison.Ordinal);
+            Assert.EndsWith("can be active where this read is written.", line, StringComparison.Ordinal);
+        });
         var exact = Parse(source, Mode.ExactBoundOwners);
         Assert.Equal(exact.Diagnostics, footprint.Diagnostics);
         Assert.Equal(exact.Metadata, footprint.Metadata);
@@ -171,7 +180,9 @@ public sealed class ExposureSettlementFootprintTests
     /// changed: such a settlement records the owner as absent (THE ABSENCE RECORD) and is answered, by footprint or
     /// exactly, only from a site whose chain lacks it too. Here <c>K.M</c>'s member <c>G</c> is settled where <c>F</c> is
     /// off the chain and then reached from inside <c>F</c>, where it is on the chain: that reader is refused the kept
-    /// answer and computes its own. Every share mode now publishes the unshared settlement's metadata.
+    /// answer and computes its own. Every share mode now publishes the unshared settlement's metadata. (Each program reads
+    /// <c>F.G</c> or <c>Outer.Mid.X</c> where no call of its owner can be active, so since the never-passing read, owner
+    /// decision of 2026-12-09, Option B, it is refused before it runs, with that read alone; the settlements are unchanged.)
     /// </summary>
     [Theory]
     [InlineData("K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = K.M(1)\n    0\n}\nF(5).G")]
@@ -183,7 +194,8 @@ public sealed class ExposureSettlementFootprintTests
     public void ASettlementWithAnOffChainOwner_IsAnsweredOnlyWhereItsAbsenceRecordHolds(string source)
     {
         AssertModesAgree(source);
-        Assert.Empty(ExposureCensus.CensusRunner.UnsuppliedRequirements(SourceProvenance.ParseValid(source).Root));
+        Assert.NotEmpty(Parser.Parse(source).Diagnostics);
+        Assert.Empty(ExposureCensus.CensusRunner.UnsuppliedRequirements(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
     }
 
     // ── Every shape, every mode ─────────────────────────────────────────────

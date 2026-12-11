@@ -193,9 +193,23 @@ public sealed class SelectiveCollectorReadTests
 
     [Theory]
     [InlineData("Reader(b) = b.A.count\nF(*xs) = {\nBox = {\npublic A = xs\n0\n}\nReader(Box)\n}\nF(1 / 0)")]
+    public Task AnInaccessibleMember_KeepsItsRefusal(string source) => Fails(source, "LocalOnlyProperty");
+
+    /// <summary>
+    /// A static path to the inaccessible member, written where no call of <c>Box</c> can be active, can never pass: the
+    /// program is refused before it runs on every route, and no element is demanded (the never-passing read, owner
+    /// decision of 2026-12-09, Option B; formerly the same refusal when the selection ran).
+    /// </summary>
+    [Theory]
     [InlineData("Box(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Box.A.count\nF(1 / 0)")]
     [InlineData("Box(*xs) = {\npublic A = xs\n0\n}\nF(*xs) = Box.A[0]\nF(1 / 0)")]
-    public Task AnInaccessibleMember_KeepsItsRefusal(string source) => Fails(source, "LocalOnlyProperty");
+    public async Task AnInaccessibleMember_ReadThroughAStaticPath_IsRefusedBeforeRunning(string source)
+    {
+        var observation = await SixRouteAgreement.OnEveryRouteAsync(source);
+        Assert.True(observation.Kind == "parse", $"expected a refusal before running, got {observation}\nsource:\n{source}");
+        Assert.StartsWith("LocalOnlyProperty: Property 'A' on `Box` is local-only", Assert.Single(observation.Errors), StringComparison.Ordinal);
+        Assert.Empty(observation.HostCalls);
+    }
 
     [Fact]
     public Task ReceiverRows_AreNeverExecuted()

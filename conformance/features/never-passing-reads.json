@@ -1,0 +1,231 @@
+[
+  {
+    "id": "never-passing-read-static-receiver",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nG.F(1)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`G`'s member `F` reads `G`'s parameter `x`, so it can be read only inside a call of `G`. `G.F(1)` is written at the root, where no call of `G` can be active: the read can never pass its owner's access check, and the program is refused before it runs, like an unknown name.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly an evaluation error (`localOnlyProperty`) when the read ran."
+  },
+  {
+    "id": "never-passing-read-in-untaken-branch",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nif(1 == 0, G.F(1), 7)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "The read `G.F(1)` can never pass where it is written, so the program is refused before it runs, although the branch that holds it is never taken: laziness decides when evaluation happens, not whether a program that is wrong as written is accepted.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `7`."
+  },
+  {
+    "id": "never-passing-read-in-alias-row",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nA = G.F\n7",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "The callable alias row `A = G.F` selects `G`'s member `F` in `A`'s own scope, at the root, where no call of `G` can be active: the read can never pass, and the program is refused before it runs although `A` is never used.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `7`."
+  },
+  {
+    "id": "never-passing-read-in-unused-property",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nUnused = G.F(1)\n7",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "A property nothing reads is still part of the program as written: `Unused = G.F(1)` reads `F` where no call of `G` can be active, so the program is refused before it runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `7`."
+  },
+  {
+    "id": "never-passing-read-through-reference",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nR = G\nR.F(1)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `R` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "`R = G` is a transparent reference to the declaration `G`, so `R.F(1)` selects `G`'s member `F` as `G.F(1)` does, at the root, where no call of `G` can be active: the program is refused before it runs, naming the receiver as written.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly an evaluation error (`localOnlyProperty`) when the read ran."
+  },
+  {
+    "id": "never-passing-read-in-loop-setup",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nG.F(1).repeat(0)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "A loop step whose receiver is a declaration is judged like any written path: `G.F(1)` can never pass at the root, so the program is refused before it runs, before the loop is set up.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly an evaluation error (`localOnlyProperty`) at the loop's setup."
+  },
+  {
+    "id": "never-passing-read-in-algorithm-member-step",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm(z) = z + x\n    0\n}\nG.Algorithm(1).repeat(0)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Algorithm' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "A declared member named `Algorithm` is selected like any member: `G.Algorithm(1)` reads `G`'s `x` and is written at the root, so it can never pass, and the program is refused before it runs, although a zero-iteration loop would never project the step.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `1` (since 08eb5420)."
+  },
+  {
+    "id": "never-passing-read-control-member-without-parameter",
+    "category": "access-boundaries",
+    "source": "H(x) = {\n    public K(z) = z * 2\n    0\n}\nH.K(3)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "Control: `K` depends on no parameter of its owner `H`, so it is exported and readable from anywhere; `H.K(3)` is `6`.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged."
+  },
+  {
+    "id": "never-passing-read-control-read-inside-owner",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    G.F(1)\n}\nG(5)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "Control: `G.F(1)` is written inside `G`'s own body, so every call of `G` that evaluates it is active there; `G(5)` is `6`.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged."
+  },
+  {
+    "id": "never-passing-read-control-runtime-receiver",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nUse(y) = y.F(1)\nUse(G)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "Control: the receiver of `y.F(1)` is a parameter, known only when the program runs, so the read is checked when it runs: `Use(G)` is refused then, naming `F`, as before the decision.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged. Receivers known only at run time — parameters, call results, values that `.Algorithm`, `Cap` and similar operations produce — keep the evaluator's refusal."
+  },
+  {
+    "id": "never-passing-read-open-target-step",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Sub = {\n        public Q = 1\n        x\n    }\n    0\n}\nB = {\n    open G.Sub\n    5\n}\nB",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Sub' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "An `open` target's walk is checked at the level that writes the `open` (RES-08 (b)): `open G.Sub` selects `Sub`, which reads `G`'s `x`, at `B`, outside `G`, where no call of `G` can be active. The walk can never pass, so the program is refused before it runs, although no name is looked up through the open.",
+    "notes": "Owner decision of 2026-12-09 (Option B), check site (b) of RES-08: formerly `5`."
+  },
+  {
+    "id": "never-passing-read-open-target-step-inside-owner",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Sub = {\n        public Q = 1\n        x\n    }\n    B = {\n        open G.Sub\n        Q\n    }\n    B\n}\nG(5)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "Control: the same `open G.Sub` written inside `G` is walked where a call of `G` is active, and `G(5)` is `1`.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged."
+  },
+  {
+    "id": "never-passing-read-opened-name",
+    "category": "access-boundaries",
+    "source": "open F.Box\nF(y) = {\n    public Box = {\n        public R = y\n        0\n    }\n    0\n}\nif(false, R, 3)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'R' on `F.Box` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "The member an `open` provides is checked where the name is written (RES-08 (c)): `R`, provided by `open F.Box`, reads `F`'s `y`, and the name `R` is written at the root, where no call of `F` can be active. The program is refused before it runs, although the branch is never taken.",
+    "notes": "Owner decision of 2026-12-09 (Option B), check site (c) of RES-08: formerly `3`."
+  },
+  {
+    "id": "never-passing-read-opened-name-inside-owner",
+    "category": "access-boundaries",
+    "source": "open F.Box\nF(y) = {\n    public Box = {\n        public R = y\n        0\n    }\n    R + 1\n}\nF(4)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "5"
+      }
+    ],
+    "expectedRaw": "5",
+    "expectedEmittedCount": 1,
+    "explanation": "Control: the same opened name written inside `F` is read where a call of `F` is active, and `F(4)` is `5`.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged."
+  },
+  {
+    "id": "never-passing-read-in-deconstruction-source",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\na, b = G.F(1), 2\n7",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "A deconstruction's source is a row of the level that writes the deconstruction: `G.F(1)` is written at the root, where no call of `G` can be active, so the program is refused before it runs although neither `a` nor `b` is read.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `7`."
+  },
+  {
+    "id": "never-passing-read-in-deconstruction-source-inside-owner",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    a, b = G.F(1), 2\n    a\n}\nG(5)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "Control: the same deconstruction written inside `G` reads `F` where a call of `G` is active, and `G(5)` is `6`.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged."
+  },
+  {
+    "id": "never-passing-read-in-member-body",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nBox = {\n    public R = G.F(1)\n}\n3",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "A path written in a member's body is checked in that body (option C of the 2026-11-29 decision): `R = G.F(1)` is written in `Box`, outside `G`, where no call of `G` can be active, so the program is refused before it runs although nothing reads `R`.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the RES-08 check site of a member's body: formerly `3`."
+  },
+  {
+    "id": "never-passing-read-in-member-body-inside-owner",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    public Box = {\n        public R = G.F(1)\n    }\n    Box.R\n}\nG(5)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "Control: a member body written inside `G` is inside every call of `G` that reads it, and `G(5)` is `6`.",
+    "notes": "Owner decision of 2026-12-09 (Option B): unchanged."
+  },
+  {
+    "id": "never-passing-read-through-reference-chain",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nR = G\nS = R\nif(false, S.F(1), 3)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `S` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "Transparent references are followed to the declaration they name, `S` to `R` to `G`: `S.F(1)` selects `G`'s member `F` at the root, where no call of `G` can be active, so the program is refused before it runs although the branch is never taken.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `3`."
+  },
+  {
+    "id": "never-passing-read-in-argument",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F(z) = z + x\n    0\n}\nH(f) = 3\nH(G.F)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "An argument is a written path like any other: `H(G.F)` selects `G`'s member `F` at the root, where no call of `G` can be active, so the program is refused before it runs although `H` never reads its argument.",
+    "notes": "Owner decision of 2026-12-09 (Option B), the row of the decision's table: formerly `3`."
+  }
+]

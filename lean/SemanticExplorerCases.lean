@@ -11,14 +11,14 @@ Lean/C# divergence on that case.
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
 - surface corpus cases: 2821
-- excluded parse-level cases (Lean has no surface parser): 13
-- Lean-representable surface cases: 2808
+- excluded parse-level cases (Lean has no surface parser): 15
+- Lean-representable surface cases: 2806
 - internal-node cases: 19
-- neutral guards: 2827 case guards + 2 count guards
+- neutral guards: 2825 case guards + 2 count guards
 - supplementary errorObs guards compare supported shared payloads independently
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 2823 programs have no cache observation, which is not an empty cache
+  the other 2821 programs have no cache observation, which is not an empty cache
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_SEMANTIC_EXPLORER = "1"
@@ -12775,12 +12775,6 @@ def case_special__openLocalOnlyCapturedParamsInsideOwner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 101))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.resolve "X"])] [(.call (.resolve "Outer") [.num 1])])
 #guard obs case_special__openLocalOnlyCapturedParamsInsideOwner == "ok raw=102 n=1"
 
--- special__openLocalOnlyCapturedParamsOutsideOwner: Outer(p) = { \n     public Lib = { \n         public X = p + 101 \n     } \n     0 \n } \n A = { \n     open Outer.Lib \n     X \n } \n A
-def case_special__openLocalOnlyCapturedParamsOutsideOwner : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [(.dotCall (.resolve "Outer") "Lib" none)] [] (.resolve "X") none false), privateProp "Outer" (alg ["p"] [] [publicProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 101))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.num 0])] [.resolve "A"])
-#guard obs case_special__openLocalOnlyCapturedParamsOutsideOwner == "err localOnlyProperty"
-
-#guard errorObs case_special__openLocalOnlyCapturedParamsOutsideOwner == .matched (some { kind := "localOnlyProperty", names := ["X", "captured"], counts := [] })
 -- special__openTwoProvidersAmbiguousAtRuntime: L1 = { \n     public X(v) = v + 101 \n } \n L2 = { \n     public X(v) = v + 202 \n } \n K(p) = { \n     open L1, L2 \n     p.X \n } \n K(10)
 def case_special__openTwoProvidersAmbiguousAtRuntime : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L1" (alg [] [] [publicProp "X" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 101))])] []), privateProp "L2" (alg [] [] [publicProp "X" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 202))])] []), privateProp "K" (alg ["p"] [.resolve "L1", .resolve "L2"] [] [(.dotCall (.param "p") "X" none)])] [(.call (.resolve "K") [.num 10])])
@@ -14319,12 +14313,6 @@ def case_special__huntA7Anchor1H08CarriedThroughParamChain : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["b", "y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .mul (.param "y") (.num 10))])) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "G" (alg ["g"] [] [] [(.dotCall (.param "g") "Q" none)])] [(.call (.resolve "G") [.param "b"])])] [(.call (.resolve "F") [(.dotCall (.resolve "F") "p" none), .num 7])])
 #guard obs case_special__huntA7Anchor1H08CarriedThroughParamChain == "ok raw=70 n=1"
 
--- special__huntA7Anchor1H09ContainerReadAtRoot: F(b, y) = { \n   p = { \n     Q = y \n     1 \n   } \n   b.Q \n } \n F.p.Q
-def case_special__huntA7Anchor1H09ContainerReadAtRoot : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["b", "y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1])] [(.dotCall (.param "b") "Q" none)])] [(.dotCall (.dotCall (.resolve "F") "p" none) "Q" none)])
-#guard obs case_special__huntA7Anchor1H09ContainerReadAtRoot == "err localOnlyProperty"
-
-#guard errorObs case_special__huntA7Anchor1H09ContainerReadAtRoot == .matched (some { kind := "localOnlyProperty", names := ["Q", "captured"], counts := [] })
 -- special__huntA7Anchor1H11ContainerThroughLoopState: F(b, y) = { \n   p = { \n     Q = y \n     1 \n   } \n   S(c, n) = c, n + c.Q, n < 10 \n   S(b, 0).while[1] \n } \n F(F.p, 4)
 def case_special__huntA7Anchor1H11ContainerThroughLoopState : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["b", "y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "S" (alg ["c", "n"] [] [] [.param "c", (.binary .add (.param "n") (.dotCall (.param "c") "Q" none)), (.comparison (.param "n") [{ op := .lt, operand := (.num 10) }])])] [(.index (.dotCall (.call (.resolve "S") [.param "b", .num 0]) "while" none) [.num 1])])] [(.call (.resolve "F") [(.dotCall (.resolve "F") "p" none), .num 4])])
@@ -14669,7 +14657,7 @@ def case_special__huntA14Open1O09OpenPrivateNotProvided : Expr :=
 #guard obs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == "err unresolvedImplicitParams"
 
 #guard errorObs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["X"], counts := [] })
--- 2808 differential cases.
+-- 2806 differential cases.
 
 /--
 Machine-checked surface partition count: the id list is built by the same
@@ -17122,7 +17110,6 @@ def surfaceCaseIds : List String := [
   "special__openPublicMember",
   "special__openPrivateMemberHidden",
   "special__openLocalOnlyCapturedParamsInsideOwner",
-  "special__openLocalOnlyCapturedParamsOutsideOwner",
   "special__openTwoProvidersAmbiguousAtRuntime",
   "special__openDuplicateTargetDedup",
   "special__openDuplicateDottedTargetDedup",
@@ -17417,7 +17404,6 @@ def surfaceCaseIds : List String := [
   "special__huntA7Anchor1H05OpenHeadBetween",
   "special__huntA7Anchor1H06CarriedViaCallback",
   "special__huntA7Anchor1H08CarriedThroughParamChain",
-  "special__huntA7Anchor1H09ContainerReadAtRoot",
   "special__huntA7Anchor1H11ContainerThroughLoopState",
   "special__huntA8Alias1X01CarrierForwards",
   "special__huntA8Alias1X02CarrierZeroCall",
@@ -17486,7 +17472,7 @@ def surfaceCaseIds : List String := [
   "special__huntA14Open1O06CountUserCallable",
   "special__huntA14Open1O09OpenPrivateNotProvided"
 ]
-#guard surfaceCaseIds.length == 2808
+#guard surfaceCaseIds.length == 2806
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -17631,5 +17617,5 @@ def internalNodeCaseIds : List String := [
 #guard internalNodeCaseIds.length == 19
 
 -- 19 internal-node cases.
--- Total: 2827 case guards (2808 surface + 19 internal-node).
+-- Total: 2825 case guards (2806 surface + 19 internal-node).
 end SemanticExplorerCases

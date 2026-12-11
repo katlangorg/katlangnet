@@ -80,7 +80,10 @@ public sealed class AliasUnifySeventhReviewRegressionTests
     [Fact]
     public async Task AVerdictReadFromATentativeStretch_IsForgottenWithIt()
     {
-        await OkAsync(TentativeStretchReadByALowerVerdict, "5");
+        // `K = P.Z` reads `P`'s local-only `Z` inside `X`, where no call of `P` can be active: since 2026-12-09 (Option B)
+        // the program is refused before it runs. The refusal leaves the tree unchanged, and the tree still gives 5.
+        var tree = await SixRouteAgreement.RefusedBeforeRunningAsync(TentativeStretchReadByALowerVerdict, "Z");
+        Assert.Equal(("ok", "5"), (tree.Kind, tree.Value));
         var (p, observations) = DetectBody(TentativeStretchReadByALowerVerdict, "P");
         Assert.Equal(new[] { "h" }, p.Params);
         HistoricalContractAssertions.InputWork(observations);

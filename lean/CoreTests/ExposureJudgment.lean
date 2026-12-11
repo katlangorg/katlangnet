@@ -21,6 +21,11 @@ Every program below is the encoded elaborated tree of its source, pinned by
 public outcome of each source; the deliberately changed trees are written here by hand, each next to
 the tree it changes. Members are compared in traversal order. The display path uses property names and `#` for
 anonymous levels and clauses, so different occurrences can have the same display path.
+
+Since the never-passing read (owner decision of 2026-12-09, Option B) a program whose written read can never pass its
+owner's check is refused before it runs (`neverPassingReads`). The witnesses read OUTSIDE their owners are such
+programs: their guards below state the refusal, while `runResult` still evaluates their trees — the evaluation a
+host-built tree keeps, with its run-time check — and every classification guard is unchanged.
 -/
 
 namespace ExposureJudgmentGuards
@@ -69,6 +74,8 @@ def untakenBranchInside : Expr :=
 #guard exposureAgrees untakenBranchInside
 #guard refuses "Outer" "B" ["p"] (runResult untakenBranchOutside)
 #guard atomOf (runResult untakenBranchInside) == some 5
+#guard (neverPassingReads untakenBranchOutside).map (·.map (·.member)) == some ["B"]
+#guard neverPassingFree untakenBranchInside
 
 /-! ## A dependency inherited through a sibling
 
@@ -91,6 +98,8 @@ def siblingOutside : Expr :=
   | .ok (.sequenceValue [.atom 2, .atom 14]) => true
   | _ => false)
 #guard refuses "Quote" "Gross" ["amount"] (runResult siblingOutside)
+#guard (neverPassingReads siblingOutside).map (·.map (·.member)) == some ["Gross"]
+#guard neverPassingFree siblingRows
 
 /-! ## An access that can never succeed where it is written
 
@@ -112,6 +121,10 @@ def neverHereTrue : Expr :=
 #guard exposureAgrees neverHereTrue
 #guard atomOf (runResult neverHereFalse) == some 5
 #guard refuses "Outer" "A" ["p"] (runResult neverHereTrue)
+-- `Outer.A` is written inside `Box.Read`, where no call of `Outer` can be active: both programs are refused before
+-- they run, whichever branch the call would take (formerly `Box.Read(false)` was `5`).
+#guard (neverPassingReads neverHereFalse).map (·.map (·.member)) == some ["A"]
+#guard (neverPassingReads neverHereTrue).map (·.map (·.member)) == some ["A"]
 
 /-! ## Same-named parameters of different owners
 
@@ -133,6 +146,8 @@ def shadowedOutside : Expr :=
 #guard exposureAgrees shadowedOutside
 #guard atomOf (runResult shadowedOwners) == some 25
 #guard refuses "Outer" "Mid" ["x"] (runResult shadowedOutside)
+#guard (neverPassingReads shadowedOutside).map (·.map (·.member)) == some ["Mid"]
+#guard neverPassingFree shadowedOwners
 
 /-! ### The comparison's controls on the same tree
 
@@ -206,12 +221,14 @@ def eagerOwnOpenOutside : Expr :=
 #guard exposureAgrees eagerOwnOpenOutside
 #guard atomOf (runResult eagerOwnOpen) == some 1
 #guard refuses "F" "A" ["y"] (runResult eagerOwnOpenOutside)
+#guard (neverPassingReads eagerOwnOpenOutside).map (·.map (·.member)) == some ["A"]
+#guard neverPassingFree eagerOwnOpen
 
 /-! ## Declaration order and an unrelated reader change nothing
 
 The same `Quote` with its declarations in the reverse order, and with an unrelated root declaration
 `R = Quote.Net`, whose read of `Net` is checked at the root, where no activation of `Quote` exists:
-each member keeps its derived classification. -/
+each member keeps its derived classification (and, since Option B, that read refuses the program before it runs). -/
 
 def siblingRowsReordered : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Quote" (alg ["amount"] [] [{ (publicLocalProp "Gross" (.localCapturedAncestorParams ["amount"]) (alg [] [] [] [(.binary .add (.resolve "Net") (.resolve "Fee"))])) with requiredOwnerDepths := some [("amount", some 0)] }, { (publicLocalProp "Net" (.localCapturedAncestorParams ["amount"]) (alg [] [] [] [(.binary .add (.param "amount") (.resolve "Fee"))])) with requiredOwnerDepths := some [("amount", some 0)] }, privateProp "Fee" (alg [] [] [] [.num 2])] [.resolve "Gross"])] [(.dotCall (.resolve "Quote") "Fee" none), (.call (.resolve "Quote") [.num 10])])
@@ -235,6 +252,10 @@ def byPath (members : Option (List MemberExposure)) : Option (List (String × Me
   [exported ["#", "R"], exported ["#", "Quote", "Fee"], requires ["#", "Quote", "Net"] [("amount", 0)],
    requires ["#", "Quote", "Gross"] [("amount", 0)], exported ["#", "Quote"]]
 #guard exposureAgrees siblingRowsUnrelatedReader
+-- The unrelated reader's read can never pass where it is written: the program is refused before it runs, and its
+-- classification is unchanged.
+#guard (neverPassingReads siblingRowsUnrelatedReader).map (·.map (·.member)) == some ["Net"]
+#guard neverPassingFree siblingRowsReordered
 
 /-! ## Source contexts
 

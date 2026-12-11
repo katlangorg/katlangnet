@@ -22,8 +22,12 @@ public sealed class StaticStructureBranchAgreementTests
             Assert.Equal(expected.Split(','), Assert.IsType<string[]>(inputs.Data));
             Assert.True(queries.Statistics.AuxiliaryWork > 0);
         }
+        // The front end completes every witness. Three of them read a member that depends on the inferred parameter of
+        // its owner where no call of the owner can be active, so they are refused before running (the never-passing
+        // read, owner decision of 2026-12-09, Option B), with that refusal alone; the static facts are unchanged.
         var compiled = FrontEndPipeline.Process(source);
-        Assert.False(compiled.HasErrors, string.Join('\n', compiled.Diagnostics.Select(d => d.Message)));
+        Assert.All(compiled.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error),
+            static d => Assert.True(SourceProvenance.IsNeverPassingRead(d), d.Message));
     }
 
     [Theory]

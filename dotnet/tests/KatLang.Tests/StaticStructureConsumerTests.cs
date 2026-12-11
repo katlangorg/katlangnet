@@ -510,13 +510,24 @@ public sealed class StaticStructureConsumerTests
         Assert.Equal(new Decimal128[] { 3 }, actual.Value);
     }
 
+    /// <summary>
+    /// Written parameter lists escape the circular inference of witness A.3.1. What the front end still reports are the
+    /// reads <c>L</c> and <c>L3</c> make of <c>P.R</c> and <c>P.R2</c>, which with the lists depend on <c>P</c>'s
+    /// parameters and are written outside every call of <c>P</c>: they can never pass, and since the owner decision of
+    /// 2026-12-09 (Option B) they are refused before the program runs although no route reads them. The elaborated tree
+    /// still evaluates.
+    /// </summary>
     [Fact]
     public void ExplicitParametersEscapeTheApprovedCircularInferenceWitness()
     {
         var source = StaticStructureWitnessSources.Cases["A.3.1"].Replace("P = {", "P(x,y) = {", StringComparison.Ordinal)
             .Replace("P(K)", "P(5,6)", StringComparison.Ordinal);
         var result = FrontEndPipeline.Process(source);
-        Assert.False(result.HasErrors, string.Join('\n', result.Diagnostics.Select(d => d.Message)));
+        Assert.All(result.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
+        Assert.Equal(
+            ["Property 'R' on `P` is local-only because it depends on parameter 'x' of `P`",
+                "Property 'R2' on `P` is local-only because it depends on parameter 'y' of `P`"],
+            result.Diagnostics.Select(static diagnostic => diagnostic.Message[..diagnostic.Message.IndexOf(", and no call", StringComparison.Ordinal)]));
         var actual = Evaluator.RunFlat(new Expr.AlgorithmExpr(result.ElaboratedRoot));
         Assert.False(actual.IsError, actual.IsError ? actual.Error.ToString() : "");
         Assert.Equal(new Decimal128[] { 11 }, actual.Value);

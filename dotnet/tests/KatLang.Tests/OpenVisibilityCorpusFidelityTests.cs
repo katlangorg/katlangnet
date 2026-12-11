@@ -73,17 +73,10 @@ public class OpenVisibilityCorpusFidelityTests
                     + "(alg [] [] [] [(.binary .add (.param \"p\") (.num 101))])) with requiredOwnerDepths := some [(\"p\", some 1)] }] [])] [.resolve \"X\"])",
                 "(.call (.resolve \"Outer\") [.num 1])"),
 
-            // `A` opens a provider whose member captures `p`, so A's own summary carries that
-            // requirement too: a container that reads a captured member is local-only in turn.
-            // `A` is written outside `Outer`: the check of `X` can never pass there, so `A` requires nothing (E-18 owner
-            // decision Q1, 2026-11-14; formerly the fail-closed entry `("p", none)`). The access is still refused.
-            ["openLocalOnlyCapturedParamsOutsideOwner"] = Golden(
-                "privateProp \"A\" "
-                    + "(.alias none [(.dotCall (.resolve \"Outer\") \"Lib\" none)] [] (.resolve \"X\") none false), "
-                    + "privateProp \"Outer\" (alg [\"p\"] [] [publicProp \"Lib\" (alg [] [] "
-                    + "[{ (publicLocalProp \"X\" (.localCapturedAncestorParams [\"p\"]) "
-                    + "(alg [] [] [] [(.binary .add (.param \"p\") (.num 101))])) with requiredOwnerDepths := some [(\"p\", some 1)] }] [])] [.num 0])",
-                ResolveA),
+            // `openLocalOnlyCapturedParamsOutsideOwner` has no golden: `A` opens `Outer.Lib` outside `Outer`, so the
+            // check of the opened name `X` can never pass there, and since the owner decision of 2026-12-09 (Option B)
+            // the program is refused before it runs (LocalOnlyProperty), a parse-level C#-only probe. Lean refuses
+            // opened names of this shape with `neverPassingReads` (CoreTests/NeverPassingReads.lean, `openedName`).
 
             // `openTwoProvidersAmbiguous` has no golden: a written name two different providers
             // supply is invalid source (Q-29 A-U, decided 2026-10-06), so the case is a
@@ -280,7 +273,7 @@ public class OpenVisibilityCorpusFidelityTests
             "openPublicMember",                     // public member exposed
             "openPrivateMemberHidden",              // private member not exposed
             "openLocalOnlyCapturedParamsInsideOwner",   // local-only member provided inside its owner
-            "openLocalOnlyCapturedParamsOutsideOwner",  // ... and refused at the access outside it
+            "openLocalOnlyCapturedParamsOutsideOwner",  // ... and refused before running outside it
             "openTwoProvidersAmbiguous",            // two-provider ambiguity of a written name (front end)
             "openTwoProvidersAmbiguousAtRuntime",   // ... and of a lookup only evaluation decides
             "openTwoSpellingsOneProvider",          // one declaration through two spellings is one provider

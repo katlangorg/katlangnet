@@ -150,19 +150,76 @@ internal sealed partial record ConsultedLevelReentryCase
     }
 
     /// <summary>
-    /// The constructed diagnostics as <c>{code} {span}</c>, none for a clean case. A recovery tree is reported in this
-    /// order: the parser's report that <c>P</c> declares <c>p</c> but no output, the undeclared <c>Missing</c> in
-    /// <c>L</c>'s output row, then the open targets in written order, decided after signature completion: the
-    /// unresolved <c>Nowhere</c> and <c>Apply</c>, an algorithm with a parameter and so no provider. Each span is the
-    /// name's own, found in the generated source.
+    /// THE CONSTRUCTED NEVER-PASSING READS (owner decision of 2026-12-09, Option B), in the order the front end's walk of
+    /// the elaborated tree meets them: every read through a statically known receiver of a member that can never pass
+    /// where it is written, as its member, the owner whose parameter it is local-only on, that parameter, and the path as
+    /// written. <c>D</c>'s read of each absent owner's <c>Qk.V</c> (the absence, shared-settlement and mixed-footprint
+    /// series): <c>V</c> needs <c>Qk</c>'s <c>ak</c>, and <c>Qk</c> is on no level of <c>D</c>'s chain. In a re-entry case
+    /// the outside reader's read of <c>D</c>, and <c>M</c>'s reader <c>Z</c>'s: <c>D</c> needs <c>L</c>'s <c>z</c>, and
+    /// both are written outside <c>L</c> (a control's <c>D</c> needs only <c>m</c>, which every reader inside <c>M</c>
+    /// reaches). <c>Z</c> is written after <c>P</c>, but the elaborated <c>M</c> lists its parameterless <c>Z</c> before
+    /// <c>L</c> and <c>P</c> (as the generated Lean trees show), so its read comes first. A recovery tree has other
+    /// errors, so this pass never runs on it. A case with such a read is refused before it runs; its classification is
+    /// unchanged.
+    /// </summary>
+    public IReadOnlyList<(string Member, string Owner, string Parameter, string Path)> ExpectedNeverPassingReads
+    {
+        get
+        {
+            if (Recovering)
+                return [];
+            var reads = new List<(string, string, string, string)>();
+            if (ReadsLevelBinder && ReaderInM)
+                reads.Add(("D", "L", "z", "M.L.D"));
+            for (var k = 1; k <= AbsentOwners; k++)
+                reads.Add(("V", string.Create(CultureInfo.InvariantCulture, $"Q{k}"), string.Create(CultureInfo.InvariantCulture, $"a{k}"),
+                    string.Create(CultureInfo.InvariantCulture, $"Q{k}.V")));
+            if (ReadsLevelBinder)
+                reads.Add(("D", "L", "z", OutsidePath));
+
+            return reads;
+        }
+    }
+
+    /// <summary>The outside reader's path to <c>D</c>, as written.</summary>
+    private string OutsidePath => OutsideRoute switch
+    {
+        ConsultedLevelReentryFamily.OutsideRoute.Name => "L.D",
+        ConsultedLevelReentryFamily.OutsideRoute.Qualified => "M.L.D",
+        _ => "A.D",
+    };
+
+    /// <summary>
+    /// The constructed diagnostics as <c>{code} {span}</c>. A clean case's are its never-passing reads
+    /// (<see cref="ExpectedNeverPassingReads"/>, each <c>LocalOnlyProperty</c> at its written path), none for most. A
+    /// recovery tree is reported in this order: the parser's report that <c>P</c> declares <c>p</c> but no output, the
+    /// undeclared <c>Missing</c> in <c>L</c>'s output row, then the open targets in written order, decided after signature
+    /// completion: the unresolved <c>Nowhere</c> and <c>Apply</c>, an algorithm with a parameter and so no provider. Each
+    /// span is the name's own, found in the generated source.
     /// </summary>
     public IReadOnlyList<string> ExpectedDiagnostics
     {
         get
         {
-            if (!Recovering)
-                return [];
             var lines = Source.Split('\n');
+            if (!Recovering)
+            {
+                // The reads of ExpectedNeverPassingReads, in its order: Z's, D's and X's.
+                var reads = new List<string>();
+                if (ReadsLevelBinder && ReaderInM)
+                    reads.Add(At(DiagnosticCode.LocalOnlyProperty, "public Z = M.L.D + m", "public Z = ".Length, "M.L.D"));
+                for (var k = 1; k <= AbsentOwners; k++)
+                {
+                    var path = string.Create(CultureInfo.InvariantCulture, $"Q{k}.V");
+                    reads.Add(At(DiagnosticCode.LocalOnlyProperty, "public D = C + ", Offset("public D = C + ", path), path));
+                }
+
+                if (ReadsLevelBinder)
+                    reads.Add(At(DiagnosticCode.LocalOnlyProperty, "public X = ", Offset("public X = ", OutsidePath), OutsidePath));
+
+                return reads;
+            }
+
             return
             [
                 At(DiagnosticCode.ExplicitParametersRequireOutput, "P(p) = {", "P(".Length, "p"),
@@ -178,6 +235,22 @@ internal sealed partial record ConsultedLevelReentryCase
                 var column = lines[line].IndexOf(text, StringComparison.Ordinal) + offset + 1;
                 Assert.Equal(name, lines[line].Substring(column - 1, name.Length));
                 return string.Create(CultureInfo.InvariantCulture, $"{code} [{line + 1}:{column}, {line + 1}:{column + name.Length})");
+            }
+
+            // The offset from the start of `text` of the written path `path` that follows it on its one line: the first
+            // occurrence that no letter or digit continues on either side.
+            int Offset(string text, string path)
+            {
+                var line = Assert.Single(lines, candidate => candidate.Contains(text, StringComparison.Ordinal));
+                var start = line.IndexOf(text, StringComparison.Ordinal);
+                for (var at = line.IndexOf(path, start, StringComparison.Ordinal); at >= 0; at = line.IndexOf(path, at + 1, StringComparison.Ordinal))
+                {
+                    var end = at + path.Length;
+                    if ((at == 0 || !char.IsLetterOrDigit(line[at - 1])) && (end == line.Length || !char.IsLetterOrDigit(line[end])))
+                        return at - start;
+                }
+
+                throw new InvalidOperationException($"{Id}: no written {path} after {text}");
             }
         }
     }

@@ -32,6 +32,17 @@ public class TutorialSemanticContractTests
         return error!;
     }
 
+    /// <summary>
+    /// A static read of a local-only member written where no call of its owner can be active: since the never-passing
+    /// read (owner decision of 2026-12-09, Option B) the program is refused before it runs, with that refusal alone.
+    /// </summary>
+    private static KatLangError RefusedBeforeRunning(string source, string member)
+    {
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        Assert.All(failure.Errors, static error => Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code));
+        return Assert.Single(failure.Errors, error => error.Message.StartsWith($"Property '{member}' on ", StringComparison.Ordinal));
+    }
+
     private static Property PropertyOf(Algorithm owner, string name) =>
         Assert.Single(owner.Properties, p => p.Name == name);
 
@@ -65,7 +76,7 @@ public class TutorialSemanticContractTests
 
         // Controls: a genuinely local Inner is neither a root callable nor a structural member.
         RunFailure(BraceOwnedInner + "\nInner(7)", KatLangErrorCode.UnresolvedImplicitParams);
-        RunFailure("Outer(v) = {\n    Inner = v + 1\n    Inner\n}\n\nOuter.Inner", KatLangErrorCode.LocalOnlyProperty);
+        RefusedBeforeRunning("Outer(v) = {\n    Inner = v + 1\n    Inner\n}\n\nOuter.Inner", "Inner");
     }
 
     [Fact]
@@ -119,7 +130,7 @@ public class TutorialSemanticContractTests
         Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, y.Exposure);
 
         Assert.Equal("16\n16", Display(FunctionAndAlgorithm));
-        RunFailure(FunctionAndAlgorithm + "\nG.Y", KatLangErrorCode.LocalOnlyProperty);
+        RefusedBeforeRunning(FunctionAndAlgorithm + "\nG.Y", "Y");
 
         // Owning a property does not restrict higher-order use: G is passable and usable as a callback like any function.
         Assert.Equal("16\n[4, 9]", Display(PropertyOwningCallback));
@@ -158,8 +169,9 @@ public class TutorialSemanticContractTests
 
         Assert.Equal("9", Display(library + "\n\nLib(3)"));
         // Structural access from the root selects Area and refuses it: the root is not
-        // inside `Lib`, the owner of the `r` that Area captures.
-        RunFailure(library + "\n\nLib.Area", KatLangErrorCode.LocalOnlyProperty);
+        // inside `Lib`, the owner of the `r` that Area captures. That read can never pass,
+        // so the program is refused before it runs (Option B, 2026-12-09).
+        RefusedBeforeRunning(library + "\n\nLib.Area", "Area");
         // `open Lib` is refused at the open itself: Lib requires arguments, and open never
         // creates the activation its members would read (a front-end rejection).
         FrontEndRejection("open Lib\n" + library + "\n\nArea", DiagnosticCode.IllegalInOpen, KatLangErrorCode.IllegalInOpen);

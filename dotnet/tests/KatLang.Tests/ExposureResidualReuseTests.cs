@@ -79,13 +79,17 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
         return (diagnostics, ExposureSettlementFrameChargeTests.Metadata(parsed.Root), observations);
     }
 
-    /// <summary>Production, the former walk (the seam) and the unshared settlement publish the same diagnostics and metadata.</summary>
+    /// <summary>
+    /// Production, the former walk (the seam) and the unshared settlement publish the same diagnostics and metadata. A
+    /// <paramref name="clean"/> source publishes no diagnostic but the front end's refusal of a read that can never pass
+    /// where it is written, which some off-chain shapes write (owner decision of 2026-12-09, Option B).
+    /// </summary>
     private static (FrontEndTraversalObservations Production, FrontEndTraversalObservations Former) AssertSameAsFormerWalk(
         string source, AsyncLocal<bool> formerWalk, bool clean = true)
     {
         var production = Parse(source);
         if (clean)
-            Assert.Equal("", production.Diagnostics);
+            AssertOnlyNeverPassingReads(production.Diagnostics);
         var former = With(formerWalk, () => Parse(source));
         Assert.Equal(former.Diagnostics, production.Diagnostics);
         Assert.Equal(former.Metadata, production.Metadata);
@@ -101,7 +105,31 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
 
     private static string Value(string source) => Assert.IsType<RunResult.Success>(KatLangEngine.Run(source)).ToDisplayString();
 
-    private static Algorithm.User Root(string source) => SourceProvenance.ParseValid(source).Root;
+    /// <summary>The published classification; a source refused for a never-passing read still publishes it.</summary>
+    private static Algorithm.User Root(string source) => SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
+
+    /// <summary>Every published diagnostic (<see cref="Parse"/>'s rendering) is the refusal of a never-passing read.</summary>
+    private static void AssertOnlyNeverPassingReads(string diagnostics)
+        => Assert.All(diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries), static line =>
+        {
+            Assert.StartsWith(nameof(DiagnosticCode.LocalOnlyProperty) + "/Error@", line, StringComparison.Ordinal);
+            Assert.EndsWith("can be active where this read is written.", line, StringComparison.Ordinal);
+        });
+
+    /// <summary>
+    /// The program holds a read that can never pass where it is written, so it is refused before it runs (owner decision
+    /// of 2026-12-09, Option B): every error is that refusal.
+    /// </summary>
+    private static void AssertRefusedBeforeRunning(string source)
+    {
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        Assert.NotEmpty(failure.Errors);
+        Assert.All(failure.Errors, static error =>
+        {
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            Assert.EndsWith("can be active where this read is written.", error.Message, StringComparison.Ordinal);
+        });
+    }
 
     private static void AssertLinear(long[] work, string what)
     {
@@ -406,7 +434,7 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
         })
         {
             var normal = Parse(source);
-            Assert.Empty(normal.Diagnostics);
+            AssertOnlyNeverPassingReads(normal.Diagnostics);
             var prior = seam.Value;
             seam.Value = capacity;
             try
@@ -826,7 +854,9 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// (THE ABSENCE RECORD), and so does every one that reaches it; the live table's key omits the site and tests no
     /// asking site, so neither <c>Lib.V</c> nor its seed is ever kept live: every reader settles them in its own Run, and
     /// the frames are exactly the former walk's (kept, they would answer every later reader in one frame, from any
-    /// site). Only the nested read of <c>Cap</c>, which found nothing absent, is kept and taken.
+    /// site). Only the nested read of <c>Cap</c>, which found nothing absent, is kept and taken. <c>Off.G</c> is written
+    /// where no call of <c>Off</c> can be active, so the program is refused before it runs (Option B, 2026-12-09;
+    /// formerly 6, the read never demanded); the settlement is unchanged.
     /// </summary>
     [Fact]
     public void ALiveSettlementWithAnOffChainLookup_IsNeverKept()
@@ -838,7 +868,7 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
         var (production, perRun) = AssertSameAsFormerWalk(text, PropertyExposureResolver.LiveSettlementsPerRunForTesting);
         Assert.Equal(perRun.RequiredAncestorSettlementFrames, production.RequiredAncestorSettlementFrames);
         Assert.True(production.SettlementLiveHits > 0);
-        Assert.Equal("6", Value(text));
+        AssertRefusedBeforeRunning(text);
     }
 
     // ── Live read sets: the level solver's dependency record ─────────────────
@@ -1216,7 +1246,9 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// reader requires the path's input. Parts with owner-qualified requirements take QUALIFIED SEED PARTS: <c>Lib</c>,
     /// the owner of <c>q</c>, is on no level of the readers' chain, so it is looked up once per settlement, charges
     /// nothing and is noted off-chain exactly as the folded settlement noted it per requirement, and every reader keeps
-    /// its own prefix of the <c>p{i}</c>. Taking either part through its names alone would drop those requirements.
+    /// its own prefix of the <c>p{i}</c>. Taking either part through its names alone would drop those requirements. The
+    /// readers of <c>Lib(q)</c>'s members are written where no call of <c>Lib</c> can be active, so that program is refused
+    /// before it runs (Option B, 2026-12-09; formerly 0); the settlement is unchanged.
     /// </summary>
     [Theory]
     [InlineData("path")]
@@ -1244,7 +1276,10 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
                 Enumerable.Range(1, Members).Select(static i => $"p{i}").Order(StringComparer.Ordinal).Select(static name => (name, 0)).ToArray());
         Assert.Contains($"p{Members}", last.RequiredAncestorParameters);
         Assert.Equal(shape != "path", production.SettlementQualifiedPartOwnerLookups > 0);
-        Assert.Equal("0", Value(text));
+        if (shape == "path")
+            Assert.Equal("0", Value(text));
+        else
+            AssertRefusedBeforeRunning(text);
     }
 
     /// <summary>
@@ -1280,7 +1315,8 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// read <c>Q.X</c> and the inner block declares its own <c>Q</c>, which the path, anchored at the library, selects
     /// instead of <c>F</c>'s whether the seed is expanded at each level or carried through with the path unchanged. The
     /// metadata is the former walk's, the readers do not require <c>F</c>'s <c>p3</c>, and none requires <c>F</c>'s <c>y</c>
-    /// through <c>F</c>'s <c>Q</c>.
+    /// through <c>F</c>'s <c>Q</c>. The readers of <c>W1(p3)</c>'s members are written where no call of <c>W1</c> can be
+    /// active, so that program is refused before it runs (Option B, 2026-12-09; formerly 0).
     /// </summary>
     [Theory]
     [InlineData("parameter")]
@@ -1306,8 +1342,14 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
         Assert.Contains($"p{Members}", last.RequiredAncestorParameters);
         Assert.DoesNotContain("y", last.RequiredAncestorParameters);
         if (shape == "parameter")
+        {
             Assert.DoesNotContain("p3", last.RequiredAncestorParameters);
-        Assert.Equal("0", Value(text));
+            AssertRefusedBeforeRunning(text);
+        }
+        else
+        {
+            Assert.Equal("0", Value(text));
+        }
     }
 
     /// <summary>
@@ -1425,7 +1467,9 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// record of the absent owner, <c>T</c>'s settlement would hold from every site and answer <c>G</c>. Without the landing, <c>X</c>'s
     /// settlement would stand from every site and answer <c>Y</c>, which would require <c>F</c>'s names off its chain. The
     /// readers' requirements are checked against an independent oracle, production agrees with the former walk and the
-    /// unshared settlement, the parts were taken owner by owner, and the values are unchanged.
+    /// unshared settlement, and the parts were taken owner by owner. The readers off <c>F</c>'s chain (<c>T</c>, <c>Y</c>)
+    /// can never pass where they are written, so those programs are refused before they run (Option B, 2026-12-09;
+    /// formerly their values were <c>q + 1</c> and <c>q</c>); the bound-then-found value is unchanged.
     /// </summary>
     [Theory]
     [InlineData("bound-then-found")]
@@ -1451,13 +1495,13 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
             case "off-chain-then-found":
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, "H", "T"), ("y", 0));
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, "H", "F", "G"), throughF);
-                Assert.Equal($"{q + 1}", Value(source));
+                AssertRefusedBeforeRunning(source);
                 break;
             case "found-then-off-chain":
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, "H", "F", "X"), throughF);
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, "H", "S"), ("y", 0));
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, "H", "S", "Y"), ("y", 1));
-                Assert.Equal($"{q}", Value(source));
+                AssertRefusedBeforeRunning(source);
                 break;
         }
     }
@@ -1575,11 +1619,12 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// <c>F.Lib.P{i}</c> without calling <c>F</c>, so the owner of the parts' requirements is on no level of the reader's
     /// chain. Each settlement records that owner absent once instead of once per requirement and charges nothing for it:
     /// such a result answers only where its record holds (THE ABSENCE RECORD), and every share mode publishes the same metadata. The
-    /// read stays a latent check: unused, the program's value is 0, and demanding <c>R{K}</c> fails with
-    /// <c>LocalOnlyProperty</c>.
+    /// read is no latent check since the never-passing read (owner decision of 2026-12-09, Option B): it can never pass where
+    /// it is written, so the program is refused before it runs, used or not (formerly, unused, its value was 0, and
+    /// demanding <c>R{K}</c> failed with <c>LocalOnlyProperty</c> when it ran).
     /// </summary>
     [Fact]
-    public void OwnerQualifiedPartsReadWithoutTheirOwner_ChargeNothing_AndKeepTheLatentCheck()
+    public void OwnerQualifiedPartsReadWithoutTheirOwner_ChargeNothing_AndAreRefusedBeforeRunning()
     {
         const int Members = 24;
         var source = OwnerQualifiedRows(Members, "detached");
@@ -1589,10 +1634,8 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
         var root = Root(source);
         for (var i = 1; i <= Members; i++)
             ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, $"R{i}"));
-        Assert.Equal("0", Value(source));
-        var demanded = KatLangEngine.Run(source[..^"0\n".Length] + $"R{Members}\n");
-        var failure = Assert.IsType<RunResult.EvalFailure>(demanded);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        AssertRefusedBeforeRunning(source);
+        AssertRefusedBeforeRunning(source[..^"0\n".Length] + $"R{Members}\n");
     }
 
     /// <summary>
@@ -1654,7 +1697,9 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// late members hold it by reference: their own sets hold names only, but a part holds the path. QUALIFIED SEED PARTS
     /// does not take such a seed (a part with a path is no requirement set); PATH PARTS qualifies it part by part, copying
     /// the path with each part, since no expansion replaces a member path. <c>D</c> requires <c>F</c>'s <c>y</c> through the
-    /// path while <c>G</c>'s names charge nothing off its chain, as in the former walk.
+    /// path while <c>G</c>'s names charge nothing off its chain, as in the former walk. <c>G.Lib.P{K}</c> requires
+    /// <c>G</c>'s parameters and is written where no call of <c>G</c> can be active, so the program is refused before it
+    /// runs (Option B, 2026-12-09; formerly 0, <c>D</c> never demanded).
     /// </summary>
     [Theory]
     [InlineData("X")]
@@ -1673,7 +1718,7 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
             ExposureOpenChainComplexityTests.AssertRequires(reader, ("y", 0));
         else
             ExposureOpenChainComplexityTests.AssertRequires(reader);
-        Assert.Equal("0", Value(text));
+        AssertRefusedBeforeRunning(text);
     }
 
     /// <summary>
@@ -1736,18 +1781,23 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// keys only (THE OFF-CHAIN GAP) and the chain settled in D² + 3D + 2 frames (90 / 306 at 8 / 16 links; 161,202 at
     /// 400). Each one now records <c>F</c> as absent from its site's chain (THE ABSENCE RECORD) and is answered by
     /// footprint from every site whose chain lacks <c>F</c> too: 4D + 2 frames, six more than the on-chain chain's 4D − 4,
-    /// with the metadata of the unshared settlement in every share mode. The read stays a LATENT check: the front end
-    /// accepts the program and charges nothing for <c>F</c>, and demanding the read fails with <c>LocalOnlyProperty</c>
-    /// when the evaluator checks it.
+    /// with the metadata of the unshared settlement in every share mode. The front end still charges nothing for <c>F</c>,
+    /// but since the never-passing read (owner decision of 2026-12-09, Option B) the read is no LATENT check: it can never
+    /// pass where it is written, so the program is refused before it runs, at <c>F.G</c>, whether or not anything demands
+    /// it (formerly the front end accepted it, and demanding the read failed with <c>LocalOnlyProperty</c> when the
+    /// evaluator checked it).
     /// </summary>
     [Fact]
-    public void AnOffChainTerminal_IsLinear_AndItsLatentCheckIsObservable()
+    public void AnOffChainTerminal_IsLinear_AndItsReadIsRefusedBeforeRunning()
     {
         foreach (var links in new[] { 8, 16, 100, 400 })
         {
             var source = OffChainTerminalChain(links);
             var footprint = Parse(source);
-            Assert.Equal("", footprint.Diagnostics);
+            Assert.Equal(
+                "LocalOnlyProperty/Error@[5:22, 5:25): Property 'G' on `F` is local-only because it depends on parameter 'y' of `F`, "
+                + "and no call of `F` can be active where this read is written.",
+                footprint.Diagnostics);
             Assert.Equal(InMode(Mode.ExactBoundOwners, () => Parse(source)).Metadata, footprint.Metadata);
             if (links <= 100)
                 Assert.Equal(InMode(Mode.Unshared, () => Parse(source)).Metadata, footprint.Metadata);
@@ -1761,14 +1811,7 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, $"P{i}", "A"));
         }
 
-        Assert.Equal("0", Value(OffChainTerminalChain(8)));
-        var demanded = KatLangEngine.Run(OffChainTerminalChain(8, "P8.A(1)"));
-        var failure = Assert.IsType<RunResult.EvalFailure>(demanded);
-        var error = Assert.Single(failure.Errors);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-        var inner = error.Source;
-        while (inner is EvalError.WithContext context)
-            inner = context.Inner;
-        Assert.Equal("G", Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName);
+        foreach (var output in new[] { "0", "P8.A(1)" })
+            NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(OffChainTerminalChain(8, output)), "G", 5, 22);
     }
 }

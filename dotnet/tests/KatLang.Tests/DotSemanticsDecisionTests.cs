@@ -72,9 +72,11 @@ public class DotSemanticsDecisionTests
         { "callable alias of the member", ObjStringCallable + "A = Obj.string\nA(3)", "ok 6", "" },
         { "member without output", "Obj = {\n    public string = {\n        A = 1\n    }\n    7\n}\nObj.string", "err MissingOutput", "" },
 
-        // Selection then accessibility: an inaccessible or branch-only member is an error, never the intrinsic.
-        { "local-only member", "G(x) = {\n    public Sub = {\n        public string = x + 1\n        0\n    }\n    0\n}\nG.Sub.string", "err LocalOnlyProperty", "" },
-        { "local-only member at the final edge", "G(x) = {\n    public string = x + 1\n    0\n}\nG.string", "err LocalOnlyProperty", "" },
+        // Selection then accessibility: an inaccessible or branch-only member is an error, never the intrinsic. Read at
+        // the root, where no call of G can be active, the local-only member can never pass: the program is refused before
+        // it runs (the never-passing read, owner decision of 2026-12-09, Option B; formerly the same error at run time).
+        { "local-only member", "G(x) = {\n    public Sub = {\n        public string = x + 1\n        0\n    }\n    0\n}\nG.Sub.string", "refused LocalOnlyProperty", "" },
+        { "local-only member at the final edge", "G(x) = {\n    public string = x + 1\n    0\n}\nG.string", "refused LocalOnlyProperty", "" },
         { "branch-only member", "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nUse(o) = o.string\nUse(F)", "err LocalOnlyProperty", "" },
         { "branch-only member, root", "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nF.string", "err LocalOnlyProperty", "" },
 
@@ -94,7 +96,7 @@ public class DotSemanticsDecisionTests
     [MemberData(nameof(StringRouteMatrix))]
     public async Task Q17_StringRoute_IsMemberFirst(string name, string source, string expected, string hostLog)
     {
-        var (observation, _) = await AllRoutesAsync(source);
+        var (observation, _) = await AllRoutesAsync(source, expectParseFailure: expected.StartsWith("refused ", StringComparison.Ordinal));
         AssertOutcome(name, observation, expected);
         Assert.Equal(hostLog, string.Join(",", observation.HostCalls));
     }
@@ -245,7 +247,8 @@ public class DotSemanticsDecisionTests
         { "canonical Math member", "(Math.Abs)(-3), (Math.Pow)(2, 5)", "ok S[3, 32]" },
         { "user module named Math is ordinary", "Math = {\n    public Abs(x) = 100\n}\n(Math.Abs)(-3)", "ok 100" },
         { "missing Math member is a computed value", "(Math.abs)(-3)", "err NotAnAlgorithm" },
-        { "inaccessible member", "G(p) = {\n    public Sub = {\n        public M(x) = x * p\n        0\n    }\n    0\n}\n(G.Sub.M)(5)", "err LocalOnlyProperty" },
+        // Read at the root, the inaccessible member can never pass: refused before running (Option B, 2026-12-09).
+        { "inaccessible member", "G(p) = {\n    public Sub = {\n        public M(x) = x * p\n        0\n    }\n    0\n}\n(G.Sub.M)(5)", "refused LocalOnlyProperty" },
         { "member's own arity", Box + "(Box.G)()", "err ArityMismatch" },
         { "computed extension value", "Inc(x) = x + 1\n(5.Inc)()", "err NotAnAlgorithm" },
         { "computed extension value with an argument", "Inc(x) = x + 1\n(5.Inc)(1)", "err NotAnAlgorithm" },
@@ -263,7 +266,7 @@ public class DotSemanticsDecisionTests
     [MemberData(nameof(CalleeMatrix))]
     public async Task Q18_Callee_CarriesTheProjectedIdentity(string name, string source, string expected)
     {
-        var (observation, _) = await AllRoutesAsync(source);
+        var (observation, _) = await AllRoutesAsync(source, expectParseFailure: expected.StartsWith("refused ", StringComparison.Ordinal));
         AssertOutcome(name, observation, expected);
     }
 
@@ -442,9 +445,11 @@ public class DotSemanticsDecisionTests
         { "MAY: through a .string edge on a parameter", "Use(p) = p.string.Q\n7", "ok 7" },
         { "MAY: clause branch binder", "F(0) = 0\nF(n) = n.G\nF(0)", "ok 0" },
 
-        // NEVER: a structural member is selected (accessibility is checked at run time), or `.string`.
+        // NEVER: a structural member is selected (accessibility is checked afterwards), or `.string`. An inaccessible
+        // member written where no call of its owner can be active is refused before the program runs, unused or not
+        // (the never-passing read, owner decision of 2026-12-09, Option B; formerly "ok 7").
         { "NEVER: declared member", "Obj = {\n    public size = 3\n}\nGet(o) = Obj.size\nGet(0)", "ok 3" },
-        { "NEVER: inaccessible declared member", "G(x) = {\n    public Sub = {\n        public size = x + 1\n        0\n    }\n    0\n}\nGet(o) = G.Sub.size\n7", "ok 7" },
+        { "NEVER: inaccessible declared member", "G(x) = {\n    public Sub = {\n        public size = x + 1\n        0\n    }\n    0\n}\nGet(o) = G.Sub.size\n7", "refused LocalOnlyProperty" },
         { "NEVER: branch-only member", "F(0) = {\n    size = 1\n    0\n}\nF(n) = n\nGet(o) = F.size\n7", "ok 7" },
         { "NEVER: .string intrinsic", "Get(o) = 5.string\nGet(0)", "ok '5'" },
         { "NEVER: .string member", ObjStringValue + "Get(o) = Obj.string\nGet(0)", "ok 5" },
@@ -461,6 +466,13 @@ public class DotSemanticsDecisionTests
         {
             var (accepted, _) = await AllRoutesAsync(source);
             AssertOutcome(name, accepted, expected);
+            return;
+        }
+
+        if (expected.StartsWith("refused ", StringComparison.Ordinal))
+        {
+            var (refused, _) = await AllRoutesAsync(source, expectParseFailure: true);
+            AssertOutcome(name, refused, expected);
             return;
         }
 
@@ -869,6 +881,19 @@ public class DotSemanticsDecisionTests
         {
             Assert.True(observation.Kind == "ok", $"{name}: {observation}");
             Assert.Equal(expected[3..], observation.Value);
+            return;
+        }
+
+        if (expected.StartsWith("refused ", StringComparison.Ordinal))
+        {
+            // Refused before running: every error is the front end's refusal of a read that can never pass.
+            Assert.True(observation.Kind == "parse", $"{name}: {observation}");
+            Assert.NotEmpty(observation.Errors);
+            Assert.All(observation.Errors, error =>
+            {
+                Assert.StartsWith(expected["refused ".Length..] + ":", error, StringComparison.Ordinal);
+                Assert.Contains("can be active where this read is written.", error, StringComparison.Ordinal);
+            });
             return;
         }
 

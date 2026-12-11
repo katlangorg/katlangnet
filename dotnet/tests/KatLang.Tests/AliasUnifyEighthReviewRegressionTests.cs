@@ -108,8 +108,11 @@ public sealed class AliasUnifyEighthReviewRegressionTests
     {
         // Lib's row `5.x` gives a dot edge the member x: Lib may infer x as a fallback name (here it does: 5 has no x), so
         // A = x may read Lib's parameter — a runtime reference whose members only the run knows. `Lib.A.bar` may take
-        // its fallback, so the closed list checks nothing.
-        await OkAsync("Lib = {\n    public A = x\n    5.x\n}\nG(p) = Lib.A.bar + p\n5", "5");
+        // its fallback, so the closed list checks nothing. Lib does infer x, so `A` is local-only and `G`'s read
+        // `Lib.A`, where no call of Lib can be active, can never pass: since 2026-12-09 (Option B) the program is refused
+        // before it runs, and its unchanged tree still gives 5.
+        var tree = await SixRouteAgreement.RefusedBeforeRunningAsync("Lib = {\n    public A = x\n    5.x\n}\nG(p) = Lib.A.bar + p\n5", "A");
+        Assert.Equal(("ok", "5"), (tree.Kind, tree.Value));
     }
 
     // ── An abandoned receiver chase resumes where it stopped ──

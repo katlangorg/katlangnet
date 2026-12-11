@@ -427,8 +427,9 @@ public class ReadOnlyViewStorageContractTests
 
         // Error payloads.
         sites["EvalError.AmbiguousOpen.Providers"] = () => AmbiguousOpenError().Providers;
+        // A run-time receiver: written through the declaration itself the read is refused before running.
         sites["EvalError.LocalOnlyProperty.RequiredParameters"] = () => Innermost<EvalError.LocalOnlyProperty>(
-            Failure("Outer(n) = {\n    Inner = n + 1\n    Inner\n}\nOuter.Inner")).RequiredParameters!;
+            Failure("Outer(n) = {\n    Inner = n + 1\n    Inner\n}\nUse(o) = o.Inner\nUse(Outer)")).RequiredParameters!;
         sites["EvalError.UnresolvedImplicitParams.ParamNames"] = () => Innermost<EvalError.UnresolvedImplicitParams>(
             Failure("Add(acc, item) = acc + item\nreduce([1, 2], Add, Add)")).ParamNames;
         sites["ImplicitParameterContext.ParamNames"] = () => Context<ImplicitParameterContext>(

@@ -48,7 +48,12 @@ public sealed class ExposureJudgmentTests
 
     private static string Source(string name) => (string)Witnesses.Single(row => (string)row[0] == name)[1];
 
-    private static Algorithm.User Root(string name) => SourceProvenance.ParseValid(Source(name)).Root;
+    /// <summary>
+    /// The elaborated witness. The witnesses read outside their owners are refused before they run (the never-passing
+    /// read, owner decision of 2026-12-09, Option B), so the tree is taken allowing that refusal: its classification is
+    /// published either way.
+    /// </summary>
+    private static Algorithm.User Root(string name) => SourceProvenance.ParseAllowingNeverPassingReads(Source(name)).Root;
 
     private static Property Member(Algorithm root, params string[] path) => ExposureOpenChainComplexityTests.Member(root, path);
 
@@ -71,14 +76,14 @@ public sealed class ExposureJudgmentTests
 
     private static string Value(string name) => OffChainExposureDecisionTests.Value(Source(name)).ReplaceLineEndings("\n");
 
-    private static void AssertRefused(string name, string member, int line, int column)
-        => OffChainExposureDecisionTests.AssertRefused(Source(name), member, line, column);
+    private static void AssertRefusedBeforeRunning(string name, string member, int line, int column)
+        => OffChainExposureDecisionTests.AssertRefusedBeforeRunning(Source(name), member, line, column);
 
     [Theory]
     [MemberData(nameof(Witnesses))]
     public void LeanWitness_IsTheActualElaboratedSource(string name, string source)
     {
-        var encoded = LeanAstEncoder.EncodeProgram(SourceProvenance.ParseValid(source).Root);
+        var encoded = LeanAstEncoder.EncodeProgram(SourceProvenance.ParseAllowingNeverPassingReads(source).Root);
         AssertLeanContains($"def {name} : Expr :=\n  {encoded}\n");
     }
 
@@ -90,8 +95,8 @@ public sealed class ExposureJudgmentTests
 
     /// <summary>
     /// A GENUINE CAPTURE IN AN UNCHOSEN BRANCH: <c>B</c> requires exactly <c>Outer</c>'s <c>p</c>, which the literal
-    /// <c>false</c> does not remove. <c>Outer.B</c> selects <c>B</c> and is refused naming it; inside the owning call the
-    /// branch that runs gives <c>5</c>.
+    /// <c>false</c> does not remove. <c>Outer.B</c> selects <c>B</c> and is refused before running, naming it; inside the
+    /// owning call the branch that runs gives <c>5</c>.
     /// </summary>
     [Fact]
     public void AGenuineCaptureInAnUnchosenBranch_StaysARequirement()
@@ -103,14 +108,14 @@ public sealed class ExposureJudgmentTests
             AssertRequires(Member(root, "Outer", "B"), ("p", 0));
         }
 
-        AssertRefused("untakenBranchOutside", "B", 5, 1);
+        AssertRefusedBeforeRunning("untakenBranchOutside", "B", 5, 1);
         Assert.Equal("5", Value("untakenBranchInside"));
     }
 
     /// <summary>
     /// A DEPENDENCY INHERITED THROUGH A SIBLING: <c>Fee</c> is exported; <c>Net</c> and <c>Gross</c> each require
     /// exactly <c>Quote</c>'s <c>amount</c>, although <c>Gross</c> names only siblings. The rows are <c>2</c> and
-    /// <c>14</c>, and <c>Quote.Gross</c> is refused naming <c>Gross</c>. Visibility is no part of the decision: the
+    /// <c>14</c>, and <c>Quote.Gross</c> is refused before running, naming <c>Gross</c>. Visibility is no part of the decision: the
     /// private <c>Fee</c> and the public <c>Net</c> and <c>Gross</c> are classified by what they read.
     /// </summary>
     [Fact]
@@ -128,15 +133,16 @@ public sealed class ExposureJudgmentTests
         }
 
         Assert.Equal("2\n14", Value("siblingRows"));
-        AssertRefused("siblingOutside", "Gross", 7, 1);
+        AssertRefusedBeforeRunning("siblingOutside", "Gross", 7, 1);
     }
 
     /// <summary>
     /// AN ACCESS THAT CAN NEVER SUCCEED WHERE IT IS WRITTEN: <c>A</c> requires exactly <c>Outer</c>'s <c>p</c>, and
     /// <c>Read</c> is exported — its own <c>take</c> is supplied at its call, and <c>Outer.A</c> written inside
-    /// <c>Box.Read</c> is checked there, where no activation of <c>Outer</c> can exist. <c>Box.Read(false)</c> is
-    /// <c>5</c>; <c>Box.Read(true)</c> is refused at the inner access (line 6, column 34), naming <c>A</c>. Refusing
-    /// <c>Read</c> would reject the first program and place the second error at the wrong member.
+    /// <c>Box.Read</c> is checked there, where no activation of <c>Outer</c> can exist. Since the never-passing read
+    /// (Option B, 2026-12-09) both programs are refused before they run, at the inner access (line 6, column 34),
+    /// naming <c>A</c> — formerly <c>Box.Read(false)</c> was <c>5</c> and only <c>Box.Read(true)</c> was refused, when
+    /// it ran. The classification is unchanged: charging <c>Read</c> would place the refusal at the wrong member.
     /// </summary>
     [Fact]
     public void AnAccessThatCanNeverSucceedWhereItIsWritten_IsNoRequirementOfItsReader()
@@ -150,15 +156,15 @@ public sealed class ExposureJudgmentTests
             AssertRequires(Member(root, "Box", "Read"));
         }
 
-        Assert.Equal("5", Value("neverHereFalse"));
-        AssertRefused("neverHereTrue", "A", 6, 34);
+        AssertRefusedBeforeRunning("neverHereFalse", "A", 6, 34);
+        AssertRefusedBeforeRunning("neverHereTrue", "A", 6, 34);
     }
 
     /// <summary>
     /// SAME-NAMED PARAMETERS OF DIFFERENT OWNERS: <c>B</c> requires <c>Mid</c>'s <c>x</c> (owner depth 0) and, through
     /// <c>A</c>, <c>Outer</c>'s <c>x</c> (owner depth 1); <c>C</c> requires only <c>Outer</c>'s <c>x</c>. Every member's
     /// names are <c>[x]</c>, so only the owner positions tell <c>B</c> and <c>C</c> apart (the Lean module's controls
-    /// change exactly that). <c>Outer(10)</c> is <c>13 + 12</c>; <c>Outer.Mid(2)</c> is refused naming <c>Mid</c>.
+    /// change exactly that). <c>Outer(10)</c> is <c>13 + 12</c>; <c>Outer.Mid(2)</c> is refused before running, naming <c>Mid</c>.
     /// </summary>
     [Fact]
     public void SameNamedParametersOfDifferentOwners_AreDifferentRequirements()
@@ -174,7 +180,7 @@ public sealed class ExposureJudgmentTests
         }
 
         Assert.Equal("25", Value("shadowedOwners"));
-        AssertRefused("shadowedOutside", "Mid", 10, 1);
+        AssertRefusedBeforeRunning("shadowedOutside", "Mid", 10, 1);
     }
 
     /// <summary>
@@ -196,7 +202,7 @@ public sealed class ExposureJudgmentTests
     /// <summary>
     /// THE EAGER OWN-OPEN CHARGE (E-18 I25, a documented exception the judgment keeps): no lookup of
     /// <c>A = { open Lib.Sub ⏎ 1 }</c> reaches its open, yet the walk of its dotted target is charged, so <c>A</c>
-    /// requires <c>F</c>'s <c>y</c>; <c>F(5)</c> is <c>1</c> and <c>F.A</c> is refused naming <c>A</c>.
+    /// requires <c>F</c>'s <c>y</c>; <c>F(5)</c> is <c>1</c> and <c>F.A</c> is refused before running, naming <c>A</c>.
     /// </summary>
     [Fact]
     public void TheEagerOwnOpenCharge_IsPartOfTheJudgment()
@@ -210,13 +216,15 @@ public sealed class ExposureJudgmentTests
         }
 
         Assert.Equal("1", Value("eagerOwnOpen"));
-        AssertRefused("eagerOwnOpenOutside", "A", 15, 1);
+        AssertRefusedBeforeRunning("eagerOwnOpenOutside", "A", 15, 1);
     }
 
     /// <summary>
     /// DECLARATION ORDER AND AN UNRELATED READER CHANGE NOTHING: the same <c>Quote</c> with its declarations reversed,
     /// and with a root declaration <c>R = Quote.Net</c> whose read of <c>Net</c> is checked at the root (where it can
-    /// never pass, so <c>R</c> requires nothing): every member keeps its classification and the rows are unchanged.
+    /// never pass, so <c>R</c> requires nothing): every member keeps its classification. The reordered rows are
+    /// unchanged; the unrelated reader's read refuses its program before it runs (Option B, 2026-12-09; formerly its
+    /// rows were the same <c>2</c> and <c>14</c>).
     /// </summary>
     [Fact]
     public void DeclarationOrderAndAnUnrelatedReader_ChangeNoClassification()
@@ -228,9 +236,10 @@ public sealed class ExposureJudgmentTests
             AssertRequires(Member(root, "Quote", "Fee"));
             AssertRequires(Member(root, "Quote", "Net"), ("amount", 0));
             AssertRequires(Member(root, "Quote", "Gross"), ("amount", 0));
-            Assert.Equal("2\n14", Value(name));
         }
 
+        Assert.Equal("2\n14", Value("siblingRowsReordered"));
+        AssertRefusedBeforeRunning("siblingRowsUnrelatedReader", "Net", 7, 5);
         AssertRequires(Member(Root("siblingRowsUnrelatedReader"), "R"));
     }
 

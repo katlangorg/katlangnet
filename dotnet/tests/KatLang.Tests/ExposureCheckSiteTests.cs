@@ -26,7 +26,9 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// </summary>
 public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
 {
-    private static Algorithm.User Root(string source) => SourceProvenance.ParseValid(source).Root;
+    // The front end accepts the source or refuses only its never-passing reads (owner decision of 2026-12-09, Option B), a
+    // pass that changes no metadata: the classifications below are those of the published tree either way.
+    private static Algorithm.User Root(string source) => SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
 
     private static Property Member(Algorithm root, params string[] path) => ExposureOpenChainComplexityTests.Member(root, path);
 
@@ -74,54 +76,50 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
     /// A CHECK THAT CAN NEVER PASS IS NO REQUIREMENT OF THE READER, ON EVERY ROUTE TO THE MEMBER (RES-08: the requirement
     /// counts whether it is reached "via a structural path, via an opened name, or via a dot fallback that may be
     /// selected, unless its check can never pass where it is made"). <c>R</c>'s read of <c>F.A</c> is checked in
-    /// <c>R</c>'s scope, where <c>F</c> is no static ancestor, so <c>H</c> requires nothing, in every share mode, and
-    /// <c>F.H(1)</c> runs from outside <c>F</c>. Before the decision every one of these readers was published local-only
-    /// on <c>y</c> and the outer call was refused at <c>H</c>.
+    /// <c>R</c>'s scope, where <c>F</c> is no static ancestor, so <c>H</c> requires nothing, in every share mode. Before
+    /// the decision every one of these readers was published local-only on <c>y</c> and the outer call was refused at
+    /// <c>H</c>. Since the owner decision of 2026-12-09 (Option B, THE NEVER-PASSING READ) that read is itself a program
+    /// error: every program here is refused before it runs, at <c>F.A</c> (<paramref name="line"/>,
+    /// <paramref name="column"/>), whatever its row; from 2026-11-29 until then <c>F.H(1)</c> and <c>F(5)</c> gave
+    /// <c>1</c> (<c>2</c> through <c>receiver-value</c>). The classification is unchanged.
     /// </summary>
     [Theory]
-    [InlineData("path", "1")]
-    [InlineData("deep-path", "1")]
-    [InlineData("sibling", "1")]
-    [InlineData("two-hops", "1")]
-    [InlineData("receiver-value", "2")]
-    [InlineData("opened-name", "1")]
-    [InlineData("opened-step", "1")]
-    [InlineData("opened-then-path", "1")]
-    public void ACheckThatCanNeverPass_IsNoRequirement_OnEveryRouteToTheMember(string route, string value)
+    [InlineData("path", 6, 30)]
+    [InlineData("deep-path", 6, 45)]
+    [InlineData("sibling", 7, 15)]
+    [InlineData("two-hops", 7, 22)]
+    [InlineData("receiver-value", 7, 30)]
+    [InlineData("opened-name", 7, 30)]
+    [InlineData("opened-step", 7, 45)]
+    [InlineData("opened-then-path", 7, 45)]
+    public void ACheckThatCanNeverPass_IsNoRequirement_OnEveryRouteToTheMember(string route, int line, int column)
     {
         OffChainExposureDecisionTests.AssertEveryModeAgrees(NeverPassing(route, "0"));
         var root = Root(NeverPassing(route, "0"));
         AssertRequires(Member(root, "F", "A"), ("y", 0));
         AssertRequires(Member(root, "F", "H"));
-        Assert.Equal(value, OffChainExposureDecisionTests.Value(NeverPassing(route, "F.H(1)")));
-        Assert.Equal(value, OffChainExposureDecisionTests.Value(NeverPassing(route, "F(5)")));
+        foreach (var row in new[] { "0", "F.H(1)", "F(5)" })
+            OffChainExposureDecisionTests.AssertRefusedBeforeRunning(NeverPassing(route, row), "A", line, column);
     }
 
     /// <summary>
-    /// THE RUNTIME CHECK IS NOT WEAKENED. The same members with the branch that reads <c>F.A</c> taken: the front end
-    /// still charges the reader nothing and accepts the program, and the demanded read is refused where the evaluator
-    /// makes it, at <c>A</c> inside <c>R</c>, from every reader — also from inside <c>F</c>'s own activation, which is
-    /// not on <c>R</c>'s chain.
+    /// THE CHECK IS NOT WEAKENED. The same members with the branch that reads <c>F.A</c> taken: the front end still
+    /// charges the reader nothing, and the read is refused at <c>A</c> inside <c>R</c>, from every reader — also from
+    /// inside <c>F</c>'s own activation, which is not on <c>R</c>'s chain. Until the owner decision of 2026-12-09
+    /// (Option B) the front end accepted these programs and the evaluator refused the demanded read where it made it;
+    /// the same read is now refused before the program runs, at its written path.
     /// </summary>
     [Theory]
-    [InlineData("path")]
-    [InlineData("receiver-value")]
-    [InlineData("opened-name")]
-    public void ADemandedImpossibleAccess_StillFailsAtTheInnerMember(string route)
+    [InlineData("path", 6, 29)]
+    [InlineData("receiver-value", 7, 29)]
+    [InlineData("opened-name", 7, 29)]
+    public void ADemandedImpossibleAccess_StillFailsAtTheInnerMember(string route, int line, int column)
     {
         static string Demanded(string route, string row) => NeverPassing(route, row).Replace("if(false, F.A, 0)", "if(true, F.A, 0)");
         OffChainExposureDecisionTests.AssertEveryModeAgrees(Demanded(route, "0"));
         AssertRequires(Member(Root(Demanded(route, "0")), "F", "H"));
         foreach (var row in new[] { "F.H(1)", "F(5)", "Box.R" })
-        {
-            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(Demanded(route, row)));
-            var error = Assert.Single(failure.Errors);
-            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-            var inner = error.Source;
-            while (inner is EvalError.WithContext context)
-                inner = context.Inner;
-            Assert.Equal("A", Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName);
-        }
+            OffChainExposureDecisionTests.AssertRefusedBeforeRunning(Demanded(route, row), "A", line, column);
     }
 
     /// <summary>
@@ -142,7 +140,7 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         AssertRequires(Member(root, "F", "H"), ("x", 0));
         AssertRequires(Member(root, "F", "Inner", "D"), ("x", 1));
         Assert.Equal("13", OffChainExposureDecisionTests.Value(own + "F(5)\n"));
-        OffChainExposureDecisionTests.AssertRefused(own + "F.H(1)\n", "H", 9, 1);
+        OffChainExposureDecisionTests.AssertRefusedBeforeRunning(own + "F.H(1)\n", "H", 9, 1);
 
         const string common = "Q(q) = {\nLib = { public V = q + 1 }\nReader(r) = {\npublic W = Lib.V + r\nW\n}\n"
             + "Opener = {\nopen Lib\npublic U = V + 1\nU\n}\nReader(1) + Opener\n}\n";
@@ -158,7 +156,7 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         OffChainExposureDecisionTests.AssertEveryModeAgrees(block + "F(5)\n");
         AssertRequires(Member(Root(block + "F(5)\n"), "F", "H"), ("y", 0));
         Assert.Equal("7", OffChainExposureDecisionTests.Value(block + "F(5)\n"));
-        OffChainExposureDecisionTests.AssertRefused(block + "F.H(1)\n", "H", 6, 1);
+        OffChainExposureDecisionTests.AssertRefusedBeforeRunning(block + "F.H(1)\n", "H", 6, 1);
 
         // Lib is declared in F: its member's read of F.A is checked on a chain that holds F.
         const string inside = "F(y) = {\nA = y + 1\nLib = { public R = F.A }\npublic H(k) = Lib.R + k\nH(1)\n}\n";
@@ -168,12 +166,13 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         AssertRequires(Member(root, "F", "H"), ("y", 0));
         Assert.Equal("7", OffChainExposureDecisionTests.Value(inside + "F(5)\n"));
 
-        // K's x is K's own: F's x, off K's chain, is never charged to it, and K.H(1) reads its own argument only where
-        // nothing demands F.G.
+        // K's x is K's own: F's x, off K's chain, is never charged to it. The read of F.G in K.H can never pass, so since
+        // the owner decision of 2026-12-09 (Option B) the program is refused before it runs (it gave 6, nothing demanding
+        // F.G); the classification is unchanged.
         const string sameName = "F(x) = {\npublic G = x + 1\n0\n}\nK(x) = {\npublic H(k) = [F.G, x + k][1]\nH(1)\n}\n";
         OffChainExposureDecisionTests.AssertEveryModeAgrees(sameName + "K(5)\n");
         AssertRequires(Member(Root(sameName + "K(5)\n"), "K", "H"), ("x", 0));
-        Assert.Equal("6", OffChainExposureDecisionTests.Value(sameName + "K(5)\n"));
+        OffChainExposureDecisionTests.AssertRefusedBeforeRunning(sameName + "K(5)\n", "G", 6, 16);
     }
 
     /// <summary>
@@ -192,7 +191,7 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         AssertRequires(Member(root, "F", "Lib", "Sub"), ("y", 1));
         AssertRequires(Member(root, "F", "H"), ("y", 0));
         Assert.Equal("2", OffChainExposureDecisionTests.Value(walk + "F(5)\n"));
-        OffChainExposureDecisionTests.AssertRefused(walk + "F.H(1)\n", "H", 12, 1);
+        OffChainExposureDecisionTests.AssertRefusedBeforeRunning(walk + "F.H(1)\n", "H", 12, 1);
 
         // B = F.Lib is a transparent reference declared in F: crossing it as a receiver selects Lib in F's scope.
         const string crossing = "F(y) = {\nLib = {\npublic Sub = {\npublic Q = 1\ny\n}\n}\nB = F.Lib\npublic H(k) = B.Sub.Q + k\nH(1)\n}\n";
@@ -260,9 +259,13 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
                 return $"{member}: {property.Exposure} [{string.Join(",", (property.CaptureRequirements ?? []).Select(capture => $"{capture.Name}@{capture.OwnerDepth}"))}]";
             }));
             var result = KatLangEngine.Run(source);
-            var ran = result is RunResult.Success success
-                ? success.ToDisplayString()
-                : string.Join(",", Assert.IsType<RunResult.EvalFailure>(result).Errors.Select(error => error.Code.ToString()));
+            var ran = result switch
+            {
+                RunResult.Success success => success.ToDisplayString(),
+                // A never-passing read is refused before the program runs (owner decision of 2026-12-09, Option B).
+                RunResult.ParseFailure refused => "refused before running: " + string.Join(",", refused.Errors.Select(error => error.Code.ToString())),
+                _ => string.Join(",", Assert.IsType<RunResult.EvalFailure>(result).Errors.Select(error => error.Code.ToString())),
+            };
             expected ??= requirements;
             outcome ??= ran;
             Assert.Equal(expected, requirements);
@@ -388,6 +391,8 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         var source = Reused(shape);
         var expected = OffChainExposureDecisionTests.AssertEveryModeAgrees(source);
         var production = OffChainExposureDecisionTests.Parse(source).Observations;
+        static string Diagnostics(ParseResult parsed) => string.Join("\n", parsed.Diagnostics.Select(diagnostic => $"{diagnostic.Code}@{diagnostic.Span}: {diagnostic.Message}"));
+        var productionDiagnostics = Diagnostics(Parser.Parse(source));
         Assert.True(production.SettlementAbsenceTests > 0 || shape == "component-after-read");
         foreach (var (name, seam) in new (string, AsyncLocal<bool>)[]
         {
@@ -405,7 +410,8 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         {
             var observations = new FrontEndTraversalObservations();
             var parsed = With(seam, () => Parser.ParseObserved(source, options: null, observations));
-            Assert.Empty(parsed.Diagnostics);
+            // Production's diagnostics: none, or the never-passing reads (owner decision of 2026-12-09, Option B).
+            Assert.Equal(productionDiagnostics, Diagnostics(parsed));
             Assert.True(expected == ExposureSettlementFrameChargeTests.Metadata(parsed.Root), $"{shape}, {name}: the metadata differs from production's");
             output.WriteLine($"{shape}, {name}: frames {observations.RequiredAncestorSettlementFrames} (production {production.RequiredAncestorSettlementFrames})");
         }
@@ -631,12 +637,16 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
     /// same text without the load (the construction of <see cref="DeferredProvisionalParitySweepTests"/>, which sweeps
     /// every conformance case, these included). Both twins parse clean, classify the family and its reader alike, and
     /// run to the same outcome: the check sites of the provisional contribution and of the materialized body agree, so
-    /// site selection alone never reports <c>DeferredBranchForwardsEnclosingParameter</c>.
+    /// site selection alone never reports <c>DeferredBranchForwardsEnclosingParameter</c>. A twin that holds a read that
+    /// can never pass where it is written (THE NEVER-PASSING READ, owner decision of 2026-12-09, Option B; every shape
+    /// but <c>genuine</c>, whose outcomes until that decision were <c>1</c>, <c>2</c>, <c>1</c> and a run-time
+    /// <c>LocalOnlyProperty</c>) is refused with the same report in both: the plain one before the program runs, the
+    /// deferred one when its region materializes, before the region's body runs.
     /// </summary>
     [Theory]
-    [InlineData("path", "F.H(1)", "1")]
-    [InlineData("receiver-value", "F.H(1)", "2")]
-    [InlineData("opened-name", "F.H(1)", "1")]
+    [InlineData("path", "F.H(1)", "LocalOnlyProperty")]
+    [InlineData("receiver-value", "F.H(1)", "LocalOnlyProperty")]
+    [InlineData("opened-name", "F.H(1)", "LocalOnlyProperty")]
     [InlineData("witness-b", "F.X", "LocalOnlyProperty")]
     [InlineData("genuine", "F(5)", "7")]
     public async Task ADeferredBranch_AndItsPlainTwin_ClassifyAndRunAlike(string shape, string row, string outcome)
@@ -654,7 +664,10 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
 
         var plain = await Parser.ParseAsync(plainSource, Options());
         var deferred = await Parser.ParseAsync(deferredSource, Options());
-        Assert.Empty(plain.Diagnostics);
+        // The eager pass judges no provisional body: the deferred twin's never-passing reads wait for its region.
+        var refused = shape != "genuine";
+        Assert.Equal(refused, plain.Diagnostics.Count > 0);
+        Assert.All(plain.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
         Assert.Empty(deferred.Diagnostics);
         static (PropertyExposure, PropertyExposure) Exposures(ParseResult parsed)
         {
@@ -672,19 +685,52 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
             Assert.IsType<Algorithm.Conditional>(Member(parsed.Root, "ZzHost", "ZzFam").Value);
         var region = Assert.Single(Family(deferred).Branches, branch => branch.Body.DeferredRegion is not null).Body.DeferredRegion!;
         var loaded = await region.MaterializeAsync(CancellationToken.None);
-        Assert.True(loaded.IsOk, loaded.IsOk ? "" : loaded.Error.ToString());
-        var eagerBody = Assert.Single(Family(plain).Branches, branch => branch.Body.Properties.Any(property => property.Name == "F")).Body;
-        Assert.Equal(ExposureSettlementFrameChargeTests.Metadata(Member(eagerBody, "F").Value),
-            ExposureSettlementFrameChargeTests.Metadata(Member(loaded.Value, "F").Value));
+        if (refused)
+        {
+            // The materialized body is judged before it is handed out: its never-passing reads refuse it.
+            Assert.False(loaded.IsOk);
+            AssertTheRefusals(plain.Diagnostics, KatLangError.FromEvalError(loaded.Error));
+        }
+        else
+        {
+            Assert.True(loaded.IsOk, loaded.IsOk ? "" : loaded.Error.ToString());
+            var eagerBody = Assert.Single(Family(plain).Branches, branch => branch.Body.Properties.Any(property => property.Name == "F")).Body;
+            Assert.Equal(ExposureSettlementFrameChargeTests.Metadata(Member(eagerBody, "F").Value),
+                ExposureSettlementFrameChargeTests.Metadata(Member(loaded.Value, "F").Value));
+        }
 
-        static string Outcome(RunResult result) => result is RunResult.Success success
-            ? success.ToDisplayString()
-            : string.Join(",", Assert.IsType<RunResult.EvalFailure>(result).Errors.Select(error => error.Code.ToString()));
-        var plainRun = Outcome(await KatLangEngine.RunAsync(plainSource, Options()));
-        var deferredRun = Outcome(await KatLangEngine.RunAsync(deferredSource, Options()));
+        static string Outcome(RunResult result) => result switch
+        {
+            RunResult.Success success => success.ToDisplayString(),
+            RunResult.ParseFailure before => before.Errors[0].Code.ToString(),
+            _ => string.Join(",", Assert.IsType<RunResult.EvalFailure>(result).Errors.Select(error => error.Code.ToString())),
+        };
+        var plainResult = await KatLangEngine.RunAsync(plainSource, Options());
+        var deferredResult = await KatLangEngine.RunAsync(deferredSource, Options());
+        var plainRun = Outcome(plainResult);
+        var deferredRun = Outcome(deferredResult);
         Assert.Equal(outcome, plainRun);
         Assert.Equal(plainRun, deferredRun);
         Assert.DoesNotContain(nameof(KatLangErrorCode.DeferredBranchForwardsEnclosingParameter), deferredRun, StringComparison.Ordinal);
+        if (refused)
+        {
+            Assert.IsType<RunResult.ParseFailure>(plainResult);
+            AssertTheRefusals(plain.Diagnostics, Assert.Single(Assert.IsType<RunResult.EvalFailure>(deferredResult).Errors));
+        }
+
+        // A failed materialization is one error holding every diagnostic of the region, one line each, at the first one's
+        // span: the plain twin's never-passing reads in its order, the first line inside the frames of the calls that
+        // selected the region's branch.
+        static void AssertTheRefusals(IReadOnlyList<Diagnostic> expected, KatLangError actual)
+        {
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, actual.Code);
+            Assert.Equal(expected[0].Span, actual.Span);
+            var lines = actual.Message.ReplaceLineEndings("\n").Split('\n');
+            Assert.True(lines.Length == expected.Count && lines[0].EndsWith(expected[0].Message, StringComparison.Ordinal),
+                $"expected the refusals\n{string.Join("\n", expected.Select(static diagnostic => diagnostic.Message))}\nactual\n{actual.Message}");
+            for (var i = 1; i < lines.Length; i++)
+                Assert.Equal(expected[i].Message, lines[i]);
+        }
     }
 
     // ── 8. Archived inputs that told the candidate rules apart ──────────────────────────────────────

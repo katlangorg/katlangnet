@@ -121,7 +121,7 @@ public sealed class ExposureCensusTests(ITestOutputHelper output)
     private static string RatchetPath => Path.Combine(RepoRoot.Find(), "dotnet", "tests", "KatLang.Tests", "ExposureCensus", "census-gaps.txt");
 
     // C#-side checks the default and full modes compute; M lines belong to check-lean.
-    private static readonly HashSet<string> CSharpChecks = new(StringComparer.Ordinal) { "U", "O", "E", "H", "T", "R", "P" };
+    private static readonly HashSet<string> CSharpChecks = new(StringComparer.Ordinal) { "U", "O", "E", "H", "T", "R", "P", "S" };
 
     internal static List<CensusGap> ReadRatchet()
         => File.ReadLines(RatchetPath).Where(l => l.Length > 0 && !l.StartsWith('#'))
@@ -247,6 +247,8 @@ public sealed class ExposureCensusTests(ITestOutputHelper output)
         yield return $"impossible-check\t{results.Sum(r => r.Impossible.Count)}";
         yield return $"unknown-required-name\t{results.Sum(r => r.UnknownName.Count)}";
         yield return $"unsupplied-requirement-cases\t{results.Count(r => r.UnsuppliedRequirements.Count > 0)}";
+        // Option B (2026-12-09): the cases with a probe the front end refuses before running, and those probes.
+        yield return $"refused-before-running\t{results.Count(r => r.Refusals.Count > 0)}\t{results.Sum(r => r.Refusals.Count)}";
         foreach (var group in results.SelectMany(r => r.Gaps).GroupBy(g => $"{g.Check}\t{g.Class}").OrderBy(g => g.Key, StringComparer.Ordinal))
             yield return $"gaps\t{group.Key}\t{group.Count()}";
         // Module cells only (check P): how many cells showed each provider verdict.

@@ -62,6 +62,14 @@ namespace KatLang.Tests;
 /// (<c>S1</c> stays identity-only), cancellation and terminal results keep their rules, and a callee cell is still
 /// published only after a successful transport (4fc09ff5). A cell that is now a runtime projection instead of
 /// identity-only (<c>D1</c>, <c>D2</c>, the declared-member route) gives the same demanded outcome.</para>
+///
+/// <para><b>Static receivers (owner decision 2026-12-09, Option B).</b> A step that reads a local-only member through a
+/// STATIC path (<c>G.Algorithm</c>, <c>R.Algorithm</c> with <c>R = G</c>, the callable alias <c>A = G.Algorithm</c>,
+/// <c>G2.F</c>) written where no call of its owner can be active can never pass its access check, so the front end
+/// refuses the program before it runs, with any count: the public entry points evaluate nothing. When an iteration first
+/// needs the step, or the setup decides a route, is still observable through a RUNTIME receiver (the parameter
+/// spelling <c>Use(o) = o.Algorithm(1).repeat(…)</c> with <c>Use(G)</c>), and the evaluator keeps that timing on a
+/// host-built tree the front end would refuse, which the tests below run directly.</para>
 /// </summary>
 public class SupplyTimeClassificationTests
 {
@@ -731,6 +739,10 @@ public class SupplyTimeClassificationTests
     /// even with zero iterations and before a counted loop's <c>tick()</c>, and the Option 2 candidate deferred only
     /// the alias and parameter spellings. Lean: the <c>loop-step-algorithm-member-check-*</c> conformance cases and the
     /// tick guards of <c>SupplyTimeClassificationGuards.lean</c>.
+    /// <para>Since the never-passing read (owner decision 2026-12-09, Option B) the five STATIC spellings are refused
+    /// before the program runs, with every count, on both public entry points: their path to <c>Algorithm</c> is written
+    /// where no call of <c>G</c> can be active. The parameter spelling keeps the public outcomes above, and the evaluator
+    /// routes keep them for every spelling on the elaborated tree, which a host could build itself.</para>
     /// </summary>
     [Theory]
     [MemberData(nameof(MemberCheckRows))]
@@ -739,18 +751,25 @@ public class SupplyTimeClassificationTests
     {
         var source = MemberCheckProgram(spelling, count);
         var run = KatLangEngine.Run(source);
-        if (expected == "refused")
+        Expr program;
+        if (MemberCheckReadPosition(spelling) is { } position)
+        {
+            NeverPassingReadTests.AssertRefusedBeforeRunning(run, "Algorithm", position.Line, position.Column);
+            program = HostTree(source);
+        }
+        else if (expected == "refused")
         {
             var failure = Assert.IsType<RunResult.EvalFailure>(run);
             Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
+            program = Parse(source);
         }
         else
         {
             Assert.Equal("Success " + expected, Public(run));
+            program = Parse(source);
         }
 
         Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
-        var program = Parse(source);
         var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
         var (optimized, optimizedBudget) = Evaluator.RunCountedObserved(program);
         var (twin, twinBudget) = await RunTwin(program);
@@ -794,26 +813,39 @@ public class SupplyTimeClassificationTests
     /// <summary>
     /// The counted loop with its count's <c>tick()</c> passed through <c>Pause</c>: synchronously, through the public
     /// asynchronous entry point with a genuinely asynchronous host operation and on the forced twin, every spelling
-    /// demands its count ONCE, and only then is its member refused.
+    /// demands its count ONCE, and only then is its member refused. Since the never-passing read (Option B) the public
+    /// entry points refuse the five static spellings before running, so not even the count's <c>Pause</c> runs there;
+    /// the parameter spelling, and the forced twin on every spelling's elaborated tree, keep the order above.
     /// </summary>
     [Theory]
     [MemberData(nameof(MemberCheckSpellings))]
     public async Task AlgorithmStep_CountedLoop_RunsItsCount_BeforeTheMemberIsRefused(string spelling)
     {
         var source = MemberCheckProgram(spelling, "Pause(tick())");
+        var position = MemberCheckReadPosition(spelling);
 
         var synchronous = new PauseHost(asynchronous: false);
-        var syncRun = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source, synchronous.Options()));
-        Assert.Equal("LocalOnlyProperty", Assert.Single(syncRun.Errors).Code.ToString());
-        Assert.Equal(1, synchronous.Pauses);
-
+        var syncRun = KatLangEngine.Run(source, synchronous.Options());
         var host = new PauseHost();
-        var asyncRun = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, host.Options()));
-        Assert.Equal("LocalOnlyProperty", Assert.Single(asyncRun.Errors).Code.ToString());
-        Assert.Equal(1, host.Pauses);
+        var asyncRun = await KatLangEngine.RunAsync(source, host.Options());
+        if (position is { } read)
+        {
+            NeverPassingReadTests.AssertRefusedBeforeRunning(syncRun, "Algorithm", read.Line, read.Column);
+            NeverPassingReadTests.AssertRefusedBeforeRunning(asyncRun, "Algorithm", read.Line, read.Column);
+            Assert.Equal(0, synchronous.Pauses);
+            Assert.Equal(0, host.Pauses);
+        }
+        else
+        {
+            Assert.Equal("LocalOnlyProperty", Assert.Single(Assert.IsType<RunResult.EvalFailure>(syncRun).Errors).Code.ToString());
+            Assert.Equal(1, synchronous.Pauses);
+            Assert.Equal("LocalOnlyProperty", Assert.Single(Assert.IsType<RunResult.EvalFailure>(asyncRun).Errors).Code.ToString());
+            Assert.Equal(1, host.Pauses);
+        }
 
         var twin = new PauseHost();
-        var (result, budget) = await RunTwin(Parse(source, twin.Operations), twin.Operations);
+        var program = position is null ? Parse(source, twin.Operations) : HostTree(source, twin.Operations);
+        var (result, budget) = await RunTwin(program, twin.Operations);
         Assert.True(budget.IsAsynchronousRun);
         Assert.StartsWith("err LocalOnlyProperty: ", Outcome(result));
         Assert.Equal(1, budget.TickCount);
@@ -851,6 +883,23 @@ public class SupplyTimeClassificationTests
         ["dotted", "dotted-through-alias", "dotted-through-parameter", "grouped", "grouped-through-alias", "callable-alias"];
 
     /// <summary>
+    /// Where a spelling of <see cref="MemberCheckProgram"/> writes its static path to <c>G</c>'s local-only
+    /// <c>Algorithm</c>, which the front end refuses before running (Option B); <c>null</c> for the parameter spelling,
+    /// whose receiver is known only at run time. A grouped path is reported at its written span, which starts at its
+    /// opening parenthesis.
+    /// </summary>
+    private static (int Line, int Column)? MemberCheckReadPosition(string spelling) => spelling switch
+    {
+        "dotted" => (5, 1),
+        "dotted-through-alias" => (6, 1),
+        "dotted-through-parameter" => null,
+        "grouped" => (5, 8),
+        "grouped-through-alias" => (6, 8),
+        "callable-alias" => (5, 5),
+        _ => throw new ArgumentOutOfRangeException(nameof(spelling), spelling, null),
+    };
+
+    /// <summary>
     /// What still happens at the setup (owner decisions 2026-12-09): the checks of the step's SHAPE that read no member
     /// and run nothing. An argument that is no supplied call computation is refused while META binds <c>step</c>
     /// (<c>repeat(5, tick())</c>), and a step whose written form selects a value operation is refused before the count
@@ -880,6 +929,10 @@ public class SupplyTimeClassificationTests
     /// 2026-12-09, Option 1). Only the setup's supply precedes that route: a failing explicit spread written in the
     /// step's arguments (<c>G.Algorithm((1 / 0)*)</c>) is now reported before the member could be refused, as through
     /// the callable alias <c>A((1 / 0)*)</c> (before the decision the dotted step reported LocalOnlyProperty there).
+    /// Since the never-passing read (Option B) the two static paths to <c>G</c>'s local-only <c>Algorithm</c> are
+    /// refused before the program runs, so the public entry points report neither; a RUNTIME receiver
+    /// (<c>Use(o) = o.Algorithm((1 / 0)*).repeat(0)</c> with <c>Use(G)</c>) keeps the supply's failure publicly, and the
+    /// evaluator keeps it on the elaborated trees of the static paths.
     /// </summary>
     [Fact]
     public async Task AlgorithmStep_OverAStaticReceiver_GetsItsRouteAtTheFirstIteration()
@@ -891,13 +944,29 @@ public class SupplyTimeClassificationTests
         await AssertEveryRoute(Obj + "Obj.Algorithm(1).repeat(0)", "Success 1", "ok 1 n=1");
 
         const string G = "G(x) = {\n    public Algorithm = x\n    0\n}\n";
-        foreach (var rows in new[] { "G.Algorithm((1 / 0)*).repeat(0)", "A = G.Algorithm\nA((1 / 0)*).repeat(0)" })
+        foreach (var (rows, read) in new (string Rows, (int Line, int Column)? Read)[]
+        {
+            ("G.Algorithm((1 / 0)*).repeat(0)", (5, 1)),
+            ("A = G.Algorithm\nA((1 / 0)*).repeat(0)", (5, 5)),
+            ("Use(o) = o.Algorithm((1 / 0)*).repeat(0)\nUse(G)", null),
+        })
         {
             var source = G + rows;
-            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
-            Assert.Equal("DivisionByZero", Assert.Single(failure.Errors).Code.ToString());
-            Assert.Equal(Public(failure), Public(await KatLangEngine.RunAsync(source)));
-            var program = Parse(source);
+            var run = KatLangEngine.Run(source);
+            Expr program;
+            if (read is { } position)
+            {
+                NeverPassingReadTests.AssertRefusedBeforeRunning(run, "Algorithm", position.Line, position.Column);
+                program = HostTree(source);
+            }
+            else
+            {
+                var failure = Assert.IsType<RunResult.EvalFailure>(run);
+                Assert.Equal("DivisionByZero", Assert.Single(failure.Errors).Code.ToString());
+                program = Parse(source);
+            }
+
+            Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
             var generic = Outcome(Evaluator.RunCountedObserved(program, enableOptimizations: false).Result);
             Assert.StartsWith("err DivisionByZero: ", generic);
             Assert.Equal(generic, Outcome(Evaluator.RunCountedObserved(program).Result));
@@ -916,27 +985,58 @@ public class SupplyTimeClassificationTests
     /// receiver runs while the loop is set up (<c>S[1, 2]</c>). The grouped step <c>(t.N)(args)</c> starts from
     /// <c>args</c> on every route, so its member is read only at the first iteration, after the count, and an unused one
     /// never runs its receiver (<c>S[1, 1]</c>). Lean: <c>loop-step-member-route-is-decided-at-the-setup</c>.
+    /// <para>Since the never-passing read (owner decision 2026-12-09, Option B) the STATIC paths <c>G2.F</c> are refused
+    /// before the program runs, the unused grouped step <c>repeat((G2.F)(1), 0)</c> included: the evaluator keeps the
+    /// timing above on their elaborated trees, and the RUNTIME receiver <c>o</c> supplied <c>G2</c> keeps it publicly.</para>
     /// </summary>
     [Fact]
     public async Task OtherMemberSteps_GetTheirRouteAtTheSetup()
     {
         const string G2 = "G2(x) = {\n    public F = x\n    0\n}\n";
-        foreach (var (rows, ticks) in new[] { ("G2.F(1).repeat(tick())", 0), ("G2.F(1).repeat(0)", 0), ("repeat((G2.F)(1), tick())", 1) })
+        foreach (var (rows, ticks, read) in new (string Rows, int Ticks, (int Line, int Column)? Read)[]
+        {
+            ("G2.F(1).repeat(tick())", 0, (5, 1)),
+            ("G2.F(1).repeat(0)", 0, (5, 1)),
+            ("repeat((G2.F)(1), tick())", 1, (5, 8)),
+            ("Use(o) = o.F(1).repeat(tick())\nUse(G2)", 0, null),
+            ("Use(o) = o.F(1).repeat(0)\nUse(G2)", 0, null),
+            ("Use(o) = repeat((o.F)(1), tick())\nUse(G2)", 1, null),
+        })
         {
             var source = G2 + rows;
-            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
-            Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
-            Assert.Equal(Public(failure), Public(await KatLangEngine.RunAsync(source)));
-            var program = Parse(source);
+            var run = KatLangEngine.Run(source);
+            Expr program;
+            if (read is { } position)
+            {
+                NeverPassingReadTests.AssertRefusedBeforeRunning(run, "F", position.Line, position.Column);
+                program = HostTree(source);
+            }
+            else
+            {
+                var failure = Assert.IsType<RunResult.EvalFailure>(run);
+                Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
+                program = Parse(source);
+            }
+
+            Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
             var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
             var (twin, twinBudget) = await RunTwin(program);
             Assert.True(twinBudget.IsAsynchronousRun);
+            Assert.StartsWith("err LocalOnlyProperty: ", Outcome(generic));
             Assert.Equal(Outcome(generic), Outcome(twin));
             Assert.Equal(ticks, genericBudget.TickCount);
             Assert.Equal(ticks, twinBudget.TickCount);
         }
 
-        await AssertEveryRoute(G2 + "repeat((G2.F)(1), 0)", "Success 1", "ok 1 n=1");
+        // The unused grouped step reads no member: a runtime receiver gives 1 publicly, the static path only on its tree.
+        await AssertEveryRoute(G2 + "Use(o) = repeat((o.F)(1), 0)\nUse(G2)", "Success 1", "ok 1 n=1");
+        const string unused = G2 + "repeat((G2.F)(1), 0)";
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(unused), "F", 5, 8);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(await KatLangEngine.RunAsync(unused), "F", 5, 8);
+        var unusedTree = HostTree(unused);
+        Assert.Equal("ok 1 n=1", Outcome(Evaluator.RunCountedObserved(unusedTree, enableOptimizations: false).Result));
+        Assert.Equal("ok 1 n=1", Outcome(Evaluator.RunCountedObserved(unusedTree).Result));
+        Assert.Equal("ok 1 n=1", Outcome((await RunTwin(unusedTree)).Result));
         await AssertEveryRoute(MemberStepProgram("R.Step(1)"), "Success S[1, 2]", "ok S[1, 2] n=1");
         await AssertEveryRoute(MemberStepProgram("(R.Step)(1)"), "Success S[1, 1]", "ok S[1, 1] n=1");
     }
@@ -1243,6 +1343,20 @@ public class SupplyTimeClassificationTests
 
     private static Expr Parse(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
 
+    /// <summary>
+    /// The elaborated tree of a program the front end refuses only for never-passing reads (Option B): what a host that
+    /// builds the program itself hands the evaluator, which keeps its own timing on it.
+    /// </summary>
+    private static Expr HostTree(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root);
+
+    private static Expr HostTree(string source, HostOperations operations)
+    {
+        var parsed = Parser.Parse(source, new RunOptions { HostOperations = operations });
+        Assert.NotEmpty(parsed.Diagnostics);
+        Assert.All(parsed.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
+        return new Expr.AlgorithmExpr(parsed.Root);
+    }
+
     private static Expr Parse(string source, HostOperations operations)
     {
         var parsed = Parser.Parse(source, new RunOptions { HostOperations = operations });
@@ -1307,6 +1421,7 @@ public class SupplyTimeClassificationTests
     {
         RunResult.Success ok => "Success " + SemanticExplorerHarness.Neutral(ok.Value),
         RunResult.EvalFailure failure => "EvalFailure " + string.Join(" | ", failure.Errors.Select(static e => $"{e.Code} @{e.Span}: {e.Message}")),
+        RunResult.ParseFailure failure => "ParseFailure " + string.Join(" | ", failure.Errors.Select(static e => $"{e.Code} @{e.Span}: {e.Message}")),
         _ => run.GetType().Name,
     };
 }

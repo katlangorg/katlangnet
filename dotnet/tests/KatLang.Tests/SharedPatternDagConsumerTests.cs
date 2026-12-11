@@ -1035,6 +1035,9 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
         [
             "InvariantWalker", "InferredParameterOutputValidator", "LoadWalker", "LoadBearingMarker",
             "OpenProviderValidator", "OpenPresence", "DotMemberProvenanceFinalizer", "ModuleProvidedAlgorithmCollector",
+            // The never-passing read (2026-12-09, Option B): the validator hands a branch's pattern to the scope lookup,
+            // which reads its names once, and its presence scan reads no head at all.
+            "NeverPassingReadValidator", "LocalOnlyPresence",
         ];
         var walkers = typeof(AstWalker).Assembly.GetTypes()
             .Where(static type => type.IsSubclassOf(typeof(AstWalker)))

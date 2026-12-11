@@ -301,6 +301,7 @@ public sealed class KatLangError
             DiagnosticCode.DeferredBranchForwardsEnclosingParameter => KatLangErrorCode.DeferredBranchForwardsEnclosingParameter,
             DiagnosticCode.UnreachableClauseAfterCatchAll => KatLangErrorCode.UnreachableClauseAfterCatchAll,
             DiagnosticCode.ReservedLoadBinding => KatLangErrorCode.ReservedLoadBinding,
+            DiagnosticCode.LocalOnlyProperty => KatLangErrorCode.LocalOnlyProperty,
             _ when !Enum.IsDefined(code) => KatLangErrorCode.Unspecified,
             _ => throw new InvalidOperationException(
                 $"Unhandled declared {nameof(DiagnosticCode)} family in {nameof(KatLangError)}: {code}. "

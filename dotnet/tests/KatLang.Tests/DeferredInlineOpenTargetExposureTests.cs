@@ -193,8 +193,17 @@ public class DeferredInlineOpenTargetExposureTests
     /// </summary>
     public sealed record Witness(string Name, string Body, string Expected, params (string Path, string Classification)[] Pins)
     {
+        /// <summary>
+        /// The deferred program's outcome where it differs from the twin's: a never-passing read in the unit (owner decision
+        /// of 2026-12-09, Option B), which the twin's front end refuses before running and the deferred program when its
+        /// branch is selected, at the unit's materialization, which then publishes no unit.
+        /// </summary>
+        public string? Materialization { get; init; }
+
         public override string ToString() => Name;
     }
+
+    private const string NeverPassingW = "Property 'W' on `{0}` is local-only because it depends on parameter 'a' of `{0}`, and no call of `{0}` can be active where this read is written.";
 
     private static readonly Witness[] Witnesses =
     [
@@ -207,8 +216,12 @@ public class DeferredInlineOpenTargetExposureTests
             "value 8"),
         new("w2b rebuilt: a captured member read outside its owner's activation (blamed V on Inner)",
             "  A = { open { public G(a) = { Inner = { public V = a }\n      public W = Inner.V\n      W } }\n    G.W }\n  A",
-            "LocalOnlyProperty@[6:5, 6:8): Property 'W' on `G` is local-only because it depends on parameter 'a', and a required owner activation is unavailable in this lexical context.",
-            ("F#1/A/open{}/G/W", LocalOnlyRequiringA)),
+            "parse failure LocalOnlyProperty@[6:5, 6:8): " + string.Format(System.Globalization.CultureInfo.InvariantCulture, NeverPassingW, "G"),
+            ("F#1/A/open{}/G/W", LocalOnlyRequiringA))
+        {
+            Materialization = "LocalOnlyProperty@[6:5, 6:8): while evaluating call to F: "
+                + string.Format(System.Globalization.CultureInfo.InvariantCulture, NeverPassingW, "G"),
+        },
         new("w8e rebuilt: a captured member classified Exported, read by an outer reader (refused, earlier 44)",
             "  A = { open { public G(a) = { Inner = { public V = a }\n      public W = Inner.V\n      public T = { W + 1 }\n      T } }\n    G(3) * 10 + G(4) }\n  A",
             "value 45",
@@ -246,8 +259,12 @@ public class DeferredInlineOpenTargetExposureTests
             ("F#1/G#1/open{}/K/$deconstruct$0", LocalOnlyRequiringA), ("F#1/G#1/open{}/K/p", LocalOnlyRequiringA), ("F#1/G#1/open{}/K/q", LocalOnlyRequiringA)),
         new("k5 kept: a member reading a hoisted row, read outside its owner's activation",
             "  G(0) = 0\n  G(m) = { open { public K(a) = { Inner = { public V = a }\n      p, q = Inner.V, 1\n      public W = p + q\n      W } }\n    K.W + m }\n  G(5)",
-            "LocalOnlyProperty@[8:5, 8:8): while evaluating call to F: while evaluating call to G: Property 'W' on `K` is local-only because it depends on parameter 'a', and a required owner activation is unavailable in this lexical context.",
-            ("F#1/G#1/open{}/K/W", LocalOnlyRequiringA)),
+            "parse failure LocalOnlyProperty@[8:5, 8:8): " + string.Format(System.Globalization.CultureInfo.InvariantCulture, NeverPassingW, "K"),
+            ("F#1/G#1/open{}/K/W", LocalOnlyRequiringA))
+        {
+            Materialization = "LocalOnlyProperty@[8:5, 8:8): while evaluating call to F: "
+                + string.Format(System.Globalization.CultureInfo.InvariantCulture, NeverPassingW, "K"),
+        },
 
         // ── Controls that agreed before the repair as well ──
         new("control: a plain open target", "  A = { open { public X = 1 }\n    X }\n  A", "value 1"),
@@ -278,6 +295,10 @@ public class DeferredInlineOpenTargetExposureTests
     /// THE WITNESSES AGAINST THEIR TWINS: the deferred program has the twin's value or error (code, span and message,
     /// notes included), downloads the module once, and its materialized unit classifies every property as the twin
     /// does. The twin's outcome and the pinned classifications are what the same text gives with nothing deferred.
+    /// A witness whose unit holds a never-passing read (Option B) is refused by the twin's front end before running
+    /// and by the deferred program at the materialization of the region that holds the read, with the same code, span
+    /// and message (inside the frames of the calls that selected that region's branch), and no unit is published: the
+    /// twin's tree carries the pinned classifications.
     /// </summary>
     [Theory]
     [MemberData(nameof(WitnessCases))]
@@ -291,7 +312,9 @@ public class DeferredInlineOpenTargetExposureTests
         Assert.Empty(parsed.Diagnostics);
         Assert.Equal(0, parseHost.Fetches);
         Assert.True(DeferredModuleRegion.RequiresAsyncEvaluation(new Expr.AlgorithmExpr(parsed.Root)), "the program holds no deferred region");
-        var twinParse = await SourceProvenance.ParseValidAsync(twin, new ModuleHost().Options);
+        var twinParse = witness.Materialization is null
+            ? await SourceProvenance.ParseValidAsync(twin, new ModuleHost().Options)
+            : await SourceProvenance.ParseAllowingNeverPassingReadsAsync(twin, new ModuleHost().Options);
         Assert.False(DeferredModuleRegion.RequiresAsyncEvaluation(new Expr.AlgorithmExpr(twinParse.Root)), "the twin holds a deferred region");
 
         var twinResult = await KatLangEngine.RunAsync(twin, new ModuleHost().Options);
@@ -299,12 +322,19 @@ public class DeferredInlineOpenTargetExposureTests
 
         var host = new ModuleHost();
         var result = await KatLangEngine.RunAsync(deferred, host.Options);
-        Assert.Equal(witness.Expected, Outcome(result));
+        Assert.Equal(witness.Materialization ?? witness.Expected, Outcome(result));
         // One module per canonical URL in a program: a nested unit's holder reuses the one the outer unit loaded.
         Assert.Equal(1, host.Fetches);
 
         var unit = UnitClassification(RootOf(result));
-        var plain = UnitClassification(RootOf(twinResult));
+        var plain = UnitClassification(witness.Materialization is null ? RootOf(twinResult) : twinParse.Root);
+        if (witness.Materialization is not null)
+        {
+            // The refused materialization published no unit.
+            Assert.Equal("(not materialized)", Assert.Single(unit).Value);
+            unit = plain;
+        }
+
         Assert.Equal(plain, unit);
         foreach (var (path, classification) in witness.Pins)
         {

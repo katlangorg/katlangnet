@@ -29,17 +29,26 @@ public class ParameterCalleeNameTests
 {
     private const string LeanTablePath = "lean/CoreTests/HigherOrderCalls.lean";
 
-    private sealed record NameCase(string Id, string? Source, Func<Algorithm.User>? HostRoot, string Expected)
+    private sealed record NameCase(string Id, string? Source, Func<Algorithm.User>? HostRoot, string Expected, bool RefusedBeforeRunning = false)
     {
         /// <summary>The Lean fixture's name: <c>pcn</c> plus the id in PascalCase.</summary>
         public string LeanName
             => "pcn" + string.Concat(Id.Split('-').Select(static word => char.ToUpperInvariant(word[0]) + word[1..]));
 
-        /// <summary>The program's root: the elaborated source, or the host-built tree.</summary>
-        public Algorithm.User Root() => Source is { } source ? SourceProvenance.ParseValid(source).Root : HostRoot!();
+        /// <summary>
+        /// The program's root: the elaborated source, or the host-built tree. A source the front end refuses before it
+        /// runs (<see cref="RefusedBeforeRunning"/>) is elaborated allowing that refusal: its tree is the one a host can
+        /// hand the evaluator.
+        /// </summary>
+        public Algorithm.User Root() => Source is { } source
+            ? (RefusedBeforeRunning ? SourceProvenance.ParseAllowingNeverPassingReads(source).Root : SourceProvenance.ParseValid(source).Root)
+            : HostRoot!();
     }
 
     private static NameCase FromSource(string id, string source, string expected) => new(id, source, null, expected);
+
+    /// <summary>A source holding a read that can never pass where it is written (Option B, 2026-12-09).</summary>
+    private static NameCase FromRefusedSource(string id, string source, string expected) => new(id, source, null, expected, RefusedBeforeRunning: true);
 
     private static NameCase HostBuilt(string id, Func<Algorithm.User> root, string expected) => new(id, null, root, expected);
 
@@ -71,21 +80,24 @@ public class ParameterCalleeNameTests
             "call Apply > dotCall .f of x > noMatchingBranch f"),
         // OD-C (M4★): an open through a transparent reference navigates its target's path, and an
         // inaccessible member names that step's RECEIVER as written — `open A` with `A = G.Sub` reports
-        // what `open G.Sub` reports, whether Sub is a runtime-target carrier or a static one.
-        FromSource("open-reference-local-only-member",
+        // what `open G.Sub` reports, whether Sub is a runtime-target carrier or a static one. Each open
+        // is written outside G, where no call of G can be active, so since Option B (2026-12-09) the
+        // front end refuses these five sources before they run; the table pins the evaluator's report
+        // of their trees, as a host hands them over.
+        FromRefusedSource("open-reference-local-only-member",
             "G(x) = {\n    public Sub = {\n        public Q = 1\n        x\n    }\n    0\n}\nA = G.Sub\nP = {\n    open A\n    Q\n}\nP",
             "while resolving open: A > localOnlyProperty G Sub captured [x]"),
-        FromSource("open-static-reference-local-only-member",
+        FromRefusedSource("open-static-reference-local-only-member",
             "G(x) = {\n    public Sub = {\n        public Q = 1\n        x + 0\n    }\n    0\n}\nA = G.Sub\nP = {\n    open A\n    Q\n}\nP",
             "while resolving open: A > localOnlyProperty G Sub captured [x]"),
-        FromSource("open-direct-local-only-member",
+        FromRefusedSource("open-direct-local-only-member",
             "G(x) = {\n    public Sub = {\n        public Q = 1\n        x + 0\n    }\n    0\n}\nP = {\n    open G.Sub\n    Q\n}\nP",
             "while resolving open: G.Sub > localOnlyProperty G Sub captured [x]"),
         // A later step names its receiver path so far: Sub is accessible, its Inner is not.
-        FromSource("open-reference-second-step-local-only-member",
+        FromRefusedSource("open-reference-second-step-local-only-member",
             "G(x) = {\n    public Sub = {\n        public Inner = {\n            public Q = 1\n            x\n        }\n        0\n    }\n    0\n}\nA = G.Sub.Inner\nP = {\n    open A\n    Q\n}\nP",
             "while resolving open: A > localOnlyProperty G.Sub Inner captured [x]"),
-        FromSource("open-direct-second-step-local-only-member",
+        FromRefusedSource("open-direct-second-step-local-only-member",
             "G(x) = {\n    public Sub = {\n        public Inner = {\n            public Q = 1\n            x\n        }\n        0\n    }\n    0\n}\nP = {\n    open G.Sub.Inner\n    Q\n}\nP",
             "while resolving open: G.Sub.Inner > localOnlyProperty G.Sub Inner captured [x]"),
         // A loop step's cell keeps its WRITTEN source through parameter transport (LOOP-08), so
@@ -164,6 +176,33 @@ public class ParameterCalleeNameTests
         Assert.True(
             leanText.Contains(fixture, StringComparison.Ordinal),
             $"{LeanTablePath} must hold the case '{id}' exactly as:\n{fixture}");
+    }
+
+    /// <summary>
+    /// The sources the front end refuses are refused through the public surface before they run, with the
+    /// never-passing read alone; every other source of the table runs.
+    /// </summary>
+    [Fact]
+    public void RefusedSources_AreRefusedBeforeRunning_AndNoOtherSourceIs()
+    {
+        Assert.Equal(5, Cases.Count(static nameCase => nameCase.RefusedBeforeRunning));
+        foreach (var nameCase in Cases.Where(static nameCase => nameCase.Source is not null))
+        {
+            var run = KatLangEngine.Run(nameCase.Source!);
+            if (!nameCase.RefusedBeforeRunning)
+            {
+                Assert.IsNotType<RunResult.ParseFailure>(run);
+                continue;
+            }
+
+            Assert.NotEmpty(SourceProvenance.ParseAllowingNeverPassingReads(nameCase.Source!).Diagnostics);
+            var failure = Assert.IsType<RunResult.ParseFailure>(run);
+            Assert.All(failure.Errors, static error =>
+            {
+                Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+                Assert.EndsWith("can be active where this read is written.", error.Message, StringComparison.Ordinal);
+            });
+        }
     }
 
     [Fact]

@@ -3,30 +3,29 @@
     "id": "ownership-open-provided-captured-member-read-by-sibling-is-local-only",
     "category": "access-boundaries",
     "source": "Outer(p) = {\n    open Lib\n    Lib = { public X = p }\n    public Y = X\n    Y\n}\nOuter.Y",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Y' on `Outer` is local-only because it depends on parameter 'p' of `Outer`, and no call of `Outer` can be active where this read is written.",
     "probes": [
       {
         "source": "Outer(p) = {\n    open Lib\n    Lib = { public X = p }\n    public Y = X\n    Y\n}\nOuter(4)",
         "expectedNeutral": "ok raw=4 n=1"
       },
       {
-        "source": "Outer(p) = {\n    open Lib\n    Lib = { public X = p }\n    public Y = { X }\n    Y\n}\nOuter.Y",
-        "expectedNeutral": "err localOnlyProperty"
-      },
-      {
         "source": "Outer(p) = {\n    open Lib\n    Lib = { public X = 7 }\n    public Z = X\n    Z + p\n}\nOuter.Z",
         "expectedNeutral": "ok raw=7 n=1"
       }
     ],
-    "explanation": "An open-provided member that reads a captured ancestor parameter (`X = p`) is local-only, and so is every sibling that reads it: `Y = X` depends on `p` exactly as `Y = p` would, so `Outer.Y` from outside the owner is refused by the one accessibility check while `Outer(4)` reads it with `p` active. The requirement is settled through the same visible-name resolution a direct property reference uses, whatever the read's spelling; an opened member that captures nothing stays exported."
+    "explanation": "An open-provided member that reads a captured ancestor parameter (`X = p`) is local-only, and so is every sibling that reads it: `Y = X` depends on `p` exactly as `Y = p` would, so `Outer.Y`, written outside the owner, can never pass the one accessibility check and the program is refused before it runs, while `Outer(4)` reads `Y` with `p` active (the first probe). The requirement is settled through the same visible-name resolution a direct property reference uses, whatever the read's spelling; an opened member that captures nothing stays exported (the second probe).",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `Outer.Y` ran; the probe that reads the block-wrapped `Y = { X }` the same way is refused alike and was removed."
   },
   {
     "id": "ownership-open-head-between-opener-and-settling-level-charges-the-capture",
     "category": "access-boundaries",
     "source": "Outer(p) = {\n    Mid = {\n        Lib = { public X = p }\n        Inner = {\n            open Lib\n            X\n        }\n        Inner\n    }\n    Mid\n}\nOuter.Mid",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Mid' on `Outer` is local-only because it depends on parameter 'p' of `Outer`, and no call of `Outer` can be active where this read is written.",
     "probes": [
       {
         "source": "Outer(p) = {\n    Mid = {\n        Lib = { public X = p }\n        Inner = {\n            open Lib\n            X\n        }\n        Inner\n    }\n    Mid\n}\nOuter(1), Outer(2)",
@@ -37,7 +36,8 @@
         "expectedNeutral": "ok raw=100 n=1"
       }
     ],
-    "explanation": "An `open` target is resolved from the opener's direct lexical chain outward, so a head declared at a level BETWEEN the opener and the level that settles the exposure is the provider, and the provided member's capture of `p` makes every reader up to that level local-only: `Outer.Mid` from outside the owner is refused, while `Outer(1), Outer(2)` reads each activation's own `p`. The nearest declaration of the head wins, exactly as it does for the evaluator's lookup."
+    "explanation": "An `open` target is resolved from the opener's direct lexical chain outward, so a head declared at a level BETWEEN the opener and the level that settles the exposure is the provider, and the provided member's capture of `p` makes every reader up to that level local-only: `Outer.Mid`, written outside the owner, can never pass its access check, and the program is refused before it runs, while `Outer(1), Outer(2)` reads each activation's own `p` (the first probe). The nearest declaration of the head wins, exactly as it does for the evaluator's lookup (the second probe: `100`).",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `Outer.Mid` ran."
   },
   {
     "id": "grace-in-redundant-group-is-grace-on-the-name",

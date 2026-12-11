@@ -663,7 +663,9 @@ public class PublicCollectionStorageSweepTests(ITestOutputHelper output)
             string[] failing =
             [
                 "1 / 0",
-                "Outer(n) = {\n    Inner = n + 1\n    Inner\n}\nOuter.Inner",
+                // The receiver is a parameter, known only when the program runs: the evaluator refuses the read. Written
+                // through the declaration itself (`Outer.Inner`) it can never pass and is refused before running.
+                "Outer(n) = {\n    Inner = n + 1\n    Inner\n}\nUse(o) = o.Inner\nUse(Outer)",
                 "Add(acc, item) = acc + item\nreduce([1, 2], Add, Add)",
                 "x, y = 1, 2, 3\nx",
                 "Step(a, b) = a, b\nrepeat(Step(1, 2, 3), 1)",

@@ -187,6 +187,25 @@ public class SemanticModelTests
         return SemanticModelBuilder.Build(parseResult);
     }
 
+    /// <summary>
+    /// <see cref="BuildModel"/> for a source whose only errors are never-passing reads: the front end refuses it before
+    /// it runs (owner decision of 2026-12-09, Option B), and the editor still publishes its model — the selection and
+    /// classification these tests pin, which the refusal does not change.
+    /// </summary>
+    private static SemanticModel BuildModelAllowingNeverPassingReads(string source)
+        => SemanticModelBuilder.Build(SourceProvenance.ParseAllowingNeverPassingReads(source).Parsed);
+
+    /// <summary>The public run refuses <paramref name="source"/> before it runs, with never-passing reads only.</summary>
+    private static void AssertRefusedBeforeRunning(string source)
+    {
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        Assert.All(failure.Errors, static error =>
+        {
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            Assert.EndsWith("can be active where this read is written.", error.Message, StringComparison.Ordinal);
+        });
+    }
+
     private static IdentifierResolution ResolutionAt(SemanticModel model, int line, int column)
         => Assert.IsType<IdentifierResolution>(model.FindResolutionAt(new SourcePosition(line, column)));
 
@@ -1084,8 +1103,12 @@ public class SemanticModelTests
             Get({{parameter}}) = {{receiver}}.Q
             Get(0)
             """;
-        var model = BuildModel(source);
-        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root));
+        // `Box.Sub` is written outside `Box` (in `Alias` and in `Get`): the program is refused before it runs (Option B,
+        // 2026-12-09). Its tree, as a host hands it to the evaluator, still fails at run time, and the editor's
+        // resolution is unchanged.
+        AssertRefusedBeforeRunning(source);
+        var model = BuildModelAllowingNeverPassingReads(source);
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
         Assert.True(result.IsError);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, result.Error.Code);
         Assert.Equal(IdentifierClassification.PropertyReference, ResolutionAt(model, 5, 13).Classification);
@@ -1100,7 +1123,9 @@ public class SemanticModelTests
     /// target walk selects <c>Sub</c> where no activation of <c>Box</c> can exist: that check can never pass, so it
     /// charges nothing (owner decision Q1, 2026-11-14) and <c>Alias</c> is exported, where it formerly carried the
     /// fail-closed entry that made it an inaccessible receiver. Its row is a runtime one, so the member is the
-    /// runtime member of a valid receiver; the run still fails with <c>LocalOnlyProperty</c>, at <c>Sub</c> itself.
+    /// runtime member of a valid receiver. Since Option B (2026-12-09) the reference's row is a never-passing read, so
+    /// the program is refused before it runs; its tree, run as a host would, still fails with
+    /// <c>LocalOnlyProperty</c>, at <c>Sub</c> itself.
     /// </summary>
     [Fact]
     public void Build_DotCall_RuntimeMember_ThroughAReferenceWhoseTargetWalkCanNeverPass_IsARuntimeMember()
@@ -1114,8 +1139,9 @@ public class SemanticModelTests
             Get(t) = Alias.Q
             Get(0)
             """;
-        var model = BuildModel(source);
-        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root));
+        AssertRefusedBeforeRunning(source);
+        var model = BuildModelAllowingNeverPassingReads(source);
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
         Assert.True(result.IsError);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, result.Error.Code);
         var refused = result.Error;
@@ -2263,11 +2289,11 @@ public class SemanticModelTests
     public void Build_LocalOnlyCapturedNestedProperty_IsResolvedThroughParentDotAccess()
     {
         // Structural dot access SELECTS the declared member whatever its exposure — the
-        // evaluator selects it too and only then refuses this root-level site (an
-        // accessibility error, not a different resolution) — so the editor resolves the
-        // reference to Prop's declaration. (K1-08, September 2026: local-only members are
-        // context-dependent, never universally hidden.)
-        var model = BuildModel(
+        // front end selects it too and only then refuses this root-level site, before the
+        // program runs (Option B, 2026-12-09: an accessibility error, not a different
+        // resolution) — so the editor resolves the reference to Prop's declaration. (K1-08,
+        // September 2026: local-only members are context-dependent, never universally hidden.)
+        var model = BuildModelAllowingNeverPassingReads(
             """
             Algo(x) = {
             Prop = x + 1
@@ -2314,7 +2340,9 @@ public class SemanticModelTests
     /// Editors read the classification the front end publishes: a reader inside <c>F</c> of a member declared outside
     /// <c>F</c> whose body writes a path into <c>F</c> is exported, by a path and by an opened name alike, and a member
     /// whose own read of <c>F</c>'s member can pass stays local-only whether or not an unrelated root declaration reads
-    /// it. The reference of the last row resolves to that declaration whatever its exposure.
+    /// it. The reference of the last row resolves to that declaration whatever its exposure. (Each source also holds a
+    /// read that can never pass where it is written, so since Option B, 2026-12-09, it is refused before it runs; the
+    /// editor model publishes the same classification and resolution.)
     /// </summary>
     [Theory]
     [InlineData("F(y) = {\nA = y + 1\npublic H(k) = Box.R + k\nH(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)", "H", true)]
@@ -2324,7 +2352,7 @@ public class SemanticModelTests
     [InlineData("F(x) = {\npublic G = x + 1\npublic W = F.G\npublic X = [W, 7][1]\nX\n}\nR = F.W\nF.W", "W", false)]
     public void Build_CheckSiteClassification_IsWhatTheEditorPublishes(string source, string member, bool exported)
     {
-        var parsed = SourceProvenance.ParseValid(source);
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
         var model = SemanticModelBuilder.Build(parsed.Parsed);
         var property = SingleProperty(model, member);
         Assert.Equal(exported ? PropertyExposure.Exported : PropertyExposure.LocalOnlyCapturedAncestorParameters,
@@ -2345,7 +2373,8 @@ public class SemanticModelTests
     public void Build_StaticAccessChecks_PublishExposureWithoutChangingMemberResolution(string declarations, bool exported)
     {
         var source = "F(y) = {\n " + declarations + "\n A\n}\nF.A";
-        var parsed = SourceProvenance.ParseValid(source);
+        // A local-only A read by `F.A` at the root is refused before running (Option B, 2026-12-09); the model is the same.
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
         var model = SemanticModelBuilder.Build(parsed.Parsed);
         var property = SingleProperty(model, "A");
         Assert.Equal(exported ? PropertyExposure.Exported : PropertyExposure.LocalOnlyCapturedAncestorParameters,

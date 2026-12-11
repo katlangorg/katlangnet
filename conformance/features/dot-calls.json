@@ -43,13 +43,19 @@
       {
         "source": "Outer(p) = {\n    open Lib\n    Lib = { public G = { Q = p + 1\n    Id(Q) } }\n    Id(v) = v\n    G\n}\nOuter(1)",
         "expectedNeutral": "ok raw=2 n=1"
-      },
-      {
-        "source": "Outer(p) = {\n    public Lib = { public G = { Q = p + 1\n    (Q) } }\n    0\n}\nA = {\n    open Outer.Lib\n    G\n}\nA",
-        "expectedNeutral": "err localOnlyProperty"
       }
     ],
     "explanation": "Exposure follows ownership through every layer: `G` depends on `p` (owned by `Outer`) through its own local `Q` whether the reference is written bare, in a capture row, in a nested block, or in a call argument, so it is local-only. Local-only is context-dependent, not universal: `open Lib` provides `G` to Outer's own body, which lies inside the owner of the captured `p`, and refuses it to a body outside `Outer`."
+  },
+  {
+    "id": "open-local-only-through-capture-row-read-outside-refused",
+    "category": "access-boundaries",
+    "source": "Outer(p) = {\n    public Lib = { public G = { Q = p + 1\n    (Q) } }\n    0\n}\nA = {\n    open Outer.Lib\n    G\n}\nA",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'G' on `Outer.Lib` is local-only because it depends on parameter 'p' of `Outer`, and no call of `Outer` can be active where this read is written.",
+    "explanation": "`open Outer.Lib` at `A`, outside `Outer`, provides `G`, whose row reads `Outer`'s `p`: the name `G` is written where no call of `Outer` can be active, so the provided member's check can never pass and the program is refused before it runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly probe 2 of `open-local-only-through-capture-row`, an evaluation error (`localOnlyProperty`) when the read ran."
   },
   {
     "id": "open-self-contained-beside-same-named-sibling",
@@ -278,15 +284,21 @@
         "expectedNeutral": "ok raw=10 n=1"
       },
       {
-        "source": "G(x) = {\n    public Sub = {\n        public string = x + 1\n        0\n    }\n    0\n}\nG.Sub.string",
-        "expectedNeutral": "err localOnlyProperty"
-      },
-      {
         "source": "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nF.string",
         "expectedNeutral": "err localOnlyProperty"
       }
     ],
     "explanation": "A dot edge selects a DECLARED member first, whatever its spelling: a member named `string` is selected like any member — read, called, navigated, supplied as a callable — and its accessibility is checked after selection, so a local-only or branch-only `string` member is the LocalOnlyProperty error, never a fall-through to the intrinsic. Declarations named `string` are ordinary declarations."
+  },
+  {
+    "id": "dot-string-declared-member-read-outside-owner-refused",
+    "category": "strings",
+    "source": "G(x) = {\n    public Sub = {\n        public string = x + 1\n        0\n    }\n    0\n}\nG.Sub.string",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'string' on `G.Sub` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "A declared member named `string` is selected like any member, so `G.Sub.string` selects `Sub`'s member, which reads `G`'s `x`: written at the root, where no call of `G` can be active, the read can never pass and the program is refused before it runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly probe 3 of `dot-string-declared-member-wins`, an evaluation error (`localOnlyProperty`) when the read ran."
   },
   {
     "id": "dot-string-intrinsic-on-structural-miss",

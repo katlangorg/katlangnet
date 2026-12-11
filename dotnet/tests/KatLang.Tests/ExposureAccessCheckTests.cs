@@ -12,8 +12,11 @@ namespace KatLang.Tests;
 /// <para>Each row is a source program inside <c>F(y)</c>, with the reader <c>A</c>; the row id names the
 /// inventory row of the E-18 exposure access-check report. An under-charged reader was exported, so its
 /// escaped read <c>F.A</c> failed naming an inner member and <c>F(5), F.A</c> reused the call's exported
-/// cache entry; both engines now refuse both, naming <c>A</c>. The Lean evaluator agrees on every program
-/// (<c>NavigationSourceDomainGuards.AccessChecks</c> holds one per class).</para>
+/// cache entry; both engines then refused both, naming <c>A</c>. The Lean evaluator agrees on every program
+/// (<c>NavigationSourceDomainGuards.AccessChecks</c> holds one per class). Since the owner decision of 2026-12-09
+/// (Option B, THE NEVER-PASSING READ) a written <c>F.A</c> outside <c>F</c> is refused before the program runs, naming
+/// <c>A</c>; the same read through a runtime receiver, <c>Use(o) = o.A</c> with <c>Use(F)</c>, is the evaluator's
+/// refusal, naming <c>A</c>, also after <c>F(5)</c>.</para>
 /// </summary>
 public sealed class ExposureAccessCheckTests
 {
@@ -112,12 +115,22 @@ public sealed class ExposureAccessCheckTests
 
         foreach (var result in await BothEngines(body + "F(5)\n"))
             Assert.Equal(new Result.Atom(inside), Assert.IsType<RunResult.Success>(result).Value);
-        foreach (var tail in new[] { "F.A\n", "F(5), F.A\n" })
+        var lines = body.Count(static character => character == '\n');
+        foreach (var (tail, column) in new[] { ("F.A\n", 1), ("F(5), F.A\n", 7) })
+            foreach (var result in await BothEngines(body + tail))
+            {
+                var error = NeverPassingReadTests.AssertRefusedBeforeRunning(result, "A", lines + 1, column);
+                Assert.Contains("Property 'A' on `F` is local-only", error.Message, StringComparison.Ordinal);
+            }
+        foreach (var tail in new[] { "Use(o) = o.A\nUse(F)\n", "Use(o) = o.A\nF(5), Use(F)\n" })
             foreach (var result in await BothEngines(body + tail))
             {
                 var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
                 Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-                Assert.Contains("Property 'A' on `F` is local-only", error.Message, StringComparison.Ordinal);
+                var inner = error.Source;
+                while (inner is EvalError.WithContext context)
+                    inner = context.Inner;
+                Assert.Equal("A", Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName);
             }
     }
 
@@ -151,13 +164,19 @@ public sealed class ExposureAccessCheckTests
         + "      A(z) = L.Q + 0\n      B(z) = {\n        open L\n        Q + 0\n      }\n      C(z) = Lib.Mid.Sub.Q + 0\n      D(z) = Sub.Q + 0\n"
         + "      if(p == 1, A(0), if(p == 2, B(0), if(p == 3, C(0), D(0))))\n    }\n    0\n  }\n  Lib.Mid(y)\n}\n";
 
+    private const string OpenRefInMid = "F(y) = {\n  L = Lib.Mid.Sub\n" + LibMid
+        + "      B(z) = {\n        open L\n        Q + 0\n      }\n      B(0)\n    }\n    0\n  }\n  Lib.Mid(y)\n}\n";
+
     private const string BlockHeadedProvider = "F(y) = {\n  open L\n  L = {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub\n  A = Q + 0\n  A\n}\n";
 
     private const string NamedProvider = "F(y) = {\n  open L\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }\n  L = Lib.Sub\n  A = Q + 0\n  A\n}\n";
 
     /// <summary>
     /// The decision probes (<c>artifacts/validation/e18-q1-decision-20261114/programs</c>): a program, a root row and
-    /// its outcome, which is the atoms it returns or the member a <c>LocalOnlyProperty</c> refusal names.
+    /// its outcome, which is the atoms it returns or the member a <c>LocalOnlyProperty</c> refusal names — made before
+    /// the program runs when the program holds a read that can never pass where it is written (owner decision of
+    /// 2026-12-09, Option B, which reversed Q1's "an impossible path behaves like any error in a branch that does not
+    /// run": those rows read <c>0</c>, <c>1</c> or <c>7</c>, and <c>refused at A</c> when the path ran).
     /// </summary>
     public static TheoryData<string, string, string, string> SiteAndImpossibleCheckPins => new()
     {
@@ -165,56 +184,72 @@ public sealed class ExposureAccessCheckTests
         { "g1-min", BlockHeadedProvider, "F(5)", "5" },
         { "g1-min", BlockHeadedProvider, "F(7)", "7" },
         { "g1-min", BlockHeadedProvider, "F(5), F(7)", "5, 7" },
-        { "g1-min", BlockHeadedProvider, "F.A", "refused at A" },
+        { "g1-min", BlockHeadedProvider, "F.A", "refused before running at A" },
         // ... exactly as its named twin does.
         { "g1-ref", NamedProvider, "F(5)", "5" },
         { "g1-ref", NamedProvider, "F(7)", "7" },
         { "g1-ref", NamedProvider, "F(5), F(7)", "5, 7" },
-        { "g1-ref", NamedProvider, "F.A", "refused at A" },
-        // Q2: an open crossing is checked from the consulted level, here inside Mid's activation ...
-        { "openref-in-mid", "F(y) = {\n  L = Lib.Mid.Sub\n" + LibMid + "      B(z) = {\n        open L\n        Q + 0\n      }\n      B(0)\n    }\n    0\n  }\n  Lib.Mid(y)\n}\n", "F(5)", "1" },
-        // ... and a value crossing in the reference's own scope, outside it: only the route that runs fails.
-        { "ref-in-mid", RefInMid, "F(1)", "refused at Sub" },
-        { "ref-in-mid", RefInMid, "F(2)", "1" },
-        { "ref-in-mid", RefInMid, "F(3)", "1" },
-        { "ref-in-mid", RefInMid, "F(4)", "1" },
-        // An open walk consulted OUTSIDE Mid by a reader inside it can never pass: the path that runs fails at the check.
-        { "open-in-mid", "F(y) = {\n  open Lib.Mid.Sub\n" + LibMid + "      A(z) = Q + 0\n      A(0)\n    }\n    0\n  }\n  Lib.Mid(y)\n}\n", "F(5)", "refused at Sub" },
-        // Q1: an impossible path behaves like any error in a branch that does not run, for values ...
-        { "l1-root-row", OnlyInsideF, "if(false, F.A, 0)", "0" },
-        { "l2-property", OnlyInsideF + "R = if(false, F.A, 0)\n", "R", "0" },
-        { "l3-selected", OnlyInsideF + "Box = {\n  public R = if(false, F.A, 0)\n}\n", "Box.R", "0" },
-        { "l4-in-call", OnlyInsideF + "G(x) = {\n  Box = {\n    public R = if(x > 100, F.A, x)\n  }\n  Box.R\n}\n", "G(1)", "1" },
-        { "l4-in-call", OnlyInsideF + "G(x) = {\n  Box = {\n    public R = if(x > 100, F.A, x)\n  }\n  Box.R\n}\n", "G(200)", "refused at A" },
-        { "l5-nested", OnlyInsideF + "M = {\n  public G(x) = {\n    R = if(x > 100, F.A, x)\n    R\n  }\n}\n", "M.G(1)", "1" },
-        { "l5-nested", OnlyInsideF + "M = {\n  public G(x) = {\n    R = if(x > 100, F.A, x)\n    R\n  }\n}\n", "M.G(200)", "refused at A" },
-        // ... and for caching: the reader has the lifetime its plain and `1 / 0` controls have — one value
-        // per call of G (the inner-property lifetime rule, November 2026; formerly one per run: "1, 1").
-        { "t1-untaken-impossible", OnlyInsideF + "G(x) = {\n  R = if(false, F.A, tick())\n  R\n}\n", "G(1), G(2)", "1, 2" },
+        { "g1-ref", NamedProvider, "F.A", "refused before running at A" },
+        // Q2: an open crossing is checked from the consulted level, here inside Mid's activation, but the reference's own
+        // row, written on F outside Mid, is judged where it is written (owner decision of 2026-12-10, Decision 1), so the
+        // program is refused before running at that row (formerly 1; ReferenceRowTreePins keeps the evaluator's route) ...
+        { "openref-in-mid", OpenRefInMid, "F(5)", "refused before running at Sub" },
+        // ... and so is every route of ref-in-mid (formerly the value crossing in the reference's own scope failed when
+        // it ran, "refused at Sub", and the other three routes gave 1).
+        { "ref-in-mid", RefInMid, "F(1)", "refused before running at Sub" },
+        { "ref-in-mid", RefInMid, "F(2)", "refused before running at Sub" },
+        { "ref-in-mid", RefInMid, "F(3)", "refused before running at Sub" },
+        { "ref-in-mid", RefInMid, "F(4)", "refused before running at Sub" },
+        // An open walk consulted OUTSIDE Mid by a reader inside it can never pass: refused before running (formerly the
+        // path that ran failed at the check: "refused at Sub").
+        { "open-in-mid", "F(y) = {\n  open Lib.Mid.Sub\n" + LibMid + "      A(z) = Q + 0\n      A(0)\n    }\n    0\n  }\n  Lib.Mid(y)\n}\n", "F(5)", "refused before running at Sub" },
+        // Q1 as reversed by Option B (2026-12-09): an impossible path is refused before running wherever it is
+        // written, taken or not (formerly it behaved like any error in a branch that does not run: the untaken rows
+        // read 0 or 1, the taken ones were refused at A), for values ...
+        { "l1-root-row", OnlyInsideF, "if(false, F.A, 0)", "refused before running at A" },
+        { "l2-property", OnlyInsideF + "R = if(false, F.A, 0)\n", "R", "refused before running at A" },
+        { "l3-selected", OnlyInsideF + "Box = {\n  public R = if(false, F.A, 0)\n}\n", "Box.R", "refused before running at A" },
+        { "l4-in-call", OnlyInsideF + "G(x) = {\n  Box = {\n    public R = if(x > 100, F.A, x)\n  }\n  Box.R\n}\n", "G(1)", "refused before running at A" },
+        { "l4-in-call", OnlyInsideF + "G(x) = {\n  Box = {\n    public R = if(x > 100, F.A, x)\n  }\n  Box.R\n}\n", "G(200)", "refused before running at A" },
+        { "l5-nested", OnlyInsideF + "M = {\n  public G(x) = {\n    R = if(x > 100, F.A, x)\n    R\n  }\n}\n", "M.G(1)", "refused before running at A" },
+        { "l5-nested", OnlyInsideF + "M = {\n  public G(x) = {\n    R = if(x > 100, F.A, x)\n    R\n  }\n}\n", "M.G(200)", "refused before running at A" },
+        // ... and for caching: the plain and `1 / 0` controls keep one value per call of G (the inner-property
+        // lifetime rule, November 2026), while the impossible path's reader is refused (formerly "1, 2").
+        { "t1-untaken-impossible", OnlyInsideF + "G(x) = {\n  R = if(false, F.A, tick())\n  R\n}\n", "G(1), G(2)", "refused before running at A" },
         { "t2-plain-control", "G(x) = {\n  R = tick()\n  R\n}\n", "G(1), G(2)", "1, 2" },
         { "t3-div-control", "G(x) = {\n  R = if(false, 1 / 0, tick())\n  R\n}\n", "G(1), G(2)", "1, 2" },
-        // More readers of an impossible path that does not run: selected by a path, nested, read by name.
-        { "untaken-selected-g8", "F(y) = {\n  L = Lib.Mid.Sub\n" + LibMid + "      0\n    }\n    0\n  }\n  Box = {\n    public A = if(false, L.Q + 0, 7)\n  }\n  Box.A\n}\n", "F(5)", "7" },
-        { "untaken-nested-g8", "M = {\n  public F(y) = {\n    L = Lib.Mid.Sub\n  " + LibMid.Replace("\n", "\n  ") + "    0\n      }\n      0\n    }\n    A = if(false, L.Q + 0, 7)\n    A\n  }\n}\n", "M.F(5)", "7" },
-        { "untaken-selected-g9", "F(y) = {\n  Box = {\n    public A = {\n      open " + LiteralMid + "\n      if(false, Q + 0, 7)\n    }\n  }\n  Box.A\n}\n", "F(5)", "7" },
-        { "untaken-nested-g9", "M = {\n  public F(y) = {\n    open " + LiteralMid + "\n    A = if(false, Q + 0, 7)\n    A\n  }\n}\n", "M.F(5)", "7" },
-        { "untaken-lexical-g9", "F(y) = {\n  open " + LiteralMid + "\n  A = if(false, Q + 0, 7)\n  A\n}\n", "F(5)", "7" },
-        { "untaken-lexical-g9", "F(y) = {\n  open " + LiteralMid + "\n  A = if(false, Q + 0, 7)\n  A\n}\n", "F.A", "7" },
-        // Under `tick`, the reader of an impossible path is evaluated once per call of F, like any inner property:
-        // the second call's tick is 2, its impossible path runs and fails at the check (formerly the reader was
-        // cached once per run, so the second call never evaluated it: "0, 0").
-        { "d01-impossible-tick", "F(y) = {\n  open " + LiteralMid + "\n  A = if(tick() > 1, Q + 0, 0)\n  A\n}\n", "F(5), F(7)", "refused at Sub" },
-        { "d01-impossible-tick", "F(y) = {\n  open " + LiteralMid + "\n  A = if(tick() > 1, Q + 0, 0)\n  A\n}\n", "F(5)", "0" },
-        { "d01-impossible-tick", "F(y) = {\n  open " + LiteralMid + "\n  A = if(tick() > 1, Q + 0, 0)\n  A\n}\n", "F(7)", "0" },
+        // More readers of an impossible path that does not run, selected by a path, nested, read by name: each is
+        // refused before running (formerly 7). A reference row read by value outside its owner is the path the
+        // front end refuses, at the reference's row (g8); an opened name is refused at its open target (g9).
+        { "untaken-selected-g8", "F(y) = {\n  L = Lib.Mid.Sub\n" + LibMid + "      0\n    }\n    0\n  }\n  Box = {\n    public A = if(false, L.Q + 0, 7)\n  }\n  Box.A\n}\n", "F(5)", "refused before running at Sub" },
+        { "untaken-nested-g8", "M = {\n  public F(y) = {\n    L = Lib.Mid.Sub\n  " + LibMid.Replace("\n", "\n  ") + "    0\n      }\n      0\n    }\n    A = if(false, L.Q + 0, 7)\n    A\n  }\n}\n", "M.F(5)", "refused before running at Sub" },
+        { "untaken-selected-g9", "F(y) = {\n  Box = {\n    public A = {\n      open " + LiteralMid + "\n      if(false, Q + 0, 7)\n    }\n  }\n  Box.A\n}\n", "F(5)", "refused before running at Sub" },
+        { "untaken-nested-g9", "M = {\n  public F(y) = {\n    open " + LiteralMid + "\n    A = if(false, Q + 0, 7)\n    A\n  }\n}\n", "M.F(5)", "refused before running at Sub" },
+        { "untaken-lexical-g9", "F(y) = {\n  open " + LiteralMid + "\n  A = if(false, Q + 0, 7)\n  A\n}\n", "F(5)", "refused before running at Sub" },
+        { "untaken-lexical-g9", "F(y) = {\n  open " + LiteralMid + "\n  A = if(false, Q + 0, 7)\n  A\n}\n", "F.A", "refused before running at Sub" },
+        // Under `tick` the reader of an impossible path was evaluated once per call of F, and the second call's path
+        // ran and failed at the check ("refused at Sub"; the first call alone gave 0): now refused before running.
+        { "d01-impossible-tick", "F(y) = {\n  open " + LiteralMid + "\n  A = if(tick() > 1, Q + 0, 0)\n  A\n}\n", "F(5), F(7)", "refused before running at Sub" },
+        { "d01-impossible-tick", "F(y) = {\n  open " + LiteralMid + "\n  A = if(tick() > 1, Q + 0, 0)\n  A\n}\n", "F(5)", "refused before running at Sub" },
+        { "d01-impossible-tick", "F(y) = {\n  open " + LiteralMid + "\n  A = if(tick() > 1, Q + 0, 0)\n  A\n}\n", "F(7)", "refused before running at Sub" },
         { "d02-live-tick", "F(y) = {\n  A = if(tick() > 1, y, 0)\n  A\n}\n", "F(5), F(7)", "0, 7" },
-        // The impossible path, when it runs, fails at the member the evaluator checks.
-        { "d03-impossible-direct", "F(y) = {\n  open " + LiteralMid + "\n  A = Q + 0\n  A\n}\n", "F(5), F(7)", "refused at Sub" },
+        // The impossible path is refused before running even where it would run (formerly "refused at Sub").
+        { "d03-impossible-direct", "F(y) = {\n  open " + LiteralMid + "\n  A = Q + 0\n  A\n}\n", "F(5), F(7)", "refused before running at Sub" },
     };
 
     private static string Outcome(RunResult result)
     {
         if (result is RunResult.Success success)
             return string.Join(", ", success.HostAtoms().Select(atom => atom.ToString()));
+        if (result is RunResult.ParseFailure refused)
+        {
+            // The first never-passing read, in source order, names the member.
+            var first = refused.Errors[0];
+            var member = first.Message.Split('\'')[1];
+            NeverPassingReadTests.AssertRefusedBeforeRunning(refused, member, first.Span!.Value.Start.Line, first.Span.Value.Start.Column);
+            return "refused before running at " + member;
+        }
+
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
         var source = error.Source;
@@ -229,9 +264,54 @@ public sealed class ExposureAccessCheckTests
         _ = name;
         var source = body + row + "\n";
         // No declaration publishes a requirement no level of its chain can supply (the fail-closed entry is retired).
-        Assert.Empty(ExposureCensus.CensusRunner.UnsuppliedRequirements(SourceProvenance.ParseValid(source).Root));
+        Assert.Empty(ExposureCensus.CensusRunner.UnsuppliedRequirements(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
         foreach (var result in await BothEngines(source))
             Assert.Equal(expected, Outcome(result));
+    }
+
+    /// <summary>
+    /// Site (b) through a reference, on the evaluator, whose check sites the owner decision of 2026-12-10 leaves unchanged.
+    /// The front end refuses <c>openref-in-mid</c> and <c>ref-in-mid</c> at their row <c>L = Lib.Mid.Sub</c>, written on
+    /// <c>F</c> outside <c>Mid</c> (<see cref="SiteAndImpossibleCheckPins"/>). Run on their elaborated trees, as a host
+    /// hands them over, an <c>open L</c> written inside <c>Mid</c> walks <c>L</c>'s target from that level and passes, and
+    /// the value read <c>L.Q</c> walks it in <c>L</c>'s own scope, outside <c>Mid</c>, and is refused when it runs: the
+    /// outcomes the public run gave before that decision.
+    /// </summary>
+    public static TheoryData<string, string, string, string> ReferenceRowTreePins => new()
+    {
+        { "openref-in-mid", OpenRefInMid, "F(5)", "1" },
+        { "ref-in-mid", RefInMid, "F(1)", "refused at Sub" },
+        { "ref-in-mid", RefInMid, "F(2)", "1" },
+        { "ref-in-mid", RefInMid, "F(3)", "1" },
+        { "ref-in-mid", RefInMid, "F(4)", "1" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReferenceRowTreePins))]
+    public async Task RefusedReferenceRow_ItsTree_IsCheckedWhereTheEvaluatorMakesEachCheck(string name, string body, string row, string expected)
+    {
+        _ = name;
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(body + row + "\n");
+        var refusal = KatLangError.FromDiagnostic(Assert.Single(parsed.Diagnostics));
+        Assert.Equal(new SourceSpan(2, 7, 2, 18), refusal.Span);
+        Assert.StartsWith("Property 'Sub' on `Lib.Mid` ", refusal.Message, StringComparison.Ordinal);
+
+        var tree = new Expr.AlgorithmExpr(parsed.Root);
+        foreach (var evaluated in new[] { Evaluator.Run(tree), await Evaluator.RunAsync(tree) })
+        {
+            string outcome;
+            if (!evaluated.IsError)
+                outcome = KatLang.Rendering.ValueTextRenderer.FormatNumberInvariant(Assert.IsType<Result.Atom>(evaluated.Value).Value);
+            else
+            {
+                var inner = evaluated.Error;
+                while (inner is EvalError.WithContext context)
+                    inner = context.Inner;
+                outcome = "refused at " + Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName;
+            }
+
+            Assert.Equal(expected, outcome);
+        }
     }
 
     /// <summary>

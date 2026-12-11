@@ -113,14 +113,28 @@ public class DeferredBranchForwardingRefusalTests
 
     /// <summary>
     /// The source check every test makes first: each module text parses cleanly as raw syntax, and
-    /// the program passes the whole front end (a deferred branch is never judged by the parse).
+    /// the program passes the whole front end (a deferred branch is never judged by the parse), or is
+    /// refused only for its never-passing reads (owner decision of 2026-12-09, Option B): an escape such
+    /// as <c>G.R</c> of a reader the classification makes local-only, written outside <c>G</c>, is
+    /// refused before the program runs, where the evaluator refused it until that decision.
     /// </summary>
     private static async Task AssertCleanSource(string source)
     {
         foreach (var module in Library.Values)
             SourceProvenance.ParseSyntaxValidRoot(module);
-        var parsed = await SourceProvenance.ParseValidAsync(source, new RunHost().Options);
-        Assert.DoesNotContain(parsed.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var parsed = await SourceProvenance.ParseAllowingNeverPassingReadsAsync(source, new RunHost().Options);
+        Assert.All(parsed.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
+    }
+
+    /// <summary>
+    /// An escape the classification refuses: the front end refuses its one read that can never pass,
+    /// before the program runs and so before anything is loaded (owner decision of 2026-12-09, Option B).
+    /// </summary>
+    private static void AssertEscapeRefusedBeforeRunning(RunResult result)
+    {
+        var refusal = Assert.Single(Assert.IsType<RunResult.ParseFailure>(result).Errors);
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, refusal.Code);
+        Assert.EndsWith("can be active where this read is written.", refusal.Message, StringComparison.Ordinal);
     }
 
     private static async Task<(RunResult Result, RunHost Host)> Run(string source)
@@ -177,6 +191,7 @@ public class DeferredBranchForwardingRefusalTests
     {
         RunResult.Success success => "ok " + success.ToDisplayString(),
         RunResult.EvalFailure failure => "error " + string.Join(",", failure.Errors.Select(error => error.Code)),
+        RunResult.ParseFailure refusal => "refused before running " + string.Join(",", refusal.Errors.Select(error => error.Code)),
         _ => result.GetType().Name,
     };
 
@@ -384,10 +399,10 @@ public class DeferredBranchForwardingRefusalTests
         // Before: UnknownName for the two paths, and 30 for H(3), which read the caller's y.
         AssertRefused(deferred, "X", "y", "X(y)", SpanOf(source, "    X }", "X"));
 
-        // The eager twin refuses the escape as an ordinary accessibility error.
+        // The eager twin refuses the escape as an ordinary accessibility error, before it runs since the owner decision
+        // of 2026-12-09 (Option B).
         var (eager, _) = await Run(EagerTwin(source));
-        var failure = Assert.IsType<RunResult.EvalFailure>(eager);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        AssertEscapeRefusedBeforeRunning(eager);
     }
 
     [Fact]
@@ -399,8 +414,7 @@ public class DeferredBranchForwardingRefusalTests
         AssertRefused(deferred, "X", "y", "X(y)", SpanOf(source, "    X }", "X"));
 
         var (eager, _) = await Run(F1Twin(source));
-        var failure = Assert.IsType<RunResult.EvalFailure>(eager);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        AssertEscapeRefusedBeforeRunning(eager);
     }
 
     // ── Accepted programs: exactly the eager twin's value, trace and escape ──
@@ -651,9 +665,9 @@ public class DeferredBranchForwardingRefusalTests
         // Before: UnknownName at the forwarded parameter, since R was classified exported.
         var program = Assert.Single(ForwardingCases, candidate => candidate.Name == name);
         var (deferred, deferredHost) = await Run(Declarations(program.Deferred) + "G.R\n");
-        var failure = Assert.IsType<RunResult.EvalFailure>(deferred);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
-        // The escape is refused by the classification, before anything is loaded.
+        // The escape is refused by the classification, before anything is loaded: before the program runs, since the
+        // owner decision of 2026-12-09 (Option B).
+        AssertEscapeRefusedBeforeRunning(deferred);
         Assert.Equal(0, deferredHost.TotalFetches);
 
         var (eager, _) = await Run(Declarations(program.Twin) + "G.R\n");
@@ -720,9 +734,10 @@ public class DeferredBranchForwardingRefusalTests
 
         // THE LIMITATION, pinned so that removing it is a visible change of this test: the deferred
         // reader's escape is refused where the eager twin's is accessible. Never UnknownName.
+        // That escape can never pass where it is written: since the owner decision of 2026-12-09 (Option B) it is refused
+        // before the program runs.
         var (deferredEscape, _) = await Run(program.Deferred + "G.R\n");
-        var failure = Assert.IsType<RunResult.EvalFailure>(deferredEscape);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        AssertEscapeRefusedBeforeRunning(deferredEscape);
         var (eagerEscape, _) = await Run(EagerTwin(program.Deferred + "G.R\n"));
         AssertValue(eagerEscape, 3);
     }
@@ -782,6 +797,13 @@ public class DeferredBranchForwardingRefusalTests
         if (deferred is RunResult.EvalFailure failure)
         {
             Assert.DoesNotContain(failure.Errors, error => error.Code == KatLangErrorCode.UnknownName);
+            return;
+        }
+
+        // A never-passing escape is refused before the program runs (owner decision of 2026-12-09, Option B).
+        if (deferred is RunResult.ParseFailure)
+        {
+            AssertEscapeRefusedBeforeRunning(deferred);
             return;
         }
 
@@ -916,12 +938,13 @@ public class DeferredBranchForwardingRefusalTests
 
         // The classification is static: it reads the family, whichever clause a run selects. Its
         // observable is the escape: the self-contained reader is accessible from outside G, the
-        // forwarding one is refused there — and neither loads anything.
+        // forwarding one is refused there (before the program runs, since the owner decision of
+        // 2026-12-09, Option B) — and neither loads anything.
         var (escape, escapeHost) = await Run(Declarations(source) + "G.R\n");
         if (output == "X")
             AssertValue(escape, 0);
         else
-            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(Assert.IsType<RunResult.EvalFailure>(escape).Errors).Code);
+            AssertEscapeRefusedBeforeRunning(escape);
         Assert.Equal(0, escapeHost.TotalFetches);
     }
 

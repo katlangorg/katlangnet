@@ -372,17 +372,17 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     /// refusal for exactly the listed probes and the detection answer for every other one. So the Lean side fails when a
     /// listed probe stops being exposure-sensitive and when an unlisted one becomes so. This test pins what C# can check:
     /// each entry is a guarded resolved probe over an encoded tree; that tree holds no local-only exposure, while the
-    /// program's complete tree, which the control reads, does; the 50 probes are emitted as 48 guard lines, because two
+    /// program's complete tree, which the control reads, does; the 55 probes are emitted as 53 guard lines, because two
     /// blocks each name two listed programs; and no encoded tree the probes read holds a local-only exposure. A listed
     /// program removed from its corpus, renamed or no longer asked there fails here.
     /// </summary>
     [Fact]
     public void Promotion_FindsDeclarationsBeforeExposureClassifiesThem()
     {
-        Assert.Equal(50, ExposureSensitivePromotions.Length);
+        Assert.Equal(55, ExposureSensitivePromotions.Length);
         Assert.Equal(ExposureSensitivePromotions.Length, ExposureSensitivePromotions.Distinct().Count());
         Assert.Equal(
-            new Dictionary<string, int> { [FrontEndDecisionCorpus.ExplorerCorpus] = 2, [FrontEndDecisionCorpus.LanguageSpecCorpus] = 48 },
+            new Dictionary<string, int> { [FrontEndDecisionCorpus.ExplorerCorpus] = 2, [FrontEndDecisionCorpus.LanguageSpecCorpus] = 53 },
             ExposureSensitivePromotions.GroupBy(static entry => entry.Program[..entry.Program.IndexOf('/')]).ToDictionary(static corpus => corpus.Key, static corpus => corpus.Count()));
 
         Assert.All(ExposureSensitivePromotions, entry =>
@@ -408,7 +408,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     private static void AssertExposureGuards(string artifact)
     {
         // Read both guards and the membership comments from the emitted blocks. Collector metadata alone would
-        // still describe 50 probes if the generator stopped emitting a detector guard beside its control.
+        // still describe 55 probes if the generator stopped emitting a detector guard beside its control.
         var occurrences = new List<(string Program, int Level, string Name)>();
         var shared = new List<string[]>();
         var guardLines = 0;
@@ -434,7 +434,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             guardLines += matches.Count;
         }
         Assert.Equal(ExposureSensitivePromotions.Order(), occurrences.Order());
-        Assert.Equal(48, guardLines);
+        Assert.Equal(53, guardLines);
         Assert.Equal(
             [
                 ["spec/open-local-only-through-reference", "spec/exposure-shape-member-open-of-reference-row-capture-outside"],
@@ -750,7 +750,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     /// THE EXPOSURE-SENSITIVE PROMOTION PROBES (ledger FD-P1), by program, level and candidate name: C# resolves the name
     /// through an open at detection, and over the complete pipeline's tree the same probe is refused as a local-only read.
     /// Found by Lean, never by a C# criterion: the control of 2026-11-20 found the first seven, its rerun of 2026-12-01
-    /// (at <c>2c8701d2</c>) 43 more, and the control the artifact maintains since 2026-12-02 finds exactly these 50.
+    /// (at <c>2c8701d2</c>) 43 more, and the control the artifact maintains since 2026-12-02 finds exactly these 55: those
+    /// 50, and since 2026-12-10 five in LanguageSpec cases added with the owner decision of 2026-12-09 (Option B).
     /// Edit this list only together with the Lean evidence: <c>lake build CoreTests</c> on the regenerated artifact
     /// fails at <c>afterExposureAt</c> for every probe wrongly listed or wrongly left out.
     /// </summary>
@@ -814,6 +815,16 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
         ("explorer/special__huntA7Anchor1H05OpenHeadBetween", 5, "X"),
         ("spec/hunt-exposure-opened-member-read-per-call", 4, "Q"),
         ("spec/hunt-anchoring-open-member-and-carried-container", 4, "Q"),
+
+        // The owner decision of 2026-12-09, Option B (2026-12-10): LanguageSpec cases added with it. The opened member,
+        // or its provider, captures an enclosing parameter; four of the programs are refused before they run, and
+        // `never-passing-read-open-target-step-inside-owner` gives 1. `lake build CoreTests` failed at exactly these
+        // five controls while they were unlisted.
+        ("spec/open-local-only-through-capture-row-read-outside-refused", 1, "G"),
+        ("spec/open-block-headed-reference-read-outside-refused", 6, "Q"),
+        ("spec/open-named-reference-read-outside-refused", 6, "Q"),
+        ("spec/never-passing-read-open-target-step-inside-owner", 4, "Q"),
+        ("spec/never-passing-read-opened-name", 0, "R"),
     ];
 
     /// <summary>

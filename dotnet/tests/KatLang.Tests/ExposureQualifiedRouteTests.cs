@@ -10,7 +10,9 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// QUALIFIED ROUTES (December 10 2026; C# exposure implementation only — no classification, requirement, diagnostic kind,
 /// value or Lean rule changes). The fixture is the Q-59 round-1 shape: the level <c>L(z)</c> of <c>M(m)</c> inside K
 /// enclosing owners <c>W1(v1)</c> … <c>WK(vK)</c>, whose reader <c>B</c> reaches <c>D</c> by the fully qualified route
-/// <c>W1.….WK.M.L.D</c> (<see cref="Route"/>). The program is valid, linear in K and evaluates to 4, yet its settlement
+/// <c>W1.….WK.M.L.D</c> (<see cref="Route"/>). The program is valid, linear in K and evaluates to 4 (its re-entry variant's
+/// outside reader <c>X</c> can never pass where it is written, so since the never-passing read, owner decision of 2026-12-09,
+/// Option B, that variant is refused before it runs, at <c>X</c>'s <c>M.L.D</c>, with the same settlement), yet its settlement
 /// frames grew as K⁴ / 2 (7,792 at K = 8, 77,412 at 16, 924,114 at 33) and from K = 34 the static work bound refused it;
 /// the same level read by the short route <c>M.L.D</c> took 20 K + 84 frames. Each write of the route inside the route's
 /// own members binds one owner fewer, so every write was a settlement key of its own, walked while the others ran, and
@@ -162,6 +164,29 @@ public sealed class ExposureQualifiedRouteTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The diagnostics <see cref="Route"/> publishes: none, or in the re-entry variant the refusal of the outside reader's
+    /// <c>M.L.D</c>, whose <c>D</c> reads <c>L</c>'s <c>z</c> and is written in <c>R</c>, where no call of <c>L</c> can be
+    /// active (the never-passing read, owner decision of 2026-12-09, Option B). It is judged on the finished tree: the
+    /// settlement is unchanged.
+    /// </summary>
+    internal static string RouteDiagnostics(string source, bool reentry)
+    {
+        if (!reentry)
+            return "";
+        var (line, column) = OutsideReader(source);
+        return $"LocalOnlyProperty/Error@[{line}:{column}, {line}:{column + 5}): Property 'D' on `M.L` is local-only because it "
+            + "depends on parameter 'z' of `L`, and no call of `L` can be active where this read is written.";
+    }
+
+    /// <summary>The position of the outside reader's <c>M.L.D</c> in <see cref="Route"/>'s source.</summary>
+    private static (int Line, int Column) OutsideReader(string source)
+    {
+        var lines = source.Split('\n');
+        var index = Array.FindIndex(lines, static line => line.Contains("public X = M.L.D + r", StringComparison.Ordinal));
+        return (index + 1, lines[index].IndexOf("M.L.D", StringComparison.Ordinal) + 1);
+    }
+
+    /// <summary>
     /// The first K at which a settlement of the route reads more memberships than a footprint holds
     /// (<c>SettlementShare.MaxFootprint</c>): every enclosing owner, <c>M</c> and, in the re-entry variant, <c>L</c>.
     /// From there a component's equations decline the level's seeds and each is walked.
@@ -199,7 +224,8 @@ public sealed class ExposureQualifiedRouteTests(ITestOutputHelper output)
     /// write), and 12 K² + 54 K + 60 from the depth at which the route's footprint passes the limit. The unshared
     /// settlement keeps nothing from one top-level settlement to the next, so each level settles the members above it
     /// again: 2 K³ + 49/2 K² + 153/2 K + 78, cubic where it was quartic. The three modes publish one tree and one set of
-    /// metadata, without diagnostics. Until 2026-12-10: 7,792 frames at K = 8, 77,412 at 16 and 924,114 at 33.
+    /// metadata, without diagnostics but the re-entry variant's refusal (<see cref="RouteDiagnostics"/>). Until
+    /// 2026-12-10: 7,792 frames at K = 8, 77,412 at 16 and 924,114 at 33.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -213,7 +239,7 @@ public sealed class ExposureQualifiedRouteTests(ITestOutputHelper output)
             foreach (var mode in Modes)
             {
                 var parsed = Parse(source, mode);
-                Assert.True(parsed.Diagnostics.Length == 0, $"K = {k}, {mode}: {parsed.Diagnostics}");
+                Assert.True(parsed.Diagnostics == RouteDiagnostics(source, reentry), $"K = {k}, {mode}: {parsed.Diagnostics}");
                 Assert.True(QualifiedFrames(k, reentry, mode) == parsed.Frames, $"K = {k}, {mode}: {parsed.Frames} frames");
                 AssertSamePublication(first ??= parsed, parsed, $"K = {k}, {mode}");
             }
@@ -242,7 +268,7 @@ public sealed class ExposureQualifiedRouteTests(ITestOutputHelper output)
             foreach (var mode in Modes)
             {
                 var parsed = Parse(source, mode);
-                Assert.True(parsed.Diagnostics.Length == 0, $"K = {k}, {mode}: {parsed.Diagnostics}");
+                Assert.True(parsed.Diagnostics == RouteDiagnostics(source, reentry), $"K = {k}, {mode}: {parsed.Diagnostics}");
                 Assert.True(ShortFrames(k, reentry, mode) == parsed.Frames, $"K = {k}, {mode}: {parsed.Frames} frames");
                 AssertSamePublication(first ??= parsed, parsed, $"K = {k}, {mode}");
                 var former = FormerWalk(() => Parse(source, mode));
@@ -255,8 +281,9 @@ public sealed class ExposureQualifiedRouteTests(ITestOutputHelper output)
     /// <summary>
     /// THE DEPTHS THE WORK BOUND REFUSED ARE ACCEPTED. At K = 34 the former walk passed the static work bound (992,256
     /// units at that size) in every mode and the program was refused with
-    /// <see cref="DiagnosticCode.StaticStructureLimitExceeded"/>; it and K = 40 now parse clean in every mode, publish
-    /// one tree and one set of metadata, and evaluate to 4 under each.
+    /// <see cref="DiagnosticCode.StaticStructureLimitExceeded"/>; it and K = 40 now complete in every mode, publish one tree
+    /// and one set of metadata, and evaluate to 4 under each — the re-entry variant is refused before it runs instead, for
+    /// its outside reader alone (<see cref="RouteDiagnostics"/>).
     /// </summary>
     [Theory]
     [InlineData(34, false, 15_768, 113_743)]
@@ -270,11 +297,19 @@ public sealed class ExposureQualifiedRouteTests(ITestOutputHelper output)
         foreach (var mode in Modes)
         {
             var parsed = Parse(source, mode);
-            Assert.True(parsed.Diagnostics.Length == 0, $"K = {k}, {mode}: {parsed.Diagnostics}");
+            Assert.True(parsed.Diagnostics == RouteDiagnostics(source, reentry), $"K = {k}, {mode}: {parsed.Diagnostics}");
             Assert.Equal(QualifiedFrames(k, reentry, mode), parsed.Frames);
             AssertSamePublication(first ??= parsed, parsed, $"K = {k}, {mode}");
             var value = InMode(mode, () => KatLangEngine.Run(source));
-            Assert.Equal("4", Assert.IsType<RunResult.Success>(value).ToDisplayString());
+            if (reentry)
+            {
+                var (line, column) = OutsideReader(source);
+                NeverPassingReadTests.AssertRefusedBeforeRunning(value, "D", line, column);
+            }
+            else
+            {
+                Assert.Equal("4", Assert.IsType<RunResult.Success>(value).ToDisplayString());
+            }
         }
 
         Assert.Equal(frames, QualifiedFrames(k, reentry, Mode.Footprint));

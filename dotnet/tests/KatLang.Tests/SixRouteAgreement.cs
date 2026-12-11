@@ -105,6 +105,16 @@ internal static class SixRouteAgreement
         Func<Result, string>? render = null,
         long? randomSeed = null,
         EvaluationLimits? limits = null)
+        => await ObserveAsync(route, source, render, randomSeed, limits, hostTree: false);
+
+    // `hostTree`: an evaluator route evaluates the tree of a program whose only front-end errors are never-passing reads.
+    private static async Task<Observation> ObserveAsync(
+        Route route,
+        string source,
+        Func<Result, string>? render,
+        long? randomSeed,
+        EvaluationLimits? limits,
+        bool hostTree)
     {
         render ??= Neutral;
         var log = new HostLog();
@@ -125,7 +135,11 @@ internal static class SixRouteAgreement
         }
 
         var parsed = Parser.Parse(source, options);
-        if (parsed.HasErrors)
+        if (hostTree)
+        {
+            Assert.All(parsed.Diagnostics, static d => Assert.True(SourceProvenance.IsNeverPassingRead(d), d.Message));
+        }
+        else if (parsed.HasErrors)
         {
             return new Observation(
                 "parse",
@@ -174,6 +188,34 @@ internal static class SixRouteAgreement
         }
 
         return oracle;
+    }
+
+    /// <summary>
+    /// For a program the front end refuses only for never-passing reads (owner decision of 2026-12-09, Option B): requires
+    /// every route to agree that it is refused before running — every error a never-passing read, one of them of
+    /// <paramref name="member"/>, and no host call — and then evaluates its tree, which that refusal leaves unchanged and
+    /// a host could build itself, on the three evaluator routes, requires them to agree, and returns that observation.
+    /// </summary>
+    internal static async Task<Observation> RefusedBeforeRunningAsync(string source, string member, Func<Result, string>? render = null)
+    {
+        var refused = await OnEveryRouteAsync(source, render);
+        Assert.True(refused.Kind == "parse", $"expected a refusal before running, got {refused}\nsource:\n{source}");
+        Assert.All(refused.Errors, static error =>
+        {
+            Assert.StartsWith("LocalOnlyProperty: ", error, StringComparison.Ordinal);
+            Assert.Contains("can be active where this read is written.", error, StringComparison.Ordinal);
+        });
+        Assert.Contains(refused.Errors, error => error.StartsWith($"LocalOnlyProperty: Property '{member}' on ", StringComparison.Ordinal));
+        Assert.Empty(refused.HostCalls);
+
+        var tree = await ObserveAsync(Route.Generic, source, render, null, null, hostTree: true);
+        foreach (var route in new[] { Route.Optimized, Route.ForcedTwin })
+        {
+            var observation = await ObserveAsync(route, source, render, null, null, hostTree: true);
+            Assert.True(tree.AgreesWith(observation), $"{route} on the tree: expected {tree}, got {observation}\nsource:\n{source}");
+        }
+
+        return tree;
     }
 
     private static Observation FromRunResult(RunResult result, HostLog log, Func<Result, string> render) => result switch

@@ -55,8 +55,20 @@ public sealed class ConsultedLevelReentryFamilyTests
     private const string SeedId = "clr/root-level/name-member/row-name";
     private const string HandwrittenId = "clr/wrapped-both/qualified-nested/deeper-qualified";
 
-    /// <summary>The cases Lean derives: every case but the recovery tree.</summary>
+    /// <summary>
+    /// The cases Lean derives: every case but the recovery tree. Since the owner decision of 2026-12-09 (Option B) 57 of
+    /// them are refused before they run, for their never-passing reads alone
+    /// (<see cref="ConsultedLevelReentryCase.ExpectedNeverPassingReads"/>); the front end still publishes their trees and
+    /// classifications.
+    /// </summary>
     private static readonly IReadOnlyList<ConsultedLevelReentryCase> CleanCases = [.. Cases.Where(static c => !c.Recovering)];
+
+    /// <summary>
+    /// The front end reported nothing but never-passing reads (owner decision of 2026-12-09, Option B), a pass that runs
+    /// after the exposure resolution and changes none of the observations or metadata these series compare.
+    /// </summary>
+    private static void AssertAtMostNeverPassingReads(IEnumerable<Diagnostic> diagnostics)
+        => Assert.All(diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
 
     public static TheoryData<string> CaseIds()
     {
@@ -277,7 +289,7 @@ public sealed class ConsultedLevelReentryFamilyTests
             long CountOverflows(string source)
             {
                 var published = Landing.Parse(source, mode);
-                Assert.Empty(published.Diagnostics);
+                AssertAtMostNeverPassingReads(published.Diagnostics);
                 return published.Observations.SettlementAbsenceOverflows;
             }
         }
@@ -337,8 +349,8 @@ public sealed class ConsultedLevelReentryFamilyTests
                 var label = $"{sharedCase.Id}, {mode}";
                 var reader = Landing.Parse(sharedCase.Source, mode);
                 var baseline = mode == Mode.Unshared ? unreadReference : Landing.Parse(unread, mode);
-                Assert.Empty(reader.Diagnostics);
-                Assert.Empty(baseline.Diagnostics);
+                AssertAtMostNeverPassingReads(reader.Diagnostics);
+                AssertAtMostNeverPassingReads(baseline.Diagnostics);
                 Assert.Equal(unreadReference.Metadata, baseline.Metadata);
                 var withRead = reader.Observations;
                 var withoutRead = baseline.Observations;
@@ -424,8 +436,8 @@ public sealed class ConsultedLevelReentryFamilyTests
                 var label = $"{boundCase.Id}, {mode}";
                 var reader = Landing.Parse(boundCase.Source, mode);
                 var baseline = mode == Mode.Unshared ? unreadReference : Landing.Parse(unread, mode);
-                Assert.Empty(reader.Diagnostics);
-                Assert.Empty(baseline.Diagnostics);
+                AssertAtMostNeverPassingReads(reader.Diagnostics);
+                AssertAtMostNeverPassingReads(baseline.Diagnostics);
                 Assert.Equal(unreadReference.Metadata, baseline.Metadata);
                 foreach (var observed in new[] { reader.Observations, baseline.Observations })
                 {
@@ -515,11 +527,11 @@ public sealed class ConsultedLevelReentryFamilyTests
                 var label = $"{mixedCase.Id}, {mode}";
                 var reader = mode == Mode.Unshared ? reference : Landing.Parse(mixedCase.Source, mode);
                 var twinReaders = mode == Mode.Unshared ? twinReferences : [.. twins.Select(twin => Landing.Parse(twin, mode))];
-                Assert.Empty(reader.Diagnostics);
+                AssertAtMostNeverPassingReads(reader.Diagnostics);
                 Assert.Equal(reference.Metadata, reader.Metadata);
                 for (var t = 0; t < twins.Length; t++)
                 {
-                    Assert.Empty(twinReaders[t].Diagnostics);
+                    AssertAtMostNeverPassingReads(twinReaders[t].Diagnostics);
                     Assert.Equal(twinReferences[t].Metadata, twinReaders[t].Metadata);
                 }
 
@@ -655,6 +667,9 @@ public sealed class ConsultedLevelReentryFamilyTests
         FrontEndInvariants.Check(reentryCase.Source);
         var published = Landing.AssertEveryModeIsTheUnsharedSettlement(reentryCase.Source);
         Assert.Equal(reentryCase.ExpectedDiagnostics, published.Diagnostics.Select(static d => $"{d.Code} {d.Span}"));
+        // A never-passing read names its member, its owner and the parameter it needs.
+        Assert.Equal(reentryCase.ExpectedNeverPassingReads.Select(static read => (read.Member, read.Owner, read.Parameter)),
+            reentryCase.Recovering ? [] : published.Diagnostics.Select(NeverPassingRead));
 
         // Compare in written order. Elaboration can reorder declarations, and two aliases named A can have different owners.
         var expected = reentryCase.ExpectedDeclarations.Select(static d => Describe(d.Name, d.Requirements));
@@ -665,13 +680,29 @@ public sealed class ConsultedLevelReentryFamilyTests
 
     /// <summary>
     /// Both engines and the async twin return the constructed value of every clean case, and refuse the recovery tree
-    /// before evaluation with its constructed diagnostics.
+    /// before evaluation with its constructed diagnostics. A case with a never-passing read (owner decision of
+    /// 2026-12-09, Option B) is refused before evaluation with its constructed reads, and the evaluator, run on its
+    /// published tree directly, still returns the constructed value: what every engine returned until that decision.
     /// </summary>
     [Theory]
     [MemberData(nameof(CaseIds))]
     public async Task EveryCase_RunsToTheConstructedValue_OnBothEngines(string id)
     {
         var reentryCase = CaseById(id);
+        if (reentryCase.ExpectedNeverPassingReads.Count > 0)
+        {
+            foreach (var result in await Landing.EveryEngine(reentryCase.Source))
+            {
+                var failure = Assert.IsType<RunResult.ParseFailure>(result);
+                Assert.Equal(reentryCase.ExpectedDiagnostics, failure.Errors.Select(static e => $"{e.Code} {e.Span}"));
+            }
+
+            var evaluated = SourceProvenance.ParseAllowingNeverPassingReads(reentryCase.Source).Evaluate();
+            Assert.True(evaluated.IsOk, evaluated.IsOk ? "" : evaluated.Error.ToString());
+            Assert.Equal(reentryCase.ExpectedValue, SixRouteAgreement.Neutral(evaluated.Value));
+            return;
+        }
+
         if (reentryCase.Recovering)
         {
             foreach (var result in await Landing.EveryEngine(reentryCase.Source))
@@ -685,6 +716,16 @@ public sealed class ConsultedLevelReentryFamilyTests
 
         foreach (var result in await Landing.BothEngines(reentryCase.Source))
             Assert.Equal(reentryCase.ExpectedValue, Landing.Outcome(result));
+    }
+
+    // A never-passing read's report as its member, owner and parameter.
+    private static (string Member, string Owner, string Parameter) NeverPassingRead(Diagnostic diagnostic)
+    {
+        Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message);
+        var message = diagnostic.Message;
+        var parameter = message.Split("depends on parameter '")[1].Split('\'')[0];
+        var owner = message.Split("' of `")[1].Split('`')[0];
+        return (message.Split('\'')[1], owner, parameter);
     }
 
     // A constructed declaration as the walker below describes a published one: name, exposure, required names, captures.
@@ -737,19 +778,21 @@ public sealed class ConsultedLevelReentryFamilyTests
     }
 
     /// <summary>
-    /// One derivation guard per clean case and the count guard; every constructed declaration is in its case's guard,
-    /// and the recovery tree has none.
+    /// One derivation guard and one never-passing guard per clean case, and the count guard; every constructed
+    /// declaration is in its case's derivation guard, every constructed never-passing read in its refusal guard, and the
+    /// recovery tree has none.
     /// </summary>
     [Fact]
     public void GeneratedLeanModule_GuardsEveryDeclarationOfEveryCase()
     {
         var module = GenerateLeanModule();
-        Assert.Equal(CleanCases.Count + 1, module.Split('\n').Count(static line => line.StartsWith("#guard ", StringComparison.Ordinal)));
+        Assert.Equal(2 * CleanCases.Count + 1, module.Split('\n').Count(static line => line.StartsWith("#guard ", StringComparison.Ordinal)));
         Assert.All(CleanCases, reentryCase =>
         {
             var guard = Guard(reentryCase);
             Assert.Contains(guard, module, StringComparison.Ordinal);
             Assert.Equal(reentryCase.ExpectedDeclarations.Count, guard.Split('\n').Count(static line => line.StartsWith("    ", StringComparison.Ordinal)));
+            Assert.Contains(RefusalGuard(reentryCase), module, StringComparison.Ordinal);
         });
         Assert.All(Cases.Where(static c => c.Recovering), reentryCase => Assert.DoesNotContain(reentryCase.LeanName, module, StringComparison.Ordinal));
     }
@@ -758,6 +801,7 @@ public sealed class ConsultedLevelReentryFamilyTests
     {
         var reentry = CleanCases.Count(static c => !c.IsControl);
         var recovery = Cases.Count - CleanCases.Count;
+        var refused = CleanCases.Count(static c => c.ExpectedNeverPassingReads.Count > 0);
         const int full = PropertyExposureResolver.SettlementShare.MaxFootprint;
         var builder = new StringBuilder();
         builder.Append(string.Create(CultureInfo.InvariantCulture, $$"""
@@ -794,9 +838,14 @@ public sealed class ConsultedLevelReentryFamilyTests
             metadata in every share mode with no unsupplied requirement, and publishes the constructed classification
             of every declaration on the C# side. The {{recovery}} recovery cases (four front-end diagnostics each) are
             not here: the exposure judgment concerns elaborated source, and Lean has no surface front end. Each tree
-            below is an unmodified clean front-end tree (LeanAstEncoder), and each guard requires Lean's own
+            below is an unmodified front-end tree (LeanAstEncoder), and each first guard requires Lean's own
             derivation (`derivedExposures`, which erases the carried metadata) to state the same constructed
             classification of every declaration: exported or local-only, the required names and the owner positions.
+            Each second guard requires Lean's never-passing judgment (`neverPassingReads`; owner decision of
+            2026-12-09, Option B) to refuse exactly the constructed reads that can never pass where they are written:
+            `D`'s read of each absent owner's `Qk.V`, and in a re-entry case the outside reader's read of `D` and `M`'s
+            reader `Z`'s. The {{refused}} cases that hold one are refused before they run, on the C# side too, with the
+            classification above all the same.
             MayCaptureCallsCorpus lists the same trees, and KatLangArityLaws/ExposureJudgmentCorpus.lean compares the
             derivation with the carried metadata and runs its three controls on each. See
             docs/design/differential-observations.md, "Consulted-level re-entry family".
@@ -814,6 +863,15 @@ public sealed class ConsultedLevelReentryFamilyTests
               | some members => members.all expected.contains && expected.all members.contains
               | none => false
 
+            /-- Lean's never-passing judgment refuses exactly `expected` in `program`: the same reads, by member, owner and
+                parameter, each as often. -/
+            def refusesExactly (program : Expr) (expected : List (Ident × Option Ident × Ident)) : Bool :=
+              match neverPassingReads program csharpPrelude with
+              | some reads =>
+                  let found := reads.map fun read => (read.member, read.owner, read.parameter)
+                  found.length == expected.length && found.all fun entry => found.count entry == expected.count entry
+              | none => false
+
 
             """).ReplaceLineEndings("\n"));
 
@@ -822,9 +880,9 @@ public sealed class ConsultedLevelReentryFamilyTests
             builder.Append(CultureInfo.InvariantCulture, $"-- {reentryCase.Id}\n");
             foreach (var line in reentryCase.Source.TrimEnd('\n').Split('\n'))
                 builder.Append("--   ").Append(line).Append('\n');
-            var root = SourceProvenance.ParseValid(reentryCase.Source).Root;
+            var root = SourceProvenance.ParseAllowingNeverPassingReads(reentryCase.Source).Root;
             builder.Append(CultureInfo.InvariantCulture, $"def {reentryCase.LeanName} : Expr :=\n  {LeanAstEncoder.EncodeProgram(root)}\n");
-            builder.Append(Guard(reentryCase)).Append('\n');
+            builder.Append(Guard(reentryCase)).Append(RefusalGuard(reentryCase)).Append('\n');
         }
 
         SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "familyCaseIds", [.. CleanCases.Select(static c => c.Id)], 98,
@@ -832,6 +890,12 @@ public sealed class ConsultedLevelReentryFamilyTests
         builder.Append("end ConsultedLevelReentryFamily\n");
         return builder.ToString();
     }
+
+    private static string RefusalGuard(ConsultedLevelReentryCase reentryCase)
+        => $"#guard refusesExactly {reentryCase.LeanName} ["
+            + string.Join(", ", reentryCase.ExpectedNeverPassingReads.Select(static read =>
+                $"({LeanAstEncoder.QuoteString(read.Member)}, some {LeanAstEncoder.QuoteString(read.Owner)}, {LeanAstEncoder.QuoteString(read.Parameter)})"))
+            + "]\n";
 
     private static string Guard(ConsultedLevelReentryCase reentryCase)
     {

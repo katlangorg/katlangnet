@@ -91,6 +91,53 @@ public sealed record SourceProvenance(string Source, ParseResult Parsed)
         => new(source, Parser.Parse(source));
 
     /// <summary>
+    /// Parses and requires a front end that is clean EXCEPT for never-passing reads (owner decision of 2026-12-09,
+    /// Option B): reads through a statically known receiver whose access check can never pass where they are written,
+    /// which the front end refuses with <see cref="DiagnosticCode.LocalOnlyProperty"/> after every other pass. That pass
+    /// reads the finished tree and changes nothing in it, so the tree carries the metadata a clean parse would publish.
+    /// For tests whose subject is that metadata on a program the front end now refuses before it runs; any other
+    /// diagnostic fails the test, as in <see cref="ParseValid"/>.
+    /// </summary>
+    public static SourceProvenance ParseAllowingNeverPassingReads(string source)
+    {
+        var parsed = Parser.Parse(source);
+        if (parsed.Diagnostics.Any(diagnostic => !IsNeverPassingRead(diagnostic)))
+        {
+            Assert.Fail(
+                "Source-language test allows only never-passing reads, but parsing/elaboration reported:"
+                + Environment.NewLine
+                + string.Join(Environment.NewLine, parsed.Diagnostics.Select(d => "  - " + d.Message.Split('\n')[0]))
+                + Environment.NewLine + "Source:" + Environment.NewLine + source);
+        }
+
+        return new SourceProvenance(source, parsed);
+    }
+
+    /// <summary>
+    /// Async analogue of <see cref="ParseAllowingNeverPassingReads"/> through the authoritative asynchronous front end,
+    /// for sources that load modules.
+    /// </summary>
+    public static async Task<SourceProvenance> ParseAllowingNeverPassingReadsAsync(string source, RunOptions? options = null)
+    {
+        var parsed = await Parser.ParseAsync(source, options);
+        if (parsed.Diagnostics.Any(diagnostic => !IsNeverPassingRead(diagnostic)))
+        {
+            Assert.Fail(
+                "Source-language test allows only never-passing reads, but parsing/elaboration reported:"
+                + Environment.NewLine
+                + string.Join(Environment.NewLine, parsed.Diagnostics.Select(d => "  - " + d.Message.Split('\n')[0]))
+                + Environment.NewLine + "Source:" + Environment.NewLine + source);
+        }
+
+        return new SourceProvenance(source, parsed);
+    }
+
+    /// <summary>Whether <paramref name="diagnostic"/> is the front end's refusal of a never-passing read.</summary>
+    public static bool IsNeverPassingRead(Diagnostic diagnostic)
+        => diagnostic is { Code: DiagnosticCode.LocalOnlyProperty, Severity: DiagnosticSeverity.Error }
+           && diagnostic.Message.EndsWith("can be active where this read is written.", StringComparison.Ordinal);
+
+    /// <summary>
     /// Raw-syntax root for tests that inspect the pre-elaboration tree
     /// (<c>Parser.ParseSyntax</c>, a different result type from
     /// <c>Parser.Parse</c>). Same contract as <see cref="ParseValid"/>: a

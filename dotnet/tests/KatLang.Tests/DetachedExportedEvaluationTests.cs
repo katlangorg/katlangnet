@@ -33,6 +33,13 @@ namespace KatLang.Tests;
 /// refused, and one of them serves a first call's value to the next, so the refusal tests cannot pass
 /// without detachment. The neutrality pins at the end hold correctly classified programs to their
 /// exact values.</para>
+/// <para>Since the never-passing read (owner decision of 2026-12-09, Option B) the front end refuses some of these
+/// sources before they run: a written outside read such as <c>F.P</c> or <c>G.F(1)</c>, or the open target
+/// <c>Lib.Inner</c>, can never pass its owner's check. Their trees are elaborated allowing exactly that refusal
+/// (<see cref="HostTree"/>): they are what a host, or a wrong exposure analysis, hands the evaluator, and the
+/// evaluator's run-time refusal of such a tree is what this class pins. The public surface's refusal of the source
+/// is pinned where the class names a correctly classified program
+/// (<see cref="RunScopedReader_CorrectlyClassified_IsRefusedAtTheLocalOnlyMember"/>).</para>
 /// </summary>
 public class DetachedExportedEvaluationTests
 {
@@ -1742,7 +1749,9 @@ public class DetachedExportedEvaluationTests
     /// row orders, the cold establishment at that unrelated step. A target that can NEVER pass — a step capturing a
     /// parameter of <c>Lib(p)</c>, which no chain activates — fails every lookup through its level, so the cell's
     /// computation fails whoever reads it, with no admission noted: the front end charges nothing for it, <c>P</c>
-    /// is genuinely exported, and the failure is the same with detachment disabled.
+    /// is genuinely exported, and the failure is the same with detachment disabled. (Since Option B, 2026-12-09, the
+    /// front end refuses that source before it runs, the open target being a never-passing read; its tree is the
+    /// host tree this pin keeps.)
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
@@ -2218,7 +2227,7 @@ public class DetachedExportedEvaluationTests
             OpenTarget("Box.Sub", "G", "K", "", "G(5)", "P"),
         })
         {
-            Assert.Empty(await ObserveConsumedSelections(Parsed(source), route));
+            Assert.Empty(await ObserveConsumedSelections(HostParsed(source), route));
         }
     }
 
@@ -3510,11 +3519,19 @@ public class DetachedExportedEvaluationTests
         }
     }
 
-    /// <summary>The run-scoped reader's program, correctly classified: the read from outside the owner is refused.</summary>
+    /// <summary>
+    /// The run-scoped reader's program, correctly classified: the read from outside the owner can never pass
+    /// (<c>B</c> is declared at the root, where no call of <c>F</c> is active), so the public surface refuses the
+    /// program before it runs, at <c>F.P</c> (Option B, 2026-12-09); its tree, handed to the evaluator as a host
+    /// would, is still refused at run time at the local-only member.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Routes))]
     public async Task RunScopedReader_CorrectlyClassified_IsRefusedAtTheLocalOnlyMember(Route route)
-        => Assert.Equal("err localOnlyProperty", await Observe(Parsed(RunScopedReader + "F(1), F(2)\n"), route));
+    {
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(RunScopedReader + "F(1), F(2)\n"), "P", 10, 5);
+        Assert.Equal("err localOnlyProperty", await Observe(HostParsed(RunScopedReader + "F(1), F(2)\n"), route));
+    }
 
     /// <summary>
     /// A READ FROM OUTSIDE THE OWNER'S CALL needs no detachment to be refused: since the
@@ -3722,13 +3739,13 @@ public class DetachedExportedEvaluationTests
     // ── Harness ────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Parses <paramref name="source"/> cleanly and forces each property named by a dotted declaration
+    /// Parses <paramref name="source"/> (cleanly but for never-passing reads, <see cref="HostTree"/>) and forces each property named by a dotted declaration
     /// path (<c>"F.P"</c>) to <see cref="PropertyExposure.Exported"/>. The front end's own verdict on it
     /// must be local-only: the test breaks a CORRECT classification, it does not rely on a wrong one.
     /// </summary>
     internal static Expr MisExposed(string source, params string[] paths)
     {
-        Algorithm root = SourceProvenance.ParseValid(source).Root;
+        Algorithm root = HostTree(source);
         foreach (var path in paths)
             root = Export(root, path.Split('.'), 0);
         return new Expr.AlgorithmExpr(root);
@@ -3763,7 +3780,17 @@ public class DetachedExportedEvaluationTests
     private static Expr Parsed(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
 
     /// <summary>
-    /// Parses <paramref name="source"/> cleanly and asserts that the front end ITSELF classifies the
+    /// The elaborated tree of <paramref name="source"/>, allowing the front end's refusal of a never-passing read and
+    /// nothing else (Option B, 2026-12-09): the source may be refused before it runs, but its tree is the one a host
+    /// can hand the evaluator, whose run-time checks stay.
+    /// </summary>
+    internal static Algorithm HostTree(string source) => SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
+
+    /// <summary><see cref="HostTree"/> as a program.</summary>
+    private static Expr HostParsed(string source) => new Expr.AlgorithmExpr(HostTree(source));
+
+    /// <summary>
+    /// Parses <paramref name="source"/> (cleanly but for never-passing reads, <see cref="HostTree"/>) and asserts that the front end ITSELF classifies the
     /// properties at the dotted declaration <paramref name="paths"/> exported: a correctly classified
     /// tree whose sibling runs detached.
     /// </summary>
@@ -3772,7 +3799,7 @@ public class DetachedExportedEvaluationTests
 
     internal static Expr ClassifiedWithExposure(string source, PropertyExposure exposure, params string[] paths)
     {
-        Algorithm root = SourceProvenance.ParseValid(source).Root;
+        Algorithm root = HostTree(source);
         foreach (var path in paths)
         {
             Algorithm current = root;

@@ -110,7 +110,9 @@ public sealed class ExposureConsultedLevelLandingTests
 
     internal static async Task<RunResult[]> BothEngines(string source)
     {
-        SourceProvenance.ParseValid(source);
+        // A clean source, or one the front end refuses only for its never-passing reads (owner decision of 2026-12-09,
+        // Option B): every engine refuses those before running, which Outcome renders.
+        SourceProvenance.ParseAllowingNeverPassingReads(source);
         return await EveryEngine(source);
     }
 
@@ -132,6 +134,15 @@ public sealed class ExposureConsultedLevelLandingTests
     {
         if (result is RunResult.Success success)
             return success.ToDisplayString();
+        if (result is RunResult.ParseFailure refused)
+        {
+            // The first never-passing read, in source order, names the member.
+            var first = refused.Errors[0];
+            var member = first.Message.Split('\'')[1];
+            NeverPassingReadTests.AssertRefusedBeforeRunning(refused, member, first.Span!.Value.Start.Line, first.Span.Value.Start.Column);
+            return "refused before running at " + member;
+        }
+
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
         var inner = error.Source;
@@ -453,14 +464,16 @@ public sealed class ExposureConsultedLevelLandingTests
     /// refused <c>L(3)</c>, whose <c>B</c> reads <c>P.X</c> inside <c>L</c>'s activation. The real requirement still refuses:
     /// <c>L.D</c>, which reads the walk itself, read without an activation of <c>L</c> is <c>LocalOnlyProperty(D)</c>.
     /// <c>L.B</c> was refused at <c>B</c> until the check-site rule; it reads <c>P.X</c>, which is <c>0</c> from everywhere
-    /// in <c>Q</c>, and nothing it evaluates reads <c>z</c>.
+    /// in <c>Q</c>, and nothing it evaluates reads <c>z</c>. Written in <c>Q</c> outside <c>L</c>, <c>L.D</c> can never
+    /// pass: since the owner decision of 2026-12-09 (Option B) it is refused before the program runs, not where the
+    /// evaluator checks it.
     /// </summary>
     [Theory]
     [InlineData("P.X", "0")]
     [InlineData("L(3)", "1")]
     [InlineData("P.X + L(3)", "1")]
     [InlineData("L.B", "0")]
-    [InlineData("L.D", "refused at D")]
+    [InlineData("L.D", "refused before running at D")]
     public async Task TheReachableCapture_DecidesEveryRead_OnBothEngines(string row, string expected)
     {
         foreach (var result in await BothEngines(Clean(row)))
@@ -571,7 +584,19 @@ public sealed class ExposureConsultedLevelLandingTests
     public void AReaderThatReentersTheConsultedLevel_SharesNoSettlementWithAReaderOutsideIt(string shape)
     {
         var published = AssertEveryModeIsTheUnsharedSettlement(ReentryShape(shape));
-        Assert.Empty(published.Diagnostics);
+        // The outside reader's read of D, written outside L, can never pass: since the owner decision of 2026-12-09
+        // (Option B) every shape is refused before it runs, at that read, and publishes the classification below all the same.
+        var read = shape switch
+        {
+            "row reader" => "[10:20, 10:23)",
+            "property reader" => "[11:14, 11:17)",
+            "argument-held inside reader" => "[12:14, 12:17)",
+            _ => "[15:18, 15:23)",
+        };
+        var refusal = Assert.Single(published.Diagnostics);
+        Assert.True(SourceProvenance.IsNeverPassingRead(refusal), refusal.Message);
+        Assert.Equal(read, refusal.Span.ToString());
+        Assert.StartsWith("Property 'D' on ", refusal.Message, StringComparison.Ordinal);
         var root = published.Root;
         switch (shape)
         {
@@ -600,14 +625,17 @@ public sealed class ExposureConsultedLevelLandingTests
     /// demands it: no access check is made and <c>X</c> is <c>0</c>, also beside <c>L(1)</c>, whose <c>B</c> reads <c>D</c>
     /// inside <c>L</c>'s activation. Demanding <c>L.D</c> from outside <c>L</c> is refused where the evaluator checks it, at
     /// <c>D</c>, and <c>L.B</c> read without an activation of <c>L</c> is refused at <c>B</c>. Without the landing, the
-    /// unreachable <c>z@-1</c> refused the first three rows at <c>X</c>.
+    /// unreachable <c>z@-1</c> refused the first three rows at <c>X</c>. Since the owner decision of 2026-12-09
+    /// (Option B) each of those reads, written at the root outside <c>L</c>, can never pass and is refused before the
+    /// program runs, demanded or not: the first two rows gave <c>0</c> and <c>1</c> until then, the third and the last
+    /// were the evaluator's refusals. Only <c>L(1)</c> runs.
     /// </summary>
     [Theory]
-    [InlineData("{ public X = Apply(L.D)\n  X }.X", "0")]
-    [InlineData("L(1) + { public X = Apply(L.D)\n  X }.X", "1")]
-    [InlineData("{ public X = L.D\n  X }.X", "refused at D")]
+    [InlineData("{ public X = Apply(L.D)\n  X }.X", "refused before running at D")]
+    [InlineData("L(1) + { public X = Apply(L.D)\n  X }.X", "refused before running at D")]
+    [InlineData("{ public X = L.D\n  X }.X", "refused before running at D")]
     [InlineData("L(1)", "1")]
-    [InlineData("L.B", "refused at B")]
+    [InlineData("L.B", "refused before running at B")]
     public async Task AReaderOutsideTheReenteredLevel_IsRefusedOnlyWhereItsPathIsChecked_OnBothEngines(string reader, string expected)
     {
         foreach (var result in await BothEngines(Reentry(reader)))

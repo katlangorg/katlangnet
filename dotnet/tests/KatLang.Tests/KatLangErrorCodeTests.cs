@@ -441,6 +441,8 @@ public class KatLangErrorCodeTests
             ["DeferredBranchForwardsEnclosingParameter"] = 70,
             ["UnreachableClauseAfterCatchAll"] = 71,
             ["ReservedLoadBinding"] = 72,
+            // The never-passing read (owner decision 2026-12-09, Option B).
+            ["LocalOnlyProperty"] = 73,
         };
 
         // The retired STR-02 values are no member's value.

@@ -118,10 +118,23 @@ public sealed class AliasUnifyTenthReviewRegressionTests
     [InlineData("Configs = {\n    public Cfg = {\n        public x = 1\n    }\n}\nLib = {\n    open Configs\n    public A = x\n    Cfg.x + 0\n}\nF = Lib.A.abs + 0\nF(-3)", "3")]
     [InlineData("Defaults = {\n    public x = 1\n}\nLib = {\n    Cfg = Defaults\n    public A = x\n    Cfg.x + 0\n}\nF = Lib.A.abs + 0\nF(-3)", "3")]
     [InlineData("Lib = {\n    public A = x\n    { public x = 1 }.x + 0\n}\nF = Lib.A.abs + 0\nF(-3)", "3")]
-    // `5.x` may take its fallback x: Lib may infer x, so `Lib.A` is the runtime's and `.bar` is never checked.
-    [InlineData("Lib = {\n    public A = x\n    5.x\n}\nG(p) = Lib.A.bar + p\n5", "5")]
     public async Task ANavigatedBodysHead_IsItsOwnInput_UnlessAnEnclosingBodyMayInferIt(string source, string value)
         => await OkAsync(source, value);
+
+    /// <summary>
+    /// `5.x` may take its fallback x: Lib may infer x, so `Lib.A` is the runtime's and `.bar` is never checked. A = x is
+    /// then local-only on Lib's x, and G, written outside Lib, reads it: a read that can never pass, refused before the
+    /// program runs (THE NEVER-PASSING READ, owner decision of 2026-12-09, Option B; the program ran to 5 until then).
+    /// </summary>
+    [Fact]
+    public async Task ANavigatedBodysHead_ThatAnEnclosingBodyMayInfer_IsItsInput_AndItsReadOutsideTheBodyCanNeverPass()
+    {
+        var outcome = await SixRouteAgreement.OnEveryRouteAsync("Lib = {\n    public A = x\n    5.x\n}\nG(p) = Lib.A.bar + p\n5");
+        Assert.Equal("parse", outcome.Kind);
+        Assert.StartsWith("LocalOnlyProperty: Property 'A' on `Lib` is local-only because it depends on parameter 'x' of `Lib`, "
+            + "and no call of `Lib` can be active where this read is written. @ [5:8, ", Assert.Single(outcome.Errors), StringComparison.Ordinal);
+        Assert.Empty(outcome.HostCalls);
+    }
 
     [Theory]
     // Read through Lib while Lib is in progress: the guard decides `A = x` (no edge of Lib may take the fallback x) …

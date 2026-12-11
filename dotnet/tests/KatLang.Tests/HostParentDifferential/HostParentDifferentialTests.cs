@@ -2439,8 +2439,8 @@ public class HostParentDifferentialTests
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
         var cases = HostParentDifferentialCorpus.AllCases();
-        Assert.Equal(100, ReviewedExposureJudged.Length);
-        Assert.Equal(93, ReviewedExposureLocalOnly.Length);
+        Assert.Equal(99, ReviewedExposureJudged.Length);
+        Assert.Equal(92, ReviewedExposureLocalOnly.Length);
         Assert.Empty(ExposureJudgmentCohortViolations(cases, ReviewedExposureJudged, ReviewedExposureLocalOnly));
 
         // Every provenance record is the front end's classification of its source: a fresh clean parse encodes alike.
@@ -2520,7 +2520,9 @@ public class HostParentDifferentialTests
         // provider.
         string[] retainedCellControls = ["HP-19g", "HP-19n", "HP-19r", "HP-19s", "HP-19t", "HP-19w"];
         string[] openRouteControls = ["HP-20c", "HP-20g"];
-        string[] openTargetControls = ["HP-22l", "HP-22m", "HP-22p", "HP-22q", "HP-22r", "HP-22s", "HP-22t", "HP-22u", "HP-22w", "HP-22x", "HP-22y"];
+        // HP-22l left the cohort with the owner decision of 2026-12-09 (Option B): its source is refused before it runs, and
+        // its tree is a host tree.
+        string[] openTargetControls = ["HP-22m", "HP-22p", "HP-22q", "HP-22r", "HP-22s", "HP-22t", "HP-22u", "HP-22w", "HP-22x", "HP-22y"];
         string[] returnedCallables = ["HP-23a", "HP-23b", "HP-23c", "HP-23d", "HP-23e", "HP-23f", "HP-23g", "HP-23h", "HP-23l", "HP-23n", "HP-23m"];
         string[] receivers =
         [

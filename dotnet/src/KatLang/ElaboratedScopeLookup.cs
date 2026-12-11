@@ -1448,7 +1448,7 @@ internal static class ElaboratedScopeLookup
     /// The level of <paramref name="body"/>'s own declarations inside <paramref name="parent"/>: the operation's shared
     /// one (<see cref="OpenMemberIndexCache.BodyLevel"/>), or a private one on a chain built without a cache.
     /// </summary>
-    private static ElaboratedPropertyScope BodyLevelOf(Algorithm body, ElaboratedPropertyScope parent)
+    internal static ElaboratedPropertyScope BodyLevelOf(Algorithm body, ElaboratedPropertyScope parent)
         => parent.MemberIndexes is { } cache ? cache.BodyLevel(body, parent) : CreateScope(body, parent);
 
     /// <summary>Diagnostic path adapter over Q3's OD-C projection.</summary>

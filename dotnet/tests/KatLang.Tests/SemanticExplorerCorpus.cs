@@ -675,7 +675,8 @@ public static class SemanticExplorerCorpus
             "Outer(p) = {\n    open Lib\n    Lib = {\n        public X = p + 101\n    }\n    X\n}\nOuter(1)"),
 
         Special("openLocalOnlyCapturedParamsOutsideOwner",
-            "Outer(p) = {\n    public Lib = {\n        public X = p + 101\n    }\n    0\n}\nA = {\n    open Outer.Lib\n    X\n}\nA"),
+            "Outer(p) = {\n    public Lib = {\n        public X = p + 101\n    }\n    0\n}\nA = {\n    open Outer.Lib\n    X\n}\nA",
+            "Front-end rejection (DiagnosticCode.LocalOnlyProperty, the never-passing read, owner decision of 2026-12-09, Option B): the open is written outside `Outer`, so no call of `Outer` can be active where `X` is read; the program is refused before it runs. Lean's `neverPassingReads` refuses opened names of this shape (CoreTests/NeverPassingReads.lean, `openedName`)."),
 
         // A parameterized algorithm is not an open provider at all: `open` never creates the
         // activation its members would read, so the target is refused by the front end
@@ -1109,7 +1110,8 @@ public static class SemanticExplorerCorpus
         Special("huntA7Anchor1H05OpenHeadBetween", "Outer(p) = {\n  Mid = {\n    Lib = { public X = p }\n    Inner = {\n      open Lib\n      X\n    }\n    Inner\n  }\n  Mid\n}\nOuter(1), Outer(2)"),
         Special("huntA7Anchor1H06CarriedViaCallback", "F(b, y) = {\n  p = {\n    Q = y * 10\n    1\n  }\n  map([1, 2], { x * 0 + b.Q })\n}\nF(F.p, 3)"),
         Special("huntA7Anchor1H08CarriedThroughParamChain", "F(b, y) = {\n  p = {\n    Q = y * 10\n    1\n  }\n  G(g) = g.Q\n  G(b)\n}\nF(F.p, 7)"),
-        Special("huntA7Anchor1H09ContainerReadAtRoot", "F(b, y) = {\n  p = {\n    Q = y\n    1\n  }\n  b.Q\n}\nF.p.Q"),
+        Special("huntA7Anchor1H09ContainerReadAtRoot", "F(b, y) = {\n  p = {\n    Q = y\n    1\n  }\n  b.Q\n}\nF.p.Q",
+            "Front-end rejection (DiagnosticCode.LocalOnlyProperty, the never-passing read, owner decision of 2026-12-09, Option B): `F.p.Q` is written at the root, outside `F`, so no call of `F` can be active where `Q` is read; the program is refused before it runs, and Lean's `neverPassingReads` refuses the same path."),
         Special("huntA7Anchor1H11ContainerThroughLoopState", "F(b, y) = {\n  p = {\n    Q = y\n    1\n  }\n  S(c, n) = c, n + c.Q, n < 10\n  S(b, 0).while[1]\n}\nF(F.p, 4)"),
         Special("huntA8Alias1X01CarrierForwards", "B = {\n  public F(x) = x * x\n  public Q = 99\n  F\n}\nB(3), B.Q"),
         Special("huntA8Alias1X02CarrierZeroCall", "B = {\n  public F(x) = x * x\n  F\n}\nB()"),

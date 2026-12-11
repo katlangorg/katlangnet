@@ -19931,3 +19931,258 @@ def unitExposureAgrees (unit : ExposureUnit) (extraPrelude : List PropDef := [])
   | .error _ => false
 
 end KatLang
+
+/-! ## Reads that can never pass (owner decision of 2026-12-09, Option B)
+
+THE NEVER-PASSING READ. A read that can never pass its owner's access check is a program error, reported
+before the program runs, like an unknown name or a missing member: laziness still decides WHEN evaluation
+happens, but it no longer lets a program that is wrong as written succeed because the wrong part is never
+evaluated. The judgment reads the classification THE EXPOSURE JUDGMENT derives (`deriveExposure`, Q-59) and the
+selections of the static model above (`walkPath`, `structureOf`, `openedAt`, `openProvider`), each check at the
+site the evaluator makes it (RES-08):
+
+* (a) every member a WRITTEN static path's steps select — from a declaration reached directly (`G.F`), through
+  transparent references to declarations (`R = G`, then `R.F`) or through the member an `open` provides for its
+  head — checked where the path is written: a row, a property body (option C), an unused branch or property, a
+  callee or an argument, a loop step, an `.Algorithm` member step, a hoisted deconstruction source, and a
+  transparent reference's own row (its own scope, where a value crossing checks its target walk, RES-08 (d));
+* (c) the member an `open` provides for a name written alone, checked where the name is written;
+* (b) every declaration an `open` target's walk access-checks — its steps, and the target walk of every
+  transparent reference it reads through — checked at the level that writes the `open`.
+
+A check CAN NEVER PASS when a declared requirement of the checked member names a level that is not on the chain
+of the check's site: `selectedRequirements` charges nothing for it (owner decision Q1), and no activation of that
+owner can be on the site's lexical chain. AN ALIAS ROW IS JUDGED WHERE IT IS WRITTEN (owner decision of
+2026-12-10, Decision 1): a transparent reference's own row is a written path like any other, judged in the
+reference's own scope whatever reads the reference — nothing, a value read, or an `open`, an `open` written inside
+the owner included — and an `open` walk through the reference is judged where that `open` is written (b). The two
+judgments are independent: neither rescues the other. So `A = G.F` written outside `G(x)`, with `F` local-only on
+`x`, is refused at the row although `open A` written inside `G` would pass its own check there. A read's verdict
+depends on the read and its lexical chain only.
+
+Out of the judgment, and refused by the evaluator when they run: a receiver known only at run time (a parameter,
+a call result, a value `.Algorithm` or another operation produces; a selection that ends `runtime`), a dot edge
+that selects no declared member (its miss route; the edge's fallback is never judged), host-built and host-wired
+trees, a detached exported evaluation and a retained alias cell. An undecided selection (`stuck`) refuses
+nothing. C#: `NeverPassingReadValidator`, after exposure resolution, `DiagnosticCode.LocalOnlyProperty`. -/
+
+namespace KatLang.NavigationSourceDomain
+
+/-- The first declared requirement of a checked declaration whose owner level is not on the chain of the site
+    the check is made in (its position there is none): no activation of that owner can be on the site's lexical
+    chain, so the check can never pass (`selectedRequirements` charges nothing for it). -/
+def Located.impossibleRequirement? (L : Located) : Option Requirement :=
+  match L.prop with
+  | none => none
+  | some p => (declared L.stack p).find? fun r => (L.map[r.2]?.join).isNone
+
+/-- Where a read that can never pass is written (RES-08's check sites). -/
+inductive NeverPassingSite where
+  /-- A member a written static path selects, or the member an `open` provides for its head, checked where the
+      path is written (RES-08 (a), (c), and a transparent reference's own row, (d)). -/
+  | path
+  /-- The member an `open` provides for a name written alone, checked where the name is written (RES-08 (c)). -/
+  | openedName
+  /-- A declaration an `open` target's walk checks, at the level that writes the `open` (RES-08 (b)). -/
+  | openTarget
+  deriving BEq, Repr, DecidableEq
+
+/-- One read that can never pass: its site, the key of the level it is written at, the member whose check can
+    never pass there, the owner of the requirement (the property whose body binds it; `none` for a block or a
+    clause body without one) and the requirement's parameter or binder. -/
+structure NeverPassingRead where
+  site : NeverPassingSite
+  level : List String
+  member : Ident
+  owner : Option Ident
+  parameter : Ident
+  deriving BEq, Repr
+
+/-- A check that can never pass, as a read written at the level whose key is `level`. -/
+def NeverPassingRead.of? (site : NeverPassingSite) (level : List String) (L : Located) : Option NeverPassingRead :=
+  match L.name, L.impossibleRequirement? with
+  | some member, some r => some { site, level, member, owner := (L.stack[r.2]?).bind (·.self), parameter := r.1 }
+  | _, _ => none
+
+/-- The members a static path's STEPS select from the stack `R` (the value walk of `walkSteps`), in order, until a
+    step selects nothing statically (a miss, a runtime receiver, an undecided selection). The target walks of the
+    references the receivers cross are not among them: each is checked in its reference's own scope, where that
+    reference's own row is judged. -/
+def stepSelections (R : Stack) : Nat → List Ident → Located → List Located
+  | _, [], _ => []
+  | 0, _ :: _, _ => []
+  | .succ fuel, m :: rest, c =>
+      match structureOf R false fuel [] c with
+      | .found container =>
+          match lookupPropDefAny? (levelOf container.loc.key container.loc.name container.loc.alg).props m with
+          | some p => let member := memberOf R container.loc p; member :: stepSelections R fuel rest member
+          | none => []
+      | _ => []
+
+/-- (a), (c) The checks a written static path `e` makes where it is written, at the stack `R`: the member an
+    `open` provides for its head (a name no level declares and the prelude does not), then each member its steps
+    select. A head the owner walk finds and a block head are no check. -/
+def pathChecks (R : Stack) (e : Expr) : List Located :=
+  match Expr.staticAliasPath? e with
+  | none => []
+  | some (head, steps) =>
+      let fuel := selFuel R e
+      let M := readerMap R 0
+      let start : Option (Located × List Located) :=
+        match head with
+        | .resolve name =>
+            match propIndex? R name with
+            | some (i, p) => some (foundAt R R M i p, [])
+            | none =>
+                if preludeDeclares name then none
+                else match openedAt R fuel name R M with
+                  | .found h => some (h.loc, [h.loc])
+                  | _ => none
+        | .algorithmExpr block =>
+            some ({ name := none, alg := block, stack := R, map := M, self := none, key := stackKey R ++ ["#block"] }, [])
+        | _ => none
+      match start with
+      | none => []
+      | some (c, opened) => opened ++ stepSelections R fuel steps c
+
+/-- (b) The checks the walk of the `j`-th `open` target `e` of the level heading `S` (its key `levelKey`) makes at
+    that level, the level a lookup consults: every declaration its trail access-checks (`openProvider`, as
+    `openedAt` consults it; at its own level nothing is restricted). A target that selects no provider is
+    `unresolvedOpenTarget`'s or `illegalInOpen`'s. -/
+def openTargetChecks (S : Stack) (levelKey : List String) (j : Nat) (e : Expr) : List Located :=
+  match openProvider S (selFuel S e) S (readerMap S 0) levelKey j e with
+  | .found h => h.trail
+  | _ => []
+
+/-- The first check of `checks` that can never pass, as a read written at `S`. -/
+def firstNeverPassing (site : NeverPassingSite) (S : Stack) (checks : List Located) : List NeverPassingRead :=
+  (checks.findSome? (NeverPassingRead.of? site (stackKey S))).toList
+
+/-- The `open` targets of the level heading `S` (its key `levelKey`): the first check of each walk that can never
+    pass there. -/
+def openTargetReads (S : Stack) (levelKey : List String) (opens : List Expr) : List NeverPassingRead :=
+  (indexed 0 opens).flatMap fun (e, j) => firstNeverPassing .openTarget S (openTargetChecks S levelKey j e)
+
+/-- The checks of a written dot edge `e` (its arguments dropped) when it ends a static path. -/
+def edgeReads (S : Stack) (e : Expr) : List NeverPassingRead :=
+  firstNeverPassing .path S (pathChecks S e)
+
+mutual
+  /-- The reads of an expression written at the stack `S`. A dot edge that ends a static path is judged whole
+      (`pathChecks`), and only its arguments and a block head's body are walked on; any other receiver is walked
+      as an expression. A fallback is never walked: it is taken only on a miss. -/
+  def readsExpr (S : Stack) : Expr → List NeverPassingRead
+    | .param _ => []
+    | .resolve name => firstNeverPassing .openedName S (pathChecks S (.resolve name))
+    | .num _ => []
+    | .stringLiteral _ => []
+    | .boolLiteral _ => []
+    | .emptySequence _ => []
+    | .unary _ e => readsExpr S e
+    | .binary _ a b => readsExpr S a ++ readsExpr S b
+    | .comparison first links => readsExpr S first ++ readsLinks S links
+    | .index a selectors => readsExpr S a ++ readsExprs S selectors
+    | .sequenceConstruct a b => readsExpr S a ++ readsExpr S b
+    | .sequenceSpread e => readsExpr S e
+    | .listLiteral items => readsExprs S items
+    | .capture rows => readsExprs S rows
+    | .algorithmExpr a => readsAlg S (childKey S none) none a
+    | .call f args => readsExpr S f ++ readsExprs S args
+    | .dotMember target n fallback none =>
+        if (Expr.staticAliasPath? (.dotMember target n fallback none)).isSome then
+          edgeReads S (.dotMember target n fallback none) ++ readsPathBlock S target
+        else readsExpr S target
+    | .dotMember target n fallback (some args) =>
+        (if (Expr.staticAliasPath? (.dotMember target n fallback none)).isSome then
+          edgeReads S (.dotMember target n fallback none) ++ readsPathBlock S target
+        else readsExpr S target) ++ readsExprs S args
+
+  /-- The block that heads a static path's receiver chain, walked at `S` under the key `walkPath` gives it. -/
+  def readsPathBlock (S : Stack) : Expr → List NeverPassingRead
+    | .algorithmExpr block => readsAlg S (stackKey S ++ ["#block"]) none block
+    | .dotMember target _ _ none => readsPathBlock S target
+    | _ => []
+
+  def readsExprs (S : Stack) : List Expr → List NeverPassingRead
+    | [] => []
+    | e :: rest => readsExpr S e ++ readsExprs S rest
+
+  def readsLinks (S : Stack) : List ComparisonLink → List NeverPassingRead
+    | [] => []
+    | ⟨_, operand⟩ :: rest => readsExpr S operand ++ readsLinks S rest
+
+  /-- An `open` target is no value read: only the block that heads a target is walked, at the prelude under the
+      key `openProvider` gives it (`levelKey`, the target the `j`-th). -/
+  def readsOpenBody (S : Stack) (levelKey : List String) (j : Nat) : Expr → List NeverPassingRead
+    | .algorithmExpr block => readsAlg S.atPrelude (levelKey ++ ["#open" ++ toString j]) none block
+    | .dotMember target _ _ none => readsOpenBody S levelKey j target
+    | _ => []
+
+  def readsOpenBodies (S : Stack) (levelKey : List String) (j : Nat) : List Expr → List NeverPassingRead
+    | [] => []
+    | e :: rest => readsOpenBody S levelKey j e ++ readsOpenBodies S levelKey (j + 1) rest
+
+  /-- The reads of an algorithm written at `S` (its level's key `key`; `self` names the property whose body it is),
+      its levels pushed as `collectAlg` pushes them. A transparent reference's own row is judged at its own level,
+      like any written path, whatever reads the reference (Decision 1). -/
+  def readsAlg (S : Stack) (key : List String) (self : Option Ident) : Algorithm → List NeverPassingRead
+    | .builtin _ => []
+    | a@(.mk _ _ opens props output _) =>
+        let level := levelOf key self a
+        let S' := level :: (if a.isModuleRoot then S.atPrelude else S)
+        openTargetReads S' key opens ++ readsOpenBodies S' key 0 opens ++ readsProps S' props ++ readsExprs S' output
+    | .conditional _ opens branches _ =>
+        let family : Level := { familyLevel [] opens self S with key := key }
+        openTargetReads (family :: S) key opens ++ readsOpenBodies (family :: S) key 0 opens ++
+          readsBranches S key self opens branches
+    | a@(.alias _ opens props target _ reference) =>
+        let level := levelOf key self a
+        let S' := level :: (if a.isModuleRoot then S.atPrelude else S)
+        openTargetReads S' key opens ++ readsOpenBodies S' key 0 opens ++ readsProps S' props ++
+          (if reference && (Expr.staticAliasPath? target).isSome then
+            firstNeverPassing .path S' (pathChecks S' target) ++ readsPathBlock S' target
+          else readsExpr S' target)
+
+  def readsProps (S : Stack) : List PropDef → List NeverPassingRead
+    | [] => []
+    | ⟨name, a, _, _, _, _⟩ :: rest => readsAlg S (childKey S (some name)) (some name) a ++ readsProps S rest
+
+  /-- A family's branches: each body under its binder level, keyed `key ++ ["#"]` as `collectBranches` keys it.
+      Sibling bodies share that key, which identifies no read: a read's `level` only names where it is written,
+      every read is kept (nothing here or in `neverPassingReadsIn` deduplicates or compares reads), and a
+      selection compares keys only along one chain (`structureOf`'s alias cycle, `dedupKeys`, `declaringScope`),
+      which holds one body of a family. -/
+  def readsBranches (S : Stack) (key : List String) (self : Option Ident) (opens : List Expr) :
+      List CondBranch → List NeverPassingRead
+    | [] => []
+    | ⟨pattern, body⟩ :: rest =>
+        let family : Level := { familyLevel pattern.boundNames opens self S with key := key }
+        readsAlg (family :: S) (key ++ ["#"]) none body ++ readsBranches S key self opens rest
+end
+
+/-- Every read of `program`, written in the context `S`, that can never pass where it is made, in walk order. Each
+    verdict is the read's own, from the read and its lexical chain: no read is set aside for what another part of
+    the program does (Decision 1, 2026-12-10). -/
+def neverPassingReadsIn (S : Stack) (program : Expr) : List NeverPassingRead :=
+  readsExpr S program
+
+end KatLang.NavigationSourceDomain
+
+namespace KatLang
+
+open NavigationSourceDomain
+
+/-- **THE NEVER-PASSING READS** of a program (owner decision of 2026-12-09, Option B): every read the judgment
+    above finds, over the classification THE EXPOSURE JUDGMENT derives (`deriveExposure`); `none` when that
+    derivation is incomplete. A program with one is refused before it runs, with `LocalOnlyProperty` at the read
+    (C#: `NeverPassingReadValidator`, `DiagnosticCode.LocalOnlyProperty`). -/
+def neverPassingReads (program : Expr) (extraPrelude : List PropDef := []) : Option (List NeverPassingRead) :=
+  match deriveExposure program extraPrelude with
+  | .complete classified _ => some (neverPassingReadsIn (exposurePrelude extraPrelude) classified)
+  | .incomplete _ => none
+
+/-- Whether the judgment admits a program: its derivation is complete and it has no read that can never pass. -/
+def neverPassingFree (program : Expr) (extraPrelude : List PropDef := []) : Bool :=
+  neverPassingReads program extraPrelude == some []
+
+end KatLang

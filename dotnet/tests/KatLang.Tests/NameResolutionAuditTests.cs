@@ -434,12 +434,12 @@ public class NameResolutionAuditTests
     [Fact]
     public void UnambiguousOpenedCapture_StillChargesItsOwner()
     {
-        // Control: with ONE provider the captured member is charged, exactly as before.
+        // Control: with ONE provider the captured member is charged, exactly as before, so the root's `Outer.Y` can never
+        // pass and is refused before running (Option B, 2026-12-09).
         const string source = "Outer(p) = {\n    A = {\n        public X = p\n    }\n    public Y = {\n        open A\n        X\n    }\n    0\n}\nOuter.Y";
-        var y = SourceProvenance.ParseValid(source).Root.Properties.Single(p => p.Name == "Outer").Value.Properties.Single(p => p.Name == "Y");
+        var y = SourceProvenance.ParseAllowingNeverPassingReads(source).Root.Properties.Single(p => p.Name == "Outer").Value.Properties.Single(p => p.Name == "Y");
         Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, y.Exposure);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty,
-            Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source)).Errors).Code);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "Y", 11, 1);
     }
 
     // ── D4 / D7: the Math value-demand contract follows the CONSUMER's identity ──

@@ -129,11 +129,13 @@ public class LookupCoherenceTests
             "Outer(p) = {\n    open Lib\n    Lib = {\n        public X = p + 101\n    }\n    X\n}\nOuter(0)",
             "X", "ok raw=101 n=1", new Declared("X", 1)),
 
-        // Outside that owner the same member is selected but refused at the access
-        // (runtime localOnlyProperty); the editor resolves the declaration it names.
+        // Outside that owner the same member is selected but refused at the access — before
+        // the program runs, since no call of Outer can be active there (the never-passing read,
+        // owner decision of 2026-12-09, Option B; formerly runtime localOnlyProperty); the
+        // editor resolves the declaration it names.
         new("exposure.openLocalOnlyMemberOutsideItsOwner",
             "Outer(p) = {\n    public Lib = {\n        public X = p + 101\n    }\n    0\n}\nA = {\n    open Outer.Lib\n    X\n}\nA",
-            "X", "err localOnlyProperty", new Tolerated("X", 1)),
+            "X", "parseError", new Tolerated("X", 1)),
 
         // A declaration inside a conditional branch body is never reachable BY NAME from
         // outside the conditional: `open Lib` provides Lib's own members (the family F), and
@@ -178,10 +180,11 @@ public class LookupCoherenceTests
 
         // Structural access selects a declared member whatever its exposure; a site outside
         // the owner of what the member captures is then refused at the access (`B` is not
-        // inside `Lib`, and `Lib` is never called here). The editor resolves the declaration.
+        // inside `Lib`, and `Lib` is never called here) — before the program runs (Option B,
+        // 2026-12-09; formerly runtime localOnlyProperty). The editor resolves the declaration.
         new("exposure.structuralDotRejectsLocalOnlyMemberOutsideItsOwner",
             "Lib(p) = {\n    public X = p + 101\n    X\n}\nB = {\n    Lib.X\n}\nB",
-            "X", "err localOnlyProperty", new Tolerated("X", 1)),
+            "X", "parseError", new Tolerated("X", 1)),
 
         // Inside the owner the same access is valid: `Outer`'s body lies inside `Outer`,
         // whose activation binds the `p` that `Lib.X` captures.
@@ -429,8 +432,9 @@ public class LookupCoherenceTests
         {
             // The declaration-level rejections the matrix probes through: a property hiding a
             // completed parameter, an open target whose head a parameter owns, an open target
-            // that would need a call to have members, one that resolves to nothing, and a
-            // written name two different providers supply at one open level (Q-29 A-U).
+            // that would need a call to have members, one that resolves to nothing, a written
+            // name two different providers supply at one open level (Q-29 A-U), and a read that
+            // can never pass where it is written (the never-passing read, Option B, 2026-12-09).
             Assert.Contains(
                 Assert.Single(parsed.Diagnostics).Code,
                 new[]
@@ -440,6 +444,7 @@ public class LookupCoherenceTests
                     DiagnosticCode.IllegalInOpen,
                     DiagnosticCode.UnresolvedOpenTarget,
                     DiagnosticCode.AmbiguousOpen,
+                    DiagnosticCode.LocalOnlyProperty,
                 });
         }
         else
@@ -506,7 +511,8 @@ public class LookupCoherenceTests
             {
                 Assert.Equal(IdentifierClassification.PropertyReference, resolution!.Classification);
                 AssertDeclarationIs(caseId, resolution, TokenSite(lookupCase.Source, name, occurrence));
-                Assert.StartsWith("err ", lookupCase.ExpectedRuntime, StringComparison.Ordinal);
+                Assert.True(lookupCase.ExpectedRuntime is "parseError" || lookupCase.ExpectedRuntime.StartsWith("err ", StringComparison.Ordinal),
+                    lookupCase.ExpectedRuntime);
                 Assert.Empty(implicitOwners);
                 break;
             }

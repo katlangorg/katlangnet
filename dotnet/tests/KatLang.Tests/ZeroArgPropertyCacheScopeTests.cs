@@ -817,11 +817,14 @@ public class ZeroArgPropertyCacheScopeTests
     {
         // Through the earlier exported classification this navigation READ the dynamic
         // binding of G's `f` (6, then 3 for a Cnt call): a self-contained value that was
-        // not self-contained. The member is local-only now, so the edge is refused.
+        // not self-contained. The member is local-only now, so the edge is refused: since
+        // 2026-12-09 (Option B) before the program runs, `G` being no call of `Outer`, and by
+        // the evaluator on the same tree.
         const string source =
             "Outer(f) = {\n    Lib = {\n        Data = [1, 2, 3]\n        public Big = Data.f\n    }\n    Lib.Big\n}\nG(f) = Outer.Lib.Big\nSum(v) = v.sum\nG(Sum)";
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "Big", 8, 8);
 
-        var result = Evaluator.Run(Program(source));
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
 
         Assert.True(result.IsError);
         var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(Innermost(result.Error));

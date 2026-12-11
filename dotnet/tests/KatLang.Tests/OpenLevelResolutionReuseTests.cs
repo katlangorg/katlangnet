@@ -785,9 +785,13 @@ public class OpenLevelResolutionReuseTests
     {
         // `Q` captures `F`'s parameter, so it is local-only, and the root reads it outside any activation of
         // `F`: the refusal is the same whether `Sub`'s members are scanned or indexed. Read from inside the
-        // activation, a captured member padded past the threshold selects and reads as before.
+        // activation, a captured member padded past the threshold selects and reads as before. Since 2026-12-09
+        // (Option B) the root's read of the opened `Q` can never pass, so the public entry points refuse the program
+        // before it runs; the evaluator's own refusal is read from its tree.
         var pads = string.Concat(Enumerable.Range(0, padding).Select(static i => $"        public Pad{i} = {i}\n"));
-        var refused = await OpenProviderIndexing.OnBothRoutesAsync($"open A\nF(v) = {{\n    Sub = {{\n        public Q = v\n{pads}        0\n    }}\n    1\n}}\nA = F.Sub\nQ");
+        var source = $"open A\nF(v) = {{\n    Sub = {{\n        public Q = v\n{pads}        0\n    }}\n    1\n}}\nA = F.Sub\nQ";
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "Q", 10 + padding, 1);
+        var refused = await OpenProviderIndexing.OnBothRoutesAsync(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
         Assert.StartsWith("err ", refused.Outcome, StringComparison.Ordinal);
         Assert.Contains("LocalOnlyProperty", refused.Outcome, StringComparison.Ordinal);
 

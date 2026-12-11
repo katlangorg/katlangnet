@@ -477,7 +477,8 @@ public class EvaluatorPropertyBindingTests
         // (`NetSalary.ChildTaxCredit(2)` is 324 from anywhere).
         AssertLocalOnlyPropertyMessage(
                         source,
-                        "Property 'IncomeTax' on `NetSalary` is local-only because it depends on parameter 'grossSalary', and a required owner activation is unavailable in this lexical context.");
+                        "Property 'IncomeTax' on `NetSalary` is local-only because it depends on parameter 'grossSalary', and a required owner activation is unavailable in this lexical context.",
+                        refusedBeforeRunning: true);
     }
 
     [Fact]

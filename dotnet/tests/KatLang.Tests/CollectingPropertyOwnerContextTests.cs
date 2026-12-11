@@ -280,9 +280,11 @@ public class CollectingPropertyOwnerContextTests
     public async Task C11_AStructuralReadNeedingTheCollector_IsStillRejected()
     {
         // V reads xs, so Only.V needs an Only activation the structural read does not have: the ordinary
-        // accessibility rejection, not a cache-shared value. The callback's bare read itself is valid.
+        // accessibility rejection, not a cache-shared value. The callback's bare read itself is valid. The read is
+        // written outside every call of Only, so it can never pass: since the owner decision of 2026-12-09 (Option B)
+        // the program is refused before it runs, and the host-built tree keeps the evaluator's rejection.
         const string onlyRows = "Only(*xs) = {\n    V = trace(k) + xs.count\n    V\n}";
-        var rejected = await ObserveAsync(F(onlyRows, "[0].map{ n + Only }[0] + Only.V"));
+        var rejected = await SixRouteAgreement.RefusedBeforeRunningAsync(F(onlyRows, "[0].map{ n + Only }[0] + Only.V"), "V");
         Assert.Equal("err", rejected.Kind);
         Assert.StartsWith("LocalOnlyProperty: ", Assert.Single(rejected.Errors), StringComparison.Ordinal);
         Assert.Contains("'k', 'xs'", rejected.Errors[0], StringComparison.Ordinal);

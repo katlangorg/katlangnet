@@ -25,10 +25,16 @@ public class TutorialResultSweepTests
         string ClaimedDisplay,
         string Reason);
 
+    /// <summary>
+    /// A reviewed detailed error claim. <paramref name="BeforeRunning"/>: the program error is reported before the
+    /// program runs (a read that can never pass, owner decision of 2026-12-09), so the run is the front end's refusal
+    /// with <paramref name="ErrorCode"/>, not an evaluation failure.
+    /// </summary>
     private sealed record ReviewedDetailedError(
         string Source,
         string ClaimText,
-        KatLangErrorCode ErrorCode);
+        KatLangErrorCode ErrorCode,
+        bool BeforeRunning = false);
 
     private static readonly IReadOnlyList<ReviewedDetailedError> DetailedErrorPins =
         Array.AsReadOnly<ReviewedDetailedError>(
@@ -68,7 +74,8 @@ public class TutorialResultSweepTests
                 new(
                     "Loan(principal, rate, years) = {\n    MonthlyRate = rate / 12\n    Months = years * 12\n    principal * MonthlyRate / (1 - (1 + MonthlyRate) ^ -Months)\n}\n\nLoan.MonthlyRate",
                     "**Result:** error — `MonthlyRate` depends on the parameter `rate` of `Loan`, so it can be used only inside `Loan`.",
-                    KatLangErrorCode.LocalOnlyProperty),
+                    KatLangErrorCode.LocalOnlyProperty,
+                    BeforeRunning: true),
                 new(
                     "Square(x) = x * x\nCapture(meta operation) = operation\n\nCapture(Square(5))",
                     "**Result:** error — a call reference cannot be a program result.",
@@ -113,6 +120,15 @@ public class TutorialResultSweepTests
 
         if (example.ClaimKind == TutorialClaimKind.Error)
         {
+            // A reviewed claim of a program error reported before the program runs: the front end refuses it.
+            if (DetailedErrorPins.SingleOrDefault(pin => pin.BeforeRunning
+                    && pin.Source == example.Source && pin.ClaimText == example.ErrorClaimText) is { } refusedPin)
+            {
+                var refusal = Assert.IsType<RunResult.ParseFailure>(run);
+                Assert.Contains(refusal.Errors, error => error.Code == refusedPin.ErrorCode);
+                return;
+            }
+
             Assert.True(run is not RunResult.ParseFailure,
                 $"Tutorial error-claim example does not parse.\n{example.Identity}\n"
                 + $"Claim: {example.ErrorClaimText}\nSource:\n{example.Source}\nDiagnostics:\n{actualDisplay}");
@@ -283,7 +299,8 @@ public class TutorialResultSweepTests
 
     /// <summary>
     /// The ordinary error-claim contract is intentionally coarse (clean parse
-    /// plus evaluation failure). The current tutorial goes further: each of
+    /// plus evaluation failure; a reviewed pin marked <c>BeforeRunning</c>
+    /// claims the front end's refusal instead). The current tutorial goes further: each of
     /// its error labels names a specific failure family. Pin those complete detailed
     /// claims and check the public structured code, never rendered-message
     /// substrings. A future generic <c>**Result:** error</c> needs no entry;

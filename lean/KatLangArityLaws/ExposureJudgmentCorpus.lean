@@ -20,8 +20,14 @@ one adds a spurious binding to each, and one pairs each member's first required 
 owner. The latter two prefer bindings or levels in the declaring chain when available. Every copy
 must keep the derivation of the original program and fail the comparison.
 
-A failing guard names no program; `disagreements` and `failedControls` give the indices in the list
-(`#eval`). Counts are pinned by the corpus module's own length guards. The number of programs the
+The never-passing judgment (owner decision of 2026-12-09, Option B; `KatLang.neverPassingReads`)
+finds no read that can never pass in any program of these lists but the consulted-level re-entry
+family's: the C# front end refuses such a program before it runs, so the other corpora hold none
+(a refused LanguageSpec or explorer case is parse-level, with no Lean program). The family's clean
+trees include its refused cases, and its own module guards each one's exact reads.
+
+A failing guard names no program; `disagreements`, `failedControls` and `neverPassingRefusals` give
+the indices in the list (`#eval`). Counts are pinned by the corpus module's own length guards. The number of programs the
 controls change is pinned per list too: the corpus module states in how many programs of each list
 C# published a local-only member (`…WithLocalOnlyMember`), counted by its generator
 (`MayCaptureCallsLeanArtifactTests`) from the published metadata, and `controlled` must find a
@@ -87,6 +93,11 @@ def failedControls (programs : List Expr) : List Nat :=
 def controlled (programs : List Expr) : Nat :=
   (programs.filter fun program => (controlsHold program).isSome).length
 
+/-- The indices of the programs in which the never-passing judgment finds a read that can never pass
+    where it is written, or cannot judge (an incomplete derivation). -/
+def neverPassingRefusals (programs : List Expr) : List Nat :=
+  (programs.zipIdx.filter fun entry => !neverPassingFree entry.1 csharpPrelude).map (·.2)
+
 -- The C# classification of every source program is the derived one.
 #guard disagreements languageSpecPrograms == []
 #guard disagreements explorerPrograms == []
@@ -118,5 +129,12 @@ def controlled (programs : List Expr) : Nat :=
 -- controls run on all of the family's clean trees (its recovery trees have no Lean program).
 #guard controlled consultedLevelReentryPrograms == consultedLevelReentryProgramsWithLocalOnlyMember
   && consultedLevelReentryProgramsWithLocalOnlyMember == consultedLevelReentryPrograms.length
+
+-- The never-passing judgment refuses no program the C# front end accepted (Option B).
+#guard neverPassingRefusals languageSpecPrograms == []
+#guard neverPassingRefusals explorerPrograms == []
+#guard neverPassingRefusals generatedPrograms == []
+#guard neverPassingRefusals modulePrograms == []
+#guard neverPassingRefusals plannedLoopTempPrograms == []
 
 end KatLang.ExposureJudgmentCorpus

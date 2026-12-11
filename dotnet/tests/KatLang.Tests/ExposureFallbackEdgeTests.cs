@@ -66,14 +66,21 @@ public sealed class ExposureFallbackEdgeTests(Xunit.Abstractions.ITestOutputHelp
             Assert.Equal(expected, SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(result).Value));
     }
 
+    /// <summary>
+    /// The escaped read can never pass where it is written, so every route refuses the program before it runs (the
+    /// never-passing read, owner decision of 2026-12-09, Option B; formerly the same <c>LocalOnlyProperty</c> naming
+    /// the member was raised when the read ran).
+    /// </summary>
     private static async Task AssertRefused(string source, string property)
     {
-        SourceProvenance.ParseValid(source);
+        var expected = $"Property '{property}' on `F` is local-only";
+        Assert.Contains(SourceProvenance.ParseAllowingNeverPassingReads(source).Diagnostics,
+            diagnostic => diagnostic.Message.StartsWith(expected, StringComparison.Ordinal));
         foreach (var result in await Routes(source))
         {
-            var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
-            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-            Assert.Contains($"Property '{property}' on `F` is local-only", error.Message, StringComparison.Ordinal);
+            var failure = Assert.IsType<RunResult.ParseFailure>(result);
+            Assert.All(failure.Errors, static error => Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code));
+            Assert.Contains(failure.Errors, error => error.Message.StartsWith(expected, StringComparison.Ordinal));
         }
     }
 

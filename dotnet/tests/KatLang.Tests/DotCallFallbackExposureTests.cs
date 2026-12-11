@@ -122,9 +122,12 @@ public class DotCallFallbackExposureTests
             PropertyExposure.LocalOnlyCapturedAncestorParameters,
             FindProperty(parsed.Root, "Outer", "Make", "Data").Exposure);
 
-        // Outside Outer the same navigation is refused at the local-only Data.
-        var structural = SourceProvenance.ParseValid(
-            source.Replace("Outer({x+1}), Outer({x*10})", "Outer.Make.Data"));
+        // Outside Outer the same navigation is refused at the local-only Data: since 2026-12-09 (Option B) before the
+        // program runs, the static path `Outer.Make.Data` being written where no call of `Outer` can be active, and by
+        // the evaluator on the same tree.
+        var outside = source.Replace("Outer({x+1}), Outer({x*10})", "Outer.Make.Data");
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(outside), "Data", 14, 1);
+        var structural = SourceProvenance.ParseAllowingNeverPassingReads(outside);
         var result = Evaluator.Run(new Expr.AlgorithmExpr(structural.Root));
         Assert.True(result.IsError);
         var error = result.Error;

@@ -728,6 +728,13 @@ public class MaintainedDocumentationConsistencyTests
             @"\bLookup(?:Member)?NotingRepeat\b|\bduplicated`?\s+verdict\s+of\b|\ba\s+child\s+reports\s+`?DuplicateProperty\b|\brefuses\s+a\s+name\s+its\s+nearest\s+declaring\s+level\s+declares\s+twice\b|\bboth\s+evaluators\s+refuse\s+(?:that\s+lookup|the\s+selection)\b|\bC#'s\s+one\s+walk\s+that\s+notes\s+the\s+duplicate\b",
             "a duplicate refused by a lookup (the parent search, a dot edge or an `open` target's step) in C# or in both evaluators (superseded by the owner decision of 2026-12-10, option A-1: admission refuses a program in which any level declares a name twice, and no C# lookup judges a duplicate)"
         },
+        // THE NEVER-PASSING READ (owner decision of 2026-12-09, Option B): a read through a statically known receiver
+        // that can never pass its owner's access check is refused before the program runs. So no current text says that
+        // such a read fails only when its path runs, or that the untaken-branch reader of `F.A` gives a value.
+        {
+            @"\ban\s+error\s+of\s+the\s+path\s+that\s+makes\s+it,\s+when\s+that\s+path\s+runs\b|\bgives\s+`Box\.R`\s+=\s+`0`",
+            "a read that can never pass refused only when its path runs (superseded by the owner decision of 2026-12-09, Option B: a read through a statically known receiver whose check can never pass is refused before the program runs)"
+        },
     };
 
     [Theory]

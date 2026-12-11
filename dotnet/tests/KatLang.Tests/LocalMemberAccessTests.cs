@@ -24,14 +24,16 @@ public class LocalMemberAccessTests
     [InlineData("m")]
     public async Task NavigatedOpenCapture_PreservesOwnerAndCallBoundary(string outerParameter)
     {
-        // Read where it runs, the capture is refused: neither the outer call nor a same-named outer parameter owns it.
+        // The opened capture can never pass where it is written: neither the outer call nor a same-named outer parameter
+        // owns it, so the program is refused before it runs (Option B, 2026-12-09; formerly refused when the read ran).
         var source = $"Outer({outerParameter}) = {{\n Mid(n) = {{ public Lib = {{ public X = n }}\n 0 }}\n P = if(true, {{ open Mid.Lib\n X }}, 10)\n Read = Outer.P\n Read\n}}\nOuter(5)";
-        RunFailure(source, KatLangErrorCode.LocalOnlyProperty);
+        Assert.Contains("parameter 'n' of `Mid`, and no call of `Mid` can be active", RefusedBeforeRunning(source, "X").Message, StringComparison.Ordinal);
         await AssertSyncAndAsyncAgree(source);
-        // In a branch that does not run, a read that can never pass where it is written requires nothing of `P`
-        // (E-18 owner decision Q1, 2026-11-14; formerly `P` carried a requirement no call could supply and was refused).
+        // In a branch that does not run the read still requires nothing of `P` (E-18 owner decision Q1, 2026-11-14),
+        // and it is refused before running all the same (Option B reversed Q1's "an impossible path that does not run
+        // fails nothing": formerly 10).
         var untaken = $"Outer({outerParameter}) = {{\n Mid(n) = {{ public Lib = {{ public X = n }}\n 0 }}\n P = if(false, {{ open Mid.Lib\n X }}, 10)\n Read = Outer.P\n Read\n}}\nOuter(5)";
-        Assert.Equal("10", Display(untaken));
+        RefusedBeforeRunning(untaken, "X");
         await AssertSyncAndAsyncAgree(untaken);
         var inside = $"Outer({outerParameter}) = {{\n public Mid(n) = {{ public Lib = {{ public X = n }}\n Read = {{ open Outer.Mid.Lib\n X }}\n Read }}\n Mid(7)\n}}\nOuter(5)";
         Assert.Equal("7", Display(inside));
@@ -45,15 +47,16 @@ public class LocalMemberAccessTests
     {
         // `Mid.X` read in `Outer` can never pass: `Mid` is no static ancestor of `P`. It therefore charges `P` nothing
         // (E-18 owner decision Q1, 2026-11-14; formerly the fail-closed entry n@-1), and the outer parameter, whatever
-        // its name, never owns it: the read is refused when it runs, and an untaken one is an ordinary untaken error.
+        // its name, never owns it: the program is refused before it runs, the untaken read too (Option B, 2026-12-09;
+        // formerly the read was refused when it ran, and the untaken one was an ordinary untaken error: 10).
         var source = $"Outer({outerParameter}) = {{\n Mid(n) = {{ public X = n\n 0 }}\n P = if(true, Mid.X, 10)\n Read = Outer.P\n Read\n}}\nOuter(5)";
-        var p = NestedProperty(SourceProvenance.ParseValid(source).Root, "Outer", "P");
+        var p = NestedProperty(SourceProvenance.ParseAllowingNeverPassingReads(source).Root, "Outer", "P");
         Assert.Equal(PropertyExposure.Exported, p.Exposure);
         Assert.Empty(p.CaptureRequirements!);
-        RunFailure(source, KatLangErrorCode.LocalOnlyProperty);
+        Assert.Contains("parameter 'n' of `Mid`, and no call of `Mid` can be active", RefusedBeforeRunning(source, "X").Message, StringComparison.Ordinal);
         await AssertSyncAndAsyncAgree(source);
         var untaken = $"Outer({outerParameter}) = {{\n Mid(n) = {{ public X = n\n 0 }}\n P = if(false, Mid.X, 10)\n Read = Outer.P\n Read\n}}\nOuter(5)";
-        Assert.Equal("10", Display(untaken));
+        RefusedBeforeRunning(untaken, "X");
         await AssertSyncAndAsyncAgree(untaken);
 
         var inside = $"Outer({outerParameter}) = {{\n Mid(n) = {{ public X = n\n Read = Outer.Mid.X\n Read }}\n Mid(7)\n}}\nOuter(5)";
@@ -130,8 +133,9 @@ public class LocalMemberAccessTests
         const string prefix = "Outer(n) = {\n Q = n\n Mid(n) = {\n public X = Q + n\n X\n }\n";
         Assert.Equal("12", Display(prefix + "Mid(7)\n}\nOuter(5)"));
         var source = prefix + "Mid.X\n}\nOuter(5)";
-        RunFailure(source, KatLangErrorCode.LocalOnlyProperty);
-        var member = NestedProperty(SourceProvenance.ParseValid(source).Root, "Outer", "Mid", "X");
+        // `Mid.X` is written outside `Mid`: refused before running (Option B, 2026-12-09; formerly when it ran).
+        RefusedBeforeRunning(source, "X");
+        var member = NestedProperty(SourceProvenance.ParseAllowingNeverPassingReads(source).Root, "Outer", "Mid", "X");
         Assert.Equal([new CapturedParameterRequirement("n", 0), new CapturedParameterRequirement("n", 1)], member.CaptureRequirements);
         await AssertSyncAndAsyncAgree(source);
     }
@@ -218,6 +222,25 @@ public class LocalMemberAccessTests
         var error = Assert.Single(failure.Errors);
         Assert.Equal(code, error.Code);
         return error;
+    }
+
+    /// <summary>
+    /// The program holds a read that can never pass where it is written, so it is refused before it runs (the
+    /// never-passing read, owner decision of 2026-12-09, Option B): every error is that refusal, and one names
+    /// <paramref name="member"/>. Returns that one.
+    /// </summary>
+    private static KatLangError RefusedBeforeRunning(string source, string member)
+    {
+        var prefix = $"Property '{member}' on ";
+        Assert.Contains(SourceProvenance.ParseAllowingNeverPassingReads(source).Diagnostics,
+            diagnostic => diagnostic.Message.StartsWith(prefix, StringComparison.Ordinal));
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        Assert.All(failure.Errors, static error =>
+        {
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            Assert.EndsWith("can be active where this read is written.", error.Message, StringComparison.Ordinal);
+        });
+        return Assert.Single(failure.Errors, error => error.Message.StartsWith(prefix, StringComparison.Ordinal));
     }
 
     private static Diagnostic FrontEndRejection(string source, DiagnosticCode code)
@@ -467,9 +490,10 @@ public class LocalMemberAccessTests
         const string selfContained = "Lib(p) = {\n    public Sub = {\n        public X = 1\n    }\n    p\n}\n\nA = {\n    open Lib.Sub\n    X\n}\n\nA";
         Assert.Equal("1", Display(selfContained));
 
-        // ...while a member of Sub that captures Lib's p is selected and refused at the access.
+        // ...while a member of Sub that captures Lib's p is selected and refused at the access — before the program runs,
+        // since no call of Lib can be active where it is written (Option B, 2026-12-09).
         const string capturing = "Lib(p) = {\n    public Sub = {\n        public X = 1\n        public Y = p\n    }\n    p\n}\n\nA = {\n    open Lib.Sub\n    Y\n}\n\nA";
-        var error = RunFailure(capturing, KatLangErrorCode.LocalOnlyProperty);
+        var error = RefusedBeforeRunning(capturing, "Y");
         Assert.Contains("Property 'Y' on `Lib.Sub` is local-only because it depends on parameter 'p'", error.Message, StringComparison.Ordinal);
     }
 
@@ -498,12 +522,25 @@ public class LocalMemberAccessTests
 
     // ── H: the external boundary ─────────────────────────────────────────────
 
+    /// <summary>
+    /// A STATIC read outside the owner can never pass where it is written, so the program is refused before it runs (the
+    /// never-passing read, owner decision of 2026-12-09, Option B; formerly the same <c>LocalOnlyProperty</c> was raised
+    /// when the read ran). The run-time receivers below keep the run-time refusal.
+    /// </summary>
     [Theory]
     [InlineData("Outer(n) = {\n    Inner = {\n        public X = n\n    }\n    Inner.X\n}\n\nOuter.Inner.X")]
     // (The open is the root body's preamble, so it precedes the clause definition it names.)
     [InlineData("open Outer.Inner\nOuter(n) = {\n    public Inner = {\n        public X = n\n    }\n    Inner.X\n}\n\nX")]
     // A live binding of the same name in an unrelated algorithm never counts: the rule is lexical.
     [InlineData("Outer(n) = {\n    Inner = {\n        public X = n\n    }\n    G(7)\n}\nG(n) = Outer.Inner.X\n\nOuter(5)")]
+    public async Task CapturedMember_ReadOutsideItsOwner_IsRefusedBeforeRunning(string source)
+    {
+        var error = RefusedBeforeRunning(source, "X");
+        Assert.Contains("depends on parameter 'n' of `Outer`, and no call of `Outer` can be active where this read is written.", error.Message, StringComparison.Ordinal);
+        await AssertSyncAndAsyncAgree(source);
+    }
+
+    [Theory]
     // Handing the container out on the algorithm channel to a body outside Outer.
     [InlineData("Apply(f) = f.X\nOuter(n) = {\n    Inner = { public X = n }\n    Apply(Inner)\n}\nOuter(5)")]
     // Forwarded one hop further out: the reading body is still written outside Outer.
@@ -519,9 +556,9 @@ public class LocalMemberAccessTests
     public void CapturedMember_OwnerIsTheNearestBinderOfTheCapturedName()
     {
         // X inside Mid(n) captures MID's n. A site inside Outer but outside Mid is refused even
-        // though Outer binds a same-named n; a site inside Mid is admitted.
+        // though Outer binds a same-named n — before the program runs (Option B, 2026-12-09); a site inside Mid is admitted.
         const string outsideMid = "Outer(n) = {\n    Mid(n) = {\n        Inner = {\n            public X = n\n        }\n        0\n    }\n    Mid.Inner.X\n}\n\nOuter(5)";
-        RunFailure(outsideMid, KatLangErrorCode.LocalOnlyProperty);
+        Assert.Contains("parameter 'n' of `Mid`, and no call of `Mid` can be active", RefusedBeforeRunning(outsideMid, "X").Message, StringComparison.Ordinal);
 
         const string insideMid = "Outer(n) = {\n    Mid(n) = {\n        Inner = {\n            public X = n\n        }\n        Inner.X\n    }\n    Mid(3)\n}\n\nOuter(5)";
         Assert.Equal("3", Display(insideMid));
@@ -563,7 +600,8 @@ public class LocalMemberAccessTests
         Assert.Equal("(6, 6)", Display(inside));
         await AssertSyncAndAsyncAgree(inside);
 
-        RunFailure("Outer(n) = {\n    Helper = n + 1\n    Inner = {\n        public X = Helper\n    }\n    Inner.X\n}\nOuter(5), Outer.Inner.X", KatLangErrorCode.LocalOnlyProperty);
+        // Read outside Outer, the transitive capture can never pass: refused before running (Option B, 2026-12-09).
+        RefusedBeforeRunning("Outer(n) = {\n    Helper = n + 1\n    Inner = {\n        public X = Helper\n    }\n    Inner.X\n}\nOuter(5), Outer.Inner.X", "X");
     }
 
     // ── J: sibling scopes under the same activation ──────────────────────────
@@ -758,10 +796,11 @@ public class LocalMemberAccessTests
     public void SiblingReadingAnOpenProvidedCapturedMember_IsRefusedOutsideTheOwner()
     {
         // The accessibility law applies to the reader exactly as to the provided member:
-        // a public sibling that depends on the capture is refused from outside Outer.
-        RunFailure(
+        // a public sibling that depends on the capture is refused from outside Outer — before the program runs, since
+        // the read is written where no call of Outer can be active (Option B, 2026-12-09).
+        RefusedBeforeRunning(
             "Outer(p) = {\n    open Lib\n    Lib = { public X = p }\n    public Y = X\n    Y\n}\nOuter(4), Outer.Y",
-            KatLangErrorCode.LocalOnlyProperty);
+            "Y");
     }
 
     [Fact]
@@ -798,7 +837,8 @@ public class LocalMemberAccessTests
         Assert.Equal(IdentifierClassification.PropertyReference, reference.Classification);
         Assert.Equal(new SourceSpan(5, 16, 5, 17), reference.ResolvedDeclaration?.Span);
 
-        var outside = SourceProvenance.ParseValid("Outer(n) = {\n    Inner = {\n        public X = n\n    }\n    Inner.X\n}\n\nOuter.Inner.X");
+        // The front end refuses the outside read before running (Option B, 2026-12-09); the editor still resolves it.
+        var outside = SourceProvenance.ParseAllowingNeverPassingReads("Outer(n) = {\n    Inner = {\n        public X = n\n    }\n    Inner.X\n}\n\nOuter.Inner.X");
         var outsideModel = SemanticModelBuilder.Build(outside.Parsed);
         var escaped = outsideModel.FindResolutionAt(new SourcePosition(8, 13));
         Assert.NotNull(escaped);

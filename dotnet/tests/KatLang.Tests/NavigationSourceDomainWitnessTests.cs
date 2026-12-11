@@ -95,7 +95,9 @@ public class NavigationSourceDomainWitnessTests
     [MemberData(nameof(Witnesses))]
     public void LeanWitness_IsTheActualElaboratedSource(string scope, string name, string source)
     {
-        var encoded = LeanAstEncoder.EncodeProgram(SourceProvenance.ParseValid(source).Root);
+        // Four witnesses hold a read that can never pass where it is written: the front end refuses them before they run
+        // (owner decision of 2026-12-09, Option B) and still elaborates the tree the Lean guards encode.
+        var encoded = LeanAstEncoder.EncodeProgram(SourceProvenance.ParseAllowingNeverPassingReads(source).Root);
         var lean = File.ReadAllText(Path.Combine(RepoRoot.Find(), LeanPath)).ReplaceLineEndings("\n");
         if (scope.Length > 0)
         {
@@ -139,9 +141,6 @@ public class NavigationSourceDomainWitnessTests
     [InlineData("namedMemberOnly", 1)]
     [InlineData("blockHeadRelaxed", 1)]
     [InlineData("runtimeReferenceOpen", 1)]
-    [InlineData("openCrossingInside", 1)]
-    [InlineData("valueCrossingOutside", 7)]
-    [InlineData("untakenImpossible", 0)]
     [InlineData("staticPrefixRuntimeOpen", 2)]
     [InlineData("blockHeadedOpen", 5)]
     public void SourceWitness_HasTheLeanGuardValue(string name, int expected)
@@ -153,16 +152,41 @@ public class NavigationSourceDomainWitnessTests
         Assert.Equal(new Result.Atom(expected), success.Value);
     }
 
+    /// <summary>
+    /// The witnesses that hold a read that can never pass where it is written (THE NEVER-PASSING READ, owner decision of
+    /// 2026-12-09, Option B): the public run refuses each before it runs, at that read, as Lean's
+    /// <c>neverPassingReads</c> does (the guard beside each witness). The evaluators still agree on the elaborated tree:
+    /// the C# evaluator, run on it directly, gives the value or the refused member of the Lean guard — which is what the
+    /// public run gave until that decision (<c>valueCrossingOutside</c> and <c>untakenImpossible</c> ran to 7 and 0 because
+    /// their impossible read sat in a branch that did not run; <c>rootRead</c> and <c>consultedOutside</c> were refused
+    /// at run time). <c>openCrossingInside</c> is refused since the owner decision of 2026-12-10 that judges an alias row
+    /// where it is written: its row <c>L = Lib.Mid.Sub</c> is written on <c>F</c>, outside <c>Mid</c>; it ran to 1, and its
+    /// tree still does, because its <c>open L</c> is written inside <c>Mid</c>, where that walk's check passes.
+    /// </summary>
     [Theory]
-    [InlineData("rootRead", KatLangErrorCode.LocalOnlyProperty)]
-    [InlineData("consultedOutside", KatLangErrorCode.LocalOnlyProperty)]
-    public void SourceWitness_HasTheLeanGuardError(string name, KatLangErrorCode expected)
+    [InlineData("valueCrossingOutside", "Sub", 2, 7, "7")]
+    [InlineData("untakenImpossible", "A", 6, 24, "0")]
+    [InlineData("rootRead", "Q", 8, 1, "refused at Q")]
+    [InlineData("consultedOutside", "Sub", 2, 8, "refused at Sub")]
+    [InlineData("openCrossingInside", "Sub", 2, 7, "1")]
+    public void SourceWitness_IsRefusedBeforeRunning_AndItsTreeHasTheLeanGuardOutcome(string name, string member, int line, int column, string expected)
     {
         var source = Witnesses.Single(row => (string)row[1] == name)[2] as string;
         Assert.NotNull(source);
-        SourceProvenance.ParseValid(source);
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
-        Assert.Equal(expected, Assert.Single(failure.Errors).Code);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), member, line, column);
+        var evaluated = SourceProvenance.ParseAllowingNeverPassingReads(source).Evaluate();
+        string outcome;
+        if (evaluated.IsOk)
+            outcome = KatLang.Rendering.ValueTextRenderer.FormatNumberInvariant(Assert.IsType<Result.Atom>(evaluated.Value).Value);
+        else
+        {
+            var inner = evaluated.Error;
+            while (inner is EvalError.WithContext context)
+                inner = context.Inner;
+            outcome = "refused at " + Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName;
+        }
+
+        Assert.Equal(expected, outcome);
     }
 
     [Theory]
@@ -413,8 +437,9 @@ public class NavigationSourceDomainWitnessTests
 
     /// <summary>
     /// The capture witness: the front end charges <c>R</c> the walk of the unused target <c>Lib.Sub</c>
-    /// of the open level that the one module decides, at <c>F</c>'s <c>y</c>, and both engines refuse
-    /// <c>R</c> outside the call. Lean's host-built copy is this tree with exactly that requirement
+    /// of the open level that the one module decides, at <c>F</c>'s <c>y</c>, so <c>R</c> cannot be read
+    /// outside the call: written there, <c>F.R</c> can never pass, and the front end refuses it before the
+    /// program runs (owner decision of 2026-12-09, Option B; both engines refused it at run time until then). Lean's host-built copy is this tree with exactly that requirement
     /// removed; the static model refuses it (<c>ModuleProviders.captureWitness_hostBuilt_refused</c>).
     /// </summary>
     [Fact]
@@ -431,15 +456,14 @@ public class NavigationSourceDomainWitnessTests
         Assert.Contains(localOnlyReader, encoded, StringComparison.Ordinal);
         Assert.Contains($"def captureWitnessHostBuilt : Expr :=\n  {encoded.Replace(localOnlyReader, exportedReader, StringComparison.Ordinal)}\n", lean, StringComparison.Ordinal);
 
-        var escaped = LeanAstEncoder.EncodeProgram((await SourceProvenance.ParseValidAsync(CaptureBody + "F(7), F.R\n", ProviderModules().Options())).Root);
+        var escaped = LeanAstEncoder.EncodeProgram((await SourceProvenance.ParseAllowingNeverPassingReadsAsync(CaptureBody + "F(7), F.R\n", ProviderModules().Options())).Root);
         Assert.Contains($"def captureWitnessEscaped : Expr :=\n  {escaped}\n", lean, StringComparison.Ordinal);
         Assert.Contains($"def captureWitnessHostBuiltEscaped : Expr :=\n  {escaped.Replace(localOnlyReader, exportedReader, StringComparison.Ordinal)}\n", lean, StringComparison.Ordinal);
 
-        foreach (var tail in new[] { "F.R\n", "F(7), F.R\n" })
+        foreach (var (tail, column) in new[] { ("F.R\n", 1), ("F(7), F.R\n", 7) })
             foreach (var result in await ModuleEngines(CaptureBody + tail))
             {
-                var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
-                Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+                var error = NeverPassingReadTests.AssertRefusedBeforeRunning(result, "R", 12, column);
                 Assert.Contains("Property 'R' on `F` is local-only", error.Message, StringComparison.Ordinal);
             }
     }

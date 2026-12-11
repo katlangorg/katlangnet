@@ -13,6 +13,23 @@ public sealed class AliasUnifyThirdReviewRegressionTests
         return outcome;
     }
 
+    /// <summary>
+    /// The source holds a read through a statically known receiver that can never pass where it is written (THE
+    /// NEVER-PASSING READ, owner decision of 2026-12-09, Option B): every route refuses the program before it runs, the
+    /// first such read selecting <paramref name="member"/>, local-only on <paramref name="parameter"/> of
+    /// <paramref name="owner"/> — the input or parameter the case decides, so the report pins that decision too.
+    /// </summary>
+    private static async Task RefusedBeforeRunningAsync(string source, string member, string owner, string parameter)
+    {
+        var outcome = await SixRouteAgreement.OnEveryRouteAsync(source);
+        Assert.Equal("parse", outcome.Kind);
+        Assert.All(outcome.Errors, static error => Assert.StartsWith("LocalOnlyProperty: Property '", error, StringComparison.Ordinal));
+        Assert.StartsWith($"LocalOnlyProperty: Property '{member}' on ", outcome.Errors[0], StringComparison.Ordinal);
+        Assert.Contains($"depends on parameter '{parameter}' of `{owner}`, and no call of `{owner}` can be active where this read is written.",
+            outcome.Errors[0], StringComparison.Ordinal);
+        Assert.Empty(outcome.HostCalls);
+    }
+
     private static IReadOnlyDictionary<string, Algorithm> Kinds(string source)
         => SourceProvenance.ParseValid(source).Root.Properties.ToDictionary(static p => p.Name, static p => p.Value);
 
@@ -48,7 +65,9 @@ public sealed class AliasUnifyThirdReviewRegressionTests
     [InlineData("U = {\n    open Q.Sub\n    R.K\n}\nV(z) = Q.Sub.R.W\n")]
     [InlineData("V(z) = Q.Sub.R.W\nU = {\n    open Q.Sub\n    R.K\n}\n")]
     public async Task ABodyReachedThroughAnOpenOrAMemberPath_AnswersItsOwnersParameters_InEveryOrder(string readers)
-        => await OkAsync("p = { public K = 1 }\nQ(p) = {\n    public Sub = {\n        public R = p\n        0\n    }\n    0\n}\n" + readers + "5", "5");
+        // R = p answers Q's parameter p, not the root's p: so U and V, written outside Q, read a member that can never
+        // pass there (they ran to 5 until the owner decision of 2026-12-09, Option B, as unused rows).
+        => await RefusedBeforeRunningAsync("p = { public K = 1 }\nQ(p) = {\n    public Sub = {\n        public R = p\n        0\n    }\n    0\n}\n" + readers + "5", "R", "Q", "p");
 
     [Theory]
     [InlineData("    G(x) = A.K + 0\n    H(y) = A.W + 0\n")]
@@ -80,8 +99,10 @@ public sealed class AliasUnifyThirdReviewRegressionTests
     public async Task AnInputANavigatedBodyInfers_IsTheParameterItsNestedReferenceNames(string source)
     {
         // Lib's row uses h, which nothing Lib sees declares or opens, so Lib infers h, and R = h names that input (the
-        // owner walk precedes N's open): a runtime reference, so the closed F's `.W` is a MAY fallback.
-        await OkAsync(source, "5");
+        // owner walk precedes N's open): a runtime reference, so the closed F's `.W` is a MAY fallback. F, written outside
+        // Lib, reads R, which can never pass there: refused before running (it ran to 5 until the owner decision of
+        // 2026-12-09, Option B).
+        await RefusedBeforeRunningAsync(source, "R", "Lib", "h");
     }
 
     [Fact]
@@ -154,7 +175,9 @@ public sealed class AliasUnifyThirdReviewRegressionTests
     [InlineData("    R.W + N.Z.V + 5.h\n")]
     public async Task AnInputThatDecidesWhetherAReferenceCycles_GivesTheOneSignatureItsCollectionAgreesWith(string rows)
     {
-        await OkAsync(InputThatBreaksACycle + rows + "}\nP(Inc)", "9");
+        // L's `P.R`, written outside P, reads R = C, whose value is P's input h: a read that can never pass, refused before
+        // running (the program ran to 9 until the owner decision of 2026-12-09, Option B; L's h is never demanded).
+        await RefusedBeforeRunningAsync(InputThatBreaksACycle + rows + "}\nP(Inc)", "R", "P", "h");
         var (p, observations) = DetectBody(InputThatBreaksACycle + rows + "}\nP", "P");
         Assert.Equal(new[] { "h" }, p.Params);
         HistoricalContractAssertions.InputWork(observations);
@@ -168,7 +191,9 @@ public sealed class AliasUnifyThirdReviewRegressionTests
         // and R2 provides its g. Deciding h read itself (through R2's provider) and was answered no until decided, so
         // one repeated pass, seeded with h, confirms S(h).
         const string source = "R = B\nB = {\n    public h = S.R2\n    R\n}\nS = {\n    open R, R2\n    public R2 = C2\n    C2 = {\n        public g = 7\n        h\n    }\n    h + g\n}\n";
-        await OkAsync(source + "S(10)", "17");
+        // B's `S.R2`, written outside S, reads R2 = C2, whose value is S's input h: a read that can never pass, refused
+        // before running (the program ran to 17 until the owner decision of 2026-12-09, Option B).
+        await RefusedBeforeRunningAsync(source + "S(10)", "R2", "S", "h");
         var (s, observations) = DetectBody(source + "S", "S");
         Assert.Equal(new[] { "h" }, s.Params);
         HistoricalContractAssertions.InputWork(observations);
@@ -231,8 +256,10 @@ public sealed class AliasUnifyThirdReviewRegressionTests
             Assert.StartsWith("SelfDependentInferredParameters:", Assert.Single(outcome.Errors), StringComparison.Ordinal);
             Assert.Empty(outcome.HostCalls);
         }
-        // Explicit m breaks the dependency without declaring a colliding n in the enclosing owner.
-        await OkAsync(libraries + body.Replace("P =", "P(m) =", StringComparison.Ordinal) + "P(8)", "2");
+        // Explicit m breaks the dependency without declaring a colliding n in the enclosing owner. L's `P.R`, written
+        // outside P, then reads R = C, whose value is P's parameter m: a read that can never pass, refused before running
+        // (the program ran to 2 until the owner decision of 2026-12-09, Option B).
+        await RefusedBeforeRunningAsync(libraries + body.Replace("P =", "P(m) =", StringComparison.Ordinal) + "P(8)", "R", "P", "m");
         await OkAsync("P = x + 1\nP(4)", "5"); // ordinary inferred input
         await OkAsync("A = B\nB = A\n5", "5"); // benign target cycle, no unresolved inference
     }
@@ -249,7 +276,9 @@ public sealed class AliasUnifyThirdReviewRegressionTests
     [InlineData(OutsideVerdictX + OutsideVerdictP + "    h + 0\n}\nG(z) = X.h.W + 0\n5")]
     [InlineData(OutsideVerdictX + "G(z) = X.h.W + 0\n" + OutsideVerdictP + "    h + 0\n}\n5")]
     public async Task AnAnswerReadOutsideTheCollectedBody_IsForgottenBeforeItsCollectionRepeats(string source)
-        => await OkAsync(source, "5");
+        // X's `P.N.A`, written outside P, reads A = h, P's input: a read that can never pass, refused before running (the
+        // program ran to 5 until the owner decision of 2026-12-09, Option B).
+        => await RefusedBeforeRunningAsync(source, "A", "P", "h");
 
     /// <summary>
     /// S opens R1 = h and RK = zK, and N0..N(K-1) chain the inputs h -> z1 -> ... -> zK, written in REVERSE row order:
@@ -356,7 +385,9 @@ public sealed class AliasUnifyThirdReviewRegressionTests
     [InlineData(ReadFromATentativeVerdictX + "Y = X.h\n" + ReadFromATentativeVerdictP + "    G(z) = Y.W + 0\n    h + Y.Q\n}\n5")]
     [InlineData(ReadFromATentativeVerdictX + ReadFromATentativeVerdictP + "    h + Y.Q\n}\nY = X.h\nG(z) = Y.W + 0\n5")]
     public async Task AChaseResultReadFromATentativeOne_IsForgottenWithIt_InEveryOrder(string source)
-        => await OkAsync(source, "5");
+        // X's `P.N.A`, written outside P, reads A = h, P's input: a read that can never pass, refused before running (the
+        // program ran to 5 until the owner decision of 2026-12-09, Option B).
+        => await RefusedBeforeRunningAsync(source, "A", "P", "h");
 
     // Sixth review: the root's h is decided through a read of itself (R2's chase), so under its first answer R2 opens its
     // own empty namespace; the repeated pass, seeded with h, opens C2, which provides `tally`.

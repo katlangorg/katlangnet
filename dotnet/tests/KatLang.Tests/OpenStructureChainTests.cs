@@ -628,7 +628,11 @@ public class OpenStructureChainTests
     /// An inaccessible member on the path of the innermost receiver walk: <c>C1 = C0.S</c> with <c>C0 = G</c> and
     /// <c>S</c> capturing <c>G</c>'s parameter, opened at the root where <c>G</c> has no activation. The step is refused
     /// with the receiver as written and the step's span, under the frame of the open that reached it — not later at
-    /// the read of <c>V</c>. Inside <c>G</c>'s activation the same chain opens.
+    /// the read of <c>V</c>. Inside <c>G</c>'s activation the same chain opens. Since 2026-12-09 (Option B) the open's
+    /// walk is a never-passing read (<c>C0</c> is a transparent alias of <c>G</c>, and the open is written at the root):
+    /// the public entry points refuse the program before it runs, at the open target <c>C{length}</c>, the level that
+    /// writes the open (the reference rows the walk crosses are judged through it, not at their own rows); the
+    /// evaluator keeps the refusal above on its tree.
     /// </summary>
     [Theory]
     [InlineData(2)]
@@ -637,7 +641,11 @@ public class OpenStructureChainTests
     {
         const string g = "G(p) = {\n  public S = {\n    public N = S\n    public V = 7\n    p\n  }\n";
         var chain = string.Concat(Enumerable.Range(2, length - 1).Select(k => $"C{k} = C{k - 1}.N\n"));
-        var refused = Parsed(g + "  p\n}\nC0 = G\nC1 = C0.S\n" + chain + $"B = {{\n  open C{length}\n  V\n}}\nB\n");
+        var refusedSource = g + "  p\n}\nC0 = G\nC1 = C0.S\n" + chain + $"B = {{\n  open C{length}\n  V\n}}\nB\n";
+        // `C{length}` in `open C{length}`, the line after `B = {`.
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(refusedSource), "S", length + 11, 8);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(await KatLangEngine.RunAsync(refusedSource), "S", length + 11, 8);
+        var refused = new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(refusedSource).Root);
 
         var (sync, twin) = await BothRoutes(refused);
         foreach (var result in new[] { sync, twin })

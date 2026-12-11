@@ -288,14 +288,21 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
+    // The owner decision of 2026-12-09 (Option B) refuses a read that can never pass before the program runs, so a source
+    // program that holds one is parse-level and leaves its list, deliberately: the language-spec floor goes from 165 to
+    // 139 (the list held 194 such programs before), and the explorer floor from 66 to 64
+    // (special__openLocalOnlyCapturedParamsOutsideOwner and special__huntA7Anchor1H09ContainerReadAtRoot). The family keeps
+    // its refused trees, whose Lean module guards the refusal. The owner decision of 2026-12-10 (an alias row is judged
+    // where it is written, whatever reads it) refuses open-reference-checked-where-it-is-opened as well, so the
+    // language-spec floor goes on to 138.
     // The portable HP-32f/g controls bring the baseline to 409 of 4,446 source programs, up from 407 of 4,444 on 2026-12-06. The re-entry family's
     // mixed-footprint series adds six controlled programs. Three language-spec programs were added after the baseline
     // of 2026-12-04 (399 of 4,435), two with a local-only member. Lean's count of controlled programs was 161, 66, 44, 0, 36 and 84
     // before the bound-owner series (`#eval controlled …`), list by list.
     private static readonly (string Corpus, int Floor)[] MinimumLocalOnlyPrograms =
     [
-        (SpecCorpus, 165),
-        (ExplorerCorpus, 66),
+        (SpecCorpus, 138),
+        (ExplorerCorpus, 64),
         (GeneratedCorpus, 44),
         (ModuleCorpus, 0),
         (LoopTempCorpus, 36),
@@ -476,7 +483,9 @@ public class MayCaptureCallsLeanArtifactTests
                 continue;
             }
 
-            var root = ParseRoot(ReentryCorpus, reentryCase.Id, reentryCase.Source);
+            // A clean tree that holds a read that can never pass (owner decision of 2026-12-09, Option B) is refused before
+            // it runs, with its classification unchanged; the family's Lean module guards that refusal (`refusesExactly`).
+            var root = ParseRoot(ReentryCorpus, reentryCase.Id, reentryCase.Source, allowNeverPassingReads: true);
             programs.Add(Decide(ReentryCorpus, reentryCase.Id,
                 "ConsultedLevelReentryFamily." + reentryCase.LeanName, new Expr.AlgorithmExpr(root)));
         }
@@ -515,10 +524,12 @@ public class MayCaptureCallsLeanArtifactTests
             => Found |= property.Exposure == PropertyExposure.LocalOnlyCapturedAncestorParameters;
     }
 
-    private static Algorithm ParseRoot(string corpus, string id, string source)
+    private static Algorithm ParseRoot(string corpus, string id, string source, bool allowNeverPassingReads = false)
     {
         var parsed = Parser.Parse(source);
-        if (parsed.HasErrors)
+        if (allowNeverPassingReads
+                ? parsed.Diagnostics.Any(static diagnostic => !SourceProvenance.IsNeverPassingRead(diagnostic))
+                : parsed.HasErrors)
         {
             throw new InvalidOperationException(
                 $"{corpus}:{id} has a Lean program but its source does not parse cleanly: "

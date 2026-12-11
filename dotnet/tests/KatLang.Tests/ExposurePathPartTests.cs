@@ -79,13 +79,21 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
         return (diagnostics, ExposureSettlementFrameChargeTests.Metadata(parsed.Root), observations);
     }
 
-    /// <summary>Production, the former walk and the unshared settlement publish the same diagnostics and metadata.</summary>
+    /// <summary>
+    /// Production, the former walk and the unshared settlement publish the same diagnostics and metadata. A
+    /// <paramref name="clean"/> source publishes no diagnostic but the front end's refusal of a read that can never pass
+    /// where it is written, which the detached shapes write (owner decision of 2026-12-09, Option B).
+    /// </summary>
     private static (FrontEndTraversalObservations Production, FrontEndTraversalObservations Former) AssertSameAsFormerWalk(
         string source, bool clean = true)
     {
         var production = Parse(source);
         if (clean)
-            Assert.Equal("", production.Diagnostics);
+            Assert.All(production.Diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries), static line =>
+            {
+                Assert.StartsWith(nameof(DiagnosticCode.LocalOnlyProperty) + "/Error@", line, StringComparison.Ordinal);
+                Assert.EndsWith("can be active where this read is written.", line, StringComparison.Ordinal);
+            });
         var former = Former(() => Parse(source));
         Assert.Equal(former.Diagnostics, production.Diagnostics);
         Assert.Equal(former.Metadata, production.Metadata);
@@ -99,7 +107,8 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
 
     private static string Value(string source) => Assert.IsType<RunResult.Success>(KatLangEngine.Run(source)).ToDisplayString();
 
-    private static Algorithm.User Root(string source) => SourceProvenance.ParseValid(source).Root;
+    /// <summary>The published classification; a source refused for a never-passing read still publishes it.</summary>
+    private static Algorithm.User Root(string source) => SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
 
     private static void AssertLinear(long[] work)
     {
@@ -392,7 +401,9 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
     /// kept part settlements and are anchored part by part through <c>F</c>; a provider reached through <c>open</c> and
     /// libraries under blocks (with and without a parameter) or inside an inner owner too. Readers at <c>F</c>'s own level
     /// need no anchoring. A bare name a level could select as its own member keeps a seed out of part-by-part anchoring,
-    /// a cycle keeps its members' folded seeds, and the name-only and qualified controls (no path) take neither route.
+    /// a cycle keeps its members' folded seeds, and the name-only and qualified controls (no path) take neither route. The
+    /// detached readers and the readers of a library behind a block that binds a parameter can never pass where they are
+    /// written, so those two programs are refused before they run (Option B, 2026-12-09); every other control runs.
     /// </summary>
     [Theory]
     [InlineData("dependent", true, true)]
@@ -433,7 +444,10 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
             Assert.True(production.RequiredAncestorSettlementFrames * 2 < former.RequiredAncestorSettlementFrames);
         if (shape == "qualified")
             Assert.True(production.SettlementQualifiedPartOwnerLookups > 0);
-        if (shape is not ("detached" or "deep-param" or "cycle"))
+        if (shape is "detached" or "deep-param")
+            Assert.All(Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source)).Errors,
+                static error => Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code));
+        else if (shape != "cycle")
             _ = Value(source);
     }
 
@@ -464,15 +478,18 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
 
     // ── Guards ──────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// A reader whose parts were reused still requires its owner's activation: <c>F.R24</c> at the root can never pass, so
+    /// the program is refused before it runs (the never-passing read, owner decision of 2026-12-09, Option B; formerly the
+    /// same <c>LocalOnlyProperty</c> was raised when the read ran), with the former walk exactly as with reused parts.
+    /// </summary>
     [Fact]
     public void AReaderWithReusedParts_StillRequiresItsOwnersActivation()
     {
         var source = Control("readers", 24) + "F.R24\n";
-        _ = SourceProvenance.ParseValid(source);
         Assert.True(AssertSameAsFormerWalk(source).Production.SettlementPathPartReuses > 0);
-        var actual = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source)).Errors);
-        var expected = Assert.Single(Assert.IsType<RunResult.EvalFailure>(Former(() => KatLangEngine.Run(source))).Errors);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, actual.Code);
+        var actual = NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "R24", source.Count(static c => c == '\n'), 1);
+        var expected = Assert.Single(Assert.IsType<RunResult.ParseFailure>(Former(() => KatLangEngine.Run(source))).Errors);
         Assert.Equal((expected.Code, expected.Span, expected.Message), (actual.Code, actual.Span, actual.Message));
     }
 

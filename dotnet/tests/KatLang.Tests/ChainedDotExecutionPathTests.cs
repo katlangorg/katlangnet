@@ -124,11 +124,22 @@ public class ChainedDotExecutionPathTests
         Assert.Equal("S[99, 7]", SemanticExplorerHarness.Neutral(result.Value));
     }
 
+    /// <summary>
+    /// An unused neighbor that reads <c>G</c>'s local-only <c>Sub</c> through the static path <c>G.Sub.Q</c>, where no call
+    /// of <c>G</c> can be active, is a program error since 2026-12-09 (owner decision, Option B: the never-passing read):
+    /// refused before running, although laziness never evaluates it, and its tree still gives 7. A neighbor whose receiver
+    /// is known only at run time stays unevaluated and breaks nothing.
+    /// </summary>
     [Fact]
-    public void InaccessibleInUnusedNeighborDoesNotBreakValidRoot()
+    public void InaccessibleInUnusedNeighbor_IsRefusedBeforeRunning_UnlessItsReceiverIsARuntimeValue()
     {
         const string source = "G(x) = {\n public Sub = {\n  public Q = 1\n  x\n }\n 0\n}\nUnused = G.Sub.Q\n7";
-        Assert.Equal("7", Assert.IsType<RunResult.Success>(KatLangEngine.Run(source)).ToDisplayString());
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(source), "Sub", 8, 10);
+        var tree = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
+        Assert.Equal("7", SemanticExplorerHarness.Neutral(tree.Value));
+
+        const string runtime = "G(x) = {\n public Sub = {\n  public Q = 1\n  x\n }\n 0\n}\nUse(o) = o.Sub.Q\nUnused = Use(G)\n7";
+        Assert.Equal("7", Assert.IsType<RunResult.Success>(KatLangEngine.Run(runtime)).ToDisplayString());
     }
 
     [Fact]

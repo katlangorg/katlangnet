@@ -528,7 +528,12 @@ public sealed class RecursiveOriginOracleTests
     private static string Observe(Sys system, string source, ParseResult parsed)
     {
         var count = system.Own.Length;
-        var errors = parsed.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        // A generated root row may read a local-only member of `Outer` (`Outer.E1` capturing `Outer`'s `a`): a never-passing
+        // read, which the front end refuses before running since 2026-12-09 (Option B). That refusal comes after every other
+        // pass and changes nothing in the tree, so the inference this oracle compares is read past it.
+        var errors = parsed.Diagnostics
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && !SourceProvenance.IsNeverPassingRead(diagnostic))
+            .ToArray();
         if (errors.Any(static error => error.Code == DiagnosticCode.SelfDependentInferredParameters))
             return "non-settling";
         if (errors.Length != 0)

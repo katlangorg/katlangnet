@@ -23,6 +23,7 @@ import CoreTests.CollectingBindings
 import CoreTests.OutputBundle
 import CoreTests.NameOwnership
 import CoreTests.ExposureJudgment
+import CoreTests.NeverPassingReads
 import CoreTests.ValueDemand
 import CoreTests.ComparisonChains
 import CoreTests.SelectionValueBoundary

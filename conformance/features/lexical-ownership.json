@@ -347,16 +347,22 @@
         "expectedNeutral": "err unresolvedImplicitParams"
       },
       {
-        "source": "Outer(v) = {\n    Inner = v + 1\n    Inner\n}\nOuter.Inner",
-        "expectedNeutral": "err localOnlyProperty"
-      },
-      {
         "source": "Outer(v) = Inner\n  Inner = v + 1\nOuter(7)\nInner(7)",
         "expectedNeutral": "ok raw=S[8, 8] n=2"
       }
     ],
     "explanation": "Name resolution searches outward by owning scope. `Inner` is nested inside `Outer`, which binds the parameter `v`, so the walk stops there; the root property `v = 99` belongs to a farther owner and is never reached. A parameter therefore means the same thing written directly in its algorithm's body and written inside a body nested in it.",
     "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "ownership-captured-parameter-member-read-outside-refused",
+    "category": "name-resolution",
+    "source": "Outer(v) = {\n    Inner = v + 1\n    Inner\n}\nOuter.Inner",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Inner' on `Outer` is local-only because it depends on parameter 'v' of `Outer`, and no call of `Outer` can be active where this read is written.",
+    "explanation": "`Inner = v + 1` reads `Outer`'s `v`, so it is local-only: `Outer.Inner`, written at the root, can never pass its check and the program is refused before it runs.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly probe 15 of `ownership-captured-parameter-beats-outer-property`, an evaluation error (`localOnlyProperty`) when the read ran."
   },
   {
     "id": "ownership-same-owner-parameter-beats-property",

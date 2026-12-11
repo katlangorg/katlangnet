@@ -26,6 +26,13 @@ public sealed class SeedSetUnionCompatibilityTests
 
     private static string Metadata(string source) => ExposureSettlementFrameChargeTests.Metadata(SourceProvenance.ParseValid(source).Root);
 
+    /// <summary>
+    /// The metadata of a program whose only front-end errors are never-passing reads (Option B, 2026-12-09): that refusal
+    /// reads the finished tree and changes nothing in it, so the metadata is what a clean parse would publish.
+    /// </summary>
+    private static string RefusedMetadata(string source)
+        => ExposureSettlementFrameChargeTests.Metadata(SourceProvenance.ParseAllowingNeverPassingReads(source).Root);
+
     private static T With<T>(AsyncLocal<bool> seam, Func<T> work)
     {
         var previous = seam.Value;
@@ -133,6 +140,8 @@ public sealed class SeedSetUnionCompatibilityTests
     /// children into that set. Oracle: the former walks, which fold each seed whole before they qualify it
     /// (<see cref="PropertyExposureResolver.SeedPartsFoldedForTesting"/>, <see cref="PropertyExposureResolver.PathPartsFoldedForTesting"/>);
     /// both parsed this program before the repair. <c>R22</c> sums the chain to 172 and adds <c>Lib.X = p31 + 1</c>.
+    /// Since 2026-12-09 (Option B) the unused <c>D3</c>'s read, written at the root where no call of <c>F</c> can be
+    /// active, is a never-passing read: the program is refused before running, and its tree still gives 174.
     /// </summary>
     [Fact]
     public void ASeedPartQualifiedEmpty_FoldsItsChildrenWhenItsRequirementsAreRead()
@@ -176,17 +185,21 @@ public sealed class SeedSetUnionCompatibilityTests
             D3 = F.G.C.M16
             F(5, 1, 8, 5, 4, 1, 7, 6, 7, 3, 9, 2, 6, 8, 6, 8, 4, 3, 8, 2, 2, 9, 9, 5, 9, 3, 4, 3, 9, 7, 1, 8, 3, 9, 1)
             """;
-        var metadata = Metadata(Source);
-        Assert.Equal(metadata, With(PropertyExposureResolver.SeedPartsFoldedForTesting, () => Metadata(Source)));
-        Assert.Equal(metadata, With(PropertyExposureResolver.PathPartsFoldedForTesting, () => Metadata(Source)));
-        var root = SourceProvenance.ParseValid(Source).Root;
+        var metadata = RefusedMetadata(Source);
+        Assert.Equal(metadata, With(PropertyExposureResolver.SeedPartsFoldedForTesting, () => RefusedMetadata(Source)));
+        Assert.Equal(metadata, With(PropertyExposureResolver.PathPartsFoldedForTesting, () => RefusedMetadata(Source)));
+        var root = SourceProvenance.ParseAllowingNeverPassingReads(Source).Root;
         AssertRequires(root, ["F", "G", "C", "M16"],
             ("p12", 2), ("p13", 2), ("p19", 2), ("p23", 2), ("p31", 2), ("p34", 2), ("p4", 2), ("p5", 2),
             ("q1", 1), ("q11", 1), ("q12", 1), ("q14", 1), ("q16", 1), ("q3", 1), ("q5", 1), ("q7", 1));
         AssertRequires(root, ["F", "G", "C", "M1"], ("p12", 2));
         AssertRequires(root, ["F", "G", "Lib", "X"], ("p31", 2));
         AssertRequires(root, ["D3"]);
-        Assert.Equal("174", Value(Source));
+        var d3 = Array.FindIndex(Source.Split('\n'), static line => line.StartsWith("D3 = ", StringComparison.Ordinal)) + 1;
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(Source), "G", d3, 6);
+        var value = Evaluator.Run(new Expr.AlgorithmExpr(root));
+        Assert.False(value.IsError);
+        Assert.Equal([174m], value.Value.ToAtoms());
     }
 
     // ── Every own set, every union route ────────────────────────────────────

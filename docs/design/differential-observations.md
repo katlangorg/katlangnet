@@ -2472,6 +2472,17 @@ tree's diagnostics and their spans are constructed too, in reporting order:
 which has a parameter and so is no provider. Every engine refuses the recovery
 tree with exactly those diagnostics.
 
+**Reads that can never pass (2026-12-10).** Since the owner decision of 2026-12-09
+(Option B; `language-rules/ownership-and-lookup.md`, THE NEVER-PASSING READ) a clean
+case whose text holds a read that can never pass where it is written is refused
+before it runs, and its constructed diagnostics are those reads, each
+`LocalOnlyProperty` at its written path (`ConsultedLevelReentryCase.ExpectedNeverPassingReads`):
+`D`'s read of each absent owner's `Qk.V` (the absence, shared-settlement and
+mixed-footprint series), and in a re-entry case the outside reader's read of `D`
+and `M`'s reader `Z`'s, since `D` needs `L`'s `z` (a control's `D` needs only `m`).
+57 of the 98 clean cases hold such a read; their classifications are unchanged,
+and the values above are those of the other 41 and of the trees themselves.
+
 **Generated, admitted and checked.** No rule excludes a case from the C#
 checks. The two recovery trees have no Lean program, because the exposure
 judgment concerns elaborated source and Lean has no surface front end. E-21 and
@@ -2491,6 +2502,7 @@ the Q-59 corpus walk exclude them as invalid front-end programs.
 | Structural preflight admits the tree; plan-retention gate verdict (none may capture calls) | C#, Lean `MayCaptureCallsCorpus.lean` | 98 |
 | Lean's own derivation (`derivedExposures`, carried metadata erased) states the constructed classification of every declaration (`derivesExactly`) | Lean | 98 |
 | Q-59: the carried metadata is the derived one (`disagreements`), and the missing-capture, spurious-capture and wrong-owner controls hold (`failedControls`) | Lean `ExposureJudgmentCorpus.lean` | 98, all controlled |
+| Lean's never-passing judgment (`neverPassingReads`) refuses exactly the constructed reads, by member, owner and parameter (`refusesExactly`); C# reports exactly the same reads | Lean, C# | 98 (57 refused) |
 
 *The controls' counts are pinned per list (2026-12-04).* Until then
 `ExposureJudgmentCorpus.lean` pinned the number of programs its controls change
@@ -2515,7 +2527,15 @@ On 2026-12-06, with the mixed-footprint series, they are 163 of 755, 66 of
 changes are three language-spec programs added on 2026-12-05 and 2026-12-06,
 two of them with a local-only member. Adding the portable HP-32f and HP-32g
 controls on 2026-12-07 raises the language-spec count to 165 of 757 and the
-overall count to 409 of 4,446. The floors include both controls.
+overall count to 409 of 4,446. The floors include both controls. On 2026-12-10
+the owner decision of 2026-12-09 (Option B) makes a source program that holds a
+read that can never pass parse-level, refused before it runs, so such programs
+leave the language-spec and explorer lists, and the owner decision of the same
+day that judges an alias row where it is written, whatever reads it, takes
+`open-reference-checked-where-it-is-opened` out as well: 138 of 731 and 64 of
+2,806 (194 of 786 and 66 of 2,808 before), with 44 of 735, 0 of 12, 36 of 36
+and 98 of 98 — this family keeps its refused trees, whose refusal its Lean
+module guards —: 380 of 4,418. The two floors follow, to 138 and 64.
 
 **Different cases.** The 100 programs publish 100 different parse and requirement
 fingerprints. The protected outside readers `X` sit at six positions: the root's

@@ -25,7 +25,9 @@ public sealed class ExposureCensusHarnessTests
         {
             Assert.Null(CensusGrid.Exclusion("name", "value", "none", "plain", place, "found", "deep"));
             var @case = CensusGrid.Build(["name", "value", "none", "plain", place, "found", "deep"]);
-            SourceProvenance.ParseValid(@case.Body + CensusRunner.Inside5);
+            // The deep member's read of `Mid`'s local-only `Sub` is written where no call of `Mid` can be active, so the
+            // front end refuses it before running (Option B); the census keeps the tree.
+            SourceProvenance.ParseAllowingNeverPassingReads(@case.Body + CensusRunner.Inside5);
         }
     }
 
@@ -471,7 +473,11 @@ public sealed class ExposureCensusHarnessTests
         Assert.Contains("  Lib = {\n    open Lib.Sub, Other\n", body, StringComparison.Ordinal);
         foreach (var (row, expected) in new[] { ("F(5)", "ok 1"), ("F.Lib.A", "err localOnlyProperty:Lib") })
         {
-            var root = SourceProvenance.ParseValid(body + row + "\n").Root;
+            // The escaped read selects the local-only container `Lib` where no call of `F` can be active: the front end
+            // refuses it before running (Option B), and its tree fails at the same member.
+            var parsed = SourceProvenance.ParseAllowingNeverPassingReads(body + row + "\n");
+            Assert.Equal(row == "F.Lib.A" ? "refused localOnlyProperty:Lib" : null, CensusRunner.Refusal(parsed.Diagnostics));
+            var root = parsed.Root;
             var lib = CensusRunner.Find(root, ["F", "Lib"])!;
             Assert.Equal("LocalOnlyCapturedAncestorParameters[y@0]", CensusRunner.Describe(lib));
             Assert.Equal("exported", CensusRunner.Describe(CensusRunner.Find(root, ["F", "Lib", "A"])));
@@ -925,12 +931,20 @@ public sealed class ExposureCensusHarnessTests
         {
             ("1 / 0", "err div0"),
             ("true + 0", "err type"),
-            ("F(y) = {\n A = y + 0\n 0\n}\nF.A", "err localOnlyProperty:A"),
+            ("F(y) = {\n A = y + 0\n 0\n}\nUse(o) = o.A\nUse(F)", "err localOnlyProperty:A"),
         })
         {
             SourceProvenance.ParseValid(source);
             Assert.Equal(expected, CensusRunner.RenderEngine(KatLangEngine.Run(source)));
         }
+
+        // The static read `F.A` can never pass where it is written: the engines refuse it before running (Option B), and
+        // the census renders that refusal as the front end's own.
+        const string escaped = "F(y) = {\n A = y + 0\n 0\n}\nF.A";
+        var refused = SourceProvenance.ParseAllowingNeverPassingReads(escaped);
+        Assert.Equal("refused localOnlyProperty:A", CensusRunner.Refusal(refused.Diagnostics));
+        Assert.Equal("refused localOnlyProperty:A", CensusRunner.RenderEngine(KatLangEngine.Run(escaped)));
+        Assert.Equal("err localOnlyProperty:A", CensusRunner.Render(Evaluator.Run(new Expr.AlgorithmExpr(refused.Root))));
     }
 
     /// <summary>

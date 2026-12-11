@@ -31,9 +31,14 @@ frontend fuzz target, reports exactly its constructed diagnostics, publishes the
 metadata in every share mode with no unsupplied requirement, and publishes the constructed classification
 of every declaration on the C# side. The 2 recovery cases (four front-end diagnostics each) are
 not here: the exposure judgment concerns elaborated source, and Lean has no surface front end. Each tree
-below is an unmodified clean front-end tree (LeanAstEncoder), and each guard requires Lean's own
+below is an unmodified front-end tree (LeanAstEncoder), and each first guard requires Lean's own
 derivation (`derivedExposures`, which erases the carried metadata) to state the same constructed
 classification of every declaration: exported or local-only, the required names and the owner positions.
+Each second guard requires Lean's never-passing judgment (`neverPassingReads`; owner decision of
+2026-12-09, Option B) to refuse exactly the constructed reads that can never pass where they are written:
+`D`'s read of each absent owner's `Qk.V`, and in a re-entry case the outside reader's read of `D` and `M`'s
+reader `Z`'s. The 57 cases that hold one are refused before they run, on the C# side too, with the
+classification above all the same.
 MayCaptureCallsCorpus lists the same trees, and KatLangArityLaws/ExposureJudgmentCorpus.lean compares the
 derivation with the carried metadata and runs its three controls on each. See
 docs/design/differential-observations.md, "Consulted-level re-entry family".
@@ -49,6 +54,15 @@ open ExposureJudgmentGuards (exported requires csharpPrelude)
 def derivesExactly (program : Expr) (expected : List MemberExposure) : Bool :=
   match derivedExposures program csharpPrelude with
   | some members => members.all expected.contains && expected.all members.contains
+  | none => false
+
+/-- Lean's never-passing judgment refuses exactly `expected` in `program`: the same reads, by member, owner and
+    parameter, each as often. -/
+def refusesExactly (program : Expr) (expected : List (Ident × Option Ident × Ident)) : Bool :=
+  match neverPassingReads program csharpPrelude with
+  | some reads =>
+      let found := reads.map fun read => (read.member, read.owner, read.parameter)
+      found.length == expected.length && found.all fun entry => found.count entry == expected.count entry
   | none => false
 
 -- clr/root-level/name-member/row-name
@@ -75,6 +89,7 @@ def clrRootLevelNameMemberRowName : Expr :=
     requires ["#", "L", "B"] [("z", 0)],
     exported ["#", "#", "X"]
   ]
+#guard refusesExactly clrRootLevelNameMemberRowName [("D", some "L", "z")]
 
 -- clr/wrapped-level/name-member/member-alias
 --   Apply(f) = 0
@@ -110,6 +125,7 @@ def clrWrappedLevelNameMemberMemberAlias : Expr :=
     exported ["#", "M", "P"],
     exported ["#", "M", "P", "X"]
   ]
+#guard refusesExactly clrWrappedLevelNameMemberMemberAlias [("D", some "L", "z")]
 
 -- clr/wrapped-both/name-member/deeper-name
 --   Apply(f) = 0
@@ -147,6 +163,7 @@ def clrWrappedBothNameMemberDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothNameMemberDeeperName [("D", some "L", "z")]
 
 -- clr/wrapped-level/name-argument/row-name
 --   Apply(f) = 0
@@ -178,6 +195,7 @@ def clrWrappedLevelNameArgumentRowName : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("z", 2)],
     exported ["#", "M", "#", "X"]
   ]
+#guard refusesExactly clrWrappedLevelNameArgumentRowName [("D", some "L", "z")]
 
 -- clr/wrapped-both/name-argument/member-name
 --   Apply(f) = 0
@@ -213,6 +231,7 @@ def clrWrappedBothNameArgumentMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothNameArgumentMemberName [("D", some "L", "z")]
 
 -- clr/root-level/name-argument/deeper-alias
 --   Apply(f) = 0
@@ -250,6 +269,7 @@ def clrRootLevelNameArgumentDeeperAlias : Expr :=
     exported ["#", "P", "R"],
     requires ["#", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrRootLevelNameArgumentDeeperAlias [("D", some "L", "z")]
 
 -- clr/wrapped-both/name-list/row-alias
 --   Apply(f) = 0
@@ -283,6 +303,7 @@ def clrWrappedBothNameListRowAlias : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothNameListRowAlias [("D", some "L", "z")]
 
 -- clr/root-level/name-list/member-name
 --   Apply(f) = 0
@@ -314,6 +335,7 @@ def clrRootLevelNameListMemberName : Expr :=
     exported ["#", "P"],
     exported ["#", "P", "X"]
   ]
+#guard refusesExactly clrRootLevelNameListMemberName [("D", some "L", "z")]
 
 -- clr/wrapped-level/name-list/deeper-name
 --   Apply(f) = 0
@@ -353,6 +375,7 @@ def clrWrappedLevelNameListDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrWrappedLevelNameListDeeperName [("D", some "L", "z")]
 
 -- clr/wrapped-level/alias-inside-member/row-alias
 --   Apply(f) = 0
@@ -386,6 +409,7 @@ def clrWrappedLevelAliasInsideMemberRowAlias : Expr :=
     exported ["#", "M", "A"],
     exported ["#", "M", "#", "X"]
   ]
+#guard refusesExactly clrWrappedLevelAliasInsideMemberRowAlias [("D", some "L", "z")]
 
 -- clr/wrapped-both/alias-inside-member/member-name
 --   Apply(f) = 0
@@ -421,6 +445,7 @@ def clrWrappedBothAliasInsideMemberMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothAliasInsideMemberMemberName [("D", some "L", "z")]
 
 -- clr/root-level/alias-inside-member/deeper-name
 --   Apply(f) = 0
@@ -456,6 +481,7 @@ def clrRootLevelAliasInsideMemberDeeperName : Expr :=
     exported ["#", "P", "R"],
     requires ["#", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrRootLevelAliasInsideMemberDeeperName [("D", some "L", "z")]
 
 -- clr/wrapped-both/alias-inside-argument/row-name
 --   Apply(f) = 0
@@ -489,6 +515,7 @@ def clrWrappedBothAliasInsideArgumentRowName : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("m", 3), ("z", 2)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothAliasInsideArgumentRowName [("D", some "L", "z")]
 
 -- clr/root-level/alias-inside-argument/member-alias
 --   Apply(f) = 0
@@ -524,6 +551,7 @@ def clrRootLevelAliasInsideArgumentMemberAlias : Expr :=
     exported ["#", "P"],
     exported ["#", "P", "X"]
   ]
+#guard refusesExactly clrRootLevelAliasInsideArgumentMemberAlias [("D", some "L", "z")]
 
 -- clr/wrapped-level/alias-inside-argument/deeper-name
 --   Apply(f) = 0
@@ -565,6 +593,7 @@ def clrWrappedLevelAliasInsideArgumentDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrWrappedLevelAliasInsideArgumentDeeperName [("D", some "L", "z")]
 
 -- clr/root-level/alias-inside-list/row-name
 --   Apply(f) = 0
@@ -594,6 +623,7 @@ def clrRootLevelAliasInsideListRowName : Expr :=
     requires ["#", "L", "B", "#", "K"] [("z", 2)],
     exported ["#", "#", "X"]
   ]
+#guard refusesExactly clrRootLevelAliasInsideListRowName [("D", some "L", "z")]
 
 -- clr/wrapped-level/alias-inside-list/member-name
 --   Apply(f) = 0
@@ -631,6 +661,7 @@ def clrWrappedLevelAliasInsideListMemberName : Expr :=
     exported ["#", "M", "P"],
     exported ["#", "M", "P", "X"]
   ]
+#guard refusesExactly clrWrappedLevelAliasInsideListMemberName [("D", some "L", "z")]
 
 -- clr/wrapped-both/alias-inside-list/deeper-alias
 --   Apply(f) = 0
@@ -674,6 +705,7 @@ def clrWrappedBothAliasInsideListDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothAliasInsideListDeeperAlias [("D", some "L", "z")]
 
 -- clr/wrapped-both/alias-outside-member/row-name
 --   Apply(f) = 0
@@ -705,6 +737,7 @@ def clrWrappedBothAliasOutsideMemberRowName : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothAliasOutsideMemberRowName [("D", some "L", "z")]
 
 -- clr/root-level/alias-outside-member/member-name
 --   Apply(f) = 0
@@ -736,6 +769,7 @@ def clrRootLevelAliasOutsideMemberMemberName : Expr :=
     exported ["#", "P"],
     exported ["#", "P", "X"]
   ]
+#guard refusesExactly clrRootLevelAliasOutsideMemberMemberName [("D", some "L", "z")]
 
 -- clr/wrapped-level/alias-outside-member/deeper-alias
 --   Apply(f) = 0
@@ -775,6 +809,7 @@ def clrWrappedLevelAliasOutsideMemberDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrWrappedLevelAliasOutsideMemberDeeperAlias [("D", some "L", "z")]
 
 -- clr/root-level/alias-outside-argument/row-alias
 --   Apply(f) = 0
@@ -804,6 +839,7 @@ def clrRootLevelAliasOutsideArgumentRowAlias : Expr :=
     exported ["#", "A"],
     exported ["#", "#", "X"]
   ]
+#guard refusesExactly clrRootLevelAliasOutsideArgumentRowAlias [("D", some "L", "z")]
 
 -- clr/wrapped-level/alias-outside-argument/member-name
 --   Apply(f) = 0
@@ -841,6 +877,7 @@ def clrWrappedLevelAliasOutsideArgumentMemberName : Expr :=
     exported ["#", "M", "P"],
     exported ["#", "M", "P", "X"]
   ]
+#guard refusesExactly clrWrappedLevelAliasOutsideArgumentMemberName [("D", some "L", "z")]
 
 -- clr/wrapped-both/alias-outside-argument/deeper-name
 --   Apply(f) = 0
@@ -882,6 +919,7 @@ def clrWrappedBothAliasOutsideArgumentDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothAliasOutsideArgumentDeeperName [("D", some "L", "z")]
 
 -- clr/wrapped-level/alias-outside-list/row-name
 --   Apply(f) = 0
@@ -915,6 +953,7 @@ def clrWrappedLevelAliasOutsideListRowName : Expr :=
     exported ["#", "M", "A"],
     exported ["#", "M", "#", "X"]
   ]
+#guard refusesExactly clrWrappedLevelAliasOutsideListRowName [("D", some "L", "z")]
 
 -- clr/wrapped-both/alias-outside-list/member-alias
 --   Apply(f) = 0
@@ -952,6 +991,7 @@ def clrWrappedBothAliasOutsideListMemberAlias : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothAliasOutsideListMemberAlias [("D", some "L", "z")]
 
 -- clr/root-level/alias-outside-list/deeper-name
 --   Apply(f) = 0
@@ -989,6 +1029,7 @@ def clrRootLevelAliasOutsideListDeeperName : Expr :=
     exported ["#", "P", "R"],
     requires ["#", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrRootLevelAliasOutsideListDeeperName [("D", some "L", "z")]
 
 -- clr/wrapped-outer/name-member/row-name
 --   Apply(f) = 0
@@ -1018,6 +1059,7 @@ def clrWrappedOuterNameMemberRowName : Expr :=
     requires ["#", "M", "L", "B"] [("m", 1)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterNameMemberRowName []
 
 -- clr/wrapped-outer/name-member/member-alias
 --   Apply(f) = 0
@@ -1053,6 +1095,7 @@ def clrWrappedOuterNameMemberMemberAlias : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterNameMemberMemberAlias []
 
 -- clr/wrapped-outer/name-member/deeper-name
 --   Apply(f) = 0
@@ -1090,6 +1133,7 @@ def clrWrappedOuterNameMemberDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterNameMemberDeeperName []
 
 -- clr/wrapped-outer/name-argument/row-name
 --   Apply(f) = 0
@@ -1121,6 +1165,7 @@ def clrWrappedOuterNameArgumentRowName : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("m", 3)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterNameArgumentRowName []
 
 -- clr/wrapped-outer/name-argument/member-name
 --   Apply(f) = 0
@@ -1156,6 +1201,7 @@ def clrWrappedOuterNameArgumentMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterNameArgumentMemberName []
 
 -- clr/wrapped-outer/name-argument/deeper-alias
 --   Apply(f) = 0
@@ -1197,6 +1243,7 @@ def clrWrappedOuterNameArgumentDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterNameArgumentDeeperAlias []
 
 -- clr/wrapped-outer/name-list/row-alias
 --   Apply(f) = 0
@@ -1230,6 +1277,7 @@ def clrWrappedOuterNameListRowAlias : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterNameListRowAlias []
 
 -- clr/wrapped-outer/name-list/member-name
 --   Apply(f) = 0
@@ -1265,6 +1313,7 @@ def clrWrappedOuterNameListMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterNameListMemberName []
 
 -- clr/wrapped-outer/name-list/deeper-name
 --   Apply(f) = 0
@@ -1304,6 +1353,7 @@ def clrWrappedOuterNameListDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterNameListDeeperName []
 
 -- clr/wrapped-outer/alias-inside-member/row-alias
 --   Apply(f) = 0
@@ -1337,6 +1387,7 @@ def clrWrappedOuterAliasInsideMemberRowAlias : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideMemberRowAlias []
 
 -- clr/wrapped-outer/alias-inside-member/member-name
 --   Apply(f) = 0
@@ -1372,6 +1423,7 @@ def clrWrappedOuterAliasInsideMemberMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideMemberMemberName []
 
 -- clr/wrapped-outer/alias-inside-member/deeper-name
 --   Apply(f) = 0
@@ -1411,6 +1463,7 @@ def clrWrappedOuterAliasInsideMemberDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideMemberDeeperName []
 
 -- clr/wrapped-outer/alias-inside-argument/row-name
 --   Apply(f) = 0
@@ -1444,6 +1497,7 @@ def clrWrappedOuterAliasInsideArgumentRowName : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("m", 3)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideArgumentRowName []
 
 -- clr/wrapped-outer/alias-inside-argument/member-alias
 --   Apply(f) = 0
@@ -1483,6 +1537,7 @@ def clrWrappedOuterAliasInsideArgumentMemberAlias : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideArgumentMemberAlias []
 
 -- clr/wrapped-outer/alias-inside-argument/deeper-name
 --   Apply(f) = 0
@@ -1524,6 +1579,7 @@ def clrWrappedOuterAliasInsideArgumentDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideArgumentDeeperName []
 
 -- clr/wrapped-outer/alias-inside-list/row-name
 --   Apply(f) = 0
@@ -1557,6 +1613,7 @@ def clrWrappedOuterAliasInsideListRowName : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("m", 3)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideListRowName []
 
 -- clr/wrapped-outer/alias-inside-list/member-name
 --   Apply(f) = 0
@@ -1594,6 +1651,7 @@ def clrWrappedOuterAliasInsideListMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideListMemberName []
 
 -- clr/wrapped-outer/alias-inside-list/deeper-alias
 --   Apply(f) = 0
@@ -1637,6 +1695,7 @@ def clrWrappedOuterAliasInsideListDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterAliasInsideListDeeperAlias []
 
 -- clr/wrapped-outer/alias-outside-member/row-name
 --   Apply(f) = 0
@@ -1668,6 +1727,7 @@ def clrWrappedOuterAliasOutsideMemberRowName : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideMemberRowName []
 
 -- clr/wrapped-outer/alias-outside-member/member-name
 --   Apply(f) = 0
@@ -1703,6 +1763,7 @@ def clrWrappedOuterAliasOutsideMemberMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideMemberMemberName []
 
 -- clr/wrapped-outer/alias-outside-member/deeper-alias
 --   Apply(f) = 0
@@ -1742,6 +1803,7 @@ def clrWrappedOuterAliasOutsideMemberDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideMemberDeeperAlias []
 
 -- clr/wrapped-outer/alias-outside-argument/row-alias
 --   Apply(f) = 0
@@ -1775,6 +1837,7 @@ def clrWrappedOuterAliasOutsideArgumentRowAlias : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideArgumentRowAlias []
 
 -- clr/wrapped-outer/alias-outside-argument/member-name
 --   Apply(f) = 0
@@ -1812,6 +1875,7 @@ def clrWrappedOuterAliasOutsideArgumentMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideArgumentMemberName []
 
 -- clr/wrapped-outer/alias-outside-argument/deeper-name
 --   Apply(f) = 0
@@ -1853,6 +1917,7 @@ def clrWrappedOuterAliasOutsideArgumentDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideArgumentDeeperName []
 
 -- clr/wrapped-outer/alias-outside-list/row-name
 --   Apply(f) = 0
@@ -1886,6 +1951,7 @@ def clrWrappedOuterAliasOutsideListRowName : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideListRowName []
 
 -- clr/wrapped-outer/alias-outside-list/member-alias
 --   Apply(f) = 0
@@ -1923,6 +1989,7 @@ def clrWrappedOuterAliasOutsideListMemberAlias : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideListMemberAlias []
 
 -- clr/wrapped-outer/alias-outside-list/deeper-name
 --   Apply(f) = 0
@@ -1964,6 +2031,7 @@ def clrWrappedOuterAliasOutsideListDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterAliasOutsideListDeeperName []
 
 -- clr/wrapped-level/qualified-member/row-name
 --   Apply(f) = 0
@@ -1993,6 +2061,7 @@ def clrWrappedLevelQualifiedMemberRowName : Expr :=
     requires ["#", "M", "L", "B"] [("z", 0)],
     exported ["#", "M", "#", "X"]
   ]
+#guard refusesExactly clrWrappedLevelQualifiedMemberRowName [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-member/member-qualified
 --   Apply(f) = 0
@@ -2026,6 +2095,7 @@ def clrWrappedBothQualifiedMemberMemberQualified : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberMemberQualified [("D", some "L", "z")]
 
 -- clr/wrapped-level/qualified-member/deeper-alias
 --   Apply(f) = 0
@@ -2065,6 +2135,7 @@ def clrWrappedLevelQualifiedMemberDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrWrappedLevelQualifiedMemberDeeperAlias [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-argument/row-alias
 --   Apply(f) = 0
@@ -2098,6 +2169,7 @@ def clrWrappedBothQualifiedArgumentRowAlias : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedArgumentRowAlias [("D", some "L", "z")]
 
 -- clr/wrapped-level/qualified-argument/member-name
 --   Apply(f) = 0
@@ -2133,6 +2205,7 @@ def clrWrappedLevelQualifiedArgumentMemberName : Expr :=
     exported ["#", "M", "P"],
     exported ["#", "M", "P", "X"]
   ]
+#guard refusesExactly clrWrappedLevelQualifiedArgumentMemberName [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-argument/deeper-qualified
 --   Apply(f) = 0
@@ -2172,6 +2245,7 @@ def clrWrappedBothQualifiedArgumentDeeperQualified : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedArgumentDeeperQualified [("D", some "L", "z")]
 
 -- clr/wrapped-level/qualified-list/row-qualified
 --   Apply(f) = 0
@@ -2203,6 +2277,7 @@ def clrWrappedLevelQualifiedListRowQualified : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("z", 2)],
     exported ["#", "M", "#", "X"]
   ]
+#guard refusesExactly clrWrappedLevelQualifiedListRowQualified [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-list/member-alias
 --   Apply(f) = 0
@@ -2240,6 +2315,7 @@ def clrWrappedBothQualifiedListMemberAlias : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedListMemberAlias [("D", some "L", "z")]
 
 -- clr/wrapped-level/qualified-list/deeper-name
 --   Apply(f) = 0
@@ -2279,6 +2355,7 @@ def clrWrappedLevelQualifiedListDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("r", 0)]
   ]
+#guard refusesExactly clrWrappedLevelQualifiedListDeeperName [("D", some "L", "z")]
 
 -- clr/wrapped-outer/qualified-member/row-name
 --   Apply(f) = 0
@@ -2308,6 +2385,7 @@ def clrWrappedOuterQualifiedMemberRowName : Expr :=
     requires ["#", "M", "L", "B"] [("m", 1)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberRowName []
 
 -- clr/wrapped-outer/qualified-member/member-qualified
 --   Apply(f) = 0
@@ -2341,6 +2419,7 @@ def clrWrappedOuterQualifiedMemberMemberQualified : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberMemberQualified []
 
 -- clr/wrapped-outer/qualified-member/deeper-alias
 --   Apply(f) = 0
@@ -2380,6 +2459,7 @@ def clrWrappedOuterQualifiedMemberDeeperAlias : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperAlias []
 
 -- clr/wrapped-outer/qualified-argument/row-alias
 --   Apply(f) = 0
@@ -2413,6 +2493,7 @@ def clrWrappedOuterQualifiedArgumentRowAlias : Expr :=
     requires ["#", "M", "A"] [("m", 0)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedArgumentRowAlias []
 
 -- clr/wrapped-outer/qualified-argument/member-name
 --   Apply(f) = 0
@@ -2448,6 +2529,7 @@ def clrWrappedOuterQualifiedArgumentMemberName : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedArgumentMemberName []
 
 -- clr/wrapped-outer/qualified-argument/deeper-qualified
 --   Apply(f) = 0
@@ -2487,6 +2569,7 @@ def clrWrappedOuterQualifiedArgumentDeeperQualified : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedArgumentDeeperQualified []
 
 -- clr/wrapped-outer/qualified-list/row-qualified
 --   Apply(f) = 0
@@ -2518,6 +2601,7 @@ def clrWrappedOuterQualifiedListRowQualified : Expr :=
     requires ["#", "M", "L", "B", "#", "K"] [("m", 3)],
     requires ["#", "M", "#", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedListRowQualified []
 
 -- clr/wrapped-outer/qualified-list/member-alias
 --   Apply(f) = 0
@@ -2555,6 +2639,7 @@ def clrWrappedOuterQualifiedListMemberAlias : Expr :=
     exported ["#", "M", "P"],
     requires ["#", "M", "P", "X"] [("m", 1)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedListMemberAlias []
 
 -- clr/wrapped-outer/qualified-list/deeper-name
 --   Apply(f) = 0
@@ -2594,6 +2679,7 @@ def clrWrappedOuterQualifiedListDeeperName : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedListDeeperName []
 
 -- clr/wrapped-both/qualified-nested/deeper-qualified
 --   M(m) = {
@@ -2633,6 +2719,7 @@ def clrWrappedBothQualifiedNestedDeeperQualified : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedNestedDeeperQualified [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-nested/deeper-qualified/absent-16
 --   Apply(f) = 0
@@ -2738,6 +2825,7 @@ def clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16 : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16"), ("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-nested/deeper-qualified/absent-17
 --   Apply(f) = 0
@@ -2847,6 +2935,7 @@ def clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17 : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16"), ("V", some "Q17", "a17"), ("D", some "L", "z")]
 
 -- clr/wrapped-outer/qualified-nested/deeper-qualified
 --   M(m) = {
@@ -2886,6 +2975,7 @@ def clrWrappedOuterQualifiedNestedDeeperQualified : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedNestedDeeperQualified []
 
 -- clr/wrapped-outer/qualified-nested/deeper-qualified/absent-16
 --   Apply(f) = 0
@@ -2991,6 +3081,7 @@ def clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16 : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16")]
 
 -- clr/wrapped-outer/qualified-nested/deeper-qualified/absent-17
 --   Apply(f) = 0
@@ -3100,6 +3191,7 @@ def clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17 : Expr :=
     exported ["#", "M", "P", "R"],
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16"), ("V", some "Q17", "a17")]
 
 -- clr/wrapped-both/qualified-nested/deeper-qualified/absent-15/reader-in-m
 --   Apply(f) = 0
@@ -3203,6 +3295,7 @@ def clrWrappedBothQualifiedNestedDeeperQualifiedAbsent15ReaderInM : Expr :=
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)],
     requires ["#", "M", "Z"] [("m", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedNestedDeeperQualifiedAbsent15ReaderInM [("D", some "L", "z"), ("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-nested/deeper-qualified/absent-16/reader-in-m
 --   Apply(f) = 0
@@ -3310,6 +3403,7 @@ def clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16ReaderInM : Expr :=
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)],
     requires ["#", "M", "Z"] [("m", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16ReaderInM [("D", some "L", "z"), ("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16"), ("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-nested/deeper-qualified/absent-17/reader-in-m
 --   Apply(f) = 0
@@ -3421,6 +3515,7 @@ def clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17ReaderInM : Expr :=
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)],
     requires ["#", "M", "Z"] [("m", 0)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17ReaderInM [("D", some "L", "z"), ("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16"), ("V", some "Q17", "a17"), ("D", some "L", "z")]
 
 -- clr/wrapped-outer/qualified-nested/deeper-qualified/absent-15/reader-in-m
 --   Apply(f) = 0
@@ -3524,6 +3619,7 @@ def clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent15ReaderInM : Expr :=
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)],
     requires ["#", "M", "Z"] [("m", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent15ReaderInM [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15")]
 
 -- clr/wrapped-outer/qualified-nested/deeper-qualified/absent-16/reader-in-m
 --   Apply(f) = 0
@@ -3631,6 +3727,7 @@ def clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16ReaderInM : Expr :=
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)],
     requires ["#", "M", "Z"] [("m", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16ReaderInM [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16")]
 
 -- clr/wrapped-outer/qualified-nested/deeper-qualified/absent-17/reader-in-m
 --   Apply(f) = 0
@@ -3742,6 +3839,7 @@ def clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17ReaderInM : Expr :=
     requires ["#", "M", "P", "R", "X"] [("m", 2), ("r", 0)],
     requires ["#", "M", "Z"] [("m", 0)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17ReaderInM [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("V", some "Q9", "a9"), ("V", some "Q10", "a10"), ("V", some "Q11", "a11"), ("V", some "Q12", "a12"), ("V", some "Q13", "a13"), ("V", some "Q14", "a14"), ("V", some "Q15", "a15"), ("V", some "Q16", "a16"), ("V", some "Q17", "a17")]
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/bound-13
 --   W1(v1) = {
@@ -3829,6 +3927,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedBound13 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 15), ("v10", 6), ("v11", 5), ("v12", 4), ("v13", 3), ("v2", 14), ("v3", 13), ("v4", 12), ("v5", 11), ("v6", 10), ("v7", 9), ("v8", 8), ("v9", 7)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedBound13 [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/bound-14
 --   W1(v1) = {
@@ -3920,6 +4019,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedBound14 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 16), ("v10", 7), ("v11", 6), ("v12", 5), ("v13", 4), ("v14", 3), ("v2", 15), ("v3", 14), ("v4", 13), ("v5", 12), ("v6", 11), ("v7", 10), ("v8", 9), ("v9", 8)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedBound14 [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/bound-15
 --   W1(v1) = {
@@ -4015,6 +4115,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedBound15 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 17), ("v10", 8), ("v11", 7), ("v12", 6), ("v13", 5), ("v14", 4), ("v15", 3), ("v2", 16), ("v3", 15), ("v4", 14), ("v5", 13), ("v6", 12), ("v7", 11), ("v8", 10), ("v9", 9)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedBound15 [("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/bound-16
 --   W1(v1) = {
@@ -4114,6 +4215,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedBound16 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 18), ("v10", 9), ("v11", 8), ("v12", 7), ("v13", 6), ("v14", 5), ("v15", 4), ("v16", 3), ("v2", 17), ("v3", 16), ("v4", 15), ("v5", 14), ("v6", 13), ("v7", 12), ("v8", 11), ("v9", 10)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedBound16 [("D", some "L", "z")]
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/bound-13
 --   W1(v1) = {
@@ -4201,6 +4303,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedBound13 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 15), ("v10", 6), ("v11", 5), ("v12", 4), ("v13", 3), ("v2", 14), ("v3", 13), ("v4", 12), ("v5", 11), ("v6", 10), ("v7", 9), ("v8", 8), ("v9", 7)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedBound13 []
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/bound-14
 --   W1(v1) = {
@@ -4292,6 +4395,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedBound14 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 16), ("v10", 7), ("v11", 6), ("v12", 5), ("v13", 4), ("v14", 3), ("v2", 15), ("v3", 14), ("v4", 13), ("v5", 12), ("v6", 11), ("v7", 10), ("v8", 9), ("v9", 8)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedBound14 []
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/bound-15
 --   W1(v1) = {
@@ -4387,6 +4491,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedBound15 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 17), ("v10", 8), ("v11", 7), ("v12", 6), ("v13", 5), ("v14", 4), ("v15", 3), ("v2", 16), ("v3", 15), ("v4", 14), ("v5", 13), ("v6", 12), ("v7", 11), ("v8", 10), ("v9", 9)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedBound15 []
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/bound-16
 --   W1(v1) = {
@@ -4486,6 +4591,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedBound16 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 18), ("v10", 9), ("v11", 8), ("v12", 7), ("v13", 6), ("v14", 5), ("v15", 4), ("v16", 3), ("v2", 17), ("v3", 16), ("v4", 15), ("v5", 14), ("v6", 13), ("v7", 12), ("v8", 11), ("v9", 10)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedBound16 []
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/absent-6/bound-8
 --   Q1(a1) = { public V = a1
@@ -4577,6 +4683,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedAbsent6Bound8 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedAbsent6Bound8 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/absent-7/bound-8
 --   Q1(a1) = { public V = a1
@@ -4672,6 +4779,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedAbsent7Bound8 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedAbsent7Bound8 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("D", some "L", "z")]
 
 -- clr/wrapped-both/qualified-member/deeper-qualified/absent-8/bound-8
 --   Q1(a1) = { public V = a1
@@ -4771,6 +4879,7 @@ def clrWrappedBothQualifiedMemberDeeperQualifiedAbsent8Bound8 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
   ]
+#guard refusesExactly clrWrappedBothQualifiedMemberDeeperQualifiedAbsent8Bound8 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8"), ("D", some "L", "z")]
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/absent-6/bound-8
 --   Q1(a1) = { public V = a1
@@ -4862,6 +4971,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent6Bound8 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent6Bound8 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6")]
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/absent-7/bound-8
 --   Q1(a1) = { public V = a1
@@ -4957,6 +5067,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent7Bound8 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent7Bound8 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7")]
 
 -- clr/wrapped-outer/qualified-member/deeper-qualified/absent-8/bound-8
 --   Q1(a1) = { public V = a1
@@ -5056,6 +5167,7 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent8Bound8 : Expr :=
     exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
   ]
+#guard refusesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent8Bound8 [("V", some "Q1", "a1"), ("V", some "Q2", "a2"), ("V", some "Q3", "a3"), ("V", some "Q4", "a4"), ("V", some "Q5", "a5"), ("V", some "Q6", "a6"), ("V", some "Q7", "a7"), ("V", some "Q8", "a8")]
 
 /--
 The generated clean cases: the base's re-entry cases and their outer-binding controls, then qualified re-entry, the absence series, the shared-settlement series, the bound-owner series and the mixed-footprint series, each re-entry cases first.

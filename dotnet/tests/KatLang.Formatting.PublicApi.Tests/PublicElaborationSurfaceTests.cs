@@ -41,9 +41,25 @@ public class PublicElaborationSurfaceTests
     /// <summary>
     /// The property `Prop` captures the ancestor-owned parameter `x`, so the
     /// complete pipeline must classify it local-only and structural dot access
-    /// must refuse it with the dedicated structured error.
+    /// must refuse it with the dedicated structured error. The receiver of the
+    /// read is a parameter, known only when the program runs, so the evaluator
+    /// refuses it.
     /// </summary>
     private const string LocalOnlyWitnessProgram = """
+        Algo(x) = {
+            Prop = x + 1
+            x
+        }
+        Use(o) = o.Prop
+        Use(Algo)
+        """;
+
+    /// <summary>
+    /// The same read written through the declaration itself can never pass (owner
+    /// decision of 2026-12-09, Option B): it is refused before the program runs,
+    /// with the same public error code.
+    /// </summary>
+    private const string NeverPassingWitnessProgram = """
         Algo(x) = {
             Prop = x + 1
             x
@@ -273,6 +289,9 @@ public class PublicElaborationSurfaceTests
         var algoBody = Assert.IsType<Algorithm.User>(algo.Value);
         var prop = Assert.Single(algoBody.Properties, property => property.Name == "Prop");
         Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, prop.Exposure);
+
+        var refused = parse(NeverPassingWitnessProgram);
+        Assert.Equal(DiagnosticCode.LocalOnlyProperty, Assert.Single(refused.Diagnostics).Code);
     }
 
     /// <summary>
@@ -294,6 +313,9 @@ public class PublicElaborationSurfaceTests
 
         var failure = Assert.IsType<RunResult.EvalFailure>(run(LocalOnlyWitnessProgram, null));
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+
+        var refused = Assert.IsType<RunResult.ParseFailure>(run(NeverPassingWitnessProgram, null));
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(refused.Errors).Code);
     }
 
     /// <summary>

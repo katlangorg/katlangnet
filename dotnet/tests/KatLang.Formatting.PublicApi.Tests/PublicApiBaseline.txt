@@ -461,6 +461,7 @@ public enum KatLang.DiagnosticCode : int
   DeferredBranchForwardsEnclosingParameter = 70
   UnreachableClauseAfterCatchAll = 71
   ReservedLoadBinding = 72
+  LocalOnlyProperty = 73
 
 public enum KatLang.DiagnosticSeverity : int
   Hint = 1

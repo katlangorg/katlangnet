@@ -20,7 +20,12 @@ namespace KatLang.Tests;
 /// pins the authoritative behavior, keeps the divergences visible as the reason
 /// the routes must stay internal, and — by compiling against the internal
 /// passes at all — proves test consumers keep access through the existing
-/// <c>InternalsVisibleTo</c> friend mechanism.
+/// <c>InternalsVisibleTo</c> friend mechanism. Since 2026-12-09 (owner decision,
+/// Option B) the authoritative front end refuses both programs below BEFORE they
+/// run: each reads a local-only property through a statically known receiver
+/// where no call of its owner can be active (a never-passing read), so the
+/// divergence the partial route shows is a run-time failure against a refusal
+/// before running.
 /// </summary>
 public class FrontEndElaborationBoundaryTests
 {
@@ -90,28 +95,27 @@ public class FrontEndElaborationBoundaryTests
     [Fact]
     public void AuthoritativeParse_FinalizesCapturedExposure_AndOpenRefusesThePropertyOutsideItsOwner()
     {
-        var parsed = SourceProvenance.ParseValid(OpenExposureProgram);
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(OpenExposureProgram);
 
         var value = NestedProperty(parsed.Root, "F", "Lib", "Value");
         Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, value.Exposure);
         Assert.Equal(["a"], value.RequiredAncestorParameters);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(OpenExposureProgram));
-        var error = Assert.Single(failure.Errors);
+        // The opened name's read in `G` can never pass: refused before running, at the read.
+        var error = NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(OpenExposureProgram), "Value", 9, 5);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
     }
 
     [Fact]
     public void AuthoritativeParse_FinalizesCapturedExposure_AndDotAccessReportsLocalOnly()
     {
-        var parsed = SourceProvenance.ParseValid(DotAccessProgram);
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(DotAccessProgram);
 
         Assert.Equal(
             PropertyExposure.LocalOnlyCapturedAncestorParameters,
             NestedProperty(parsed.Root, "Algo", "Prop").Exposure);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(DotAccessProgram));
-        var error = Assert.Single(failure.Errors);
+        var error = NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(DotAccessProgram), "Prop", 5, 1);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
     }
 
@@ -132,14 +136,14 @@ public class FrontEndElaborationBoundaryTests
         // evaluated detached, and its read of `a` goes through `a`'s lexical owner `F`, which no
         // call activated here. So the read finds no binding (UnknownName) instead of G's own
         // dynamic `a`, which formerly made G(41) return 42 — the invented meaning the
-        // accessibility law forbids. The engine refuses earlier, with the dedicated error.
+        // accessibility law forbids. The engine refuses earlier, with the dedicated error:
+        // since 2026-12-09 before the program runs (a never-passing read).
         var partialRun = Evaluator.Run(new Expr.AlgorithmExpr(partialRoot));
         Assert.True(partialRun.IsError);
         var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(partialRun.Error));
         Assert.Equal("a", unknown.Name);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(OpenExposureProgram));
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(OpenExposureProgram), "Value", 9, 5);
     }
 
     [Fact]
@@ -153,13 +157,12 @@ public class FrontEndElaborationBoundaryTests
 
         // The dot access is admitted (wrong) and only then fails on the unbound
         // parameter — a different structured failure than the engine's
-        // authoritative LocalOnlyProperty refusal.
+        // authoritative LocalOnlyProperty refusal, which comes before the run.
         var partialRun = Evaluator.Run(new Expr.AlgorithmExpr(partialRoot));
         Assert.True(partialRun.IsError);
         Assert.Equal(KatLangErrorCode.UnknownName, KatLangError.FromEvalError(partialRun.Error).Code);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(DotAccessProgram));
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(DotAccessProgram), "Prop", 5, 1);
     }
 
     // ── 3. The supported public entry points perform COMPLETE elaboration ────
@@ -208,14 +211,16 @@ public class FrontEndElaborationBoundaryTests
     public async Task AsyncParse_FinalizesExposureLikeSynchronousParse()
     {
         var parsedAsync = await Parser.ParseAsync(OpenExposureProgram);
-        Assert.False(parsedAsync.HasErrors);
+        Assert.Equal(
+            Parser.Parse(OpenExposureProgram).Diagnostics.Select(static d => (d.Message, d.Span)),
+            parsedAsync.Diagnostics.Select(static d => (d.Message, d.Span)));
+        Assert.True(SourceProvenance.IsNeverPassingRead(Assert.Single(parsedAsync.Diagnostics)));
 
         Assert.Equal(
             PropertyExposure.LocalOnlyCapturedAncestorParameters,
             NestedProperty(parsedAsync.Root, "F", "Lib", "Value").Exposure);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(OpenExposureProgram));
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(await KatLangEngine.RunAsync(OpenExposureProgram), "Value", 9, 5);
     }
 
     // ── 4. Load elaboration alone is even more incomplete ────────────────────
@@ -287,14 +292,18 @@ public class FrontEndElaborationBoundaryTests
         var options = new RunOptions { DownloadCode = DownloadModule };
 
         var parsed = await Parser.ParseAsync(LoadingProgram, options);
-        Assert.False(parsed.HasErrors, string.Join(Environment.NewLine, parsed.Diagnostics.Select(d => d.Message)));
+        var diagnostic = Assert.Single(parsed.Diagnostics);
+        Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic));
+        var importSite = new SourceSpan(1, 6, 1, 6 + ModuleUrl.Length + 2);
+        Assert.Equal(importSite, diagnostic.Span);
 
         Assert.Equal(
             PropertyExposure.LocalOnlyCapturedAncestorParameters,
             SplicedModuleProperty(parsed.Root, "Holder", "Lib", "Value").Exposure);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(LoadingProgram, options));
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        var error = NeverPassingReadTests.AssertRefusedBeforeRunning(await KatLangEngine.RunAsync(LoadingProgram, options), "Value", 1, 6);
+        Assert.Equal(importSite, error.Span);
+        Assert.Equal(diagnostic.Message, error.Message);
     }
 
     /// <summary>

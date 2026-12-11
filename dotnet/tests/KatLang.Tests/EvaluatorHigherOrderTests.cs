@@ -376,7 +376,8 @@ public class EvaluatorHigherOrderTests
                         }
                         Algo.Prop
                         """,
-                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.");
+                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.",
+                refusedBeforeRunning: true);
     }
 
     [Fact]
@@ -390,7 +391,8 @@ public class EvaluatorHigherOrderTests
                         }
                         Algo.Prop(6)
                         """,
-                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.");
+                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.",
+                refusedBeforeRunning: true);
     }
 
     [Fact]
@@ -404,7 +406,8 @@ public class EvaluatorHigherOrderTests
                         }
                         Algo.Prop
                         """,
-                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.");
+                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.",
+                refusedBeforeRunning: true);
     }
 
     [Fact]
@@ -422,7 +425,8 @@ public class EvaluatorHigherOrderTests
                         }
                         Algo.Prop
                         """,
-                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.");
+                "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.",
+                refusedBeforeRunning: true);
     }
 
     [Fact]

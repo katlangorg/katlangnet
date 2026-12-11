@@ -116,6 +116,10 @@ public class OpenPathResolutionBranchTests
     /// <summary>
     /// Exposure, not just visibility: a member that is written <c>public</c> but
     /// captures its owner's parameters is local-only and must not be openable.
+    /// The open is written outside every call of <c>Lib</c>, so its step can never
+    /// pass: since the owner decision of 2026-12-09 (Option B) the front end refuses
+    /// it (<see cref="DiagnosticCode.LocalOnlyProperty"/>), and the evaluator's branch
+    /// stays reachable from the elaborated tree, as for the steps above.
     /// </summary>
     [Fact]
     public void OpenPath_LocalOnlyMember_IsRejected()
@@ -123,7 +127,8 @@ public class OpenPathResolutionBranchTests
         var error = EvalError_(
             PublicProvider
             + "Lib(p) = {\n    public S = p + 1\n    S\n}\n"
-            + "A = {\n    open Lib.S, Pub\n    Y\n}\nA");
+            + "A = {\n    open Lib.S, Pub\n    Y\n}\nA",
+            DiagnosticCode.LocalOnlyProperty);
 
         var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(error);
         Assert.Equal("Lib", localOnly.ObjectDesc);

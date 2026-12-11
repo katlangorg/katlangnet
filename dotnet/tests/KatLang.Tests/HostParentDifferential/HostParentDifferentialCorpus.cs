@@ -422,6 +422,18 @@ public static class HostParentDifferentialCorpus
     }
 
     /// <summary>
+    /// The tree the front end elaborates for <paramref name="source"/>, which it refuses before the program runs because the
+    /// source holds a read that can never pass where it is written (THE NEVER-PASSING READ, owner decision of 2026-12-09,
+    /// Option B). Handed to the evaluators as built, it is a host tree: host-built programs keep the run-time check.
+    /// </summary>
+    private static Expr RefusedSource(string source)
+    {
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
+        Assert.NotEmpty(parsed.Diagnostics);
+        return new Expr.AlgorithmExpr(parsed.Root);
+    }
+
+    /// <summary>
     /// A parsed program with each property named by a dotted declaration path (<c>"F.P"</c>) forced to
     /// <see cref="PropertyExposure.Exported"/>: the tree a wrong exposure analysis, or a host, would hand the
     /// evaluators. The front end's own verdict on it must be local-only.
@@ -1277,8 +1289,11 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(Enclosing("A(5)", "P, A(5)"), "F.P"), "P");
             Case("HP-22k", "R-1 open-target rule: the sibling's own direct use is refused at the consulted level's step",
                 MisExposedSource(Enclosing("G(5)", "P"), "F.P"), "P");
-            Judged("HP-22l", "R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)",
-                "Cap(meta r) = r\nF(y) = {\n  open Other, Lib.Inner\n  Lib(p) = {\n    public Inner = {\n      public Z = 1\n      p\n    }\n    p\n  }\n  Other = { public G(x) = x + 1 }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
+            // The source holds the open target step `Lib.Inner`, written on F outside Lib: a read that can never pass, refused
+            // before the program runs since the owner decision of 2026-12-09 (Option B). Until then this was a judged source
+            // control; its tree is now a host tree, which keeps the run-time rule this case pins.
+            Case("HP-22l", "R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P; a host tree of source the front end refuses)",
+                RefusedSource("Cap(meta r) = r\nF(y) = {\n  open Other, Lib.Inner\n  Lib(p) = {\n    public Inner = {\n      public Z = 1\n      p\n    }\n    p\n  }\n  Other = { public G(x) = x + 1 }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
             Judged("HP-22m", "R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares",
                 Target("Box.Sub", "G", "K", "G(x) = x + 1", "A(5)", "P, A(5)"), "P");
             Case("HP-22n", "R-1 open-target rule: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen",

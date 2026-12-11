@@ -833,6 +833,12 @@ internal sealed class DeferredModuleRegion
                 ReportUnchargedEnclosingParameters(resolved, structural.Pattern, uncharged, diagnostics);
                 return null;
             }
+            // THE NEVER-PASSING READ (owner decision of 2026-12-09, Option B), judged as the eager pipeline judges it
+            // after exposure, over the classified body under the chain recorded at the branch: a read of the body that
+            // can never pass its owner's access check refuses the load before any of the body runs.
+            NeverPassingReadValidator.Validate(exposed, diagnostics, Exposure!.Scope.PropertyScope, ImportSite,
+                completedModules: Loader.ModuleUnits, cancellationToken);
+            if (diagnostics.HasReportedErrors) return null;
             // The passes that look names up under the recorded chain have all run (exposure was the last), and
             // the freeze below is where a materialization's live memory peaks. The attempt's entries in that
             // chain's lookup cache are therefore taken back HERE and not held through the freeze and the

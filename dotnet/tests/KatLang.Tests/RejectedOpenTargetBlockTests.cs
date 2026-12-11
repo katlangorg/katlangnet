@@ -313,11 +313,12 @@ public class RejectedOpenTargetBlockTests
         var withRejected = "Outer(p) = {\n    public Y = {\n        open [{ public X = 1 }.X]\n" + Row + "    }\n    1\n}\nOuter.Y";
         var valid = "Outer(p) = {\n    public Y = {\n" + Row + "    }\n    1\n}\nOuter.Y";
         Assert.Equal(DiagnosticCode.BadOpenForm, Assert.Single(SourceProvenance.ExpectFrontEndError(withRejected)).Code);
-        SourceProvenance.ParseValid(valid);
+        // Without the rejected target the charged `Y` makes the root's `Outer.Y` a never-passing read: refused before
+        // running (Option B, 2026-12-09), and by nothing else.
+        SourceProvenance.ParseAllowingNeverPassingReads(valid);
         Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, ExposureOfY(withRejected));
         Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, ExposureOfY(valid));
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty,
-            Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(valid)).Errors).Code);
+        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(valid), "Y", 7, 1);
 
         // Exposure metadata of the recovery tree is the subject here, so the parse may report diagnostics.
         static PropertyExposure ExposureOfY(string source)

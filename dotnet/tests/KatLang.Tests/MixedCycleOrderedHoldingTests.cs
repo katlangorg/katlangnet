@@ -70,7 +70,8 @@ public sealed class MixedCycleOrderedHoldingTests(ITestOutputHelper output)
     /// <summary>Every summary of <paramref name="source"/> under production and under the copied seeds, paired.</summary>
     private static List<(string Where, SummarySeed Held, SummarySeed Copied)> Summaries(string source)
     {
-        var root = SourceProvenance.ParseValid(source).Root;
+        // The front end accepts the source or refuses only its never-passing reads (Option B), after exposure.
+        var root = SourceProvenance.ParseAllowingNeverPassingReads(source).Root;
         var held = Memo(root);
         var copied = Copied(() => Memo(root));
         var pairs = new List<(string, SummarySeed, SummarySeed)>();
@@ -157,7 +158,13 @@ public sealed class MixedCycleOrderedHoldingTests(ITestOutputHelper output)
     {
         var held = Parse(source);
         var copied = Copied(() => Parse(source));
-        Assert.Equal("", held.Diagnostics);
+        // A detached reader of the cycle-dense corpus may be a never-passing read (owner decision 2026-12-09, Option B),
+        // refused after exposure without changing anything it publishes: the only diagnostic either route may report.
+        Assert.All(held.Diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries), static line =>
+        {
+            Assert.StartsWith("LocalOnlyProperty/Error@", line, StringComparison.Ordinal);
+            Assert.EndsWith("can be active where this read is written.", line, StringComparison.Ordinal);
+        });
         Assert.Equal(copied.Diagnostics, held.Diagnostics);
         Assert.Equal(copied.Metadata, held.Metadata);
         Assert.Equal(copied.Sequence, held.Sequence);
@@ -176,7 +183,7 @@ public sealed class MixedCycleOrderedHoldingTests(ITestOutputHelper output)
         Assert.Equal(Copied(() => Work(source)), Work(source));
         foreach (var (where, left, right) in Summaries(source))
             AssertSameContentOrderAndShape(left, right, where);
-        AssertNoOrderedHolderPublished(Memo(SourceProvenance.ParseValid(source).Root));
+        AssertNoOrderedHolderPublished(Memo(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
         return (held, copied);
     }
 
@@ -503,7 +510,10 @@ public sealed class MixedCycleOrderedHoldingTests(ITestOutputHelper output)
     [Fact]
     public void AReplacedSeedAnotherMemberAliases_IsFoldedAsTheCopiedChangeTestFoldsIt()
     {
+        // The detached readers `Q1 = F.G.M4` and `Q2 = F.G.M15` select the local-only `G` where no call of `F` can be
+        // active: both are refused before running (Option B), on both routes alike.
         var (held, _) = AssertSameOutcome(AliasedCycle);
+        Assert.Equal(2, held.Diagnostics.Split('\n').Count(static line => line.Contains("Property 'G' on `F`", StringComparison.Ordinal)));
         Assert.InRange(held.Observations.SummaryMemberOrderedHolders, 1, long.MaxValue);
         Assert.Equal(0, held.Observations.SummaryMemberChangeTestsWithoutFold);
     }

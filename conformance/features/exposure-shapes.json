@@ -18,16 +18,11 @@
     "id": "exposure-shape-member-dot-path-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  A = Lib.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  A = Lib.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-dot-path-member-capture-inside",
@@ -48,16 +43,11 @@
     "id": "exposure-shape-member-dot-path-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  A = Lib.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  A = Lib.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-dotted-open-row-capture-inside",
@@ -78,16 +68,11 @@
     "id": "exposure-shape-member-dotted-open-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  A = {\n    open Lib.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  A = {\n    open Lib.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-dotted-open-member-capture-inside",
@@ -108,16 +93,11 @@
     "id": "exposure-shape-member-dotted-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  A = {\n    open Lib.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  A = {\n    open Lib.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-open-of-reference-row-capture-inside",
@@ -138,16 +118,11 @@
     "id": "exposure-shape-member-open-of-reference-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  L = Lib.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  L = Lib.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-open-of-reference-member-capture-inside",
@@ -168,16 +143,11 @@
     "id": "exposure-shape-member-open-of-reference-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  L = Lib.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  L = Lib.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-enclosing-open-row-capture-inside",
@@ -198,16 +168,11 @@
     "id": "exposure-shape-member-enclosing-open-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-member-enclosing-open-member-capture-inside",
@@ -228,16 +193,11 @@
     "id": "exposure-shape-member-enclosing-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of the block `Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-dot-path-row-capture-inside",
@@ -258,16 +218,11 @@
     "id": "exposure-shape-reference-dot-path-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  A = Ref.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  A = Ref.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-dot-path-member-capture-inside",
@@ -288,16 +243,11 @@
     "id": "exposure-shape-reference-dot-path-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  A = Ref.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  A = Ref.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-dotted-open-row-capture-inside",
@@ -318,16 +268,11 @@
     "id": "exposure-shape-reference-dotted-open-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  A = {\n    open Ref.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  A = {\n    open Ref.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-dotted-open-member-capture-inside",
@@ -348,16 +293,11 @@
     "id": "exposure-shape-reference-dotted-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  A = {\n    open Ref.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  A = {\n    open Ref.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-open-of-reference-row-capture-inside",
@@ -378,16 +318,11 @@
     "id": "exposure-shape-reference-open-of-reference-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  L = Ref.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  L = Ref.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-open-of-reference-member-capture-inside",
@@ -408,16 +343,11 @@
     "id": "exposure-shape-reference-open-of-reference-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  L = Ref.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  L = Ref.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-enclosing-open-row-capture-inside",
@@ -438,16 +368,11 @@
     "id": "exposure-shape-reference-enclosing-open-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open Ref.Sub\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open Ref.Sub\n  Lib = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    0\n  }\n  Ref = Lib\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-reference-enclosing-open-member-capture-inside",
@@ -468,16 +393,11 @@
     "id": "exposure-shape-reference-enclosing-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open Ref.Sub\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open Ref.Sub\n  Lib = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    0\n  }\n  Ref = Lib\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is reached through the transparent reference `Ref = Lib`, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-dot-path-row-capture-inside",
@@ -498,16 +418,11 @@
     "id": "exposure-shape-carrier-dot-path-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  A = Car.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  A = Car.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-dot-path-member-capture-inside",
@@ -528,16 +443,11 @@
     "id": "exposure-shape-carrier-dot-path-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  A = Car.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  A = Car.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-dotted-open-row-capture-inside",
@@ -558,16 +468,11 @@
     "id": "exposure-shape-carrier-dotted-open-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  A = {\n    open Car.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  A = {\n    open Car.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-dotted-open-member-capture-inside",
@@ -588,16 +493,11 @@
     "id": "exposure-shape-carrier-dotted-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  A = {\n    open Car.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  A = {\n    open Car.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-open-of-reference-row-capture-inside",
@@ -618,16 +518,11 @@
     "id": "exposure-shape-carrier-open-of-reference-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  L = Car.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  L = Car.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-open-of-reference-member-capture-inside",
@@ -648,16 +543,11 @@
     "id": "exposure-shape-carrier-open-of-reference-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  L = Car.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  L = Car.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-enclosing-open-row-capture-inside",
@@ -678,16 +568,11 @@
     "id": "exposure-shape-carrier-enclosing-open-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open Car.Sub\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open Car.Sub\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n    Base\n  }\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` through an open of the enclosing level, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` through an open of the enclosing level, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-carrier-enclosing-open-member-capture-inside",
@@ -708,16 +593,11 @@
     "id": "exposure-shape-carrier-enclosing-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open Car.Sub\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open Car.Sub\n  Base = {\n    0\n  }\n  Car = {\n    public Sub = {\n      public Q = y\n      0\n    }\n    Base\n  }\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is an own member of the forwarding carrier `Car = { … ⏎ Base }`, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-inline-head-dot-path-row-capture-inside",
@@ -738,16 +618,11 @@
     "id": "exposure-shape-inline-head-dot-path-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  A = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n  }.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  A = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n  }.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` by a dot path, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-inline-head-dot-path-member-capture-inside",
@@ -768,16 +643,11 @@
     "id": "exposure-shape-inline-head-dot-path-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  A = {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub.Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  A = {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub.Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` by a dot path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-inline-head-dotted-open-row-capture-refused-open",
@@ -808,16 +678,11 @@
     "id": "exposure-shape-inline-head-dotted-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  A = {\n    open {\n      public Sub = {\n        public Q = y\n        0\n      }\n    }.Sub\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  A = {\n    open {\n      public Sub = {\n        public Q = y\n        0\n      }\n    }.Sub\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A`'s own body opens the path, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-inline-head-open-of-reference-row-capture-inside",
@@ -838,16 +703,11 @@
     "id": "exposure-shape-inline-head-open-of-reference-row-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  L = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n  }.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  L = {\n    public Sub = {\n      public Q = 1\n      y\n    }\n  }.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A`'s own body opens the reference `L`, `Sub`'s output row reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-inline-head-open-of-reference-member-capture-inside",
@@ -868,16 +728,11 @@
     "id": "exposure-shape-inline-head-open-of-reference-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  L = {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  L = {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub\n  A = {\n    open L\n    Q + 0\n  }\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A`'s own body opens the reference `L`, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "exposure-shape-inline-head-enclosing-open-row-capture-refused-open",
@@ -908,126 +763,66 @@
     "id": "exposure-shape-inline-head-enclosing-open-member-capture-outside",
     "category": "access-boundaries",
     "source": "F(y) = {\n  open {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub\n  A = Q + 0\n  A\n}\nF(5), F.A",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "F(y) = {\n  open {\n    public Sub = {\n      public Q = y\n      0\n    }\n  }.Sub\n  A = Q + 0\n  A\n}\nF.A, F(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
-    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` is written where no call of `F` can be active, so its access check can never pass and the program is refused before it runs, naming `A` — whether the row comes after a call of `F` or before one.",
+    "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix. Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) when `F.A` ran, after a call of `F` and, as a probe pinned, before one."
   },
   {
     "id": "check-site-never-passing-check-reader-inside-owner",
     "category": "access-boundaries",
     "source": "F(y) = {\n    A = y + 1\n    public H(k) = Box.R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "probes": [
-      {
-        "source": "F(y) = {\n    A = y + 1\n    public H(k) = Box.R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF(5)",
-        "expectedNeutral": "ok raw=1 n=1"
-      },
-      {
-        "source": "F(y) = {\n    A = y + 1\n    public H(k) = Box.R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nBox.R",
-        "expectedNeutral": "ok raw=0 n=1"
-      },
-      {
-        "source": "F(y) = {\n    A = y + 1\n    public H = Box.R\n    H\n}\nBox = { public R = if(false, F.A, 0) }\nF.H",
-        "expectedNeutral": "ok raw=0 n=1"
-      }
-    ],
-    "explanation": "`Box.R`'s read of `F.A` is checked in `R`'s scope, where `F` is no static ancestor: that check can never pass, so it is an error of the branch that makes it when it runs and never a requirement of `R` or of a reader of `R`. `H` reads `Box.R` from inside `F`, requires nothing of `F`, and is exported: `F.H(1)` runs from outside `F` and is `1`. The probes read `H` inside a call of `F`, read `Box.R` directly, and read the parameterless form of `H`.",
-    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass). Witness A of the decision: before it, `H` was local-only on `y` and `F.H(1)` was refused with LocalOnlyProperty naming `H`."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "`Box.R`'s read of `F.A` is written in `Box`, outside `F`: `A` needs `F`'s `y`, and no call of `F` can be active where the read is written, so its check can never pass. It is still no requirement of `R` or of a reader of `R` (the check site rule), but it is a program error: the program is refused before it runs, although the branch that holds the read is never taken.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass), as the owner decision of 2026-12-09, Option B, qualifies it: this is that decision's example. Witness A of the 2026-11-29 decision: before it, `H` was local-only on `y` and `F.H(1)` was refused naming `H`; after it, `F.H(1)` was `1`, as were the probes (`F(5)`: 1, `Box.R`: 0, the parameterless `H`: 0), which are refused alike and were removed."
   },
   {
     "id": "check-site-never-passing-check-opened-name",
     "category": "access-boundaries",
     "source": "F(y) = {\n    open Box\n    A = y + 1\n    public H(k) = R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "1"
-      }
-    ],
-    "expectedRaw": "1",
-    "expectedEmittedCount": 1,
-    "probes": [
-      {
-        "source": "F(y) = {\n    open Box\n    A = y + 1\n    public H(k) = R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF(5)",
-        "expectedNeutral": "ok raw=1 n=1"
-      }
-    ],
-    "explanation": "The same never-passing check reached through an opened name: `open Box` provides `R`, the reader's check of `R` finds that `R` requires nothing, and the path `F.A` written in `R`'s body is checked in `Box`, not at the reader. `H` is exported and `F.H(1)` is `1`.",
-    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "The same never-passing read, reached through an opened name: `open Box` provides `R`, and the path `F.A` written in `R`'s body, outside `F`, can never pass its check. The reader's check of `R` finds that `R` requires nothing, but the program is refused before it runs.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C; RES-08), as the owner decision of 2026-12-09, Option B, qualifies it. Formerly `H` was exported and `F.H(1)` was `1`, as was the probe `F(5)`, which is refused alike and was removed."
   },
   {
     "id": "check-site-never-passing-check-receiver-value",
     "category": "access-boundaries",
     "source": "Inc(a) = a + 1\nF(y) = {\n    A = y + 1\n    public H(k) = Box.R.Inc + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "2"
-      }
-    ],
-    "expectedRaw": "2",
-    "expectedEmittedCount": 1,
-    "explanation": "`Inc` is no member of `R`, so `Box.R.Inc` is the lexical fallback `Inc(Box.R)`, which demands `R`'s value. That value is `R`'s own body, evaluated in `Box`: its never-passing read of `F.A` is no requirement of `H`, which is exported, and `F.H(1)` is `Inc(0) + 1`.",
-    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass)."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "`Inc` is no member of `R`, so `Box.R.Inc` is the lexical fallback `Inc(Box.R)`, which demands `R`'s value. That value is `R`'s own body, and its read of `F.A`, written in `Box`, outside `F`, can never pass its check: the program is refused before it runs.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C; RES-08), as the owner decision of 2026-12-09, Option B, qualifies it. Formerly the never-passing read was no requirement of `H`, which was exported, and `F.H(1)` was `Inc(0) + 1`, `2`."
   },
   {
     "id": "check-site-unrelated-declaration-keeps-requirement",
     "category": "access-boundaries",
     "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nR = F.W\nF.X",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'W' on `F` is local-only because it depends on parameter 'x' of `F`, and no call of `F` can be active where this read is written.",
     "probes": [
       {
-        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nF.X",
-        "expectedNeutral": "err localOnlyProperty"
-      },
-      {
-        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nR = F.W\nF(5)",
+        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nF(5)",
         "expectedNeutral": "ok raw=7 n=1"
-      },
-      {
-        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nR = F.W\nF.W",
-        "expectedNeutral": "err localOnlyProperty"
       }
     ],
-    "explanation": "`W = F.G` inside `F` needs an activation of `F`, which a reader inside `F` has: `W` and its reader `X` are local-only on `x`, and `F.X` from outside `F` is refused naming `X`. The unrelated root declaration `R = F.W`, which reads `W` where no activation of `F` exists, changes nothing: the first probe is the same program without `R`, with the same refusal. Inside a call of `F` the lazy list never demands `W`, so `F(5)` is `7`.",
-    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass). Witness B of the decision: before it, the detached read `R` was settled first and its answer hid the requirement, so `W` and `X` were exported and `F.X` was `7`."
+    "explanation": "`W = F.G` inside `F` needs an activation of `F`, which a reader inside `F` has: `W` and its reader `X` are local-only on `x`. The root rows `R = F.W` and `F.X` are written where no call of `F` can be active, so neither can ever pass its check, and the program is refused before it runs, naming `W` at `R` and `X` at the last row. The unrelated declaration `R` changes no classification. The probe drops both root reads: inside a call of `F` the lazy list never demands `W`, and `F(5)` is `7`.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C; RES-08), as the owner decision of 2026-12-09, Option B, qualifies it. Witness B of the 2026-11-29 decision: before it, the detached read `R` was settled first and its answer hid the requirement, so `W` and `X` were exported and `F.X` was `7`. After it `F.X` was an evaluation error (`localOnlyProperty`), and the probes `F.X` alone (refused), `R = F.W` with `F(5)` (`7`) and `R = F.W` with `F.W` (refused) held a root read; they are refused alike and were replaced by the control without one."
   },
   {
     "id": "check-site-demanded-impossible-access-fails-at-inner-member",
     "category": "access-boundaries",
     "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = K.M(1)\n    H\n}\nF.H",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "localOnlyProperty",
-    "probes": [
-      {
-        "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = K.M(1)\n    H\n}\nF(5)",
-        "expectedNeutral": "err localOnlyProperty"
-      },
-      {
-        "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = [K.M(1), 7][1]\n    H\n}\nF.H",
-        "expectedNeutral": "ok raw=7 n=1"
-      },
-      {
-        "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = [K.M(1), 7][1]\n    H\n}\nF(5)",
-        "expectedNeutral": "ok raw=7 n=1"
-      }
-    ],
-    "explanation": "`K.M` reads `F.G`, which needs `F`'s `x`, from `K`, where `F` is no static ancestor: the check can never pass. It is no requirement of `H`, which is exported and passes its own check from outside `F`, and the read is refused where the evaluator makes it, at `G` inside `K.M`, when a run demands it — also inside a call of `F`, whose activation is not on `K`'s chain. A reader that never demands the read runs: with `H = [K.M(1), 7][1]` both reads are `7`.",
-    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass). The latent-check controls of the decision brief: unchanged by the decision."
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'G' on `F` is local-only because it depends on parameter 'x' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "`K.M` reads `F.G`, which needs `F`'s `x`, from `K`, where no call of `F` can be active: the check can never pass, whether a run demands the read or not — also inside a call of `F`, whose activation is not on `K`'s chain. It is no requirement of `H`, which is exported, but the program is refused before it runs.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C; RES-08), as the owner decision of 2026-12-09, Option B, qualifies it. Formerly the read was refused where the evaluator made it, at `G` inside `K.M`, when a run demanded it (`F.H`, and the probe `F(5)`), and a reader that never demanded it ran: with `H = [K.M(1), 7][1]` both reads were `7`. Those probes are refused alike and were removed."
   }
 ]

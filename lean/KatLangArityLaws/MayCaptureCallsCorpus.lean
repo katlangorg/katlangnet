@@ -24,11 +24,11 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5123
-- guarded: 4960 (833 may capture calls, 4127 cannot)
-- excluded: 163
-  language-spec: 922 programs, 786 guarded (135 may capture calls), 194 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
-  explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
+- corpus programs: 5155
+- guarded: 4903 (817 may capture calls, 4086 cannot)
+- excluded: 252
+  language-spec: 954 programs, 731 guarded (119 may capture calls), 138 with a local-only member, 199 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  explorer: 2821 programs, 2806 guarded (131 may capture calls), 64 with a local-only member, 15 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 466 programs, 466 guarded (166 may capture calls)
@@ -155,26 +155,10 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_setup_projects_nothing == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_projects_when_the_step_runs == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_zero_iterations == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_one_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_counted == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_alias_zero_iterations == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_alias_one_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_alias_counted == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_counted == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_zero_iterations == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_one_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_counted == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_through_alias_zero_iterations == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_through_alias_one_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_through_alias_counted == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_callable_alias_zero_iterations == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_callable_alias_one_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_callable_alias_counted == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_admission_waits_for_the_first_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_route_is_decided_at_the_setup == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_family_no_match_is_ordinary == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_lazy_builtin_roles == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_builtin_argument_blame == true
@@ -313,14 +297,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_closed_list_may_fallback_name_is_runtime == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_member_inside_owner == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_member_read_by_inferring_sibling == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_local_only_member_outside_owner == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_local_only_reference_target_walk == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_local_only_inline_block_head == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_through_reference == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_enclosing_level == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_block_headed_reference_keeps_requirement == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_impossible_read_in_untaken_branch_charges_nothing == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_open_reference_checked_where_it_is_opened == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_exported_inline_block_head_member == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_exported_value_only_reference == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_exported_runtime_reference == false
@@ -332,7 +309,6 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_chain_structural_member_beats_extension == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_chain_extension_fallback_composes == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_chain_nested_structural_members == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_chain_local_only_member_is_not_a_fallback == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_capture_suppresses_higher_order_identity == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_capture_suppresses_structural_members == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_output_dotted_access_ordinary == false
@@ -507,8 +483,6 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_parameter_named_if_carries_the_supplied_callable == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_if_spread_builds_values_before_branch_selection == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_string_intrinsic_rejects_arguments == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_open_provided_captured_member_read_by_sibling_is_local_only == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_open_head_between_opener_and_settling_level_charges_the_capture == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_grace_in_redundant_group_is_grace_on_the_name == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_string_single_quoted_text_is_raw == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_string_literal_pattern_selects_a_clause == false
@@ -596,70 +570,35 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_lifted_call_ends_known_positions == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_reference_certainly_read == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dot_path_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dot_path_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dot_path_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dot_path_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dotted_open_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dotted_open_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dotted_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dotted_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_open_of_reference_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_open_of_reference_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_open_of_reference_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_open_of_reference_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_enclosing_open_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_enclosing_open_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_enclosing_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_enclosing_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dot_path_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dot_path_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dot_path_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dot_path_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dotted_open_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dotted_open_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dotted_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_dotted_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_open_of_reference_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_open_of_reference_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_open_of_reference_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_open_of_reference_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_enclosing_open_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_enclosing_open_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_enclosing_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_reference_enclosing_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dot_path_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dot_path_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dot_path_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dot_path_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dotted_open_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dotted_open_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dotted_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_dotted_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_dot_path_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_dot_path_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_dot_path_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_dot_path_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_dotted_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_dotted_open_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_row_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_row_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_inside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_outside == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_never_passing_check_reader_inside_owner == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_never_passing_check_opened_name == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_never_passing_check_receiver_value == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_unrelated_declaration_keeps_requirement == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_demanded_impossible_access_fails_at_inner_member == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_exposure_inline_block_head_per_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_exposure_opened_member_read_per_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_exposure_carrier_of_dependent_property_per_call == false
@@ -675,7 +614,6 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_deconstruction_call_establishes_target_entry == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_collecting_only_owner_read_and_calls == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_collecting_only_owner_exported_member == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_collecting_owner_dependent_member_refused_at_root == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_declared_algorithm_member_grouped_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_alias_of_member_path_shares_member_entry == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_carrier_own_member_and_forwarded_read == false
@@ -842,6 +780,13 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_capitalized_load_is_an_ordinary_name == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_control_member_without_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_control_read_inside_owner == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_control_runtime_receiver == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_open_target_step_inside_owner == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_opened_name_inside_owner == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -945,26 +890,10 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_loop_step_inline_algorithm_setup_projects_nothing,
   LanguageSpecCases.case_loop_step_inline_algorithm_projects_when_the_step_runs,
   LanguageSpecCases.case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_zero_iterations,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_one_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_counted,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_alias_zero_iterations,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_alias_one_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_alias_counted,
   LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations,
   LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration,
   LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_counted,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_zero_iterations,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_one_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_counted,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_through_alias_zero_iterations,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_through_alias_one_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_grouped_through_alias_counted,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_callable_alias_zero_iterations,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_callable_alias_one_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_callable_alias_counted,
   LanguageSpecCases.case_loop_step_algorithm_member_admission_waits_for_the_first_iteration,
-  LanguageSpecCases.case_loop_step_member_route_is_decided_at_the_setup,
   LanguageSpecCases.case_loop_step_family_no_match_is_ordinary,
   LanguageSpecCases.case_loop_step_lazy_builtin_roles,
   LanguageSpecCases.case_loop_step_builtin_argument_blame,
@@ -1103,14 +1032,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_closed_list_may_fallback_name_is_runtime,
   LanguageSpecCases.case_open_local_only_member_inside_owner,
   LanguageSpecCases.case_open_local_only_member_read_by_inferring_sibling,
-  LanguageSpecCases.case_dot_local_only_member_outside_owner,
-  LanguageSpecCases.case_dot_local_only_reference_target_walk,
-  LanguageSpecCases.case_dot_local_only_inline_block_head,
-  LanguageSpecCases.case_open_local_only_through_reference,
-  LanguageSpecCases.case_open_local_only_enclosing_level,
   LanguageSpecCases.case_open_block_headed_reference_keeps_requirement,
-  LanguageSpecCases.case_impossible_read_in_untaken_branch_charges_nothing,
-  LanguageSpecCases.case_open_reference_checked_where_it_is_opened,
   LanguageSpecCases.case_dot_exported_inline_block_head_member,
   LanguageSpecCases.case_dot_exported_value_only_reference,
   LanguageSpecCases.case_open_exported_runtime_reference,
@@ -1122,7 +1044,6 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_dot_chain_structural_member_beats_extension,
   LanguageSpecCases.case_dot_chain_extension_fallback_composes,
   LanguageSpecCases.case_dot_chain_nested_structural_members,
-  LanguageSpecCases.case_dot_chain_local_only_member_is_not_a_fallback,
   LanguageSpecCases.case_capture_suppresses_higher_order_identity,
   LanguageSpecCases.case_capture_suppresses_structural_members,
   LanguageSpecCases.case_output_dotted_access_ordinary,
@@ -1297,8 +1218,6 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_parameter_named_if_carries_the_supplied_callable,
   LanguageSpecCases.case_if_spread_builds_values_before_branch_selection,
   LanguageSpecCases.case_dot_string_intrinsic_rejects_arguments,
-  LanguageSpecCases.case_ownership_open_provided_captured_member_read_by_sibling_is_local_only,
-  LanguageSpecCases.case_ownership_open_head_between_opener_and_settling_level_charges_the_capture,
   LanguageSpecCases.case_grace_in_redundant_group_is_grace_on_the_name,
   LanguageSpecCases.case_string_single_quoted_text_is_raw,
   LanguageSpecCases.case_string_literal_pattern_selects_a_clause,
@@ -1386,70 +1305,35 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_output_spread_lifted_call_ends_known_positions,
   LanguageSpecCases.case_output_spread_reference_certainly_read,
   LanguageSpecCases.case_exposure_shape_member_dot_path_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_dot_path_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_dot_path_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_dot_path_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_dotted_open_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_dotted_open_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_dotted_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_dotted_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_open_of_reference_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_open_of_reference_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_open_of_reference_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_open_of_reference_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_enclosing_open_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_enclosing_open_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_member_enclosing_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_member_enclosing_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_dot_path_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_dot_path_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_dot_path_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_dot_path_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_dotted_open_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_dotted_open_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_dotted_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_dotted_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_open_of_reference_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_open_of_reference_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_open_of_reference_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_open_of_reference_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_enclosing_open_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_enclosing_open_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_reference_enclosing_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_reference_enclosing_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_dot_path_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_dot_path_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_dot_path_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_dot_path_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_dotted_open_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_dotted_open_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_dotted_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_dotted_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_open_of_reference_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_carrier_enclosing_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_dot_path_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_inline_head_dot_path_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_dot_path_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_inline_head_dot_path_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_dotted_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_inline_head_dotted_open_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_row_capture_inside,
-  LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_row_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_inside,
-  LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_outside,
-  LanguageSpecCases.case_check_site_never_passing_check_reader_inside_owner,
-  LanguageSpecCases.case_check_site_never_passing_check_opened_name,
-  LanguageSpecCases.case_check_site_never_passing_check_receiver_value,
-  LanguageSpecCases.case_check_site_unrelated_declaration_keeps_requirement,
-  LanguageSpecCases.case_check_site_demanded_impossible_access_fails_at_inner_member,
   LanguageSpecCases.case_hunt_exposure_inline_block_head_per_call,
   LanguageSpecCases.case_hunt_exposure_opened_member_read_per_call,
   LanguageSpecCases.case_hunt_exposure_carrier_of_dependent_property_per_call,
@@ -1465,7 +1349,6 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_hunt_cache_deconstruction_call_establishes_target_entry,
   LanguageSpecCases.case_hunt_cache_collecting_only_owner_read_and_calls,
   LanguageSpecCases.case_hunt_cache_collecting_only_owner_exported_member,
-  LanguageSpecCases.case_hunt_collecting_owner_dependent_member_refused_at_root,
   LanguageSpecCases.case_hunt_cache_declared_algorithm_member_grouped_call,
   LanguageSpecCases.case_hunt_cache_alias_of_member_path_shares_member_entry,
   LanguageSpecCases.case_hunt_cache_carrier_own_member_and_forwarded_read,
@@ -1631,13 +1514,20 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_nested_parameter_is_not_a_root_input,
   LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows,
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
-  LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
+  LanguageSpecCases.case_capitalized_load_is_an_ordinary_name,
+  LanguageSpecCases.case_never_passing_read_control_member_without_parameter,
+  LanguageSpecCases.case_never_passing_read_control_read_inside_owner,
+  LanguageSpecCases.case_never_passing_read_control_runtime_receiver,
+  LanguageSpecCases.case_never_passing_read_open_target_step_inside_owner,
+  LanguageSpecCases.case_never_passing_read_opened_name_inside_owner,
+  LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
+  LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 786
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 135
+#guard languageSpecPrograms.length == 731
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 119
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 194
+def languageSpecProgramsWithLocalOnlyMember : Nat := 138
 
 /-! ## explorer -/
 
@@ -4086,7 +3976,6 @@ def languageSpecProgramsWithLocalOnlyMember : Nat := 194
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openPublicMember == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openPrivateMemberHidden == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openLocalOnlyCapturedParamsInsideOwner == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openLocalOnlyCapturedParamsOutsideOwner == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openTwoProvidersAmbiguousAtRuntime == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openDuplicateTargetDedup == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__openDuplicateDottedTargetDedup == false
@@ -4381,7 +4270,6 @@ def languageSpecProgramsWithLocalOnlyMember : Nat := 194
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Anchor1H05OpenHeadBetween == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Anchor1H06CarriedViaCallback == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Anchor1H08CarriedThroughParamChain == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Anchor1H09ContainerReadAtRoot == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Anchor1H11ContainerThroughLoopState == true
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA8Alias1X01CarrierForwards == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA8Alias1X02CarrierZeroCall == false
@@ -6898,7 +6786,6 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__openPublicMember,
   SemanticExplorerCases.case_special__openPrivateMemberHidden,
   SemanticExplorerCases.case_special__openLocalOnlyCapturedParamsInsideOwner,
-  SemanticExplorerCases.case_special__openLocalOnlyCapturedParamsOutsideOwner,
   SemanticExplorerCases.case_special__openTwoProvidersAmbiguousAtRuntime,
   SemanticExplorerCases.case_special__openDuplicateTargetDedup,
   SemanticExplorerCases.case_special__openDuplicateDottedTargetDedup,
@@ -7193,7 +7080,6 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__huntA7Anchor1H05OpenHeadBetween,
   SemanticExplorerCases.case_special__huntA7Anchor1H06CarriedViaCallback,
   SemanticExplorerCases.case_special__huntA7Anchor1H08CarriedThroughParamChain,
-  SemanticExplorerCases.case_special__huntA7Anchor1H09ContainerReadAtRoot,
   SemanticExplorerCases.case_special__huntA7Anchor1H11ContainerThroughLoopState,
   SemanticExplorerCases.case_special__huntA8Alias1X01CarrierForwards,
   SemanticExplorerCases.case_special__huntA8Alias1X02CarrierZeroCall,
@@ -7262,11 +7148,11 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__huntA14Open1O06CountUserCallable,
   SemanticExplorerCases.case_special__huntA14Open1O09OpenPrivateNotProvided
 ]
-#guard explorerPrograms.length == 2808
+#guard explorerPrograms.length == 2806
 #guard (explorerPrograms.filter Expr.mayCaptureCalls).length == 131
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def explorerProgramsWithLocalOnlyMember : Nat := 66
+def explorerProgramsWithLocalOnlyMember : Nat := 64
 
 /-! ## explorer-internal -/
 
@@ -10072,5 +9958,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4960 gate guards over 5123 corpus programs.
+-- 4903 gate guards over 5155 corpus programs.
 end KatLang.MayCaptureCallsCorpus

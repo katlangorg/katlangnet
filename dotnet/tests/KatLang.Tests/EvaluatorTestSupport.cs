@@ -553,9 +553,27 @@ internal static class EvaluatorTestSupport
         Assert.Equal(expectedName, unresolved.Name);
     }
 
-    internal static void AssertLocalOnlyPropertyMessage(string source, string expectedMessage)
+    /// <summary>
+    /// The evaluator's report of a member read refused at run time, through the tree of <paramref name="source"/>. With
+    /// <paramref name="refusedBeforeRunning"/> the read is STATIC and written where no call of its owner can be active:
+    /// since the never-passing read (owner decision of 2026-12-09, Option B) the front end refuses the source before it
+    /// runs, naming the same member, and its tree is the one a host hands the evaluator, whose report is pinned here.
+    /// </summary>
+    internal static void AssertLocalOnlyPropertyMessage(string source, string expectedMessage, bool refusedBeforeRunning = false)
     {
-        var result = EvalFull(source);
+        EvalResult<Result> result;
+        if (refusedBeforeRunning)
+        {
+            var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
+            var stem = expectedMessage[..(expectedMessage.IndexOf("', and", StringComparison.Ordinal) + 1)];
+            Assert.Contains(parsed.Diagnostics, diagnostic => diagnostic.Message.StartsWith(stem, StringComparison.Ordinal));
+            result = Evaluator.Run(new Expr.AlgorithmExpr(parsed.Root));
+        }
+        else
+        {
+            result = EvalFull(source);
+        }
+
         if (result.IsOk)
             Assert.Fail($"Expected evaluation failure but got: {result.Value}");
 
