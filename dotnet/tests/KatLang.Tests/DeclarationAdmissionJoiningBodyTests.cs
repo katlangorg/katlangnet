@@ -867,6 +867,94 @@ public sealed partial class DeclarationAdmissionTests
         Assert.Equal([LibraryUrl, OtherUrl], modules.Requests);
     }
 
+    /// <summary>
+    /// A REFUSING RUN AND AN ADMITTING RUN SHARE ONE MATERIALIZATION (owner decision of 2026-12-11: a refused join leaves
+    /// the materialization to the region). Two runs select <c>F(0)</c> while its module is still being fetched: one of the
+    /// parsed root, one of a host root holding a changed copy of the branch's block <c>P</c>. Both wait for the one
+    /// materialization, whichever arrives first; when the fetch completes the parsed root's run gives its value and the
+    /// host root's run is refused where the body joins, each judged against its own program. The module was fetched once
+    /// and the region materialized once.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARefusingRunAndAnAdmittingRun_ShareOneMaterialization(bool refusingFirst)
+    {
+        var requests = new List<string>();
+        var fetched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new RunOptions
+        {
+            AllowedHosts = [JoinHost],
+            DownloadCode = async (url, _) =>
+            {
+                lock (requests)
+                    requests.Add(url);
+                return await fetched.Task;
+            },
+        };
+        var parsed = await Parser.ParseAsync("Holder = 0\nF(0) = { " + LoadingOpen + "\n  P = { 5 }\n  P + A }\nF(n) = n\nF(0)\n", options);
+        Assert.False(parsed.HasErrors);
+        var root = parsed.Root;
+        var placeholder = Assert.IsType<Algorithm.User>(BranchAt(root, new(null, "F", 0)));
+        var region = placeholder.DeferredRegion!;
+        var p = Assert.IsType<Algorithm.User>(placeholder.Properties.Single(property => property.Name == "P").Value);
+        var refusing = root with
+        {
+            Properties = [.. root.Properties.Select(property
+                => property.Name == "Holder" ? property with { Value = p with { Output = OutputBundle.From([N(6)]) } } : property)],
+        };
+        Assert.Empty(requests);
+
+        var first = RunJoining(Route.Async, refusingFirst ? refusing : root);
+        var second = RunJoining(Route.Async, refusingFirst ? root : refusing);
+        // Both runs wait for the one fetch: the second found the region's materialization in flight.
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+        Assert.False(region.IsMaterialized);
+        lock (requests)
+            Assert.Equal([LibraryUrl], requests);
+
+        fetched.SetResult("public A = 10\n");
+        var outcomes = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(refusingFirst ? "illegal " + OutputMessage : "ok 15", outcomes[0]);
+        Assert.Equal(refusingFirst ? "ok 15" : "illegal " + OutputMessage, outcomes[1]);
+        Assert.Equal(1, region.MaterializationAttempts);
+        lock (requests)
+            Assert.Equal([LibraryUrl], requests);
+    }
+
+    /// <summary>
+    /// A JOINING BODY THAT IS A CHANGED COPY OF ITS PROGRAM'S ROOT IS REFUSED (owner decision of 2026-12-11). The smallest
+    /// witness of the rule at the admission boundary: the root declares one deferred branch, and the body handed to the
+    /// run's deferred-body admission is a record copy of the root (<c>with</c>, which keeps the declaration) without that
+    /// declaration, so the run's program would hold the root's identity with two written declarations. The admission
+    /// refuses it with the message admission gives the same two algorithms in one program, and admits the same body
+    /// constructed anew. Two fixtures of the deferred-admission suites had this shape and were rebuilt
+    /// (<c>DeferredBodyEvaluatorAdmissionTests.T3_SharedModulePayload_IsNotRescannedForEveryDeferredBody</c>,
+    /// <c>EvaluatorRouteAndAdmissionCancellationTests.ACancelledAdmission_IsAbandoned_AndNeverReusesItsPartialState</c>).
+    /// </summary>
+    [Fact]
+    public async Task AJoiningBodyThatIsAChangedCopyOfItsProgramsRoot_IsRefused_AndOneConstructedAnewIsAdmitted()
+    {
+        var raw = new Algorithm.User(null, [], [], [], [N(1)]);
+        var loader = new ModuleLoader(new DiagnosticBag(), (_, _) => throw new InvalidOperationException("nothing is fetched"));
+        var region = new DeferredModuleRegion(loader, raw, ModuleLoader.LoadContext.PropertyDef, 0, 0, null, []);
+        var root = new Expr.AlgorithmExpr(raw with { Properties = [new Property("F", raw with { DeferredRegion = region })] });
+        Assert.Null(AstStructuralPreflight.Check(root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+
+        var refused = new Evaluation.DeferredBodyAdmission(root, EvaluationLimits.MaxSupportedAstDepth).Admit(region, raw);
+        Assert.Equal(DeclarationsMessage, Assert.IsType<EvalError.IllegalInEval>(refused).Reason);
+        Assert.Null(new Evaluation.DeferredBodyAdmission(root, EvaluationLimits.MaxSupportedAstDepth)
+            .Admit(region, new Algorithm.User(null, [], [], [], [N(1)])));
+
+        // The same two algorithms in one program: admission refuses it with that message on every entry.
+        var member = new Algorithm.User(null, [], [], [], [N(2)]);
+        var together = new Algorithm.User(null, [], [],
+            [new Property("Whole", raw with { Properties = [new Property("F", member)] }), new Property("Copy", raw)], [N(0)]);
+        foreach (var route in AllRoutes)
+            Assert.Equal("illegal " + DeclarationsMessage, (await Run(route, new Expr.AlgorithmExpr(together))).Outcome);
+    }
+
     /// <summary>A list that counts the reads the one-declaration comparison (<see cref="WrittenDeclarations"/>) makes of it.</summary>
     private sealed class ComparisonWatched<T>(IReadOnlyList<T> items) : IReadOnlyList<T>
     {
