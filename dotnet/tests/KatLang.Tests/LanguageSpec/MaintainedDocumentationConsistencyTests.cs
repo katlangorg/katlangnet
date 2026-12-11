@@ -768,6 +768,16 @@ public class MaintainedDocumentationConsistencyTests
             @"\bonly\s+the\s+wiring\s+\(parent,\s+arguments\)\s+may\s+differ\b|\ba\s+nested\s+block\s+by\s+its\s+identity\s*[.;]|\bcompared\s+by\s+their\s+declaration(?:\s+identity)?,\s+never\s+by\s+their\s+contents\b|\(view\s+0\)\s+carr(?:y|ies)\s+none\b",
             "a written block compared by its declaration alone, the parent and arguments of every block as wiring, or a component told apart by view 0 (superseded by the owner decision of 2026-12-11: a written block is compared by its declaration and the scope a host pre-wired it under, and a key component reads the declaration of a level whose own lists declare something)"
         },
+        // ONE IDENTITY PER DISTINCT ELABORATION (owner decision of 2026-12-11): a front-end pass gives a changed
+        // elaboration the identity of whichever earlier changed elaboration of its declaration it agrees with, eagerly
+        // and for a deferred materialization alike, and finds it through an index by fingerprint. So no current text
+        // says that a pass gives the identity of its first changed elaboration, that it compares with the first changed
+        // one only or with at most one earlier elaboration, or that materializations share an identity only where the
+        // eager passes share every agreeing pair.
+        {
+            @"\bidentity\s+of\s+the\s+pass's\s+first\s+changed\s+elaboration\b|\bwith\s+the\s+first\s+changed\s+(?:one|elaboration)\s+(?:of\s+its\s+declaration\s+)?only\b|\bwith\s+at\s+most\s+one\s+earlier\s+elaboration\b|\bwherever\s+the\s+eager\s+passes\s+share\s+every\s+agreeing\s+pair\b",
+            "an eager pass sharing an identity only with its first changed elaboration of a declaration (superseded by the owner decision of 2026-12-11: every agreeing pair of changed elaborations shares one identity)"
+        },
     };
 
     [Theory]

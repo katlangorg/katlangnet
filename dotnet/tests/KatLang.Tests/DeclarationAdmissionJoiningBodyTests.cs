@@ -656,38 +656,45 @@ public sealed partial class DeclarationAdmissionTests
     }
 
     /// <summary>
-    /// WHERE THE TWO IDENTITY STRUCTURES DIFFER. Admission's passes compare a later elaboration with the FIRST changed one
-    /// of its declaration only (<see cref="FrontEndElaborations"/>), so where the first block elaborates the body otherwise
-    /// than two later blocks that agree, the graph without the loads leaves the two agreeing elaborations under two
-    /// identities. No lazy materialization can reproduce that: which elaboration is first in the program's order depends
-    /// on branches a run may never select. Materializations share the identity of whichever earlier elaboration agrees, so
-    /// here Middle's and Right's share one. Both are sound for the one-declaration rule (elaborations that share an
-    /// identity agree; those that do not are never compared), and the results are the same on every entry.
+    /// ONE RULE FOR EAGER AND DEFERRED ELABORATION. Left elaborates the shared body otherwise than Middle and Right, which
+    /// agree, so the first changed elaboration of the body is not the one the two later ones agree with. The eager passes
+    /// give Middle's and Right's elaborations one identity (their nested <c>S</c> too) and Left's another: an elaboration
+    /// shares the identity of whichever earlier one it agrees with (<see cref="FrontEndElaborations"/>). The
+    /// materializations of the same graph with the loads hold the same identity structure, whichever region a run reaches
+    /// first, with the same results on every entry.
     /// </summary>
     [Fact]
-    public async Task AgreeingMaterializations_ShareAnIdentity_WhereTheEagerPassesKeepTwo()
+    public async Task AgreeingElaborations_ShareOneIdentity_WhereTheFirstRegionDiffers()
     {
         string[] heads = ["y", "x", "x"];
-        const string Rows = "Left, Middle, Right";
-        var eager = await ThreeRegions(heads, Rows, loading: false, new JoinModules());
-        foreach (var route in AllRoutes)
-            Assert.Equal(Expected(route, "ok S[15, 15, 15]"), (await Run(route, new Expr.AlgorithmExpr(eager))).Outcome);
         static Algorithm S(Algorithm body) => Assert.IsType<Algorithm.User>(body).Properties.Single(member => member.Name == "S").Value;
-        var eagerBodies = ThreeRegionBodies(eager);
-        // Middle's and Right's S are elaborated alike and hold two identities, and so do the bodies that declare them.
-        Assert.Null(WrittenDeclarations.Difference(S(eagerBodies[1]), S(eagerBodies[2])));
-        Assert.NotSame(S(eagerBodies[1]).Declaration, S(eagerBodies[2]).Declaration);
-        Assert.NotSame(eagerBodies[1].Declaration, eagerBodies[2].Declaration);
-
-        foreach (var route in AsynchronousRoutes)
+        static void AssertMiddleAndRightShare(Algorithm[] bodies)
         {
-            var deferred = await ThreeRegions(heads, Rows, loading: true, new JoinModules());
-            Assert.Equal(Expected(route, "ok S[15, 15, 15]"), await RunJoining(route, deferred));
-            var bodies = ThreeRegionBodies(deferred);
+            Assert.True(bodies[1].Declaration!.IsElaboration);
             Assert.Same(S(bodies[1]).Declaration, S(bodies[2]).Declaration);
             Assert.Same(bodies[1].Declaration, bodies[2].Declaration);
-            Assert.NotSame(bodies[0].Declaration, bodies[1].Declaration);
             Assert.Null(WrittenDeclarations.Difference(bodies[1], bodies[2]));
+            Assert.NotSame(S(bodies[0]).Declaration, S(bodies[1]).Declaration);
+            Assert.NotSame(bodies[0].Declaration, bodies[1].Declaration);
+            Assert.Same(bodies[0].Declaration!.Written, bodies[1].Declaration!.Written);
+        }
+
+        foreach (var rows in new[] { "Left, Middle, Right", "Right, Middle, Left", "Middle, Left, Right" })
+        {
+            var eager = await ThreeRegions(heads, rows, loading: false, new JoinModules());
+            foreach (var route in AllRoutes)
+                Assert.Equal(Expected(route, "ok S[15, 15, 15]"), (await Run(route, new Expr.AlgorithmExpr(eager))).Outcome);
+            AssertMiddleAndRightShare(ThreeRegionBodies(eager));
+            var expected = ThreeRegionStructure(eager);
+
+            foreach (var route in AsynchronousRoutes)
+            {
+                var deferred = await ThreeRegions(heads, rows, loading: true, new JoinModules());
+                Assert.Equal(Expected(route, "ok S[15, 15, 15]"), await RunJoining(route, deferred));
+                AssertMiddleAndRightShare(ThreeRegionBodies(deferred));
+                var actual = ThreeRegionStructure(deferred);
+                Assert.True(expected == actual, $"{rows} on {route}: {actual}\neager: {expected}");
+            }
         }
     }
 

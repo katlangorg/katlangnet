@@ -1051,6 +1051,289 @@ internal static class WrittenDeclarations
         }
         return true;
     }
+
+    // ── Fingerprints ───────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A FINGERPRINT of a written declaration: a number that two algorithms share whenever they are one written
+    /// declaration (<see cref="Same"/>). It is an INDEX KEY and never an answer: two algorithms with one fingerprint
+    /// are still compared, so a collision costs a comparison and decides nothing
+    /// (<see cref="ElaborationClasses"/>).
+    /// <para><b>THE ONE CONSTRAINT.</b> The fingerprint reads ONLY what the comparison compares, as the comparison
+    /// compares it: an alias's target and kind, the parameter patterns and rows of an algorithm with output rows, a
+    /// family's branches, the own <c>open</c> targets and the own declarations (<see cref="Compare"/>); an expression
+    /// by its variant, its own fields and its parts (<see cref="SameWritten"/>); a number by its stored
+    /// representation; a block, a branch body and a declared algorithm by their declaration identity and the scope
+    /// they are pre-wired under (<see cref="SameBlock"/>); a member by its name, visibility, exposure and, when it
+    /// captures, its required names and normalized owner depths (<see cref="SameMember"/>). Reading anything the
+    /// comparison ignores (a span, a front-end mark, the algorithm's own identity or parent, the storage of a list)
+    /// would give two fingerprints to one written declaration, and the identity tables would then keep two identities
+    /// for it. Reading less is harmless. A change to the comparison changes this with it; every expression and
+    /// pattern variant is named here with no catch-all arm, so a new variant does not compile until it is placed in
+    /// both.</para>
+    /// <para><b>Work.</b> Each distinct expression and pattern node is read once per instance, however the graph
+    /// shares it (a reference-identity memo; an explicit stack, no recursion), so a fingerprint is linear in the
+    /// distinct nodes and edges it reaches, and a second algorithm that shares rows with the first reads only what is
+    /// new. <paramref name="work"/> is the asker's cancellation countdown. The numbers are comparable between
+    /// instances of one process and mean nothing outside it.</para>
+    /// </summary>
+    internal sealed class Fingerprints(ValidationWork? work)
+    {
+        private const int Unopened = -1;
+
+        private Dictionary<object, int>? _known;
+        // A node to read, or an opened one with its own fields' number and where its parts start in `_parts`.
+        private Stack<(object Node, int Own, int FirstPart)>? _pending;
+        private List<object>? _parts;
+
+        /// <summary>The cancellation countdown the fingerprints and the comparisons of their asker share.</summary>
+        internal ValidationWork? Work => work;
+
+        /// <summary>The fingerprint of <paramref name="algorithm"/>'s written declaration.</summary>
+        internal int Of(Algorithm algorithm)
+        {
+            var body = algorithm switch
+            {
+                Algorithm.Alias alias => HashCode.Combine(1, Node(alias.Target), alias.IsReference),
+                Algorithm.User user => HashCode.Combine(2, Nodes(user.ParameterPatterns), Nodes(user.Output)),
+                Algorithm.Conditional family => HashCode.Combine(3, Branches(family.Branches)),
+                // Never an occurrence of a declaration: it is its builtin.
+                Algorithm.Builtin builtin => HashCode.Combine(4, builtin.Id),
+            };
+            return HashCode.Combine(body, Nodes(algorithm.Opens), Members(algorithm.Properties));
+        }
+
+        private int Nodes<T>(IReadOnlyList<T> nodes) where T : class
+        {
+            var hash = new HashCode();
+            for (var index = 0; index < nodes.Count; index++)
+            {
+                work?.Step();
+                hash.Add(Node(nodes[index]));
+            }
+            return hash.ToHashCode();
+        }
+
+        private int Branches(IReadOnlyList<CondBranch> branches)
+        {
+            var hash = new HashCode();
+            for (var index = 0; index < branches.Count; index++)
+            {
+                work?.Step();
+                hash.Add(Block(branches[index].Body));
+                hash.Add(Node(branches[index].Pattern));
+            }
+            return hash.ToHashCode();
+        }
+
+        private int Members(IReadOnlyList<Property> members)
+        {
+            var hash = new HashCode();
+            for (var index = 0; index < members.Count; index++)
+            {
+                work?.Step();
+                hash.Add(Member(members[index]));
+            }
+            return hash.ToHashCode();
+        }
+
+        // SameMember: the name, visibility and exposure; for a captured member the required names and the normalized
+        // owner depths; the declared algorithm as a block.
+        private static int Member(Property member)
+        {
+            var hash = new HashCode();
+            hash.Add(member.Name);
+            hash.Add(member.IsPublic);
+            hash.Add(member.Exposure);
+            if (member.Exposure == PropertyExposure.LocalOnlyCapturedAncestorParameters)
+            {
+                for (var index = 0; index < member.RequiredAncestorParameters.Count; index++)
+                    hash.Add(member.RequiredAncestorParameters[index]);
+                if (OwnerDepths(member) is { } depths)
+                {
+                    for (var index = 0; index < depths.Count; index++)
+                    {
+                        hash.Add(depths[index].Name);
+                        hash.Add(Math.Max(depths[index].OwnerDepth, -1));
+                    }
+                }
+                else
+                {
+                    hash.Add(-2);
+                }
+            }
+
+            hash.Add(Block(member.Value));
+            return hash.ToHashCode();
+        }
+
+        // SameBlock: a builtin is its builtin; any other block is its declaration identity and the scope it is
+        // pre-wired under, by reference. A block with no identity agrees only with itself (the object test of
+        // SameMember and of a shared node), so it is its object.
+        private static int Block(Algorithm block) => block switch
+        {
+            Algorithm.Builtin builtin => HashCode.Combine(1, builtin.Id),
+            { Declaration: { } declaration } => HashCode.Combine(2, RuntimeHelpers.GetHashCode(declaration),
+                block.Parent is { } parent ? RuntimeHelpers.GetHashCode(parent) : 0),
+            _ => HashCode.Combine(3, RuntimeHelpers.GetHashCode(block)),
+        };
+
+        // The fingerprint of one expression or pattern: its own fields, then its parts' fingerprints in order. A node
+        // is opened once: its own fields are read, its parts are kept at the end of `_parts` and queued above it, and it
+        // is closed when they are known, which removes them again (the nodes open at one time are one path, so their
+        // parts lie in the order they were opened). Reading a node's parts once matters: a dot call without a stored
+        // fallback builds its default fallback anew on every read. The graph holds no cycle: the front end elaborates
+        // only what the structural preflight admitted.
+        private int Node(object root)
+        {
+            var known = _known ??= new(ReferenceEqualityComparer.Instance);
+            if (known.TryGetValue(root, out var ready))
+                return ready;
+
+            var pending = _pending ??= new();
+            var parts = _parts ??= [];
+            // A walk that cancellation stopped leaves its queue behind; what it closed stays known.
+            pending.Clear();
+            parts.Clear();
+            pending.Push((root, 0, Unopened));
+            while (pending.TryPop(out var frame))
+            {
+                work?.Step();
+                var (node, own, first) = frame;
+                if (first == Unopened)
+                {
+                    if (known.ContainsKey(node))
+                        continue;
+                    first = parts.Count;
+                    own = Own(node, parts);
+                    if (parts.Count > first)
+                    {
+                        pending.Push((node, own, first));
+                        for (var index = first; index < parts.Count; index++)
+                        {
+                            if (!known.ContainsKey(parts[index]))
+                                pending.Push((parts[index], 0, Unopened));
+                        }
+                        continue;
+                    }
+                }
+
+                var hash = new HashCode();
+                hash.Add(own);
+                for (var index = first; index < parts.Count; index++)
+                    hash.Add(known[parts[index]]);
+                parts.RemoveRange(first, parts.Count - first);
+                known.Add(node, hash.ToHashCode());
+            }
+
+            return known[root];
+        }
+
+        private static int Own(object node, List<object> parts) => node switch
+        {
+            Expr expression => Own(expression, parts),
+            ParameterPattern pattern => Own(pattern, parts),
+            Pattern pattern => Own(pattern, parts),
+            _ => throw new InvalidOperationException($"No written declaration holds a {node.GetType().Name}."),
+        };
+
+        // SameWritten, variant by variant: the tag and the fields it compares, and the parts it queues.
+        private static int Own(Expr expression, List<object> parts) => expression switch
+        {
+            Expr.Num number => HashCode.Combine(1, Unsafe.BitCast<Decimal128, UInt128>(number.Value)),
+            Expr.StringLiteral text => HashCode.Combine(2, text.Value),
+            Expr.BoolLiteral flag => HashCode.Combine(3, flag.Value),
+            Expr.EmptySequence empty => HashCode.Combine(4, empty.Depth),
+            Expr.Resolve name => HashCode.Combine(5, name.Name),
+            Expr.Param name => HashCode.Combine(6, name.Name),
+            Expr.AlgorithmExpr block => HashCode.Combine(7, Block(block.Algorithm)),
+            Expr.Capture capture => WithAll(8, parts, capture.Body),
+            Expr.ListLiteral list => WithAll(9, parts, list.Items),
+            Expr.SequenceSpread spread => With(10, parts, spread.Operand),
+            Expr.Unary unary => With(HashCode.Combine(11, unary.Op), parts, unary.Operand),
+            Expr.Binary binary => With(HashCode.Combine(12, binary.Op), parts, binary.Left, binary.Right),
+            Expr.Comparison comparison => OwnLinks(comparison, parts),
+            Expr.Index index => WithAll(With(14, parts, index.Target), parts, index.Selectors),
+            Expr.SequenceConstruct join => With(15, parts, join.Left, join.Right),
+            Expr.DotCall dot => OwnDotCall(dot, parts),
+            Expr.Call call => WithAll(With(17, parts, call.Function), parts, call.Args),
+            Expr.Grace grace => With(HashCode.Combine(18, grace.Weight), parts, grace.Inner),
+            Expr.NativeCall native => OwnNativeCall(native),
+        };
+
+        private static int OwnLinks(Expr.Comparison comparison, List<object> parts)
+        {
+            var hash = new HashCode();
+            hash.Add(13);
+            parts.Add(comparison.First);
+            for (var index = 0; index < comparison.Links.Count; index++)
+            {
+                hash.Add(comparison.Links[index].Op);
+                parts.Add(comparison.Links[index].Operand);
+            }
+            return hash.ToHashCode();
+        }
+
+        // SameDotCall: the member name, whether an argument bundle is written, the arguments, the target and the
+        // effective lexical fallback.
+        private static int OwnDotCall(Expr.DotCall dot, List<object> parts)
+        {
+            var own = HashCode.Combine(16, dot.Name, dot.Args is null);
+            if (dot.Args is { } arguments)
+                WithAll(own, parts, arguments);
+            return With(own, parts, dot.Target, dot.EffectiveLexicalFallback);
+        }
+
+        private static int OwnNativeCall(Expr.NativeCall native)
+        {
+            var hash = new HashCode();
+            hash.Add(19);
+            hash.Add(native.FnName);
+            for (var index = 0; index < native.ArgNames.Count; index++)
+                hash.Add(native.ArgNames[index]);
+            return hash.ToHashCode();
+        }
+
+        // SameParameterPatterns: a capture by its name and kind, a structural pattern by its shape and items.
+        private static int Own(ParameterPattern pattern, List<object> parts) => pattern switch
+        {
+            CaptureParameterPattern capture => HashCode.Combine(20, capture.Name, capture.Kind),
+            SequenceValueParameterPattern sequence => WithAll(21, parts, sequence.Items),
+            ListValueParameterPattern list => WithAll(22, parts, list.Items),
+            UnpackingParameterPattern unpacking => WithAll(23, parts, unpacking.Items),
+        };
+
+        // SamePattern: a binder by its name and kind, a literal by its written value, a structural pattern by its items.
+        private static int Own(Pattern pattern, List<object> parts) => pattern switch
+        {
+            Pattern.Bind bind => HashCode.Combine(24, bind.Name, bind.ParameterKind),
+            Pattern.LitInt number => HashCode.Combine(25, Unsafe.BitCast<Decimal128, UInt128>(number.Value)),
+            Pattern.LitString text => HashCode.Combine(26, text.Value),
+            Pattern.LitBool flag => HashCode.Combine(27, flag.Value),
+            Pattern.SequenceValue sequence => WithAll(28, parts, sequence.Items),
+            Pattern.ListValue list => WithAll(29, parts, list.Items),
+        };
+
+        private static int With(int own, List<object> parts, object part)
+        {
+            parts.Add(part);
+            return own;
+        }
+
+        private static int With(int own, List<object> parts, object first, object second)
+        {
+            parts.Add(first);
+            parts.Add(second);
+            return own;
+        }
+
+        private static int WithAll<T>(int own, List<object> parts, IReadOnlyList<T> items) where T : class
+        {
+            for (var index = 0; index < items.Count; index++)
+                parts.Add(items[index]);
+            return own;
+        }
+    }
 }
 
 
@@ -1156,29 +1439,34 @@ internal readonly record struct DeclarationPair(Algorithm First, Algorithm Next)
 
 /// <summary>
 /// <b>ONE DECLARATION IDENTITY, ONE WRITTEN DECLARATION IN COMPILED PROGRAMS</b> (owner decisions of 2026-12-09,
-/// option 2, and 2026-12-10, option B-2). A front-end pass rewrites declarations, and what it publishes can hold one
-/// declaration more than once: it elaborates a written body that several binding regions reach (SHARED-GRAPH-1) once
-/// per region, and two regions can elaborate it differently (<c>S = F + 0</c>, held by a level whose <c>F</c> takes one
-/// argument and by a level whose <c>F</c> takes two, becomes <c>S(x)</c> in one and <c>S(y, z)</c> in the other, and a
-/// member that captures at two depths is declared with two owner depths); and the program keeps, as written, whatever
-/// the pass does not elaborate, such as the declarations of a host-supplied parent scope, beside its elaboration of the
-/// same algorithm. So an identity names one written declaration in what a pass publishes, by ONE RULE applied to every
-/// elaboration, the root's included, before the pass publishes, memoizes or embeds it:
+/// option 2, of 2026-12-10, option B-2, and of 2026-12-11 on shared identities). A front-end pass rewrites
+/// declarations, and what it publishes can hold one declaration more than once: it elaborates a written body that
+/// several binding regions reach (SHARED-GRAPH-1) once per region, and two regions can elaborate it differently
+/// (<c>S = F + 0</c>, held by a level whose <c>F</c> takes one argument and by a level whose <c>F</c> takes two, becomes
+/// <c>S(x)</c> in one and <c>S(y, z)</c> in the other, and a member that captures at two depths is declared with two
+/// owner depths); and the program keeps, as written, whatever the pass does not elaborate, such as the declarations of
+/// a host-supplied parent scope, beside its elaboration of the same algorithm. So an identity names one written
+/// declaration in what a pass publishes, by ONE RULE applied to every elaboration, the root's included, before the pass
+/// publishes, memoizes or embeds it:
 /// <list type="bullet">
 /// <item>An elaboration that is its SOURCE's written declaration (<see cref="WrittenDeclarations.Same"/>; the source is
 /// what the pass elaborated) keeps its source's identity.</item>
 /// <item>An elaboration that changed what its source wrote receives an ELABORATION IDENTITY of the same written
 /// declaration (<see cref="DeclarationIdentity.NewElaboration"/>, <see cref="Algorithm.WithElaborationIdentity"/>):
-/// the identity of the pass's first changed elaboration of that declaration when the two agree, otherwise a fresh
-/// one.</item>
+/// the identity of the earlier changed elaboration of that declaration it agrees with, whichever one that is, and a
+/// fresh one only when it agrees with none.</item>
 /// </list>
-/// The input's algorithms of one identity are one written declaration, so every algorithm the pass publishes under an
-/// identity of the input (kept as written, or elaborated unchanged) is that declaration, and every algorithm under an
-/// identity the pass gave agrees with the first one that received it: the compiled program holds the one declaration
-/// rule (<see cref="WrittenDeclarations"/>) whenever the program the pass received does, whichever occurrences the pass
-/// elaborated, and the evaluator judges it with no exemption. A pass produces a declaration after the declarations
-/// written in it, so a block written in its rows and an algorithm it declares already carry their own identities when
-/// it is compared: a declaration that holds one the pass gave another identity is a changed declaration.
+/// <b>Two changed elaborations of one declaration therefore hold one identity EXACTLY WHEN they are one written
+/// declaration.</b> Being one written declaration is an equivalence, and the pass keeps one elaboration per identity it
+/// gave (<see cref="ElaborationClasses"/>), so which elaborations share an identity depends on what they are and never
+/// on the order the pass reached them in. The input's algorithms of one identity are one written declaration, so every
+/// algorithm the pass publishes under an identity of the input (kept as written, or elaborated unchanged) is that
+/// declaration, and every algorithm under an identity the pass gave agrees with the one that first received it: the
+/// compiled program holds the one declaration rule (<see cref="WrittenDeclarations"/>) whenever the program the pass
+/// received does, whichever occurrences the pass elaborated, and the evaluator judges it with no exemption. A pass
+/// produces a declaration after the declarations written in it, so a block written in its rows and an algorithm it
+/// declares already carry their own identities when it is compared: a declaration that holds one the pass gave another
+/// identity is a changed declaration, and two that hold blocks the pass identified alike agree in them.
 /// <para><b>The host's own change.</b> A declaration the program the front end received ALREADY holds in two written
 /// forms (<see cref="StaticStructureOperation.ConflictingDeclarations"/>: a <c>with</c> copy that changed it) is not
 /// elaborated into this: the passes give its elaborations no identity, so the change they keep is judged as the host
@@ -1191,52 +1479,47 @@ internal readonly record struct DeclarationPair(Algorithm First, Algorithm Next)
 /// <see cref="ElaboratedPropertyScope.OwnerDeclaration"/>), so every elaboration of one written declaration is one static
 /// declaration, and spans, diagnostics and provenance, which the copy keeps, point at the one written declaration however
 /// many identities its elaborations hold. Evaluation and admission read the identity itself.</para>
-/// <para><b>Work.</b> An elaboration is compared with its source and with at most one earlier elaboration, each as one
-/// whole (<see cref="WrittenDeclarations.Difference"/>), so the work is near-linear in what the pass produces, and it
-/// observes the operation's cancellation; two later elaborations that agree with each other but not with the first
-/// changed one therefore hold distinct identities, which the rule allows. A pass keeps this table only when its output
-/// can hold one declaration twice (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>,
+/// <para><b>Work.</b> An elaboration is compared with its source, as one whole
+/// (<see cref="WrittenDeclarations.Difference"/>). One that changed is then compared with the one distinct elaboration
+/// its declaration has so far; once a declaration has two or more, with those of them that share its FINGERPRINT
+/// (<see cref="WrittenDeclarations.Fingerprints"/>), which is one fingerprint and, collisions aside, at most one
+/// comparison. So the work is near-linear in what the pass produces however many distinct elaborations a declaration
+/// has, and it observes the operation's cancellation. A pass keeps this table only when its output can hold one
+/// declaration twice (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>,
 /// <see cref="WrittenDeclarations.StandaloneElaborations"/>): a parsed program holds each declaration once and
 /// elaborates it once, so its passes give no identity and compare nothing, and neither do the passes of its
-/// materializations. A materialization's changed elaboration is compared with its source and with each earlier
-/// elaboration of its declaration that holds an identity of its own, until one agrees: one comparison when the regions
-/// elaborate the body alike, and as many as the declaration has distinct elaborations when they do not.</para>
+/// materializations.</para>
 /// <para><b>Deferred materializations.</b> A deferred branch's body is elaborated by an operation of its own when a run
 /// first selects the branch (B2c), after the program's passes published, and in the order runs select branches, not
 /// the order the program declares them. Its passes identify their elaborations by this rule (owner decision of
-/// 2026-12-09, option 1) with one difference, which makes the answer independent of that order: a changed elaboration
-/// receives the identity of ANY earlier elaboration of that declaration it agrees with, among those the same pass of
-/// the program's own elaboration and of its earlier materializations gave an identity
-/// (<see cref="MaterializedElaborations"/>), and a fresh one only when it agrees with none. So the materializations of
+/// 2026-12-09, option 1), reading also the distinct elaborations the same pass of the program's own elaboration and of
+/// its earlier materializations gave an identity (<see cref="MaterializedElaborations"/>). So the materializations of
 /// one written body in binding regions that elaborate it alike share one identity whichever is selected first, they
 /// share it with an eager elaboration of that body that agrees (a body a host holds at a deferred branch and at an
-/// eagerly loaded position), and regions that elaborate it differently hold different identities. A host's change of a
-/// declaration that a deferred branch holds is not decided here: the run that selects the branch compares the branch's
-/// raw body with the host's other written forms (<see cref="WrittenDeclarations.WrittenForms"/>,
-/// <see cref="WrittenDeclarations.JoiningBodies"/>).</para>
+/// eagerly loaded position), and regions that elaborate it differently hold different identities: the identities the
+/// program's eager elaboration without the loads gives. A host's change of a declaration that a deferred branch holds
+/// is not decided here: the run that selects the branch compares the branch's raw body with the host's other written
+/// forms (<see cref="WrittenDeclarations.WrittenForms"/>, <see cref="WrittenDeclarations.JoiningBodies"/>).</para>
+/// <para><paramref name="published"/> is what a materialization's table reads and never writes: the distinct
+/// elaborations its program's passes and earlier materializations gave an identity. <paramref name="own"/> is where
+/// the table records the identities it gives: the program's shared table for the program's own pass, and otherwise a
+/// table of its own (<see cref="Own"/>), which a materialization's operation publishes with its units.</para>
 /// </summary>
 internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? conflicting,
-    Dictionary<DeclarationIdentity, List<Algorithm>>? program = null, bool materialization = false,
-    CancellationToken cancellationToken = default)
+    ElaborationClasses? published = null, ElaborationClasses? own = null, CancellationToken cancellationToken = default)
 {
-    // Per declaration the pass elaborated: its first elaboration that changed what was written, under the identity it received.
-    private readonly Dictionary<DeclarationIdentity, Algorithm> _changed = [];
-    // A materialization's own elaborations that received a fresh identity, per declaration: read by its later
-    // elaborations, and published to `program` with the materialization (MaterializedElaborations.Publish).
-    private Dictionary<DeclarationIdentity, List<Algorithm>>? _fresh;
-    private readonly ValidationWork? _work = WrittenDeclarations.CancellableWork(cancellationToken);
+    private readonly ElaborationClasses _own = own ?? new();
+    private readonly WrittenDeclarations.Fingerprints _fingerprints = new(WrittenDeclarations.CancellableWork(cancellationToken));
 
-    /// <summary>The elaborations this materialization's table gave a fresh identity, by declaration: what its operation publishes.</summary>
-    internal IReadOnlyDictionary<DeclarationIdentity, List<Algorithm>>? Fresh => _fresh;
+    /// <summary>The distinct elaborations this table gave an identity of their own, by declaration: what a materialization's operation publishes.</summary>
+    internal ElaborationClasses Own => _own;
 
     /// <summary>
     /// <paramref name="elaboration"/>, the pass's elaboration of <paramref name="source"/>, under its declaration identity:
     /// unchanged when it is its source's written declaration, or when the input already holds its declaration in two
-    /// written forms; otherwise a copy under the identity of the pass's first changed elaboration of that declaration
-    /// when the two agree, or under a fresh elaboration identity of the same written declaration. A materialization's
-    /// table reads every earlier elaboration of that declaration instead of the first one
-    /// (<see cref="MaterializedElaborations"/>). A builtin and a deferred placeholder are returned unchanged: neither is
-    /// an occurrence of a declaration.
+    /// written forms; otherwise a copy under the identity of the earlier changed elaboration of that declaration it
+    /// agrees with, or under a fresh elaboration identity of the same written declaration when it agrees with none. A
+    /// builtin and a deferred placeholder are returned unchanged: neither is an occurrence of a declaration.
     /// </summary>
     internal T Identify<T>(Algorithm source, T elaboration) where T : Algorithm
     {
@@ -1244,58 +1527,118 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
             || elaboration.Declaration is not { } declaration || !ReferenceEquals(declaration, source.Declaration))
             return elaboration;
         // The host's own change of a written declaration keeps its identity: admission refuses what of it the passes keep.
-        if (conflicting?.Contains(declaration) == true || WrittenDeclarations.Same(source, elaboration, _work))
+        if (conflicting?.Contains(declaration) == true || WrittenDeclarations.Same(source, elaboration, _fingerprints.Work))
             return elaboration;
-        if (materialization)
-            return IdentifyMaterialized(declaration, elaboration);
-        if (_changed.TryGetValue(declaration, out var first))
+
+        // At most one kept elaboration agrees: the two tables hold one per identity, and no two of them agree.
+        int? fingerprint = null;
+        var earlier = published?.Agreeing(declaration, elaboration, _fingerprints, ref fingerprint)
+            ?? _own.Agreeing(declaration, elaboration, _fingerprints, ref fingerprint);
+        if (earlier is not null)
+            return (T)elaboration.WithElaborationIdentity(earlier.Declaration!);
+
+        var identified = (T)elaboration.WithElaborationIdentity(declaration.NewElaboration());
+        _own.Add(declaration, identified);
+        return identified;
+    }
+}
+
+/// <summary>
+/// <b>THE DISTINCT ELABORATIONS OF EACH DECLARATION</b> that one front-end pass gave an identity of their own
+/// (<see cref="FrontEndElaborations"/>): ONE elaboration per elaboration identity, the one that first received it, by
+/// the declaration it elaborated and in the order the identities were given. No two kept elaborations of one
+/// declaration agree (<see cref="WrittenDeclarations.Same"/>), so a changed elaboration agrees with at most one of
+/// them, and <see cref="Agreeing"/> finds that one:
+/// <list type="bullet">
+/// <item>while a declaration has ONE distinct elaboration, by comparing with it: the common case costs one comparison
+/// and no fingerprint;</item>
+/// <item>once it has two or more, through an index of them by FINGERPRINT
+/// (<see cref="WrittenDeclarations.Fingerprints"/>): the asker's fingerprint, one lookup and a comparison with each
+/// kept elaboration of that fingerprint. Agreeing elaborations have one fingerprint, so the one that agrees is among
+/// them; those that do not agree share a fingerprint only by collision, so this is one comparison where the linear
+/// search it replaces made one per distinct elaboration.</item>
+/// </list>
+/// The index is derived data: it is brought up to date when a search first needs it, one kept elaboration at a time, so
+/// a search that cancellation stops leaves it valid, and adding an elaboration (<see cref="Add"/>,
+/// <see cref="AddAll"/>) computes nothing and cannot be cancelled.
+/// <para><b>Retained.</b> One reference per elaboration identity and, for a declaration with two or more, one number
+/// each: nodes of the pass's output, for as long as the table lives (a pass, or the elaborated tree for the table a
+/// program's materializations share, <see cref="MaterializedElaborations"/>).</para>
+/// </summary>
+internal sealed class ElaborationClasses
+{
+    // The distinct elaborations of one declaration, in the order they received an identity.
+    private sealed class Distinct(Algorithm first)
+    {
+        internal readonly Algorithm First = first;
+        internal List<Algorithm>? Later;
+        // Every indexed one by its fingerprint, and how many of First and Later are indexed.
+        internal Dictionary<int, List<Algorithm>>? ByFingerprint;
+        internal int Indexed;
+    }
+
+    private readonly Dictionary<DeclarationIdentity, Distinct> _distinct = [];
+
+    /// <summary>The elaborations kept: one per elaboration identity given.</summary>
+    internal int Count { get; private set; }
+
+    /// <summary>
+    /// The kept elaboration of <paramref name="declaration"/> that <paramref name="elaboration"/> is one written
+    /// declaration with, or null. <paramref name="fingerprint"/> is the asker's memo of the elaboration's own
+    /// fingerprint, computed here when a declaration with two or more distinct elaborations first needs it.
+    /// </summary>
+    internal Algorithm? Agreeing(DeclarationIdentity declaration, Algorithm elaboration,
+        WrittenDeclarations.Fingerprints fingerprints, ref int? fingerprint)
+    {
+        if (!_distinct.TryGetValue(declaration, out var distinct))
+            return null;
+        if (distinct.Later is not { } later)
+            return WrittenDeclarations.Same(distinct.First, elaboration, fingerprints.Work) ? distinct.First : null;
+
+        var byFingerprint = distinct.ByFingerprint ??= [];
+        for (; distinct.Indexed <= later.Count; distinct.Indexed++)
         {
-            if (WrittenDeclarations.Same(first, elaboration, _work))
-                return (T)elaboration.WithElaborationIdentity(first.Declaration!);
-            var other = (T)elaboration.WithElaborationIdentity(declaration.NewElaboration());
-            Record(program, declaration, other);
-            return other;
+            var kept = distinct.Indexed == 0 ? distinct.First : later[distinct.Indexed - 1];
+            // Cancellation stops here, before anything is added for this one.
+            var key = fingerprints.Of(kept);
+            if (!byFingerprint.TryGetValue(key, out var alike))
+                byFingerprint.Add(key, alike = []);
+            alike.Add(kept);
         }
 
-        var identified = (T)elaboration.WithElaborationIdentity(declaration.NewElaboration());
-        _changed.Add(declaration, identified);
-        Record(program, declaration, identified);
-        return identified;
-    }
-
-    // A materialization's changed elaboration: the identity of the earliest elaboration of its declaration it agrees
-    // with, the program's first (in the order they were given an identity), then this materialization's own.
-    private T IdentifyMaterialized<T>(DeclarationIdentity declaration, T elaboration) where T : Algorithm
-    {
-        if ((Agreeing(program, declaration, elaboration) ?? Agreeing(_fresh, declaration, elaboration)) is { } earlier)
-            return (T)elaboration.WithElaborationIdentity(earlier.Declaration!);
-        var identified = (T)elaboration.WithElaborationIdentity(declaration.NewElaboration());
-        Record(_fresh ??= [], declaration, identified);
-        return identified;
-    }
-
-    private Algorithm? Agreeing(Dictionary<DeclarationIdentity, List<Algorithm>>? elaborations, DeclarationIdentity declaration,
-        Algorithm elaboration)
-    {
-        if (elaborations is null || !elaborations.TryGetValue(declaration, out var candidates))
+        if (!byFingerprint.TryGetValue(fingerprint ??= fingerprints.Of(elaboration), out var candidates))
             return null;
         foreach (var candidate in candidates)
         {
-            if (WrittenDeclarations.Same(candidate, elaboration, _work))
+            if (WrittenDeclarations.Same(candidate, elaboration, fingerprints.Work))
                 return candidate;
         }
 
         return null;
     }
 
-    private static void Record(Dictionary<DeclarationIdentity, List<Algorithm>>? elaborations, DeclarationIdentity declaration,
-        Algorithm identified)
+    /// <summary>Keeps <paramref name="identified"/>, an elaboration of <paramref name="declaration"/> that agrees with none kept, under the fresh identity it received.</summary>
+    internal void Add(DeclarationIdentity declaration, Algorithm identified)
     {
-        if (elaborations is null)
-            return;
-        if (!elaborations.TryGetValue(declaration, out var list))
-            elaborations.Add(declaration, list = []);
-        list.Add(identified);
+        Count++;
+        if (_distinct.TryGetValue(declaration, out var distinct))
+            (distinct.Later ??= []).Add(identified);
+        else
+            _distinct.Add(declaration, new(identified));
+    }
+
+    /// <summary>Keeps every elaboration of <paramref name="other"/>, none of which agrees with one kept here, in its order.</summary>
+    internal void AddAll(ElaborationClasses other)
+    {
+        foreach (var (declaration, distinct) in other._distinct)
+        {
+            Add(declaration, distinct.First);
+            if (distinct.Later is { } later)
+            {
+                foreach (var identified in later)
+                    Add(declaration, identified);
+            }
+        }
     }
 }
 
@@ -1305,26 +1648,22 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
 /// first selects its region (<see cref="DeferredModuleRegion"/>), by a front-end operation of its own, so a written body
 /// that several regions reach (one body a host shares between two branches) is elaborated once per region, at different
 /// times, and two regions can elaborate it differently (a name that is a parameter in one region and a property in the
-/// other). The program therefore keeps, per pass, every elaboration that received an elaboration identity of its own,
-/// by the declaration it elaborated and in the order it received the identity: those of the program's own passes
+/// other). The program therefore keeps, per pass, the distinct elaborations that received an elaboration identity of
+/// their own (<see cref="ElaborationClasses"/>): those of the program's own passes
 /// (<see cref="StaticStructureOperation.NewElaborations"/> records them as it gives them) and those of every
-/// materialization the program published. A materialization's pass keeps the identity of an elaboration that is its
-/// source's written declaration, gives one that changed it the identity of the EARLIEST of these elaborations of that
-/// declaration it agrees with, and a fresh elaboration identity of the same written declaration when it agrees with none
-/// (<see cref="FrontEndElaborations"/>).
+/// materialization the program published. A materialization's pass identifies its elaborations by the passes' one rule
+/// (<see cref="FrontEndElaborations"/>) against these and its own: one that is its source's written declaration keeps
+/// that identity, one that changed it receives the identity of the kept elaboration of that declaration it agrees with,
+/// and a fresh elaboration identity of the same written declaration when it agrees with none.
 /// <para><b>Which elaborations share an identity does not depend on the order runs select branches.</b> Being one
-/// written declaration is an equivalence, and a materialization is compared with every earlier elaboration that holds an
-/// identity of its own, so two materializations that agree share an identity whichever was selected first and whatever
-/// was selected between them, and a materialization shares the identity of an agreeing eager elaboration. This is the
-/// sharing the program's eager elaboration without the loads gives wherever that elaboration shares every agreeing pair.
-/// An eager pass compares a changed elaboration with the FIRST changed one of its declaration only
-/// (<see cref="FrontEndElaborations"/>, unchanged), so a graph in which it leaves two agreeing elaborations under two
-/// identities (three regions of which the first differs from two that agree) shares them once those regions are
-/// deferred branches: one identity where the eager passes give two, which the rule allows either way.</para>
+/// written declaration is an equivalence, and a materialization is held against every distinct elaboration kept, so
+/// two materializations that agree share an identity whichever was selected first and whatever was selected between
+/// them, and a materialization shares the identity of an agreeing eager elaboration. The program's eager passes follow
+/// the same rule, so this is the sharing the program's eager elaboration without the loads gives.</para>
 /// <para><b>Provisional elaborations.</b> The program's passes elaborate a placeholder's content provisionally, as if
 /// the deferred modules were empty, and a block they change there holds an elaboration identity like any other. It is
 /// kept here with the rest: a materialized block that agrees with it shares its identity, which is then the identity a
-/// host's copy of that placeholder block carries, and one that differs is compared with the next.</para>
+/// host's copy of that placeholder block carries, and one that differs is held against the others.</para>
 /// <para><b>The host's own change</b> of a declaration the admitted tree holds in two written forms keeps its identity,
 /// as in an admission run: <paramref name="conflicting"/> is the admission operation's
 /// (<see cref="StaticStructureOperation.ConflictingDeclarations"/>). A change that a deferred branch's body holds is not
@@ -1337,40 +1676,29 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
 /// registry (<see cref="ModuleUnitRegistry.MaterializedElaborations"/>). A parsed program has none, so the passes of its
 /// materializations give no identity and compare nothing, as its admission passes do.</para>
 /// <para><b>Retained, and its bound.</b> Per pass (<see cref="ModuleUnitPass"/>), one entry per elaboration identity the
-/// program's passes and its published materializations gave: at most one per distinct elaboration of a declaration,
-/// each a node of that pass's output, for the elaborated tree's lifetime. An attempt that publishes nothing publishes no
+/// program's passes and its published materializations gave: one per distinct elaboration of a declaration, each a
+/// node of that pass's output, for the elaborated tree's lifetime. An attempt that publishes nothing publishes no
 /// entry. The program's passes write before the table is published; afterwards every access happens inside the
-/// loader's materialization gate.</para>
+/// loader's materialization gate, the fingerprint index a search brings up to date included.</para>
 /// </summary>
 internal sealed class MaterializedElaborations(IReadOnlySet<DeclarationIdentity>? conflicting)
 {
-    private readonly Dictionary<DeclarationIdentity, List<Algorithm>>[] _identified = [[], [], []];
+    private readonly ElaborationClasses[] _identified = [new(), new(), new()];
 
     /// <summary>The identity table of the program's own <paramref name="pass"/>, which records the identities it gives here.</summary>
     internal FrontEndElaborations BeginProgramPass(ModuleUnitPass pass, CancellationToken cancellationToken)
-        => new(conflicting, _identified[(int)pass], materialization: false, cancellationToken);
+        => new(conflicting, published: null, own: _identified[(int)pass], cancellationToken);
 
-    /// <summary>The identity table of one materialization's <paramref name="pass"/>, reading every elaboration kept so far.</summary>
+    /// <summary>The identity table of one materialization's <paramref name="pass"/>, reading every distinct elaboration kept so far.</summary>
     internal FrontEndElaborations BeginPass(ModuleUnitPass pass, CancellationToken cancellationToken)
-        => new(conflicting, _identified[(int)pass], materialization: true, cancellationToken);
+        => new(conflicting, published: _identified[(int)pass], own: null, cancellationToken);
 
     /// <summary>Publishes the elaborations a published materialization's <paramref name="pass"/> gave a fresh identity.</summary>
     internal void Publish(ModuleUnitPass pass, FrontEndElaborations elaborations)
-    {
-        if (elaborations.Fresh is not { } fresh)
-            return;
-        var identified = _identified[(int)pass];
-        foreach (var (declaration, added) in fresh)
-        {
-            if (identified.TryGetValue(declaration, out var kept))
-                kept.AddRange(added);
-            else
-                identified.Add(declaration, [.. added]);
-        }
-    }
+        => _identified[(int)pass].AddAll(elaborations.Own);
 
     /// <summary>The entries retained over all passes (test-observable; never a decision input).</summary>
-    internal int RetainedEntries => _identified.Sum(pass => pass.Values.Sum(elaborations => elaborations.Count));
+    internal int RetainedEntries => _identified.Sum(pass => pass.Count);
 }
 
 /// <summary>

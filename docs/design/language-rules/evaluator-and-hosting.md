@@ -553,10 +553,14 @@ parent scope, beside the pass's elaboration of the same algorithm. So each pass 
 every elaboration, the root's and the helpers of an assignment deconstruction included, before it
 publishes, memoizes or embeds it (`FrontEndElaborations`). An elaboration that is its SOURCE's
 written declaration (`WrittenDeclarations.Same`) keeps its source's identity. An elaboration that
-changed what its source wrote receives an ELABORATION IDENTITY: the identity of the pass's first
-changed elaboration of that declaration when the two agree, and a new one otherwise. A pass produces
-a declaration after the declarations written in it, so a declaration that holds a block or a member
-the pass gave another identity is a changed declaration. A program that holds the rule therefore
+changed what its source wrote receives an ELABORATION IDENTITY: the identity of the earlier changed
+elaboration of that declaration it agrees with, whichever one that is, and a new one only when it
+agrees with none. So two changed elaborations of one declaration hold one identity EXACTLY WHEN
+they are one written declaration, whatever order the pass reached them in: being one written
+declaration is an equivalence, and the pass keeps one elaboration per identity it gave
+(`ElaborationClasses`). A pass produces a declaration after the declarations written in it, so a
+declaration that holds a block or a member the pass gave another identity is a changed declaration,
+and two that hold blocks the pass identified alike agree in them. A program that holds the rule therefore
 compiles to one that holds it, whichever of its occurrences a pass elaborated: an algorithm under an
 identity of the input is the input's written declaration, and one under an identity the pass gave
 agrees with the first that received it. Each elaboration identity keeps a link to the written
@@ -566,8 +570,18 @@ written declaration; evaluation and admission read the identity itself, and the 
 it a declaration number of its own, so both engines judge a compiled program by one rule. WORK: two
 declarations are compared as one whole (`WrittenDeclarations.Difference` under one
 `WrittenAgreement`, asked by the passes and by admission alike), so rows that share a subexpression
-compare it once and the work is near-linear in the distinct nodes of the two; an elaboration is
-compared with its source and with at most one earlier elaboration. Admission keeps the first
+compare it once and the work is near-linear in the distinct nodes of the two. An elaboration is
+compared with its source; one that changed is then compared with the one distinct elaboration its
+declaration has so far, and once the declaration has two or more, with those of them that share its
+FINGERPRINT, which is one fingerprint and, collisions aside, one comparison however many distinct
+elaborations the declaration has. A fingerprint (`WrittenDeclarations.Fingerprints`) is a number
+that two algorithms share whenever they are one written declaration. It is an index key and never
+an answer: two algorithms with one fingerprint are still compared. Its ONE CONSTRAINT is that it
+reads only what the comparison compares, as the comparison compares it; reading anything the
+comparison ignores (a span, a front-end mark, the algorithm's own identity or wiring) would give one
+written declaration two fingerprints and two identities, so a change to the comparison changes the
+fingerprint with it (`DeclarationAdmissionElaborationIdentityTests` pins the constraint field by
+field and over generated declarations). Admission keeps the first
 occurrence of each identity and compares every later one with it once, and it reuses established
 agreement across occurrences, so several copies that hold the same rebuilt row or list pay for
 comparing it once. The passes identify elaborations only when admission met two algorithms of one
@@ -586,11 +600,11 @@ classification compile to one written declaration, which is admitted
 (`AlgorithmBodyAdmissionTests`). DEFERRED MATERIALIZATIONS (B2c; the owner decision of 2026-12-09,
 option 1; C# only) are elaborations too: a deferred branch's body is elaborated by an operation of
 its own when a run first selects the branch, after the program's passes published and in the order
-runs select branches, and its passes apply the same rule with one difference, which makes the answer
-independent of that order: a changed elaboration shares the identity of ANY earlier elaboration of
-its declaration that it agrees with, among those the same pass of the program's own elaboration and
-of its earlier materializations gave an identity, and receives a new one only when it agrees with
-none (`MaterializedElaborations`: admission creates it when it found that its output can hold one
+runs select branches, and its passes apply the same rule, which makes the answer independent of that
+order: a changed elaboration shares the identity of the earlier elaboration of its declaration that
+it agrees with, among those the same pass of the program's own elaboration and of its earlier
+materializations gave an identity, and receives a new one only when it agrees with none
+(`MaterializedElaborations`: admission creates it when it found that its output can hold one
 declaration twice, a declaration two deferred placeholders carry included,
 `StaticStructureOperation.RepeatsDeferredDeclarations`, and met a deferred region; the program's
 passes record the identities they give in it, and the program's evaluable elaboration publishes it
@@ -601,20 +615,20 @@ a position the loader loads eagerly), and two that elaborate it differently (a n
 parameter in one region and a property in the other) hold two elaboration identities of the one
 written declaration, as the eager passes give them when the body is no deferred branch: the
 materialized branch is the tree eager elaboration produces for the same contexts, and the same
-elaborations share an identity wherever the eager passes share every agreeing pair. They do not
-always: an eager pass compares a changed elaboration with the first changed one only, so a graph
+elaborations share an identity, because eager and deferred elaboration follow the one rule (a graph
 whose first region elaborates the body otherwise than two later regions that agree holds those two
-under two identities. No lazy materialization can reproduce that, since which elaboration is first
-in the program's order depends on branches a run may never select; materializations share the two,
-and the rule allows either. The body is then compared where it joins a run's program (A BODY THAT
+under one identity either way). The body is then compared where it joins a run's program (A BODY THAT
 JOINS A PROGRAM AFTER ADMISSION, above), which is also where a host's change of a declaration that a
 deferred branch holds is refused: the identity tables read the admitted tree's conflicts only
 (`StaticStructureOperation.ConflictingDeclarations`), never the written body of a deferred branch.
-WORK: a materialization's changed elaboration is compared with its source and with each earlier
-elaboration of its declaration that holds an identity of its own, until one agrees: one comparison
-where the regions elaborate the body alike, and as many as the declaration has distinct elaborations
-where they do not. RETAINED, for the elaborated tree's lifetime: per pass, one entry per elaboration
-identity the program's passes and its published materializations gave, a node of that pass's output;
+WORK: a materialization's changed elaboration costs what an eager one costs, held against the
+elaborations the program kept and then its own: its source, then one comparison while the
+declaration has one distinct elaboration, and one fingerprint and one comparison once it has more.
+The index is brought up to date by the search that first needs it, inside the loader's
+materialization gate, and a search that cancellation stops leaves it valid. RETAINED, for the
+elaborated tree's lifetime: per pass, one entry per elaboration identity the program's passes and
+its published materializations gave, a node of that pass's output, and one number for each of a
+declaration's distinct elaborations once it has two;
 and, for a program that keeps its written forms, one entry per declaration identity of the eager part
 of the tree as written. For the run only: the comparison's first occurrence of each identity and its
 visited nodes. A parsed program holds every declaration once, so it has neither table and its
@@ -622,9 +636,11 @@ materializations keep the written identities: only host graphs that share a defe
 identities.
 The witnesses, a name that is a parameter in one region and a property in the other (W1), implicit
 forwarding of `x` in one region and `y` in the other (W2), their agreeing variants, a body at a
-deferred branch and an eagerly loaded property, and three regions reached in every order, are pinned
-against their twins without the load on every entry
-(`DeclarationAdmissionJoiningBodyTests`). This is the model for every
+deferred branch and an eagerly loaded property, and three regions reached in every order, with the
+odd region first and last, are pinned against their twins without the load on every entry
+(`DeclarationAdmissionJoiningBodyTests`), and the identity table itself, in every order of
+elaboration, by its work and under cancellation
+(`DeclarationAdmissionElaborationIdentityTests`). This is the model for every
 implementation, the Rust port included: a compiler that elaborates a written declaration per context
 gives each elaboration that changes it its own declaration identity, linked to the written
 declaration, instead of exempting its output from the rule. The witness `S = F + 0`, shared by
