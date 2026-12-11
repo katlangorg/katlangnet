@@ -812,7 +812,11 @@ public class HostParentDifferentialTests
     /// joined the guarded cases; HP-25w adds two plain route heads and two plain member-route executions, one per plan.
     /// HP-25x (2026-12-09), the evidence join's window witness, adds the one consumption at another site that no held plan
     /// event owns: an ordinary read of an opened <c>Box</c> beside a held plan whose head is <c>F</c>'s own member <c>Box</c>.
-    /// Its <c>heldPlanConsumptions</c> guard compares exactly that: no event of the plan owns a consumption.
+    /// Its <c>heldPlanConsumptions</c> guard compares exactly that: no event of the plan owns a consumption. Owner decision
+    /// C2-1 (2026-12-10): the loop setups of HP-25e/f select their plans' members without recording the routes, so each
+    /// plan's later operation classifies its route and consumes the head once more — a RECLASSIFICATION, recorded and not
+    /// compared here (its held plan event is a second <c>route</c> event) — instead of executing a recorded member route:
+    /// two plain member-route executions became two reclassifications.
     /// </summary>
     [Fact]
     public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
@@ -835,9 +839,10 @@ public class HostParentDifferentialTests
         const int ComparedReceiverHeadRepeatConsumptions = 10;
         const int ComparedReceiverHeadRepeatSteps = 16;
         const int OtherSiteConsumptions = 5;
-        const int PlainRouteRepeatConsumptions = 12;
-        const int HeldRouteConsumptions = 13;
-        const int HeldExecutionConsumptions = 12;
+        const int PlainRouteRepeatConsumptions = 10;
+        const int PlainRouteReclassifications = 2;
+        const int HeldRouteConsumptions = 15;
+        const int HeldExecutionConsumptions = 10;
         const int HeldCalleeConsumptions = 4;
         // HP-25x's ordinary read of an opened Box, which no held plan event owns.
         const int UnownedOtherSiteConsumptions = 1;
@@ -862,6 +867,7 @@ public class HostParentDifferentialTests
         var guarded = 0;
         var others = 0;
         var plainRepeats = 0;
+        var reclassifications = 0;
         var held = new Dictionary<string, int>(StringComparer.Ordinal) { ["route"] = 0, ["exec"] = 0, ["callee"] = 0 };
         var heldGuards = EqualityGuards("heldPlanConsumptions");
         var consumptions = new int[sites.Length];
@@ -899,6 +905,7 @@ public class HostParentDifferentialTests
             guarded++;
             others += observed.OtherSites;
             plainRepeats += observed.PlainRouteRepeats;
+            reclassifications += observed.PlainRouteReclassifications;
         }
 
         Assert.All(guards, siteGuards => Assert.Equal(guarded, siteGuards.Count));
@@ -910,8 +917,9 @@ public class HostParentDifferentialTests
         Assert.Equal((ComparedPlainCallConsumptions, ComparedPlainCallSteps, ComparedPlainRouteConsumptions, ComparedPlainRouteSteps,
                 ComparedInvokeCalleeConsumptions, ComparedInvokeCalleeSteps),
             (consumptions[4], steps[4], consumptions[5], steps[5], consumptions[6], steps[6]));
-        Assert.Equal((ComparedReceiverHeadRepeatConsumptions, ComparedReceiverHeadRepeatSteps, PlainRouteRepeatConsumptions),
-            (consumptions[7], steps[7], plainRepeats));
+        Assert.Equal((ComparedReceiverHeadRepeatConsumptions, ComparedReceiverHeadRepeatSteps, PlainRouteRepeatConsumptions,
+                PlainRouteReclassifications),
+            (consumptions[7], steps[7], plainRepeats, reclassifications));
         Assert.Equal((HeldRouteConsumptions, HeldExecutionConsumptions, HeldCalleeConsumptions), (held["route"], held["exec"], held["callee"]));
         // Every plain member-route execution's consumption and every callee projection's consumption at another site is a
         // held plan event's, compared by heldPlanConsumptions; the one other consumption at another site is HP-25x's ordinary
@@ -1264,17 +1272,20 @@ public class HostParentDifferentialTests
     /// <summary>
     /// THE EARLY ROUTE AND THE LATE EXECUTION, C#'S OWN RECORD (HP-25; ledger R-1, the held member call, owner decision
     /// 2026-12-05). C# records each consumption of the held plan's head before its first note, in order: in the witnesses
-    /// HP-25a…f the attached row's <c>A(1)</c> decides the route early and consumes <c>Box</c>'s selection, admitted — once for
-    /// <c>.Arguments</c>, then a second time for <c>.Algorithm</c> and a loop, whose callee cell is projected from the same path
-    /// (another site) — and the falsely exported <c>Q</c> later executes the plan, its VALUE or an <c>Invoke()</c>: that
-    /// execution selects the member path AGAIN (<see cref="OpenSelectionSite.PlainRouteRepeat"/>) and is refused at the step
-    /// <c>Sub</c> (<c>!</c>) before its supply is prepared, so the run fails with <c>P</c> published and <c>Q</c> not, as in Lean
-    /// (<see cref="HeldMemberCallWitnesses_BothEnginesRefuseTheExecution_WithLeansPayloadAndPublications"/>). Through a member
-    /// access (HP-25g/h) there is no <c>open</c> selection: the same execution is refused at <c>Mk</c>. The controls: the
-    /// correctly classified program and the attached late read (HP-25i/k) consume the head again at their execution and
-    /// succeed; without an early route the late classification itself is refused at its step (HP-25j/l) and nothing executes;
-    /// a NAME receiver's <c>.Algorithm</c> route has no member to select again (HP-25m/n). Lean's plan states
-    /// (<c>openPlanRouteStates</c>) record route <c>call</c> and a refused or unrun VALUE for the eight witnesses. From ordinary
+    /// HP-25a…d the attached row's <c>A(1)</c> decides the route early and consumes <c>Box</c>'s selection, admitted — once for
+    /// <c>.Arguments</c>, then a second time for <c>.Algorithm</c>, whose callee cell is projected from the same path (another
+    /// site) — and the falsely exported <c>Q</c> later executes the plan, its VALUE or an <c>Invoke()</c>: that execution
+    /// selects the member path AGAIN (<see cref="OpenSelectionSite.PlainRouteRepeat"/>) and is refused at the step <c>Sub</c>
+    /// (<c>!</c>) before its supply is prepared, so the run fails with <c>P</c> published and <c>Q</c> not, as in Lean
+    /// (<see cref="HeldMemberCallWitnesses_BothEnginesRefuseTheExecution_WithLeansPayloadAndPublications"/>). In HP-25e/f the
+    /// early operation is a loop's setup, which since owner decision C2-1 (2026-12-10) only SELECTS the member, admitted, and
+    /// records no route; its rounds project the callee cell (another site), and <c>Q</c>'s operation then CLASSIFIES the route,
+    /// consuming the head again at the route site, refused at <c>Sub</c>. Through a member access (HP-25g/h) there is no
+    /// <c>open</c> selection: the same execution is refused at <c>Mk</c>. The controls: the correctly classified program and
+    /// the attached late read (HP-25i/k) consume the head again at their execution and succeed; without an early route the
+    /// late classification itself is refused at its step (HP-25j/l) and nothing executes; a NAME receiver's <c>.Algorithm</c>
+    /// route has no member to select again (HP-25m/n). Lean's plan states (<c>openPlanRouteStates</c>) record route
+    /// <c>call</c> and a refused or unrun VALUE for the six witnesses that classify early, and no route for HP-25e/f. From ordinary
     /// source (HP-25o…t) only the opened path is observable here: the repeated invocation reads <c>Box</c> at its route, again
     /// at its first execution (admitted, at <c>A(1)</c>) and again at its second (refused under <c>Q</c>) — one read per
     /// execution, not per plan (HP-25t). Two held plans of one path text in one context (HP-25w) read <c>Box</c> once per
@@ -1286,8 +1297,8 @@ public class HostParentDifferentialTests
     [InlineData("HP-25b", "PlainRouteHead:Box PlainRouteRepeat:Box!", false)]
     [InlineData("HP-25c", "PlainRouteHead:Box Other:Box PlainRouteRepeat:Box!", false)]
     [InlineData("HP-25d", "PlainRouteHead:Box Other:Box PlainRouteRepeat:Box!", false)]
-    [InlineData("HP-25e", "PlainRouteHead:Box Other:Box PlainRouteRepeat:Box!", false)]
-    [InlineData("HP-25f", "PlainRouteHead:Box Other:Box PlainRouteRepeat:Box!", false)]
+    [InlineData("HP-25e", "PlainRouteHead:Box Other:Box PlainRouteHead:Box!", false)]
+    [InlineData("HP-25f", "PlainRouteHead:Box Other:Box PlainRouteHead:Box!", false)]
     [InlineData("HP-25g", "", false)]
     [InlineData("HP-25h", "", false)]
     [InlineData("HP-25i", "PlainRouteHead:Box PlainRouteRepeat:Box", true)]
@@ -1323,8 +1334,10 @@ public class HostParentDifferentialTests
         });
         var observation = HostParentDifferentialHarness.Observe(hostCase);
         Assert.Equal(succeeds, observation.IsSuccess);
-        Assert.Equal(raw.Count(c => c.Site == OpenSelectionSite.PlainRouteRepeat),
-            Assert.IsType<OpenConsumptionTrace.Observation>(observation.OpenConsumptions).PlainRouteRepeats);
+        var observed = Assert.IsType<OpenConsumptionTrace.Observation>(observation.OpenConsumptions);
+        Assert.Equal(raw.Count(c => c.Site == OpenSelectionSite.PlainRouteRepeat), observed.PlainRouteRepeats);
+        // Only the loop setups' selections (C2-1) leave a route to classify later, under the plan's own ordinal.
+        Assert.Equal(id is "HP-25e" or "HP-25f" ? 1 : 0, observed.PlainRouteReclassifications);
         var lines = GenerateArtifact([hostCase]).Split('\n');
         var states = Assert.Single(PlanRouteStateWitnesses, w => w.Id == id).States;
         Assert.Contains(OpenConsumptionTrace.PlanRouteStateGuard(hostCase.LeanName, states), lines);
@@ -2594,20 +2607,25 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// C# only. THE PARKED CHASES OF HP-31a…c ARE RESUMED, NOT ONLY RETRIED. On the forced async twin each fixture's
-    /// asynchronous resolutions retry 5/3/4 times (<c>ResolutionRetries</c>) and those retries resume 3/1/2 parked alias
-    /// chases (<c>ParkedChaseResumes</c>, the test-only count of successful <c>TryResume</c> calls), measured by an
-    /// instrumented scratch copy on 2026-12-04 before the counter existed. A retry whose chase is walked afresh counts in
-    /// <c>ResolutionRetries</c> alone, so a retry count above zero says nothing about resumption: when <c>TryResume</c>
-    /// declines every parked chase, the same errors and retry counts follow with no resume and more alias chase work
-    /// (54/21/32 rose to 69/22/36). That measured fresh-chase work stays an exclusive bound on the counted work, which
-    /// includes alias visits, route decisions and successful resumes. The generic route neither retries nor resumes.
+    /// C# only. THE FORMER PARKED-CHASE WITNESSES HP-31a…c ON THE FORCED ASYNC TWIN. Each fixture's asynchronous
+    /// resolutions retry 5/3/4 times (<c>ResolutionRetries</c>). Until owner decision C2-1 (2026-12-10) an <c>.Algorithm</c>
+    /// link's route decision projected its alias receiver inside the asking chase, so one chase made the chain's projections
+    /// and those retries resumed 3/1/2 parked chases (<c>ParkedChaseResumes</c>, the test-only count of successful
+    /// <c>TryResume</c> calls; 54/21/32 counted chase work, 69/22/36 when <c>TryResume</c> declined every parked chase,
+    /// measured 2026-12-04). Since C2-1 a route decision reads its receiver's STATIC structure and projects nothing: a link
+    /// over a runtime alias is RUNTIME at once, and each alias's projection runs in the resolution that reads that alias,
+    /// whose FIRST attempt reports the pending cell — before the attempt record exists, so nothing parks — and whose retry
+    /// succeeds. So no chase is parked or resumed, and the counted chase work (alias visits, route decisions and resumes) is
+    /// 43/22/36, never above the old fresh-chase measurement (measured by an instrumented scratch copy on 2026-12-11, which
+    /// also found the same payloads, steps, ticks and retry counts before and after). The generic route neither retries nor
+    /// resumes.
     /// </summary>
     [Theory]
-    [InlineData("HP-31a", 5, 3, 69)]
-    [InlineData("HP-31b", 3, 1, 22)]
-    [InlineData("HP-31c", 4, 2, 36)]
-    public async Task ParkedChaseWitnesses_ResumeTheirParkedChases(string id, long retries, int resumes, long freshChaseWork)
+    [InlineData("HP-31a", 5, 0, 69)]
+    [InlineData("HP-31b", 3, 0, 22)]
+    [InlineData("HP-31c", 4, 0, 36)]
+    public async Task ParkedChaseWitnesses_RetryWithoutParking_SinceRouteDecisionsProjectNothing(
+        string id, long retries, int resumes, long freshChaseWork)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
         var (generic, genericBudget) = Evaluator.RunCountedObserved(hostCase.Program, enableOptimizations: false);
@@ -2619,7 +2637,7 @@ public class HostParentDifferentialTests
         DifferentialErrors.RequireAgreement(id, generic.Error, twin.Error);
         Assert.Equal((0L, 0), (genericBudget.ResolutionRetries, genericBudget.ParkedChaseResumes));
         Assert.Equal((retries, resumes), (twinBudget.ResolutionRetries, twinBudget.ParkedChaseResumes));
-        Assert.InRange(twinBudget.AliasChaseVisits, 1, freshChaseWork - 1);
+        Assert.InRange(twinBudget.AliasChaseVisits, 1, freshChaseWork);
     }
 
     /// <summary>
@@ -3458,11 +3476,13 @@ public class HostParentDifferentialTests
     /// THE EARLY-ROUTE WITNESSES' PLAN STATES (HP-25, LEAN ONLY; <c>openPlanRouteStates</c>): for each case, every plan of an
     /// argument-bearing dot form over a written head path (<c>Box.Mk(0)</c>, <c>R.Algorithm(5)</c>) supplied in a retained cell's
     /// computation, with the route its first route-dependent operation recorded and its VALUE state, in allocation order —
-    /// written by hand from the programs. In the witnesses HP-25a…h the route is recorded (<c>call</c>: the early classification
-    /// consumed the head and was admitted) and the plan's later execution is what failed: its VALUE is refused at the head's step
-    /// (or the member access), or, after <c>Invoke()</c>, its VALUE never ran. Without an early route (HP-25j/l) the late
-    /// classification itself is refused and records nothing (<c>none</c>). C# records the same route and refuses the same
-    /// executions at the same step (<see cref="EarlyRoute_EachExecutionSelectsTheHeldMemberAgain"/>).
+    /// written by hand from the programs. In the witnesses HP-25a…d and g/h the route is recorded (<c>call</c>: the early
+    /// classification consumed the head and was admitted) and the plan's later execution is what failed: its VALUE is refused at
+    /// the head's step (or the member access), or, after <c>Invoke()</c>, its VALUE never ran. Without an early route (HP-25j/l)
+    /// the late classification itself is refused and records nothing (<c>none</c>). Since owner decision C2-1 (2026-12-10) the
+    /// early loop setup of HP-25e/f only SELECTS the member and records no route, so there too the late classification is
+    /// refused and the route stays <c>none</c>. C# records the same routes and refuses at the same step
+    /// (<see cref="EarlyRoute_EachExecutionSelectsTheHeldMemberAgain"/>).
     /// </summary>
     internal static IReadOnlyList<(string Id, IReadOnlyList<string> States)> PlanRouteStateWitnesses { get; } =
     [
@@ -3470,8 +3490,8 @@ public class HostParentDifferentialTests
         ("HP-25b", ["Box.Mk route=call value=suspended"]),
         ("HP-25c", ["Box.Mk route=call value=err localOnlyProperty"]),
         ("HP-25d", ["Box.Mk route=call value=suspended"]),
-        ("HP-25e", ["Box.Mk route=call value=err localOnlyProperty"]),
-        ("HP-25f", ["Box.Mk route=call value=suspended"]),
+        ("HP-25e", ["Box.Mk route=none value=err localOnlyProperty"]),
+        ("HP-25f", ["Box.Mk route=none value=suspended"]),
         ("HP-25g", ["Box.Mk route=call value=err localOnlyProperty"]),
         ("HP-25h", ["Box.Mk route=call value=suspended"]),
         ("HP-25i", ["Box.Mk route=call value=ok"]),

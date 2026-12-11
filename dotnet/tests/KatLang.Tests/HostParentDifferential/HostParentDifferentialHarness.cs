@@ -173,7 +173,8 @@ public static class HostParentDifferentialHarness
                     && generic.InvokeCalleeEntries.SequenceEqual(other.InvokeCalleeEntries, StringComparer.Ordinal)
                     && generic.InvokeTicks.SequenceEqual(other.InvokeTicks)
                     && generic.OtherNames.SequenceEqual(other.OtherNames, StringComparer.Ordinal)
-                    && generic.PlainRouteRepeatNames.SequenceEqual(other.PlainRouteRepeatNames, StringComparer.Ordinal),
+                    && generic.PlainRouteRepeatNames.SequenceEqual(other.PlainRouteRepeatNames, StringComparer.Ordinal)
+                    && generic.PlainRouteReclassificationNames.SequenceEqual(other.PlainRouteReclassificationNames, StringComparer.Ordinal),
                 $"generic and {name} routes observed different open consumptions: {Describe(generic)} vs {Describe(other)}");
         }
 
@@ -186,7 +187,8 @@ public static class HostParentDifferentialHarness
             $"receiver heads [{string.Join(", ", observed.ReceiverHeadEntries)}] again [{string.Join(", ", observed.ReceiverHeadRepeatEntries)}] " +
             $"plain calls [{string.Join(", ", observed.PlainCallEntries)}] " +
             $"plain routes [{string.Join(", ", observed.PlainRouteEntries)}] invoke callees [{string.Join(", ", observed.InvokeCalleeEntries)}] " +
-            $"(+[{string.Join(", ", observed.OtherNames)}] at other sites, [{string.Join(", ", observed.PlainRouteRepeatNames)}] plain member-route executions)";
+            $"(+[{string.Join(", ", observed.OtherNames)}] at other sites, [{string.Join(", ", observed.PlainRouteRepeatNames)}] plain member-route executions, " +
+            $"[{string.Join(", ", observed.PlainRouteReclassificationNames)}] plain route reclassifications)";
 
     private static void Require(string caseId, bool condition, string what)
     {

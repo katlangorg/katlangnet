@@ -233,6 +233,14 @@ internal sealed partial class StaticStructureQueries
         private bool HidesName(StaticScopeKey provider, string name)
             => IsPreservedProvider(provider) && queries.ContextOf(provider).Members.Public(name) is null;
 
+        // A participating fallback can still be exempt from inference (OD-B). In a cycle we
+        // can rule out that exemption without selecting a particular declaration or namespace.
+        internal StaticFact NonRuntimeReceiver(StaticScopeKey scope, Expr receiver)
+        {
+            var outcomes = Solve(ReceiverKey(scope, receiver, StaticCycleCheck.Formation));
+            return outcomes.Runtime || outcomes.Unresolved ? StaticFact.Unknown : StaticFact.Yes;
+        }
+
         internal StaticFact FallbackParticipation(StaticScopeKey scope, Expr.DotCall edge)
         {
             var outcomes = Solve(ReceiverKey(scope, edge.Target, StaticCycleCheck.Formation));

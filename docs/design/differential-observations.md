@@ -1770,6 +1770,13 @@ Each study's engine-internal evidence is identified separately and compares noth
   none of either on the generic route, and work below the restart totals. Two retries of HP-31a, two of HP-31b and
   two of HP-31c therefore resume nothing. With `TryResume` declining, the test fails on the resume count while the
   retry count still matches.
+  **Superseded 2026-12-11 (owner decision C2-1).** A route decision now reads its receiver's static structure and
+  projects nothing, so a link over a runtime alias is runtime at once and each alias's projection runs in the
+  resolution that reads that alias. Its first attempt reports the pending cell before the attempt record exists, so
+  nothing parks. An instrumented scratch copy measured the same errors, steps, ticks and 5/3/4 retries, no resume, and
+  43/22/36 counted chase work. The test, renamed
+  `ParkedChaseWitnesses_RetryWithoutParking_SinceRouteDecisionsProjectNothing`, requires 5/3/4 retries, no resume
+  and work no greater than the old restart totals.
 
 The internal counters describe each engine separately. The disputed colliding host trees from the alias
 studies remain outside these witnesses. HP-29a and HP-29c compare the public refusal reason on matched trees.
@@ -2274,7 +2281,9 @@ spellings, is the route of another dotted member step `t.N(args)`, which decides
 `repeat((G2.F)(1), 0)` is `1`, and over the runtime receiver `y` above, `repeat(R.Step(1), 0), tick()` is `S[1, 2]`
 while `repeat((R.Step)(1), 0), tick()` is `S[1, 1]` (`loop-step-member-route-is-decided-at-the-setup`). The spec cases
 `loop-step-algorithm-member-check-*` pin the six spellings in Lean, with tick guards in
-`SupplyTimeClassificationGuards.lean`, and `SupplyTimeClassificationTests` on every C# route.
+`SupplyTimeClassificationGuards.lean`, and `SupplyTimeClassificationTests` on every C# route. (Superseded by the owner
+decision of 2026-12-10, C2-1, `call-by-need.md` D-4: one timing rule for every spelling; the static spellings are
+refused before running, and the spelling dimension of these cases is gone.)
 
 HP-35's bare-first order is the host-parent pair HP-35m and HP-35n (§ Host-built `.Algorithm` member routes). A private
 declared `Algorithm` was probed the same way, host-built and as source: `A(5)` over `Algorithm(k) = k + 1`, and the

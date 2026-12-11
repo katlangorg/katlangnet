@@ -1452,42 +1452,84 @@ theorem route_probe_dialogue_minted (step : Algorithm) (target : Expr) (ctx : Ev
     · intro _; dm_norm; exact dm_const hs (MSound.pure _ trivial)
     · intro _
       dm_norm
-      apply dm_bind (R := fun _ _ => True)
-      · dm_norm
-        apply dm_attempt (R := fun _ _ => True)
+      -- A computed receiver whose member is no `Algorithm` takes the static step at once (C2-1).
+      apply dm_ite
+      · intro _; dm_norm; exact dm_const hs (MSound.pure _ trivial)
+      · intro _
+        dm_norm
+        apply dm_bind (R := fun _ _ => True)
         · dm_norm
-          apply dm_ite
-          · intro _
-            dm_norm
-            dm_open
-            dm_cases hsp
-            · rw [mpr_val _ _ _ (by funext r; rw [hsp])]
+          apply dm_attempt (R := fun _ _ => True)
+          · dm_norm
+            apply dm_ite
+            · intro _
               dm_norm
-              apply dm_bind (R := fun _ _ => False)
-              · dm_norm; exact dm_const hs (MSound.error _)
-              · intro _ _ _ _ _ hf; exact hf.elim
-            · rename_i val
-              obtain ⟨head, steps⟩ := val
-              cases head
-              all_goals dm_norm
-              all_goals (repeat dm_rec)
-              all_goals (first
-                | (rw [mpr_val _ _ _ (by funext r; rw [hsp])]
-                   dm_norm
-                   apply dm_bind (R := fun _ _ => False)
-                   · dm_norm; exact dm_const hs (MSound.error _)
-                   · intro _ _ _ _ _ hf; exact hf.elim)
-                | skip)
-              · rename_i name
-                apply dm_bind (R := fun u r => w = u ∧ minted w r)
-                · dm_norm
-                  exact dm_const hs (lookupNoted_msound ha (push_minted ha hctx))
-                · rintro u resolved s2 _ hs2 ⟨rfl, hres⟩
-                  dm_norm
+              dm_open
+              dm_cases hsp
+              · rw [mpr_val _ _ _ (by funext r; rw [hsp])]
+                dm_norm
+                apply dm_bind (R := fun _ _ => False)
+                · dm_norm; exact dm_const hs (MSound.error _)
+                · intro _ _ _ _ _ hf; exact hf.elim
+              · rename_i val
+                obtain ⟨head, steps⟩ := val
+                cases head
+                all_goals dm_norm
+                all_goals (repeat dm_rec)
+                all_goals (first
+                  | (rw [mpr_val _ _ _ (by funext r; rw [hsp])]
+                     dm_norm
+                     apply dm_bind (R := fun _ _ => False)
+                     · dm_norm; exact dm_const hs (MSound.error _)
+                     · intro _ _ _ _ _ hf; exact hf.elim)
+                  | skip)
+                · rename_i name
+                  apply dm_bind (R := fun u r => w = u ∧ minted w r)
+                  · dm_norm
+                    exact dm_const hs (lookupNoted_msound ha (push_minted ha hctx))
+                  · rintro u resolved s2 _ hs2 ⟨rfl, hres⟩
+                    dm_norm
+                    apply dm_bind (R := fun u o => minted u o)
+                    · dm_norm
+                      refine nav_dialogue_minted _ _ _ _ ?_ steps _ _ _ _ _ (MintWorld.Le.refl _) hs2 hres.2.2
+                        (push_minted ha hctx) (fun x hx => by cases hx; exact hres)
+                      intro w2 a2 t2 hle2 ht2 ha2 hc2
+                      dm_norm
+                      apply dm_bind (R := fun u r => minted u r)
+                      · dm_norm
+                        exact dm_ask ht2 ⟨ha2, hc2, Minted.mono hle2 vis hv, fun x hx => nomatch hx⟩ (fun _ _ _ h => h)
+                      · intro u r t3 _ ht3 hr3
+                        dm_norm
+                        refine dm_const ht3 ?_
+                        cases r with
+                        | identity found l => exact MSound.pure _ (fun x hx => by cases hx; exact hr3.1)
+                        | valueView a => exact MSound.error _
+                        | runtime a => exact MSound.error _
+                    · intro u found s3 hle3 hs3 hfound
+                      cases found with
+                      | none =>
+                        dm_norm
+                        exact dm_const hs3 (MSound.bind (Q := fun _ _ => False) (MSound.error _) (fun _ _ _ h => h.elim))
+                      | some r =>
+                        dm_norm
+                        apply dm_bind (R := fun _ _ => True)
+                        · dm_norm
+                          apply dm_bind (R := fun _ _ => True)
+                          · dm_norm
+                            exact dm_ask hs3 ⟨(hfound r rfl).2.2, push_minted (ha.mono hle3) (hctx.mono hle3),
+                              Minted.mono hle3 vis hv, fun x hx => nomatch hx⟩ (fun _ _ _ _ => trivial)
+                          · intro _ _ t4 _ ht4 _
+                            dm_norm
+                            exact dm_const ht4 (by split <;> first | exact MSound.pure _ trivial | exact MSound.error _)
+                        · intro _ _ t5 _ ht5 _
+                          dm_norm
+                          exact dm_const ht5 (by dsimp only; split <;> exact MSound.pure _ trivial)
+                · rename_i block
+                  have hb : MAlg w block := deep_staticAliasPath_head ht.1 hsp
                   apply dm_bind (R := fun u o => minted u o)
                   · dm_norm
-                    refine nav_dialogue_minted _ _ _ _ ?_ steps _ _ _ _ _ (MintWorld.Le.refl _) hs2 hres.2.2
-                      (push_minted ha hctx) (fun x hx => by cases hx; exact hres)
+                    refine nav_dialogue_minted _ _ _ _ ?_ steps _ _ _ _ _ (MintWorld.Le.refl _) hs
+                      (wireToCaller_minted (push_minted ha hctx) hb) (push_minted ha hctx) (fun x hx => nomatch hx)
                     intro w2 a2 t2 hle2 ht2 ha2 hc2
                     dm_norm
                     apply dm_bind (R := fun u r => minted u r)
@@ -1498,8 +1540,8 @@ theorem route_probe_dialogue_minted (step : Algorithm) (target : Expr) (ctx : Ev
                       refine dm_const ht3 ?_
                       cases r with
                       | identity found l => exact MSound.pure _ (fun x hx => by cases hx; exact hr3.1)
-                      | valueView a => exact MSound.pure _ (fun x hx => nomatch hx)
-                      | runtime a => exact MSound.pure _ (fun x hx => nomatch hx)
+                      | valueView a => exact MSound.error _
+                      | runtime a => exact MSound.error _
                   · intro u found s3 hle3 hs3 hfound
                     cases found with
                     | none =>
@@ -1515,55 +1557,18 @@ theorem route_probe_dialogue_minted (step : Algorithm) (target : Expr) (ctx : Ev
                             Minted.mono hle3 vis hv, fun x hx => nomatch hx⟩ (fun _ _ _ _ => trivial)
                         · intro _ _ t4 _ ht4 _
                           dm_norm
-                          exact dm_const ht4 (by split <;> exact MSound.pure _ trivial)
+                          exact dm_const ht4 (by split <;> first | exact MSound.pure _ trivial | exact MSound.error _)
                       · intro _ _ t5 _ ht5 _
                         dm_norm
                         exact dm_const ht5 (by dsimp only; split <;> exact MSound.pure _ trivial)
-              · rename_i block
-                have hb : MAlg w block := deep_staticAliasPath_head ht.1 hsp
-                apply dm_bind (R := fun u o => minted u o)
-                · dm_norm
-                  refine nav_dialogue_minted _ _ _ _ ?_ steps _ _ _ _ _ (MintWorld.Le.refl _) hs
-                    (wireToCaller_minted (push_minted ha hctx) hb) (push_minted ha hctx) (fun x hx => nomatch hx)
-                  intro w2 a2 t2 hle2 ht2 ha2 hc2
-                  dm_norm
-                  apply dm_bind (R := fun u r => minted u r)
-                  · dm_norm
-                    exact dm_ask ht2 ⟨ha2, hc2, Minted.mono hle2 vis hv, fun x hx => nomatch hx⟩ (fun _ _ _ h => h)
-                  · intro u r t3 _ ht3 hr3
-                    dm_norm
-                    refine dm_const ht3 ?_
-                    cases r with
-                    | identity found l => exact MSound.pure _ (fun x hx => by cases hx; exact hr3.1)
-                    | valueView a => exact MSound.pure _ (fun x hx => nomatch hx)
-                    | runtime a => exact MSound.pure _ (fun x hx => nomatch hx)
-                · intro u found s3 hle3 hs3 hfound
-                  cases found with
-                  | none =>
-                    dm_norm
-                    exact dm_const hs3 (MSound.bind (Q := fun _ _ => False) (MSound.error _) (fun _ _ _ h => h.elim))
-                  | some r =>
-                    dm_norm
-                    apply dm_bind (R := fun _ _ => True)
-                    · dm_norm
-                      apply dm_bind (R := fun _ _ => True)
-                      · dm_norm
-                        exact dm_ask hs3 ⟨(hfound r rfl).2.2, push_minted (ha.mono hle3) (hctx.mono hle3),
-                          Minted.mono hle3 vis hv, fun x hx => nomatch hx⟩ (fun _ _ _ _ => trivial)
-                      · intro _ _ t4 _ ht4 _
-                        dm_norm
-                        exact dm_const ht4 (by split <;> exact MSound.pure _ trivial)
-                    · intro _ _ t5 _ ht5 _
-                      dm_norm
-                      exact dm_const ht5 (by dsimp only; split <;> exact MSound.pure _ trivial)
-          · intro _
-            dm_norm
-            exact dm_ask hs ⟨ht.1, push_minted ha hctx⟩ (fun _ _ _ _ => trivial)
-        · intros; trivial
-      · intro v o t _ ht' _
-        dm_norm
-        refine dm_const ht' ?_
-        cases o <;> exact MSound.pure _ trivial
+            · intro _
+              dm_norm
+              exact dm_ask hs ⟨ht.1, push_minted ha hctx⟩ (fun _ _ _ _ => trivial)
+          · intros; trivial
+        · intro v o t _ ht' _
+          dm_norm
+          refine dm_const ht' ?_
+          cases o <;> exact MSound.pure _ trivial
 
 /-! ## 6. Lexical lookup, output readers and callable projection
 

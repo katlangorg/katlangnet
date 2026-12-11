@@ -72,11 +72,13 @@ public static partial class Evaluator
     /// (<see cref="InvocationPlan.CalleeCell"/>, inert) is the step, projected only when an iteration runs.
     /// The captured call itself is never dispatched. RP-1: <c>repeat</c> demands and validates its count, the
     /// outer call's own VALUE argument, once and only AFTER the captured supply is prepared, so a captured
-    /// spread's failure, effect or cancellation precedes the count's (LOOP-01/05). The route of an
-    /// <c>.Algorithm</c> step (<see cref="LoopDefersRoute"/>), whatever its receiver, waits for the first iteration
-    /// (owner decisions 2026-12-09, Options 2 and 1): the step is its callee link established without the route
-    /// (<see cref="InvocationPlan.EstablishDeferredCalleeCell"/>), whose first projection reads the receiver, selects
-    /// the member and checks its access, after the count. Lean: <c>metaLoopCaptureSourced</c>
+    /// spread's failure, effect or cancellation precedes the count's (LOOP-01/05). A selection is decided when a
+    /// supply depends on it, and a member's access is checked when the edge is used (owner decision C2-1,
+    /// 2026-12-10): a dotted step's setup selects without the member admission and its step is the selected route's
+    /// callee cell (<see cref="InvocationPlan.Selection"/>); an <c>Algorithm</c> step's supply never depends on its
+    /// selection (<see cref="LoopDefersRoute"/>), so its step is its callee link established without the route
+    /// (<see cref="InvocationPlan.EstablishDeferredCalleeCell"/>); either way the step's first projection, after the
+    /// count, checks the member's access. Lean: <c>metaLoopCaptureSourced</c>
     /// (<c>NeedPlan.loopViewCells</c>, <c>NeedPlan.loopCalleeCell</c>), <c>metaRepeatSetup</c>.
     /// </summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalMetaLoop(
@@ -91,10 +93,10 @@ public static partial class Evaluator
             : PrepareLoopInitialState(reference, ctx);
         if (state.IsError) return state.Error;
         var plan = reference.Plan;
-        // META-S3-4: the view established the plan's route (and refused an intrinsic route), so the step is
-        // the route's canonical callee cell — a member path, the `.Algorithm` link or an extension's fallback.
-        // An `.Algorithm` step, whose route waits for its first iteration (owner decisions 2026-12-09), gets that
-        // cell without the route: the link, whose first projection decides the edge (Lean `NeedPlan.loopCalleeCell`).
+        // META-S3-4: the setup established the plan's route or its selection (and refused an intrinsic route), so the
+        // step is that route's canonical callee cell — a member path, the `.Algorithm` link or an extension's fallback.
+        // An `Algorithm` step, whose supply does not depend on its selection (owner decision C2-1), gets that cell
+        // without the route: the link, whose first projection decides the edge (Lean `NeedPlan.loopCalleeCell`).
         var callee = LoopDefersRoute(plan) ? EvalResult<NeedCell>.Ok(plan.EstablishDeferredCalleeCell()) : plan.SupplyCalleeCell();
         if (callee.IsError) return callee.Error;
         var step = new ResolvedArgumentAlgorithm(callee.Value) { Source = plan.CalleeExpression };

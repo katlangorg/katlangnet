@@ -352,15 +352,15 @@ theorem resolveAliasStepWith_spec {P : Array NeedCell → Prop}
 attribute [ht_spec] resolveAliasStepWith_spec
 
 theorem aliasRouteIsIntrinsicWith_aux {P : Array NeedCell → Prop} (hP : HMono P)
-    {structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)} {receiver : Expr} {ctx : EvalCtx}
+    {structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)} {receiver : Expr} {member : Ident} {ctx : EvalCtx}
     (hs : ∀ a, SoundI P (structureOf a ctx) (fun _ _ => True)) :
-    SoundI P (aliasRouteIsIntrinsicWith structureOf receiver ctx) (fun _ _ => True) := by
+    SoundI P (aliasRouteIsIntrinsicWith structureOf receiver member ctx) (fun _ _ => True) := by
   unfold aliasRouteIsIntrinsicWith; ht_tac
 
 theorem aliasRouteIsIntrinsicWith_spec {P : Array NeedCell → Prop}
-    {structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)} {receiver : Expr} {ctx : EvalCtx}
+    {structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)} {receiver : Expr} {member : Ident} {ctx : EvalCtx}
     (hs : ∀ a, SoundI P (structureOf a ctx) (fun _ _ => True)) :
-    SoundI P (aliasRouteIsIntrinsicWith structureOf receiver ctx) (fun _ _ => True) :=
+    SoundI P (aliasRouteIsIntrinsicWith structureOf receiver member ctx) (fun _ _ => True) :=
   fun hP => aliasRouteIsIntrinsicWith_aux hP hs hP
 
 attribute [ht_spec] aliasRouteIsIntrinsicWith_spec

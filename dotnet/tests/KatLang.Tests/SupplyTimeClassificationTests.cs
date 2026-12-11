@@ -47,29 +47,30 @@ namespace KatLang.Tests;
 /// <c>loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration</c> pin the Lean results, and the
 /// inline-step tests below every C# route.</para>
 ///
-/// <para><b>Every spelling (owner decision 2026-12-09, Option 1).</b> The source task deferred only a step whose receiver
-/// it classified as runtime (a parameter head, or an alias reached by navigation), so <c>R = G</c> then
-/// <c>R.Algorithm(1).repeat(0)</c> gave <c>1</c> while <c>G.Algorithm(1).repeat(0)</c> was still refused at the setup
-/// (LocalOnlyProperty, Reviewer 1's witness): its claim that deferring a static receiver had no observable effect was
-/// wrong. Now EVERY <c>.Algorithm</c> step leaves its route, with the member's selection and access check, to the
-/// iteration that first needs the step, whatever its receiver
-/// (<see cref="AlgorithmStep_ChecksItsMember_WhenAnIterationFirstNeedsIt_ForEverySpelling"/>). The setup keeps the checks
-/// of the step's shape that read no member and run nothing (<see cref="SetupChecks_ThatReadNoMember_StayAtTheSetup"/>),
-/// and the route of every other dotted member step, which decides that step's initial state
-/// (<see cref="OtherMemberSteps_GetTheirRouteAtTheSetup"/>).</para>
+/// <para><b>One timing rule (owner decision 2026-12-10, C2-1).</b> <c>Algorithm</c> is an ordinary member name, and a
+/// selection is decided when a supply depends on it while the selected member's access is checked when the edge is used:
+/// for a loop step, at the first iteration that calls it. A dotted step <c>t.N(args)</c> starts from <c>args</c> on a
+/// member and from the receiver on the lexical extension, so the setup SELECTS it, reading a runtime receiver
+/// (Review-C0), but checks no access (<see cref="DottedMemberStep_IsSelectedAtTheSetup_AndCheckedAtTheFirstIteration"/>).
+/// An <c>.Algorithm</c> step's fallback on a miss is the callee of a call reference, which also starts from <c>args</c>,
+/// so its selection waits for the first iteration with the receiver's read; the former loop exception for that spelling
+/// (2026-12-09, Options 2 and 1) is this rule's consequence. The setup keeps the checks of the step's shape that read no
+/// member and run nothing (<see cref="SetupChecks_ThatReadNoMember_StayAtTheSetup"/>). Every program of the decision is
+/// pinned on every route by <see cref="OrdinaryAlgorithmMemberTests"/>.</para>
 ///
 /// <para><b>What did not.</b> A route decision that needs no projection is made at supply time exactly as before
 /// (<c>S1</c> stays identity-only), cancellation and terminal results keep their rules, and a callee cell is still
-/// published only after a successful transport (4fc09ff5). A cell that is now a runtime projection instead of
-/// identity-only (<c>D1</c>, <c>D2</c>, the declared-member route) gives the same demanded outcome.</para>
+/// published only after a successful transport (4fc09ff5). D1, D2 and L1mRun keep their runtime-projection callee cells;
+/// what their alias selects changed with C2-1 (an alias is classified by what its target denotes), so D1 and D2 now give
+/// <c>Box</c>'s declared member <c>Algorithm</c> (5) instead of IllegalInEval, and L1mRun reports that the member takes no
+/// argument (ArityMismatch) instead of NotAnAlgorithm.</para>
 ///
 /// <para><b>Static receivers (owner decision 2026-12-09, Option B).</b> A step that reads a local-only member through a
 /// STATIC path (<c>G.Algorithm</c>, <c>R.Algorithm</c> with <c>R = G</c>, the callable alias <c>A = G.Algorithm</c>,
 /// <c>G2.F</c>) written where no call of its owner can be active can never pass its access check, so the front end
-/// refuses the program before it runs, with any count: the public entry points evaluate nothing. When an iteration first
-/// needs the step, or the setup decides a route, is still observable through a RUNTIME receiver (the parameter
-/// spelling <c>Use(o) = o.Algorithm(1).repeat(…)</c> with <c>Use(G)</c>), and the evaluator keeps that timing on a
-/// host-built tree the front end would refuse, which the tests below run directly.</para>
+/// refuses the program before it runs, with any count: the public entry points evaluate nothing. The timing is still
+/// observable through a RUNTIME receiver (<c>Use(o) = o.F(1).repeat(…)</c> with <c>Use(G2)</c>), and the evaluator keeps
+/// it on a host-built tree the front end would refuse, which the tests below run directly.</para>
 /// </summary>
 public class SupplyTimeClassificationTests
 {
@@ -162,7 +163,7 @@ public class SupplyTimeClassificationTests
         F(Mark(tick(), Cap(Ref())).Algorithm)
         """;
 
-    /// <summary>L1m with a running step: the declared-member route's static step is no callable.</summary>
+    /// <summary>L1m with a running step: <c>A</c> selects the declared member <c>Algorithm = 5</c>, which takes no argument.</summary>
     private const string L1mRun = """
         Cap(meta r) = r
         Mark(t, v) = if(t >= 0, v, v)
@@ -178,7 +179,7 @@ public class SupplyTimeClassificationTests
         F(Mark(tick(), Cap(Box(0))).Algorithm)
         """;
 
-    /// <summary>D1: the captured plan <c>A(1)</c>'s callee takes the declared-member route; its static step fails.</summary>
+    /// <summary>D1: the captured plan <c>A(1)</c>'s callee selects <c>Box(0)</c>'s declared member <c>Algorithm</c> (5).</summary>
     private const string D1 = """
         Cap(meta r) = r
         Spy(x) = 0
@@ -426,14 +427,6 @@ public class SupplyTimeClassificationTests
     private const string R2Message =
         "while evaluating call to F: while evaluating call to Pause: while evaluating dotCall .Algorithm of Cap(...): "
         + "Property 'Box' expects 1 parameter, but was called with 0 arguments.";
-
-    private const string MemberRouteMessage =
-        "while evaluating call to F: while evaluating call to W: while evaluating call to if: "
-        + "Illegal in eval: callable alias target R.Algorithm is not a name or a declared member path";
-
-    private const string StepNotCallableMessage =
-        "while evaluating call to F: while evaluating call to repeat: The repeat step is not callable: the argument "
-        + "supplied for it is a value, not an algorithm. Pass an algorithm: a named algorithm, a builtin, or a block { ... }.";
 
     private static string Fixture(string id) => id switch
     {
@@ -723,181 +716,43 @@ public class SupplyTimeClassificationTests
         "while evaluating call to F: while evaluating call to repeat: while evaluating call to Boom: while evaluating call to if: "
         + "Division by zero";
 
-    // ── Option 1 (owner decision 2026-12-09): the member check of every `.Algorithm` spelling ─────────────────
+    // ── C2-1 (owner decision 2026-12-10): one timing rule for every member name ─────────────────────────────
 
     /// <summary>
-    /// <c>G(x) = { public Algorithm = x; 0 }</c>: outside a call of <c>G</c> its member <c>Algorithm</c> cannot be read,
-    /// because it reads <c>G</c>'s parameter <c>x</c>. A loop checks its step's member when an iteration first needs the
-    /// step, for EVERY spelling of the step (owner decision 2026-12-09, Option 1): the dotted step on <c>G</c>, through
-    /// the alias <c>R = G</c> and through the parameter <c>o</c> supplied <c>G</c>, the grouped step on <c>G</c> and
-    /// through <c>R</c>, and the step through the callable alias <c>A = G.Algorithm</c>. With zero iterations every
-    /// spelling gives <c>1</c>; with one iteration every spelling is refused (LocalOnlyProperty) at the first iteration;
-    /// with a <c>tick()</c> count the count runs first (one tick) and then the member is refused. Every route agrees —
-    /// the public synchronous and asynchronous entry points, the generic and optimized evaluators and the forced
-    /// asynchronous twin — with the same <c>tick()</c> and step counts (the parameter spelling's call of <c>Use</c> is
-    /// its one step). Before the decision (4ed3d112) the three dotted spellings were refused while the loop was set up,
-    /// even with zero iterations and before a counted loop's <c>tick()</c>, and the Option 2 candidate deferred only
-    /// the alias and parameter spellings. Lean: the <c>loop-step-algorithm-member-check-*</c> conformance cases and the
-    /// tick guards of <c>SupplyTimeClassificationGuards.lean</c>.
-    /// <para>Since the never-passing read (owner decision 2026-12-09, Option B) the five STATIC spellings are refused
-    /// before the program runs, with every count, on both public entry points: their path to <c>Algorithm</c> is written
-    /// where no call of <c>G</c> can be active. The parameter spelling keeps the public outcomes above, and the evaluator
-    /// routes keep them for every spelling on the elaborated tree, which a host could build itself.</para>
+    /// <c>G(x) = { public NAME(z) = z + x; 0 }</c> read through the runtime receiver <c>y</c> of <c>Use(G)</c>, with the
+    /// count's <c>tick()</c> passed through <c>Pause</c>: synchronously, through the public asynchronous entry point with a
+    /// genuinely asynchronous host operation and on the forced twin, the dotted and the grouped step over the member
+    /// <c>F</c> and over the member <c>Algorithm</c> demand the count ONCE, and only then does the first iteration's
+    /// access check refuse the member (LocalOnlyProperty). Before C2-1 the dotted <c>F</c> step was refused while the loop
+    /// was set up, so no <c>Pause</c> ran. The static paths are refused before running (Option B,
+    /// <see cref="OrdinaryAlgorithmMemberTests.StaticPath_IsRefusedBeforeRunning_AndItsTreeKeepsTheTiming"/>).
     /// </summary>
     [Theory]
-    [MemberData(nameof(MemberCheckRows))]
-    public async Task AlgorithmStep_ChecksItsMember_WhenAnIterationFirstNeedsIt_ForEverySpelling(
-        string spelling, string count, string expected, int ticks, int steps)
+    [InlineData("F", "dotted")]
+    [InlineData("F", "grouped")]
+    [InlineData("Algorithm", "dotted")]
+    [InlineData("Algorithm", "grouped")]
+    public async Task MemberStep_CountedLoop_RunsItsCount_BeforeTheMemberIsRefused(string name, string form)
     {
-        var source = MemberCheckProgram(spelling, count);
-        var run = KatLangEngine.Run(source);
-        Expr program;
-        if (MemberCheckReadPosition(spelling) is { } position)
-        {
-            NeverPassingReadTests.AssertRefusedBeforeRunning(run, "Algorithm", position.Line, position.Column);
-            program = HostTree(source);
-        }
-        else if (expected == "refused")
-        {
-            var failure = Assert.IsType<RunResult.EvalFailure>(run);
-            Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
-            program = Parse(source);
-        }
-        else
-        {
-            Assert.Equal("Success " + expected, Public(run));
-            program = Parse(source);
-        }
-
-        Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
-        var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
-        var (optimized, optimizedBudget) = Evaluator.RunCountedObserved(program);
-        var (twin, twinBudget) = await RunTwin(program);
-        Assert.True(twinBudget.IsAsynchronousRun);
-        if (expected == "refused")
-        {
-            Assert.StartsWith("err LocalOnlyProperty: ", Outcome(generic));
-        }
-        else
-        {
-            Assert.Equal($"ok {expected} n=1", Outcome(generic));
-        }
-
-        foreach (var (route, result, budget) in new[]
-        {
-            ("generic", generic, genericBudget),
-            ("optimized", optimized, optimizedBudget),
-            ("twin", twin, twinBudget),
-        })
-        {
-            Assert.Equal(Outcome(generic), Outcome(result));
-            Assert.True(ticks == budget.TickCount, $"{spelling} {count} {route}: {budget.TickCount} ticks");
-            Assert.True(steps == budget.ConsumedSteps, $"{spelling} {count} {route}: {budget.ConsumedSteps} steps");
-        }
-    }
-
-    public static TheoryData<string, string, string, int, int> MemberCheckRows()
-    {
-        var rows = new TheoryData<string, string, string, int, int>();
-        foreach (var spelling in MemberCheckSpellingNames)
-        {
-            var steps = spelling == "dotted-through-parameter" ? 1 : 0;
-            rows.Add(spelling, "0", "1", 0, steps);
-            rows.Add(spelling, "1", "refused", 0, steps);
-            rows.Add(spelling, "tick()", "refused", 1, steps);
-        }
-
-        return rows;
-    }
-
-    /// <summary>
-    /// The counted loop with its count's <c>tick()</c> passed through <c>Pause</c>: synchronously, through the public
-    /// asynchronous entry point with a genuinely asynchronous host operation and on the forced twin, every spelling
-    /// demands its count ONCE, and only then is its member refused. Since the never-passing read (Option B) the public
-    /// entry points refuse the five static spellings before running, so not even the count's <c>Pause</c> runs there;
-    /// the parameter spelling, and the forced twin on every spelling's elaborated tree, keep the order above.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(MemberCheckSpellings))]
-    public async Task AlgorithmStep_CountedLoop_RunsItsCount_BeforeTheMemberIsRefused(string spelling)
-    {
-        var source = MemberCheckProgram(spelling, "Pause(tick())");
-        var position = MemberCheckReadPosition(spelling);
+        var step = form == "dotted" ? $"y.{name}(1)" : $"(y.{name})(1)";
+        var source = OrdinaryAlgorithmMemberTests.GMember(name) + $"Use(y) = repeat({step}, Pause(tick())), tick()\nUse(G)";
 
         var synchronous = new PauseHost(asynchronous: false);
         var syncRun = KatLangEngine.Run(source, synchronous.Options());
+        Assert.Equal("LocalOnlyProperty", Assert.Single(Assert.IsType<RunResult.EvalFailure>(syncRun).Errors).Code.ToString());
+        Assert.Equal(1, synchronous.Pauses);
         var host = new PauseHost();
         var asyncRun = await KatLangEngine.RunAsync(source, host.Options());
-        if (position is { } read)
-        {
-            NeverPassingReadTests.AssertRefusedBeforeRunning(syncRun, "Algorithm", read.Line, read.Column);
-            NeverPassingReadTests.AssertRefusedBeforeRunning(asyncRun, "Algorithm", read.Line, read.Column);
-            Assert.Equal(0, synchronous.Pauses);
-            Assert.Equal(0, host.Pauses);
-        }
-        else
-        {
-            Assert.Equal("LocalOnlyProperty", Assert.Single(Assert.IsType<RunResult.EvalFailure>(syncRun).Errors).Code.ToString());
-            Assert.Equal(1, synchronous.Pauses);
-            Assert.Equal("LocalOnlyProperty", Assert.Single(Assert.IsType<RunResult.EvalFailure>(asyncRun).Errors).Code.ToString());
-            Assert.Equal(1, host.Pauses);
-        }
+        Assert.Equal(Public(syncRun), Public(asyncRun));
+        Assert.Equal(1, host.Pauses);
 
         var twin = new PauseHost();
-        var program = position is null ? Parse(source, twin.Operations) : HostTree(source, twin.Operations);
-        var (result, budget) = await RunTwin(program, twin.Operations);
+        var (result, budget) = await RunTwin(Parse(source, twin.Operations), twin.Operations);
         Assert.True(budget.IsAsynchronousRun);
         Assert.StartsWith("err LocalOnlyProperty: ", Outcome(result));
         Assert.Equal(1, budget.TickCount);
         Assert.Equal(1, twin.Pauses);
     }
-
-    public static TheoryData<string> MemberCheckSpellings()
-    {
-        var rows = new TheoryData<string>();
-        foreach (var spelling in MemberCheckSpellingNames)
-        {
-            rows.Add(spelling);
-        }
-
-        return rows;
-    }
-
-    /// <summary>The six spellings of a loop step over <c>G</c>'s member <c>Algorithm</c>, with <c>count</c> iterations.</summary>
-    private static string MemberCheckProgram(string spelling, string count)
-    {
-        var rows = spelling switch
-        {
-            "dotted" => $"G.Algorithm(1).repeat({count})",
-            "dotted-through-alias" => $"R = G\nR.Algorithm(1).repeat({count})",
-            "dotted-through-parameter" => $"Use(o) = o.Algorithm(1).repeat({count})\nUse(G)",
-            "grouped" => $"repeat((G.Algorithm)(1), {count})",
-            "grouped-through-alias" => $"R = G\nrepeat((R.Algorithm)(1), {count})",
-            "callable-alias" => $"A = G.Algorithm\nA(1).repeat({count})",
-            _ => throw new ArgumentOutOfRangeException(nameof(spelling), spelling, null),
-        };
-        return "G(x) = {\n    public Algorithm = x\n    0\n}\n" + rows;
-    }
-
-    private static readonly string[] MemberCheckSpellingNames =
-        ["dotted", "dotted-through-alias", "dotted-through-parameter", "grouped", "grouped-through-alias", "callable-alias"];
-
-    /// <summary>
-    /// Where a spelling of <see cref="MemberCheckProgram"/> writes its static path to <c>G</c>'s local-only
-    /// <c>Algorithm</c>, which the front end refuses before running (Option B); <c>null</c> for the parameter spelling,
-    /// whose receiver is known only at run time. A grouped path is reported at its written span, which starts at its
-    /// opening parenthesis.
-    /// </summary>
-    private static (int Line, int Column)? MemberCheckReadPosition(string spelling) => spelling switch
-    {
-        "dotted" => (5, 1),
-        "dotted-through-alias" => (6, 1),
-        "dotted-through-parameter" => null,
-        "grouped" => (5, 8),
-        "grouped-through-alias" => (6, 8),
-        "callable-alias" => (5, 5),
-        _ => throw new ArgumentOutOfRangeException(nameof(spelling), spelling, null),
-    };
 
     /// <summary>
     /// What still happens at the setup (owner decisions 2026-12-09): the checks of the step's SHAPE that read no member
@@ -924,13 +779,13 @@ public class SupplyTimeClassificationTests
     }
 
     /// <summary>
-    /// An <c>.Algorithm</c> step over a STATIC receiver that declares <c>Algorithm</c> calls that member in every form,
-    /// as before, and gets its route at the first iteration like every other <c>.Algorithm</c> step (owner decision
-    /// 2026-12-09, Option 1). Only the setup's supply precedes that route: a failing explicit spread written in the
-    /// step's arguments (<c>G.Algorithm((1 / 0)*)</c>) is now reported before the member could be refused, as through
-    /// the callable alias <c>A((1 / 0)*)</c> (before the decision the dotted step reported LocalOnlyProperty there).
-    /// Since the never-passing read (Option B) the two static paths to <c>G</c>'s local-only <c>Algorithm</c> are
-    /// refused before the program runs, so the public entry points report neither; a RUNTIME receiver
+    /// An <c>.Algorithm</c> step over a STATIC receiver that declares <c>Algorithm</c> calls that member in every form, and
+    /// its selection waits for the first iteration that calls it: its fallback on a miss, the callee of a call reference,
+    /// starts from the arguments as the member does, so no supply depends on the selection (owner decision 2026-12-10,
+    /// C2-1). Only the setup's supply precedes it: a failing explicit spread written in the step's arguments
+    /// (<c>G.Algorithm((1 / 0)*)</c>) is reported before the member could be refused, as through the callable alias
+    /// <c>A((1 / 0)*)</c>. The two static paths to <c>G</c>'s local-only <c>Algorithm</c> are refused before the program
+    /// runs (Option B), so the public entry points report neither; a RUNTIME receiver
     /// (<c>Use(o) = o.Algorithm((1 / 0)*).repeat(0)</c> with <c>Use(G)</c>) keeps the supply's failure publicly, and the
     /// evaluator keeps it on the elaborated trees of the static paths.
     /// </summary>
@@ -977,30 +832,37 @@ public class SupplyTimeClassificationTests
     }
 
     /// <summary>
-    /// The setup decision that REMAINS, unchanged, for every other member step: a dotted step <c>t.N(args)</c> whose
-    /// name is not <c>Algorithm</c> gets its route while the loop is set up, because that route decides the loop's
-    /// initial state (the member route starts from <c>args</c>, the extension route from the receiver followed by
-    /// <c>args</c>, and a value intrinsic is refused, D-1A). Choosing it selects the member and checks its access, so
-    /// <c>G2.F(1)</c> is refused before a counted loop's <c>tick()</c> and even with zero iterations, and a runtime
-    /// receiver runs while the loop is set up (<c>S[1, 2]</c>). The grouped step <c>(t.N)(args)</c> starts from
-    /// <c>args</c> on every route, so its member is read only at the first iteration, after the count, and an unused one
-    /// never runs its receiver (<c>S[1, 1]</c>). Lean: <c>loop-step-member-route-is-decided-at-the-setup</c>.
-    /// <para>Since the never-passing read (owner decision 2026-12-09, Option B) the STATIC paths <c>G2.F</c> are refused
-    /// before the program runs, the unused grouped step <c>repeat((G2.F)(1), 0)</c> included: the evaluator keeps the
-    /// timing above on their elaborated trees, and the RUNTIME receiver <c>o</c> supplied <c>G2</c> keeps it publicly.</para>
+    /// The selection that REMAINS at the setup (owner decision 2026-12-10, C2-1): a dotted step <c>t.N(args)</c> whose name
+    /// is not <c>Algorithm</c> starts from <c>args</c> on a member and from the receiver followed by <c>args</c> on the
+    /// lexical extension (a value intrinsic is refused, D-1A), so the loop's setup SELECTS it, and a runtime receiver runs
+    /// while the loop is set up (<c>S[1, 2]</c>). The selected member's access is checked only when an iteration calls the
+    /// step, for every spelling: <c>G2.F(1)</c> and <c>o.F(1)</c> over <c>G2</c>'s member <c>F</c>, which reads
+    /// <c>G2</c>'s parameter, give 1 with zero iterations and are refused at the first iteration, after a counted loop's
+    /// <c>tick()</c>, exactly as the grouped step <c>(t.N)(args)</c>, which selects at the iteration and never runs an
+    /// unused receiver (<c>S[1, 1]</c>). Before C2-1 choosing the dotted route also checked the member's access, so the
+    /// dotted step was refused with zero iterations and before the count's <c>tick()</c>. The setup's selection is reused
+    /// by every iteration: the receiver runs once for two iterations. Lean:
+    /// <c>loop-step-member-route-is-decided-at-the-setup</c> and the <c>loop-step-member-check-runtime-receiver-*</c> cases.
+    /// <para>The STATIC paths <c>G2.F</c> are refused before the program runs (owner decision 2026-12-09, Option B): the
+    /// evaluator keeps the timing above on their elaborated trees, and the RUNTIME receiver <c>o</c> supplied <c>G2</c>
+    /// keeps it publicly.</para>
     /// </summary>
     [Fact]
-    public async Task OtherMemberSteps_GetTheirRouteAtTheSetup()
+    public async Task DottedMemberStep_IsSelectedAtTheSetup_AndCheckedAtTheFirstIteration()
     {
         const string G2 = "G2(x) = {\n    public F = x\n    0\n}\n";
-        foreach (var (rows, ticks, read) in new (string Rows, int Ticks, (int Line, int Column)? Read)[]
+        foreach (var (rows, expected, ticks, read) in new (string Rows, string Expected, int Ticks, (int Line, int Column)? Read)[]
         {
-            ("G2.F(1).repeat(tick())", 0, (5, 1)),
-            ("G2.F(1).repeat(0)", 0, (5, 1)),
-            ("repeat((G2.F)(1), tick())", 1, (5, 8)),
-            ("Use(o) = o.F(1).repeat(tick())\nUse(G2)", 0, null),
-            ("Use(o) = o.F(1).repeat(0)\nUse(G2)", 0, null),
-            ("Use(o) = repeat((o.F)(1), tick())\nUse(G2)", 1, null),
+            ("G2.F(1).repeat(0)", "ok 1 n=1", 0, (5, 1)),
+            ("G2.F(1).repeat(1)", "err LocalOnlyProperty", 0, (5, 1)),
+            ("G2.F(1).repeat(tick())", "err LocalOnlyProperty", 1, (5, 1)),
+            ("repeat((G2.F)(1), 0)", "ok 1 n=1", 0, (5, 8)),
+            ("repeat((G2.F)(1), tick())", "err LocalOnlyProperty", 1, (5, 8)),
+            ("Use(o) = o.F(1).repeat(0)\nUse(G2)", "ok 1 n=1", 0, null),
+            ("Use(o) = o.F(1).repeat(1)\nUse(G2)", "err LocalOnlyProperty", 0, null),
+            ("Use(o) = o.F(1).repeat(tick())\nUse(G2)", "err LocalOnlyProperty", 1, null),
+            ("Use(o) = repeat((o.F)(1), 0)\nUse(G2)", "ok 1 n=1", 0, null),
+            ("Use(o) = repeat((o.F)(1), tick())\nUse(G2)", "err LocalOnlyProperty", 1, null),
         })
         {
             var source = G2 + rows;
@@ -1013,46 +875,43 @@ public class SupplyTimeClassificationTests
             }
             else
             {
-                var failure = Assert.IsType<RunResult.EvalFailure>(run);
-                Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
+                Assert.Equal(expected.StartsWith("ok", StringComparison.Ordinal) ? "ok 1" : "err LocalOnlyProperty", PublicOutcome(run));
                 program = Parse(source);
             }
 
             Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
             var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
+            var (optimized, optimizedBudget) = Evaluator.RunCountedObserved(program);
             var (twin, twinBudget) = await RunTwin(program);
             Assert.True(twinBudget.IsAsynchronousRun);
-            Assert.StartsWith("err LocalOnlyProperty: ", Outcome(generic));
+            Assert.True(Outcome(generic).StartsWith(expected, StringComparison.Ordinal), $"{rows}: {Outcome(generic)}");
+            Assert.Equal(Outcome(generic), Outcome(optimized));
             Assert.Equal(Outcome(generic), Outcome(twin));
-            Assert.Equal(ticks, genericBudget.TickCount);
+            Assert.True(ticks == genericBudget.TickCount, $"{rows}: {genericBudget.TickCount} ticks");
+            Assert.Equal(ticks, optimizedBudget.TickCount);
             Assert.Equal(ticks, twinBudget.TickCount);
         }
 
-        // The unused grouped step reads no member: a runtime receiver gives 1 publicly, the static path only on its tree.
-        await AssertEveryRoute(G2 + "Use(o) = repeat((o.F)(1), 0)\nUse(G2)", "Success 1", "ok 1 n=1");
-        const string unused = G2 + "repeat((G2.F)(1), 0)";
-        NeverPassingReadTests.AssertRefusedBeforeRunning(KatLangEngine.Run(unused), "F", 5, 8);
-        NeverPassingReadTests.AssertRefusedBeforeRunning(await KatLangEngine.RunAsync(unused), "F", 5, 8);
-        var unusedTree = HostTree(unused);
-        Assert.Equal("ok 1 n=1", Outcome(Evaluator.RunCountedObserved(unusedTree, enableOptimizations: false).Result));
-        Assert.Equal("ok 1 n=1", Outcome(Evaluator.RunCountedObserved(unusedTree).Result));
-        Assert.Equal("ok 1 n=1", Outcome((await RunTwin(unusedTree)).Result));
         await AssertEveryRoute(MemberStepProgram("R.Step(1)"), "Success S[1, 2]", "ok S[1, 2] n=1");
         await AssertEveryRoute(MemberStepProgram("(R.Step)(1)"), "Success S[1, 1]", "ok S[1, 1] n=1");
+        // Review-C0: the member `Step(z) = z + k` cannot be called outside a call of Box; unused, it is never checked.
+        await AssertEveryRoute(MemberStepProgram("R.Step(1)", member: "z + k"), "Success S[1, 2]", "ok S[1, 2] n=1");
+        // The setup's selection serves both iterations: the receiver runs once (one Pause), on every route.
+        await AssertReceiverRuns(MemberStepProgram("R.Step(1)", count: "2"), "S[100, 2]", ticks: 2, runs: 1);
     }
 
-    /// <summary>A member step <c>STEP</c> over the runtime receiver <c>y</c>, with zero iterations.</summary>
-    private static string MemberStepProgram(string step)
+    /// <summary>A member step <c>STEP</c> over the runtime receiver <c>y</c>, with <c>count</c> iterations.</summary>
+    private static string MemberStepProgram(string step, string count = "0", string member = "z * 10")
         => $$"""
             Cap(meta r) = r
             Mark(t, v) = if(t >= 0, v, v)
             Box(k) = {
-                public Step(z) = z * 10
+                public Step(z) = {{member}}
                 k
             }
             F(y) = {
               R = y
-              repeat({{step}}, 0), tick()
+              repeat({{step}}, {{count}}), tick()
             }
             F(Mark(tick(), Cap(Box(0))).Algorithm)
             """;
@@ -1104,27 +963,32 @@ public class SupplyTimeClassificationTests
         Assert.Equal(1, twin.Pauses);
     }
 
-    // ── A callee cell that is now a runtime projection: same demanded outcome ────────────────────────────
+    // ── A runtime-projection callee cell: the demanded outcome is the selected member's ─────────────────
 
     /// <summary>
-    /// The declared-member route, demanded: D1 through <c>Cap(v).Algorithm</c> (IllegalInEval) and L1mRun through
-    /// a running loop step (NotAnAlgorithm). Their callee cell is now a runtime projection instead of identity-only;
-    /// the demanded outcome is unchanged on every route, and the forced asynchronous twin (which threw before the
-    /// change) reports it too.
+    /// The declared member <c>Algorithm = 5</c> of <c>y</c>'s value <c>Box(0)</c>, selected through the alias
+    /// <c>A = R.Algorithm</c> with <c>R = y</c> when <c>A</c> is used, as <c>A = y.Algorithm</c> would (owner decision
+    /// 2026-12-10, C2-1): D1 reads it through <c>Cap(v).Algorithm</c> (5), and L1mRun's running loop step calls it with the
+    /// loop state although it takes no argument (ArityMismatch). Their callee cells stay runtime projections; every route
+    /// gives the same outcome, the forced asynchronous twin included. Before C2-1 the alias's static step selected no
+    /// member: D1 was refused (IllegalInEval, <c>callable alias target R.Algorithm is not a name or a declared member
+    /// path</c>) and L1mRun's step was no callable (NotAnAlgorithm).
     /// </summary>
     [Theory]
-    [InlineData("D1", "IllegalInEval", MemberRouteMessage)]
-    [InlineData("L1mRun", "NotAnAlgorithm", StepNotCallableMessage)]
-    public async Task NewlyRuntimeCallee_DemandedOutcome_IsUnchanged(string id, string code, string message)
+    [InlineData("D1", "Success 5")]
+    [InlineData("L1mRun", "EvalFailure ArityMismatch")]
+    public async Task RuntimeCallee_DemandedOutcome_IsTheSelectedMember(string id, string expected)
     {
         var source = Fixture(id);
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
-        var error = Assert.Single(failure.Errors);
-        Assert.Equal(code, error.Code.ToString());
-        Assert.Equal(message, error.Message);
+        var run = KatLangEngine.Run(source);
+        Assert.StartsWith(expected, Public(run), StringComparison.Ordinal);
+        if (run is RunResult.EvalFailure failure)
+        {
+            Assert.StartsWith("while evaluating call to F: while evaluating call to repeat: `repeat` cannot bind the current loop state to its step",
+                Assert.Single(failure.Errors).Message, StringComparison.Ordinal);
+        }
 
-        var expected = Public(failure);
-        Assert.Equal(expected, Public(await KatLangEngine.RunAsync(source)));
+        Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
         var program = Parse(source);
         var chain = Outcome(Evaluator.RunCountedObserved(program, enableOptimizations: false).Result);
         Assert.Equal(chain, Outcome(Evaluator.RunCountedObserved(program).Result));
@@ -1135,13 +999,14 @@ public class SupplyTimeClassificationTests
 
     /// <summary>
     /// The captured plan <c>A(1)</c>'s callee cell (read through the internal META seam: <c>Spy</c> captures the plan
-    /// cell unforced), on the synchronous engine and the forced twin. D1 and D2 are now RUNTIME PROJECTIONS (identity-
-    /// only before the change, when setup projected <c>y</c>). D1i remains a runtime projection. S1's static route
-    /// keeps its cell identity-only. Every outcome is the one the ordinary program gives.
+    /// cell unforced), on the synchronous engine and the forced twin. D1 and D2 are RUNTIME PROJECTIONS (identity-only
+    /// before Option S, when setup projected <c>y</c>). D1i remains a runtime projection. S1's static route keeps its cell
+    /// identity-only. Every outcome is the one the ordinary program gives: since C2-1 (2026-12-10) D1 and D2 select
+    /// <c>Box(0)</c>'s declared member (IllegalInEval before).
     /// </summary>
     [Theory]
-    [InlineData("D1", true, "err IllegalInEval")]
-    [InlineData("D2", true, "err IllegalInEval")]
+    [InlineData("D1", true, "ok 5 n=1")]
+    [InlineData("D2", true, "ok S[5, 0, 5] n=1")]
     [InlineData("D1i", true, "ok 8 n=1")]
     [InlineData("S1", false, "ok 5 n=1")]
     public async Task CapturedCalleeCellKind_FollowsWhatSupplyCanKnow(string id, bool runtime, string outcome)
@@ -1172,21 +1037,25 @@ public class SupplyTimeClassificationTests
     }
 
     // D1's first callee cell was established before anyone read the receiver. Its VALUE demand
-    // settled the declared-member route, then failed the static path selection. Classify the
-    // same name afresh in its captured activation to distinguish reuse from deferring again.
+    // selected Box(0)'s declared member through the alias's binding cell (C2-1). Classify the same
+    // name afresh in its captured activation: before C2-1 the settled member route made the fresh
+    // classification static; now `A = R.Algorithm` over `R = y` is a runtime row whose edge is
+    // decided when the alias is used, so the fresh cell is a runtime projection again, through the
+    // same binding cell, and the continuation check still stops it.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SettledMemberRoute_ChangesFreshClassification_AndChecksContinuation(bool asyncEngine)
+    public async Task RuntimeAliasCallee_FreshClassificationStaysRuntime_AndChecksContinuation(bool asyncEngine)
     {
         var (result, captured) = await RunSpy(D1, asyncEngine);
-        Assert.IsType<EvalError.IllegalInEval>(result.Error.UnwrapContext());
+        Assert.Equal("ok 5 n=1", Outcome(result));
         var plan = Assert.IsType<Evaluator.InvocationPlan>(captured.Suspension);
         var original = plan.CalleeCell;
         Assert.True(original.HasRuntimeProjection);
 
-        var settled = Evaluator.CalleeCellOf(plan);
-        Assert.False(settled.HasRuntimeProjection);
+        var fresh = Evaluator.CalleeCellOf(plan);
+        Assert.True(fresh.HasRuntimeProjection);
+        Assert.NotSame(original, fresh);
         var limit = plan.Caller.Budget.RetainTerminal(new EvalError.EvaluationStepLimitExceeded(1));
         var stopped = Evaluator.CalleeCellOf(plan);
         Assert.True(stopped.HasRuntimeProjection);

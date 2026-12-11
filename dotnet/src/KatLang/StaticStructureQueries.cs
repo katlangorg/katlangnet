@@ -277,6 +277,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
 
     public bool IsClosureObserver(StaticQueryKey key) => key.Projection is StaticQueryProjection.OpenMemberAbsence
         or StaticQueryProjection.EmptyOpenNamespace or StaticQueryProjection.FallbackParticipation or StaticQueryProjection.PreservedOpenPresence
+        or StaticQueryProjection.NonRuntimeReceiver
         or StaticQueryProjection.ReceiverExpansionVerdict or StaticQueryProjection.OpenReceiverExpansionVerdict
         or StaticQueryProjection.DeferredOpenPresence;
 
@@ -328,6 +329,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         Observations?.RecordStaticQueryEvaluation(key);
         var context = ContextOf(key.Scope);
         if (key.Projection is StaticQueryProjection.OpenMemberAbsence or StaticQueryProjection.EmptyOpenNamespace or StaticQueryProjection.FallbackParticipation or StaticQueryProjection.PreservedOpenPresence
+            or StaticQueryProjection.NonRuntimeReceiver
             && reader.Read(key).Kind == StaticFactKind.Yes)
             return StaticQueryStep.Complete(StaticFact.Yes);
         if (key.Kind == StaticQueryKind.TargetWalk && key.Projection == StaticQueryProjection.TargetCycle)
@@ -346,6 +348,8 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
                 new NamespaceCertificate(this, reader).OpenAbsence(key.Scope, key.Node!, key.Name, key.Stratum),
             StaticQueryKind.MissSelection when key.Projection == StaticQueryProjection.FallbackParticipation =>
                 new NamespaceCertificate(this, reader).FallbackParticipation(key.Scope, (Expr.DotCall)key.Node!),
+            StaticQueryKind.TargetWalk when key.Projection == StaticQueryProjection.NonRuntimeReceiver =>
+                new NamespaceCertificate(this, reader).NonRuntimeReceiver(key.Scope, key.Node!),
             StaticQueryKind.Members => new StaticFact(StaticFactKind.Members, key.Scope, Data: context.Members),
             StaticQueryKind.Binding when key.Projection == StaticQueryProjection.OpenMatches => OpenMatches(context, key, reader),
             StaticQueryKind.Binding when key.Projection == StaticQueryProjection.DeferredOpenPresence => DeferredOpenPresence(context, key, reader),
@@ -571,15 +575,20 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         if (selected.IsUnknown || selected.Kind == StaticFactKind.Structure) return selected;
         if (edge.UsesDotAlgorithmIntrinsic()) return new(StaticFactKind.Runtime, context.Key);
         if (selected.Kind != StaticFactKind.Runtime) return StaticFact.Missing;
-        // OD-B exempts a written parameter-rooted path only. A property whose VALUE
-        // reads a parameter does not turn every path through that property into an alias.
+        // OD-B exempts a written path whose receiver is known only at run time: rooted at a parameter, or reaching
+        // a runtime-target alias through a declared head (owner decision C2-1, 2026-12-10: `A = R.Inc` with
+        // `R = y` is `A = y.Inc`, whatever the member's name). A receiver that is only an unbound name is none.
         Expr head = edge.Target;
         while (head is Expr.DotCall { Args: null } parent) head = parent.Target;
         if (head is Expr.Param) return new(StaticFactKind.Runtime, context.Key);
         var root = head is Expr.Resolve resolve
             ? reader.Read(StaticQueryKey.Binding(context.Key, resolve.Name, stratum)) : StaticFact.Missing;
-        return root.HasUnknownSelection ? StaticFact.Unknown
-            : root.Kind == StaticFactKind.Parameter ? new(StaticFactKind.Runtime, context.Key) : StaticFact.Missing;
+        if (root.HasUnknownSelection) return StaticFact.Unknown;
+        if (root.Kind == StaticFactKind.Parameter) return new(StaticFactKind.Runtime, context.Key);
+        if (root.Kind != StaticFactKind.Declaration && head is not Expr.AlgorithmExpr) return StaticFact.Missing;
+        // A declared head reaches run time only through a runtime-target alias. A receiver return the checks above have
+        // not decided yet would make this path a miss instead (the pending arm), so stay undecided until they have.
+        return ReceiverReturnDecided(context, stratum, reader) ? new(StaticFactKind.Runtime, context.Key) : StaticFact.Unknown;
     }
 
     private static Expr? WrittenReferenceRow(BodyContext context)
@@ -670,6 +679,27 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         if (!own.IsUnknown) return false;
         return reader.Read(Project(StaticQueryKind.TargetWalk, context.Key,
             direct ? StaticQueryProjection.OpenReceiverExpansionVerdict : StaticQueryProjection.ReceiverExpansionVerdict, stratum: stratum)).Kind == StaticFactKind.Yes;
+    }
+
+    /// <summary>
+    /// Whether <see cref="HasPendingReceiverReturn"/> (not direct) answered from decided facts: its recipe and, where the
+    /// recipe leaves the question to them, the body's own summary and exact walk. Its false is otherwise provisional.
+    /// </summary>
+    private bool ReceiverReturnDecided(BodyContext context, StaticCycleCheck stratum,
+        StaticQueryReader<StaticQueryKey, StaticFact> reader)
+    {
+        var cycle = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key, StaticQueryProjection.ReceiverExpansionCycle, stratum: stratum));
+        if (cycle.IsUnknown) return false;
+        if (cycle.Kind == StaticFactKind.Refused)
+        {
+            var step = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key, StaticQueryProjection.ReceiverExpansionStep, stratum: stratum));
+            if (step.IsUnknown) return false;
+            if (step.Kind == StaticFactKind.ExpansionPending) return true;
+        }
+        if (!IsExpandable(context) || WrittenReferenceRow(context) is not Expr.DotCall { Args: null }) return true;
+        var own = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key, StaticQueryProjection.ReceiverExpansionNav, stratum: stratum));
+        if (!own.IsUnknown) return true;
+        return !reader.Read(Project(StaticQueryKind.TargetWalk, context.Key, StaticQueryProjection.ReceiverExpansionVerdict, stratum: stratum)).IsUnknown;
     }
 
     /// <summary>

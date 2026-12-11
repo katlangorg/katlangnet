@@ -212,18 +212,34 @@ internal sealed partial class StaticStructureQueries
             name, length: uses.Count));
         var result = And(unbound, participation);
         if (result.Kind == StaticFactKind.No || ReferenceEquals(context.Key, Root)) return result;
-        // OD-B is decided from pre-existing ownership, excluding this body's candidate inference.
-        if (context.Body is Algorithm.User { ParameterPatterns.Count: 0, Output.Count: 1 } body
-            && context.Syntax.Rows.Count == 1 && body.Output[0] is Expr.DotCall { Args: null })
+        // OD-B applies to a whole lone reference row. A name the row itself might infer is not
+        // a pre-existing runtime receiver, even though Q3 treats a missing head as dynamic.
+        if (context.Body is not Algorithm.User { ParameterPatterns.Count: 0, Output.Count: 1 } body
+            || context.Syntax.Rows.Count != 1 || body.Output[0] is not Expr.DotCall { Args: null } row)
+            return result;
+
+        var head = row.Target.UnwrapGraceOperand();
+        while (head is Expr.DotCall { Args: null } edge) head = edge.Target.UnwrapGraceOperand();
+        if (head is Expr.Param) return StaticFact.No;
+        if (head is Expr.Resolve resolve)
         {
-            var head = body.Output[0];
-            while (head is Expr.DotCall { Args: null } edge) head = edge.Target;
-            var parameterRoot = head is Expr.Param ? StaticFact.Yes : head is Expr.Resolve resolve
-                ? reader.Read(Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.InferenceBinding, resolve.Name)) : StaticFact.No;
-            var exemption = parameterRoot.HasUnknownSelection ? StaticFact.Unknown : parameterRoot.Kind == StaticFactKind.Parameter ? StaticFact.Yes : StaticFact.No;
-            return exemption.Kind == StaticFactKind.Yes ? StaticFact.No : exemption.IsUnknown ? StaticFact.Unknown : result;
+            var binding = reader.Read(Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.InferenceBinding, resolve.Name));
+            if (binding.HasUnknownSelection) return StaticFact.Unknown;
+            if (binding.Kind == StaticFactKind.Parameter) return StaticFact.No;
+            if (binding.Kind != StaticFactKind.Declaration) return result;
         }
-        return result;
+        else if (head is not Expr.AlgorithmExpr) return result;
+
+        // Ask the same receiver question as member selection. It stops at a carrier's own
+        // structure and follows a transparent alias even when its callee comes from a call reference.
+        var receiver = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key,
+            StaticQueryProjection.Receiver, node: row.Target));
+        if (!receiver.IsUnknown) return receiver.Kind == StaticFactKind.Runtime ? StaticFact.No : result;
+        // A receiver return (A = A.F) may need this input before Q3 settles. Keep the
+        // fallback only if every possible receiver agrees that OD-B cannot apply.
+        if (result.IsUnknown) return StaticFact.Unknown;
+        return reader.Read(Project(StaticQueryKind.TargetWalk, context.Key,
+            StaticQueryProjection.NonRuntimeReceiver, node: row.Target));
     }
 
     private StaticFact Inputs(BodyContext context, StaticQueryReader<StaticQueryKey, StaticFact> reader)

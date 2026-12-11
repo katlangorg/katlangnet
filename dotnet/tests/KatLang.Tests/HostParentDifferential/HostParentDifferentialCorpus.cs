@@ -1512,7 +1512,7 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(Early(EarlyOpen, AlgorithmEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25d", "R-1 held member call: the same early .Algorithm; Q runs Invoke(), refused at Sub",
                 MisExposedSource(Early(EarlyOpen, AlgorithmEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
-            Case("HP-25e", "R-1 held member call: A(1) runs repeat(v, 2), whose setup decides the route early (its rounds project the callee); Q runs the plan's VALUE, refused at Sub",
+            Case("HP-25e", "R-1 held member call: A(1) runs repeat(v, 2), whose setup selects the member early without recording the route (C2-1; its rounds project the callee); Q runs the plan's VALUE, refused at Sub",
                 MisExposedSource(Early(EarlyOpen, LoopEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25f", "R-1 held member call: the same early loop setup; Q runs Invoke(), refused at Sub",
                 MisExposedSource(Early(EarlyOpen, LoopEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
@@ -1691,9 +1691,9 @@ public static class HostParentDifferentialCorpus
             // also guards Lean's exposure judgment on it), and the generated guards compare only what both engines observe: the outcome, the structured
             // error, the value's identity, the published entries and, for the R-1 family HP-29, the consumed open selections.
             // Each study's engine-internal evidence is kept apart and labelled with its one engine: Lean's runtime-declaration
-            // counter for HP-30 (HostParentDifferentialTests.RuntimeDeclarationWitnesses, LEAN ONLY guards) and C#'s resumed
-            // parked chases and chase work on retries for HP-31 (HostParentDifferentialTests.ParkedChaseWitnesses_ResumeTheirParkedChases,
-            // C# ONLY).
+            // counter for HP-30 (HostParentDifferentialTests.RuntimeDeclarationWitnesses, LEAN ONLY guards) and C#'s retries and
+            // chase work for HP-31, whose chases park no longer since owner decision C2-1
+            // (HostParentDifferentialTests.ParkedChaseWitnesses_RetryWithoutParking_SinceRouteDecisionsProjectNothing, C# ONLY).
 
             // HP-29: R-1, A RETAINED ALIAS WITH NO PROPERTY OF ITS OWN (the propertyless-alias refusal's source witness S6;
             // RetainedCellReuseMessageTests pins its diagnostic text). The root row's `X.Algorithm(0)` first establishes the

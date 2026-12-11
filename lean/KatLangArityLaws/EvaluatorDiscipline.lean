@@ -563,8 +563,8 @@ theorem disc_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM
   unfold resolveAliasStepWith; exact disc_staticPathSelectWith structureOf h step target (ctx.push step)
 
 theorem disc_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (h : ∀ a c, Disciplined (structureOf a c)) (receiver : Expr) (ctx : EvalCtx) :
-    Disciplined (aliasRouteIsIntrinsicWith structureOf receiver ctx) := by
+    (h : ∀ a c, Disciplined (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx) :
+    Disciplined (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have := disc_aliasStepNavigateWith structureOf h
   have := disc_lookupOpenProperties
   have := disc_lookupOpenPropertiesInParentChain

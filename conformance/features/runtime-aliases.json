@@ -345,5 +345,246 @@
     ],
     "explanation": "`Pass` forwards its parameter to `G`, which never calls it. `Fwd` forwards its parameters to `Use`, which reads `t` first (`tick()` is 1) and then calls `f(t)`. That call resolves `A` and projects `y`. `Mark`'s `tick()` is 2, `Ref` is read once and `K(1)` is 2. The row's `tick()` is 3. The aliases `R` and `A` publish nothing.",
     "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` when it supplied `A` to `Pass`. The synchronous engines gave S[0, 3, 3] (`t` was 2) and the asynchronous ones threw UnreachableException (META-S3-0b). Lean gives S[0, 2, 3]. The probes pass `A` directly to `G` and `Use` (formerly S[0, 3, 3]) and pass an alias of the alias (formerly S[0, 2]). The plain `K` is a control that always agreed."
+  },
+  {
+    "id": "runtime-alias-algorithm-member-grouped-on-a-parameter",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(z) = z * 10\n  0\n}\nF(y) = (y.Algorithm)(1)\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "explanation": "`Algorithm` is an ordinary member name: `y.Algorithm` selects the declared member `Algorithm` of `y`'s value `Box`, as `y.N` selects a member `N`, so `(y.Algorithm)(1)` is 10.",
+    "notes": "Unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-algorithm-member-alias-of-a-parameter",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(z) = z * 10\n  0\n}\nF(y) = {\n  A = y.Algorithm\n  A(1)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "explanation": "The callable alias `A = y.Algorithm` targets a member path whose head, the parameter `y`, is known only at run time, so `A` decides the edge member-first when it is used: `A(1)` calls `Box`'s declared member `Algorithm` (10).",
+    "notes": "Unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-algorithm-member-grouped-through-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(z) = z * 10\n  0\n}\nF(y) = {\n  R = y\n  (R.Algorithm)(1)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "explanation": "Through the runtime alias `R = y`, `(R.Algorithm)(1)` selects `Box`'s declared member `Algorithm` as `(y.Algorithm)(1)` does: 10.",
+    "notes": "Unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-algorithm-member-dotted-through-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(z) = z * 10\n  0\n}\nF(y) = {\n  R = y\n  R.Algorithm(1)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "explanation": "The dotted call `R.Algorithm(1)` selects `Box`'s declared member `Algorithm` through `R = y`: 10.",
+    "notes": "Unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-algorithm-member-alias-of-a-static-path",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(z) = z * 10\n  0\n}\nR = Box\nA = R.Algorithm\nA(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "explanation": "`R = Box` is a static reference, so `A = R.Algorithm` is an alias of `Box`'s declared member `Algorithm`, and `A(1)` is 10.",
+    "notes": "Unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-algorithm-member-alias-of-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(z) = z * 10\n  0\n}\nF(y) = {\n  R = y\n  A = R.Algorithm\n  A(1)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "explanation": "An alias is classified by what its target denotes, not by its spelling: `R.Algorithm` is a member path whose head `R` is an alias of the parameter `y`, so `A` decides the edge member-first when it is used, exactly as `A = y.Algorithm` does, and `A(1)` calls `Box`'s declared member `Algorithm`: 10.",
+    "notes": "Owner decision 2026-12-10 (C2-1): formerly IllegalInEval (`callable alias target R.Algorithm is not a name or a declared member path`): the spelling `.Algorithm` made the row a runtime alias whose static step could not select a declared member through a runtime receiver."
+  },
+  {
+    "id": "runtime-alias-member-dotted-through-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(k) = k + 1\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  R = y\n  R.Algorithm(5)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "`R.Algorithm(5)` selects `Box`'s declared member `Algorithm` through `R = y`: 6.",
+    "notes": "C-Q1 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-member-algorithm-alias-of-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(k) = k + 1\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  R = y\n  A = R.Algorithm\n  A(5)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "`A = R.Algorithm` behaves like `A = y.Algorithm`: when `A` is used it selects `Box`'s declared member `Algorithm`, and `A(5)` is 6.",
+    "notes": "Owner decision 2026-12-10 (C2-1), C-Q2 of the rule-consolidation review: formerly IllegalInEval (`callable alias target R.Algorithm is not a name or a declared member path`)."
+  },
+  {
+    "id": "runtime-alias-member-alias-of-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(k) = k + 1\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  R = y\n  A = R.Inc\n  A(5)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Box = {\n  public Algorithm(k) = k + 1\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  R = y\n  A = R.Inc\n  C = A\n  C(5), A(6)\n}\nF(Box)",
+        "expectedNeutral": "ok raw=S[6, 7] n=1"
+      }
+    ],
+    "explanation": "`A = R.Inc` behaves like `A = y.Inc`: its target is a member path through the runtime alias `R = y`, so `A` is a callable alias that selects `Box`'s member `Inc` when it is used, and `A(5)` is 6. Whether a row is an alias depends on what its target denotes, whatever the member's name.",
+    "notes": "Owner decision 2026-12-10 (C2-1), C-Q3 of the rule-consolidation review: formerly ArityMismatch (`Property 'Inc' on `R` expects 1 parameter, but was called with 0 arguments.`): only the spelling `.Algorithm` made a row through `R` an alias, so `A` was a property whose body read `R.Inc` without arguments. The probe is an alias of `A` (formerly ArityMismatch too)."
+  },
+  {
+    "id": "runtime-alias-member-algorithm-alias-of-a-parameter",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(k) = k + 1\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  A = y.Algorithm\n  A(5)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "`A = y.Algorithm` selects `Box`'s declared member `Algorithm` when it is used: 6.",
+    "notes": "C-Q4 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-member-alias-of-a-parameter",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(k) = k + 1\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  A = y.Inc\n  A(5)\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "`A = y.Inc` selects `Box`'s member `Inc` when it is used: 6.",
+    "notes": "C-Q5 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "runtime-alias-member-value-alias-of-a-runtime-alias",
+    "category": "name-resolution",
+    "source": "Box = {\n  public V = 7\n  0\n}\nF(y) = {\n  R = y\n  A = R.V\n  A, A()\n}\nF(Box)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(7, 7)"
+      }
+    ],
+    "expectedRaw": "S[7, 7]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Box = {\n  public V = tick()\n  0\n}\nF(y) = {\n  R = y\n  A = R.V\n  A, A(), A\n}\nF(Box)",
+        "expectedNeutral": "ok raw=S[1, 2, 1] n=1"
+      }
+    ],
+    "explanation": "`A = R.V` is an alias of the member path `y.V`, so reading `A` and calling `A()` both read `Box`'s member `V`: 7 and 7. The probe makes the member a `tick()`: both reads of `A` give the member's one value (1), while the explicit call `A()` is fresh and runs `tick()` again (2).",
+    "notes": "Owner decision 2026-12-10 (C2-1): formerly ArityMismatch (`Property 'A' expects 1 parameter, but was called with 0 arguments.`): the row was not an alias, and the front end inferred the unresolved name `V` as an implicit parameter of `A`."
+  },
+  {
+    "id": "runtime-alias-member-path-infers-no-parameter",
+    "category": "name-resolution",
+    "source": "Dbl(t) = 2\nBox = {\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  R = y\n  A = R.Twice\n  A(Dbl)\n}\nF(Box)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "probes": [
+      {
+        "source": "Dbl(t) = 2\nBox = {\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  A = y.Twice\n  A(Dbl)\n}\nF(Box)",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Box = {\n  public Inc(k) = k + 1\n  0\n}\nF(y) = {\n  R = y\n  A = R.Nope\n  A(5)\n}\nF(Box)",
+        "expectedNeutral": "err arity"
+      }
+    ],
+    "explanation": "`A = R.Twice` is an alias of a member path through the runtime alias `R = y`, like `A = y.Twice`: a member name is never inferred as a parameter (OD-B), so `A` takes no argument and `A(Dbl)` is refused (ArityMismatch), as through the parameter itself (the first probe).",
+    "notes": "Owner decision 2026-12-10 (C2-1): formerly 2. The row was not an alias, so the front end inferred the unresolved name `Twice` as an implicit parameter of `A`, and `A(Dbl)` evaluated `R.Twice` as the lexical extension `Dbl(Box)`. The parameter spelling `A = y.Twice` (the first probe) was already refused this way (OD-B, ALIAS-UNIFY-1). The second probe, a missing member called with an argument, formerly reported NotAnAlgorithm: the inferred parameter `Nope` was bound to 5."
+  },
+  {
+    "id": "runtime-alias-declared-member-is-the-captured-callee",
+    "category": "name-resolution",
+    "source": "Cap(meta r) = r\nSpy(x) = 0\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nW(v) = if(Spy(v) == 0, Cap(v).Algorithm, 0)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  W(A(1))\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "5"
+      }
+    ],
+    "expectedRaw": "5",
+    "expectedEmittedCount": 1,
+    "explanation": "`W` receives the call `A(1)` unevaluated, and `Cap(v).Algorithm` is its callee. `A = R.Algorithm` selects, through `R = y`, the declared member `Algorithm` of `y`'s value `Box`, a property whose value is 5; reading the callee runs `Mark`'s `tick()` once.",
+    "notes": "Owner decision 2026-12-10 (C2-1) (D1 of `SupplyTimeClassificationTests`): formerly IllegalInEval (`callable alias target R.Algorithm is not a name or a declared member path`)."
+  },
+  {
+    "id": "runtime-alias-declared-member-after-a-projection-and-an-unused-loop",
+    "category": "name-resolution",
+    "source": "Cap(meta r) = r\nSpy(x) = 0\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nW(v) = if(Spy(v) == 0, Cap(v).Algorithm, 0)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  Cap(y(0)).Algorithm(5), repeat(A(0), 0), W(A(1))\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(5, 0, 5)"
+      }
+    ],
+    "expectedRaw": "S[5, 0, 5]",
+    "expectedEmittedCount": 1,
+    "explanation": "The first row calls `Box` through `y`'s callee with 5 (its output row is `k`), the unused loop returns its initial state 0 without calling `A`, and the third row reads the declared member `Algorithm` that `A` selects through `R = y` (5). `Mark`'s `tick()` runs once.",
+    "notes": "Owner decision 2026-12-10 (C2-1) (D2 of `SupplyTimeClassificationTests`): formerly IllegalInEval, as D1."
   }
 ]

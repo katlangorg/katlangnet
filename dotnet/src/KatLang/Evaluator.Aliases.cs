@@ -31,7 +31,7 @@ public static partial class Evaluator
 {
     /// <summary>
     /// Which reading of an alias a chase performs (M4★; Lean's <c>followCarriers</c> /
-    /// <c>projectRuntime</c> flags of <c>resolveAliasChase</c>; <see cref="AliasChase.SupplyClassification"/> is C#-only).
+    /// <c>projectRuntime</c> flags of <c>resolveAliasChase</c>).
     /// </summary>
     internal enum AliasChase : byte
     {
@@ -46,20 +46,12 @@ public static partial class Evaluator
 
         /// <summary>
         /// The static structure of a member path's receiver: references followed statically, a carrier is the end, no
-        /// runtime step of its own projected (<c>false</c>, <c>false</c>). An <c>.Algorithm</c> route decision inside it
-        /// still reads its receiver through the projecting STRUCTURE chase (Lean <c>aliasStepIsRuntime</c>).
+        /// runtime step projected (<c>false</c>, <c>false</c>). A route decision of an alias step reads its receiver
+        /// through this static structure too (owner decision C2-1, 2026-12-10; Lean <c>aliasStepIsRuntime</c>), so NOTHING
+        /// is projected: the supply-time classification (C# implementation only; Option S, owner decision 2026-12-07)
+        /// is this chase (<see cref="StructureReachesRuntimeAlias"/>).
         /// </summary>
         StaticStructure,
-
-        /// <summary>
-        /// THE SUPPLY-TIME CLASSIFICATION (C# implementation only; Option S, owner decision 2026-12-07): the static
-        /// structure (<c>false</c>, <c>false</c>) with NOTHING projected, its route decisions included. A route decision
-        /// reads its receiver through the static structure too, so it reads only static facts and SETTLED decisions; a
-        /// decision that would have to project a runtime receiver is left open and unsettled, and the whole chase then
-        /// ends RUNTIME: resolving the alias needs runtime work. Lean classifies nothing (<c>supplyNeed</c>). Read by
-        /// <see cref="StructureMayReachRuntimeAlias"/>.
-        /// </summary>
-        SupplyClassification,
     }
 
     private static bool FollowsCarriers(AliasChase chase) => chase is AliasChase.Invocation or AliasChase.Value;
@@ -147,10 +139,19 @@ public static partial class Evaluator
     /// <c>A = A.Algorithm</c>), never an invocation or VALUE chase's, whose steps are no structure
     /// computation (<c>A = B</c> / <c>B = { public F(x) = x * x ⏎ A.F }</c>: <c>A(3)</c> is <c>F(3)</c>, the
     /// receiver <c>A</c> read through its structure <c>B</c>). Lean: <c>EvalBody.resolveAliasChase</c>.</para>
-    /// <para>NO HOST RECURSION (C# host safety only; Lean has no host stack): those nested structure computations
-    /// run on the explicit stack of ONE <see cref="AliasChaseMachine"/>, never as host frames, so one chase over a
-    /// chain of any length — whose links are names, member paths through alias receivers or <c>.Algorithm</c>
-    /// links — needs constant host stack and work linear in the links it passes.</para>
+    /// <para>NO HOST RECURSION IN A CHASE (C# host safety only; Lean has no host stack): those nested structure
+    /// computations run on the explicit stack of ONE <see cref="AliasChaseMachine"/>, never as host frames, and they
+    /// project nothing, so every STATIC step and every route decision of a chain of any length — whose links are
+    /// names, member paths through alias receivers or <c>.Algorithm</c> links — needs constant host stack and work
+    /// linear in the links it passes.</para>
+    /// <para>A RUNTIME STEP'S PROJECTION IS AN EVALUATION (owner decision 2026-12-11, option (c)), not a chase step:
+    /// the alias's ONE binding cell evaluates its row, and a row whose receiver is the next runtime link
+    /// (<c>A1 = A2.Algorithm</c>, <c>A2 = A3.Algorithm</c>, … over a receiver that declares no such member) projects
+    /// that link's cell inside it, in the order Lean evaluates them. A chain of such links therefore nests one
+    /// evaluation per link and needs host stack in proportion to its length, as nested calls do: a chain longer than
+    /// its thread's stack stops at the cell's stack backstop with the terminal
+    /// <see cref="EvalError.EvaluationStackExhausted"/> resource limit, never a host stack overflow, and the
+    /// asynchronous twin continues on a fresh stack instead.</para>
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static EvalResult<AliasChaseEnd> ChaseAlias(Algorithm.Alias alias, EvalCtx ctx, AliasChase chase, Property? binding = null)
@@ -200,13 +201,10 @@ public static partial class Evaluator
     /// recorded-only outcome is never recorded: it stays flow-local and is navigated again. A reused decision
     /// that read projections first observes the run's continuation exactly as its first projection would
     /// (cancellation, terminal run).</para>
-    /// <para>THE SUPPLY-TIME CLASSIFICATION (<see cref="AliasChase.SupplyClassification"/>, C# implementation only;
-    /// Option S, owner decision 2026-12-07) runs this machine WITHOUT PROJECTING ANYTHING. Its route decisions reuse a
-    /// settled decision, and otherwise navigate with every alias receiver read through its STATIC structure. A receiver
-    /// whose static structure ends at a runtime-target alias could be read only by projecting it, so the decision is
-    /// left OPEN: never settled (a later projecting navigation decides it), the step counts as runtime, and the root
-    /// chase ends RUNTIME whatever the rest of it reaches. A decision decided without a projection is the one a
-    /// projecting navigation computes: it reaches no runtime step, so it projects nothing there either.</para>
+    /// <para>NO ROUTE DECISION PROJECTS (owner decision C2-1, 2026-12-10): every alias receiver a decision reads is read
+    /// through its STATIC structure, and a receiver whose static structure ends at a runtime-target alias makes the step
+    /// RUNTIME. So the static structure chase — the supply-time classification (C# implementation only; Option S, owner
+    /// decision 2026-12-07) — computes exactly the decisions a projecting chase computes, projecting nothing.</para>
     /// <para>PARKED CHASES (async resolution, implementation-only). Inside an asynchronous resolution's
     /// observation (<see cref="ResolveAsync{TState,T}"/>), a runtime projection reported pending suspends the whole
     /// machine in the resolution's flow-local record instead of unwinding it; the resolver's result is discarded
@@ -238,21 +236,12 @@ public static partial class Evaluator
         // The observation attempt that parked this machine, or null while it runs.
         private NeedCell.ObservationScope? _parkedIn;
 
-        // Whether a route decision of the supply-time classification was left open (it would have to project).
-        private bool _routeLeftOpen;
-
         private HashSet<AliasChaseVisit> Structure => _structure ??= [];
 
         private List<AliasChaseVisit> Undo => _undo ??= [];
 
-        // The chase a route decision reads an alias receiver or member through: the projecting STRUCTURE chase (Lean
-        // `aliasStepIsRuntime`), or the static structure in the supply-time classification, which projects nothing.
-        private AliasChase RouteReceiverChase
-            => _rootChase == AliasChase.SupplyClassification ? AliasChase.StaticStructure : AliasChase.Structure;
-
         /// <summary>
         /// The chase of <paramref name="alias"/> read by <paramref name="chase"/>, from the binding <paramref name="binding"/>'s memo.
-        /// The supply-time classification ends RUNTIME at <paramref name="alias"/> when it left a route decision open.
         /// </summary>
         internal EvalResult<AliasChaseEnd> Chase(Algorithm.Alias alias, EvalCtx ctx, AliasChase chase, Property? binding)
         {
@@ -264,9 +253,7 @@ public static partial class Evaluator
             _rootBinding = binding;
             _frames.Add(root);
             Run();
-            return _routeLeftOpen
-                ? EvalResult<AliasChaseEnd>.Ok(new AliasChaseEnd(AliasChaseEndKind.Runtime, alias, null))
-                : root.End;
+            return root.End;
         }
 
         /// <summary>
@@ -375,14 +362,19 @@ public static partial class Evaluator
 
         /// <summary>
         /// One iteration of the chase loop from its top: the end (a non-alias, or a carrier for a chase that stops
-        /// there), a remembered static end, the visit, then the step's kind — a RUNTIME step when its target is a
-        /// runtime row (<see cref="AliasTargetRows.IsRuntimeRow"/>) and, for an <c>.Algorithm</c> link whose
-        /// receiver is not a parameter, the edge takes the intrinsic route in the alias's own scope, decided
-        /// member-first exactly as the dot route decides it (<see cref="NavigateRoute"/>); a receiver that declares
-        /// a member <c>Algorithm</c> is an ordinary static step, and a parameter-headed row is runtime without
-        /// navigating. The receiver's structure is read within the asking chase's structure context: a receiver
-        /// leading back into a structure computation in progress (<c>A = A.Algorithm</c>; <c>A = B.Algorithm</c>
-        /// with <c>B = A</c>) is a cycle inside the decision — a route failure, hence a runtime step, whose
+        /// there), a remembered static end, the visit, then the step's kind, decided by what its target DENOTES,
+        /// never by its spelling (owner decision C2-1, 2026-12-10): a name is a static step; a parameter and a
+        /// parameter-rooted path are known only at run time, a RUNTIME step; an edge whose receiver statically
+        /// declares the member (<see cref="AliasTargetRows.MayBeRuntimeRow"/>) is the static step it denotes; over a
+        /// COMPUTED head (a call or dot result, any value) only an edge whose structural miss takes the call
+        /// reference's callee has a runtime outcome, so another name's edge is the static step; any other edge is
+        /// decided member-first in the alias's own scope, exactly as the dot route decides it
+        /// (<see cref="NavigateRoute"/>) — a declared member is the static step, a receiver known only at run time
+        /// makes the step RUNTIME for every member name, and only on a structural miss does an <c>Algorithm</c> edge
+        /// take its one fallback, the call reference's callee (a runtime link). A static receiver's structure is
+        /// read through the STATIC structure chase within the asking chase's structure context: a receiver leading
+        /// back into a structure computation in progress (<c>A = A.Algorithm</c>; <c>A = B.Algorithm</c> with
+        /// <c>B = A</c>) is a cycle inside the decision — a route failure, hence for a link a runtime step, whose
         /// projection then re-enters its own flight (<see cref="EvalError.DemandCycle"/>, NEED-09) — never an
         /// unbounded re-entry of the decision. Lean: <c>resolveAliasChase</c>, <c>aliasStepIsRuntime</c>.
         /// </summary>
@@ -412,10 +404,12 @@ public static partial class Evaluator
             if (!Visit(frame, AliasChaseVisit.Of(step)))
                 return Finish(frame, AliasCycleError(step));
 
-            if (!AliasTargetRows.IsRuntimeRow(step.Target))
+            if (!AliasTargetRows.MayBeRuntimeRow(step.Target))
                 return TakeStep(frame, step, runtime: false, out child);
             if (step.Target is not Expr.DotCall edge || HasParameterHead(edge))
                 return TakeStep(frame, step, runtime: true, out child);
+            if (!HasStaticRouteHead(edge) && !edge.UsesDotAlgorithmIntrinsic())
+                return TakeStep(frame, step, runtime: false, out child);
             if (SettledRoute(step, frame.Ctx) is { } settled)
                 return TakeStep(frame, step, settled, out child);
             BeginRoute(frame, step, edge);
@@ -438,12 +432,7 @@ public static partial class Evaluator
             frame.Navigation = StepNavigation.None;
             if (runtime)
             {
-                // Once the supply-time classification left a route open, a step it ends at may be static for a
-                // deciding navigation, so it is no static end to remember (the memo stays a function of its key).
-                if (_routeLeftOpen)
-                    frame.Pending = null;
-                else
-                    PublishAliasTargetMemo(ref frame.Pending, new AliasStaticEnd(step, frame.Last));
+                PublishAliasTargetMemo(ref frame.Pending, new AliasStaticEnd(step, frame.Last));
                 if (!frame.Project)
                     return Finish(frame, EvalResult<AliasChaseEnd>.Ok(new AliasChaseEnd(AliasChaseEndKind.Runtime, step, frame.Last)));
                 _projections++;
@@ -623,7 +612,17 @@ public static partial class Evaluator
             return Select(frame, EvalResult<Algorithm>.Ok(frame.Value!));
         }
 
-        // Starts the route decision of the `.Algorithm` link `step` in the alias's own scope.
+        // Whether the argumentless member path `edge` is rooted at a name or a block, a receiver the route decision
+        // navigates statically; any other head (a call or dot result, any computed value) is resolved as the dot route
+        // resolves it (Lean `aliasStepIsRuntime`: `algorithmIntrinsicRoute` over a computed receiver).
+        private static bool HasStaticRouteHead(Expr.DotCall edge)
+        {
+            Expr head = edge.Target;
+            while (head is Expr.DotCall { Args: null } inner) head = inner.Target;
+            return head is Expr.Resolve or Expr.AlgorithmExpr;
+        }
+
+        // Starts the route decision of the member edge `step` in the alias's own scope.
         private void BeginRoute(ChaseFrame frame, Algorithm.Alias step, Expr.DotCall edge)
         {
             frame.Ctx.Budget.NoteAliasChaseVisit();
@@ -700,16 +699,20 @@ public static partial class Evaluator
         }
 
         /// <summary>
-        /// THE ROUTE DECISION of an <c>.Algorithm</c> link (Lean <c>aliasRouteIsIntrinsicWith</c>), its receiver
+        /// THE ROUTE DECISION of an alias step's member edge (Lean <c>aliasRouteIsIntrinsicWith</c> over a static
+        /// receiver path, <c>algorithmIntrinsicRoute</c> over a computed one; owner decision C2-1, 2026-12-10: the
+        /// member's name is no test), its receiver
         /// navigated exactly as <see cref="ResolveDotReceiver"/> navigates it — MIRROR OF that navigation, its head
         /// (<see cref="ResolveReceiverHead"/>, <see cref="ReceiverStructure"/>) and its alias members
         /// (<see cref="NavigatedAliasMemberStructure"/>), keep in lock-step — except that an ALIAS head or member is
-        /// read through its STRUCTURE by a nested chase in this chase's structure context instead of a host frame.
-        /// Then the ONE dot-edge decision (<see cref="IsAlgorithmIntrinsicRoute"/>): the intrinsic exactly on a
-        /// structural miss; a receiver navigation failure is the route's error, which makes the step RUNTIME.
-        /// In the supply-time classification the nested chase reads the STATIC structure (<see cref="RouteReceiverChase"/>),
-        /// and an alias whose static structure ends at a runtime-target alias leaves the decision open
-        /// (<see cref="LeaveRouteOpen"/>) instead of being projected.
+        /// read through its STATIC structure by a nested chase in this chase's structure context instead of a host
+        /// frame, so the decision projects nothing. An alias whose static structure ends at a runtime-target alias is
+        /// a receiver known only at run time: the step is RUNTIME, for every member name (<see cref="CrossRoute"/>,
+        /// Lean <c>aliasRuntimeReceiverMessage</c>). Otherwise the ONE dot-edge decision
+        /// (<see cref="IsAlgorithmIntrinsicEdge"/>): a declared member is the static step; only a structural miss of
+        /// an <c>Algorithm</c> edge is the runtime link, and every receiver navigation failure of such an edge makes
+        /// the step RUNTIME (the runtime cell's own failure); any other name's failure is its static step's, which
+        /// reports it (Lean <c>aliasRouteFailureIsRuntime</c>).
         /// Returns the nested chase to run, or null once <see cref="ChaseFrame.RouteIsRuntime"/> is decided.
         /// </summary>
         private ChaseFrame? NavigateRoute(ChaseFrame frame, EvalResult<AliasChaseEnd>? nested)
@@ -721,7 +724,7 @@ public static partial class Evaluator
                 if (nested is { } headEnd)
                 {
                     if (NeedsProjection(headEnd))
-                        return LeaveRouteOpen(frame);
+                        return CrossRoute(frame);
                     frame.Selected = ReceiverStructureOf(headEnd, head);
                     nested = null;
                 }
@@ -739,7 +742,7 @@ public static partial class Evaluator
 
                             var resolved = ProjectRawLookup(LookupLexicalNoted(ctx.CallStack[0], name, ctx), head.Span);
                             if (resolved.IsOk && resolved.Value is Algorithm.Alias headAlias)
-                                return Nest(headAlias, ctx, RouteReceiverChase, binding: null);
+                                return Nest(headAlias, ctx, AliasChase.StaticStructure, binding: null);
                             if (resolved.IsError)
                                 _taints++; // a failed lookup is never settled
                             frame.Selected = resolved;
@@ -750,12 +753,14 @@ public static partial class Evaluator
                         {
                             var wired = WireToCaller(ctx, block);
                             if (wired is Algorithm.Alias blockAlias)
-                                return Nest(blockAlias, ctx, RouteReceiverChase, binding: null);
+                                return Nest(blockAlias, ctx, AliasChase.StaticStructure, binding: null);
                             frame.Selected = EvalResult<Algorithm>.Ok(wired);
                             break;
                         }
 
                         default:
+                            // A computed head (an `Algorithm` edge's only, see AdvanceStep) is resolved as the dot route
+                            // resolves it; such a decision is never settled.
                             _taints++;
                             frame.Selected = ResolveAlg(head, ctx);
                             break;
@@ -772,7 +777,7 @@ public static partial class Evaluator
                 if (nested is { } memberEnd)
                 {
                     if (NeedsProjection(memberEnd))
-                        return LeaveRouteOpen(frame);
+                        return CrossRoute(frame);
                     // An alias member read through its STRUCTURE: a value-only runtime reference has none, so the
                     // edge is an ordinary dot result.
                     frame.Selected = memberEnd.IsError
@@ -803,7 +808,7 @@ public static partial class Evaluator
                         {
                             var wired = ChildOfInContext(receiver, member.Value, ctx);
                             if (wired is Algorithm.Alias memberAlias)
-                                return Nest(memberAlias, ctx, RouteReceiverChase, binding: null);
+                                return Nest(memberAlias, ctx, AliasChase.StaticStructure, binding: null);
                             frame.Selected = EvalResult<Algorithm>.Ok(wired);
                         }
                     }
@@ -820,11 +825,15 @@ public static partial class Evaluator
             }
 
             var navigated = frame.Selected;
-            // The receiver's own `Algorithm` member, if any, is selected with an accessibility check from the site.
-            if (navigated.IsOk && LookupPropBinding(navigated.Value, frame.Written!.Name, ctx.Budget) is { } declared && !IsExported(declared))
+            var written = frame.Written!;
+            // The receiver's own member, if any, is selected with an accessibility check from the site.
+            if (navigated.IsOk && LookupPropBinding(navigated.Value, written.Name, ctx.Budget) is { } declared && !IsExported(declared))
                 _taints++;
-            frame.RouteIsRuntime = (navigated.IsError && !IsAbsentIdentity(navigated.Error))
-                || IsAlgorithmIntrinsicEdge(frame.Written!, navigated.IsError ? null : navigated.Value, ctx);
+            // A receiver navigation failure (a value receiver included) makes a link's step RUNTIME; any other edge's
+            // failure is its static step's to report.
+            frame.RouteIsRuntime = navigated.IsError
+                ? written.UsesDotAlgorithmIntrinsic()
+                : IsAlgorithmIntrinsicEdge(written, navigated.Value, ctx);
             SettleRoute(frame, frame.RouteIsRuntime);
             return null;
         }
@@ -837,19 +846,19 @@ public static partial class Evaluator
             return ResolveAlg(edge, ctx);
         }
 
-        // A nested route-receiver end that only a projection could continue: the RUNTIME end of a static structure
-        // chase, which only the supply-time classification nests here (a projecting structure chase projects instead).
+        // A nested route-receiver end that only a projection could continue: the RUNTIME end of the static structure
+        // chase that reads a route receiver.
         private static bool NeedsProjection(EvalResult<AliasChaseEnd> end)
             => end.IsOk && end.Value.Kind == AliasChaseEndKind.Runtime;
 
-        // THE OPEN ROUTE (Option S, owner decision 2026-12-07): the supply-time classification would have to project a
-        // runtime receiver to decide this route, and it projects nothing. The step counts as runtime and the decision is
-        // never settled (the taint also keeps every enclosing decision unsettled); the root chase ends RUNTIME.
-        private ChaseFrame? LeaveRouteOpen(ChaseFrame frame)
+        // A RECEIVER KNOWN ONLY AT RUN TIME (owner decision C2-1, 2026-12-10): the route receiver's static structure ends
+        // at a runtime-target alias, so the step is decided member-first when the alias is used, for every member name —
+        // a RUNTIME step, whose projection reads the receiver. A static fact of the alias's scope, settled like any clean
+        // decision. Lean: the `aliasRuntimeReceiverMessage` failure of `aliasStepIsRuntime`'s receiver read.
+        private ChaseFrame? CrossRoute(ChaseFrame frame)
         {
-            _taints++;
-            _routeLeftOpen = true;
             frame.RouteIsRuntime = true;
+            SettleRoute(frame, isRuntime: true);
             return null;
         }
 
@@ -1077,28 +1086,14 @@ public static partial class Evaluator
     /// Whether the STATIC structure chase of <paramref name="alias"/> — references followed, a carrier the
     /// end, no runtime step of its own projected — reaches a runtime-target alias: the static identity work a
     /// supplied reference's projection takes first (Lean <c>projectNeedWritten</c>'s <c>throughAlias</c>),
-    /// read when its CALLABLE is demanded (<see cref="ProjectThroughAlias"/>), so an <c>.Algorithm</c> route
-    /// decision reads its receiver through the projecting structure chase, as Lean's does. It walks
-    /// references statically and stops at a carrier, so it never resolves a carrier's target. A static
-    /// resolution failure is no reach.
+    /// read when its CALLABLE is demanded (<see cref="ProjectThroughAlias"/>) and by the supply-time
+    /// classification (<see cref="ReferenceReachesRuntimeAlias"/>). Nothing is projected, a route decision
+    /// included (owner decision C2-1, 2026-12-10). It walks references statically and stops at a carrier, so it
+    /// never resolves a carrier's target. A static resolution failure is no reach.
     /// </summary>
     private static bool StructureReachesRuntimeAlias(Algorithm.Alias alias, EvalCtx ctx, Property? binding)
     {
         var end = ChaseAlias(alias, ctx, AliasChase.StaticStructure, binding);
-        return end.IsOk && end.Value.Kind == AliasChaseEndKind.Runtime;
-    }
-
-    /// <summary>
-    /// THE SUPPLY-TIME CLASSIFICATION of an alias (C# implementation only; Option S, owner decision
-    /// 2026-12-07): <see cref="StructureReachesRuntimeAlias"/> read without projecting ANYTHING
-    /// (<see cref="AliasChase.SupplyClassification"/>). True when the static structure reaches a runtime-target
-    /// alias, and when an unsettled <c>.Algorithm</c> route decision could be made only by projecting a runtime
-    /// receiver: resolving the alias may then need runtime work, which runs when its CALLABLE is demanded. A
-    /// static resolution failure is no reach.
-    /// </summary>
-    private static bool StructureMayReachRuntimeAlias(Algorithm.Alias alias, EvalCtx ctx, Property? binding)
-    {
-        var end = ChaseAlias(alias, ctx, AliasChase.SupplyClassification, binding);
         return end.IsOk && end.Value.Kind == AliasChaseEndKind.Runtime;
     }
 

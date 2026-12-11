@@ -1988,14 +1988,18 @@ def Expr.isParamHeaded : Expr -> Bool
   | .dotMember receiver _ _ none => receiver.isParamHeaded
   | _ => false
 
-/-- The RUNTIME ROWS of a callable alias (FWD-02 runtime-target aliases, META-S3-2): the argumentless
-    reference shapes whose CALLABLE is a supplied cell's runtime projection — a parameter reference,
-    an argumentless edge spelled `Algorithm` (a link; whether it takes the intrinsic route is decided
-    member-first at run time, `aliasStepIsRuntime`), and an argumentless member path whose head is a
-    parameter. C#: `AliasTargetRows.IsRuntimeRow`. -/
+/-- The RUNTIME ROWS of a callable alias (FWD-02 runtime-target aliases, META-S3-2; owner decision
+    C2-1, 2026-12-10): the argumentless reference shapes whose CALLABLE may be a supplied cell's runtime
+    projection — a parameter reference and an argumentless member edge, whatever the member's name.
+    Whether an edge's step IS runtime is decided by what its target denotes, never by its spelling
+    (`aliasStepIsRuntime`): a receiver known only at run time (a parameter, a computed value, a
+    runtime-target alias or an alias of one) is decided member-first when the alias is used; a
+    statically known receiver selects its declared member statically, and only on a structural miss
+    does an `Algorithm` edge take its one fallback, the call reference's callee (a link). Every other
+    target is refused (`aliasTargetNotStaticPath`). C#: `AliasTargetRows.IsRuntimeRowShape`. -/
 def Expr.isRuntimeAliasRow : Expr -> Bool
   | .param _ => true
-  | e@(.dotMember _ member _ none) => member == "Algorithm" || e.isParamHeaded
+  | .dotMember _ _ _ none => true
   | _ => false
 
 /-- Ordinary/lexical dot-call smart constructor: `a.f` / `a.f(args)` with the
@@ -10929,25 +10933,34 @@ def viewSupply (spread : NeedSupply.SpreadEval) (classify : CallShape → EvalM 
   let transported ← cells.mapM (fun (b, _) => do pure (b, ← needWrittenSource? b))
   pure (.cells transported)
 
-/-! #### A loop step's `.Algorithm` route waits for its first iteration (owner decisions 2026-12-09, Options 2 and 1)
+/-! #### A loop step's selection and access (owner decision C2-1, 2026-12-10)
 
-A loop setup (`metaLoopCaptureSourced`) establishes its captured plan's route (D-4) before the
-supply, except for an `.Algorithm` step `t.Algorithm(args)` / `(t.Algorithm)(args)`, WHATEVER ITS
-RECEIVER: its route waits for the iteration that first needs the step's callable. That step's bundle
-is `args` on either route the edge can take (a declared member `Algorithm` or the intrinsic; never an
-extension or a value intrinsic, so `effective` keeps the shape), and its callee is the edge itself,
-whose projection decides the route member-first (`EvalBody.projectNeedWrittenAt`): it reads the
-receiver, selects the member and checks the member's access there, after `repeat`'s count, and not
-at all when no iteration runs, as the alias `A = t.Algorithm` does. Every other step's route decides
-its bundle (an extension's is receiver-first), so the setup still establishes it: a member step's
-selection and an intrinsic step's refusal (D-1A) stay at the setup. C#:
-`Evaluator.PrepareLoopInitialState`, `Evaluator.EvalMetaLoop`. -/
+ONE timing rule for every member name and both written forms, dotted `t.N(args)` and grouped
+`(t.N)(args)`: a selection is decided when a supply depends on it, and a member's access is checked
+when the edge is used. A loop setup (`metaLoopCaptureSourced`) prepares its captured plan's supply and
+establishes its callee cell, the step; the step's edge is used only by an iteration, whose projection of
+that cell selects the member and checks its access there (`EvalBody.projectNeedWrittenAt`), after
+`repeat`'s count, and not at all when no iteration runs.
+* A dotted step's bundle depends on its selection: a declared member starts from `args`, an extension
+  from `t, args` (D-4, D-5). An UNROUTED dotted step whose miss is no link therefore decides its
+  selection at the setup (`selectRoute`, production `selectPlanRouteWith`: the receiver's identity — a
+  runtime receiver is demanded here, Review-C0 — then `selectDotRoute`, without the member admission),
+  prepares the bundle of the selected route and establishes that route's callee without recording the
+  route (`deferredCalleeCell`), so the member's access, and the input read that records it (ledger
+  R-1), wait for the iteration. A selection failure (a duplicate, a branch-only member, a value
+  intrinsic's refusal) stays at the setup.
+* The supply of an `Algorithm` step, dotted or grouped, never depends on its selection: its fallback is
+  the call reference's callee, never the extension, so its bundle is `args` either way and its callee
+  the edge itself, the link (`loopDefersRouteIn`). Its setup selects nothing.
+* A grouped step's supply is fixed and its callee is the written edge: its route (`.call`) reads nothing.
+C#: `Evaluator.PrepareLoopInitialState`, `Evaluator.EvalMetaLoop`. -/
 
-/-- Whether, in the state `st`, a loop setup leaves plan `a`'s ROUTE to the iteration that first needs
-    the step's callable: the route is not recorded yet, and the plan's written callee is a link edge
-    `t.Algorithm` (`linkEdge?`), whatever `t` is. A syntactic decision apart from the route record:
-    it resolves, selects and checks nothing. Every other plan's route is established by the setup
-    (D-4). C#: `Evaluator.LoopDefersRoute`. -/
+/-- Whether, in the state `st`, plan `a`'s SUPPLY does not depend on its selection, so a loop setup
+    selects nothing: the route is not recorded yet, and the plan's written callee is an edge whose
+    structural miss takes the call reference's callee (`linkEdge?`, `t.Algorithm` dotted or grouped),
+    whatever `t` is — its bundle is `args` and its callee the edge itself on either route. A syntactic
+    decision apart from the route record: it resolves, selects and checks nothing.
+    C#: `Evaluator.LoopDefersRoute`. -/
 def loopDefersRouteIn (st : EvalState) (a : Nat) : Bool :=
   match st.needs[a]? with
   | some cell =>
@@ -10966,26 +10979,37 @@ def loopDefersRouteIn (st : EvalState) (a : Nat) : Bool :=
 def loopDefersRoute (a : Nat) : EvalM Bool := do
   pure (loopDefersRouteIn (← get) a)
 
-/-- The loop's initial state: the plan's view supply through `view` (production: the
-    `argumentViewCells` request, which is `viewCells`, the route first, D-4), or, when the route waits
-    for the first iteration (`loopDefersRoute`), the plan's ONE preparation over its written shape,
-    which is the shape of either route the edge can take. C#: `Evaluator.PrepareLoopInitialState`. -/
-def loopViewCells (spread : NeedSupply.SpreadEval) (view : Nat → EvalM (List NeedSupply.Sourced)) (a : Nat) :
-    EvalM (List NeedSupply.Sourced) := do
-  if ← loopDefersRoute a then
-    match shapeAt? (← get).needs a with
-    | some shape => prepare spread a shape
-    | none => throw metaRefusal
-  else view a
+/-- Whether, in the state `st`, a loop setup decides plan `a`'s SELECTION itself, without its route
+    (owner decision C2-1): the route is not recorded yet and the plan is a DOTTED step `t.N(args)` whose
+    supply depends on the selection (no link, `loopDefersRouteIn`). C#: `Evaluator.LoopSelectsRoute`. -/
+def loopSelectsRouteIn (st : EvalState) (a : Nat) : Bool :=
+  match st.needs[a]? with
+  | some cell =>
+    if cell.route.isSome then false
+    else
+      match ofSuspension? cell.suspension with
+      | some shape =>
+        match shape.form, linkEdge? shape.callee with
+        | .dot .., none => true
+        | _, _ => false
+      | none => false
+  | none => false
 
-/-- The canonical callee cell of plan `a` established WITHOUT its route (CR-13): a recorded callee is
-    returned; otherwise the link `t.Algorithm` is supplied as the `.Algorithm` route supplies it — an
-    invocation link (D-3), whose ONE receiver cell keeps the invocation receiver evaluator — and
-    recorded, so the plan's VALUE, `Invoke()` and `.Algorithm` share it. Establishing it demands,
-    prepares and projects nothing; projecting it decides the edge member-first
-    (`EvalBody.projectNeedWrittenAt`), and on a declared member reads the member, as the member route's
-    callee would. C#: `Evaluator.InvocationPlan.EstablishDeferredCalleeCell`. -/
-def deferredCalleeCell (a : Nat) : EvalM Nat := do
+/-- The loop setup's selection decision (`loopSelectsRouteIn` of the current state): a read that writes
+    nothing. C#: `Evaluator.LoopSelectsRoute`. -/
+def loopSelectsRoute (a : Nat) : EvalM Bool := do
+  pure (loopSelectsRouteIn (← get) a)
+
+/-- The canonical callee cell of plan `a` established along the route `r` WITHOUT recording `r`
+    (CR-13): a recorded callee is returned; otherwise the effective callee of `r` is supplied as the
+    route supplies it (`supplyCallee`: on the `.Algorithm` route the link `t.Algorithm`, an invocation
+    link whose ONE receiver cell keeps the invocation receiver evaluator, D-3; on the member route the
+    argumentless member path; on an extension its fallback) and recorded, so the plan's VALUE,
+    `Invoke()` and `.Algorithm` share it. Establishing it demands, prepares and projects nothing;
+    projecting it selects the member and checks its access, as the route's callee would. A loop setup
+    uses it for a step whose supply does not depend on the selection (`.algorithm`, the link) and for a
+    selection it decided (`loopViewCells`). C#: `Evaluator.InvocationPlan.EstablishDeferredCalleeCell`. -/
+def deferredCalleeCell (a : Nat) (r : PlanRoute) : EvalM Nat := do
   let some cell := (← get).needs[a]? | throw (Error.illegalInEval "invalid need address")
   match cell.callee with
   | some c => pure c
@@ -10993,15 +11017,47 @@ def deferredCalleeCell (a : Nat) : EvalM Nat := do
     match ofSuspension? cell.suspension with
     | none => throw metaRefusal
     | some shape =>
-      let c ← supplyCallee (effective shape .algorithm) .algorithm
+      let c ← supplyCallee (effective shape r) r
       setCallee a c
       pure c
 
-/-- The loop's step: the plan's canonical callee cell after its route (`calleeCell`), or, when the
-    route waits for the first iteration, the callee cell established without it
-    (`deferredCalleeCell`). C#: `Evaluator.EvalMetaLoop`. -/
+/-- The initial state of a loop setup that decides its step's SELECTION itself (`loopSelectsRoute`,
+    owner decision C2-1): the selected route through `selectRoute` (production `selectPlanRouteWith`:
+    identity resolution and the member-first selection, no member admission; an intrinsic route is
+    `invocationRefusal`, D-1A), the plan's ONE preparation over that route's bundle (D-4, D-5), and that
+    route's callee cell, established without recording the route (`deferredCalleeCell`).
+    C#: `Evaluator.PrepareLoopInitialState`. -/
+def selectedViewCells (spread : NeedSupply.SpreadEval) (selectRoute : CallShape → EvalM PlanRoute) (a : Nat) :
+    EvalM (List NeedSupply.Sourced) := do
+  match shapeAt? (← get).needs a with
+  | some shape =>
+    let r ← selectRoute shape
+    if r == .intrinsic then throw invocationRefusal
+    let cells ← prepare spread a (effective shape r)
+    let _ ← deferredCalleeCell a r
+    pure cells
+  | none => throw metaRefusal
+
+/-- The loop's initial state: the plan's view supply through `view` (production: the
+    `argumentViewCells` request, which is `viewCells`, the route first, D-4); when the supply does not
+    depend on the selection (`loopDefersRoute`), the plan's ONE preparation over its written shape,
+    which is the shape of either route the edge can take; and when the setup decides the selection
+    itself (`loopSelectsRoute`), `selectedViewCells`. C#: `Evaluator.PrepareLoopInitialState`. -/
+def loopViewCells (spread : NeedSupply.SpreadEval) (selectRoute : CallShape → EvalM PlanRoute)
+    (view : Nat → EvalM (List NeedSupply.Sourced)) (a : Nat) :
+    EvalM (List NeedSupply.Sourced) := do
+  if ← loopDefersRoute a then
+    match shapeAt? (← get).needs a with
+    | some shape => prepare spread a shape
+    | none => throw metaRefusal
+  else if ← loopSelectsRoute a then selectedViewCells spread selectRoute a
+  else view a
+
+/-- The loop's step: the plan's canonical callee cell after its route (`calleeCell`, which returns the
+    callee a setup's selection recorded), or, when the supply does not depend on the selection, the
+    link established without the route (`deferredCalleeCell`). C#: `Evaluator.EvalMetaLoop`. -/
 def loopCalleeCell (classify : CallShape → EvalM PlanRoute) (a : Nat) : EvalM Nat := do
-  if ← loopDefersRoute a then deferredCalleeCell a else calleeCell classify a
+  if ← loopDefersRoute a then deferredCalleeCell a .algorithm else calleeCell classify a
 
 /-- The written name of plan `a`'s callee — its route's effective callee once the route is recorded
     (an extension names its fallback). This names a fresh invocation of the projected callee; a plan
@@ -11029,16 +11085,18 @@ def decodeCallRef (val : Result) : EvalM Nat :=
     supply through `view` (production: `NeedPlan.loopViewCells` over the `argumentViewCells` request,
     which is `NeedPlan.viewCells` — the plan's route first, D-4, then its recorded preparation or
     exactly one formation, opening only the explicit spreads written inside the captured call and
-    demanding no argument VALUE — unless the route waits for the first iteration) — the loop's
+    demanding no argument VALUE — unless the step's supply does not depend on its selection or the
+    setup decides that selection itself) — the loop's
     initial state, the ORIGINAL argument cells,
     never re-formed (an empty supply is the ordinary zero-slot state, OD-1); then the plan's canonical
     callee cell (`NeedPlan.loopCalleeCell`, CR-13, inert) — the step, projected only when an iteration
-    runs. The captured call itself is never dispatched. THE ROUTE OF AN `.Algorithm` STEP, WHATEVER
-    ITS RECEIVER (`NeedPlan.loopDefersRoute`), WAITS FOR THE FIRST ITERATION (owner decisions
-    2026-12-09, Options 2 and 1): the setup prepares that step's supply without it and establishes its
-    callee cell, the link `t.Algorithm`, without it (`NeedPlan.deferredCalleeCell`), so a loop that
-    runs no iteration never reads the receiver or checks its member, and a counted loop demands its
-    count first.
+    runs. The captured call itself is never dispatched. A SELECTION IS DECIDED WHEN A SUPPLY DEPENDS
+    ON IT, AND A MEMBER'S ACCESS IS CHECKED WHEN THE EDGE IS USED (owner decision C2-1, 2026-12-10):
+    a dotted step's setup decides its selection without the member admission and establishes the
+    selected route's callee without recording the route; an `Algorithm` step's supply never depends on
+    it (`NeedPlan.loopDefersRoute`), so its setup selects nothing and establishes its callee, the link
+    `t.Algorithm` (`NeedPlan.deferredCalleeCell`); so a loop that runs no iteration never checks a
+    member, and a counted loop demands its count first.
 
     The initial state is the plan's SOURCED supply, exactly as `view` returns it: each ORIGINAL
     cell with the slot written for it in the captured call (`NeedSupply.Sourced`). The loop arms
@@ -12136,20 +12194,69 @@ def DotMiss.planRoute : DotMiss → PlanRoute
   | .algorithm => .algorithm
   | .extension => .extension
 
-/-- THE ROUTE of an alias step's `.Algorithm` row over a STATIC receiver path (ALIAS-UNIFY-1, M4★):
-    `algorithmIntrinsicRoute`'s member-first decision — the intrinsic exactly on a structural miss —
-    with every receiver STRUCTURE read through `structureOf`, which production instantiates with the
-    asking chase's STRUCTURE context (`aliasStepIsRuntime`, `aliasStructureContext`: a structure chase's
-    own keys, none for an invocation or VALUE chase), so a receiver path that leads back into a structure
-    computation in progress is a cycle, a failure of this decision, never an unbounded re-entry of it,
-    while one that leads back into an invocation or VALUE chase is no cycle. The head is
-    the ownership-first lexical lookup, RAW (or a block wired to the caller), each step a DECLARED
-    member wired to its receiver (`aliasStepNavigateWith`); a receiver without static structure or a
-    missing member is a failure too, which the caller reads as the runtime route exactly as it reads
-    any route failure (the ordinary route reaches the same verdict through a dot-result carrier). C#:
-    `Evaluator.IsRuntimeAliasStep` over `ChaseAlias`'s `structureContext`. -/
+/-- THE SELECTION A SUPPLY DEPENDS ON (owner decision C2-1, 2026-12-10): `selectDotEdge`'s member-first
+    decision over the receiver's typed identity (`none` = a value receiver) WITHOUT the member admission —
+    a declared member is the member route (`call`) whatever its accessibility, whose access is checked
+    when the edge is used; a member declared more than once and a branch-only member stay the
+    selection's errors (never a miss); only a structural miss takes the miss route (`DotMiss.planRoute`).
+    Pure: it reads the already resolved identity, evaluates nothing and records nothing. A loop setup
+    decides a dotted step's bundle through it (`NeedPlan.loopViewCells`). C#: `Evaluator.SelectDotRoute`. -/
+def selectDotRoute (target : Expr) (name : Ident) : Option Algorithm → Except Error PlanRoute
+  | none => .ok (DotMiss.ofName name).planRoute
+  | some targetAlg =>
+    match Algorithm.lookupPropDefAny? targetAlg name with
+    | some _ =>
+      match memberDuplicate? targetAlg name with
+      | some duplicate => .error duplicate
+      | none => .ok .call
+    | none =>
+      if Algorithm.conditionalBranchesDefineProperty targetAlg name then
+        .error (Error.localOnlyProperty (openExprName target) name .localConditional)
+      else .ok (DotMiss.ofName name).planRoute
+
+/-- The failure an alias route decision's receiver read raises when a receiver's STATIC structure ends
+    at a runtime-target alias (`aliasStepIsRuntime`; owner decision C2-1, 2026-12-10): that receiver is
+    known only at run time, so the step is decided member-first when the alias is used, for every member
+    name. Raised and caught inside the decision only: never a run's failure. C#: a route receiver's
+    nested static chase ending RUNTIME (`Evaluator.NeedsProjection`). -/
+def aliasRuntimeReceiverMessage : String :=
+  "callable alias receiver is known only at run time"
+
+/-- Which failures of an alias step's route decision make the step RUNTIME (owner decision C2-1,
+    2026-12-10): a receiver known only at run time (`aliasRuntimeReceiverMessage`) for every member
+    name, and every failure of an edge whose structural miss takes the call reference's callee (G1: the
+    runtime cell's own failure, reported by its projection or VALUE). Any other failure of another
+    name's decision is its static step's, which reports it. C#: the verdict of `NavigateRoute`. -/
+def aliasRouteFailureIsRuntime (member : Ident) : Error → Bool
+  | .illegalInEval message => DotMiss.ofName member == .algorithm || message == aliasRuntimeReceiverMessage
+  | _ => DotMiss.ofName member == .algorithm
+
+/-- The alias rows EVERY failure of whose route decision is the runtime route (`aliasRouteFailureIsRuntime`
+    for a failure that is no runtime receiver): a parameter, a parameter-rooted path, and an edge whose
+    structural miss takes the call reference's callee. The static exposure model reads a cycle met
+    deciding such a row as the runtime route (`structureOf`), and every other row's as its static step's
+    refusal. -/
+def Expr.aliasFailureIsRuntime : Expr → Bool
+  | .param _ => true
+  | e@(.dotMember _ member _ none) => DotMiss.ofName member == .algorithm || e.isParamHeaded
+  | _ => false
+
+/-- THE ROUTE of an alias step's argumentless edge `receiver.member` over a STATIC receiver path
+    (ALIAS-UNIFY-1, M4★; owner decision C2-1, 2026-12-10: the member's name is no test): the dot
+    route's member-first decision (`selectDotEdge`) — a declared member is the ordinary static step, and
+    only a structural miss of an edge whose miss takes the call reference's callee (`DotMiss.algorithm`)
+    is the runtime link — with every receiver STRUCTURE read through `structureOf`, which production
+    instantiates with the STATIC structure chase in the asking chase's STRUCTURE context
+    (`aliasStepIsRuntime`, `aliasStructureContext`: a structure chase's own keys, none for an invocation
+    or VALUE chase), so a receiver path that leads back into a structure computation in progress is a
+    cycle, a failure of this decision, never an unbounded re-entry of it, while one that leads back into
+    an invocation or VALUE chase is no cycle; and a receiver whose static structure ends at a
+    runtime-target alias is that chase's runtime failure (`aliasRuntimeReceiverMessage`), never a
+    projection. The head is the ownership-first lexical lookup, RAW (or a block wired to the caller),
+    each step a DECLARED member wired to its receiver (`aliasStepNavigateWith`); a value receiver
+    (`none`) misses. C#: `NavigateRoute` over `ChaseAlias`'s `structureContext`. -/
 def aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (receiver : Expr) (ctx : EvalCtx) : EvalM Bool := do
+    (receiver : Expr) (member : Ident) (ctx : EvalCtx) : EvalM Bool := do
   let notStatic : Error := Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName receiver))
   let found <-
     match Expr.staticAliasPath? receiver with
@@ -12167,7 +12274,7 @@ def aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Op
     match found with
     | some p => structureOf p.alg ctx
     | none => .error notStatic
-  match selectDotEdge ctx receiver "Algorithm" navigated with
+  match selectDotEdge ctx receiver member navigated with
   | .ok (.miss .algorithm) => pure true
   | _ => pure false
 
@@ -12193,6 +12300,20 @@ def classifyPlanRouteWith (resolveReceiver? : Expr → EvalCtx → EvalM (Option
       noteMemberAccess shape.caller reads (Error.localOnlyProperty (openExprName receiver) name p.exposure)
       pure .call
     | .ok (.miss kind) => pure kind.planRoute
+
+/-- A loop step's SELECTION (owner decision C2-1, 2026-12-10; `NeedPlan.loopViewCells`): a dotted step's
+    receiver identity through `resolveReceiver?` (identity resolution only; a runtime receiver is demanded
+    through its own single-flight cell, Review-C0), then `selectDotRoute`, whose failure is the setup's; a
+    written call's route reads nothing. Records nothing: the member's access and the input read that records
+    it wait for the edge's use. C#: `Evaluator.SelectLoopRoute`. -/
+def selectPlanRouteWith (resolveReceiver? : Expr → EvalCtx → EvalM (Option Algorithm))
+    (shape : NeedPlan.CallShape) : EvalM PlanRoute := do
+  match shape.form with
+  | .call => pure .call
+  | .dot receiver name _ =>
+    match selectDotRoute receiver name (← resolveReceiver? receiver shape.caller) with
+    | .error err => throw err
+    | .ok r => pure r
 
 /-- THE INVOCATION RECEIVER READ (META-S3-1 CR-14; META-S3-4 D-3): the VALUE of the receiver `X` of
     an intrinsic `X.Algorithm` invocation, read exactly as the dot route reads it — `X`'s identity
@@ -12694,35 +12815,45 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
 -- META-S3-1: the identity resolvers live in the evaluator recursion core, so a RUNTIME
 -- projection (a `.Algorithm` link) can demand VALUE (`demandNeedRecursive`).
 -- META-S3-2: callable-alias normalization lives here too — a runtime-target alias's step projects
--- its binding cell's CALLABLE (`projectNeedCallable`) and decides an `.Algorithm` row's route
--- member-first (`algorithmIntrinsicRoute`), and every lexical lookup normalizes through it.
+-- its binding cell's CALLABLE (`projectNeedCallable`) and decides a member edge's route
+-- member-first (`aliasRouteIsIntrinsicWith`), and every lexical lookup normalizes through it.
 
-/-- Whether the alias `step` with row `target` takes a RUNTIME step (FWD-02, META-S3-2): its row is a
-    runtime row (`Expr.isRuntimeAliasRow`) and — for an `.Algorithm` link whose receiver is not
-    parameter-rooted — the edge takes the intrinsic route in the alias's own scope, decided
-    member-first exactly as the dot route decides it (`algorithmIntrinsicRoute`); a receiver that
-    declares a member `Algorithm` is an ordinary static step. A route failure is the runtime cell's
-    own failure, reported by its projection or VALUE. Identity navigation only.
-    C#: `Evaluator.IsRuntimeAliasStep`. -/
+/-- Whether the alias `step` with row `target` takes a RUNTIME step (FWD-02, META-S3-2; owner decision
+    C2-1, 2026-12-10: classified by what the target denotes, never by its spelling). A parameter row is
+    runtime. An argumentless member edge `receiver.member`, whatever `member` is, is runtime when its
+    receiver is known only at run time — a parameter-rooted path, or a static path whose STATIC
+    structure reaches a runtime-target alias (`aliasRuntimeReceiverMessage`), so `A = R.N` with `R = y`
+    is decided member-first when the alias is used exactly as `A = y.N` is; over a statically known
+    receiver the edge is decided member-first in the alias's own scope exactly as the dot route decides
+    it (`aliasRouteIsIntrinsicWith`): a declared member is the ordinary static step, and only a
+    structural miss of an edge whose miss takes the call reference's callee (`Algorithm`, the one
+    fallback that is no lexical extension) is the runtime link. Over a COMPUTED receiver (a call or dot
+    result, a value, a bare block) only such an edge has a runtime outcome, decided member-first over
+    the receiver's resolved identity (`algorithmIntrinsicRoute`); another name's selection, a member or
+    its lexical extension, is the static step's. Which other failures of the decision are runtime is
+    `aliasRouteFailureIsRuntime`. Identity navigation only. C#: `Evaluator.AliasChaseMachine.AdvanceStep`
+    / `NavigateRoute`. -/
 def EvalBody.aliasStepIsRuntime (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) : EvalM Bool := do
   if !target.isRuntimeAliasRow then return false
   match target with
-  | .dotMember receiver _ _ none =>
+  | .dotMember receiver member _ none =>
       if receiver.isParamHeaded then return true
-      -- A static receiver path's STRUCTURE is read within the ASKING chase's STRUCTURE context
-      -- `visited` (ALIAS-UNIFY-1; `resolveAliasChase`): a path leading back into a structure computation
-      -- in progress (`A = A.Algorithm`; `A = B.Algorithm` with `B = A`) is a cycle inside this
-      -- decision, hence a route failure and a runtime step — whose projection then re-enters its own
-      -- flight (`demandCycle`, NEED-09) — never an unbounded re-entry of the decision. Every other
-      -- receiver reads no alias structure.
+      if !receiver.isStaticAliasPath && !(DotMiss.ofName member == .algorithm) then return false
+      -- A static receiver path's STRUCTURE is read through the STATIC structure chase within the ASKING
+      -- chase's STRUCTURE context `visited` (ALIAS-UNIFY-1; `resolveAliasChase`): a path leading back
+      -- into a structure computation in progress (`A = A.Algorithm`; `A = B.Algorithm` with `B = A`) is a
+      -- cycle inside this decision, hence a route failure — for a link a runtime step, whose projection
+      -- then re-enters its own flight (`demandCycle`, NEED-09) — never an unbounded re-entry of the
+      -- decision; and a receiver whose static structure ends at a runtime-target alias is known only at
+      -- run time, which nothing here projects. A computed receiver reads no alias structure.
       let structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm) := fun a c => do
-        match <- rec.resolveAliasChase false true a c visited none with
+        match <- rec.resolveAliasChase false false a c visited none with
         | .identity found _ => pure (some found)
-        | _ => pure none
-      match <- evalAttempt (if receiver.isStaticAliasPath then aliasRouteIsIntrinsicWith structureOf receiver (ctx.push step)
+        | _ => .error (Error.illegalInEval aliasRuntimeReceiverMessage)
+      match <- evalAttempt (if receiver.isStaticAliasPath then aliasRouteIsIntrinsicWith structureOf receiver member (ctx.push step)
           else rec.algorithmIntrinsicRoute receiver (ctx.push step)) with
       | .ok intrinsic => pure intrinsic
-      | .error _ => pure true
+      | .error err => pure (aliasRouteFailureIsRuntime member err)
   | _ => pure true
 
 /-- THE BARE READ of a runtime-target alias `wired` (FWD-02, META-S3-2; L-RUN, M4★): its binding cell's
@@ -12763,8 +12894,8 @@ def aliasStructureContext (followCarriers : Bool) (key : AliasChaseKey) (visited
       never initiates the alias's CALLABLE projection.
     A static step resolves the written target in the alias's own scope, each receiver of a member path
     read through its STATIC structure (`resolveAliasStepWith` over the static-only structure chase,
-    `false`, `false`, which projects no runtime step of its own — an `.Algorithm` route decision inside
-    it still reads its receiver through the projecting structure chase, `aliasStepIsRuntime`). A RUNTIME
+    `false`, `false`, which projects no runtime step of its own — the route decision of a member edge
+    reads its receiver through the same static chase, `aliasStepIsRuntime`). A RUNTIME
     step (`aliasStepIsRuntime`) projects the alias's binding cell (`aliasBindingCell`,
     `projectNeedCallable`): an identity continues the chase,
     absence ends it as a VALUE VIEW (`valueView`, never the unresolved alias again), and a projection
@@ -12776,7 +12907,7 @@ def aliasStructureContext (followCarriers : Bool) (key : AliasChaseKey) (visited
     non-terminating chase — statically only possible in a host-built tree past the pre-evaluation
     check (`staticAliasCycle`), at run time a completed projection that leads back into its own chain;
     an ACTIVE projection re-entered is `demandCycle` (`NeedProjection.step`, NEED-09). The STRUCTURE
-    computations a step nests — a member path's receiver, an `.Algorithm` row's route decision —
+    computations a step nests — a member path's receiver, a member edge's route decision —
     inherit only the enclosing STRUCTURE context: a structure chase's own steps (a receiver leading back
     into it is a cycle: `A = A.F`, `A = A.Algorithm`), never an invocation or VALUE chase's, whose steps
     are no structure computation (`A = B` / `B = { public F(x) = x * x ⏎ A.F }`: `A(3)` is `F(3)`).
@@ -14454,16 +14585,18 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- demanding no argument VALUE) is the initial state -- the ORIGINAL argument cells, never
         -- re-formed; an empty supply is the ordinary zero-slot state (OD-1) -- and the plan's
         -- canonical callee cell (`NeedPlan.loopCalleeCell`, inert) is the step, projected only
-        -- when an iteration runs. The captured call itself is never dispatched. An `.Algorithm`
-        -- step, whatever its receiver, gets its route when an iteration first projects the step
-        -- (`NeedPlan.loopDefersRoute`, owner decisions 2026-12-09).
+        -- when an iteration runs. The captured call itself is never dispatched. The step's
+        -- selection is decided when its supply depends on it (a dotted step's, at the setup,
+        -- `selectPlanRouteWith`; an `Algorithm` step's never), and its member's access when an
+        -- iteration first projects the step (owner decision C2-1, 2026-12-10).
         -- The state is the plan's SOURCED supply (`metaLoopCaptureSourced`): the first round hands
         -- the step each ORIGINAL cell with its written slot, so a builtin step's failure there is
         -- the direct call's; every later round runs over Ready cells, which have none
         -- (`retainedSourced`).
         let capture : EvalM (ResolvedArgumentAlgorithm × List NeedSupply.Sourced) := do
           let (stepCell, initialCells) <- metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive
-            (NeedPlan.loopViewCells rec.evalSupplySpread rec.argumentViewCells) (<- bound "step")
+            (NeedPlan.loopViewCells rec.evalSupplySpread (selectPlanRouteWith rec.resolveDotReceiver?)
+              rec.argumentViewCells) (<- bound "step")
           pure ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some stepCell }, initialCells)
         match b, args with
         | .whileBuiltin, _ => do
@@ -18440,8 +18573,8 @@ lookup reaches after every level's own declarations and BEFORE any `open` (`prel
 
   Runtime-only routes — parameter and computed heads, `.Algorithm` links, runtime reference rows —
   contribute nothing statically (`Sel.runtime`). A chase meeting a key it already passed is the
-  alias cycle production refuses (nothing is read), or, deciding an `.Algorithm` row's route, the
-  runtime route (`aliasStepIsRuntime`). A selection the model cannot decide — the fuel `selFuel`
+  alias cycle production refuses (nothing is read), or, deciding the route of a row every failure
+  of whose decision is runtime (`Expr.aliasFailureIsRuntime`), the runtime route (`aliasStepIsRuntime`). A selection the model cannot decide — the fuel `selFuel`
   (derived from the program) exhausted — is `Sel.stuck`, and makes the member's check FALSE, never
   "requires nothing". The metadata is required to be closed under these rules (a post-fixed point),
   never least.
@@ -18797,8 +18930,8 @@ mutual
       (`openStructure` keeps the consulted level's context through every reference it reads), so
       nothing is restricted here. A runtime end in the open mode is the reference's own namespace,
       reached AFTER the checks of its static prefix, which stay on the trail. A key met twice on one
-      chase is the alias cycle production refuses (`miss`), or — deciding an `.Algorithm` row's route —
-      the runtime route. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
+      chase is the alias cycle production refuses (`miss`), or — deciding the route of a row every
+      failure of whose decision is runtime (`Expr.aliasFailureIsRuntime`) — the runtime route. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
       MODULE's root resolves its target on a chain ending at the prelude (`Algorithm.withParent`).
       Only the value route can consult the reference's own opens (`walkPath`). -/
   def structureOf (R : Stack) (opn : Bool) : Nat → List (List String) → Located → Sel Hit
@@ -18810,14 +18943,16 @@ mutual
         match c.alg with
         | .alias _ _ _ target _ true =>
             -- A repeated key is an alias cycle: production refuses it (`illegalInEval`; in the open
-            -- mode `openStructure`'s exhausted fuel), unless it is met deciding an `.Algorithm` row's
-            -- route, where every failure is the runtime route (`aliasStepIsRuntime`).
+            -- mode `openStructure`'s exhausted fuel), unless it is met deciding the route of a row whose
+            -- every route failure is the runtime route (`aliasStepIsRuntime`, `Expr.aliasFailureIsRuntime`).
             let failed : List Located → Sel Hit := fun checked =>
-              if !opn && target.isRuntimeAliasRow then .runtime checked else .miss checked
+              if !opn && target.aliasFailureIsRuntime then .runtime checked else .miss checked
             if visited.contains c.key then failed []
             else
               match Expr.staticAliasPath? target with
-              | none => if opn then .found ⟨c, []⟩ else failed []
+              -- A row that is no static path is known only at run time (a parameter, a parameter-rooted
+              -- path, a computed receiver's edge): the runtime route (`aliasStepIsRuntime`).
+              | none => if opn then .found ⟨c, []⟩ else if target.isRuntimeAliasRow then .runtime [] else .miss []
               | some (head, steps) =>
                   let scope := c.ownScope.1
                   let own := c.ownScope.2

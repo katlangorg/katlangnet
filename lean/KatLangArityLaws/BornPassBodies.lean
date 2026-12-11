@@ -84,6 +84,15 @@ theorem routeSpec_rec (hrec : RecOK rec) : RouteSpec rec.planRoute :=
 theorem classifySpec_rec (hrec : RecOK rec) : ClassifySpec rec.planRoute.classify :=
   (routeSpec_rec hrec).classify
 
+/-- A loop step's selection (owner decision C2-1): the production `selectPlanRouteWith`. -/
+theorem selectSpec_with {resolve : Expr → EvalCtx → EvalM (Option Algorithm)} (hres : CtxSpec resolve) :
+    ClassifySpec (selectPlanRouteWith resolve) := by
+  intro shape
+  unfold selectPlanRouteWith; bp_tac
+
+theorem selectSpec_rec (hrec : RecOK rec) : ClassifySpec (selectPlanRouteWith rec.resolveDotReceiver?) :=
+  selectSpec_with (ctxSpec_dotReceiver hrec)
+
 theorem channelsSpec_rec (hrec : RecOK rec) : ChannelsSpec rec.bindingChannels :=
   shell_spec (evSpec_suppliedAt hrec) (routeSpec_rec hrec) (demandSpec_rec hrec) (writtenSpec_rec hrec)
 
@@ -91,7 +100,7 @@ end Rec
 
 attribute [bp_lemmas] spreadSpec_rec demandSpec_rec projectSpec_rec ctxSpec_dotReceiver
   ctxSpec_intrinsicRoute ctxSpec_resolveCalleeAlg ctxSpec_normalize evSpec_suppliedAt writtenSpec_rec
-  routeSpec_rec classifySpec_rec channelsSpec_rec plannedLinkCallableSpec_rec
+  routeSpec_rec classifySpec_rec channelsSpec_rec plannedLinkCallableSpec_rec selectSpec_rec
 
 /-! ## The bodies' local loops (generalized over the precondition) -/
 

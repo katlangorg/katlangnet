@@ -918,7 +918,8 @@ theorem EvalBody.applyBuiltinCountedSequence_sound (rec : EvalRec) (hrec : RecSo
     SoundI (CallPre (.applyBuiltinCountedSequence b metadata args ctx env)) (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) (CallPost (.applyBuiltinCountedSequence b metadata args ctx env)) := by
   unfold EvalBody.applyBuiltinCountedSequence; vt_tac
 
-set_option maxHeartbeats 2000000 in
+-- The loop arm's setup selection (owner decision C2-1) needs more time under `vt_tac`.
+set_option maxHeartbeats 8000000 in
 theorem EvalBody.applyBuiltinCounted_crv (rec : EvalRec) (hrec : RecSound rec) (b : Builtin) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     SoundI (CallPre (.applyBuiltinCounted b args ctx env)) (EvalBody.applyBuiltinCounted rec b args ctx env) (fun r h => CRV h r) := by
   unfold EvalBody.applyBuiltinCounted; vt_tac

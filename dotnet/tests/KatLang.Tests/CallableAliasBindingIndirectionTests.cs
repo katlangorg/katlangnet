@@ -848,9 +848,12 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <c>A{length} = Box</c> (whose output fails with an arity mismatch), then <c>A{i} = A{i+1}.Algorithm</c>:
-    /// every link's route decision reads the next alias's STRUCTURE, a nested chase on the chase's own stack, and
-    /// the bare read <c>A1</c> reports the receiver's failure through the last link.
+    /// <c>A{length} = Box</c> (whose output fails with an arity mismatch), then <c>A{i} = A{i+1}.Algorithm</c>.
+    /// <c>Box</c> declares no member <c>Algorithm</c>, so every link is a RUNTIME step (owner decision C2-1,
+    /// 2026-12-10): its route decision reads the next alias's STATIC structure on the chase's own stack and
+    /// projects nothing, and using <c>A1</c> projects each link's binding cell inside the previous link's — one
+    /// nested evaluation per link, in the order Lean evaluates them. The bare read <c>A1</c> reports the
+    /// receiver's failure through the last link.
     /// </summary>
     private static string AlgorithmLinkChain(int length)
         => "Box = {\n  public M = Box\n  public V = 7\n  V(1)\n}\n" + $"A{length} = Box\n"
@@ -860,54 +863,100 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
     private const string AlgorithmLinkChainOutcome
         = "err ArityMismatch: while evaluating dotCall .Algorithm of A2: Callable `V` expects 0 arguments, but was called with 1 argument.";
 
-    /// <summary>
-    /// An <c>.Algorithm</c>-link chain's route decisions nest no host frame (before: about 300 links exhausted a
-    /// 1 MiB stack on every route), and its outcome is the 3-link chain's on every route, including at the
-    /// required 10,000 links. The separate work guard checks that eliminating host recursion also eliminates
-    /// repeated suffix chases. The forced async twin also runs on a 1 MiB thread.
-    /// </summary>
-    [Theory]
-    [InlineData(3)]
-    [InlineData(1_000)]
-    [InlineData(10_000)]
-    [Trait("Tier", "Slow")]
-    public async Task AlgorithmLinkChains_ReportTheSameArityMismatchOnEveryRoute(int length)
-        => await AssertAlgorithmLinkChainReportsTheArityMismatchOnEveryRoute(length);
+    private const int OneMebibyte = 1024 * 1024;
+
+    private static T OnStack<T>(int stackBytes, Func<T> work)
+        => AstStructuralDepthProcessTests.RunOnThreadWithStack(stackBytes, work);
+
+    private static string RenderedFailure(EvalResult<Evaluator.CountedResult> result)
+    {
+        Assert.True(result.IsError);
+        var error = KatLangError.FromEvalError(result.Error);
+        return $"err {error.Code}: {error.Message}";
+    }
 
     /// <summary>
-    /// The per-pull-request slice of the theory above, without the 10,000-link row. A thousand links
-    /// still exhausted a 1 MiB stack before the route decisions stopped nesting host frames (about 300
-    /// did), so this row still tells recursion from iteration.
+    /// An <c>.Algorithm</c>-link chain's outcome is the 3-link chain's on every route, at every length its thread
+    /// has the stack for (owner decision 2026-12-11, option (c)). Using the chain projects each link's binding cell
+    /// inside the previous link's, so a synchronous route needs host stack in proportion to the chain's length, as
+    /// nested calls do: the 3- and 40-link chains run on a 1 MiB thread, inside the envelope of ordinary recursion
+    /// there, and the 1,000-link chain on a 64 MiB thread. Every route runs on that thread: the engine, its default
+    /// async entry (which dispatches these programs to the synchronous evaluator), the generic evaluator and the
+    /// forced async twin, which completes inline. The 3-link chain also runs on the route matrix.
     /// </summary>
     [Theory]
-    [InlineData(3)]
-    [InlineData(1_000)]
-    public async Task AlgorithmLinkChains_ReportTheSameArityMismatchOnEveryRoute_UpToAThousandLinks(int length)
-        => await AssertAlgorithmLinkChainReportsTheArityMismatchOnEveryRoute(length);
-
-    private static async Task AssertAlgorithmLinkChainReportsTheArityMismatchOnEveryRoute(int length)
+    [InlineData(3, OneMebibyte)]
+    [InlineData(40, OneMebibyte)]
+    [InlineData(1_000, 64 * OneMebibyte)]
+    public async Task AlgorithmLinkChains_ReportTheSameArityMismatchOnEveryRoute(int length, int stackBytes)
     {
         var source = AlgorithmLinkChain(length);
-        Assert.Equal(AlgorithmLinkChainOutcome, await Outcome(source));
-        var engine = Assert.IsType<RunResult.EvalFailure>(OnOneMebibyteStack(() => KatLangEngine.Run(source)));
+        if (length == 3)
+            Assert.Equal(AlgorithmLinkChainOutcome, await Outcome(source));
+
+        var engine = Assert.IsType<RunResult.EvalFailure>(OnStack(stackBytes, () => KatLangEngine.Run(source)));
         Assert.Equal(KatLangErrorCode.ArityMismatch, Assert.Single(engine.Errors).Code);
+        var engineAsync = Assert.IsType<RunResult.EvalFailure>(
+            OnStack(stackBytes, () => KatLangEngine.RunAsync(source).GetAwaiter().GetResult()));
+        Assert.Equal(KatLangErrorCode.ArityMismatch, Assert.Single(engineAsync.Errors).Code);
 
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
-        var (twin, twinBudget) = OnOneMebibyteStack(() => OnForcedAsyncTwin(program));
+        var (generic, genericBudget) = OnStack(stackBytes, () => Evaluator.RunCountedObserved(program, enableOptimizations: false));
+        Assert.False(genericBudget.IsAsynchronousRun);
+        Assert.Equal(AlgorithmLinkChainOutcome, RenderedFailure(generic));
+        var (twin, twinBudget) = OnStack(stackBytes, () => OnForcedAsyncTwin(program));
         Assert.True(twinBudget.IsAsynchronousRun);
-        Assert.True(twin.IsError);
-        var twinError = KatLangError.FromEvalError(twin.Error);
-        Assert.Equal(AlgorithmLinkChainOutcome, $"err {twinError.Code}: {twinError.Message}");
+        Assert.Equal(AlgorithmLinkChainOutcome, RenderedFailure(twin));
+    }
+
+    /// <summary>
+    /// THE HOST-STACK LIMIT (owner decision 2026-12-11, option (c)). A chain with more links than its thread has
+    /// stack for stops on every synchronous route with the terminal
+    /// <see cref="KatLangErrorCode.EvaluationStackExhausted"/> resource limit, as recursion that deep does: never a
+    /// host stack overflow, and never another outcome. A 1 MiB thread holds about 70 links in a Debug build, so
+    /// 1,000 links exceed it in every build. (Before owner decision C2-1 the route decisions projected the chain
+    /// innermost-first, so no projection nested and 10,000 links reported the arity mismatch there.) The asynchronous
+    /// twin started on the same thread continues on a fresh stack whenever the host stack is low
+    /// (<see cref="AsyncEvaluation.StackHopTests"/>), so it reports the chain's own failure.
+    /// </summary>
+    [Fact]
+    public void AlgorithmLinkChains_LongerThanTheHostStack_StopAtTheStackLimit()
+    {
+        var source = AlgorithmLinkChain(1_000);
+        static void AssertStackLimit(RunResult run)
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
+            Assert.Equal(KatLangErrorCode.EvaluationStackExhausted, error.Code);
+            Assert.True(error.IsResourceLimit);
+        }
+
+        AssertStackLimit(OnOneMebibyteStack(() => KatLangEngine.Run(source)));
+        AssertStackLimit(OnOneMebibyteStack(() => KatLangEngine.RunAsync(source).GetAwaiter().GetResult()));
+
+        var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+        var (generic, genericBudget) = OnOneMebibyteStack(() => Evaluator.RunCountedObserved(program, enableOptimizations: false));
+        Assert.False(genericBudget.IsAsynchronousRun);
+        Assert.True(generic.IsError);
+        var genericError = KatLangError.FromEvalError(generic.Error);
+        Assert.Equal(KatLangErrorCode.EvaluationStackExhausted, genericError.Code);
+        Assert.True(genericError.IsResourceLimit);
+
+        // The twin leaves the constrained thread when it hops, so the thread waits for it instead of requiring an
+        // inline completion (OnForcedAsyncTwin).
+        var (twin, twinBudget) = OnOneMebibyteStack(() => Evaluator.RunCountedObservedAsync(program,
+            zeroArgPropertyResultCache: new Evaluation.Caching.RunScopedAsyncZeroArgPropertyResultCache()).AsTask().GetAwaiter().GetResult());
+        Assert.True(twinBudget.IsAsynchronousRun);
+        Assert.Equal(AlgorithmLinkChainOutcome, RenderedFailure(twin));
     }
 
     /// <summary>
     /// LINEAR TOTAL WORK, separately on the generic evaluator and on the forced async twin. The chase work counter
-    /// (<see cref="EvaluationBudget.AliasChaseVisits"/>) counts every alias step visited, every route decision
-    /// navigated or reused — on a chase's stack and by each binding cell's own projection — and every parked chase
-    /// a <c>ResolveAsync</c> retry resumed. Each link's binding cell re-decides its own route in a fresh chase, and
-    /// the twin's resolution is retried once per link, so without settled route decisions and resumed chases the
-    /// work is quadratic (12,507,502 units at 5,000 links on the generic evaluator); with them it is a few units
-    /// per link.
+    /// (<see cref="EvaluationBudget.AliasChaseVisits"/>) counts every alias step visited and every route decision
+    /// navigated or reused, on a chase's stack and by each binding cell's own projection. Each link's binding cell
+    /// re-decides its own route in a fresh chase, and the twin's resolution is retried once per link, so without
+    /// settled route decisions the work is quadratic; with them it is a few units per link (5 on the generic
+    /// evaluator and 8 on the twin when this was written). Measured at 500 and 1,000 links on a 64 MiB thread, which
+    /// holds the nested projections of both (owner decision 2026-12-11, option (c)).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -917,7 +966,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         (long Work, long Retries, int Targets) Measure(int length)
         {
             var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(AlgorithmLinkChain(length)).Root);
-            var (result, budget) = OnOneMebibyteStack(() => forcedAsyncTwin
+            var (result, budget) = OnStack(64 * OneMebibyte, () => forcedAsyncTwin
                 ? OnForcedAsyncTwin(program)
                 : Evaluator.RunCountedObserved(program, enableOptimizations: false));
             Assert.Equal(forcedAsyncTwin, budget.IsAsynchronousRun);
@@ -926,16 +975,17 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
             return (budget.AliasChaseVisits, budget.ResolutionRetries, budget.AliasTargets.Count);
         }
 
-        var half = Measure(5_000);
-        var full = Measure(10_000);
-        var detail = $"work: 5,000 links {half.Work}, 10,000 links {full.Work}; retries: {half.Retries}, {full.Retries}; "
+        var half = Measure(500);
+        var full = Measure(1_000);
+        var detail = $"work: 500 links {half.Work}, 1,000 links {full.Work}; retries: {half.Retries}, {full.Retries}; "
             + $"alias targets: {half.Targets}, {full.Targets}";
         output.WriteLine($"{(forcedAsyncTwin ? "forced async twin" : "generic")}: {detail}");
         Assert.True(full.Work < 2.5 * half.Work, detail);
-        Assert.True(full.Work <= 16 * 10_000, detail);
-        // The twin's resolution really is retried once per link, each retry resuming its parked chase; the
-        // generic evaluator never retries.
-        Assert.True(forcedAsyncTwin ? full.Retries >= 10_000 - 1 : full.Retries == 0, detail);
+        Assert.True(full.Work <= 16 * 1_000, detail);
+        // The twin's resolution really is retried once per link — since owner decision C2-1 each retry walks its
+        // alias's short chase again, for a route decision projects nothing and so nothing parks; the generic
+        // evaluator never retries.
+        Assert.True(forcedAsyncTwin ? full.Retries >= 1_000 - 1 : full.Retries == 0, detail);
     }
 
     /// <summary>
@@ -1000,8 +1050,8 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
     public void AlgorithmRouteDecisions_RetryRechecksAnUnpublishedEarlierOutcome()
     {
         // A resolution's recorded re-entry failure loses to a later published outcome (NEED-09).
-        // If another projection was pending in between, a parked chase must not retain the route
-        // decision based on that failure. Compare its retry with a fresh walk of the same facts.
+        // If another projection was pending in between, the retry must not keep anything based on that
+        // failure. Compare its retry with a fresh walk of the same facts.
         var ctx = Evaluator.EvalCtx.Empty;
         ctx.Budget.DecideRuntimeAliasReach(true, false);
         var declared = new Algorithm.User(null, [], [], [], [new Expr.Num(7)]);
@@ -1034,7 +1084,14 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         }
         finally { NeedCell.ExitObservation(scope); }
 
-        Assert.Empty(parent.Activation.AliasRouteDecisions);
+        // Since owner decision C2-1 a route decision reads the receiver's static structure and projects
+        // nothing: H ends at the runtime parameter f, so the first walk settles a runtime route before any
+        // projection, and the recorded failure cannot shape it.
+        var settled = Assert.Single(parent.Activation.AliasRouteDecisions).Value;
+        Assert.True(settled.IsRuntime);
+        Assert.False(settled.ReadProjections);
+        // The walk still parks: its runtime step waits for f's pending projection.
+        Assert.NotNull(record.ParkedChase);
 
         // Simulate the earlier flight completing before the pending projection's retry.
         Assert.Same(receiver, supplied.ProjectCallable().Value);
@@ -1049,11 +1106,12 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         EvalResult<Algorithm> fresh;
         try { fresh = Chase(); }
         finally { NeedCell.ExitObservation(scope); }
-        Assert.True(fresh.IsError);
-        Assert.IsType<EvalError.IllegalInEval>(fresh.Error);
-        output.WriteLine($"fresh: {fresh.Error}; retry: {(retried.IsError ? retried.Error.ToString() : "callable identity")}");
+        // The walk selects the receiver's declared `Algorithm` member (rule 1 of C2-1), now that the
+        // row's `.Algorithm` spelling no longer refuses the runtime route.
+        Assert.False(fresh.IsError);
+        Assert.Same(declared.Output, Assert.IsType<Algorithm.User>(fresh.Value).Output);
         Assert.Equal(fresh, retried);
-        Assert.False(Assert.Single(parent.Activation.AliasRouteDecisions).Value.IsRuntime);
+        Assert.Equal(settled, Assert.Single(parent.Activation.AliasRouteDecisions).Value);
     }
 
     /// <summary>

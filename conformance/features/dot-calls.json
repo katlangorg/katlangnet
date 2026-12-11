@@ -462,5 +462,80 @@
     ],
     "explanation": "A clause-branch body obeys the closed parameter list's law: `(n + 1).G` certainly falls back, so it is the call `G(n + 1)` and `G` must be visible — reported at the member token even though `F(0)` never selects that branch. A binder receiver (`F(n) = n.G`) only MAY fall back and stays valid.",
     "notes": "Front-end rule (Q-75 F-A) shared with closed parameter lists; a load-bearing branch applies it when the branch is selected (MOD-10)."
+  },
+  {
+    "id": "dot-algorithm-selects-the-declared-member",
+    "category": "name-resolution",
+    "source": "Box = {\n  public Algorithm(k) = k + 1\n  0\n}\nBox.Algorithm(5)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "`Algorithm` is an ordinary member name: `Box.Algorithm` selects `Box`'s declared member, so `Box.Algorithm(5)` is 6.",
+    "notes": "C-A1 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "dot-algorithm-miss-takes-the-callee-of-a-call-reference",
+    "category": "name-resolution",
+    "source": "Cap(meta r) = r\nInc(k) = k + 1\nR = Cap(Inc(0))\nR.Algorithm(5)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "6"
+      }
+    ],
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "explanation": "`R` is the call reference `Inc(0)`, which declares no member `Algorithm`. On that miss `.Algorithm` takes its one fallback, the callee of the call reference: `R.Algorithm(5)` calls `Inc` with 5.",
+    "notes": "C-A2 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "dot-algorithm-miss-on-a-value-is-not-the-extension",
+    "category": "name-resolution",
+    "source": "Algorithm(x) = 99\n5.Algorithm",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "probes": [
+      {
+        "source": "Foo(x) = 99\n5.Foo",
+        "expectedNeutral": "ok raw=99 n=1"
+      }
+    ],
+    "explanation": "`5` has no member `Algorithm`, and on a miss `.Algorithm` takes the callee of a call reference, never the lexical extension, so the declaration `Algorithm(x) = 99` is not consulted: `5` is no call reference (TypeMismatch).",
+    "notes": "C-A3 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1). The probe is the control: the ordinary name `Foo` takes the lexical extension on the same miss."
+  },
+  {
+    "id": "dot-algorithm-callee-then-extension",
+    "category": "name-resolution",
+    "source": "Cap(meta r) = r\nInc(k) = k + 1\nn(f) = f(41)\nR = Cap(Inc(0))\nR.Algorithm.n",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "42"
+      }
+    ],
+    "expectedRaw": "42",
+    "expectedEmittedCount": 1,
+    "explanation": "`R.Algorithm` is `Inc`, the callee of the call reference `R`; it has no member `n`, so `.n` takes the lexical extension `n(Inc)`, which calls `Inc(41)`: 42.",
+    "notes": "C-A4 of the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "dot-ordinary-name-miss-takes-the-extension",
+    "category": "name-resolution",
+    "source": "Foo(x) = 99\n5.Foo",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "99"
+      }
+    ],
+    "expectedRaw": "99",
+    "expectedEmittedCount": 1,
+    "explanation": "`5` has no member `Foo`, so `5.Foo` takes the lexical extension `Foo(5)`: 99.",
+    "notes": "The control of C-A3 in the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
   }
 ]

@@ -1241,6 +1241,29 @@ private theorem structureVia_bsound {rec : EvalRec} (hr : BoundedRec rec) (proje
   | valueView alias => exact BSound.pure _ (fun _ _ _ e => nomatch e)
   | runtime alias => exact BSound.pure _ (fun _ _ _ e => nomatch e)
 
+/-- The structure callback of a member edge's route decision (`aliasStepIsRuntime`): the static chase in the
+    enclosing chase's visits, whose runtime end is the decision's runtime-receiver failure. -/
+private abbrev routeStructure (rec : EvalRec) (visited : List AliasChaseKey)
+    (receiver : Algorithm) (stepCtx : EvalCtx) : EvalM (Option Algorithm) := do
+  match ← rec.resolveAliasChase false false receiver stepCtx visited none with
+  | .identity found _ => pure (some found)
+  | _ => .error (Error.illegalInEval aliasRuntimeReceiverMessage)
+
+/-- The route decision's structure of a receiver: one static chase in the step's context. -/
+private theorem routeStructureVia_bsound {rec : EvalRec} (hr : BoundedRec rec) (visited : List AliasChaseKey)
+    (receiver : Algorithm) (stepCtx : EvalCtx)
+    {P : EvalState → Prop} (mono : GMono P)
+    (hp : ∀ s, P s → BAlg s.lexicalActivations.size receiver ∧ BCtx s.lexicalActivations.size stepCtx) :
+    BSound P (routeStructure rec visited receiver stepCtx)
+      (fun o s => bnd s.lexicalActivations.size o) := by
+  unfold routeStructure
+  refine BSound.bind (call_bound hr (.resolveAliasChase false false receiver stepCtx visited none)
+    (fun s h => ⟨(hp s h).1, (hp s h).2, fun _ _ => trivial, fun _ e => nomatch e⟩)) mono (fun chased => ?_)
+  cases chased with
+  | identity found last => exact BSound.pure _ (fun _ h x e => by cases e; exact h.2.1)
+  | valueView alias => exact BSound.error _
+  | runtime alias => exact BSound.error _
+
 /-- The member steps of a static path: each receiver's structure is asked in the step's context, and each
     declared member is wired to its receiver there. -/
 private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (project : Bool) (visited : List AliasChaseKey)
@@ -1286,6 +1309,51 @@ private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (project :
           have wired := childOfInContext_bnd hrec hb (hp s h.1).2.2
           exact ⟨wired, fun x e => by cases e; exact ⟨hrec, bProp_of_alg hb, wired⟩, (hp s h.1).2.2⟩
 
+/-- The member steps of a route decision's receiver path: as `navigate_bsound`, each receiver read through
+    the route decision's static structure (`routeStructure`). -/
+private theorem routeNavigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (visited : List AliasChaseKey)
+    (stepCtx : EvalCtx) (notStatic : Error) :
+    ∀ (steps : List Ident) (value : Algorithm) (last : Option ResolvedProperty) (receiverName : String)
+      {P : EvalState → Prop}, GMono P →
+      (∀ s, P s → BAlg s.lexicalActivations.size value ∧ bnd s.lexicalActivations.size last ∧
+        BCtx s.lexicalActivations.size stepCtx) →
+      BSound P (aliasStepNavigateWith (routeStructure rec visited) stepCtx notStatic value last
+        receiverName steps) (fun o s => bnd s.lexicalActivations.size o)
+  | [], value, last, _, P, _, hp => by
+    rw [aliasStepNavigateWith]
+    exact BSound.pure _ (fun s h => (hp s h).2.1)
+  | member :: rest, value, last, receiverName, P, mono, hp => by
+    rw [aliasStepNavigateWith]
+    refine BSound.bind (routeStructureVia_bsound hr visited value stepCtx mono (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)) mono
+      (fun found => ?_)
+    cases found with
+    | none => exact BSound.error _
+    | some receiver =>
+      dsimp only
+      cases hprop : Algorithm.lookupPropDefAny? receiver member with
+      | none =>
+        dsimp only
+        split <;> exact BSound.error _
+      | some p =>
+        dsimp only
+        -- A member the receiver declares twice is refused (`memberDuplicate?`).
+        cases memberDuplicate? receiver member with
+        | some duplicate => exact BSound.error _
+        | none =>
+        dsimp only
+        cases admitMember? stepCtx receiver p with
+        | none => exact BSound.error _
+        | some reads =>
+          dsimp only
+          have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size (some receiver)) :=
+            mono.and (fun _ _ g h => Bnd.mono g.2 (some receiver) h)
+          refine bind_keep mr noteMemberAccess_bsound (fun _ => ?_)
+          refine routeNavigate_bsound hr visited stepCtx notStatic rest _ _ _ mr (fun s h => ?_)
+          have hrec : BAlg s.lexicalActivations.size receiver := h.2 receiver rfl
+          have hb := bnd_lookupPropDefAny hrec hprop
+          have wired := childOfInContext_bnd hrec hb (hp s h.1).2.2
+          exact ⟨wired, fun x e => by cases e; exact ⟨hrec, bProp_of_alg hb, wired⟩, (hp s h.1).2.2⟩
+
 /-- The binding a static path selects: the noted lexical lookup of its head name, or its block head wired to
     the site, then the member steps. -/
 private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (project : Bool) (visited : List AliasChaseKey)
@@ -1319,23 +1387,23 @@ private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (p
 /-- Checking the runtime route of a static receiver navigates with the enclosing visits.
     The final structure projection receives the selected member's current scope bound. -/
 private theorem aliasRoute_bsound {rec : EvalRec} (hr : BoundedRec rec) (visited : List AliasChaseKey)
-    (receiver : Expr) (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
+    (receiver : Expr) (member : Ident) (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → BExpr s.lexicalActivations.size receiver ∧ BCtx s.lexicalActivations.size ctx) :
-    BSound P (aliasRouteIsIntrinsicWith (chaseStructure rec true visited) receiver ctx) (fun _ _ => True) := by
+    BSound P (aliasRouteIsIntrinsicWith (routeStructure rec visited) receiver member ctx) (fun _ _ => True) := by
   let notStatic := Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName receiver))
   have finish (found : Option ResolvedProperty) {R : EvalState → Prop} (mr : GMono R)
       (hb : ∀ t, R t → bnd t.lexicalActivations.size found ∧ BCtx t.lexicalActivations.size ctx) :
       BSound R (do
         let nav ← match found with
-          | some p => chaseStructure rec true visited p.alg ctx
+          | some p => routeStructure rec visited p.alg ctx
           | none => .error notStatic
-        match selectDotEdge ctx receiver "Algorithm" nav with
+        match selectDotEdge ctx receiver member nav with
         | .ok (.miss .algorithm) => pure true
         | _ => pure false) (fun _ _ => True) := by
     cases found with
     | none => exact BSound.throw_bind _ _
     | some p =>
-      refine bind_keep mr ((structureVia_bsound hr true visited p.alg ctx mr
+      refine bind_keep mr ((routeStructureVia_bsound hr visited p.alg ctx mr
         (fun s h => ⟨((hb s h).1 p rfl).2.2, (hb s h).2⟩)).post (fun _ _ _ => trivial)) (fun nav => ?_)
       dsimp only
       split <;> exact BSound.pure _ (fun _ _ => trivial)
@@ -1349,12 +1417,12 @@ private theorem aliasRoute_bsound {rec : EvalRec} (hr : BoundedRec rec) (visited
         (by rw [stack]; exact List.mem_cons_self), (hp s h).2⟩)) mono (fun resolved => ?_)
       have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size resolved) :=
         mono.and (fun _ _ g h => Bnd.mono g.2 resolved h)
-      refine BSound.bind (navigate_bsound hr true visited ctx _ steps resolved.alg (some resolved) name mr
+      refine BSound.bind (routeNavigate_bsound hr visited ctx _ steps resolved.alg (some resolved) name mr
         (fun s h => ⟨h.2.2.2, fun _ he => by cases he; exact h.2, (hp s h.1).2⟩)) mr (fun found => ?_)
       exact finish found (mr.and (fun _ _ g h => Bnd.mono g.2 found h)) (fun s h => ⟨h.2, (hp s h.1.1).2⟩)
     · exact BSound.throw_bind _ _
   · rename_i block steps path
-    refine BSound.bind (navigate_bsound hr true visited ctx _ steps (wireToCaller ctx block) none _ mono
+    refine BSound.bind (routeNavigate_bsound hr visited ctx _ steps (wireToCaller ctx block) none _ mono
       (fun s h => ⟨wireToCaller_bnd (hp s h).2 (bnd_staticAliasPath_head (hp s h).1 path),
         (fun _ he => nomatch he), (hp s h).2⟩)) mono (fun found => ?_)
     exact finish found (mono.and (fun _ _ g h => Bnd.mono g.2 found h)) (fun s h => ⟨h.2, (hp s h.1).2⟩)
@@ -1377,15 +1445,17 @@ theorem aliasStepIsRuntime_keeps : bornContract.BodyAt (fun c =>
     · rename_i receiver name fallback he
       split
       · exact BSound.pure _ (fun _ _ => trivial)
-      · have hb (t : EvalState) (p : Inputs c t) :
-            BExpr t.lexicalActivations.size receiver ∧ BCtx t.lexicalActivations.size (ctx.push a) := by
-          exact ⟨p.2.2.1.1, push_bnd p.2.1 p.2.2.2.1⟩
-        refine bind_keep mono (BSound.attempt (Q := fun _ _ => True) ?_ |>.post (fun _ _ _ => trivial))
-          (fun outcome => ?_)
-        · split
-          · exact aliasRoute_bsound hr visited receiver (ctx.push a) mono hb
-          · exact call_bound hr (.algorithmIntrinsicRoute receiver (ctx.push a)) hb
-        · cases outcome <;> exact BSound.pure _ (fun _ _ => trivial)
+      · split
+        · exact BSound.pure _ (fun _ _ => trivial)
+        · have hb (t : EvalState) (p : Inputs c t) :
+              BExpr t.lexicalActivations.size receiver ∧ BCtx t.lexicalActivations.size (ctx.push a) := by
+            exact ⟨p.2.2.1.1, push_bnd p.2.1 p.2.2.2.1⟩
+          refine bind_keep mono (BSound.attempt (Q := fun _ _ => True) ?_ |>.post (fun _ _ _ => trivial))
+            (fun outcome => ?_)
+          · split
+            · exact aliasRoute_bsound hr visited receiver name (ctx.push a) mono hb
+            · exact call_bound hr (.algorithmIntrinsicRoute receiver (ctx.push a)) hb
+          · cases outcome <;> exact BSound.pure _ (fun _ _ => trivial)
     · exact BSound.pure _ (fun _ _ => trivial)
 
 /-- A CALLABLE publication changes only the callable field at its own address.

@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5159
-- guarded: 4907 (817 may capture calls, 4090 cannot)
-- excluded: 252
-  language-spec: 954 programs, 731 guarded (119 may capture calls), 138 with a local-only member, 199 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+- corpus programs: 5189
+- guarded: 4951 (845 may capture calls, 4106 cannot)
+- excluded: 238
+  language-spec: 984 programs, 775 guarded (147 may capture calls), 168 with a local-only member, 185 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2806 guarded (131 may capture calls), 64 with a local-only member, 15 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -155,10 +155,34 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_setup_projects_nothing == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_projects_when_the_step_runs == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_counted == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_check_runtime_receiver_dotted_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_check_runtime_receiver_grouped_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_check_runtime_receiver_dotted_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_check_runtime_receiver_grouped_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_check_runtime_receiver_dotted_counted == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_check_runtime_receiver_grouped_counted == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_dotted_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_grouped_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_dotted_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_grouped_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_dotted_counted == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_grouped_counted == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_algorithm_member_admission_waits_for_the_first_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_selection_reads_a_runtime_receiver_at_the_setup == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_grouped_member_step_reads_its_receiver_at_the_first_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_grouped_algorithm_step_reads_its_receiver_at_the_first_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_access_is_checked_at_the_first_iteration_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_access_is_checked_at_the_first_iteration_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_member_access_is_checked_at_the_first_iteration_counted == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_extension_route_starts_from_the_receiver_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_extension_route_starts_from_the_receiver_two_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_receiver_extension_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_receiver_extension_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_receiver_grouped_extension_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_receiver_unknown_name_zero_iterations == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_receiver_unknown_name_one_iteration == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_alias_of_runtime_alias_selects_the_declared_member == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_alias_of_runtime_alias_calls_the_declared_member == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_family_no_match_is_ordinary == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_lazy_builtin_roles == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_builtin_argument_blame == true
@@ -295,6 +319,11 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_grouped_zero_arg_member_call_is_fresh == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_computed_dot_callee_is_not_callable == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_closed_list_may_fallback_name_is_runtime == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_selects_the_declared_member == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_miss_takes_the_callee_of_a_call_reference == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_miss_on_a_value_is_not_the_extension == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_callee_then_extension == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_ordinary_name_miss_takes_the_extension == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_member_inside_owner == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_member_read_by_inferring_sibling == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_block_headed_reference_keeps_requirement == false
@@ -515,6 +544,21 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_cell_read_from_outside_after_a_call == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_map_callback_projects_when_applied == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_forwarded_callable_projects_when_called == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_algorithm_member_grouped_on_a_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_algorithm_member_alias_of_a_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_algorithm_member_grouped_through_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_algorithm_member_dotted_through_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_algorithm_member_alias_of_a_static_path == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_algorithm_member_alias_of_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_dotted_through_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_algorithm_alias_of_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_alias_of_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_algorithm_alias_of_a_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_alias_of_a_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_value_alias_of_a_runtime_alias == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_member_path_infers_no_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_declared_member_is_the_captured_callee == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_declared_member_after_a_projection_and_an_unused_loop == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_inner_property_lifetime_every_call_is_fresh == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_inner_property_lifetime_inside_and_outside_a_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_inner_property_lifetime_explicit_call_from_outside == false
@@ -890,10 +934,34 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_loop_step_inline_algorithm_setup_projects_nothing,
   LanguageSpecCases.case_loop_step_inline_algorithm_projects_when_the_step_runs,
   LanguageSpecCases.case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration,
-  LanguageSpecCases.case_loop_step_algorithm_member_check_dotted_through_parameter_counted,
+  LanguageSpecCases.case_loop_step_member_check_runtime_receiver_dotted_zero_iterations,
+  LanguageSpecCases.case_loop_step_member_check_runtime_receiver_grouped_zero_iterations,
+  LanguageSpecCases.case_loop_step_member_check_runtime_receiver_dotted_one_iteration,
+  LanguageSpecCases.case_loop_step_member_check_runtime_receiver_grouped_one_iteration,
+  LanguageSpecCases.case_loop_step_member_check_runtime_receiver_dotted_counted,
+  LanguageSpecCases.case_loop_step_member_check_runtime_receiver_grouped_counted,
+  LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_dotted_zero_iterations,
+  LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_grouped_zero_iterations,
+  LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_dotted_one_iteration,
+  LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_grouped_one_iteration,
+  LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_dotted_counted,
+  LanguageSpecCases.case_loop_step_algorithm_member_check_runtime_receiver_grouped_counted,
   LanguageSpecCases.case_loop_step_algorithm_member_admission_waits_for_the_first_iteration,
+  LanguageSpecCases.case_loop_step_member_selection_reads_a_runtime_receiver_at_the_setup,
+  LanguageSpecCases.case_loop_step_grouped_member_step_reads_its_receiver_at_the_first_iteration,
+  LanguageSpecCases.case_loop_step_grouped_algorithm_step_reads_its_receiver_at_the_first_iteration,
+  LanguageSpecCases.case_loop_step_member_access_is_checked_at_the_first_iteration_zero_iterations,
+  LanguageSpecCases.case_loop_step_member_access_is_checked_at_the_first_iteration_one_iteration,
+  LanguageSpecCases.case_loop_step_member_access_is_checked_at_the_first_iteration_counted,
+  LanguageSpecCases.case_loop_step_extension_route_starts_from_the_receiver_zero_iterations,
+  LanguageSpecCases.case_loop_step_extension_route_starts_from_the_receiver_two_iterations,
+  LanguageSpecCases.case_loop_step_runtime_receiver_extension_zero_iterations,
+  LanguageSpecCases.case_loop_step_runtime_receiver_extension_one_iteration,
+  LanguageSpecCases.case_loop_step_runtime_receiver_grouped_extension_zero_iterations,
+  LanguageSpecCases.case_loop_step_runtime_receiver_unknown_name_zero_iterations,
+  LanguageSpecCases.case_loop_step_runtime_receiver_unknown_name_one_iteration,
+  LanguageSpecCases.case_loop_step_alias_of_runtime_alias_selects_the_declared_member,
+  LanguageSpecCases.case_loop_step_alias_of_runtime_alias_calls_the_declared_member,
   LanguageSpecCases.case_loop_step_family_no_match_is_ordinary,
   LanguageSpecCases.case_loop_step_lazy_builtin_roles,
   LanguageSpecCases.case_loop_step_builtin_argument_blame,
@@ -1030,6 +1098,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_grouped_zero_arg_member_call_is_fresh,
   LanguageSpecCases.case_computed_dot_callee_is_not_callable,
   LanguageSpecCases.case_closed_list_may_fallback_name_is_runtime,
+  LanguageSpecCases.case_dot_algorithm_selects_the_declared_member,
+  LanguageSpecCases.case_dot_algorithm_miss_takes_the_callee_of_a_call_reference,
+  LanguageSpecCases.case_dot_algorithm_miss_on_a_value_is_not_the_extension,
+  LanguageSpecCases.case_dot_algorithm_callee_then_extension,
+  LanguageSpecCases.case_dot_ordinary_name_miss_takes_the_extension,
   LanguageSpecCases.case_open_local_only_member_inside_owner,
   LanguageSpecCases.case_open_local_only_member_read_by_inferring_sibling,
   LanguageSpecCases.case_open_block_headed_reference_keeps_requirement,
@@ -1250,6 +1323,21 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_runtime_alias_cell_read_from_outside_after_a_call,
   LanguageSpecCases.case_runtime_alias_map_callback_projects_when_applied,
   LanguageSpecCases.case_runtime_alias_forwarded_callable_projects_when_called,
+  LanguageSpecCases.case_runtime_alias_algorithm_member_grouped_on_a_parameter,
+  LanguageSpecCases.case_runtime_alias_algorithm_member_alias_of_a_parameter,
+  LanguageSpecCases.case_runtime_alias_algorithm_member_grouped_through_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_algorithm_member_dotted_through_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_algorithm_member_alias_of_a_static_path,
+  LanguageSpecCases.case_runtime_alias_algorithm_member_alias_of_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_member_dotted_through_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_member_algorithm_alias_of_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_member_alias_of_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_member_algorithm_alias_of_a_parameter,
+  LanguageSpecCases.case_runtime_alias_member_alias_of_a_parameter,
+  LanguageSpecCases.case_runtime_alias_member_value_alias_of_a_runtime_alias,
+  LanguageSpecCases.case_runtime_alias_member_path_infers_no_parameter,
+  LanguageSpecCases.case_runtime_alias_declared_member_is_the_captured_callee,
+  LanguageSpecCases.case_runtime_alias_declared_member_after_a_projection_and_an_unused_loop,
   LanguageSpecCases.case_inner_property_lifetime_every_call_is_fresh,
   LanguageSpecCases.case_inner_property_lifetime_inside_and_outside_a_call,
   LanguageSpecCases.case_inner_property_lifetime_explicit_call_from_outside,
@@ -1523,11 +1611,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 731
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 119
+#guard languageSpecPrograms.length == 775
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 147
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 138
+def languageSpecProgramsWithLocalOnlyMember : Nat := 168
 
 /-! ## explorer -/
 
@@ -9966,5 +10054,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4907 gate guards over 5159 corpus programs.
+-- 4951 gate guards over 5189 corpus programs.
 end KatLang.MayCaptureCallsCorpus

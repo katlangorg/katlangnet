@@ -894,7 +894,7 @@ theorem EvalBody.applyBuiltinCountedSequence_sound (rec : EvalRec) (hrec : RecSo
     SoundI (CallPre (.applyBuiltinCountedSequence b metadata args ctx env)) (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) (CallPost (.applyBuiltinCountedSequence b metadata args ctx env)) := by
   unfold EvalBody.applyBuiltinCountedSequence; ht_tac
 
-set_option maxHeartbeats 2000000 in
+set_option maxHeartbeats 4000000 in
 theorem EvalBody.applyBuiltinCounted_sound (rec : EvalRec) (hrec : RecSound rec) (b : Builtin) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     SoundI (CallPre (.applyBuiltinCounted b args ctx env)) (EvalBody.applyBuiltinCounted rec b args ctx env) (CallPost (.applyBuiltinCounted b args ctx env)) := by
   unfold EvalBody.applyBuiltinCounted; ht_tac

@@ -1103,8 +1103,8 @@ theorem act_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM 
   unfold resolveAliasStepWith; exact act_staticPathSelectWith structureOf h step target (ctx.push step)
 
 theorem act_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (h : ∀ a c, ActDisc (structureOf a c)) (receiver : Expr) (ctx : EvalCtx) :
-    ActDisc (aliasRouteIsIntrinsicWith structureOf receiver ctx) := by
+    (h : ∀ a c, ActDisc (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx) :
+    ActDisc (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have := act_aliasStepNavigateWith structureOf h
   have := act_lookupOpenProperties
   have := act_lookupOpenPropertiesInParentChain

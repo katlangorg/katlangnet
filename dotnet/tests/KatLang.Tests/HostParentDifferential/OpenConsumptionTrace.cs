@@ -34,7 +34,9 @@ namespace KatLang.Tests;
 /// <item>since December 2026, a PLAIN SUPPLIED DOTTED PLAN'S ROUTE HEAD (<c>openPlainRouteConsumptions</c>): the head lookup
 /// of the route classification of a supplied dotted plan that is no supplied link's receiver (<c>R</c> in
 /// <c>Use(R.Algorithm(5))</c>, <c>Box</c> in <c>Hold(Box.Mk(0))</c>), made by the plan's first route-dependent operation, in
-/// consumption order. A name receiver's later receiver reads stay at the planned-invocation receiver site.</item>
+/// consumption order — since owner decision C2-1 (2026-12-10) possibly a loop setup's selection, which records no route, so
+/// the later classification consumes the head once more, uncompared. A name receiver's later receiver reads stay at the
+/// planned-invocation receiver site.</item>
 /// <item>since December 2026, EACH <c>Invoke()</c> EXECUTION'S CALLEE (<c>openInvokeCalleeConsumptions</c>): the fresh callee
 /// lookup every execution of a plan by <c>R.Invoke()</c> makes in the plan's own context — a call plan's written callee
 /// (<c>G</c> in <c>Twice(G(k))</c>), an extension-route plan's fallback (<c>F</c> in <c>V.F(k)</c>) — one entry per
@@ -79,7 +81,8 @@ namespace KatLang.Tests;
 /// <para><b>Independent checks.</b> Every observed consumption's production replay notes a prefix of its evidence, the
 /// whole of it on a run that succeeded, each receiver consumes in allocation order (a name may consume twice), each
 /// member route's execution consumes its head again only after its route consumed it, each plain plan's route and VALUE
-/// consume once, each <c>Invoke()</c> execution consumes once, and no link receiver ran outside an invocation plan, where
+/// consume once (a plan a loop's setup selected first consumes its head once more, with the same evidence, when its route
+/// is classified), each <c>Invoke()</c> execution consumes once, and no link receiver ran outside an invocation plan, where
 /// its lookup could not be attributed (<see cref="Normalize"/>); the three observed routes agree. The values, payloads and publication guards of
 /// the case stay what they are: this comparison adds to them.</para>
 /// </summary>
@@ -93,8 +96,9 @@ public static class OpenConsumptionTrace
     /// (<see cref="ReceiverHeadRepeatEntries"/>), the plain supplied calls' callees (<see cref="PlainCallEntries"/>) and the
     /// plain supplied dotted plans' route heads (<see cref="PlainRouteEntries"/>), the <c>Invoke()</c> executions' callees
     /// (<see cref="InvokeCalleeEntries"/>) — and, uncompared, the selected names of the consumptions at every other site
-    /// (<see cref="OtherNames"/>) and of the plain plans' member-route executions (<see cref="PlainRouteRepeatNames"/>), in
-    /// consumption order.
+    /// (<see cref="OtherNames"/>), of the plain plans' member-route executions (<see cref="PlainRouteRepeatNames"/>) and of
+    /// the route classifications of plain plans a loop's setup selected first (<see cref="PlainRouteReclassificationNames"/>),
+    /// in consumption order.
     /// </summary>
     public sealed record Observation(
         IReadOnlyList<string> Entries,
@@ -107,13 +111,20 @@ public static class OpenConsumptionTrace
         IReadOnlyList<string> InvokeCalleeEntries,
         IReadOnlyList<long> InvokeTicks,
         IReadOnlyList<string> ReceiverHeadRepeatEntries,
-        IReadOnlyList<string> PlainRouteRepeatNames)
+        IReadOnlyList<string> PlainRouteRepeatNames,
+        IReadOnlyList<string> PlainRouteReclassificationNames)
     {
         /// <summary>The number of consumptions at other sites, which the comparison leaves out.</summary>
         public int OtherSites => OtherNames.Count;
 
         /// <summary>The number of plain plans' member-route executions, which the comparison leaves out too.</summary>
         public int PlainRouteRepeats => PlainRouteRepeatNames.Count;
+
+        /// <summary>
+        /// The number of route classifications of plain plans a loop's setup selected first, which the comparison leaves out
+        /// as well (<see cref="WithoutReclassifications"/>).
+        /// </summary>
+        public int PlainRouteReclassifications => PlainRouteReclassificationNames.Count;
     }
 
     /// <summary>
@@ -121,7 +132,8 @@ public static class OpenConsumptionTrace
     /// was reached, every consumption's noted steps are a prefix of its evidence (all of it when
     /// <paramref name="succeeded"/>), no supplied link's compared receiver ran outside an invocation plan, and at each
     /// receiver site the recorded ordinals increase, with one repeat allowed for a name's VALUE read; at the two plain plan
-    /// sites the ordinals increase too, so no plain plan consumed twice, and at the invoke site, so no <c>Invoke()</c>
+    /// sites the ordinals increase too, so no plain plan consumed twice — apart from the one classification of a plan a
+    /// loop's setup selected first (<see cref="WithoutReclassifications"/>) — and at the invoke site, so no <c>Invoke()</c>
     /// execution consumed twice. Structural lookups can leave gaps. A member route's execution consumes its head again
     /// only after its own route consumed it (the same ordinal, earlier, at the route's site) and with the same evidence:
     /// a supplied link's receiver once, right after its route, so the repeats' ordinals increase too; a plain plan once per
@@ -145,6 +157,7 @@ public static class OpenConsumptionTrace
 
         RequireRepeatsFollowTheirRoutes(caseId, consumptions, OpenSelectionSite.ReceiverHead, OpenSelectionSite.ReceiverHeadRepeat);
         RequireRepeatsFollowTheirRoutes(caseId, consumptions, OpenSelectionSite.PlainRouteHead, OpenSelectionSite.PlainRouteRepeat);
+        var (plainRoutes, reclassified) = WithoutReclassifications(caseId, consumptions);
         var attributed = consumptions.Where(c => c.Site == OpenSelectionSite.SuppliedName).ToList();
         var ranks = Ranks(attributed);
         return new(attributed.Select(c => Render(c, ranks)).ToList(),
@@ -153,12 +166,47 @@ public static class OpenConsumptionTrace
             ReceiverSite(caseId, consumptions, OpenSelectionSite.InvocationReceiver),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHead),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainCallCallee),
-            ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainRouteHead),
+            ReceiverSite(caseId, plainRoutes, OpenSelectionSite.PlainRouteHead),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.InvokeCallee),
             consumptions.Where(c => c.Site == OpenSelectionSite.InvokeCallee)
                 .Select(c => c.InvokeTick ?? throw new InvalidOperationException($"{caseId}: missing invoke tick")).ToList(),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHeadRepeat),
-            consumptions.Where(c => c.Site == OpenSelectionSite.PlainRouteRepeat).Select(c => c.Name).ToList());
+            consumptions.Where(c => c.Site == OpenSelectionSite.PlainRouteRepeat).Select(c => c.Name).ToList(),
+            reclassified);
+    }
+
+    /// <summary>
+    /// The plain route-head site's consumptions without the RECLASSIFICATIONS, and the names of those left out, in
+    /// consumption order. A dotted plan a loop's setup selected (owner decision C2-1, 2026-12-10: <c>SelectLoopRoute</c>,
+    /// Lean <c>NeedPlan.selectedViewCells</c>) recorded no route, so the first operation that needs its route classifies it
+    /// and consumes the head again, under the plan's own ordinal: such a second consumption is admitted once per plan and
+    /// only with the selection's evidence — name, provider, steps and member reads — and is left out of the compared
+    /// entries, since Lean's plain route-head trace has one entry per plan, ordered by its first consumption
+    /// (<c>openRouted</c>: the selection established the plan's callee cell). The held plan events
+    /// (<see cref="HeldPlanEventTrace"/>) compare both consumptions, each a <c>route</c> event with its own verdict.
+    /// </summary>
+    private static (List<ObservedOpenSelection> Kept, List<string> Reclassified) WithoutReclassifications(
+        string caseId, IReadOnlyList<ObservedOpenSelection> consumptions)
+    {
+        var kept = new List<ObservedOpenSelection>();
+        var reclassified = new List<string>();
+        var again = new HashSet<int>();
+        foreach (var consumption in consumptions)
+        {
+            if (consumption.Site != OpenSelectionSite.PlainRouteHead || consumption.Receiver is not { } ordinal
+                || kept.LastOrDefault(c => c.Site == OpenSelectionSite.PlainRouteHead && c.Receiver == ordinal) is not { } first)
+            {
+                kept.Add(consumption);
+                continue;
+            }
+
+            Require(caseId, again.Add(ordinal) && first.Name == consumption.Name && first.Provider == consumption.Provider
+                    && first.Steps.SequenceEqual(consumption.Steps) && first.MemberSerials.SequenceEqual(consumption.MemberSerials),
+                $"the second {OpenSelectionSite.PlainRouteHead} consumption of {consumption.Name}#{ordinal} reclassifies no earlier selection of the same plan with the same evidence");
+            reclassified.Add(consumption.Name);
+        }
+
+        return (kept, reclassified);
     }
 
     /// <summary>
@@ -188,7 +236,8 @@ public static class OpenConsumptionTrace
     /// invocation's receiver that is a written NAME consumes its selection twice in a row, its identity resolution and then
     /// its value read (<see cref="OpenSelectionObservations.InvocationReceiverHead"/>), so at that site an ordinal may appear
     /// twice, consecutively, and never more. A plain plan's ordinal is assigned by its first attributed lookup
-    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), so there the check is that no plain plan consumed twice. Each
+    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), so there the check is that no plain plan consumed twice
+    /// once its reclassifications are left out (<see cref="WithoutReclassifications"/>). Each
     /// <c>Invoke()</c> execution takes its own ordinal (<see cref="OpenSelectionObservations.InvokeExecutionOrdinal"/>), so at the
     /// invoke site the check is that no execution consumed twice.
     /// </summary>
@@ -1086,10 +1135,19 @@ public static class OpenConsumptionTrace
           | some _ => true
           | none => false
 
-        /-- (P2) Plan `a`'s route was classified: recorded, or classified by its VALUE (which began first). -/
+        /-- (P2) Plan `a`'s route was classified: recorded, classified by its VALUE (which began first), or SELECTED by a
+            loop setup whose step's supply depends on the selection (owner decision C2-1, `NeedPlan.selectedViewCells`).
+            That selection consumes the head like a classification but records no route: it establishes the callee cell of
+            a dotted plan that is no link (`NeedPlan.deferredCalleeCell`), which no other operation establishes without
+            recording the route, and it prepares the bundle in between, which demands no cell. -/
         def openRouted (a : Nat) (s : EvalState) : Bool :=
           match s.needs[a]? with
-          | some cell => cell.route.isSome || openBegun a s
+          | some cell =>
+            cell.route.isSome || openBegun a s
+              || (cell.callee.isSome
+                && match NeedPlan.ofSuspension? cell.suspension with
+                  | some shape => (linkEdge? shape.callee).isNone
+                  | none => false)
           | none => false
 
         /-- THE DEMAND ORDER of the compared `cells` (address and observation, in allocation order) of one run, by their
@@ -1144,11 +1202,11 @@ public static class OpenConsumptionTrace
 
         /-- The PLAIN SUPPLIED DOTTED PLANS of one plain run, in allocation order: every cell whose suspension is an
             argument-bearing dot edge over a written head path (`openHeadName?`), no supplied link's receiver, supplied in a
-            context a retained cell marked, whose route was classified (`openRouted`) — a classification whose first consuming
-            step is the head's noted lookup — with the selection that lookup consumed when an `open` provided it.
-            An open-provided head on a suspended cell with no recorded route is ambiguous: an early classification can
-            consume its head and fail before recording the route. Refuse the comparison in this state. A member route's
-            second head lookup belongs to its execution. -/
+            context a retained cell marked, whose route was classified or selected (`openRouted`) — a classification or
+            selection whose first consuming step is the head's noted lookup — with the selection that lookup consumed when an
+            `open` provided it. An open-provided head on a suspended cell with no recorded route and no selected callee is
+            ambiguous: an early classification can consume its head and fail before recording the route. Refuse the
+            comparison in this state. A member route's second head lookup belongs to its execution. -/
         def openPlainRouteCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
           let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
           guard (state.needs.size ≤ 1024)

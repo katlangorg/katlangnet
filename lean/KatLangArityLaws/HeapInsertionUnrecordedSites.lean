@@ -9,10 +9,10 @@ open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.AlgorithmProjectionL
 
 `HeapInsertionCalleeRecords.lean` proves that every evaluator body keeps a heap relation `R` whenever its
 recursive answers do, given a permission `W` at EVERY address (`evalStep_disc`). The 68 record-free
-bodies need no permission. The 14 recording bodies reach `NeedPlan.calleeCell` — or, at a loop setup whose
-step's route waits for its first iteration (owner decision 2026-12-09), `NeedPlan.deferredCalleeCell`
-through `NeedPlan.loopCalleeCell` — the only writers of a callee record, at addresses taken from two kinds
-of source:
+bodies need no permission. The 14 recording bodies reach `NeedPlan.calleeCell` — or, at a loop setup that
+records no route (owner decision C2-1, 2026-12-10), `NeedPlan.deferredCalleeCell` through
+`NeedPlan.loopCalleeCell` and `NeedPlan.loopViewCells` — the only writers of a callee record, at addresses
+taken from two kinds of source:
 
 * **the VALUE shell's own cell.** `NeedDemand.step` executes a SUSPENDED cell's plan (`suspendedValue`,
   `executeAlong`) and, on the `.algorithm` route, records that cell's callee. It writes `evaluating`
@@ -30,7 +30,8 @@ of source:
   - `EvalBody.algorithmCalleeOf`: the invocation receiver read `invocationReceiverValue`, which is an
     `evalCounted` answer (`rec.eval`) or a `referenceReceiverValue` answer;
   - `metaLoopCaptureSourced` (the `while`/`repeat` setup in `applyBuiltinCounted`, whose step is
-    `NeedPlan.loopCalleeCell`): the adapter's VALUE, read by `demandNeedRecursive`;
+    `NeedPlan.loopCalleeCell` and whose view, `NeedPlan.loopViewCells`, may establish it,
+    `NeedPlan.selectedViewCells`): the adapter's VALUE, read by `demandNeedRecursive`;
   - the ARGUMENT of `algorithmOfValue` and of `invokeCallReferenceValue` (`NeedPlan.invoke` executes
     the referenced plan and records at it on the `.algorithm` route, whatever its VALUE state).
 
@@ -232,13 +233,13 @@ theorem disc_metaLoopCaptureSourced_safe (classify : NeedPlan.CallShape → Eval
     (hclassify : ∀ shape, Disc R (classify shape))
     (read : Nat → EvalM CountedResult) (hread : ∀ a, Disc R (read a))
     (hsafe : ∀ a, ValSafe W Prod.fst (read a))
-    (view : Nat → EvalM (List NeedSupply.Sourced)) (hview : ∀ a, Disc R (view a)) (adapter : Nat) :
+    (view : Nat → EvalM (List NeedSupply.Sourced)) (hview : ∀ a, W a → Disc R (view a)) (adapter : Nat) :
     Disc R (metaLoopCaptureSourced classify read view adapter) := by
   unfold metaLoopCaptureSourced
   refine Disc.bind_safe (hread adapter) (hsafe adapter) (fun x hx => ?_)
   rcases x with ⟨reference, n⟩
   exact disc_decodeCallRef_bind reference hx (fun p hp =>
-    Disc.bind (hview p) (fun _ => Disc.bind (disc_loopCalleeCell classify hclassify p hp) (fun _ => disc_pure _)))
+    Disc.bind (hview p hp) (fun _ => Disc.bind (disc_loopCalleeCell classify hclassify p hp) (fun _ => disc_pure _)))
 
 /-! ## 3. The recording bodies, given safe answers -/
 
@@ -353,7 +354,9 @@ set_option hygiene false in
     decoded address (`disc_calleeCell`, `disc_deferredCalleeCell`, `disc_step`, `disc_execute`, `disc_invoke`,
     `disc_decodeCallee` and its two channels, `bindUserHead_disc`) are removed, and their safe forms take their place:
     the VALUE shell `disc_step_shell`, the decoder and loop setup over safe reads (whose `ValSafe`
-    premises close from `hsd`), the planned callee read and the user head. An inline `calleeCell` that
+    premises close from `hsd`), the planned callee read and the user head; `disc_deferredCalleeCell` applies
+    only where a permission for its address is in context, as the loop setup grants its view
+    (`disc_metaLoopCaptureSourced_safe`, owner decision C2-1). An inline `calleeCell` that
     no safe form covers is left unsolved, so a body proved by this procedure records only where the
     safe forms permit. -/
 macro "ur_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;> repeat' (first
@@ -387,6 +390,7 @@ macro "ur_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply disc_linkValue_safe)
   | (with_reducible apply disc_decodeCallee_safe)
   | (with_reducible apply disc_metaLoopCaptureSourced_safe)
+  | (with_reducible apply disc_deferredCalleeCell; assumption)
   | (with_reducible apply disc_step_shell)
   | (with_reducible apply disc_reify)
   | (with_reducible apply disc_reference)

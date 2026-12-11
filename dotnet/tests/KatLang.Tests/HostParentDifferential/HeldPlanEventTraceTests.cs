@@ -66,7 +66,9 @@ public class HeldPlanEventTraceTests
     /// <summary>
     /// THE EXECUTIONS ARE THE PLAIN ROUTE REPEATS. Where an <c>open</c> provides a held plan's head, C# also records each
     /// execution's consumption of it (<see cref="OpenSelectionSite.PlainRouteRepeat"/>). In those witnesses the raw record
-    /// includes the route head and, in HP-25c…f, the callee-cell projection at <see cref="OpenSelectionSite.Other"/>.
+    /// includes the route head and, in HP-25c/d, the callee-cell projection at <see cref="OpenSelectionSite.Other"/>. HP-25e/f
+    /// execute no recorded route since owner decision C2-1 (their loop setups only select; the late operation classifies), so
+    /// they are not among them.
     /// Compare all three sites in consumption order, including the head and the first refused target step, and require
     /// the consumptions the events own (<c>heldPlanConsumptions</c>) to be exactly these, each under its own event's plan:
     /// the plan's route and executions under one plain ordinal, two plans (HP-25w) under two.
@@ -98,7 +100,7 @@ public class HeldPlanEventTraceTests
                 {
                     OpenSelectionSite.PlainRouteHead => "route",
                     OpenSelectionSite.PlainRouteRepeat => "exec",
-                    OpenSelectionSite.Other when hostCase.Id is "HP-25c" or "HP-25d" or "HP-25e" or "HP-25f" => "callee",
+                    OpenSelectionSite.Other when hostCase.Id is "HP-25c" or "HP-25d" => "callee",
                     _ => throw new InvalidOperationException($"Unexpected held-plan site in {hostCase.Id}: {selection.Site}"),
                 };
                 var verdict = selection.TargetStepRefused ? $"refused {selection.Noted[^1].Member}" : "ok";
@@ -122,9 +124,9 @@ public class HeldPlanEventTraceTests
             projections += consumptions.Count(c => c.Site == OpenSelectionSite.Other);
         }
 
-        // HP-25a…f, HP-25i, HP-25k, HP-25t (two executions) and HP-25w (one execution per plan): HostParentDifferentialTests'
+        // HP-25a…d, HP-25i, HP-25k, HP-25t (two executions) and HP-25w (one execution per plan): HostParentDifferentialTests'
         // PlainRouteRepeatConsumptions.
-        Assert.Equal((10, 12, 4), (repeatCases, repeats, projections));
+        Assert.Equal((8, 10, 2), (repeatCases, repeats, projections));
     }
 
     /// <summary>

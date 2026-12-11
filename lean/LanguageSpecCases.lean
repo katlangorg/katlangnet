@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 954
-- excluded parse-level cases (Lean has no surface parser): 199
+- specification surface cases: 984
+- excluded parse-level cases (Lean has no surface parser): 185
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 731
-- probe observations (checked by surface runners): 1816
+- Lean-guarded cases: 775
+- probe observations (checked by surface runners): 1822
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
   (7 with entries, 6 with an empty cache; 5 of them fail);
-  the other 718 programs have no cache observation, which is not an empty cache;
+  the other 762 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -781,25 +781,145 @@ def case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteratio
   .algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Boom" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.binary .div (.param "t") (.num 0)) [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Boom") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])])
 #guard obs case_loop_step_inline_algorithm_failing_receiver_fails_at_the_first_iteration == "err div0"
 
--- loop-step-algorithm-member-check-dotted-through-parameter-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n Use(o) = o.Algorithm(1).repeat(0) \n Use(G)
-def case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["o"] [] [] [(.dotCall (.dotCall (.param "o") "Algorithm" (some [.num 1])) "repeat" (some [.num 0]))])] [(.call (.resolve "Use") [.resolve "G"])])
-#guard obs case_loop_step_algorithm_member_check_dotted_through_parameter_zero_iterations == "ok raw=1 n=1"
+-- loop-step-member-check-runtime-receiver-dotted-zero-iterations [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = repeat(y.F(1), 0) \n Use(G)
+def case_loop_step_member_check_runtime_receiver_dotted_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "F" (some [.num 1])), .num 0])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_member_check_runtime_receiver_dotted_zero_iterations == "ok raw=1 n=1"
 
--- loop-step-algorithm-member-check-dotted-through-parameter-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n Use(o) = o.Algorithm(1).repeat(1) \n Use(G)
-def case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["o"] [] [] [(.dotCall (.dotCall (.param "o") "Algorithm" (some [.num 1])) "repeat" (some [.num 1]))])] [(.call (.resolve "Use") [.resolve "G"])])
-#guard obs case_loop_step_algorithm_member_check_dotted_through_parameter_one_iteration == "err localOnlyProperty"
+-- loop-step-member-check-runtime-receiver-grouped-zero-iterations [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = repeat((y.F)(1), 0) \n Use(G)
+def case_loop_step_member_check_runtime_receiver_grouped_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "F" none) [.num 1]), .num 0])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_member_check_runtime_receiver_grouped_zero_iterations == "ok raw=1 n=1"
 
--- loop-step-algorithm-member-check-dotted-through-parameter-counted [access-boundaries]: G(x) = { \n     public Algorithm = x \n     0 \n } \n Use(o) = o.Algorithm(1).repeat(tick()) \n Use(G)
-def case_loop_step_algorithm_member_check_dotted_through_parameter_counted : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["o"] [] [] [(.dotCall (.dotCall (.param "o") "Algorithm" (some [.num 1])) "repeat" (some [(.call (.resolve "tick") [])]))])] [(.call (.resolve "Use") [.resolve "G"])])
-#guard obs case_loop_step_algorithm_member_check_dotted_through_parameter_counted == "err localOnlyProperty"
+-- loop-step-member-check-runtime-receiver-dotted-one-iteration [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = repeat(y.F(1), 1) \n Use(G)
+def case_loop_step_member_check_runtime_receiver_dotted_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "F" (some [.num 1])), .num 1])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_member_check_runtime_receiver_dotted_one_iteration == "err localOnlyProperty"
+
+-- loop-step-member-check-runtime-receiver-grouped-one-iteration [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = repeat((y.F)(1), 1) \n Use(G)
+def case_loop_step_member_check_runtime_receiver_grouped_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "F" none) [.num 1]), .num 1])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_member_check_runtime_receiver_grouped_one_iteration == "err localOnlyProperty"
+
+-- loop-step-member-check-runtime-receiver-dotted-counted [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = repeat(y.F(1), tick()), tick() \n Use(G)
+def case_loop_step_member_check_runtime_receiver_dotted_counted : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "F" (some [.num 1])), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_member_check_runtime_receiver_dotted_counted == "err localOnlyProperty"
+
+-- loop-step-member-check-runtime-receiver-grouped-counted [access-boundaries]: G(x) = { \n     public F(z) = z + x \n     0 \n } \n Use(y) = repeat((y.F)(1), tick()), tick() \n Use(G)
+def case_loop_step_member_check_runtime_receiver_grouped_counted : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "F" none) [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_member_check_runtime_receiver_grouped_counted == "err localOnlyProperty"
+
+-- loop-step-algorithm-member-check-runtime-receiver-dotted-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm(z) = z + x \n     0 \n } \n Use(y) = repeat(y.Algorithm(1), 0) \n Use(G)
+def case_loop_step_algorithm_member_check_runtime_receiver_dotted_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Algorithm" (some [.num 1])), .num 0])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_algorithm_member_check_runtime_receiver_dotted_zero_iterations == "ok raw=1 n=1"
+
+-- loop-step-algorithm-member-check-runtime-receiver-grouped-zero-iterations [access-boundaries]: G(x) = { \n     public Algorithm(z) = z + x \n     0 \n } \n Use(y) = repeat((y.Algorithm)(1), 0) \n Use(G)
+def case_loop_step_algorithm_member_check_runtime_receiver_grouped_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "Algorithm" none) [.num 1]), .num 0])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_algorithm_member_check_runtime_receiver_grouped_zero_iterations == "ok raw=1 n=1"
+
+-- loop-step-algorithm-member-check-runtime-receiver-dotted-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm(z) = z + x \n     0 \n } \n Use(y) = repeat(y.Algorithm(1), 1) \n Use(G)
+def case_loop_step_algorithm_member_check_runtime_receiver_dotted_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Algorithm" (some [.num 1])), .num 1])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_algorithm_member_check_runtime_receiver_dotted_one_iteration == "err localOnlyProperty"
+
+-- loop-step-algorithm-member-check-runtime-receiver-grouped-one-iteration [access-boundaries]: G(x) = { \n     public Algorithm(z) = z + x \n     0 \n } \n Use(y) = repeat((y.Algorithm)(1), 1) \n Use(G)
+def case_loop_step_algorithm_member_check_runtime_receiver_grouped_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "Algorithm" none) [.num 1]), .num 1])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_algorithm_member_check_runtime_receiver_grouped_one_iteration == "err localOnlyProperty"
+
+-- loop-step-algorithm-member-check-runtime-receiver-dotted-counted [access-boundaries]: G(x) = { \n     public Algorithm(z) = z + x \n     0 \n } \n Use(y) = repeat(y.Algorithm(1), tick()), tick() \n Use(G)
+def case_loop_step_algorithm_member_check_runtime_receiver_dotted_counted : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Algorithm" (some [.num 1])), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_algorithm_member_check_runtime_receiver_dotted_counted == "err localOnlyProperty"
+
+-- loop-step-algorithm-member-check-runtime-receiver-grouped-counted [access-boundaries]: G(x) = { \n     public Algorithm(z) = z + x \n     0 \n } \n Use(y) = repeat((y.Algorithm)(1), tick()), tick() \n Use(G)
+def case_loop_step_algorithm_member_check_runtime_receiver_grouped_counted : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "Algorithm" none) [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [.resolve "G"])])
+#guard obs case_loop_step_algorithm_member_check_runtime_receiver_grouped_counted == "err localOnlyProperty"
 
 -- loop-step-algorithm-member-admission-waits-for-the-first-iteration [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], repeat(v, 0)) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
 def case_loop_step_algorithm_member_admission_waits_for_the_first_iteration : Expr :=
   .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.call (.resolve "repeat") [.param "v", .num 0])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])])
 #guard obs case_loop_step_algorithm_member_admission_waits_for_the_first_iteration == "ok raw=S[7, L[6], 5, L[6]] n=4"
+
+-- loop-step-member-selection-reads-a-runtime-receiver-at-the-setup [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n     public Step(z) = z * 10 \n     k \n } \n F(y) = { \n   R = y \n   repeat(R.Step(1), 0), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_member_selection_reads_a_runtime_receiver_at_the_setup : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Step" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Step" (some [.num 1])), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_member_selection_reads_a_runtime_receiver_at_the_setup == "ok raw=S[1, 2] n=1"
+
+-- loop-step-grouped-member-step-reads-its-receiver-at-the-first-iteration [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n     public Step(z) = z * 10 \n     k \n } \n F(y) = { \n   R = y \n   repeat((R.Step)(1), 0), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_grouped_member_step_reads_its_receiver_at_the_first_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Step" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Step" none) [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_grouped_member_step_reads_its_receiver_at_the_first_iteration == "ok raw=S[1, 1] n=1"
+
+-- loop-step-grouped-algorithm-step-reads-its-receiver-at-the-first-iteration [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n     public Step(z) = z * 10 \n     k \n } \n F(y) = { \n   R = y \n   repeat((R.Algorithm)(1), 0), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_grouped_algorithm_step_reads_its_receiver_at_the_first_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Step" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_grouped_algorithm_step_reads_its_receiver_at_the_first_iteration == "ok raw=S[1, 1] n=1"
+
+-- loop-step-member-access-is-checked-at-the-first-iteration-zero-iterations [access-boundaries]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n     public Step(z) = z + k \n     k \n } \n F(y) = { \n   R = y \n   repeat(R.Step(1), 0), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_member_access_is_checked_at_the_first_iteration_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [{ (publicLocalProp "Step" (.localCapturedAncestorParams ["k"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "k"))])) with requiredOwnerDepths := some [("k", some 0)] }] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Step" (some [.num 1])), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_member_access_is_checked_at_the_first_iteration_zero_iterations == "ok raw=S[1, 2] n=1"
+
+-- loop-step-member-access-is-checked-at-the-first-iteration-one-iteration [access-boundaries]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n     public Step(z) = z + k \n     k \n } \n F(y) = { \n   R = y \n   repeat(R.Step(1), 1), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_member_access_is_checked_at_the_first_iteration_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [{ (publicLocalProp "Step" (.localCapturedAncestorParams ["k"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "k"))])) with requiredOwnerDepths := some [("k", some 0)] }] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Step" (some [.num 1])), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_member_access_is_checked_at_the_first_iteration_one_iteration == "err localOnlyProperty"
+
+-- loop-step-member-access-is-checked-at-the-first-iteration-counted [access-boundaries]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n     public Step(z) = z + k \n     k \n } \n F(y) = { \n   R = y \n   repeat(R.Step(1), tick()), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_member_access_is_checked_at_the_first_iteration_counted : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [{ (publicLocalProp "Step" (.localCapturedAncestorParams ["k"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "k"))])) with requiredOwnerDepths := some [("k", some 0)] }] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Step" (some [.num 1])), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_member_access_is_checked_at_the_first_iteration_counted == "err localOnlyProperty"
+
+-- loop-step-extension-route-starts-from-the-receiver-zero-iterations [item-supply-vs-value]: Inc(x) = x + 1 \n 5.Inc().repeat(0)
+def case_loop_step_extension_route_starts_from_the_receiver_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.dotCall (.num 5) "Inc" (some [])) "repeat" (some [.num 0]))])
+#guard obs case_loop_step_extension_route_starts_from_the_receiver_zero_iterations == "ok raw=5 n=1"
+
+-- loop-step-extension-route-starts-from-the-receiver-two-iterations [item-supply-vs-value]: Inc(x) = x + 1 \n 5.Inc().repeat(2)
+def case_loop_step_extension_route_starts_from_the_receiver_two_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.dotCall (.num 5) "Inc" (some [])) "repeat" (some [.num 2]))])
+#guard obs case_loop_step_extension_route_starts_from_the_receiver_two_iterations == "ok raw=7 n=1"
+
+-- loop-step-runtime-receiver-extension-zero-iterations [item-supply-vs-value]: Step(t, z) = t + z \n Use(y) = repeat(y.Step(1), 0), tick() \n Use(if(tick() >= 0, 5, 5))
+def case_loop_step_runtime_receiver_extension_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["t", "z"] [] [] [(.binary .add (.param "t") (.param "z"))]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Step" (some [.num 1])), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .ge, operand := (.num 0) }]), .num 5, .num 5])])])
+#guard obs case_loop_step_runtime_receiver_extension_zero_iterations == "ok raw=S[S[5, 1], 2] n=1"
+
+-- loop-step-runtime-receiver-extension-one-iteration [item-supply-vs-value]: Step(t, z) = t + z \n Use(y) = repeat(y.Step(1), 1), tick() \n Use(if(tick() >= 0, 5, 5))
+def case_loop_step_runtime_receiver_extension_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["t", "z"] [] [] [(.binary .add (.param "t") (.param "z"))]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Step" (some [.num 1])), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .ge, operand := (.num 0) }]), .num 5, .num 5])])])
+#guard obs case_loop_step_runtime_receiver_extension_one_iteration == "ok raw=S[6, 2] n=1"
+
+-- loop-step-runtime-receiver-grouped-extension-zero-iterations [item-supply-vs-value]: Step(t, z) = t + z \n Use(y) = repeat((y.Step)(1), 0), tick() \n Use(if(tick() >= 0, 5, 5))
+def case_loop_step_runtime_receiver_grouped_extension_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["t", "z"] [] [] [(.binary .add (.param "t") (.param "z"))]), privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "Step" none) [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .ge, operand := (.num 0) }]), .num 5, .num 5])])])
+#guard obs case_loop_step_runtime_receiver_grouped_extension_zero_iterations == "ok raw=S[1, 1] n=1"
+
+-- loop-step-runtime-receiver-unknown-name-zero-iterations [item-supply-vs-value]: Use(y) = repeat(y.Nope(1), 0), tick() \n Use(if(tick() >= 0, 5, 5))
+def case_loop_step_runtime_receiver_unknown_name_zero_iterations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Nope" (some [.num 1])), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .ge, operand := (.num 0) }]), .num 5, .num 5])])])
+#guard obs case_loop_step_runtime_receiver_unknown_name_zero_iterations == "ok raw=S[S[5, 1], 2] n=1"
+
+-- loop-step-runtime-receiver-unknown-name-one-iteration [item-supply-vs-value]: Use(y) = repeat(y.Nope(1), 1), tick() \n Use(if(tick() >= 0, 5, 5))
+def case_loop_step_runtime_receiver_unknown_name_one_iteration : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Use" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.dotCall (.param "y") "Nope" (some [.num 1])), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "Use") [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .ge, operand := (.num 0) }]), .num 5, .num 5])])])
+#guard obs case_loop_step_runtime_receiver_unknown_name_one_iteration == "err unknownName"
+
+-- loop-step-alias-of-runtime-alias-selects-the-declared-member [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.Algorithm \n   repeat(A(5), 1) \n } \n F(Box)
+def case_loop_step_alias_of_runtime_alias_selects_the_declared_member : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 5]), .num 1])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_loop_step_alias_of_runtime_alias_selects_the_declared_member == "ok raw=6 n=1"
+
+-- loop-step-alias-of-runtime-alias-calls-the-declared-member [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.Algorithm \n   repeat(A(1), 1) \n } \n F(Box)
+def case_loop_step_alias_of_runtime_alias_calls_the_declared_member : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), .num 1])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_loop_step_alias_of_runtime_alias_calls_the_declared_member == "ok raw=10 n=1"
 
 -- loop-step-family-no-match-is-ordinary [conditionals]: F(0) = 1 \n F(1) = 2 \n repeat(F(5), 1)
 def case_loop_step_family_no_match_is_ordinary : Expr :=
@@ -1488,6 +1608,31 @@ def case_computed_dot_callee_is_not_callable : Expr :=
 def case_closed_list_may_fallback_name_is_runtime : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "size" (alg [] [] [] [.num 11])] []), privateProp "Get" (alg ["obj"] [] [] [(.dotCall (.param "obj") "size" none)]), privateProp "size" (alg ["v"] [] [] [.num 77])] [(.call (.resolve "Get") [.resolve "Obj"]), (.call (.resolve "Get") [.num 3])])
 #guard obs case_closed_list_may_fallback_name_is_runtime == "ok raw=S[11, 77] n=2"
+
+-- dot-algorithm-selects-the-declared-member [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   0 \n } \n Box.Algorithm(5)
+def case_dot_algorithm_selects_the_declared_member : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0])] [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))])
+#guard obs case_dot_algorithm_selects_the_declared_member == "ok raw=6 n=1"
+
+-- dot-algorithm-miss-takes-the-callee-of-a-call-reference [name-resolution]: Cap(meta r) = r \n Inc(k) = k + 1 \n R = Cap(Inc(0)) \n R.Algorithm(5)
+def case_dot_algorithm_miss_takes_the_callee_of_a_call_reference : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))])
+#guard obs case_dot_algorithm_miss_takes_the_callee_of_a_call_reference == "ok raw=6 n=1"
+
+-- dot-algorithm-miss-on-a-value-is-not-the-extension [name-resolution]: Algorithm(x) = 99 \n 5.Algorithm
+def case_dot_algorithm_miss_on_a_value_is_not_the_extension : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Algorithm" (alg ["x"] [] [] [.num 99])] [(.dotCall (.num 5) "Algorithm" none)])
+#guard obs case_dot_algorithm_miss_on_a_value_is_not_the_extension == "err type"
+
+-- dot-algorithm-callee-then-extension [name-resolution]: Cap(meta r) = r \n Inc(k) = k + 1 \n n(f) = f(41) \n R = Cap(Inc(0)) \n R.Algorithm.n
+def case_dot_algorithm_callee_then_extension : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), privateProp "n" (alg ["f"] [] [] [(.call (.param "f") [.num 41])])] [(.dotCall (.dotCall (.resolve "R") "Algorithm" none) "n" none)])
+#guard obs case_dot_algorithm_callee_then_extension == "ok raw=42 n=1"
+
+-- dot-ordinary-name-miss-takes-the-extension [name-resolution]: Foo(x) = 99 \n 5.Foo
+def case_dot_ordinary_name_miss_takes_the_extension : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Foo" (alg ["x"] [] [] [.num 99])] [(.dotCall (.num 5) "Foo" none)])
+#guard obs case_dot_ordinary_name_miss_takes_the_extension == "ok raw=99 n=1"
 
 -- open-local-only-member-inside-owner [access-boundaries]: Outer(n) = { \n     open Inner \n     Inner = { \n         public X = n \n     } \n     X + 0 \n } \n Outer(5)
 def case_open_local_only_member_inside_owner : Expr :=
@@ -2603,6 +2748,81 @@ def case_runtime_alias_forwarded_callable_projects_when_called : Expr :=
 #guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called "R" == some 0
 #guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called "Ref" == some 1
 #guard cacheTotal case_runtime_alias_forwarded_callable_projects_when_called == some 1
+-- runtime-alias-algorithm-member-grouped-on-a-parameter [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n F(y) = (y.Algorithm)(1) \n F(Box)
+def case_runtime_alias_algorithm_member_grouped_on_a_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [] [(.call (.dotCall (.param "y") "Algorithm" none) [.num 1])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_algorithm_member_grouped_on_a_parameter == "ok raw=10 n=1"
+
+-- runtime-alias-algorithm-member-alias-of-a-parameter [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n F(y) = { \n   A = y.Algorithm \n   A(1) \n } \n F(Box)
+def case_runtime_alias_algorithm_member_alias_of_a_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.param "y") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_algorithm_member_alias_of_a_parameter == "ok raw=10 n=1"
+
+-- runtime-alias-algorithm-member-grouped-through-a-runtime-alias [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n F(y) = { \n   R = y \n   (R.Algorithm)(1) \n } \n F(Box)
+def case_runtime_alias_algorithm_member_grouped_through_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_algorithm_member_grouped_through_a_runtime_alias == "ok raw=10 n=1"
+
+-- runtime-alias-algorithm-member-dotted-through-a-runtime-alias [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n F(y) = { \n   R = y \n   R.Algorithm(1) \n } \n F(Box)
+def case_runtime_alias_algorithm_member_dotted_through_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.resolve "R") "Algorithm" (some [.num 1]))])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_algorithm_member_dotted_through_a_runtime_alias == "ok raw=10 n=1"
+
+-- runtime-alias-algorithm-member-alias-of-a-static-path [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n R = Box \n A = R.Algorithm \n A(1)
+def case_runtime_alias_algorithm_member_alias_of_a_static_path : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "R" (.alias none [] [] (.resolve "Box")), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))] [(.call (.resolve "A") [.num 1])])
+#guard obs case_runtime_alias_algorithm_member_alias_of_a_static_path == "ok raw=10 n=1"
+
+-- runtime-alias-algorithm-member-alias-of-a-runtime-alias [name-resolution]: Box = { \n   public Algorithm(z) = z * 10 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.Algorithm \n   A(1) \n } \n F(Box)
+def case_runtime_alias_algorithm_member_alias_of_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_algorithm_member_alias_of_a_runtime_alias == "ok raw=10 n=1"
+
+-- runtime-alias-member-dotted-through-a-runtime-alias [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   R = y \n   R.Algorithm(5) \n } \n F(Box)
+def case_runtime_alias_member_dotted_through_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_dotted_through_a_runtime_alias == "ok raw=6 n=1"
+
+-- runtime-alias-member-algorithm-alias-of-a-runtime-alias [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.Algorithm \n   A(5) \n } \n F(Box)
+def case_runtime_alias_member_algorithm_alias_of_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_algorithm_alias_of_a_runtime_alias == "ok raw=6 n=1"
+
+-- runtime-alias-member-alias-of-a-runtime-alias [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.Inc \n   A(5) \n } \n F(Box)
+def case_runtime_alias_member_alias_of_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Inc" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_alias_of_a_runtime_alias == "ok raw=6 n=1"
+
+-- runtime-alias-member-algorithm-alias-of-a-parameter [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   A = y.Algorithm \n   A(5) \n } \n F(Box)
+def case_runtime_alias_member_algorithm_alias_of_a_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.param "y") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_algorithm_alias_of_a_parameter == "ok raw=6 n=1"
+
+-- runtime-alias-member-alias-of-a-parameter [name-resolution]: Box = { \n   public Algorithm(k) = k + 1 \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   A = y.Inc \n   A(5) \n } \n F(Box)
+def case_runtime_alias_member_alias_of_a_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.param "y") "Inc" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_alias_of_a_parameter == "ok raw=6 n=1"
+
+-- runtime-alias-member-value-alias-of-a-runtime-alias [name-resolution]: Box = { \n   public V = 7 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.V \n   A, A() \n } \n F(Box)
+def case_runtime_alias_member_value_alias_of_a_runtime_alias : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "V" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A", (.call (.resolve "A") [])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_value_alias_of_a_runtime_alias == "ok raw=S[7, 7] n=1"
+
+-- runtime-alias-member-path-infers-no-parameter [name-resolution]: Dbl(t) = 2 \n Box = { \n   public Inc(k) = k + 1 \n   0 \n } \n F(y) = { \n   R = y \n   A = R.Twice \n   A(Dbl) \n } \n F(Box)
+def case_runtime_alias_member_path_infers_no_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "Dbl" (alg ["t"] [] [] [.num 2]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Twice" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.resolve "Dbl"])])] [(.call (.resolve "F") [.resolve "Box"])])
+#guard obs case_runtime_alias_member_path_infers_no_parameter == "err arity"
+
+-- runtime-alias-declared-member-is-the-captured-callee [name-resolution]: Cap(meta r) = r \n Spy(x) = 0 \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n   public Algorithm = 5 \n   k \n } \n W(v) = if(Spy(v) == 0, Cap(v).Algorithm, 0) \n F(y) = { \n   R = y \n   A = R.Algorithm \n   W(A(1)) \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_runtime_alias_declared_member_is_the_captured_callee : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Spy" (alg ["x"] [] [] [.num 0]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Algorithm" (alg [] [] [] [.num 5])] [.param "k"]), privateProp "W" (alg ["v"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Spy") [.param "v"]) [{ op := .eq, operand := (.num 0) }]), (.dotCall (.call (.resolve "Cap") [.param "v"]) "Algorithm" none), .num 0])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "W") [(.call (.resolve "A") [.num 1])])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_runtime_alias_declared_member_is_the_captured_callee == "ok raw=5 n=1"
+
+-- runtime-alias-declared-member-after-a-projection-and-an-unused-loop [name-resolution]: Cap(meta r) = r \n Spy(x) = 0 \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n   public Algorithm = 5 \n   k \n } \n W(v) = if(Spy(v) == 0, Cap(v).Algorithm, 0) \n F(y) = { \n   R = y \n   A = R.Algorithm \n   Cap(y(0)).Algorithm(5), repeat(A(0), 0), W(A(1)) \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_runtime_alias_declared_member_after_a_projection_and_an_unused_loop : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Spy" (alg ["x"] [] [] [.num 0]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Algorithm" (alg [] [] [] [.num 5])] [.param "k"]), privateProp "W" (alg ["v"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Spy") [.param "v"]) [{ op := .eq, operand := (.num 0) }]), (.dotCall (.call (.resolve "Cap") [.param "v"]) "Algorithm" none), .num 0])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.call (.resolve "Cap") [(.call (.param "y") [.num 0])]) "Algorithm" (some [.num 5])), (.call (.resolve "repeat") [(.call (.resolve "A") [.num 0]), .num 0]), (.call (.resolve "W") [(.call (.resolve "A") [.num 1])])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_runtime_alias_declared_member_after_a_projection_and_an_unused_loop == "ok raw=S[5, 0, 5] n=1"
+
 -- inner-property-lifetime-every-call-is-fresh [name-resolution]: F(x) = { \n     T = tick() \n     T + x \n } \n  \n F(1), F(2)
 def case_inner_property_lifetime_every_call_is_fresh : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "T") (.param "x"))])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])])
@@ -3996,7 +4216,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 731 canonical Lean-guarded specification cases.
+-- 775 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4103,10 +4323,34 @@ def specCaseIds : List String := [
   "loop-step-inline-algorithm-setup-projects-nothing",
   "loop-step-inline-algorithm-projects-when-the-step-runs",
   "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration",
-  "loop-step-algorithm-member-check-dotted-through-parameter-zero-iterations",
-  "loop-step-algorithm-member-check-dotted-through-parameter-one-iteration",
-  "loop-step-algorithm-member-check-dotted-through-parameter-counted",
+  "loop-step-member-check-runtime-receiver-dotted-zero-iterations",
+  "loop-step-member-check-runtime-receiver-grouped-zero-iterations",
+  "loop-step-member-check-runtime-receiver-dotted-one-iteration",
+  "loop-step-member-check-runtime-receiver-grouped-one-iteration",
+  "loop-step-member-check-runtime-receiver-dotted-counted",
+  "loop-step-member-check-runtime-receiver-grouped-counted",
+  "loop-step-algorithm-member-check-runtime-receiver-dotted-zero-iterations",
+  "loop-step-algorithm-member-check-runtime-receiver-grouped-zero-iterations",
+  "loop-step-algorithm-member-check-runtime-receiver-dotted-one-iteration",
+  "loop-step-algorithm-member-check-runtime-receiver-grouped-one-iteration",
+  "loop-step-algorithm-member-check-runtime-receiver-dotted-counted",
+  "loop-step-algorithm-member-check-runtime-receiver-grouped-counted",
   "loop-step-algorithm-member-admission-waits-for-the-first-iteration",
+  "loop-step-member-selection-reads-a-runtime-receiver-at-the-setup",
+  "loop-step-grouped-member-step-reads-its-receiver-at-the-first-iteration",
+  "loop-step-grouped-algorithm-step-reads-its-receiver-at-the-first-iteration",
+  "loop-step-member-access-is-checked-at-the-first-iteration-zero-iterations",
+  "loop-step-member-access-is-checked-at-the-first-iteration-one-iteration",
+  "loop-step-member-access-is-checked-at-the-first-iteration-counted",
+  "loop-step-extension-route-starts-from-the-receiver-zero-iterations",
+  "loop-step-extension-route-starts-from-the-receiver-two-iterations",
+  "loop-step-runtime-receiver-extension-zero-iterations",
+  "loop-step-runtime-receiver-extension-one-iteration",
+  "loop-step-runtime-receiver-grouped-extension-zero-iterations",
+  "loop-step-runtime-receiver-unknown-name-zero-iterations",
+  "loop-step-runtime-receiver-unknown-name-one-iteration",
+  "loop-step-alias-of-runtime-alias-selects-the-declared-member",
+  "loop-step-alias-of-runtime-alias-calls-the-declared-member",
   "loop-step-family-no-match-is-ordinary",
   "loop-step-lazy-builtin-roles",
   "loop-step-builtin-argument-blame",
@@ -4243,6 +4487,11 @@ def specCaseIds : List String := [
   "grouped-zero-arg-member-call-is-fresh",
   "computed-dot-callee-is-not-callable",
   "closed-list-may-fallback-name-is-runtime",
+  "dot-algorithm-selects-the-declared-member",
+  "dot-algorithm-miss-takes-the-callee-of-a-call-reference",
+  "dot-algorithm-miss-on-a-value-is-not-the-extension",
+  "dot-algorithm-callee-then-extension",
+  "dot-ordinary-name-miss-takes-the-extension",
   "open-local-only-member-inside-owner",
   "open-local-only-member-read-by-inferring-sibling",
   "open-block-headed-reference-keeps-requirement",
@@ -4463,6 +4712,21 @@ def specCaseIds : List String := [
   "runtime-alias-cell-read-from-outside-after-a-call",
   "runtime-alias-map-callback-projects-when-applied",
   "runtime-alias-forwarded-callable-projects-when-called",
+  "runtime-alias-algorithm-member-grouped-on-a-parameter",
+  "runtime-alias-algorithm-member-alias-of-a-parameter",
+  "runtime-alias-algorithm-member-grouped-through-a-runtime-alias",
+  "runtime-alias-algorithm-member-dotted-through-a-runtime-alias",
+  "runtime-alias-algorithm-member-alias-of-a-static-path",
+  "runtime-alias-algorithm-member-alias-of-a-runtime-alias",
+  "runtime-alias-member-dotted-through-a-runtime-alias",
+  "runtime-alias-member-algorithm-alias-of-a-runtime-alias",
+  "runtime-alias-member-alias-of-a-runtime-alias",
+  "runtime-alias-member-algorithm-alias-of-a-parameter",
+  "runtime-alias-member-alias-of-a-parameter",
+  "runtime-alias-member-value-alias-of-a-runtime-alias",
+  "runtime-alias-member-path-infers-no-parameter",
+  "runtime-alias-declared-member-is-the-captured-callee",
+  "runtime-alias-declared-member-after-a-projection-and-an-unused-loop",
   "inner-property-lifetime-every-call-is-fresh",
   "inner-property-lifetime-inside-and-outside-a-call",
   "inner-property-lifetime-explicit-call-from-outside",
@@ -4736,7 +5000,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 731
+#guard specCaseIds.length == 775
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

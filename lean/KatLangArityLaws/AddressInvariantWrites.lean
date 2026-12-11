@@ -18,7 +18,7 @@ writes is valid in the CURRENT heap (heap growth makes every earlier address val
 | `NeedPlan.prepare`'s `setSupply` | `inv_modify`, `prepare_spec` |
 | `NeedPlan.routeOf`'s `setRoute` | `inv_modify`, `routeOf_spec` |
 | `NeedPlan.calleeCell`'s `setCallee` | `inv_modify`, `calleeCell_spec` |
-| `NeedPlan.deferredCalleeCell`'s `setCallee` (a loop step whose route waits, owner decision 2026-12-09) | `inv_modify`; the helper is inlined by `ht_tac` |
+| `NeedPlan.deferredCalleeCell`'s `setCallee` (a loop setup that records no route, owner decision C2-1, 2026-12-10) | `inv_modify`; the helper is inlined by `ht_tac` |
 | `NeedLink.receiverCell`'s `setReceiver` | `inv_modify`, `receiverCell_spec` |
 | `aliasBindingCellRecorded` (`aliasCells`) | `aliasBindingCellRecorded_spec` |
 | `recordParameterActivation` | `inv_activation`, `record_spec` |

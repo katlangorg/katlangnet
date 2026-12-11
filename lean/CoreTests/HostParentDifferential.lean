@@ -1030,10 +1030,19 @@ def openBegun (a : Nat) (s : EvalState) : Bool :=
   | some _ => true
   | none => false
 
-/-- (P2) Plan `a`'s route was classified: recorded, or classified by its VALUE (which began first). -/
+/-- (P2) Plan `a`'s route was classified: recorded, classified by its VALUE (which began first), or SELECTED by a
+    loop setup whose step's supply depends on the selection (owner decision C2-1, `NeedPlan.selectedViewCells`).
+    That selection consumes the head like a classification but records no route: it establishes the callee cell of
+    a dotted plan that is no link (`NeedPlan.deferredCalleeCell`), which no other operation establishes without
+    recording the route, and it prepares the bundle in between, which demands no cell. -/
 def openRouted (a : Nat) (s : EvalState) : Bool :=
   match s.needs[a]? with
-  | some cell => cell.route.isSome || openBegun a s
+  | some cell =>
+    cell.route.isSome || openBegun a s
+      || (cell.callee.isSome
+        && match NeedPlan.ofSuspension? cell.suspension with
+          | some shape => (linkEdge? shape.callee).isNone
+          | none => false)
   | none => false
 
 /-- THE DEMAND ORDER of the compared `cells` (address and observation, in allocation order) of one run, by their
@@ -1088,11 +1097,11 @@ def openPlainCallCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionO
 
 /-- The PLAIN SUPPLIED DOTTED PLANS of one plain run, in allocation order: every cell whose suspension is an
     argument-bearing dot edge over a written head path (`openHeadName?`), no supplied link's receiver, supplied in a
-    context a retained cell marked, whose route was classified (`openRouted`) — a classification whose first consuming
-    step is the head's noted lookup — with the selection that lookup consumed when an `open` provided it.
-    An open-provided head on a suspended cell with no recorded route is ambiguous: an early classification can
-    consume its head and fail before recording the route. Refuse the comparison in this state. A member route's
-    second head lookup belongs to its execution. -/
+    context a retained cell marked, whose route was classified or selected (`openRouted`) — a classification or
+    selection whose first consuming step is the head's noted lookup — with the selection that lookup consumed when an
+    `open` provided it. An open-provided head on a suspended cell with no recorded route and no selected callee is
+    ambiguous: an early classification can consume its head and fail before recording the route. Refuse the
+    comparison in this state. A member route's second head lookup belongs to its execution. -/
 def openPlainRouteCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
   let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
   guard (state.needs.size ≤ 1024)
@@ -4756,7 +4765,7 @@ def hp_25d : Expr :=
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25d == some ["Box.Mk route=call value=suspended"]
 
--- HP-25e: R-1 held member call: A(1) runs repeat(v, 2), whose setup decides the route early (its rounds project the callee); Q runs the plan's VALUE, refused at Sub
+-- HP-25e: R-1 held member call: A(1) runs repeat(v, 2), whose setup selects the member early without recording the route (C2-1; its rounds project the callee); Q runs the plan's VALUE, refused at Sub
 def hp_25e : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "repeat") [.param "v", .num 2]), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_25e == "err localOnlyProperty"
@@ -4772,10 +4781,10 @@ def hp_25e : Expr :=
 #guard openPlainCallConsumptions hp_25e == some []
 #guard openPlainRouteConsumptions hp_25e == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25e == some []
-#guard heldPlanEvents hp_25e == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
-#guard heldPlanConsumptions hp_25e == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard heldPlanEvents hp_25e == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 route served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25e == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
-#guard openPlanRouteStates hp_25e == some ["Box.Mk route=call value=err localOnlyProperty"]
+#guard openPlanRouteStates hp_25e == some ["Box.Mk route=none value=err localOnlyProperty"]
 
 -- HP-25f: R-1 held member call: the same early loop setup; Q runs Invoke(), refused at Sub
 def hp_25f : Expr :=
@@ -4793,10 +4802,10 @@ def hp_25f : Expr :=
 #guard openPlainCallConsumptions hp_25f == some []
 #guard openPlainRouteConsumptions hp_25f == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25f == some []
-#guard heldPlanEvents hp_25f == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
-#guard heldPlanConsumptions hp_25f == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard heldPlanEvents hp_25f == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 route served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25f == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
-#guard openPlanRouteStates hp_25f == some ["Box.Mk route=call value=suspended"]
+#guard openPlanRouteStates hp_25f == some ["Box.Mk route=none value=suspended"]
 
 -- HP-25g: R-1 held member call through a local-only MEMBER access (Box.Mk, Mk captured y; no open): early .Arguments, the plan's VALUE late, refused at Mk
 def hp_25g : Expr :=

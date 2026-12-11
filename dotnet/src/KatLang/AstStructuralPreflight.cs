@@ -505,7 +505,8 @@ internal static class AstStructuralPreflight
 
     /// <summary>
     /// <b>PROGRAM-GATED RUNTIME-ALIAS REACH</b> (FWD-02, META-S3-2). A runtime-target alias is an alias
-    /// node whose own target is a runtime row (<see cref="AliasTargetRows.IsRuntimeRow"/>), and every such
+    /// node whose own target the run may decide as a runtime row (<see cref="AliasTargetRows.MayBeRuntimeRow"/>,
+    /// a superset of the front end's formation rule, so a host-built alias is covered too), and every such
     /// node is part of the program a run admits — or of a DEFERRED MODULE REGION, whose modules are
     /// unknown until a branch selects it (conservatively a reach, as for J7). A run reaches a runtime
     /// alias only if its admitted graph holds one, so the run is pre-marked from this fact before any
@@ -514,7 +515,7 @@ internal static class AstStructuralPreflight
     /// </summary>
     internal static bool MayReachRuntimeAlias(object node)
         => node is Algorithm { DeferredRegion: not null }
-            || (node is Algorithm.Alias alias && AliasTargetRows.IsRuntimeRow(alias.Target));
+            || (node is Algorithm.Alias alias && AliasTargetRows.MayBeRuntimeRow(alias.Target));
 
     /// <summary>
     /// <b>J7 — PROGRAM-GATED PLAN RETENTION</b> (CallReference). A META capture can only happen at a

@@ -316,6 +316,21 @@ theorem viewCells_spec {P : EvalState → Prop} {spread : NeedSupply.SpreadEval}
 
 attribute [bp_spec] invoke_spec viewCells_spec
 
+/-- **The loop setup's callee-link write point** (owner decision C2-1): the step's cell established along a
+    route without recording it. -/
+theorem deferredCalleeCell_spec {P : EvalState → Prop} {a : Nat} {r : PlanRoute} :
+    CSound P (NeedPlan.deferredCalleeCell a r) (fun c h => c < h.needs.size) := by
+  unfold NeedPlan.deferredCalleeCell NeedPlan.setCallee NeedPlan.supplyCallee; bp_tac
+
+/-- **The loop setup's selection** (owner decision C2-1): the selected route's one preparation and callee. -/
+theorem selectedViewCells_spec {P : EvalState → Prop} {spread : NeedSupply.SpreadEval}
+    {selectRoute : NeedPlan.CallShape → EvalM PlanRoute} {a : Nat} (hs : SpreadSpec spread)
+    (hc : ClassifySpec selectRoute) :
+    CSound P (NeedPlan.selectedViewCells spread selectRoute a) (fun xs h => ValidSourced h xs) := by
+  unfold NeedPlan.selectedViewCells; bp_tac
+
+attribute [bp_spec] deferredCalleeCell_spec selectedViewCells_spec
+
 theorem viewSupply_spec {P : EvalState → Prop} {spread : NeedSupply.SpreadEval}
     {classify : NeedPlan.CallShape → EvalM PlanRoute} {a : Nat} (hs : SpreadSpec spread)
     (hc : ClassifySpec classify) :

@@ -166,12 +166,6 @@ public class SlowTierInventoryTests
             "Equality and hashing of 200,000-level record graphs in fourteen shapes, in process. The slice keeps two "
             + "shapes at the full depth, which still tells recursion from iteration.",
             "NativeRecordEqualityTests.TwoHundredThousandLevels_EqualAndHashWithoutRecursion_ForTwoShapes"),
-        new("CallableAliasBindingIndirectionTests.AlgorithmLinkChains_ReportTheSameArityMismatchOnEveryRoute",
-            Category.FullSizeStackOrMemory,
-            "The required 10,000-link .Algorithm chain on every route and a 1 MiB stack. The slice keeps the 3- and "
-            + "1,000-link rows; about 300 links exhausted the stack before the fix, so 1,000 still tells recursion "
-            + "from iteration.",
-            "CallableAliasBindingIndirectionTests.AlgorithmLinkChains_ReportTheSameArityMismatchOnEveryRoute_UpToAThousandLinks"),
         new("CallableAliasBindingIndirectionTests.AliasChains_NormalizeOnAOneMebibyteStack",
             Category.FullSizeStackOrMemory,
             "Alias chains of up to 10,000 links to seven kinds of target on a 1 MiB stack. The slice keeps every "

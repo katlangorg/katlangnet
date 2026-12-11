@@ -601,9 +601,9 @@ theorem rron_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM
   rron_staticPathSelectWith hP structureOf h step target (ctx.push step) hq
 
 theorem rron_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (h : ∀ a c, RRon P (structureOf a c)) (receiver : Expr) (ctx : EvalCtx)
+    (h : ∀ a c, RRon P (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx)
     (hq : ctx.inputRecord = none) :
-    RRon P (aliasRouteIsIntrinsicWith structureOf receiver ctx) := by
+    RRon P (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have hn := fun notStatic steps value last receiverName =>
     rron_aliasStepNavigateWith hP structureOf h ctx hq notStatic steps value last receiverName
   unfold aliasRouteIsIntrinsicWith

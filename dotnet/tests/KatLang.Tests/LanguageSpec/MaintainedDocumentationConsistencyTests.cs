@@ -778,6 +778,15 @@ public class MaintainedDocumentationConsistencyTests
             @"\bidentity\s+of\s+the\s+pass's\s+first\s+changed\s+elaboration\b|\bwith\s+the\s+first\s+changed\s+(?:one|elaboration)\s+(?:of\s+its\s+declaration\s+)?only\b|\bwith\s+at\s+most\s+one\s+earlier\s+elaboration\b|\bwherever\s+the\s+eager\s+passes\s+share\s+every\s+agreeing\s+pair\b",
             "an eager pass sharing an identity only with its first changed elaboration of a declaration (superseded by the owner decision of 2026-12-11: every agreeing pair of changed elaborations shares one identity)"
         },
+        // A CHAIN OF `.Algorithm` LINKS NESTS ONE EVALUATION PER LINK (owner decision of 2026-12-11, option (c); C#
+        // host-stack safety): since owner decision C2-1 no route decision projects, so using a chain of runtime links
+        // projects each link's binding cell inside the previous link's, and the chain needs host stack in proportion to
+        // its length. Chains of names and member paths keep 10,000 links on a 1 MiB stack. So no current text lists
+        // `.Algorithm`-link chains among the chains that run on a 1 MiB stack, or promises 10,000 such links.
+        {
+            @"`?\.Algorithm`?[-\s]link\s+chains?\s+on\s+a\s+1\s+MiB\s+stack\b|\b10,000-link\s+`?\.Algorithm`?\s+chain\b",
+            "a chain of `.Algorithm` links guaranteed on a 1 MiB stack at any length (superseded by the owner decision of 2026-12-11, option (c): a runtime link's projection is an evaluation nested in the previous link's, so such a chain needs host stack in proportion to its length)"
+        },
     };
 
     [Theory]

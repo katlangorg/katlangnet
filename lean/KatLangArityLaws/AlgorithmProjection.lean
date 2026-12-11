@@ -655,70 +655,71 @@ theorem calleeCell_inert (classify : NeedPlan.CallShape → EvalM PlanRoute) (a 
           show HeapCore s.needs (u.needs.modify a _)
           exact hcore.trans (HeapCore.memo _ a _ (fun _ => ⟨rfl, rfl, rfl, rfl⟩))
 
-/-! ### The callee cell of a loop step whose route waits for its first iteration
+/-! ### The callee cell a loop setup establishes without recording a route
 
-Owner decisions 2026-12-09 (Options 2 and 1): a loop setup whose step is an `.Algorithm`-shaped
-invocation, whatever its receiver (`NeedPlan.loopDefersRoute`), establishes the step's callee cell
-without a route (`NeedPlan.deferredCalleeCell`): the `.Algorithm` route's callee, which is the callee
-of both routes such an edge can take. -/
+Owner decision C2-1 (2026-12-10): a loop setup establishes its step's callee cell along a route it does
+not record (`NeedPlan.deferredCalleeCell a r`): the `.Algorithm` route's callee for a step whose supply
+does not depend on its selection (`NeedPlan.loopDefersRoute`), the callee of both routes such an edge
+can take, and the selected route's callee for a dotted step whose selection the setup decides
+(`NeedPlan.loopSelectsRoute`). -/
 
 /-- A recorded callee cell is read: nothing is supplied, allocated or written. -/
-theorem deferredCalleeCell_recorded (a c : Nat) (s : EvalState) (cell : NeedCell)
+theorem deferredCalleeCell_recorded (a c : Nat) (r : PlanRoute) (s : EvalState) (cell : NeedCell)
     (hc : s.needs[a]? = some cell) (h : cell.callee = some c) :
-    (NeedPlan.deferredCalleeCell a).runState s = (.ok c, s) := by
+    (NeedPlan.deferredCalleeCell a r).runState s = (.ok c, s) := by
   simp only [NeedPlan.deferredCalleeCell, bind_run, get_run, hc, h]
   rfl
 
 /-- An invalid plan address is the ordinary refusal, with no effect. -/
-theorem deferredCalleeCell_invalid (a : Nat) (s : EvalState) (hc : s.needs[a]? = none) :
-    (NeedPlan.deferredCalleeCell a).runState s = (.error (.illegalInEval "invalid need address"), s) := by
+theorem deferredCalleeCell_invalid (a : Nat) (r : PlanRoute) (s : EvalState) (hc : s.needs[a]? = none) :
+    (NeedPlan.deferredCalleeCell a r).runState s = (.error (.illegalInEval "invalid need address"), s) := by
   simp only [NeedPlan.deferredCalleeCell, bind_run, get_run, hc]
   rfl
 
 /-- A cell that is no written invocation is the META refusal, with no effect. -/
-theorem deferredCalleeCell_unshaped (a : Nat) (s : EvalState) (cell : NeedCell)
+theorem deferredCalleeCell_unshaped (a : Nat) (r : PlanRoute) (s : EvalState) (cell : NeedCell)
     (hc : s.needs[a]? = some cell) (h : cell.callee = none)
     (hshape : NeedPlan.ofSuspension? cell.suspension = none) :
-    (NeedPlan.deferredCalleeCell a).runState s = (.error NeedPlan.metaRefusal, s) := by
+    (NeedPlan.deferredCalleeCell a r).runState s = (.error NeedPlan.metaRefusal, s) := by
   simp only [NeedPlan.deferredCalleeCell, bind_run, get_run, hc, h, hshape]
   rfl
 
-/-- The first observation of an unrecorded callee WITHOUT a route: the `.Algorithm` route's callee
-    supplied in the captured caller context (`NeedPlan.supplyCallee`; on a link edge the link cell born
-    with its D-3 role, `supplyCallee_link`) and recorded. No route is classified or recorded. -/
-theorem deferredCalleeCell_unrecorded (a : Nat) (s : EvalState) (cell : NeedCell) (shape : NeedPlan.CallShape)
+/-- The first observation of an unrecorded callee WITHOUT a recorded route: route `r`'s callee supplied
+    in the captured caller context (`NeedPlan.supplyCallee`; on the `.Algorithm` route's link edge the link
+    cell born with its D-3 role, `supplyCallee_link`) and recorded. No route is classified or recorded. -/
+theorem deferredCalleeCell_unrecorded (a : Nat) (r : PlanRoute) (s : EvalState) (cell : NeedCell) (shape : NeedPlan.CallShape)
     (hc : s.needs[a]? = some cell) (h : cell.callee = none)
     (hshape : NeedPlan.ofSuspension? cell.suspension = some shape) :
-    (NeedPlan.deferredCalleeCell a).runState s =
-      (match (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s with
+    (NeedPlan.deferredCalleeCell a r).runState s =
+      (match (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s with
        | (.ok c, t) => (.ok c, { t with needs := t.needs.modify a (fun cell => { cell with callee := some c }) })
        | (.error e, t) => (.error e, t)) := by
   simp only [NeedPlan.deferredCalleeCell, bind_run, get_run, hc, h, hshape]
-  rcases (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s with ⟨_ | c, t⟩ <;> rfl
+  rcases (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s with ⟨_ | c, t⟩ <;> rfl
 
-/-- **CR-13 without a route, inert.** Establishing (or reading) the callee cell of a loop step whose
-    route waits for its first iteration evaluates, prepares, projects and demands nothing: every
+/-- **CR-13 without a route, inert.** Establishing (or reading) the callee cell a loop setup establishes
+    without recording a route evaluates, prepares, projects and demands nothing: every
     existing cell keeps its suspension, VALUE state, CALLABLE state and plan supply, whatever the
     outcome — with no route premise, unlike `calleeCell_inert`, since no route is read. -/
-theorem deferredCalleeCell_inert (a : Nat) (s : EvalState) :
-    HeapCore s.needs ((NeedPlan.deferredCalleeCell a).runState s).2.needs := by
+theorem deferredCalleeCell_inert (a : Nat) (r : PlanRoute) (s : EvalState) :
+    HeapCore s.needs ((NeedPlan.deferredCalleeCell a r).runState s).2.needs := by
   cases hc : s.needs[a]? with
   | none =>
-    rw [deferredCalleeCell_invalid a s hc]
+    rw [deferredCalleeCell_invalid a r s hc]
     exact HeapCore.refl _
   | some cell =>
     cases hcal : cell.callee with
     | some c0 =>
-      rw [deferredCalleeCell_recorded a c0 s cell hc hcal]
+      rw [deferredCalleeCell_recorded a c0 r s cell hc hcal]
       exact HeapCore.refl _
     | none =>
       cases hshape : NeedPlan.ofSuspension? cell.suspension with
       | none =>
-        rw [deferredCalleeCell_unshaped a s cell hc hcal hshape]
+        rw [deferredCalleeCell_unshaped a r s cell hc hcal hshape]
         exact HeapCore.refl _
       | some shape =>
-        rw [deferredCalleeCell_unrecorded a s cell shape hc hcal hshape]
-        rcases supplyCallee_heap_core (NeedPlan.effective shape .algorithm) .algorithm s with
+        rw [deferredCalleeCell_unrecorded a r s cell shape hc hcal hshape]
+        rcases supplyCallee_heap_core (NeedPlan.effective shape r) r s with
           ⟨e, he⟩ | ⟨c1, u, hsup, hcore⟩
         · rw [he]
           exact HeapCore.refl _

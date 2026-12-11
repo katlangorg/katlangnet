@@ -691,8 +691,14 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // and the inline step's case (renamed `loop-step-inline-algorithm-setup-projects-nothing` by the owner decision of
     // 2026-12-09), 64 with that decision's `loop-step-inline-algorithm-projects-when-the-step-runs` and
     // `loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration`, and 65 with the Option 1 witness
-    // `loop-step-algorithm-member-admission-waits-for-the-first-iteration` (2026-12-09), HP-32g's loop form.
-    private const int ExpectedCorpusMetaBinderGroups = 65;
+    // `loop-step-algorithm-member-admission-waits-for-the-first-iteration` (2026-12-09), HP-32g's loop form, and 75 with
+    // the ten `Cap(meta r)` witnesses of owner decision C2-1 (2026-12-10): `dot-algorithm-callee-then-extension`,
+    // `dot-algorithm-miss-takes-the-callee-of-a-call-reference`, `loop-step-member-selection-reads-a-runtime-receiver-at-the-setup`,
+    // `loop-step-grouped-member-step-reads-its-receiver-at-the-first-iteration`,
+    // `loop-step-grouped-algorithm-step-reads-its-receiver-at-the-first-iteration`, the three
+    // `loop-step-member-access-is-checked-at-the-first-iteration-*` counts, `runtime-alias-declared-member-is-the-captured-callee`
+    // and `runtime-alias-declared-member-after-a-projection-and-an-unused-loop`.
+    private const int ExpectedCorpusMetaBinderGroups = 75;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that
@@ -1796,7 +1802,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
               wired as `runResultM` wires it, then each property or branch body on the level's path), since open resolution
               needs the real providers. Not asked, as Lean's probe is not that decision: a name an established
               parameter binding owns (the caller excludes it; FD-1 checks the binding), a free name no reading of
-              which participates (a dot fallback no receiver can select, the OD-B parameter-rooted path), a C#
+              which participates (a dot fallback no receiver can select, the OD-B path whose receiver is known only at
+              run time: rooted at a parameter or reaching a runtime-target alias), a C#
               prelude member Lean's prelude does not model (`Math` members, `load`; Lean's prelude is pinned below);
               and, over an encoded tree only, a program with an invalid open target or an unsupported literal or anonymous block address.
               Promotion is decided at DETECTION, on declarations no pass has classified yet: an encoded tree holds every

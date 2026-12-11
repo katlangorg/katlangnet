@@ -124,7 +124,7 @@ public static partial class Evaluator
 
     /// <summary>
     /// The plan's route (Lean: <c>NeedPlan.routeOf</c>), classified by a route-dependent operation —
-    /// VALUE, <c>Invoke()</c>, reading the argument supply, <c>.Algorithm</c>, loop setup — while none is
+    /// VALUE, <c>Invoke()</c>, reading the argument supply, obtaining an unrecorded callee — while none is
     /// established. Only a SUCCESSFUL classification is published (compare-and-set: the first published
     /// route wins, a nested or concurrent success included, and is never replaced). A classification
     /// failure publishes nothing: it is returned to this attempt's caller exactly as computed, with the
@@ -178,17 +178,61 @@ public static partial class Evaluator
         var dot = (Expr.DotCall)plan.Source;
         if (SelectPlanDotEdge(plan, dot, execution: false, out _, out var route, out _) is { } selectionError)
             return selectionError;
-        return EvalResult<PlanRoute>.Ok(route switch
-        {
-            DotEdgeRoute.Member => PlanRoute.Member,
-            DotEdgeRoute.AlgorithmIntrinsic => PlanRoute.AlgorithmIntrinsic,
-            DotEdgeRoute.Extension => new PlanRoute(PlanRouteKind.Extension)
-            {
-                ExtensionArgs = BuildLexicalReceiverCallArgs(dot.Target, dot.Args),
-            },
-            _ => PlanRoute.Intrinsic,
-        });
+        return EvalResult<PlanRoute>.Ok(PlanRouteOfDotEdge(dot, route));
     }
+
+    /// <summary>The plan route of a dotted plan's decided dot-edge route (Lean <c>DotMiss.planRoute</c>; a member is the
+    /// member route): an extension carries its receiver-first bundle.</summary>
+    private static PlanRoute PlanRouteOfDotEdge(Expr.DotCall dot, DotEdgeRoute route) => route switch
+    {
+        DotEdgeRoute.Member => PlanRoute.Member,
+        DotEdgeRoute.AlgorithmIntrinsic => PlanRoute.AlgorithmIntrinsic,
+        DotEdgeRoute.Extension => new PlanRoute(PlanRouteKind.Extension)
+        {
+            ExtensionArgs = BuildLexicalReceiverCallArgs(dot.Target, dot.Args),
+        },
+        _ => PlanRoute.Intrinsic,
+    };
+
+    /// <summary>
+    /// A LOOP STEP'S SELECTION (owner decision C2-1, 2026-12-10; Lean <c>selectPlanRouteWith</c> over
+    /// <c>resolveDotReceiver?</c>): the dotted step's receiver resolved exactly as <see cref="SelectPlanDotEdge"/> resolves it
+    /// (<see cref="ResolveDotReceiver"/>; an absent identity is a value receiver; a runtime receiver is demanded here,
+    /// Review-C0), then the member-first selection WITHOUT the member admission (<see cref="SelectDotRoute"/>): a declared
+    /// member is the member route whatever its accessibility, a branch-only member stays the selection's error, and only a
+    /// structural miss takes the miss route. It records nothing — no route (<see cref="PlanRouteOf"/>) and no admitted access:
+    /// the member's access, and the input read that records it (ledger R-1), wait for the iteration that uses the edge. A
+    /// run that observes its plans' selections (<see cref="EvaluationObservations.PlannedMemberSelected"/>) is told of the
+    /// selection with the verdict a classification would give here (the admission judged without noting it), as Lean's
+    /// held-plan trace judges a route event.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalResult<PlanRoute> SelectLoopRoute(InvocationPlan plan, Expr.DotCall dot)
+    {
+        var ctx = plan.Caller;
+        var target = ctx.Observations?.OpenSelections is null
+            ? ResolveDotReceiver(dot.Target, ctx, out _)
+            : ResolvePlanReceiverObserved(plan, dot.Target, execution: false);
+        var receiver = target.IsOk ? target.Value : null;
+        if (target.IsError && !IsAbsentIdentity(target.Error))
+        {
+            ctx.Observations?.PlannedMemberSelected?.Invoke(plan, false, target.Error);
+            return target.Error;
+        }
+
+        var error = SelectDotRoute(dot, receiver, ctx, out var route, out var member);
+        if (ctx.Observations?.PlannedMemberSelected is { } observe && (route == DotEdgeRoute.Member || error is not null))
+            observe(plan, false, member is null ? error : CheckDotMemberAccess(dot, receiver!, member, ctx, noteAdmission: false));
+        if (error is not null) return error;
+        // As PlanRouteOf: nothing computed while a non-initiating observation reports a pending step is kept.
+        if (NeedCell.CurrentObservation?.Pending is not null) return EvalError.ObservationPending.Instance;
+        return EvalResult<PlanRoute>.Ok(PlanRouteOfDotEdge(dot, route));
+    }
+
+    /// <summary>The async twin's loop-setup selection: <see cref="SelectLoopRoute"/> through
+    /// <see cref="ResolveAsync{TState,T}"/>, which awaits a suspended runtime receiver instead of blocking on it.</summary>
+    private static ValueTask<EvalResult<PlanRoute>> SelectLoopRouteAsync(InvocationPlan plan, Expr.DotCall dot)
+        => ResolveAsync(plan.Caller, (plan, dot), static state => SelectLoopRoute(state.plan, state.dot));
 
     /// <summary>
     /// THE DOT-EDGE SELECTION OF A DOTTED PLAN in its captured caller context, shared by the classification of its route
@@ -237,7 +281,7 @@ public static partial class Evaluator
     /// route's classification made (<see cref="SelectPlanDotEdge"/>), with every access it admits noted again, so a read the
     /// cell's record now refuses — an owner a reader admitted since detaches, while that reader's evaluation is served — ends
     /// the execution here, before the plan's supply is prepared or the member dispatched. A classification made earlier
-    /// (<c>.Arguments</c>, <c>.Algorithm</c>, a loop's setup) grants no lasting right to run: the route stays recorded
+    /// (<c>.Arguments</c> or a fresh callee read) grants no lasting right to run: the route stays recorded
     /// (<see cref="PlanRouteOf"/>), and only its member is selected again. Identity resolution is otherwise state-free, so
     /// the selection repeats the route's member; a path that selected none would carry no callable identity, the computed
     /// dot result Lean's callee law reports. Returns the member and the member wired to its receiver.
@@ -321,11 +365,13 @@ public static partial class Evaluator
         => new EvalError.NotAnAlgorithm(InvocationRefusalDescription) { Span = plan.Owner.Span };
 
     /// <summary>
-    /// The plan's canonical callee cell after its route (CR-13): the route is established first (D-4), an
-    /// intrinsic route is the D-1A refusal. Lean: <c>NeedPlan.calleeCell</c>.
+    /// Read the recorded callee first (CR-13, Lean <c>NeedPlan.calleeCell</c>, <c>calleeCell_recorded</c>).
+    /// Loop setup can establish it without recording a route. Only a fresh establishment needs classification
+    /// here (D-4), with the D-1A refusal for an intrinsic route.
     /// </summary>
     internal static EvalResult<NeedCell> PlanCalleeCell(InvocationPlan plan)
     {
+        if (plan.EstablishedCalleeCell is { } recorded) return EvalResult<NeedCell>.Ok(recorded);
         var route = InvocationRouteOf(PlanRouteOf(plan), plan);
         return route.IsError ? route.Error : plan.SupplyCalleeCell();
     }
@@ -337,13 +383,16 @@ public static partial class Evaluator
     /// </summary>
     internal static async ValueTask<EvalResult<NeedCell>> PlanCalleeCellAsync(InvocationPlan plan)
     {
+        if (plan.EstablishedCalleeCell is { } recorded) return EvalResult<NeedCell>.Ok(recorded);
         var route = InvocationRouteOf(await PlanRouteOfAsync(plan).ConfigureAwait(FoldTrampoline.CaptureFoldContext), plan);
         return route.IsError ? route.Error : plan.SupplyCalleeCell();
     }
 
-    /// <summary>The written callee name a fresh call of the plan's callee reports (route known).</summary>
+    /// <summary>Lean <c>NeedPlan.calleeNameIn?</c> uses the written name until the plan records a route.
+    /// A loop's extension selection alone does not change it to the lexical fallback name.</summary>
     private static CallDiagnosticName PlanCalleeName(InvocationPlan plan)
-        => CallDiagnosticName.FromExpression(plan.CalleeExpression);
+        => CallDiagnosticName.FromExpression(plan.Source is Expr.DotCall dot && plan.RouteState is null
+            ? dot.ArgumentlessEdge() : plan.CalleeExpression);
 
     /// <summary>
     /// A written argument's suspension (Lean <c>NeedSuspension.expression source caller values</c>; the
@@ -403,6 +452,7 @@ public static partial class Evaluator
             internal PlanRoute? RouteState = routeState;
             internal Result.CallReference? Reference;
             internal NeedCell? CalleeCell;
+            internal PlanRoute? Selection;
         }
 
         /// <summary>
@@ -429,6 +479,9 @@ public static partial class Evaluator
         /// </summary>
         internal PlanRoute PublishRouteState(PlanRoute computed)
         {
+            // A loop setup's selection of the same route keeps its one bundle (an extension's receiver-first arguments).
+            if (Selection is { } selected && selected.Kind == computed.Kind)
+                computed = selected;
             while (true)
             {
                 var state = Volatile.Read(ref _observation);
@@ -467,17 +520,39 @@ public static partial class Evaluator
         internal bool NeedsRoute
             => Source is Expr.DotCall || (Source is Expr.Call { Function: Expr.DotCall { Args: null } edge } && edge.UsesDotAlgorithmIntrinsic());
 
-        /// <summary>The established route (only read after a route-establishing operation succeeded).</summary>
+        /// <summary>
+        /// The established route (only read after a route-establishing operation succeeded): the recorded route, or the
+        /// selection a loop setup made without recording it (<see cref="Selection"/>).
+        /// </summary>
         internal PlanRoute Route
             => !NeedsRoute ? PlanRoute.Call
-                : RouteState ?? EstablishedRoute(this);
+                : RouteState ?? Selection ?? EstablishedRoute(this);
 
         /// <summary>
-        /// The bundle the plan's ONE supply forms (route known): an extension's is receiver-first. An edge spelled
-        /// <c>Algorithm</c> takes a declared member or the <c>.Algorithm</c> intrinsic, never the extension
-        /// (<see cref="DotMissRoute"/>), so its bundle is its arguments whatever its route, and reading it needs no
-        /// route (a loop step whose route waits for its first iteration, <see cref="LoopDefersRoute"/>; Lean
-        /// <c>NeedPlan.effective</c>).
+        /// THE SELECTION A LOOP SETUP MADE (owner decision C2-1, 2026-12-10; <see cref="SelectLoopRoute"/>): the dotted
+        /// step's route decided member-first WITHOUT the member admission, kept apart from <see cref="RouteState"/> so that
+        /// the member's access is checked when the edge is used — by the step's projection at an iteration, or by the
+        /// classification any other route-dependent operation still makes (<see cref="PlanRouteOf"/>, which never reads it).
+        /// The setup's supply and callee cell read it through <see cref="Route"/>. <c>null</c> until a setup selects; then
+        /// never changed (first writer wins). Lean: the callee a loop setup records without a route
+        /// (<c>NeedPlan.selectedViewCells</c>).
+        /// </summary>
+        internal PlanRoute? Selection
+            => Volatile.Read(ref _observation) is PlanObservation holder ? Volatile.Read(ref holder.Selection) : null;
+
+        /// <summary>Publishes a loop setup's selection (first writer wins) and returns the kept one.</summary>
+        internal PlanRoute PublishSelection(PlanRoute selected)
+        {
+            var holder = Observation;
+            return Interlocked.CompareExchange(ref holder.Selection, selected, null) ?? selected;
+        }
+
+        /// <summary>
+        /// The bundle the plan's ONE supply forms (route known, or a loop setup's <see cref="Selection"/>): an extension's
+        /// is receiver-first. An edge spelled <c>Algorithm</c> takes a declared member or the <c>.Algorithm</c> intrinsic,
+        /// never the extension (<see cref="DotMissRoute"/>), so its bundle is its arguments whatever its route, and reading
+        /// it needs no route (a loop step whose supply does not depend on its selection, <see cref="LoopDefersRoute"/>;
+        /// Lean <c>NeedPlan.effective</c>).
         /// </summary>
         internal OutputBundle Args => Source switch
         {
@@ -563,8 +638,8 @@ public static partial class Evaluator
         }
 
         /// <summary>
-        /// The canonical callee cell established WITHOUT the route (a loop step whose route waits for its first
-        /// iteration, <see cref="LoopDefersRoute"/>; owner decisions 2026-12-09, Options 2 and 1): the published cell, or the
+        /// The canonical callee cell established WITHOUT the route (a loop step whose supply does not depend on its
+        /// selection, <see cref="LoopDefersRoute"/>; owner decision C2-1, 2026-12-10): the published cell, or the
         /// link <c>t.Algorithm</c> supplied as the <c>.Algorithm</c> route supplies it (<see cref="CalleeCellOf"/>: an
         /// invocation link whose ONE receiver cell keeps the invocation receiver evaluator, D-3) and published, so the
         /// plan's VALUE, <c>Invoke()</c> and <c>.Algorithm</c> share it. Establishing it demands, prepares and
@@ -955,17 +1030,29 @@ public static partial class Evaluator
     /// <c>Step(args)</c> gives it, so a failing VALUE demand there is the direct call's failure — the same
     /// error kind, subject and frames (ARGUMENT BLAME: the CURRENT written slot, never the transported cell's
     /// original <see cref="NeedCell.Source"/>). Nothing more is formed, demanded or resolved than the view
-    /// does, and a supply that already has its sources is returned without allocating. THE ROUTE OF AN
-    /// <c>.Algorithm</c> STEP (<see cref="LoopDefersRoute"/>) WAITS FOR THE FIRST ITERATION (owner decisions
-    /// 2026-12-09, Options 2 and 1): its supply is prepared without the route — its bundle is its arguments on either
-    /// route (<see cref="InvocationPlan.Args"/>) — so a loop that runs no iteration never reads its receiver or checks
-    /// its member. Lean: <c>metaLoopCaptureSourced</c> over <c>NeedPlan.loopViewCells</c>.
+    /// does, and a supply that already has its sources is returned without allocating. A SELECTION IS DECIDED WHEN A
+    /// SUPPLY DEPENDS ON IT, AND A MEMBER'S ACCESS IS CHECKED WHEN THE EDGE IS USED (owner decision C2-1, 2026-12-10): a
+    /// dotted step's bundle depends on its selection (an extension's is receiver-first), so its setup selects
+    /// (<see cref="LoopSelectsRoute"/>, <see cref="SelectLoopRoute"/>: member-first, without the member admission; an
+    /// intrinsic route is the D-1A refusal) and prepares that route's bundle WITHOUT recording the route
+    /// (<see cref="InvocationPlan.Selection"/>), so the member's access waits for the iteration that projects the step;
+    /// an <c>Algorithm</c> step's supply never depends on its selection (<see cref="LoopDefersRoute"/>): its bundle is
+    /// its arguments on either route (<see cref="InvocationPlan.Args"/>), so its setup selects nothing; any other step's
+    /// route is the plan's route (a grouped step's call route reads nothing). A loop that runs no iteration never checks
+    /// a member. Lean: <c>metaLoopCaptureSourced</c> over <c>NeedPlan.loopViewCells</c>.
     /// </summary>
     private static EvalResult<LoopInitialState> PrepareLoopInitialState(Result.CallReference reference, EvalCtx ctx)
     {
         if (CheckCallReferenceOwnership(reference, ctx) is { } rejected)
             return rejected;
-        if (!LoopDefersRoute(reference.Plan))
+        if (LoopSelectsRoute(reference.Plan, out var dot))
+        {
+            var selected = SelectLoopRoute(reference.Plan, dot);
+            if (selected.IsError) return selected.Error;
+            if (selected.Value.Kind == PlanRouteKind.Intrinsic) return InvocationRefusal(reference.Plan);
+            reference.Plan.PublishSelection(selected.Value);
+        }
+        else if (!LoopDefersRoute(reference.Plan))
         {
             var route = InvocationRouteOf(PlanRouteOf(reference.Plan), reference.Plan);
             if (route.IsError) return route.Error;
@@ -982,7 +1069,14 @@ public static partial class Evaluator
     {
         if (CheckCallReferenceOwnership(reference, ctx) is { } rejected)
             return rejected;
-        if (!LoopDefersRoute(reference.Plan))
+        if (LoopSelectsRoute(reference.Plan, out var dot))
+        {
+            var selected = await SelectLoopRouteAsync(reference.Plan, dot).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            if (selected.IsError) return selected.Error;
+            if (selected.Value.Kind == PlanRouteKind.Intrinsic) return InvocationRefusal(reference.Plan);
+            reference.Plan.PublishSelection(selected.Value);
+        }
+        else if (!LoopDefersRoute(reference.Plan))
         {
             var route = InvocationRouteOf(await PlanRouteOfAsync(reference.Plan).ConfigureAwait(FoldTrampoline.CaptureFoldContext), reference.Plan);
             if (route.IsError) return route.Error;
@@ -995,18 +1089,16 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Whether a loop setup leaves the captured plan's ROUTE to the iteration that first needs the step's callable
-    /// (owner decisions 2026-12-09, Options 2 and 1; Lean <c>NeedPlan.loopDefersRoute</c>, a read of
-    /// <c>NeedPlan.loopDefersRouteIn</c>): the route is not established yet and the plan is an <c>.Algorithm</c> step,
-    /// <c>(t.Algorithm)(args)</c> or <c>t.Algorithm(args)</c>, WHATEVER ITS RECEIVER: a parameter, an alias, a declared
-    /// property, a block or a value. Such an edge takes the declared member <c>Algorithm</c> or the <c>.Algorithm</c>
-    /// intrinsic, never the extension (<see cref="DotMissRoute"/>), and both routes supply exactly <c>args</c> and have
-    /// the same callee, the edge (<see cref="InvocationPlan.Args"/>, <see cref="InvocationPlan.CalleeExpression"/>), so
-    /// the setup needs no route: the receiver is read, its member selected and that member's access checked when an
-    /// iteration first projects the step, as for the alias <c>A = t.Algorithm</c>, and never with zero iterations. Every
-    /// other plan's route is established by the setup (D-4), because its bundle depends on it (an extension's is
-    /// receiver-first): an intrinsic step's refusal (D-1A, <c>5.string().repeat(1)</c>) and a member step's selection,
-    /// <c>t.N(args)</c>, stay there. Syntactic and state-free apart from the recorded route: nothing is resolved.
+    /// Whether a loop step's SUPPLY does not depend on its selection, so its setup selects nothing (owner decision C2-1,
+    /// 2026-12-10; Lean <c>NeedPlan.loopDefersRoute</c>, a read of <c>NeedPlan.loopDefersRouteIn</c>): the route is not
+    /// established yet and the plan is an <c>Algorithm</c> step, <c>(t.Algorithm)(args)</c> or <c>t.Algorithm(args)</c>,
+    /// WHATEVER ITS RECEIVER: a parameter, an alias, a declared property, a block or a value. Such an edge takes the
+    /// declared member <c>Algorithm</c> or, on a structural miss, the call reference's callee, never the extension
+    /// (<see cref="DotMissRoute"/>), and both routes supply exactly <c>args</c> and have the same callee, the edge
+    /// (<see cref="InvocationPlan.Args"/>, <see cref="InvocationPlan.CalleeExpression"/>): the receiver is read, its
+    /// member selected and that member's access checked when an iteration first projects the step, as for the alias
+    /// <c>A = t.Algorithm</c>, and never with zero iterations. Syntactic and state-free apart from the recorded route:
+    /// nothing is resolved.
     /// </summary>
     private static bool LoopDefersRoute(InvocationPlan plan)
         => plan.RouteState is null
@@ -1016,6 +1108,19 @@ public static partial class Evaluator
                 Expr.DotCall dot => dot.UsesDotAlgorithmIntrinsic(),
                 _ => false,
             };
+
+    /// <summary>
+    /// Whether a loop setup decides the captured plan's SELECTION itself, without its route (owner decision C2-1,
+    /// 2026-12-10; Lean <c>NeedPlan.loopSelectsRoute</c>, a read of <c>NeedPlan.loopSelectsRouteIn</c>): the route is not
+    /// established yet and the plan is a DOTTED step <c>t.N(args)</c>, whatever <c>N</c> is, whose supply depends on the
+    /// selection — every name but <c>Algorithm</c> (<see cref="LoopDefersRoute"/>). Syntactic and state-free apart from
+    /// the recorded route.
+    /// </summary>
+    private static bool LoopSelectsRoute(InvocationPlan plan, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Expr.DotCall? dot)
+    {
+        dot = plan.RouteState is null && plan.Source is Expr.DotCall edge && !edge.UsesDotAlgorithmIntrinsic() ? edge : null;
+        return dot is not null;
+    }
 
     /// <summary>Whether <paramref name="value"/> is an argument view (CallReference S2).</summary>
     internal static bool IsArgumentView(Result value) => value is Result.CallReference { IsArgumentView: true };

@@ -41,7 +41,8 @@ internal enum FrontEndPromotionClass
 
     /// <summary>
     /// Not asked: nothing binds the name, yet it is not an input, because no reading of it participates — a dot
-    /// fallback no receiver can select, or the OD-B exemption of a parameter-rooted path row. Lean models no
+    /// fallback no receiver can select, or the OD-B exemption of a path row whose receiver is known only at run time
+    /// (rooted at a parameter or, since owner decision C2-1, reaching a runtime-target alias). Lean models no
     /// participation, so its probe is not this decision.
     /// </summary>
     NotParticipating,
@@ -1492,7 +1493,7 @@ internal static class FrontEndDecisionCorpus
                     graph ??= new StaticInputGraph(AstHelpers.WrittenRows(raw));
                     var uses = operation.Read(StaticQueryKey.Project(StaticQueryKind.IsInput, level.Key,
                         StaticQueryProjection.InputUses, name, length: graph.Uses[name].Count));
-                    if (uses.Kind != StaticFactKind.No && !IsParameterRootedReference(raw, level))
+                    if (uses.Kind != StaticFactKind.No && !IsRuntimeRootedReference(raw, level))
                         throw new InvalidOperationException($"'{name}' has a participating use, no binding and no inferred parameter.");
                 }
                 var throughOpen = binding.Kind == StaticFactKind.Declaration && !OnChain(level, binding.Scope);
@@ -1514,16 +1515,23 @@ internal static class FrontEndDecisionCorpus
                 throw new InvalidOperationException("an inferring level has a detected parameter that is no candidate name.");
         }
 
-        // OD-B can suppress an otherwise participating fallback on a single parameter-rooted path.
-        private bool IsParameterRootedReference(Algorithm.User raw, FrontEndLevel level)
+        // Cross-check the exemption against the completed Q5 verdict. A runtime receiver
+        // gives MAY, but an unbound head can also give MAY and must still be inferred.
+        private bool IsRuntimeRootedReference(Algorithm.User raw, FrontEndLevel level)
         {
             if (level.IsNeverCalledRoot || AstHelpers.WrittenRows(raw) is not [Expr.DotCall { Args: null } path])
                 return false;
-            Expr head = path;
-            while (head is Expr.DotCall { Args: null } step)
-                head = step.Target;
-            return head is Expr.Param || head is Expr.Resolve(var name)
-                && operation.Binding(level.Key, name, StaticQueryProjection.InferenceBinding).Kind == StaticFactKind.Parameter;
+            var head = path.Target.UnwrapGraceOperand();
+            while (head is Expr.DotCall { Args: null } edge) head = edge.Target.UnwrapGraceOperand();
+            if (head is Expr.Param) return true;
+            if (head is Expr.Resolve resolve)
+            {
+                var binding = operation.Binding(level.Key, resolve.Name, StaticQueryProjection.InferenceBinding);
+                if (binding.Kind == StaticFactKind.Parameter) return true;
+                if (binding.Kind != StaticFactKind.Declaration) return false;
+            }
+            else if (head is not Expr.AlgorithmExpr) return false;
+            return operation.Read(StaticQueryKey.MissSelection(level.Key, path)).Kind == StaticFactKind.May;
         }
 
         private static bool OnChain(FrontEndLevel level, StaticScopeKey? scope)

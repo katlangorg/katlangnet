@@ -252,15 +252,19 @@ def aliasWrapper : List (Ident × Algorithm) :=
 #guard valueIs (run [("R", alg [] [] [] [callN "Keep" [callN "while" [callN "Step" [.num 0]]]])]
     [dot (.resolve "R") "Invoke" (some [])]) (.atom 3)
 
-/-! ## What a loop setup still decides (owner decisions 2026-12-09, Options 2 and 1)
+/-! ## What a loop setup still decides (owner decision 2026-12-10, C2-1)
 
-The route of EVERY `.Algorithm` step waits for the first iteration, whatever its receiver
-(`NeedPlan.loopDefersRoute`), and with it the receiver's read and the member's selection and access
-check (whole-program witnesses in `SupplyTimeClassificationGuards.lean` and the generated
-`LanguageSpecCases`, `loop-step-algorithm-member-check-*`). The setup keeps the checks of a step's
-SHAPE that read no member and run nothing, such as an intrinsic-shaped step's refusal (D-1A), and
-the route of every other dotted member step, which decides that step's initial state
-(`loop-step-member-route-is-decided-at-the-setup`). -/
+A selection is decided when a supply depends on it, and the selected member's access is checked
+when an iteration calls the step, for every member name. The selection of a dotted step `t.N(args)`
+decides that step's initial state (a member starts from `args`, the lexical extension from the
+receiver), so the setup selects it (`NeedPlan.loopSelectsRoute`) without checking the member's
+access (`loop-step-member-route-is-decided-at-the-setup`). An `.Algorithm` step's selection decides no
+supply, because on a miss `Algorithm` takes the callee of a call reference, so it waits for the first
+iteration with the receiver's read (`NeedPlan.loopDefersRoute`). Whole-program witnesses:
+`SupplyTimeClassificationGuards.lean` and the generated `LanguageSpecCases`
+(`loop-step-member-check-runtime-receiver-*`, `loop-step-algorithm-member-check-runtime-receiver-*`).
+The setup also keeps the checks of a step's SHAPE that read no member and run nothing, such as an
+intrinsic-shaped step's refusal (D-1A). -/
 
 /-- The `tick()` effects a whole program performs, a failed run's included. -/
 def ticksOf (extra : List (Ident × Algorithm)) (rows : List Expr) : Nat :=

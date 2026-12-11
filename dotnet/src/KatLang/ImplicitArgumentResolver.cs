@@ -2455,8 +2455,10 @@ internal static partial class ImplicitArgumentResolver
     /// list, no clause branch, nothing inferred (Q-75 / DOT-05) and nothing lifted — and whose ONE
     /// written row is a reference whose callable identity only the run can supply:
     /// <list type="bullet">
-    ///   <item>a RUNTIME ROW (<see cref="AliasTargetRows.IsRuntimeRow"/>): an enclosing parameter binding,
-    ///   an argumentless <c>.Algorithm</c> link, or an argumentless parameter-rooted member path;</item>
+    ///   <item>a RUNTIME ROW (<see cref="AliasTargetRows.IsRuntimeRow"/>; owner decision C2-1, 2026-12-10): an
+    ///   enclosing parameter binding, an argumentless parameter-rooted member path, an argumentless member edge
+    ///   whose receiver is known only at run time (a runtime-target alias or an alias of one), whatever the
+    ///   member's name, or an argumentless <c>.Algorithm</c> link;</item>
     ///   <item>a name or static structural path whose identity resolution (<see cref="TryResolveCallable"/>)
     ///   ends at a runtime-target body (<see cref="IsRuntimeTargetEndpoint"/>) — a chain, forward references
     ///   included: the endpoint's class is selected (B3-5★), never read from a processing order.</item>
@@ -3674,7 +3676,8 @@ internal static partial class ImplicitArgumentResolver
 
     /// <summary>
     /// Whether a static endpoint is a RUNTIME-TARGET body (META-S3-2): an open lone body whose one written row is a runtime
-    /// row — an enclosing parameter, a parameter-rooted member path, an <c>.Algorithm</c> link — and whose FINAL signature
+    /// row (<see cref="AliasTargetRows.IsRuntimeRow"/>: an enclosing parameter, a parameter-rooted member path, a member
+    /// edge whose receiver is known only at run time, an <c>.Algorithm</c> link) — and whose FINAL signature
     /// declares nothing (B3-5★: a link's selected class), so the rewrite makes it a runtime-target alias, whatever the
     /// order its body is processed in. The row is read as DETECTED: only detection knows that a name is a parameter.
     /// </summary>

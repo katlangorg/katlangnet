@@ -12,7 +12,8 @@ namespace KatLang.Tests;
 /// no body enclosing it infers its head — decided since the tenth review by implicit-argument resolution, from the
 /// bodies it processed (detection leaves a link body, and a navigated body whose head an enclosing body's dot edge
 /// names, to it). Outcomes are HEAD's except where M4★ changes them (a runtime reference's members are its
-/// target's). Editor: a receiver after resolution is read as its elaborated structure, so a body alias
+/// target's) and where owner decision C2-1 (2026-12-10) does: a path through a runtime-target alias (<c>x = p</c>,
+/// <c>A = x.y</c>) is the parameter-rooted path <c>A = p.y</c>, a runtime row. Editor: a receiver after resolution is read as its elaborated structure, so a body alias
 /// formation left a lone row (a member miss, an OD-D cycle) is its own structure and a transparent reference reached as a
 /// member shows its target's members. A chase parameter detection abandons on an undecided input resumes where it
 /// stopped, so a decision whose chase reads K undecided inputs in turn — however its member paths nest — is linear.
@@ -56,25 +57,31 @@ public sealed class AliasUnifyNinthReviewRegressionTests
     [Theory]
     // `X.Algorithm` misses on the block X, so `.abs` is the certain fallback abs(X.Algorithm): A is a calculation.
     [InlineData("X = {\n    public Y = 1\n}\nA = X.Algorithm.abs\nG(p) = A.bar + p\n5", "bar", "A")]
-    // x reads F's parameter, so `x.y` is undecided and no runtime row: A is no alias, a body with no members.
-    [InlineData("y(v) = v\nF(p) = {\n    x = p\n    A = x.y\n    G(q) = A.foo + q\n    0\n}\nF(1)", "foo", "A")]
     public async Task APathWhoseReceiverIsNotKnown_MakesItsBodyItsOwnStructure(string source, string member, string receiver)
         => await CheckedMissAsync(source, member, receiver);
 
-    [Fact]
-    public async Task ALinkPathThroughAnUnknownReceiver_WhoseMemberIsTheBodysInput_IsItsOwnStructure()
+    /// <summary>
+    /// Owner decision C2-1 (2026-12-10): <c>x = p</c> is a runtime-target alias, so a member path through it is the
+    /// parameter-rooted path — <c>A = x.y</c> behaves as <c>A = p.y</c>, a runtime row that infers no <c>y</c> and whose
+    /// members only the run knows — and each program gives its <c>p.y</c> spelling's outcome on every route (spans
+    /// aside). Was (7cbc547f): <c>x.y</c> was undecided and no runtime row, so A was its own structure: a body with no
+    /// members, whose <c>A.foo</c> was the checked miss "Property 'foo' was not found on `A`" (the first two), or the
+    /// calculation A(y), lifted so that H was H(y) and <c>H(Pick)</c> gave 7 (the third).
+    /// </summary>
+    [Theory]
+    [InlineData("y(v) = v\nF(p) = {\n    x = p\n    A = x.y\n    G(q) = A.foo + q\n    0\n}\nF(1)", "ok 0")]
+    [InlineData("F(p) = {\n    x = p\n    A = x.y.Algorithm\n    G(q) = A.foo + q\n    0\n}\nF(1)", "ok 0")]
+    [InlineData("Pick(v) = 7\nF(p) = {\n    x = p\n    A = x.y\n    H = A.abs + 0\n    H(Pick)\n}\nF(5)",
+        "err ArityMismatch: while evaluating call to F: Callable `H` expects 0 arguments, but was called with 1 argument.")]
+    public async Task APathThroughARuntimeTargetAlias_IsTheParameterRootedPath(string source, string expected)
     {
-        // `x.y` may take its fallback, so A infers y: A(y) is a calculation, its own structure, although its path ends in
-        // a link — `A.foo` is a certain miss, as at HEAD.
-        await CheckedMissAsync("F(p) = {\n    x = p\n    A = x.y.Algorithm\n    G(q) = A.foo + q\n    0\n}\nF(1)", "foo", "A");
-    }
-
-    [Fact]
-    public async Task APathThroughARuntimeReceiver_IsLiftedIntoItsCertainFallback()
-    {
-        // A infers y, so A(y) is its own structure: `A.abs` is the certain fallback abs(A), whose value slot lifts A, so
-        // H is H(y) and A(Pick) is x.Pick = Pick(5) = 7, as at HEAD.
-        await OkAsync("Pick(v) = 7\nF(p) = {\n    x = p\n    A = x.y\n    H = A.abs + 0\n    H(Pick)\n}\nF(5)", "7");
+        static string Outcome(SixRouteAgreement.Observation observation) => observation.Kind == "ok"
+            ? $"ok {observation.Value}"
+            : $"{observation.Kind} {string.Join(" | ", observation.Errors.Select(static e => e[..e.LastIndexOf(" @ ", StringComparison.Ordinal)]))}";
+        var throughAlias = await SixRouteAgreement.OnEveryRouteAsync(source);
+        var parameterRooted = await SixRouteAgreement.OnEveryRouteAsync(source.Replace("    x = p\n", "").Replace("x.y", "p.y"));
+        Assert.Equal(expected, Outcome(throughAlias));
+        Assert.Equal(Outcome(parameterRooted), Outcome(throughAlias));
     }
 
     // ── A link row is a runtime reference only when its body has no input of its own ──

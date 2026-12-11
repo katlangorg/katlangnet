@@ -540,18 +540,37 @@ public static partial class Evaluator
         Expr.DotCall dotCall, Algorithm? receiver, EvalCtx ctx, out DotEdgeRoute route, out Property? member,
         bool noteAdmission = true)
     {
+        var error = SelectDotRoute(dotCall, receiver, ctx, out route, out member);
+        if (member is null) return error;
+        var refusal = CheckDotMemberAccess(dotCall, receiver!, member, ctx, noteAdmission);
+        if (refusal is not null) member = null;
+        return refusal;
+    }
+
+    private static EvalError? CheckDotMemberAccess(Expr.DotCall dotCall, Algorithm receiver, Property member,
+        EvalCtx ctx, bool noteAdmission)
+        => IsAccessibleFrom(member, receiver, ctx, out var detachedOwner, noteAdmission)
+            ? null : LocalOnlyPropertyError(OpenExprName(dotCall.Target), member, detachedOwnerSerial: detachedOwner);
+
+    /// <summary>
+    /// THE SELECTION A SUPPLY DEPENDS ON (owner decision C2-1, 2026-12-10; Lean <c>selectDotRoute</c>):
+    /// <see cref="SelectDotEdge"/>'s member-first decision over the receiver's already resolved identity
+    /// (<paramref name="receiver"/> <c>null</c> = a value receiver) WITHOUT the member admission — a declared member is
+    /// the member route whatever its accessibility, whose access is checked when the edge is used; a member declared only
+    /// in conditional branches stays the local-only error (never a miss); only a structural miss takes the miss route. It
+    /// evaluates, records and allocates nothing. A loop setup decides a dotted step's bundle through it
+    /// (<see cref="SelectLoopRoute"/>).
+    /// </summary>
+    private static EvalError? SelectDotRoute(Expr.DotCall dotCall, Algorithm? receiver, EvalCtx ctx,
+        out DotEdgeRoute route, out Property? member)
+    {
         member = null;
         if (receiver is not null)
         {
-            var prop = LookupPropBinding(receiver, dotCall.Name, ctx.Budget);
-            if (prop is not null)
+            member = LookupPropBinding(receiver, dotCall.Name, ctx.Budget);
+            if (member is not null)
             {
                 route = DotEdgeRoute.Member;
-                // Selection is by declaration (structural access ignores `public`); the member's
-                // accessibility from THIS site is decided afterwards.
-                if (!IsAccessibleFrom(prop, receiver, ctx, out var detachedOwner, noteAdmission))
-                    return LocalOnlyPropertyError(OpenExprName(dotCall.Target), prop, detachedOwnerSerial: detachedOwner);
-                member = prop;
                 return null;
             }
             if (receiver.DefinesConditionalBranchProperty(dotCall.Name))

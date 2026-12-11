@@ -21,12 +21,16 @@ authoritative definitions are in `lean/KatLang.lean`:
   `argumentViewCells` request, which is `NeedPlan.viewCells`, the route first) as the initial
   state — each ORIGINAL cell with its written slot, which the first round hands a builtin
   step — and the plan's canonical callee cell (`NeedPlan.loopCalleeCell`:
-  `NeedPlan.calleeCell`) as the step; `metaLoopCapture` is its projection to cell addresses. When
-  the step is an `.Algorithm` invocation, whatever its receiver (`NeedPlan.loopDefersRoute`, owner
-  decisions 2026-12-09, Options 2 and 1), the route waits for the first iteration: the setup
-  prepares the written shape's supply and establishes the callee without it
-  (`NeedPlan.deferredCalleeCell`), so the receiver's read and the member's selection and access
-  check happen when an iteration first projects the step;
+  `NeedPlan.calleeCell`) as the step; `metaLoopCapture` is its projection to cell addresses. A
+  selection is decided when a supply depends on it, and a member's access is checked when the edge is
+  used (owner decision C2-1, 2026-12-10): when the step's supply does not depend on its selection, an
+  `.Algorithm` step whatever its receiver (`NeedPlan.loopDefersRoute`), the setup prepares the written
+  shape's supply and establishes the callee, the link, without a route
+  (`NeedPlan.deferredCalleeCell`); when an unrouted dotted step's supply does
+  (`NeedPlan.loopSelectsRoute`), the setup decides the selection without the member admission
+  (`NeedPlan.selectedViewCells`), prepares the selected route's bundle and establishes that route's
+  callee without recording it; either way the member's access check happens when an iteration first
+  projects the step;
 * `metaRepeatSetup` — RP-1: the captured setup BEFORE the count.
 
 Proved here, over those total definitions:
@@ -44,13 +48,14 @@ Proved here, over those total definitions:
   `state_of_prepared_plan` — the cells `Invoke` and `Arguments` share), and the step is the
   plan's canonical callee cell (`step_is_recorded_callee_cell`), established inertly
   (`step_establishment_inert`);
-* the route decision (owner decisions 2026-12-09, Options 2 and 1): a pure read of the entry state
+* the route decision (owner decision C2-1, 2026-12-10): a pure read of the entry state
   (`loopDefersRoute_run`) that never defers a recorded route (`loopDefersRouteIn_recorded`) or a
   step that is no `.Algorithm` link edge (`loopDefersRouteIn_not_link`), and defers every unrouted
   link edge whatever its receiver (`loopDefersRouteIn_link`), so with the route recorded
   the setup IS the route-first setup (`loop_setup_of_recorded_route`); otherwise the view is the
   ONE preparation of the written shape, which is the `.Algorithm` route's bundle (`loopViewCells_run`,
-  `effective_algorithm`), and the step the callee cell without a route (`loopCalleeCell_run`);
+  `effective_algorithm`), or the setup's own selection (`NeedPlan.selectedViewCells`), and the step
+  the callee cell without a route (`loopCalleeCell_run`);
 * RP-1 — `repeat` runs the captured setup before the count (`repeat_setup_order`), and a failing
   setup never demands the count (`repeat_setup_failure_skips_count`);
 * OD-1 — an empty captured supply is the ordinary zero-slot state (`zero_state_capture`), whose
@@ -61,8 +66,10 @@ Proved here, over those total definitions:
   funnel, ledger E-17: `dot_funnel`, `dot_repeat_funnel`, `dot_while_funnel`).
 
 That the evaluator's `applyBuiltinCounted` installs these definitions with
-`read := demandNeedRecursive` and `view := NeedPlan.loopViewCells evalSupplySpread argumentViewCells`
-(the `argumentViewCells` request itself unless the route waits), and the finite loop beyond them, are
+`read := demandNeedRecursive` and
+`view := NeedPlan.loopViewCells evalSupplySpread (selectPlanRouteWith resolveDotReceiver?) argumentViewCells`
+(the `argumentViewCells` request itself unless the setup selects nothing or decides the selection
+itself), and the finite loop beyond them, are
 proved in `FiniteLoopCorrespondence.lean` (FG-L1: `repeat_arm`, `while_arm`, `repeat_setup_stages`,
 `while_setup_stages`, `repeat_builtin_iff`, `while_builtin_iff`).
 
@@ -219,7 +226,7 @@ theorem state_of_prepared_plan (sp : NeedSupply.SpreadEval) (classify : NeedPlan
     (NeedPlan.viewCells sp classify a).runState s = (.ok cells, s) :=
   ArgumentViewLaws.viewCells_prepared sp classify a s shape cell r (.ok cells) hs hc hr hi hp
 
-/-! ## The setup's route decision (owner decisions 2026-12-09, Options 2 and 1) -/
+/-! ## The setup's route decision (owner decision C2-1, 2026-12-10) -/
 
 /-- The setup's deferral decision is a pure read: its outcome is `NeedPlan.loopDefersRouteIn` of the
     entry state, and it writes nothing. -/
@@ -243,10 +250,11 @@ theorem loopDefersRouteIn_not_link (s : EvalState) (a : Nat) (cell : NeedCell) (
   simp only [NeedPlan.loopDefersRouteIn, hc, hshape, hlink]
   split <;> rfl
 
-/-- **Option 1 (owner decision 2026-12-09).** Every UNROUTED `.Algorithm` step is deferred, WHATEVER
-    ITS RECEIVER — a static declaration, an alias or a parameter alike: the decision reads only the
-    route record and the written callee, so the receiver's read, the member's selection and its
-    access check all wait for the iteration that first projects the step. -/
+/-- **C2-1 (owner decision 2026-12-10).** Every UNROUTED `.Algorithm` step selects nothing at the
+    setup, WHATEVER ITS RECEIVER — a static declaration, an alias or a parameter alike: its supply does
+    not depend on the selection, and the decision reads only the route record and the written callee, so
+    the receiver's read, the member's selection and its access check all wait for the iteration that
+    first projects the step. -/
 theorem loopDefersRouteIn_link (s : EvalState) (a : Nat) (cell : NeedCell) (shape : NeedPlan.CallShape)
     (receiver fallback : Expr)
     (hc : s.needs[a]? = some cell) (hr : cell.route = none)
@@ -255,31 +263,36 @@ theorem loopDefersRouteIn_link (s : EvalState) (a : Nat) (cell : NeedCell) (shap
     NeedPlan.loopDefersRouteIn s a = true := by
   simp [NeedPlan.loopDefersRouteIn, hc, hr, hshape, hlink]
 
-/-- **The step.** The callee cell without a route (`NeedPlan.deferredCalleeCell`) when the route waits
-    for the first iteration, and otherwise the canonical callee cell after the route
-    (`NeedPlan.calleeCell`), each from the entry state. -/
+/-- **The step.** The link without a route (`NeedPlan.deferredCalleeCell` along `.algorithm`) when the
+    step's supply does not depend on its selection, and otherwise the canonical callee cell
+    (`NeedPlan.calleeCell`: the callee a setup's selection established, or the one after the route),
+    each from the entry state. -/
 theorem loopCalleeCell_run (classify : NeedPlan.CallShape → EvalM PlanRoute) (a : Nat) (s : EvalState) :
     (NeedPlan.loopCalleeCell classify a).runState s =
-      if NeedPlan.loopDefersRouteIn s a then (NeedPlan.deferredCalleeCell a).runState s
+      if NeedPlan.loopDefersRouteIn s a then (NeedPlan.deferredCalleeCell a .algorithm).runState s
       else (NeedPlan.calleeCell classify a).runState s := by
   simp only [NeedPlan.loopCalleeCell, bind_run, loopDefersRoute_run]
   cases NeedPlan.loopDefersRouteIn s a <;> rfl
 
-/-- **The initial state.** When the route waits for the first iteration, the plan's ONE preparation
-    over its written shape — the bundle of the `.Algorithm` route and of the member route alike
-    (`NeedPlan.effective` keeps every non-extension shape, `effective_algorithm`) — and otherwise the
-    view (production: the `argumentViewCells` request, `NeedPlan.viewCells`, the route first). -/
-theorem loopViewCells_run (sp : NeedSupply.SpreadEval) (view : Nat → EvalM (List NeedSupply.Sourced))
-    (a : Nat) (s : EvalState) :
-    (NeedPlan.loopViewCells sp view a).runState s =
+/-- **The initial state.** When the step's supply does not depend on its selection, the plan's ONE
+    preparation over its written shape — the bundle of the `.Algorithm` route and of the member route
+    alike (`NeedPlan.effective` keeps every non-extension shape, `effective_algorithm`); when the setup
+    decides the selection itself, `NeedPlan.selectedViewCells` over `select`; and otherwise the view
+    (production: the `argumentViewCells` request, `NeedPlan.viewCells`, the route first). -/
+theorem loopViewCells_run (sp : NeedSupply.SpreadEval) (select : NeedPlan.CallShape → EvalM PlanRoute)
+    (view : Nat → EvalM (List NeedSupply.Sourced)) (a : Nat) (s : EvalState) :
+    (NeedPlan.loopViewCells sp select view a).runState s =
       if NeedPlan.loopDefersRouteIn s a then
         (match NeedPlan.shapeAt? s.needs a with
          | some shape => (NeedPlan.prepare sp a shape).runState s
          | none => (.error NeedPlan.metaRefusal, s))
+      else if NeedPlan.loopSelectsRouteIn s a then (NeedPlan.selectedViewCells sp select a).runState s
       else (view a).runState s := by
+  have hsel : (NeedPlan.loopSelectsRoute a).runState s = (.ok (NeedPlan.loopSelectsRouteIn s a), s) := rfl
   simp only [NeedPlan.loopViewCells, bind_run, loopDefersRoute_run]
   cases NeedPlan.loopDefersRouteIn s a
-  · rfl
+  · simp only [Bool.false_eq_true, ite_false, bind_run, hsel]
+    cases NeedPlan.loopSelectsRouteIn s a <;> rfl
   · simp only [ite_true, bind_run, get_run]
     cases NeedPlan.shapeAt? s.needs a <;> rfl
 
@@ -288,15 +301,18 @@ theorem loopViewCells_run (sp : NeedSupply.SpreadEval) (view : Nat → EvalM (Li
 theorem effective_algorithm (shape : NeedPlan.CallShape) : NeedPlan.effective shape .algorithm = shape := rfl
 
 /-- With the route recorded, the setup is exactly the route-first setup: the view and the step are
-    `view` (production: the `argumentViewCells` request, `viewCells`) and `calleeCell`. -/
-theorem loop_setup_of_recorded_route (sp : NeedSupply.SpreadEval) (view : Nat → EvalM (List NeedSupply.Sourced))
+    `view` (production: the `argumentViewCells` request, `viewCells`) and `calleeCell`; the setup
+    selects nothing itself. -/
+theorem loop_setup_of_recorded_route (sp : NeedSupply.SpreadEval) (select : NeedPlan.CallShape → EvalM PlanRoute)
+    (view : Nat → EvalM (List NeedSupply.Sourced))
     (classify : NeedPlan.CallShape → EvalM PlanRoute)
     (a : Nat) (s : EvalState) (cell : NeedCell) (r : PlanRoute)
     (hc : s.needs[a]? = some cell) (hr : cell.route = some r) :
-    (NeedPlan.loopViewCells sp view a).runState s = (view a).runState s ∧
+    (NeedPlan.loopViewCells sp select view a).runState s = (view a).runState s ∧
       (NeedPlan.loopCalleeCell classify a).runState s = (NeedPlan.calleeCell classify a).runState s := by
   have h := loopDefersRouteIn_recorded s a cell r hc hr
-  exact ⟨by rw [loopViewCells_run, h]; rfl, by rw [loopCalleeCell_run, h]; rfl⟩
+  have h2 : NeedPlan.loopSelectsRouteIn s a = false := by simp [NeedPlan.loopSelectsRouteIn, hc, hr]
+  exact ⟨by rw [loopViewCells_run, h, h2]; rfl, by rw [loopCalleeCell_run, h]; rfl⟩
 
 /-- **CR-13: the step IS the plan's canonical callee cell.** Once recorded, the capture's step is
     that cell and establishing it changes nothing — whether or not the route waits. -/
@@ -310,12 +326,13 @@ theorem step_is_recorded_callee_cell (classify : NeedPlan.CallShape → EvalM Pl
   rw [metaLoopCapture_run classify read view adapter a k cells s s1 s2 hread hview, loopCalleeCell_run]
   cases NeedPlan.loopDefersRouteIn s2 a
   · rw [ite_eq_right (by decide), AlgorithmProjectionLaws.calleeCell_recorded classify a c s2 cell hc hcallee]
-  · rw [ite_eq_left rfl, AlgorithmProjectionLaws.deferredCalleeCell_recorded a c s2 cell hc hcallee]
+  · rw [ite_eq_left rfl, AlgorithmProjectionLaws.deferredCalleeCell_recorded a c .algorithm s2 cell hc hcallee]
 
 /-- Establishing the step is inert: every cell existing after the view keeps its suspension, VALUE
-    state, CALLABLE state and plan supply. When the route waits for the first iteration that needs
-    no premise (`deferredCalleeCell_inert`: no route is read); otherwise the view established the
-    plan's route (META-S3-4, D-4) and `calleeCell_inert` applies. -/
+    state, CALLABLE state and plan supply. When the step's supply does not depend on its selection that
+    needs no premise (`deferredCalleeCell_inert`: no route is read); otherwise the view established the
+    plan's route (META-S3-4, D-4) or, deciding the selection itself, its callee (C2-1), and
+    `calleeCell_inert` applies. -/
 theorem step_establishment_inert (classify : NeedPlan.CallShape → EvalM PlanRoute) (a : Nat) (s2 : EvalState)
     (hroute : NeedPlan.loopDefersRouteIn s2 a = false →
       ∀ cell, s2.needs[a]? = some cell → cell.callee = none → ∃ r, cell.route = some r) :
@@ -325,7 +342,7 @@ theorem step_establishment_inert (classify : NeedPlan.CallShape → EvalM PlanRo
   · rw [ite_eq_right (by decide)]
     exact AlgorithmProjectionLaws.calleeCell_inert classify a s2 (hroute h)
   · rw [ite_eq_left rfl]
-    exact AlgorithmProjectionLaws.deferredCalleeCell_inert a s2
+    exact AlgorithmProjectionLaws.deferredCalleeCell_inert a .algorithm s2
 
 /-! ## RP-1: the captured supply before the count -/
 

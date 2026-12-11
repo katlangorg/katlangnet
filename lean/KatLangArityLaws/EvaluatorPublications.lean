@@ -509,24 +509,23 @@ theorem pubDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
             · exact k1.trans k2
             · exact PubHeapKept.modify_anchor (k1.trans k2) a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
 
-/-- **Callee establishment without a route keeps entry facts** (a loop step whose route waits for its
-    first iteration, owner decision 2026-12-09): a recorded callee is returned with no write; an
-    unrecorded one is the `.Algorithm` route's callee, supplied and recorded on a cell that had no
-    callee at the entry. -/
-theorem pubDisc_deferredCalleeCell (a : Nat) : PubDisc (NeedPlan.deferredCalleeCell a) := by
+/-- **Callee establishment without a recorded route keeps entry facts** (a loop setup's step, owner
+    decision C2-1, 2026-12-10): a recorded callee is returned with no write; an unrecorded one is route
+    `r`'s callee, supplied and recorded on a cell that had no callee at the entry. -/
+theorem pubDisc_deferredCalleeCell (a : Nat) (r : PlanRoute) : PubDisc (NeedPlan.deferredCalleeCell a r) := by
   intro s
   cases hc : s.needs[a]? with
-  | none => rw [deferredCalleeCell_invalid a s hc]; exact PubHeapKept.refl _
+  | none => rw [deferredCalleeCell_invalid a r s hc]; exact PubHeapKept.refl _
   | some cell =>
     cases hcal : cell.callee with
-    | some x => rw [deferredCalleeCell_recorded a x s cell hc hcal]; exact PubHeapKept.refl _
+    | some x => rw [deferredCalleeCell_recorded a x r s cell hc hcal]; exact PubHeapKept.refl _
     | none =>
       cases hshape : NeedPlan.ofSuspension? cell.suspension with
-      | none => rw [deferredCalleeCell_unshaped a s cell hc hcal hshape]; exact PubHeapKept.refl _
+      | none => rw [deferredCalleeCell_unshaped a r s cell hc hcal hshape]; exact PubHeapKept.refl _
       | some shape =>
-        rw [deferredCalleeCell_unrecorded a s cell shape hc hcal hshape]
-        have k2 := pubDisc_supplyCallee (NeedPlan.effective shape .algorithm) .algorithm s
-        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s
+        rw [deferredCalleeCell_unrecorded a r s cell shape hc hcal hshape]
+        have k2 := pubDisc_supplyCallee (NeedPlan.effective shape r) r s
+        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s
           with ⟨_ | x, u⟩ <;> rw [hsu] at k2
         · exact k2
         · exact PubHeapKept.modify_anchor k2 a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
@@ -1209,8 +1208,8 @@ theorem pub_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM 
   unfold resolveAliasStepWith; exact pub_staticPathSelectWith structureOf h step target (ctx.push step)
 
 theorem pub_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (h : ∀ a c, PubDisc (structureOf a c)) (receiver : Expr) (ctx : EvalCtx) :
-    PubDisc (aliasRouteIsIntrinsicWith structureOf receiver ctx) := by
+    (h : ∀ a c, PubDisc (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx) :
+    PubDisc (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have := pub_aliasStepNavigateWith structureOf h
   have := pub_lookupOpenProperties
   have := pub_lookupOpenPropertiesInParentChain

@@ -4666,9 +4666,10 @@ public closed record Algorithm
     ///
     /// <para><see cref="Target"/> is a STATIC PATH — a name (<see cref="Expr.Resolve"/>) or an
     /// argumentless structural dot path whose head is a name or a block — or a RUNTIME ROW
-    /// (<see cref="AliasTargetRows.IsRuntimeRow"/>, META-S3-2): a parameter reference, an argumentless
-    /// <c>.Algorithm</c> link, or an argumentless parameter-rooted member path, whose callable identity
-    /// is known only at run time. A RUNTIME-TARGET ALIAS is an alias whose own target is a runtime row;
+    /// (<see cref="AliasTargetRows.IsRuntimeRow"/>, META-S3-2; owner decision C2-1, 2026-12-10: by what it
+    /// denotes, never by its spelling): a parameter reference, an argumentless parameter-rooted member path,
+    /// an argumentless member edge whose receiver is known only at run time, or an <c>.Algorithm</c> link,
+    /// whose callable identity is known only at run time. A RUNTIME-TARGET ALIAS is an alias whose own target is a runtime row;
     /// its callable is the identity its ONE binding cell projects — a cell with the lifetime of the same
     /// row's property cache entry (per owning invocation for an exported alias, run-scoped outside
     /// any owning call, per declaring binding identity for a local-only alias) — OF ANY ARITY
@@ -4895,27 +4896,48 @@ public closed record Algorithm
 }
 
 /// <summary>
-/// The RUNTIME ROWS of a callable alias (FWD-02 runtime-target aliases, META-S3-2): the argumentless
-/// reference shapes whose CALLABLE is the NEED-06 runtime projection of a supplied cell, exactly the
-/// META-S3-1 runtime projection sources — a parameter reference (its own cell), an argumentless edge
-/// spelled <c>Algorithm</c> whose intrinsic route is not statically excluded (a link), and an
-/// argumentless member path whose head is a parameter (a structural hit transports the member's
-/// identity; a miss is a computed value with none). <see cref="IsRuntimeRowShape"/> is the shape
-/// alone (Lean: <c>Expr.isRuntimeAliasRow</c>); <see cref="IsRuntimeRow"/> also reads the front end's
-/// structural verdict, so an <c>Algorithm</c> edge whose receiver statically declares that member is
-/// the ordinary static path it denotes (the run decides it member-first just the same).
+/// The RUNTIME ROWS of a callable alias (FWD-02 runtime-target aliases, META-S3-2; owner decision C2-1,
+/// 2026-12-10): the argumentless reference shapes whose CALLABLE may be the NEED-06 runtime projection of a
+/// supplied cell, classified by what the target DENOTES, never by its spelling. <see cref="IsRuntimeRowShape"/>
+/// is the shape alone — a parameter reference or an argumentless member edge, whatever the member's name (Lean:
+/// <c>Expr.isRuntimeAliasRow</c>); the run decides such an edge's step member-first (DOT-09,
+/// <see cref="Evaluator"/>'s alias chase, Lean <c>aliasStepIsRuntime</c>). <see cref="IsRuntimeRow"/> is the
+/// front end's formation rule over its structural verdict: a parameter, a parameter-rooted path, an edge over a
+/// static receiver path known only at run time (a runtime-target alias or an alias of one:
+/// <see cref="LexicalFallbackSelection.Conditional"/>), and an edge whose structural miss may take the call
+/// reference's callee, the one fallback of <c>Algorithm</c> (CR-14 to CR-16; any other name's miss is the lexical
+/// extension, which supplies no callee, so over a computed receiver another name is no runtime row). An edge whose
+/// receiver statically declares the member is the ordinary static path it denotes.
 /// </summary>
 internal static class AliasTargetRows
 {
+    /// <summary>The front end's runtime-row formation rule (see the class remarks).</summary>
     internal static bool IsRuntimeRow(Expr target)
+        => target is Expr.Param
+            || (target is Expr.DotCall { Args: null } edge
+                && (IsParamHeaded(edge.Target)
+                    || edge.EffectiveMissSelection() switch
+                    {
+                        LexicalFallbackSelection.Conditional
+                            => edge.UsesDotAlgorithmIntrinsic() || StaticAliasTargets.IsStaticPath(edge.Target),
+                        LexicalFallbackSelection.Always => edge.UsesDotAlgorithmIntrinsic(),
+                        _ => false,
+                    }));
+
+    /// <summary>
+    /// Whether the run decides the step of an alias whose target is <paramref name="target"/> rather than taking
+    /// its static step at once: the runtime-row shape, except an edge whose receiver statically declares the member
+    /// (the structural verdict <see cref="LexicalFallbackSelection.Never"/>), which is the static step its
+    /// member-first decision would select. A superset of <see cref="IsRuntimeRow"/>.
+    /// </summary>
+    internal static bool MayBeRuntimeRow(Expr target)
         => IsRuntimeRowShape(target)
             && !(target is Expr.DotCall edge && !IsParamHeaded(edge.Target)
                 && edge.EffectiveMissSelection() == LexicalFallbackSelection.Never);
 
     /// <summary>The runtime-row SHAPE (Lean: <c>Expr.isRuntimeAliasRow</c>).</summary>
     internal static bool IsRuntimeRowShape(Expr target)
-        => target is Expr.Param
-            || (target is Expr.DotCall { Args: null } edge && (edge.UsesDotAlgorithmIntrinsic() || IsParamHeaded(edge.Target)));
+        => target is Expr.Param or Expr.DotCall { Args: null };
 
     /// <summary>A parameter, or an argumentless member path rooted at one (Lean: <c>Expr.isParamHeaded</c>).</summary>
     internal static bool IsParamHeaded(Expr expr)
@@ -4927,10 +4949,11 @@ internal static class AliasTargetRows
 
     /// <summary>
     /// The targets pre-evaluation admits (FWD-02): a static path (<see cref="StaticAliasTargets.IsStaticPath"/>)
-    /// or a runtime row. Lean: <c>Expr.isAliasTarget</c>.
+    /// or a runtime-row shape — a name or a member path; every other target is refused. Lean: the <c>.alias</c>
+    /// arm of <c>validateAlgorithmTree</c>.
     /// </summary>
     internal static bool IsAdmitted(Expr target)
-        => StaticAliasTargets.IsStaticPath(target) || IsRuntimeRow(target);
+        => StaticAliasTargets.IsStaticPath(target) || IsRuntimeRowShape(target);
 }
 
 /// <summary>
@@ -5475,8 +5498,8 @@ internal sealed class StaticAliasTargets(IReadOnlySet<string>? targetHeads = nul
         var chain = enclosing;
         while (visited.Add(new AliasSite(current, ContextOf(chain))))
         {
-            // A declared member named Algorithm is a static edge, even though its spelling
-            // has runtime-row shape. Structural selection precedes the intrinsic.
+            // A declared member is a static edge whatever its name: structural selection
+            // precedes the miss route (C2-1).
             if (!TryResolve(current, chain, out var next, out chain))
                 return AliasTargetRows.IsRuntimeRow(current.Target);
             if (next is not Algorithm.Alias link) return false;

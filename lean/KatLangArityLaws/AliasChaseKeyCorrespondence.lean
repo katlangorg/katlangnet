@@ -294,7 +294,9 @@ theorem cycle_decision (xs : List String) (a : Algorithm) :
 
 /-! ## 4. The former chase bodies, frozen verbatim (HEAD `6b494372`)
 
-`aliasStructureContext`, `EvalBody.aliasStepIsRuntime` and `EvalBody.resolveAliasChase` as they stood.
+`aliasStructureContext`, `EvalBody.aliasStepIsRuntime` and `EvalBody.resolveAliasChase` as they stood,
+the route decision restated for owner decision C2-1 (2026-12-10: the member's name is no test, and a
+receiver is read through its static structure); the correspondence is about the keys only.
 The copies differ from HEAD's text only in their names (a `legacy` prefix), in the former key
 (`legacyAliasChaseKey`), and in their two requests over texts: the former oracle answered
 `EvalCall.aliasStepIsRuntime` and `EvalCall.resolveAliasChase` with visited lists of texts, so the frozen
@@ -312,22 +314,24 @@ def legacyAliasStructureContext (followCarriers : Bool) (key : String) (visited 
 def legacyAliasStepIsRuntime (lo : LegacyChaseOracle) (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) : EvalM Bool := do
   if !target.isRuntimeAliasRow then return false
   match target with
-  | .dotMember receiver _ _ none =>
+  | .dotMember receiver member _ none =>
       if receiver.isParamHeaded then return true
-      -- A static receiver path's STRUCTURE is read within the ASKING chase's STRUCTURE context
-      -- `visited` (ALIAS-UNIFY-1; `resolveAliasChase`): a path leading back into a structure computation
-      -- in progress (`A = A.Algorithm`; `A = B.Algorithm` with `B = A`) is a cycle inside this
-      -- decision, hence a route failure and a runtime step — whose projection then re-enters its own
-      -- flight (`demandCycle`, NEED-09) — never an unbounded re-entry of the decision. Every other
-      -- receiver reads no alias structure.
+      if !receiver.isStaticAliasPath && !(DotMiss.ofName member == .algorithm) then return false
+      -- A static receiver path's STRUCTURE is read through the STATIC structure chase within the ASKING
+      -- chase's STRUCTURE context `visited` (ALIAS-UNIFY-1; `resolveAliasChase`): a path leading back
+      -- into a structure computation in progress (`A = A.Algorithm`; `A = B.Algorithm` with `B = A`) is a
+      -- cycle inside this decision, hence a route failure — for a link a runtime step, whose projection
+      -- then re-enters its own flight (`demandCycle`, NEED-09) — never an unbounded re-entry of the
+      -- decision; and a receiver whose static structure ends at a runtime-target alias is known only at
+      -- run time, which nothing here projects. A computed receiver reads no alias structure.
       let structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm) := fun a c => do
-        match <- lo.chase false true a c visited none with
+        match <- lo.chase false false a c visited none with
         | .identity found _ => pure (some found)
-        | _ => pure none
-      match <- evalAttempt (if receiver.isStaticAliasPath then aliasRouteIsIntrinsicWith structureOf receiver (ctx.push step)
+        | _ => .error (Error.illegalInEval aliasRuntimeReceiverMessage)
+      match <- evalAttempt (if receiver.isStaticAliasPath then aliasRouteIsIntrinsicWith structureOf receiver member (ctx.push step)
           else rec.algorithmIntrinsicRoute receiver (ctx.push step)) with
       | .ok intrinsic => pure intrinsic
-      | .error _ => pure true
+      | .error err => pure (aliasRouteFailureIsRuntime member err)
   | _ => pure true
 
 def legacyResolveAliasChase (lo : LegacyChaseOracle) (rec : EvalRec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=

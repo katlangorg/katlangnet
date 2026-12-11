@@ -18,8 +18,8 @@ The evaluator's nine heap writes fall into seven groups. They are the allocation
 memo (`NeedProjection.step`, two writes); the plan record (`NeedPlan.setSupply`); the route
 (`NeedPlan.setRoute`); the receiver record (`NeedLink.setReceiver`); the VALUE state
 (`NeedDemand.step`, two writes); and the callee record (`NeedPlan.setCallee`), which only
-`NeedPlan.calleeCell` and, for a loop step whose route waits for its first iteration (owner decision
-2026-12-09), `NeedPlan.deferredCalleeCell` perform, each on a cell it read as an unrecorded written
+`NeedPlan.calleeCell` and, for a loop setup that records no route (owner decision C2-1, 2026-12-10),
+`NeedPlan.deferredCalleeCell` perform, each on a cell it read as an unrecorded written
 invocation.
 The first six groups keep the suspensions and callee records of all existing cells.
 
@@ -418,46 +418,46 @@ theorem disc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
             · exact Records.trans k1 k2
             · exact Records.record a _ cell hc hcal (by rw [hshape]; rfl) hW (Records.trans k1 k2)
 
-/-- **THE OTHER WRITER OF A CALLEE RECORD: a loop step whose route waits for its first iteration**
-    (owner decisions 2026-12-09, Options 2 and 1). A recorded callee is returned with no write; an unrecorded
-    one is the `.Algorithm` route's callee, supplied without a route and recorded on the cell `a` that
-    was read as a written invocation with no callee record at the entry: `Records.record`, at the
-    permission `W a`, exactly as `disc_calleeCell`. -/
-theorem disc_deferredCalleeCell (a : Nat) (hW : W a) : Disc R (NeedPlan.deferredCalleeCell a) := by
+/-- **THE OTHER WRITER OF A CALLEE RECORD: a loop setup's step established without recording a route**
+    (owner decision C2-1, 2026-12-10). A recorded callee is returned with no write; an unrecorded one is
+    route `r`'s callee, supplied without recording `r` and recorded on the cell `a` that was read as a
+    written invocation with no callee record at the entry: `Records.record`, at the permission `W a`,
+    exactly as `disc_calleeCell`. -/
+theorem disc_deferredCalleeCell (a : Nat) (r : PlanRoute) (hW : W a) : Disc R (NeedPlan.deferredCalleeCell a r) := by
   intro s
   cases hc : s.needs[a]? with
-  | none => rw [deferredCalleeCell_invalid a s hc]; exact Records.refl _
+  | none => rw [deferredCalleeCell_invalid a r s hc]; exact Records.refl _
   | some cell =>
     cases hcal : cell.callee with
-    | some x => rw [deferredCalleeCell_recorded a x s cell hc hcal]; exact Records.refl _
+    | some x => rw [deferredCalleeCell_recorded a x r s cell hc hcal]; exact Records.refl _
     | none =>
       cases hshape : NeedPlan.ofSuspension? cell.suspension with
-      | none => rw [deferredCalleeCell_unshaped a s cell hc hcal hshape]; exact Records.refl _
+      | none => rw [deferredCalleeCell_unshaped a r s cell hc hcal hshape]; exact Records.refl _
       | some shape =>
-        rw [deferredCalleeCell_unrecorded a s cell shape hc hcal hshape]
-        have k2 := disc_supplyCallee (R := R) (NeedPlan.effective shape .algorithm) .algorithm s
-        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s
+        rw [deferredCalleeCell_unrecorded a r s cell shape hc hcal hshape]
+        have k2 := disc_supplyCallee (R := R) (NeedPlan.effective shape r) r s
+        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s
           with ⟨_ | x, u⟩ <;> rw [hsu] at k2
         · exact k2
         · exact Records.record a _ cell hc hcal (by rw [hshape]; rfl) hW k2
 
 /-- **The loop setup's step** (`NeedPlan.loopCalleeCell`): after the state read that decides it
-    (`NeedPlan.loopDefersRoute`, which writes nothing), `disc_deferredCalleeCell` when the route waits for
-    the first iteration and `disc_calleeCell` otherwise, both at the permission `W a`. -/
+    (`NeedPlan.loopDefersRoute`, which writes nothing), `disc_deferredCalleeCell` when the step's supply
+    does not depend on its selection and `disc_calleeCell` otherwise, both at the permission `W a`. -/
 theorem disc_loopCalleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
     (hclassify : ∀ shape, Disc R (classify shape)) (a : Nat) (hW : W a) :
     Disc R (NeedPlan.loopCalleeCell classify a) := by
   intro s
   have hread : (NeedPlan.loopDefersRoute a).runState s = (.ok (NeedPlan.loopDefersRouteIn s a), s) := rfl
   have h : (NeedPlan.loopCalleeCell classify a).runState s =
-      if NeedPlan.loopDefersRouteIn s a then (NeedPlan.deferredCalleeCell a).runState s
+      if NeedPlan.loopDefersRouteIn s a then (NeedPlan.deferredCalleeCell a .algorithm).runState s
       else (NeedPlan.calleeCell classify a).runState s := by
     simp only [NeedPlan.loopCalleeCell, bind_run, hread]
     cases NeedPlan.loopDefersRouteIn s a <;> rfl
   rw [h]
   cases NeedPlan.loopDefersRouteIn s a
   · exact disc_calleeCell classify hclassify a hW s
-  · exact disc_deferredCalleeCell a hW s
+  · exact disc_deferredCalleeCell a .algorithm hW s
 
 /-- **Receiver establishment is a frame**: the one supply between the read and the receiver record. -/
 theorem disc_receiverCell (a : Nat) : Disc R (NeedLink.receiverCell a) := by
@@ -1142,8 +1142,8 @@ theorem cr_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM (
   unfold resolveAliasStepWith; exact cr_staticPathSelectWith structureOf h step target (ctx.push step)
 
 theorem cr_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (h : ∀ a c, Disc R (structureOf a c)) (receiver : Expr) (ctx : EvalCtx) :
-    Disc R (aliasRouteIsIntrinsicWith structureOf receiver ctx) := by
+    (h : ∀ a c, Disc R (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx) :
+    Disc R (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have := cr_aliasStepNavigateWith structureOf h
   have := cr_lookupOpenProperties (R := R)
   have := cr_lookupOpenPropertiesInParentChain (R := R)

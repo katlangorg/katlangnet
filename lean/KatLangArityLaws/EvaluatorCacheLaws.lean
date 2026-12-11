@@ -904,8 +904,8 @@ theorem pres_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM
   unfold resolveAliasStepWith; exact pres_staticPathSelectWith structureOf h step target (ctx.push step)
 
 theorem pres_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
-    (h : ∀ a c, Preserves R (structureOf a c)) (receiver : Expr) (ctx : EvalCtx) :
-    Preserves R (aliasRouteIsIntrinsicWith structureOf receiver ctx) := by
+    (h : ∀ a c, Preserves R (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx) :
+    Preserves R (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have := pres_aliasStepNavigateWith (R := R) structureOf h
   have := pres_lookupOpenProperties (R := R)
   have := pres_lookupOpenPropertiesInParentChain (R := R)

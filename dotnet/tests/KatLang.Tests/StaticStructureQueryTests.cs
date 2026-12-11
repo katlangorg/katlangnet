@@ -93,6 +93,30 @@ public sealed class StaticStructureQueryTests
         Assert.Equal(StaticFactKind.Runtime, q.Get(StaticQueryKey.TargetWalk(a, StaticCycleCheck.Formation)).Kind);
     }
 
+    [Theory]
+    [InlineData("R = y", "R", true)]
+    [InlineData("R = { y }", "R", false)]
+    [InlineData("R = { y }\nS = R", "S", false)]
+    [InlineData("R = { public Member = y\n0 }", "R.Member", true)]
+    [InlineData("R = { public Member = { y }\n0 }", "R.Member", false)]
+    [InlineData("R = { public Member = y\ny }", "R.Member", true)]
+    [InlineData("R = Cap(Box(0)).Algorithm", "R", true)]
+    [InlineData("R = Cap(Box(0))", "R.Algorithm", false)]
+    public void OD_B_UsesTheReceiversStructureRatherThanTheInvocationTarget(string bindings, string receiver, bool runtime)
+    {
+        var source = "Cap(meta v) = v\nBox(x) = x\nUse(y) = {\n" + bindings + "\nA = " + receiver + ".Inc\n0\n}\n0";
+        var raw = SourceProvenance.ParseSyntaxValidRoot(source);
+        foreach (var reverse in new[] { false, true })
+        {
+            var q = new StaticStructureQueries(raw, Limits);
+            var a = Child(q, Child(q, q.Root, "Use"), "A");
+            var target = StaticQueryKey.TargetWalk(a, StaticCycleCheck.Formation);
+            if (reverse) q.Get(target);
+            Assert.Equal(runtime ? Array.Empty<string>() : new[] { "Inc" }, Inputs(q, a));
+            Assert.Equal(runtime ? StaticFactKind.Runtime : StaticFactKind.Structure, q.Get(target).Kind);
+        }
+    }
+
     [Fact]
     public void OpensDeduplicateTheTransportedProvider_AndPreserveAmbiguity()
     {
