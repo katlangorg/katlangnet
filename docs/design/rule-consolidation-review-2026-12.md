@@ -1,5 +1,14 @@
 # One rule in place of many: duplicate names, declaration identity, detached reuse and `Algorithm` · December 2026
 
+**Status update, 2026-12-11.** The owner made the following decisions on 2026-12-10. The original review follows.
+
+- **A-1 (§2)** landed in [`70429f81`](https://github.com/katlangorg/katlangnet/commit/70429f817f184e3e77cc64a3bab7ad4e8a2e713b). The owner dropped the held opened-provider task (A5).
+- **B-2 (§3)** landed in [`2d8f1734`](https://github.com/katlangorg/katlangnet/commit/2d8f17346ae5d5b2c610cd50a5f37651b94942f3), with follow-up commits [`804b137a`](https://github.com/katlangorg/katlangnet/commit/804b137aca7022d5b7f561ed056ecc04c8e0dbd4) and [`01a8ce32`](https://github.com/katlangorg/katlangnet/commit/01a8ce326859d21c55e6e205b3bdf6c45b328bd5).
+- **C1-c2 (§4)** is the direction for detached reuse, starting with the model. The [owner-establishment model](detached-reuse-owner-establishment-model-2026-12.md) landed in [`7cbc547f`](https://github.com/katlangorg/katlangnet/commit/7cbc547f0ffec0a88396a49d646607d43ea562b0). R-1 remains in force.
+- **C2-1 (§4.3, option C-2)** selects ordinary member lookup for `Algorithm` with its fallback on a miss. Implementation is pending as of `3e9d8b4f`.
+
+The [Constitution review log](../constitution/constitution-review-log.md) records A-1 and B-2 under 2026-12-10.
+
 **Status: a review that prepares owner decisions. It changes no rule.** No source, test, Lean file, generated file, rule document, ledger row or Constitution text was changed for it. Observations are from `main` at `f59c8c0d` on 2026-12-09.
 
 **What it finds.** In three areas one underlying rule is enforced one route, one field or one spelling at a time. Each area has a basic rule that covers most of the special cases. The witnesses below distinguish the options on current `main`. They give lower bounds on the programs affected.

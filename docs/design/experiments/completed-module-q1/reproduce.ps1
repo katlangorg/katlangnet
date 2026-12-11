@@ -342,6 +342,7 @@ if ($Compatibility) {
     }
     python (Join-Path $compat 'instrument.py') $repo
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $pwshArguments = @(& "$PSScriptRoot/../../../../scripts/get-test-pwsh-arguments.ps1")
     $tests = Join-Path $compat 'dotnet/tests/KatLang.Tests/KatLang.Tests.csproj'
     dotnet build $tests -nologo -v q *> build-compat.log
     if ($LASTEXITCODE -ne 0) { Get-Content build-compat.log | Select-Object -Last 30; exit $LASTEXITCODE }
@@ -352,7 +353,7 @@ if ($Compatibility) {
     foreach ($memo in 'Production', 'Apart', 'Bind') {
         $env:Q1_MEMO = $memo
         try {
-            dotnet test $tests --no-build --filter $filter *> "compat-$memo.log"
+            dotnet test $tests --no-build @pwshArguments --filter $filter *> "compat-$memo.log"
             $testExit = $LASTEXITCODE
         } finally { Remove-Item Env:Q1_MEMO }
         $log = Get-Content -Raw -LiteralPath "compat-$memo.log"

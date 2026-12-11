@@ -40,13 +40,14 @@ if ($initialize) {
 
 if ($Phase -in 'All', 'CSharp') {
     foreach ($item in Get-ChildItem Env:KATLANG_REGENERATE_*) { Remove-Item -LiteralPath ('Env:' + $item.Name) }
+    $pwshArguments = @(& "$PSScriptRoot/../../../../scripts/get-test-pwsh-arguments.ps1")
     $project = Join-Path $dest 'dotnet/tests/KatLang.Tests/KatLang.Tests.csproj'
     dotnet build $project -c Debug -nologo -v q *> (Join-Path $dest 'build.log')
     if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $dest 'build.log') -Tail 30; exit $LASTEXITCODE }
     $env:OWNER_ESTABLISHMENT_OUT = $out
     try {
         $filter = 'FullyQualifiedName=KatLang.Tests.OwnerEstablishmentWitnesses.Record|FullyQualifiedName~KatLang.Tests.DetachedExportedEvaluationTests'
-        dotnet test $project --no-build -c Debug -nologo --filter $filter *> (Join-Path $dest 'test.log')
+        dotnet test $project --no-build @pwshArguments -c Debug -nologo --filter $filter *> (Join-Path $dest 'test.log')
         if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $dest 'test.log') -Tail 40; exit $LASTEXITCODE }
     }
     finally { Remove-Item Env:OWNER_ESTABLISHMENT_OUT }

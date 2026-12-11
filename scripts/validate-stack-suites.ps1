@@ -6,8 +6,8 @@ param()
 # configuration-sensitive: S3's AstWalker overflow and the Batch 1 F1 deferred-compile overflow
 # reproduced only (or much earlier) in Release. This script compiles the test project in Release
 # and runs the focused stack suites below in Release. It fails when the build fails, a test fails,
-# the filter executes nothing, or any listed class executes no test. It is not a validation level
-# and does not replace a `validate-all.ps1` phase.
+# the test run leaves no TRX file, the filter executes nothing, or any listed class executes no
+# test. It is not a validation level and does not replace a `validate-all.ps1` phase.
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -40,6 +40,7 @@ $stackSuiteClasses = @(
 # The trailing dot matches only members of the named class, never a class whose name extends it.
 $filter = ($stackSuiteClasses | ForEach-Object { "FullyQualifiedName~$_." }) -join "|"
 $trxName = "stack-suites.trx"
+$projectName = [System.IO.Path]::GetFileNameWithoutExtension($project)
 
 function Initialize-Diagnostics {
     # A fresh directory under artifacts/validation/ once git confirms it is ignored, otherwise an
@@ -60,10 +61,6 @@ function Initialize-Diagnostics {
 
 function Read-TrxResults {
     param([Parameter(Mandatory = $true)][string]$Path)
-
-    if (-not (Test-Path -LiteralPath $Path)) {
-        return @()
-    }
 
     # A run that executed nothing writes a TRX without definitions or results; XPath reads that as empty.
     [xml]$trx = Get-Content -LiteralPath $Path -Raw
@@ -97,7 +94,6 @@ function Invoke-StackSuites {
     $testLog = Join-Path $Diagnostics "stack-suites-test.log"
     $resultsDirectory = Join-Path $Diagnostics "test-results"
     Write-Host "Diagnostics: $Diagnostics"
-
     Write-Host "==== Release build (fresh compile of the test project and its dependencies) ===="
     & dotnet build $project -c Release -p:UseSharedCompilation=false *> $buildLog
     $buildExitCode = $LASTEXITCODE
@@ -108,13 +104,22 @@ function Invoke-StackSuites {
     }
 
     Write-Host "==== Release stack suites: $($stackSuiteClasses.Count) classes ===="
-    & dotnet test $project -c Release -p:UseSharedCompilation=false --no-build `
+    $pwshArguments = @(& "$PSScriptRoot/get-test-pwsh-arguments.ps1")
+    & dotnet test $project -c Release -p:UseSharedCompilation=false --no-build @pwshArguments `
         --filter $filter `
         --results-directory $resultsDirectory --logger "trx;LogFileName=$trxName" *> $testLog
     $testExitCode = $LASTEXITCODE
 
     # VSTest exits 0 when the filter matches nothing, so the executed tests are read from the TRX.
-    $results = @(Read-TrxResults -Path (Join-Path $resultsDirectory $trxName))
+    # The logger writes it when the run completes, so a missing file means the run did not complete.
+    $trxPath = Join-Path $resultsDirectory $trxName
+    if (-not (Test-Path -LiteralPath $trxPath -PathType Leaf)) {
+        Write-LogTail -Path $testLog
+        Write-Host "Release stack suites FAILED: $projectName left no TRX file ($trxPath). dotnet test exited with $testExitCode."
+        if ($testExitCode -ne 0) { return $testExitCode }
+        return 1
+    }
+    $results = @(Read-TrxResults -Path $trxPath)
     $notPassed = @($results | Where-Object { $_.Outcome -ne "Passed" })
     $missingClasses = @()
     foreach ($class in $stackSuiteClasses) {

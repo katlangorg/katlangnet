@@ -554,12 +554,15 @@ public class ContinuousIntegrationPolicyTests
     public void ValidateScript_KeepsOneTrxPerTestProjectInAnIgnoredDirectory()
     {
         var source = Text("scripts/validate-all.ps1");
-        // The full test invocation is unchanged apart from its result output.
+        // Build and test the solution once per phase.
         Assert.Single(Regex.Matches(source, Regex.Escape("\"test\", \"./dotnet/KatLang.slnx\", \"-p:UseSharedCompilation=false\", \"--no-build\",")).Cast<Match>());
         Assert.Single(Regex.Matches(source, Regex.Escape("\"build\", \"./dotnet/KatLang.slnx\", \"-p:UseSharedCompilation=false\")")).Cast<Match>());
-        // A prefix gets a reserved, collision-free file per project; a fixed LogFileName would be overwritten.
-        Assert.Contains("\"--logger\", \"trx;LogFilePrefix=katlang\", \"--results-directory\", $testResults", source, StringComparison.Ordinal);
+        // Each project's logger writes below its own directory, including empty filtered runs.
+        Assert.Contains("\"--logger\", \"trx;LogFilePrefix=katlang\", \"-p:KatLangValidationResults=$testResults\"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("LogFileName", source, StringComparison.Ordinal);
+        var targets = XDocument.Load(Absolute("dotnet/tests/Directory.Build.targets"));
+        Assert.Equal("$(KatLangValidationResults)/$(MSBuildProjectName)", targets.Descendants("VSTestResultsDirectory").Single().Value);
+        Assert.Contains("if ($unreported.Count -gt 0) {\n                throw \"Missing TRX file", source, StringComparison.Ordinal);
         // Diagnostics are written under artifacts/validation only once git confirms it is ignored.
         Assert.Contains("& git check-ignore -q -- \"$relative/validation-record.txt\"", source, StringComparison.Ordinal);
         Assert.Contains("$relative = \"artifacts/validation/$name\"", source, StringComparison.Ordinal);
@@ -579,7 +582,7 @@ public class ContinuousIntegrationPolicyTests
         Assert.Contains("Write-ValidationRecord \"command: $FilePath", source, StringComparison.Ordinal);
         // A nonzero exit still throws after it is recorded, and the summary runs in a finally.
         Assert.Matches(@"finally \{\n\s+\$outcome = [^\n]+\n\s+Write-ValidationRecord [^\n]+\n\s+\}\n\n\s+if \(\$exitCode -ne 0\) \{\n\s+throw ", source);
-        Assert.Matches(@"finally \{\n\s+\[Environment\]::SetEnvironmentVariable\(\$testDiagnosticsVariable, \$inheritedTestDiagnostics\)\n\s+Write-TestResultSummary ", source);
+        Assert.Matches(@"finally \{\n\s+\[Environment\]::SetEnvironmentVariable\(\$testDiagnosticsVariable, \$inheritedTestDiagnostics\)\n(?:[ \t]+\$[^\n]+\n)*\s+Write-TestResultSummary ", source);
         Assert.Contains("exit 1", source, StringComparison.Ordinal);
     }
 
@@ -760,7 +763,7 @@ public class ContinuousIntegrationPolicyTests
             "the script must fail when nothing ran or a listed class ran nothing, before it reports a pass");
         Assert.Contains("Release stack suites FAILED: the filter executed no tests.", source, StringComparison.Ordinal);
         // VSTest's exit code is not trusted for discovery: the executed tests are read from the TRX.
-        Assert.Contains("Read-TrxResults -Path (Join-Path $resultsDirectory $trxName)", source, StringComparison.Ordinal);
+        Assert.Contains("Read-TrxResults -Path $trxPath", source, StringComparison.Ordinal);
         Assert.Contains("exit $exitCode", source, StringComparison.Ordinal);
         Assert.DoesNotContain("continue-on-error", source, StringComparison.Ordinal);
     }
@@ -1266,7 +1269,7 @@ public class ContinuousIntegrationPolicyTests
         Assert.Contains($"\"Fast\" {{ \"{excludeSlow}\" }}", source, StringComparison.Ordinal);
         Assert.Contains($"\"Slow\" {{ \"{onlySlow}\" }}", source, StringComparison.Ordinal);
         Assert.Contains("default { $null }", source, StringComparison.Ordinal);
-        Assert.Contains("\"--results-directory\", $testResults) + $tierArguments)", source, StringComparison.Ordinal);
+        Assert.Contains("\"-p:KatLangValidationResults=$testResults\") + $tierArguments + $pwshArguments)", source, StringComparison.Ordinal);
         Assert.Contains("Write-ValidationRecord \"test tier: $Tier; executed tests: $executedTests\"", source, StringComparison.Ordinal);
         Assert.Contains("throw \"The $Tier tier executed no test.\"", source, StringComparison.Ordinal);
         // The Release stack suites select their classes by name, whatever the tier.

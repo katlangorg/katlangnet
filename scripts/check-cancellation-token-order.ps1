@@ -5,13 +5,14 @@ param()
 # CancellationTokens (`CancellationTokenParameterOrderTests`, the authoritative reflection scan).
 # Run it right after changing any method or constructor signature, before feature tests and
 # long before V3. It compiles the current sources, runs the whole test class, and fails when
-# the build fails, a test fails, or the filter executes nothing.
+# the build fails, a test fails, the test run leaves no TRX file, or the filter executes nothing.
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $project = "./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj"
+$projectName = [System.IO.Path]::GetFileNameWithoutExtension($project)
 $testClass = "KatLang.Tests.CancellationTokenParameterOrderTests"
 # The scan itself; the class's other test proves the scan detects violations.
 $requiredTest = "$testClass.EveryParameterListOfTheKatLangAssembly_EndsWithItsCancellationTokens"
@@ -19,10 +20,6 @@ $resultsDirectory = Join-Path ([System.IO.Path]::GetTempPath()) "katlang-ct-orde
 
 function Read-TrxResults {
     param([Parameter(Mandatory = $true)][string]$Path)
-
-    if (-not (Test-Path -LiteralPath $Path)) {
-        return @()
-    }
 
     # A run that executed nothing writes a TRX without definitions or results; XPath reads that as empty.
     [xml]$trx = Get-Content -LiteralPath $Path -Raw
@@ -46,13 +43,21 @@ function Invoke-OrderCheck {
     }
 
     Write-Host "==== $testClass ===="
-    & dotnet test $project -p:UseSharedCompilation=false --no-build `
+    $pwshArguments = @(& "$PSScriptRoot/get-test-pwsh-arguments.ps1")
+    & dotnet test $project -p:UseSharedCompilation=false --no-build @pwshArguments `
         --filter "FullyQualifiedName~$testClass" `
         --results-directory $resultsDirectory --logger "trx;LogFileName=ct-order.trx" | Out-Host
     $testExitCode = $LASTEXITCODE
 
     # VSTest exits 0 when the filter matches nothing, so the executed tests are read from the TRX.
-    $results = @(Read-TrxResults -Path (Join-Path $resultsDirectory "ct-order.trx"))
+    # The logger writes it when the run completes, so a missing file means the run did not complete.
+    $trxPath = Join-Path $resultsDirectory "ct-order.trx"
+    if (-not (Test-Path -LiteralPath $trxPath -PathType Leaf)) {
+        Write-Host "CancellationToken-order check FAILED: $projectName left no TRX file ($trxPath). dotnet test exited with $testExitCode."
+        if ($testExitCode -ne 0) { return $testExitCode }
+        return 1
+    }
+    $results = @(Read-TrxResults -Path $trxPath)
     $notPassed = @($results | Where-Object { $_.Outcome -ne "Passed" })
     $requiredPassed = @($results | Where-Object { $_.Name -eq $requiredTest -and $_.Outcome -eq "Passed" }).Count -eq 1
     Write-Host "Executed $($results.Count) test(s) of $testClass; $($notPassed.Count) not passed."

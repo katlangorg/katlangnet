@@ -1,0 +1,6 @@
+<Project>
+  <!-- Give each project its own TRX directory even when its tier filter selects no tests. -->
+  <PropertyGroup Condition="'$(KatLangValidationResults)' != ''">
+    <VSTestResultsDirectory>$(KatLangValidationResults)/$(MSBuildProjectName)</VSTestResultsDirectory>
+  </PropertyGroup>
+</Project>

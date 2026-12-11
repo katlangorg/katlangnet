@@ -42,11 +42,12 @@ if ($initialize) {
 
 if ($Phase -in 'All', 'CSharp') {
     foreach ($item in Get-ChildItem Env:KATLANG_REGENERATE_*) { Remove-Item -LiteralPath ('Env:' + $item.Name) }
+    $pwshArguments = @(& "$PSScriptRoot/../../../../scripts/get-test-pwsh-arguments.ps1")
     $project = Join-Path $dest 'dotnet/tests/KatLang.Tests/KatLang.Tests.csproj'
     dotnet build $project -c Debug -nologo -v q *> (Join-Path $dest 'build.log')
     if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $dest 'build.log') -Tail 30; exit $LASTEXITCODE }
     $env:ALIAS_SCOPE_IDENTITY_OUT = $out
-    dotnet test $project --no-build -c Debug -nologo --filter 'FullyQualifiedName=KatLang.Tests.AliasScopeIdentityCensus.Census' *> (Join-Path $dest 'test.log')
+    dotnet test $project --no-build @pwshArguments -c Debug -nologo --filter 'FullyQualifiedName=KatLang.Tests.AliasScopeIdentityCensus.Census' *> (Join-Path $dest 'test.log')
     if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $dest 'test.log') -Tail 30; exit $LASTEXITCODE }
     # A filter that matches nothing also exits 0: require the output.
     foreach ($name in 'csharp.tsv', 'csharp-events.tsv') {

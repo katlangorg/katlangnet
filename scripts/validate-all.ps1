@@ -412,31 +412,40 @@ function Write-ValidationEnvironment {
     }
 }
 
+# Each solution test project has a separate results directory (dotnet/tests/Directory.Build.targets).
+function Get-TestResultFiles {
+    param([string]$Directory, [string[]]$Projects)
+
+    foreach ($project in $Projects) {
+        $path = Join-Path $Directory $project
+        if (Test-Path -LiteralPath $path -PathType Container) {
+            Get-ChildItem -LiteralPath $path -Filter "*.trx" -File | Sort-Object Name
+        }
+    }
+}
+
 function Write-TestResultSummary {
     param(
         [Parameter(Mandatory = $true)][string]$Directory,
-        [Parameter(Mandatory = $true)][int]$ExpectedFiles
+        [AllowEmptyCollection()][System.IO.FileInfo[]]$Files,
+        [AllowEmptyCollection()][string[]]$MissingProjects
     )
 
     # Observational: a summary problem is reported as a warning and never alters the test result.
+    # A test project without a TRX file is listed here; the phase's gate fails on it after the run.
     try {
-        $files = @(if (Test-Path -LiteralPath $Directory) {
-                Get-ChildItem -LiteralPath $Directory -Filter "*.trx" -File | Sort-Object Name
-            })
         $lines = [System.Collections.Generic.List[string]]::new()
-        $lines.Add("$($files.Count) TRX file(s) in ${Directory}:")
-        if ($files.Count -ne $ExpectedFiles) {
-            $lines.Add("WARNING: expected one TRX file per test project ($ExpectedFiles); a missing file means that project's run did not complete.")
+        $lines.Add("$($Files.Count) TRX file(s) in ${Directory}:")
+        foreach ($project in $MissingProjects) {
+            $lines.Add("MISSING: no TRX file for $project.")
         }
 
-        foreach ($file in $files) {
+        foreach ($file in $Files) {
             $trx = [xml](Get-Content -LiteralPath $file.FullName -Raw)
             $ns = [System.Xml.XmlNamespaceManager]::new($trx.NameTable)
             $ns.AddNamespace("t", "http://microsoft.com/schemas/VisualStudio/TeamTest/2010")
             $summary = $trx.SelectSingleNode("/t:TestRun/t:ResultSummary", $ns)
             $counters = $trx.SelectSingleNode("/t:TestRun/t:ResultSummary/t:Counters", $ns)
-            $method = $trx.SelectSingleNode("/t:TestRun/t:TestDefinitions/t:UnitTest/t:TestMethod", $ns)
-            $assembly = if ($null -ne $method) { [System.IO.Path]::GetFileName($method.GetAttribute("codeBase")) } else { "(no tests)" }
             $outcome = if ($null -ne $summary) { $summary.GetAttribute("outcome") } else { "(no summary)" }
             $counts = if ($null -ne $counters) {
                 "total $($counters.GetAttribute('total')), executed $($counters.GetAttribute('executed')), passed $($counters.GetAttribute('passed')), failed $($counters.GetAttribute('failed'))"
@@ -444,7 +453,7 @@ function Write-TestResultSummary {
             else {
                 "no counters"
             }
-            $lines.Add("- ${assembly}: $outcome; $counts ($($file.Name))")
+            $lines.Add("- $($file.Directory.Name): $outcome; $counts ($($file.Name))")
 
             $failed = @($trx.SelectNodes("/t:TestRun/t:Results/t:UnitTestResult[@outcome='Failed']", $ns))
             foreach ($result in ($failed | Select-Object -First 20)) {
@@ -477,12 +486,10 @@ function Write-TestResultSummary {
 }
 
 function Get-ExecutedTestCount {
-    param([Parameter(Mandatory = $true)][string]$Directory)
+    param([AllowEmptyCollection()][System.IO.FileInfo[]]$Files)
 
-    # A gate, not an observation: a tier that executed nothing must fail, so a TRX that cannot be read
-    # fails the phase instead of counting as zero.
     $executed = 0
-    foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter "*.trx" -File)) {
+    foreach ($file in $Files) {
         $trx = [xml](Get-Content -LiteralPath $file.FullName -Raw)
         $ns = [System.Xml.XmlNamespaceManager]::new($trx.NameTable)
         $ns.AddNamespace("t", "http://microsoft.com/schemas/VisualStudio/TeamTest/2010")
@@ -619,10 +626,13 @@ try {
                 "build", "./dotnet/KatLang.slnx", "-p:UseSharedCompilation=false")
 
             Write-Section "C# test suite ($Tier tier)"
-            # One TRX per test project: the logger reserves each prefix_framework_timestamp file
-            # with CreateNew and moves to the next free name, so projects never overwrite each other.
             $testResults = Join-Path $diagnosticsDirectory "test-results"
-            $testProjects = (Select-String -LiteralPath "./dotnet/KatLang.slnx" -Pattern 'Path="tests/' -AllMatches).Matches.Count
+            $solution = [xml](Get-Content -LiteralPath "./dotnet/KatLang.slnx" -Raw)
+            $testProjects = @($solution.SelectNodes('//Project[starts-with(@Path, "tests/")]') |
+                    ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.GetAttribute("Path")) })
+            if ($testProjects.Count -eq 0) {
+                throw "dotnet/KatLang.slnx lists no test project under tests/."
+            }
             $tierFilter = switch ($Tier) {
                 "Fast" { "Tier!=Slow" }
                 "Slow" { "Tier=Slow" }
@@ -630,21 +640,28 @@ try {
             }
             $tierArguments = if ($null -ne $tierFilter) { @("--filter", $tierFilter) } else { @() }
             Write-ValidationRecord "test tier: $Tier; filter: $(if ($null -ne $tierFilter) { $tierFilter } else { '(none: every test)' })"
+            $pwshArguments = @(& "$PSScriptRoot/get-test-pwsh-arguments.ps1")
             $inheritedTestDiagnostics = [Environment]::GetEnvironmentVariable($testDiagnosticsVariable)
             [Environment]::SetEnvironmentVariable($testDiagnosticsVariable, $diagnosticsDirectory)
             try {
                 Invoke-Native -FilePath "dotnet" -Arguments (@(
                     "test", "./dotnet/KatLang.slnx", "-p:UseSharedCompilation=false", "--no-build",
-                    "--logger", "trx;LogFilePrefix=katlang", "--results-directory", $testResults) + $tierArguments)
+                    "--logger", "trx;LogFilePrefix=katlang", "-p:KatLangValidationResults=$testResults") + $tierArguments + $pwshArguments)
             }
             finally {
                 [Environment]::SetEnvironmentVariable($testDiagnosticsVariable, $inheritedTestDiagnostics)
-                Write-TestResultSummary -Directory $testResults -ExpectedFiles $testProjects
+                $files = @(Get-TestResultFiles -Directory $testResults -Projects $testProjects)
+                $reported = @($files | ForEach-Object { $_.Directory.Name })
+                $unreported = @($testProjects | Where-Object { $_ -notin $reported })
+                Write-TestResultSummary -Directory $testResults -Files $files -MissingProjects $unreported
             }
 
-            $executedTests = Get-ExecutedTestCount -Directory $testResults
+            $executedTests = Get-ExecutedTestCount -Files $files
             Write-ValidationRecord "test tier: $Tier; executed tests: $executedTests"
             Write-Host "$Tier tier: $executedTests test(s) executed."
+            if ($unreported.Count -gt 0) {
+                throw "Missing TRX file for test project(s): $($unreported -join ', ') (results: $testResults)."
+            }
             if ($executedTests -eq 0) {
                 throw "The $Tier tier executed no test."
             }

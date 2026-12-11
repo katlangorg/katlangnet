@@ -35,7 +35,10 @@ How the GitHub workflows validate and release the repository, and the rules for 
   test project, a failure summary and the GC-isolated allocation logs to a fresh
   git-ignored `artifacts/validation/validate-all-*` directory (a temporary
   directory if that path is not ignored). `validate.yml` uploads it with
-  `if: always()`; the job result remains the validation result. On Windows a
+  `if: always()`; the job result remains the validation result. The phase reports each test project
+  missing its TRX file and fails even when `dotnet test` exited with 0.
+  The test hosts inherit the caller's `KATLANG_PWSH` override or receive the
+  script's own PowerShell 7. On Windows a
   detached run survives losing its console: when PowerShell's console host fails
   to restore the console title or mode around a native command with Win32 error
   0xE9 ("No process is on the other end of the pipe."), the script records
@@ -53,7 +56,7 @@ How the GitHub workflows validate and release the repository, and the rules for 
   `AsyncStackDepthTests` and `PlannedLoopFrameNestingTests` in Release. A test
   class that launches a `SubprocessProbe` child is either
   listed there or excluded with a reason in `ContinuousIntegrationPolicyTests`
-  (`EveryProcessProbeClass_IsInTheReleaseStackSuite_OrExcludedWithAReason`). It fails on a build or test failure, a zero-test filter, or a listed
+  (`EveryProcessProbeClass_IsInTheReleaseStackSuite_OrExcludedWithAReason`). It fails on a build or test failure, a missing TRX file, a zero-test filter, or a listed
   class that executed nothing, and writes its logs and TRX to a fresh ignored
   `artifacts/validation/stack-suites-release-*` directory (uploaded with
   `if: always()`). It is a CI backstop, not a validation level, and does not

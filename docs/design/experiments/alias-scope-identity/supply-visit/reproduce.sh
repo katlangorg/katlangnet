@@ -37,6 +37,15 @@ cp "$here/SupplyVisitProbeTests.cs" "$tree/dotnet/tests/KatLang.Tests/"
 # --- C# ---------------------------------------------------------------------------------------------------------------
 # This process only: no inherited regeneration flag reaches the scratch build or test run.
 for flag in $(env | grep -io '^KATLANG_REGENERATE_[A-Za-z0-9_]*' || true); do unset "$flag"; done
+# Bash has no automatic PSHOME. A caller can export its PowerShell directory or KATLANG_PWSH.
+if [[ -z ${KATLANG_PWSH:-} && -n ${PSHOME:-} ]]; then
+    for executable in "$PSHOME/pwsh.exe" "$PSHOME/pwsh"; do
+        if [[ -f $executable && -x $executable ]]; then
+            export KATLANG_PWSH="$(native "$executable")"
+            break
+        fi
+    done
+fi
 project=$(native "$tree/dotnet/tests/KatLang.Tests/KatLang.Tests.csproj")
 dotnet build "$project" -c Debug -nologo -v q > "$scratch/build.log" 2>&1 || { tail -30 "$scratch/build.log"; fail "C# build"; }
 SUPPLY_VISIT_OUT=$(native "$out") dotnet test "$project" --no-build -c Debug -nologo \

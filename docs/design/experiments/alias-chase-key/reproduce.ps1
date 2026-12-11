@@ -39,13 +39,14 @@ if ($initialize) {
 
 if ($Phase -in 'All', 'CSharp') {
     foreach ($item in Get-ChildItem Env:KATLANG_REGENERATE_*) { Remove-Item -LiteralPath ('Env:' + $item.Name) }
+    $pwshArguments = @(& "$PSScriptRoot/../../../../scripts/get-test-pwsh-arguments.ps1")
     $project = Join-Path $dest 'dotnet/tests/KatLang.Tests/KatLang.Tests.csproj'
     dotnet build $project -c Debug -nologo -v q *> (Join-Path $dest 'build.log')
     if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $dest 'build.log') -Tail 30; exit $LASTEXITCODE }
     $env:ALIAS_CHASE_KEY_OUT = $out
     foreach ($mode in 'nearest', 'chain') {
         $env:ALIAS_CHASE_KEY_MODE = $mode
-        dotnet test $project --no-build -c Debug -nologo --filter 'FullyQualifiedName=KatLang.Tests.AliasChaseKeyCensus.Census' *> (Join-Path $dest "test-$mode.log")
+        dotnet test $project --no-build @pwshArguments -c Debug -nologo --filter 'FullyQualifiedName=KatLang.Tests.AliasChaseKeyCensus.Census' *> (Join-Path $dest "test-$mode.log")
         if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $dest "test-$mode.log") -Tail 30; exit $LASTEXITCODE }
         # A filter that matches nothing also exits 0: require the output.
         if (-not (Test-Path -LiteralPath (Join-Path $out "csharp-$mode.tsv"))) { throw "The census wrote no csharp-$mode.tsv. See $dest/test-$mode.log" }
