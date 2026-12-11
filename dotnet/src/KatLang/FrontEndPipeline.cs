@@ -286,11 +286,16 @@ internal static class FrontEndPipeline
             ComparisonObservations = comparisonObservations,
             TraversalObservations = traversalObservations,
         };
-        input.Put(await loader.ElaborateAsync(input.Take()).ConfigureAwait(false));
+        var written = input.Take();
+        input.Put(await loader.ElaborateAsync(written).ConfigureAwait(false));
         cancellationToken.ThrowIfCancellationRequested();
 
         if (RejectOverDeepComposition(input) is { } rejected)
             return rejected;
+
+        // The tree as written: the program keeps its written forms for the runs that select a deferred branch (WrittenRoot).
+        if (loader.DeferredRegionCount > 0)
+            input.WrittenRoot = written;
 
         var modulesMissing = ReportMissingModules(input, loader);
 
@@ -488,6 +493,14 @@ internal static class FrontEndPipeline
         // it once, rooted at the prelude, wherever it is spliced (see ModuleUnitRegistry).
         FrontEndTraversalObservations.PassBoundary(observations, FrontEndPassStage.Admit, begin: true);
         var operation = StaticStructureAdmission.Create(input.Current, hostOperations, sourceProcessingLimits, cancellationToken: cancellationToken).Operation;
+        // A host's change of a declaration that a deferred branch holds is compared when a run selects the branch: the
+        // program keeps the written forms of its eager part for that comparison (WrittenDeclarations.WrittenForms). Only a
+        // tree that repeats a declaration can hold such a change; a parsed program keeps nothing.
+        if (input.TakeWrittenRoot() is { } writtenRoot && hasDeferredModuleRegions
+            && (operation.RepeatsDeclarations || operation.RepeatsDeferredDeclarations))
+        {
+            modules.StageWrittenForms(WrittenDeclarations.WrittenForms.Of(writtenRoot, input.Current, cancellationToken));
+        }
         FrontEndTraversalObservations.PassBoundary(observations, FrontEndPassStage.Admit, begin: false);
         DetectParameters(input, hostOperations, passDiagnostics, modules, operation, observations);
         if (passDiagnostics.HasReported(DiagnosticCode.SelfDependentInferredParameters))
@@ -524,8 +537,16 @@ internal static class FrontEndPipeline
         // (B3-5★) the static ledger charges, so its refusal is theirs as well.
         ValidateCompletedSignatures(input, passDiagnostics, hostOperations, operation, observations, cancellationToken);
         // Exposure runs after this frame released the operation: it receives only the operation's identity table.
-        input.ExposureElaborations = operation.NewElaborations();
-        if (hasDeferredModuleRegions) deferredOperation = operation;
+        input.ExposureElaborations = operation.NewElaborations(ModuleUnitPass.Exposure);
+        if (hasDeferredModuleRegions)
+        {
+            deferredOperation = operation;
+            // The program's materializations identify their elaborations against the ones these passes gave an identity,
+            // when the output can hold one declaration twice (MaterializedElaborations); the evaluable elaboration
+            // publishes the table.
+            if (operation.ProgramElaborations is { } programElaborations)
+                modules.StageMaterializedElaborations(programElaborations);
+        }
         return null;
     }
 
@@ -694,6 +715,22 @@ internal static class FrontEndPipeline
         /// every declaration once.
         /// </summary>
         public FrontEndElaborations? ExposureElaborations { get; set; }
+
+        /// <summary>
+        /// The tree the module loader received, as the host wrote it, when the loader deferred a branch: a run that selects a
+        /// deferred branch compares the branch's raw body with the host's other written forms of its declarations, never with
+        /// what the loader made of one (<see cref="WrittenDeclarations.WrittenForms"/>). Taken by admission, which keeps the
+        /// written forms of a tree that repeats a declaration and drops the rest.
+        /// </summary>
+        public Algorithm? WrittenRoot { get; set; }
+
+        /// <summary><see cref="WrittenRoot"/>, removed: admission owns it.</summary>
+        public Algorithm? TakeWrittenRoot()
+        {
+            var written = WrittenRoot;
+            WrittenRoot = null;
+            return written;
+        }
 
         /// <summary><see cref="ExposureElaborations"/>, removed: the exposure pass owns the table.</summary>
         public FrontEndElaborations? TakeExposureElaborations()

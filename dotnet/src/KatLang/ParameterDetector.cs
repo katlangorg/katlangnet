@@ -117,7 +117,7 @@ internal static class ParameterDetector
             new DetectionRun
             {
                 ProgramRoot = root, Diagnostics = diagnostics, Modules = modules, SharedBodies = structuralOperation.SharedBodies,
-                Elaborations = structuralOperation.NewElaborations(),
+                Elaborations = structuralOperation.NewElaborations(ModuleUnitPass.Detection),
                 CancellationToken = structuralOperation.Queries.OperationToken,
             });
         // Leaf roots (notably builtins) have no recursive body publication, but still complete this stage.
@@ -678,6 +678,10 @@ internal static class ParameterDetector
                 ImportSite = importSite, Diagnostics = diagnostics, Modules = modules ?? new(),
                 // The deferred operation owns the materialization's linked token.
                 CancellationToken = context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default,
+                // The program's materializations identify their elaborations as one admission run would
+                // (MaterializedElaborations); null for a program whose output holds each declaration once.
+                Elaborations = modules?.MaterializationElaborations(ModuleUnitPass.Detection,
+                    context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default),
             }, branchPattern);
 
     /// <summary>

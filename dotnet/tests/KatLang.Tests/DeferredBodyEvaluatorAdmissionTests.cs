@@ -482,8 +482,10 @@ public class DeferredBodyEvaluatorAdmissionTests
         });
         Assert.Null(AstStructuralPreflight.Check(root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
         var admission = new DeferredBodyAdmission(root, EvaluationLimits.MaxSupportedAstDepth);
+        // Each body is a declaration of its own, constructed anew: a record copy of `raw` would keep the root's
+        // declaration identity with other declarations, which THE ONE DECLARATION RULE refuses where the body joins.
         foreach (var region in regions)
-            Assert.Null(admission.Admit(region, raw with { Properties = [new Property("Module", shared)] }));
+            Assert.Null(admission.Admit(region, new Algorithm.User(null, [], [], [new Property("Module", shared)], [new Expr.Num(1)])));
 
         Assert.InRange(members.Reads, members.Count, 8 * members.Count);
     }

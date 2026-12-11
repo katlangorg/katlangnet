@@ -17,10 +17,15 @@ namespace KatLang.Tests;
 /// review's witnesses under their ids (<c>docs/design/rule-consolidation-review-2026-12.md</c>: Review-B1, B-T1…B-T6,
 /// B-C1…B-C4, B-W1, B-V1…B-V4, X-B1…X-B5), the SYN variants of the source report and the field witnesses of
 /// HP-34, HP-36, HP-37, HP-38 and HP-42.</para>
+/// <para>A BODY THAT JOINS THE PROGRAM AFTER ADMISSION, a deferred branch's materialization (B2c; owner decision of
+/// 2026-12-09, option 1), is compared by the same rule where it joins, with the same messages
+/// (<c>DeclarationAdmissionJoiningBodyTests.cs</c>, this class): those cases are no rows, because only the asynchronous
+/// entries evaluate a program with deferred regions (the synchronous ones refuse it before evaluating anything) and the
+/// comparison runs at the branch's selection, not at admission.</para>
 /// Lean: <c>CoreTests/AliasDeclarationIdentity.lean</c>, <c>CoreTests/DeclarationIdentityCoherence.lean</c> and
 /// <c>CoreTests/DeclarationStructure.lean</c>; the differential rows are HP-34, HP-36, HP-37, HP-38 and HP-42.
 /// </summary>
-public sealed class DeclarationAdmissionTests
+public sealed partial class DeclarationAdmissionTests
 {
     // ----- routes ------------------------------------------------------------------------------
 

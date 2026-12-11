@@ -4,8 +4,8 @@ namespace KatLang.Evaluation;
 
 /// <summary>
 /// [HOST] B2c — the evaluator's ADMISSION of materialized deferred module bodies, owned
-/// by one run (<see cref="EvaluationBudget.AdmitDeferredBody"/>): the structural admission, then THE DUPLICATE
-/// NAME RULE.
+/// by one run (<see cref="EvaluationBudget.AdmitDeferredBody"/>): the structural admission, THE ONE DECLARATION
+/// RULE for the body that joins the program, then THE DUPLICATE NAME RULE.
 ///
 /// <para><b>Why.</b> A run admits its program with the evaluator-weighted preflight
 /// (<see cref="AstConsumerProfile.EvaluatorIterativeJoinSpines"/> at the run's effective
@@ -30,6 +30,31 @@ namespace KatLang.Evaluation;
 /// at the deeper prefix on its next consumption; no path can consume a region before every body
 /// enclosing that path has been admitted, because the evaluator descends into a body only through
 /// this gate.</para>
+///
+/// <para><b>The one declaration rule.</b> A run's admission compares every occurrence of a declaration identity in its
+/// program with the identity's first (<see cref="WrittenDeclarations"/>; owner decisions of 2026-12-09, option 1, and
+/// 2026-12-10, option B-2), but a deferred body does not exist then, and its placeholder is no occurrence. So a
+/// materialized body joins the run's program here, after its structural check and before the duplicate name rule
+/// (admission's order), and is compared, by the same comparison continued (<see cref="WrittenDeclarations.JoiningBodies"/>),
+/// with the admitted program's occurrences of each identity it holds and with every body the run admitted before. Its
+/// first conflict is refused with admission's message and rank order (<see cref="Evaluator.DeclarationConflictError"/>),
+/// an algorithm's difference at the region's import site, before the evaluator enters the body; a refused body joins
+/// nothing, and neither does a body the duplicate name rule then refuses. A body judged again at a deeper prefix has
+/// joined already. The comparison is built when the first body needs it and walks the program once and each body's own
+/// nodes once. EVERY RUN COMPARES, the run of a parsed program included: the comparison reads the program this run
+/// admitted, so a tree a host edited in place after parsing it is judged like a copy of that tree, and no fact of the
+/// program's elaboration stands in for the walk. The materializations of a program that can hold a declaration twice
+/// are identified as admission identifies its elaborations (<see cref="MaterializedElaborations"/>), so a body that
+/// differs only because its binding region elaborated it differently holds an identity of its own and is no conflict;
+/// for such a program the branch's raw body is compared as well, with the host's other written forms of the
+/// declarations it holds (<see cref="WrittenDeclarations.WrittenForms"/>), which is where a host's change of a
+/// declaration that a deferred branch holds is refused.</para>
+///
+/// <para><b>What a refusal leaves.</b> The region's materialization is the region's own (one per region, shared by
+/// every run that selects it, <see cref="DeferredModuleRegion"/>), and it does not depend on any run's program: it is
+/// produced and cached before this admission judges it, exactly as for a structural or a duplicate-name refusal. A
+/// refusal here ends this run before it evaluates a row of the body, so nothing the body computes is published by the
+/// run; the cached body stays for a later run, whose own admission judges it against that run's program.</para>
 ///
 /// <para><b>The duplicate name rule.</b> A run refuses, at admission, a program in which any level declares a name
 /// twice (<see cref="DuplicatePropertyNames"/>), but a deferred body does not exist then: the placeholder contributes
@@ -68,7 +93,9 @@ namespace KatLang.Evaluation;
 /// (an arrival recorded before its children were propagated would otherwise hide them from every
 /// later walk). The subtree memo keeps only completed subtrees' facts, as under a rejection. A
 /// repeated selection of an admitted body observes nothing (the same one lookup), and an admission
-/// that is not cancelled decides exactly what it decided without a token. A later run builds its own
+/// that is not cancelled decides exactly what it decided without a token. The one declaration rule's comparison
+/// observes the token like admission's scan, once per block of comparison work, recorded as no evaluator
+/// checkpoint; a cancelled comparison abandons the admission like any other walk. A later run builds its own
 /// admission, so a cancelled run leaves nothing behind for it.</para>
 /// </summary>
 internal sealed class DeferredBodyAdmission(
@@ -84,6 +111,8 @@ internal sealed class DeferredBodyAdmission(
     private Dictionary<DeferredModuleRegion, (Algorithm Body, int Prefix)>? _admitted;
     private AstStructuralPreflight.DeferredAdmissionMemo? _memo;
     private Dictionary<object, int>? _arrivals;
+    // THE ONE DECLARATION RULE's comparison of the bodies that join this run (built when the first one needs it).
+    private WrittenDeclarations.JoiningBodies? _joiningBodies;
     // Set when a walk of this admission was cancelled: its prefix state may be partial, so it is never read again.
     private ExceptionDispatchInfo? _cancellation;
 
@@ -100,7 +129,9 @@ internal sealed class DeferredBodyAdmission(
     /// limit, or <see cref="EvalError.AstCycleDetected"/>, positioned like ordinary admission (the crossing
     /// node's span or its nearest positioned ancestor within the body, otherwise the region's
     /// import site in the current document), or <see cref="EvalError.DuplicateProperty"/> for the first repeated
-    /// name, at its second declaration, otherwise at the region's import site.
+    /// name, at its second declaration, otherwise at the region's import site, or <see cref="EvalError.IllegalInEval"/>
+    /// when it holds a declaration identity in another written declaration than the run's program or a body the run
+    /// admitted before (the one declaration rule).
     /// </summary>
     /// <exception cref="OperationCanceledException">
     /// The run's token was cancelled while this call walked, or an earlier call of this admission was cancelled; the
@@ -149,6 +180,8 @@ internal sealed class DeferredBodyAdmission(
         _admitted ??= new(ReferenceEqualityComparer.Instance);
         if (_admitted.TryGetValue(region, out var admitted) && ReferenceEquals(admitted.Body, body) && admitted.Prefix >= prefix)
             return null;
+        // A body admitted at a shallower prefix is judged again for its structure only: it already joined the program.
+        var joined = ReferenceEquals(admitted.Body, body);
 
         // Both consumers overwrite the materialization's root Parent: branch selection
         // wires it under the family, and output preparation takes the placeholder view's
@@ -172,6 +205,21 @@ internal sealed class DeferredBodyAdmission(
                 maxAstDepth);
         }
 
+        // THE ONE DECLARATION RULE, in admission's order (after the structure, before the duplicate name rule): the body
+        // joins the program the run admitted and the bodies it admitted before, and is compared with them as admission
+        // compares a program's occurrences (WrittenDeclarations.JoiningBodies). Every run compares, from the program it
+        // admitted as it is now: a parsed tree a host edited in place is judged like a copy of it. A program that keeps
+        // its written forms has the branch's raw body compared with them too.
+        var joinedNow = false;
+        if (!joined)
+        {
+            _joiningBodies ??= WrittenDeclarations.JoiningBodies.Of(root, WrittenDeclarations.CancellableWork(cancellationToken),
+                observations);
+            if (_joiningBodies.Join(structuralBody, region.RawBody, region.Loader.ModuleUnits.WrittenForms) is { } conflict)
+                return Evaluator.DeclarationConflictError(conflict, region.ImportSite);
+            joinedNow = true;
+        }
+
         // THE DUPLICATE NAME RULE: the structural check asked every level it visited. Only when one of them (in this
         // body, or in a subtree an earlier check completed) declares a name twice is the body traversed, in input
         // order, for the verdict: every level it can reach was asked by a check of this memo or by the run's
@@ -180,6 +228,9 @@ internal sealed class DeferredBodyAdmission(
             && DuplicatePropertyNames.FindFirst(structuralBody, WrittenDeclarations.CancellableWork(cancellationToken),
                 bindings: PropertyBindings, levelsDecided: true) is { } duplicate)
         {
+            // The refused body never joins the program: the comparison holds nothing of it.
+            if (joinedNow)
+                _joiningBodies!.TakeBackLastJoin();
             return new EvalError.DuplicateProperty(duplicate.Name) { Span = duplicate.Span ?? region.ImportSite };
         }
 

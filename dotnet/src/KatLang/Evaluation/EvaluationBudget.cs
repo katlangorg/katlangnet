@@ -901,8 +901,9 @@ internal sealed class EvaluationBudget
 
     /// <summary>
     /// [HOST] B2c: the run's admission of materialized deferred bodies
-    /// (<see cref="DeferredBodyAdmission"/>: structure, then the duplicate name rule), recorded by run preparation
-    /// only for a program whose admitted graph holds a deferred region, so no other run carries any of its state.
+    /// (<see cref="DeferredBodyAdmission"/>: structure, then the one declaration rule, then the duplicate name rule),
+    /// recorded by run preparation only for a program whose admitted graph holds a deferred region, so no other run
+    /// carries any of its state.
     /// </summary>
     private DeferredBodyAdmission? _deferredBodyAdmission;
 

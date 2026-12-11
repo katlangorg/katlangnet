@@ -812,8 +812,11 @@ public sealed class EvaluatorRouteAndAdmissionCancellationTests
         {
             Properties = [new Property("F", raw with { DeferredRegion = outer }), .. SharedMembers(2048)],
         });
-        var body = raw with { Properties = [new Property("G", raw with { DeferredRegion = nested }), .. SharedMembers(2048, "Q")] };
-        var nestedBody = raw with { Properties = [.. SharedMembers(16, "R")] };
+        // Each body is a declaration of its own, constructed anew: a record copy of `raw` would hold the root's declaration
+        // identity with other declarations, which THE ONE DECLARATION RULE refuses where the body joins.
+        var body = new Algorithm.User(null, [], [], [new Property("G", raw with { DeferredRegion = nested }), .. SharedMembers(2048, "Q")],
+            [new Expr.Num(1)]);
+        var nestedBody = new Algorithm.User(null, [], [], [.. SharedMembers(16, "R")], [new Expr.Num(1)]);
 
         // The never-cancelled reference, logging each checkpoint's position in the passes.
         var log = new List<(long Ordinal, long Prefix, long Body)>();

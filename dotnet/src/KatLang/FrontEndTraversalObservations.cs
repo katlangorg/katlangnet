@@ -1661,6 +1661,31 @@ internal sealed class FrontEndTraversalObservations
         => DeferredAdmissionEdges = checked(DeferredAdmissionEdges + 1);
 
     /// <summary>
+    /// Distinct nodes a run's comparison of joining deferred bodies walked (<c>WrittenDeclarations.JoiningBodies</c>): the
+    /// admitted program's, once, each joined body's own and, for a program that keeps its written forms, the nodes of the
+    /// body as the host wrote it; a node an earlier walk of the run visited is not walked again.
+    /// </summary>
+    public long JoiningBodyNodes { get; private set; }
+
+    internal void RecordJoiningBodyNodes(int nodes)
+        => JoiningBodyNodes = checked(JoiningBodyNodes + nodes);
+
+    /// <summary>Bodies a run's comparison of joining deferred bodies compared (<c>WrittenDeclarations.JoiningBodies.Join</c>).</summary>
+    public long JoiningBodiesCompared { get; private set; }
+
+    internal void RecordJoiningBodyCompared()
+        => JoiningBodiesCompared = checked(JoiningBodiesCompared + 1);
+
+    /// <summary>
+    /// Occurrences a run's comparison of joining deferred bodies compared with the first occurrence of their declaration
+    /// identity (<c>WrittenDeclarations.JoiningBodies</c>): each repeated occurrence once, never with every earlier one.
+    /// </summary>
+    public long JoiningBodyOccurrenceComparisons { get; private set; }
+
+    internal void RecordJoiningBodyOccurrenceComparisons(long comparisons)
+        => JoiningBodyOccurrenceComparisons = checked(JoiningBodyOccurrenceComparisons + comparisons);
+
+    /// <summary>
     /// Nodes the shared-body census of a deferred materialization's exposure input expanded itself
     /// (<c>SharedBodyCensus.OfLoadedBody</c>: the body's own part and every module view whose census unit it computed); a
     /// published unit adds its bodies and nested views without a node. The reference mode expands every node.

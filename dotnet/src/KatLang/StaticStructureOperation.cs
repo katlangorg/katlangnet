@@ -157,6 +157,18 @@ internal sealed partial class StaticStructureOperation
     /// </summary>
     internal bool SharesProgramBodies { get; init; }
 
+    /// <summary>
+    /// Admission met a deferred placeholder (<see cref="Algorithm.DeferredRegion"/>) that carries the declaration of
+    /// another placeholder or of another algorithm of the tree: one raw body a host deferred at two branches, or a raw
+    /// body beside a copy of it. Each placeholder's region is materialized by an operation of its own, so two
+    /// materializations, or a materialization and that algorithm, can hold the declaration twice
+    /// (<see cref="MaterializedElaborations"/>). False for a deferred unit.
+    /// </summary>
+    internal bool RepeatsDeferredDeclarations { get; init; }
+
+    /// <summary>Admission met a deferred placeholder (<see cref="Algorithm.DeferredRegion"/>). False for a deferred unit.</summary>
+    internal bool HoldsDeferredRegions { get; init; }
+
     /// <summary>The root admission walked; null for an operation that was not admitted by <see cref="StaticStructureAdmission.Create"/>.</summary>
     internal Algorithm? AdmittedRoot { get; init; }
 
@@ -165,11 +177,12 @@ internal sealed partial class StaticStructureOperation
     /// passes give elaborations their declaration identities (<see cref="FrontEndElaborations"/>): two algorithms of
     /// one declaration (<see cref="RepeatsDeclarations"/>) are elaborated once each; a body of the program that more
     /// than one path reaches (<see cref="SharesProgramBodies"/>) is elaborated once per binding region, or is kept as
-    /// written by a host-supplied scope beside its elaboration. Otherwise the program is a tree of distinct
-    /// declarations and each has exactly one elaboration per pass: a parsed program, with or without a module loaded
-    /// twice, gives no identity and compares nothing.
+    /// written by a host-supplied scope beside its elaboration; a declaration that deferred placeholders carry twice
+    /// (<see cref="RepeatsDeferredDeclarations"/>) is elaborated once per region that materializes. Otherwise the
+    /// program is a tree of distinct declarations and each has exactly one elaboration per pass: a parsed program, with
+    /// or without a module loaded twice, gives no identity and compares nothing, and neither do its materializations.
     /// </summary>
-    internal bool MayHoldOneDeclarationTwice => RepeatsDeclarations || SharesProgramBodies;
+    internal bool MayHoldOneDeclarationTwice => RepeatsDeclarations || SharesProgramBodies || RepeatsDeferredDeclarations;
 
     private bool _conflictingDeclarationsRead;
     private HashSet<DeclarationIdentity>? _conflictingDeclarations;
@@ -179,7 +192,10 @@ internal sealed partial class StaticStructureOperation
     /// (<see cref="WrittenDeclarations.ConflictingDeclarations"/>): the host's own change of a written declaration, which
     /// the passes leave under its one identity, so that admission refuses the compiled program as it refuses the input
     /// wherever the change survives the passes (a member's exposure classification does not:
-    /// <see cref="FrontEndElaborations"/>).
+    /// <see cref="FrontEndElaborations"/>). A deferred placeholder is no occurrence and the raw body it defers is not
+    /// read here: no branch is compared before a run selects it, and a change that a branch's body holds is refused by
+    /// the run that selects the branch, which compares the body as the host wrote it
+    /// (<see cref="WrittenDeclarations.WrittenForms"/>, <see cref="WrittenDeclarations.JoiningBodies"/>).
     /// Null when there is none, which is every tree that does not repeat a declaration. Read once, when a pass first
     /// asks; no other reader of an operation pays for it.
     /// </summary>
@@ -198,12 +214,31 @@ internal sealed partial class StaticStructureOperation
         }
     }
 
+    private MaterializedElaborations? _programElaborations;
+
     /// <summary>
-    /// The declaration identities of one pass's elaborations (<see cref="FrontEndElaborations"/>); null when the pass
-    /// needs none (<see cref="MayHoldOneDeclarationTwice"/>).
+    /// The elaborations this program's passes and its deferred materializations give an identity of their own
+    /// (<see cref="MaterializedElaborations"/>): created when the admitted tree can hold one declaration twice
+    /// (<see cref="MayHoldOneDeclarationTwice"/>) and holds a deferred region (<see cref="HoldsDeferredRegions"/>), null
+    /// otherwise. The passes record into it (<see cref="NewElaborations"/>), and the program's evaluable elaboration
+    /// publishes it for the materializations.
     /// </summary>
-    internal FrontEndElaborations? NewElaborations()
-        => MayHoldOneDeclarationTwice ? new(ConflictingDeclarations, Queries.OperationToken) : null;
+    internal MaterializedElaborations? ProgramElaborations
+        => MayHoldOneDeclarationTwice && HoldsDeferredRegions ? _programElaborations ??= new(ConflictingDeclarations) : null;
+
+    /// <summary>
+    /// The declaration identities of the elaborations of <paramref name="pass"/> (<see cref="FrontEndElaborations"/>);
+    /// null when the pass needs none (<see cref="MayHoldOneDeclarationTwice"/>). In a program with deferred regions the
+    /// table also records each identity it gives for the program's materializations (<see cref="ProgramElaborations"/>).
+    /// </summary>
+    internal FrontEndElaborations? NewElaborations(ModuleUnitPass pass)
+    {
+        if (!MayHoldOneDeclarationTwice)
+            return null;
+        return ProgramElaborations is { } program
+            ? program.BeginProgramPass(pass, Queries.OperationToken)
+            : new(ConflictingDeclarations, cancellationToken: Queries.OperationToken);
+    }
 
     /// <summary>Admission walked every reachable node of this operation's tree, its prelude included, and met no open list.</summary>
     internal bool AdmittedWithoutOpens { get; init; }

@@ -6145,8 +6145,9 @@ internal static class PropertyExposureResolver
         CancellationToken cancellationToken = default)
     {
         var check = new DeferredBranchCheck(context, pattern);
+        // The program's materializations identify their elaborations as one admission run would (MaterializedElaborations).
         var exposed = ResolveInScope(resolvedBody, context.Scope, observations, modules, structuralContext: null, sourceUnit: true,
-            check, elaborations: null, cancellationToken);
+            check, modules?.MaterializationElaborations(ModuleUnitPass.Exposure, cancellationToken), cancellationToken);
         uncharged = check.Uncharged;
         return exposed;
     }

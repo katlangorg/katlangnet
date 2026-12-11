@@ -4568,16 +4568,25 @@ public static partial class Evaluator
                 new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(v.Target)) { Span = v.Target.Span },
             PreEvaluationAstViolation.AliasCycle v =>
                 new EvalError.IllegalInEval(AliasCycleMessage) { Span = v.Target.Span },
-            PreEvaluationAstViolation.DeclarationConflict v =>
-                new EvalError.IllegalInEval(DeclarationConflictMessage(v.Field, v.First, v.Conflicting))
-                {
-                    // An alias's refusal points at the conflicting alias's written target; an algorithm's names no position.
-                    Span = v.Conflicting is Algorithm.Alias alias && WrittenDeclarations.Rank(v.Field) < 2 ? alias.Target.Span : null,
-                },
+            PreEvaluationAstViolation.DeclarationConflict v => DeclarationConflictError(v),
             PreEvaluationAstViolation.DuplicateProperty v =>
                 new EvalError.DuplicateProperty(v.Name) { Span = v.Span },
         };
     }
+
+    /// <summary>
+    /// The refusal of THE ONE DECLARATION RULE's conflict <paramref name="conflict"/>
+    /// (<see cref="WrittenDeclarations"/>): the message names the first differing part and the correction. An alias's
+    /// refusal points at the conflicting alias's written target; an algorithm's names no position, or
+    /// <paramref name="unpositioned"/> when the caller has one (a deferred body joining a run is refused at its
+    /// region's import site, like the body's other admission refusals: <see cref="Evaluation.DeferredBodyAdmission"/>).
+    /// </summary>
+    internal static EvalError DeclarationConflictError(PreEvaluationAstViolation.DeclarationConflict conflict, SourceSpan? unpositioned = null)
+        => new EvalError.IllegalInEval(DeclarationConflictMessage(conflict.Field, conflict.First, conflict.Conflicting))
+        {
+            Span = (conflict.Conflicting is Algorithm.Alias alias && WrittenDeclarations.Rank(conflict.Field) < 2 ? alias.Target.Span : null)
+                ?? unpositioned,
+        };
 
     /// <summary>
     /// Outcome of the shared run-entry preparation: either a pre-evaluation rejection

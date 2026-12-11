@@ -101,7 +101,28 @@ internal sealed class ModuleUnitRegistry
     /// </summary>
     internal long ValidationWalksSkipped { get; private set; }
 
-    internal void Publish(Dictionary<Algorithm, Algorithm>[] units, StaticStructureOperation.Continuation? continuation)
+    /// <summary>
+    /// The elaborations of this program that hold an identity of their own, which its deferred materializations read and
+    /// add to (<see cref="MaterializedElaborations"/>): published by the program's evaluable elaboration when its admission
+    /// found that its passes' output can hold one declaration twice
+    /// (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>); null otherwise, and then no materialization
+    /// gives an identity. Read and written inside the loader's materialization gate only, after the elaboration that
+    /// publishes it.
+    /// </summary>
+    internal MaterializedElaborations? MaterializedElaborations { get; private set; }
+
+    /// <summary>
+    /// The written forms of the eager part of the tree the loader received (<see cref="WrittenDeclarations.WrittenForms"/>),
+    /// with which a run compares the raw body of a deferred branch it selects: published by the program's evaluable
+    /// elaboration when the tree repeats a declaration; null otherwise, and for every parsed program. Immutable once
+    /// published, and read by any run of the program.
+    /// </summary>
+    internal WrittenDeclarations.WrittenForms? WrittenForms => Volatile.Read(ref _writtenForms);
+
+    private WrittenDeclarations.WrittenForms? _writtenForms;
+
+    internal void Publish(Dictionary<Algorithm, Algorithm>[] units, StaticStructureOperation.Continuation? continuation,
+        MaterializedElaborations? materializedElaborations = null, WrittenDeclarations.WrittenForms? writtenForms = null)
     {
         for (var pass = 0; pass < units.Length; pass++)
         {
@@ -112,6 +133,8 @@ internal sealed class ModuleUnitRegistry
             }
         }
         if (continuation is not null) StructuralContinuation = continuation;
+        if (materializedElaborations is not null) MaterializedElaborations ??= materializedElaborations;
+        if (writtenForms is not null) Interlocked.CompareExchange(ref _writtenForms, writtenForms, null);
     }
 }
 
@@ -181,13 +204,59 @@ internal sealed class ModuleUnits(ModuleUnitRegistry? registry = null)
         => _registry is { } registry && registry.TryGet(ModuleUnitPass.Resolution, module, out _)
             && _completedViews?.Mode != CompletedModuleViews.Mode.Unshared;
 
+    // A deferred materialization's identity tables, one per pass, created when the pass first asks (MaterializationElaborations).
+    private FrontEndElaborations?[]? _materializationElaborations;
+
+    /// <summary>
+    /// The identity table of this DEFERRED MATERIALIZATION's <paramref name="pass"/> (<see cref="MaterializedElaborations"/>):
+    /// it reads every elaboration the program's passes and its earlier materializations gave an identity of its own, and
+    /// what it adds is published by <see cref="Publish"/> with this operation's units, or dropped with an attempt that
+    /// publishes nothing.
+    /// Null when the program's registry holds no shared table (a parsed program), and without a registry.
+    /// </summary>
+    internal FrontEndElaborations? MaterializationElaborations(ModuleUnitPass pass, CancellationToken cancellationToken)
+    {
+        if (_registry?.MaterializedElaborations is not { } shared)
+            return null;
+        _materializationElaborations ??= new FrontEndElaborations?[3];
+        return _materializationElaborations[(int)pass] ??= shared.BeginPass(pass, cancellationToken);
+    }
+
+    private MaterializedElaborations? _stagedMaterializedElaborations;
+
+    /// <summary>
+    /// Stages the identity table the program's materializations will share (<see cref="ModuleUnitRegistry.MaterializedElaborations"/>):
+    /// called by the admission of an elaboration with deferred regions whose output can hold one declaration twice, and
+    /// published with that elaboration's units.
+    /// </summary>
+    internal void StageMaterializedElaborations(MaterializedElaborations elaborations) => _stagedMaterializedElaborations = elaborations;
+
+    private WrittenDeclarations.WrittenForms? _stagedWrittenForms;
+
+    /// <summary>
+    /// Stages the written forms of the tree the loader received (<see cref="ModuleUnitRegistry.WrittenForms"/>): called by the
+    /// admission of an elaboration with deferred regions whose tree repeats a declaration, and published with that
+    /// elaboration's units.
+    /// </summary>
+    internal void StageWrittenForms(WrittenDeclarations.WrittenForms writtenForms) => _stagedWrittenForms = writtenForms;
+
     /// <summary>
     /// Publishes this operation's units, the completed provider summaries it staged and the facts of the module views
-    /// it completed, to the program's registry: call only when the operation reported no error.
+    /// it completed, to the program's registry: call only when the operation reported no error. A deferred
+    /// materialization also publishes the elaborations its passes gave a fresh identity; the program's evaluable
+    /// elaboration publishes the identity table and the written forms it staged.
     /// </summary>
     internal void Publish(StaticStructureOperation.Continuation? continuation = null)
     {
-        _registry?.Publish(_units, continuation);
+        _registry?.Publish(_units, continuation, _stagedMaterializedElaborations, _stagedWrittenForms);
+        if (_registry?.MaterializedElaborations is { } shared && _materializationElaborations is { } tables)
+        {
+            for (var pass = 0; pass < tables.Length; pass++)
+            {
+                if (tables[pass] is { } table)
+                    shared.Publish((ModuleUnitPass)pass, table);
+            }
+        }
         _completedProviders?.Publish();
         // After the units: a view's facts are kept only for a view the registry now holds as a completed unit.
         _completedViews?.Publish();

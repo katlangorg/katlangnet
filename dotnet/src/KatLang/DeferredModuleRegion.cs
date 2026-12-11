@@ -39,11 +39,42 @@ namespace KatLang;
 /// region object, and with it the one materialization; nothing has to remember to re-attach
 /// anything.</para>
 ///
+/// <para><b>One declaration identity, one written declaration</b> (THE ONE DECLARATION RULE,
+/// <see cref="WrittenDeclarations"/>; owner decisions of 2026-12-09, option 1, and 2026-12-10, option
+/// B-2). The clones of one raw body all carry its declaration, so two regions of a body a host
+/// shares between branches can materialize two different bodies of it, one per binding region. A
+/// materialization's passes therefore identify their elaborations as the program's admission
+/// passes identify theirs (<see cref="FrontEndElaborations"/>, through the program's
+/// <see cref="MaterializedElaborations"/>): a body that keeps what was written keeps the written
+/// declaration, and one its region changed shares the identity of an earlier elaboration of that
+/// declaration it agrees with, whether the program's own passes or an earlier materialization
+/// gave it and whichever branch a run selected first, and otherwise holds a fresh elaboration
+/// identity linked to the written declaration (<see cref="DeclarationIdentity.Written"/>).
+/// A parsed program holds every declaration once, so its materializations keep the written
+/// identities as before. The body then joins a run's program at the selection boundary, where
+/// every run, a run of the root a parse published included, compares it with the occurrences it
+/// admitted and every body it admitted before, and the region's body as the host wrote it with
+/// the program's other written forms, with admission's messages
+/// (<see cref="Evaluation.DeferredBodyAdmission"/>, <see cref="WrittenDeclarations.JoiningBodies"/>,
+/// <see cref="WrittenDeclarations.WrittenForms"/>): a host copy that changed a declaration the body
+/// holds is refused there, before any row of the body is evaluated. No written body of a branch is
+/// read by the comparison before a run selects the branch. The materialization is the region's,
+/// made from the region's own facts and shared by every run that selects it, so a run's refusal
+/// does not take it back: the next run that selects the branch compares the same materialization
+/// with its own program. Region identity stays apart from declaration identity, and the front
+/// end's static keys read the written declaration (<see cref="OpenProviderIdentity.DeclarationOf"/>,
+/// <see cref="ElaboratedPropertyScope.OwnerDeclaration"/>), so editor facts, spans, provenance and
+/// diagnostics name the one written declaration whatever identity a materialization holds.</para>
+///
 /// <para>Lean has no counterpart: its input model is an already-elaborated tree with no
 /// external modules and no demand timing. Once materialized, the selected branch is the very
-/// tree eager elaboration would have produced, so core semantics are unchanged — only host
-/// dependency materialization (and the timing of module-load and demand-time elaboration
-/// diagnostics) moves to the selection boundary.</para>
+/// tree eager elaboration would have produced for the same contexts, and the elaborations that
+/// agree share one declaration identity whichever branch a run selected first, as they do there;
+/// the one difference is a graph whose eager passes leave two agreeing elaborations under two
+/// identities, which materializations share (<see cref="MaterializedElaborations"/>). So core
+/// semantics are unchanged — only host dependency materialization (and the timing of module-load
+/// and demand-time elaboration diagnostics, the one declaration rule's comparison of the body
+/// included) moves to the selection boundary.</para>
 /// </summary>
 internal sealed class DeferredModuleRegion
 {

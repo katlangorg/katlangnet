@@ -257,8 +257,17 @@ internal static partial class ImplicitArgumentResolver
         /// <summary>
         /// The declaration identities of this run's elaborations (<see cref="FrontEndElaborations"/>); null when the
         /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>).
+        /// A deferred materialization's run is given the table its program's materializations share
+        /// (<see cref="MaterializedElaborations"/>).
         /// </summary>
-        private readonly FrontEndElaborations? _elaborations = structuralOperation.NewElaborations();
+        private readonly FrontEndElaborations? _elaborations = structuralOperation.NewElaborations(ModuleUnitPass.Resolution);
+
+        /// <summary>The run's identity table, set by a deferred materialization (see <see cref="_elaborations"/>).</summary>
+        public FrontEndElaborations? Elaborations
+        {
+            get => _elaborations;
+            init => _elaborations = value;
+        }
 
         /// <summary>
         /// <paramref name="elaboration"/>, this run's elaboration of <paramref name="source"/>, under its declaration

@@ -31,6 +31,8 @@ internal static partial class ImplicitArgumentResolver
             Level = operation.ResolverLevel(context.Declaring),
             Diagnostics = diagnostics,
             Modules = modules,
+            // The program's materializations identify their elaborations as one admission run would (MaterializedElaborations).
+            Elaborations = modules.MaterializationElaborations(ModuleUnitPass.Resolution, operation.Queries.OperationToken),
         };
         var map = CompletedSignatureMap(context.Declaring, run);
         var forwardable = (context.Forwardable ?? throw new InvalidOperationException("Deferred structure has no Q8 binding context."))
