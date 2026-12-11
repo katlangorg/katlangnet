@@ -83,6 +83,7 @@ A test tagged `[Trait("Tier", "Slow")]` is in the slow tier, which runs nightly 
 - Wait for every command to finish: there is no local deadline, so never kill, time-box or restart a run because it is slow, and do not edit the checkout while it runs.
 - Write each command's full output to a log (the ignored `artifacts/validation/` directory or a temporary directory), read back only its summary lines, and keep the real exit code.
 - On a failure, capture the evidence, repair, rerun only the failing check, then complete the plan for the final candidate; raise the scope one level at a time on evidence, never as a precaution.
+- A test that launches PowerShell 7 finds `pwsh` through `KATLANG_PWSH` (its full path), then `PATH`, then the standard installation folders. If all three searches fail, the test fails and names them. For a focused run with a portable copy outside `PATH` and those folders, set `KATLANG_PWSH` ([`docs/testing-and-validation.md`](docs/testing-and-validation.md) § Commands).
 - A filter must name real classes, and the summary must show the intended tests discovered AND executed; zero tests is never a pass. Never claim validation from a partial run, a stale build, an unexecuted command or an assumption that CI will pass. Report what ran, the counts, the failures, what was omitted and why, and the log paths; missing tooling is BLOCKED, not a pass.
 - Verification outside the script neutralizes inherited `KATLANG_REGENERATE_*` flags for its own process only and must leave the checkout exactly as it started.
 

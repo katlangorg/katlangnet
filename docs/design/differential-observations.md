@@ -988,8 +988,9 @@ each event relative to its lookup.
   corpus-wide comparison: the generator requires it of C#'s generic, optimized and
   suspending async routes before it writes the case's Lean tick guard
   (`HostParentDifferentialTests.RequireReviewedTicks`), as it does for every host-parent
-  case with a reviewed count, and the harness requires those three routes to agree on the
-  final count of every case (`HostParentDifferentialHarness.RequireTickAgreement`).
+  case with a reviewed count. Every case that names a tick builtin or executes `tick()` must
+  have one (`HostParentDifferentialTests.ReviewedTicks`). The harness requires those three
+  routes to agree on the final count of every case (`HostParentDifferentialHarness.RequireTickAgreement`).
   `InvokeSite_ReadsTheCalleeAtEveryExecution_AndEverythingElseOnce` requires a reviewed
   count of every HP-28 case. An execution that
   failed before ticking and was followed by another `Invoke()` of the same plan would merge

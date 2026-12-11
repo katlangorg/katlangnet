@@ -15,6 +15,8 @@ case's `structural` guard also pins the C# `kl-struct-v1` identity of its value 
 Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case with a reviewed
 `tick()` count (`ExpectedTickCount`) guards the final `tickCounter` of its counted run at that
 count, which the generator first requires of C#'s generic, optimized and suspending async routes.
+Every case that names a tick builtin or executes `tick()` on a C# route has such a count, `0`
+included: the generator refuses a case without one.
 Every case of HP-19 to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of
 ordinary source also guards Lean's exposure judgment on that matched input (`exposureAgrees`, Q-59,
 with its `eraseExposure` control
@@ -3413,6 +3415,7 @@ def hp_19z : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Effect" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Effect") [])]), (.call (.resolve "Cap") [(.call (.resolve "Effect") [])])])]), privateProp "Same" (alg ["f", "f"] [] [] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.param "y"]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "Same") [.resolve "A", .resolve "A"]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_19z == "err localOnlyProperty"
 #guard errorObs hp_19z == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
+#guard ((runCountedM hp_19z).runState EvalState.empty).2.tickCounter == 0
 #guard cacheEntries hp_19z "P" == some 0
 #guard cacheTotal hp_19z == some 0
 #guard openConsumptions hp_19z == some []
@@ -6672,6 +6675,7 @@ def hp_36t : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.listLiteral [(.call (.resolve "F") [.num 1]), (.index (.resolve "X") [.num 0]), (.unary .minus (.resolve "Y")), (.capture [.num 1, .stringLiteral "two"]), (.comparison (.resolve "X") [{ op := .le, operand := (.resolve "Y") }]), (.emptySequence 1), .boolLiteral true, (.binary .add (.param "x") (.num 1)), (.sequenceConstruct (.resolve "X") (.resolve "Y")), (.algorithmExpr (Algorithm.builtin .tickBuiltin)), (.sequenceSpread (.resolve "X"))])))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.listLiteral [(.call (.resolve "F") [.num 1]), (.index (.resolve "X") [.num 0]), (.unary .minus (.resolve "Y")), (.capture [.num 1, .stringLiteral "two"]), (.comparison (.resolve "X") [{ op := .le, operand := (.resolve "Y") }]), (.emptySequence 1), .boolLiteral true, (.binary .add (.param "x") (.num 1)), (.sequenceConstruct (.resolve "X") (.resolve "Y")), (.algorithmExpr (Algorithm.builtin .tickBuiltin)), (.sequenceSpread (.resolve "X"))])))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
 #guard obs hp_36t == "err explicitParamsRequireOutput"
 #guard errorObs hp_36t == .matched (some { kind := "explicitParamsRequireOutput", names := [], counts := [] })
+#guard ((runCountedM hp_36t).runState EvalState.empty).2.tickCounter == 0
 #guard cacheEntries hp_36t "A" == some 0
 #guard cacheEntries hp_36t "B" == some 0
 #guard cacheTotal hp_36t == some 0

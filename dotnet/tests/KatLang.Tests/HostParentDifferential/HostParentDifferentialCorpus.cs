@@ -31,9 +31,11 @@ public sealed record HostParentCase(
     public string LeanName => Id.Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant();
 
     /// <summary>
-    /// The reviewed number of executed ticks when the case also pins effects. The generator requires it of C#'s generic,
-    /// optimized and suspending async routes before it guards the final <c>tickCounter</c> of Lean's counted run at it
-    /// (<c>HostParentDifferentialTests.RequireReviewedTicks</c>).
+    /// The reviewed number of executed ticks. The generator requires it of C#'s generic, optimized and suspending async
+    /// routes before it guards the final <c>tickCounter</c> of Lean's counted run at it
+    /// (<c>HostParentDifferentialTests.RequireReviewedTicks</c>). A case that names a tick builtin or executes
+    /// <c>tick()</c> on any route must have one, and <c>0</c> is a valid count: the generator refuses such a case
+    /// without one and names it (<c>HostParentDifferentialTests.ReviewedTicks</c>).
     /// </summary>
     public int? ExpectedTickCount { get; init; }
 
@@ -492,9 +494,10 @@ public static class HostParentDifferentialCorpus
         // Case adds to the comparable partition.
         void Case(string id, string description, Expr program, params string[] watched)
             => cases.Add(new(id, description, program, L(watched)));
-        // A comparable case whose run executes tick(), with its REVIEWED count (HostParentCase.ExpectedTickCount). The count
-        // is derived from the case's program and the rules, never read off an engine: one tick per evaluation of a ticking
-        // body, and the zero-argument property cache decides how many evaluations a run has (language-rules/
+        // A comparable case that names a tick builtin or whose run executes tick(), with its REVIEWED count
+        // (HostParentCase.ExpectedTickCount; the generator refuses such a case without one, and 0 is a valid count). The
+        // count is derived from the case's program and the rules, never read off an engine: one tick per evaluation of a
+        // ticking body, and the zero-argument property cache decides how many evaluations a run has (language-rules/
         // evaluator-and-hosting.md § Zero-argument property cache; § The `tick()` diagnostic counter). The comment at each
         // case gives its derivation.
         void Ticking(int ticks, string id, string description, Expr program, params string[] watched)
@@ -1219,7 +1222,12 @@ public static class HostParentDifferentialCorpus
 
             // A KNOWN DEPENDENT CELL IS REFUSED BEFORE ITS CHANNEL RUNS (finding 3): Same(A, A) warms the CALLABLE,
             // which reads y; the sibling's VALUE request is refused without running the channel's effect.
-            Case("HP-19z", "R-1: a cold VALUE channel of a cell known to depend on y is refused before it runs",
+            // Zero ticks: tick() is executed only by Effect's body, which only an execution of the plan Cap(Effect())
+            // runs. Warming the callable projects Effect without running it, and Same(f, f) = 0 never invokes f. The
+            // exported P's request for A's VALUE is the only execution the program asks for, and it is refused before
+            // the channel runs (evaluator-and-hosting.md § Detached evaluation of exported properties, "Before the
+            // channel runs"; § The `tick()` diagnostic counter: obtaining or transporting the callable executes nothing).
+            Ticking(0, "HP-19z", "R-1: a cold VALUE channel of a cell known to depend on y is refused before it runs",
                 MisExposedSource("Cap(meta r) = r\nEffect(*xs) = tick()\nSel(k) = if(k == 1, Cap(Effect()), Cap(Effect()))\nSame(f, f) = 0\nF(y) = {\n  A = Sel(y).Algorithm\n  P = A + 0\n  Same(A, A), P\n}\nF(1)\n", "F.P"), "P");
 
             // THE `open` ROUTE (November 26 2026): an `open`-provided local-only member's admission is judged by the
@@ -2051,7 +2059,12 @@ public static class HostParentDifferentialCorpus
             Case("HP-36q", "string values: \"a\" and \"b\" (refused)", Pair(Str("a"), Str("b")), "A", "B");
             Case("HP-36r", "empty sequence depth: () and (()) (refused)", Pair(new Expr.EmptySequence(0), new Expr.EmptySequence(1)), "A", "B");
             Case("HP-36s", "spread: X* and X (refused)", Pair(new Expr.SequenceSpread(R("X")), R("X")), "A", "B");
-            Case("HP-36t", "control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)",
+            // Zero ticks: the two targets are one written target, so admission goes on to the semantic validation walk,
+            // which refuses E(x) with no output (explicitParamsRequireOutput) before anything evaluates. The tick builtin is
+            // only an item of the targets' lists and is never invoked, and no row reads A or B (ownership-and-lookup.md
+            // § Callable aliases and bare forwarding, FWD-03; evaluator-and-hosting.md § The `tick()` diagnostic counter:
+            // only the invocation `tick()` executes it).
+            Ticking(0, "HP-36t", "control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)",
                 Pair(Compound(5), Compound(9)), "A", "B");
             // A number in the dot fallback of a STATIC target (owner decision of 2026-12-08,
             // option 2, compares its stored representation). Lean's Int literal has one representation per value, so the

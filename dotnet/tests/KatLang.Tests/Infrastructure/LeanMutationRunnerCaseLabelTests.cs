@@ -21,6 +21,9 @@ namespace KatLang.Tests.Infrastructure;
 ///
 /// <para>The child's <c>PATH</c> is an empty directory, so no <c>lake</c> and no <c>git</c> can start: a catalog
 /// check and a refused run need neither, and a run that passes the check stops at its first tool.</para>
+///
+/// <para>The child is the PowerShell 7 that <see cref="PowerShell7"/> finds (<c>KATLANG_PWSH</c>, then the test
+/// process's <c>PATH</c>, then the standard installation folders). Without it every test fails, naming the three ways.</para>
 /// </summary>
 public class LeanMutationRunnerCaseLabelTests
 {
@@ -576,8 +579,6 @@ public class LeanMutationRunnerCaseLabelTests
     /// </summary>
     private sealed class Sandbox : IDisposable
     {
-        private static readonly Lazy<string> PowerShell = new(FindPowerShell);
-
         private readonly string _root;
         private readonly string _repository;
         private readonly string _noTools;
@@ -647,7 +648,7 @@ public class LeanMutationRunnerCaseLabelTests
 
         private RunnerRun Start(string[] command)
         {
-            var start = new ProcessStartInfo(PowerShell.Value)
+            var start = new ProcessStartInfo(PowerShell7.Executable)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -695,26 +696,6 @@ public class LeanMutationRunnerCaseLabelTests
             catalog.Append($"            RequiredKillers = @({string.Join(", ", requiredKillers.Select(PowerShellQuote))})\n");
             catalog.Append($"            Edits = @({FixtureEdit})\n");
             catalog.Append("        }\n");
-        }
-
-        // The scripts of this repository run under PowerShell 7; without it this check cannot run at all.
-        private static string FindPowerShell()
-        {
-            var file = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
-            foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                try
-                {
-                    var candidate = Path.Combine(directory.Trim().Trim('"'), file);
-                    if (File.Exists(candidate))
-                        return candidate;
-                }
-                catch (ArgumentException)
-                {
-                }
-            }
-
-            throw new InvalidOperationException($"{file} (PowerShell 7) is not on PATH; {RunnerPath} runs under it.");
         }
     }
 }

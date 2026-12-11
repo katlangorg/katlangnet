@@ -22,7 +22,8 @@ namespace KatLang.Tests;
 /// <c>openPlainRouteConsumptions</c> and <c>openInvokeCalleeConsumptions</c> guards compare with Lean's.
 /// Every observation also carries the run's <c>tick()</c> count on each route that hands back its budget
 /// (<see cref="Ticks"/>): the harness has already required the three counts to be equal, and the generator requires
-/// them to be a case's reviewed tick count before it emits that case's <c>tickCounter</c> guard.
+/// them to be a case's reviewed tick count before it emits that case's <c>tickCounter</c> guard. A case whose routes
+/// count a tick must have a reviewed count (<c>HostParentDifferentialTests.ReviewedTicks</c>).
 /// </summary>
 public sealed record HostParentObservation(
     string Neutral,
@@ -58,6 +59,9 @@ public sealed record HostParentTickCounts(long Generic, long Optimized, long Asy
 
     /// <summary>Whether every route counted exactly <paramref name="ticks"/>.</summary>
     public bool AllAre(long ticks) => Generic == ticks && Optimized == ticks && Asynchronous == ticks;
+
+    /// <summary>Whether any route executed <c>tick()</c> at least once.</summary>
+    public bool AnyRouteTicked => Generic != 0 || Optimized != 0 || Asynchronous != 0;
 
     public override string ToString()
         => $"generic {Generic.ToString(CultureInfo.InvariantCulture)}, optimized {Optimized.ToString(CultureInfo.InvariantCulture)}, " +

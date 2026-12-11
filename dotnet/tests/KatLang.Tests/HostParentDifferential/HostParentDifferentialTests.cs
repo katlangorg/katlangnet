@@ -16,7 +16,8 @@ namespace KatLang.Tests;
 /// (KL-06), and, on success, the Lean exporter's <c>kl-struct-v1</c> text of the value against the C#
 /// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>), and, for a case with a reviewed
 /// <c>tick()</c> count, the final tick counter against that count, which C# must reach on every route that reports one
-/// (<see cref="RequireReviewedTicks"/>), and, for a case of an R-1
+/// (<see cref="RequireReviewedTicks"/>; every case that names a tick builtin or ticks on a route must have one,
+/// <see cref="ReviewedTicks"/>), and, for a case of an R-1
 /// family, the consumed <c>open</c> selections of its retained cells' computations with their ordered target admissions
 /// (<see cref="OpenConsumptionTrace"/>, the eight site-specific consumption guards); <c>lake build CoreTests</c>
 /// compiles it (it is imported by <c>lean/CoreTests.lean</c>). The divergent partition is empty: HP-14b is comparable
@@ -2623,15 +2624,16 @@ public class HostParentDifferentialTests
 
     /// <summary>
     /// The cases with a reviewed <c>tick()</c> count (<see cref="HostParentCase.ExpectedTickCount"/>), in corpus order. Each
-    /// has a <see cref="TickGuard"/> compared with C#; removing a case's count would remove its guard without a trace, so the
-    /// list is pinned.
+    /// has a <see cref="TickGuard"/> compared with C#. The list is pinned so that a count cannot be added or removed
+    /// unnoticed; removing one from a case that names a tick builtin also stops the generation (<see cref="ReviewedTicks"/>).
     /// </summary>
     private static readonly string[] ReviewedTickCases =
     [
         "HP-01c", "HP-05a", "HP-05b", "HP-06a", "HP-06b", "HP-06c", "HP-06d", "HP-08a", "HP-08b", "HP-08c", "HP-08d",
         "HP-08e", "HP-08k", "HP-09a", "HP-09b", "HP-09c", "HP-10g", "HP-14c", "HP-14d", "HP-14e", "HP-14f", "HP-18k",
-        "HP-20f", "HP-21a", "HP-23m", "HP-24e", "HP-24m", "HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28f",
-        "HP-28g", "HP-28h", "HP-34m", "HP-34n", "HP-34v", "HP-35c", "HP-35d", "HP-35l", "HP-35m", "HP-35n", "HP-37q",
+        "HP-19z", "HP-20f", "HP-21a", "HP-23m", "HP-24e", "HP-24m", "HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e",
+        "HP-28f", "HP-28g", "HP-28h", "HP-34m", "HP-34n", "HP-34v", "HP-35c", "HP-35d", "HP-35l", "HP-35m", "HP-35n",
+        "HP-36t", "HP-37q",
     ];
 
     /// <summary>
@@ -2640,10 +2642,11 @@ public class HostParentDifferentialTests
     /// suspending async twin (<see cref="HostParentObservation.Ticks"/>), and the committed module guards the final
     /// <c>tickCounter</c> of Lean's counted run at that count: one <see cref="TickGuard"/> per such case, in corpus order, and
     /// none for any other case. The generator makes the same requirement (<see cref="RequireReviewedTicks"/>), so a tick
-    /// guard never holds Lean alone to a hand-written number; this test reports every disagreeing case at once. At the
-    /// review of 2026-12-09 (466 cases) the list held every case whose run executes <c>tick()</c> in either engine; nothing
-    /// requires that of a later case. The harness compares the three C# routes' counts with each other on every case,
-    /// listed here or not (<see cref="HostParentDifferentialHarness.RequireTickAgreement"/>).
+    /// guard never holds Lean alone to a hand-written number; this test reports every disagreeing case at once. Since
+    /// 2026-12-11 the generator also refuses a case that names a tick builtin or executes <c>tick()</c> on any route
+    /// without a reviewed count (<see cref="ReviewedTicks"/>), so the list holds every such case; HP-19z and HP-36t name
+    /// one and count <c>0</c>. The harness compares the three C# routes' counts with each other on every case, listed
+    /// here or not (<see cref="HostParentDifferentialHarness.RequireTickAgreement"/>).
     /// </summary>
     [Fact]
     public void TickGuards_CSharpCountsEveryReviewedTickCount_OnTheSyncAndAsyncRoutes()
@@ -2698,6 +2701,98 @@ public class HostParentDifferentialTests
             Assert.True(equal.Agree);
             HostParentDifferentialHarness.RequireTickAgreement("HP-00x", equal);
         }
+    }
+
+    /// <summary>
+    /// THE TICK RULE IS ENFORCED WHEN THE MODULE IS GENERATED (2026-12-11; <see cref="ReviewedTicks"/>). Each row is a
+    /// corpus case with its reviewed count removed. Generation refuses it and names it, whether the case executes
+    /// <c>tick()</c> or only names a tick builtin. The forms covered are the inline builtin declared by a pre-wired host
+    /// scope (HP-01c, one tick); the host-built name <c>tick</c> (HP-34m) and the parsed <c>tick()</c> (HP-19z), neither
+    /// executed; the inline builtin as a list item that nothing invokes, in a program refused at admission (HP-36t); and a
+    /// parsed <c>tick()</c> executed twice (HP-28a). With its reviewed count, <c>0</c> included, the same case generates its
+    /// tick guard.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-01c", true)]
+    [InlineData("HP-34m", false)]
+    [InlineData("HP-19z", false)]
+    [InlineData("HP-36t", false)]
+    [InlineData("HP-28a", true)]
+    public void TickRule_GenerationRefusesACaseThatCanTickWithoutAReviewedCount_NamingTheCase(string id, bool executes)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.NotNull(hostCase.ExpectedTickCount);
+        var reviewed = hostCase.ExpectedTickCount.Value;
+        Assert.Equal(executes, reviewed > 0);
+        Assert.True(NamesTickBuiltin(hostCase.Program), id);
+
+        var refused = Assert.Throws<InvalidOperationException>(() => GenerateArtifact([hostCase with { ExpectedTickCount = null }]));
+        Assert.StartsWith($"{id} ({hostCase.Description}) ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(executes ? "executes tick() (C# counts generic" : "names a tick builtin", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("has no reviewed ExpectedTickCount", refused.Message, StringComparison.Ordinal);
+
+        Assert.Single(GenerateArtifact([hostCase]).Split('\n'), line => line == TickGuard(hostCase.LeanName, reviewed));
+    }
+
+    [Fact]
+    public void ReviewedTicks_RequiresACountForAnObservedEffectWithoutAWrittenTick()
+    {
+        var hostCase = new HostParentCase("HP-control", "route-count control", new Expr.Num(1), []);
+        Assert.Null(ReviewedTicks(hostCase, new(0, 0, 0)));
+        var error = Assert.Throws<InvalidOperationException>(() => ReviewedTicks(hostCase, new(1, 1, 1)));
+        Assert.Contains(hostCase.Id, error.Message, StringComparison.Ordinal);
+        Assert.Contains("has no reviewed ExpectedTickCount", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReviewedValueDivergence_StillEmitsTheLeanTickGuard()
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-19z");
+        var divergent = hostCase with { Divergence = new("Generator control", "err localOnlyProperty", "ok 0") };
+        Assert.Single(GenerateArtifact([divergent]).Split('\n'), line => line == TickGuard(divergent.LeanName, 0));
+    }
+
+    /// <summary>
+    /// <see cref="NamesTickBuiltin"/> finds every written form of the tick builtin anywhere in a program graph: an
+    /// invocation of the name, the inline builtin declared only by a pre-wired parent scope, an alias target, the member
+    /// form <c>5.tick</c>, parsed source and the bottom of a spine far deeper than a recursive walk could follow. It does
+    /// not match other names, a string holding the word or another inline builtin.
+    /// </summary>
+    [Fact]
+    public void NamesTickBuiltin_FindsEveryWrittenFormOfTheBuiltin_AnywhereInTheGraph()
+    {
+        static Expr Root(IReadOnlyList<Property> properties, params Expr[] rows)
+            => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], properties, new OutputBundle(rows)));
+        static Expr Invoke(Expr callee) => new Expr.Call(callee, OutputBundle.Empty);
+
+        var inline = Invoke(new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.tick)));
+        var hostScope = new ScopeCtx(null, [], [new Property("P", new Algorithm.User(null, [], [], [], new OutputBundle([inline])), false)]);
+        Expr deep = Invoke(new Expr.Resolve("tick"));
+        for (var depth = 0; depth < 100_000; depth++)
+            deep = new Expr.SequenceSpread(deep);
+
+        Expr[] naming =
+        [
+            Root([], Invoke(new Expr.Resolve("tick"))),
+            new Expr.AlgorithmExpr(new Algorithm.User(hostScope, [], [], [], new OutputBundle([new Expr.Num(1)]))),
+            Root([new Property("T", new Algorithm.Alias(null, [], [], new Expr.Resolve("tick")), false)], new Expr.Num(1)),
+            Root([], new Expr.DotCall(new Expr.Num(5), "tick", null)),
+            new Expr.AlgorithmExpr(SourceProvenance.ParseValid("T = tick()\nT + 1").Root),
+            Root([], deep),
+        ];
+        // By index: a failure message never prints the deep spine.
+        for (var index = 0; index < naming.Length; index++)
+            Assert.True(NamesTickBuiltin(naming[index]), $"naming program {index.ToString(CultureInfo.InvariantCulture)}");
+
+        Expr[] silent =
+        [
+            Root([new Property("ticks", new Algorithm.User(null, [], [], [], new OutputBundle([new Expr.Num(1)])), false)],
+                new Expr.Resolve("ticks"), new Expr.Resolve("Tick"), new Expr.StringLiteral("tick()"),
+                Invoke(new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count)))),
+            new Expr.AlgorithmExpr(SourceProvenance.ParseValid("Tock(x) = x + 1\nTock(2)").Root),
+        ];
+        for (var index = 0; index < silent.Length; index++)
+            Assert.False(NamesTickBuiltin(silent[index]), $"silent program {index.ToString(CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>Lean only. Guard the full-run runtime-declaration counts for the three HP-30 programs.</summary>
@@ -2989,6 +3084,8 @@ public class HostParentDifferentialTests
             Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case with a reviewed
             `tick()` count (`ExpectedTickCount`) guards the final `tickCounter` of its counted run at that
             count, which the generator first requires of C#'s generic, optimized and suspending async routes.
+            Every case that names a tick builtin or executes `tick()` on a C# route has such a count, `0`
+            included: the generator refuses a case without one.
             Every case of HP-19 to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of
             ordinary source also guards Lean's exposure judgment on that matched input (`exposureAgrees`, Q-59,
             with its `eraseExposure` control
@@ -3094,6 +3191,11 @@ public class HostParentDifferentialTests
         {
             var program = EncodeCase(hostCase);
             var observation = HostParentDifferentialHarness.Observe(hostCase);
+            // THE TICK RULE: a case that names a tick builtin or ticks on any route has a reviewed count, which every
+            // route must meet; generation stops at a case without one.
+            var tickGuard = ReviewedTicks(hostCase, observation.Ticks) is { } ticks
+                ? TickGuard(hostCase.LeanName, ticks) + "\n"
+                : string.Empty;
             if (hostCase.Divergence is { } divergence)
             {
                 if (observation.Neutral != divergence.CSharpNeutral)
@@ -3108,6 +3210,7 @@ public class HostParentDifferentialTests
                 builder.Append($"def {hostCase.LeanName} : Expr :=\n  {program}\n");
                 builder.Append($"#guard obs {hostCase.LeanName} == {LeanAstEncoder.QuoteString(divergence.LeanNeutral)}\n");
                 builder.Append($"#guard obs {hostCase.LeanName} != {LeanAstEncoder.QuoteString(divergence.CSharpNeutral)}\n");
+                builder.Append(tickGuard);
                 AppendExposureJudgmentGuards(builder, hostCase, program);
                 AppendPlanRouteStateGuard(builder, hostCase);
                 AppendRuntimeDeclarationGuard(builder, hostCase);
@@ -3128,9 +3231,7 @@ public class HostParentDifferentialTests
             }
 
             LeanObsTemplate.AppendErrorGuard(builder, hostCase.LeanName, observation.ErrorPayload);
-            // A reviewed tick() count is compared, never only written: every C# route must count it first.
-            if (hostCase.ExpectedTickCount is { } ticks)
-                builder.Append(TickGuard(hostCase.LeanName, RequireReviewedTicks(hostCase, observation.Ticks, ticks))).Append('\n');
+            builder.Append(tickGuard);
             AppendExposureJudgmentGuards(builder, hostCase, program);
             // KL-06: publications are compared on success AND failure; a failed run keeps what its
             // successful owners published, and a watched name with no entry is guarded at zero.
@@ -3449,6 +3550,55 @@ public class HostParentDifferentialTests
             : throw new InvalidOperationException(
                 $"{hostCase.Id} ({hostCase.Description}): C# counts {observed} tick(s), not the reviewed ExpectedTickCount " +
                 $"{reviewed.ToString(CultureInfo.InvariantCulture)}. No tickCounter guard is emitted from a count C# does not meet.");
+
+    /// <summary>
+    /// THE TICK RULE (2026-12-11): a case that names a tick builtin (<see cref="NamesTickBuiltin"/>) or executes
+    /// <c>tick()</c> on any route (<see cref="HostParentTickCounts.AnyRouteTicked"/>) must have a reviewed
+    /// <see cref="HostParentCase.ExpectedTickCount"/>, and <c>0</c> is a valid count. The generator applies the rule to every
+    /// case it observes: a case that breaks it stops the generation, and the error names the case. A reviewed count is
+    /// then required of every route (<see cref="RequireReviewedTicks"/>). The result is the count the case's Lean
+    /// <see cref="TickGuard"/> compares, or null for a case that can do neither.
+    /// </summary>
+    internal static int? ReviewedTicks(HostParentCase hostCase, HostParentTickCounts observed)
+    {
+        if (hostCase.ExpectedTickCount is { } reviewed)
+            return RequireReviewedTicks(hostCase, observed, reviewed);
+        if (!NamesTickBuiltin(hostCase.Program) && !observed.AnyRouteTicked)
+            return null;
+
+        var reason = observed.AnyRouteTicked ? $"executes tick() (C# counts {observed})" : "names a tick builtin";
+        throw new InvalidOperationException(
+            $"{hostCase.Id} ({hostCase.Description}) {reason} but has no reviewed ExpectedTickCount. Every case that names " +
+            "a tick builtin or executes tick() on any route needs one, and 0 is a valid count. Derive it from the case's " +
+            "program and the rules, write the derivation as a comment at the case, and add the case to ReviewedTickCases. " +
+            "No module is generated without it.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="program"/> names a tick builtin anywhere in its graph, its pre-wired parent scopes included:
+    /// the inline builtin (<see cref="Algorithm.Builtin"/> with <see cref="BuiltinId.tick"/>), the name <c>tick</c>, or a
+    /// member <c>tick</c> (<c>5.tick</c> is <c>tick(5)</c>). It reads the tree as built and resolves no name, so it is
+    /// conservative: it also matches the name <c>tick</c> where a user binding shadows the builtin. The walk is iterative over
+    /// <see cref="AstStructuralPreflight.TryGetChild"/>, so a spine deeper than the recursive limit (HP-10h/i) is walked
+    /// like any other tree, and it visits each shared node once.
+    /// </summary>
+    internal static bool NamesTickBuiltin(Expr program)
+    {
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance) { program };
+        var pending = new Stack<object>([program]);
+        while (pending.TryPop(out var node))
+        {
+            if (node is Algorithm.Builtin { Id: BuiltinId.tick } or Expr.Resolve { Name: "tick" } or Expr.DotCall { Name: "tick" })
+                return true;
+            for (var index = 0; AstStructuralPreflight.TryGetChild(node, index, out var child); index++)
+            {
+                if (seen.Add(child))
+                    pending.Push(child);
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> ends with <paramref name="ticks"/> as its <c>tick()</c> counter.</summary>
     internal static string TickGuard(string leanName, int ticks)

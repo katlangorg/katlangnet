@@ -103,6 +103,14 @@ dotnet build ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj -p:UseSharedCompi
 dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj -p:UseSharedCompilation=false --no-build --filter "FullyQualifiedName~SameLineSeparatorTests"
 ```
 
+A test that launches PowerShell 7 (`pwsh`), such as `LeanMutationRunnerCaseLabelTests`, finds it through the shared test helper `PowerShell7` (`dotnet/tests/KatLang.Tests/Infrastructure/PowerShell7.cs`). The helper tries three ways, in order:
+
+1. the `KATLANG_PWSH` environment variable, which holds the executable's full path;
+2. the `PATH` directories;
+3. the standard installation folders: on Windows `%ProgramFiles%\PowerShell\7` and `7-preview`, `%LOCALAPPDATA%\Microsoft\WindowsApps` (the Microsoft Store's) and `%USERPROFILE%\.dotnet\tools`; elsewhere `/opt/microsoft/powershell/7`, `/usr/local/microsoft/powershell/7`, `/usr/bin`, `/usr/local/bin`, `/snap/bin`, `/opt/homebrew/bin` and `~/.dotnet/tools`.
+
+If the override path is missing, the helper continues searching. If all three searches fail, the test fails with a message naming all three. For a focused run from Git Bash with a portable PowerShell outside `PATH` and the standard folders, set the override for the test process, for example `KATLANG_PWSH='C:\tools\pwsh\pwsh.exe' dotnet test …`.
+
 Filters must name real test classes/namespaces (check the inventory: the class in `LanguageSpec/GeneratorSpecTests.cs` is `LanguageSpecArtifactsGeneratorPromptTests`), and the summary must show the intended tests discovered AND executed — zero matching tests is not a pass whatever the exit code. Use `--no-build` only after a successful, current build of the same projects/configuration/framework and inputs. Verification outside the script keeps its guarantees: neutralize inherited `KATLANG_REGENERATE_*` flags for the verification process only (a child `pwsh -NoProfile` whose environment is discarded, never the caller's lasting environment), snapshot `git status --porcelain=v1 --untracked-files=all` plus the index and worktree diffs before and after, and report an unexpected mutation with its evidence instead of undoing it. Keep terminal output minimal; save complete stdout/stderr under the ignored `artifacts/validation/` directory or a temporary directory, preserving the command's real exit code when redirecting or piping (`$LASTEXITCODE` after the native command in pwsh, `pipefail`/`PIPESTATUS` in bash). Missing required tooling (SDK, `lake`, a runner) is BLOCKED/incomplete validation, never a pass and never a silently lower level.
 
 ### Test tiers
