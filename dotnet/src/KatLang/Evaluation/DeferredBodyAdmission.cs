@@ -43,12 +43,14 @@ namespace KatLang.Evaluation;
 /// joined already. The comparison is built when the first body needs it and walks the program once and each body's own
 /// nodes once. EVERY RUN COMPARES, the run of a parsed program included: the comparison reads the program this run
 /// admitted, so a tree a host edited in place after parsing it is judged like a copy of that tree, and no fact of the
-/// program's elaboration stands in for the walk. The materializations of a program that can hold a declaration twice
-/// are identified as admission identifies its elaborations (<see cref="MaterializedElaborations"/>), so a body that
-/// differs only because its binding region elaborated it differently holds an identity of its own and is no conflict;
-/// for such a program the branch's raw body is compared as well, with the host's other written forms of the
-/// declarations it holds (<see cref="WrittenDeclarations.WrittenForms"/>), which is where a host's change of a
-/// declaration that a deferred branch holds is refused.</para>
+/// program's elaboration stands in for the walk. A program's provisional views and its materializations are identified
+/// as admission identifies its elaborations (<see cref="MaterializedElaborations"/>), so a body that differs only
+/// because its binding region, or the module it loaded, elaborated it differently holds an identity of its own and is no
+/// conflict with another elaboration, a host's copy of the view's block included. A copy a host changed is compared
+/// with the block its own identity names, the view's or the raw body's. For a program that repeats a declaration the
+/// branch's raw body is compared with the host's other written forms of the declarations it holds
+/// (<see cref="WrittenDeclarations.WrittenForms"/>), which is where a host's change of a declaration that a deferred
+/// branch holds is refused.</para>
 ///
 /// <para><b>What a refusal leaves.</b> The region's materialization is the region's own (one per region, shared by
 /// every run that selects it, <see cref="DeferredModuleRegion"/>), and it does not depend on any run's program: it is
@@ -208,8 +210,9 @@ internal sealed class DeferredBodyAdmission(
         // THE ONE DECLARATION RULE, in admission's order (after the structure, before the duplicate name rule): the body
         // joins the program the run admitted and the bodies it admitted before, and is compared with them as admission
         // compares a program's occurrences (WrittenDeclarations.JoiningBodies). Every run compares, from the program it
-        // admitted as it is now: a parsed tree a host edited in place is judged like a copy of it. A program that keeps
-        // its written forms has the branch's raw body compared with them too.
+        // admitted as it is now: a parsed tree a host edited in place is judged like a copy of it. The branch's raw body is
+        // compared with the program's written forms, when it keeps them, and otherwise with the program's copies of the
+        // body's blocks that the materialization changed.
         var joinedNow = false;
         if (!joined)
         {

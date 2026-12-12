@@ -256,8 +256,8 @@ internal static partial class ImplicitArgumentResolver
 
         /// <summary>
         /// The declaration identities of this run's elaborations (<see cref="FrontEndElaborations"/>); null when the
-        /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>).
-        /// A deferred materialization's run is given the table its program's materializations share
+        /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>)
+        /// and no deferred branch. A deferred materialization's run is given the table its program's materializations share
         /// (<see cref="MaterializedElaborations"/>).
         /// </summary>
         private readonly FrontEndElaborations? _elaborations = structuralOperation.NewElaborations(ModuleUnitPass.Resolution);
@@ -2058,6 +2058,7 @@ internal static partial class ImplicitArgumentResolver
         if (!run.Modules.TryGet(ModuleUnitPass.Resolution, module, out var resolved))
         {
             using var owners = run.EnterLevel(DeclaringOwners.Root, level: null);
+            using var identified = run.Elaborations?.EnterModule();
             resolved = ProcessUserAlgorithmRegion(
                 module,
                 SignatureMap.Empty(observations),

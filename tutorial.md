@@ -2793,6 +2793,8 @@ Obj.B(5)
 
 `Obj` has its own member `B`, so `Obj.B(5)` calls that member with `5`. The number `3` has no members, so `3.B(5)` is the call `B(3, 5)`.
 
+A member defined inside a clause belongs to that clause. If only a clause of `F` defines `Box`, you can use `Box` inside that clause. KatLang rejects `F.Box` before the program runs, even in `if(false, F.Box, 3)`. The same rule applies through an alias of `F`.
+
 The member rule also affects inferred parameters. In `Area = shape.V * 2`, the argument for `shape` might have no member `V`, and then `shape.V` would be the call `V(shape)`; so when nothing named `V` is defined, `V` becomes a parameter as well: `Area(shape, V)`. To keep `V` out, write the parameter list: `Area(shape) = shape.V * 2`.
 
 ### Public Members and `open`
@@ -2902,6 +2904,8 @@ Vector(3, 4).Magnitude
 [Open in Playground](https://katlang.org/#1/_Kh6r4oZ0AsjoMKHNce5nOQ-xd7AtoLF83iMzHChbpRT3iZeJ2Y)
 
 A loaded algorithm is called a **module**, and it is self-contained: its names mean what they mean inside the module itself, or the built-in names, never what the loading program defines. One address is one module, however often it is loaded, and a URL is fixed text in single quotes, never computed.
+
+When a clause loads a module, KatLang waits until the clause is chosen to fetch it. KatLang can still reject a member read before the program runs if the written definitions alone show that the read can never succeed. A read through the loaded module or a name supplied by `open` waits until selection.
 
 Suppose a module defines `public Price(n) = n * 10`. Write `Catalog = load('…')` with its HTTPS URL to make `Catalog.Price` available. Then `Quote(x) = Catalog.Price(x)` passes an argument to that member, so `Quote(3)` gives `30`. A written parameter list, even an empty `()`, keeps the loaded module inside the definition. With `Quote(x) = load('…')`, calling `Quote(3)` evaluates the nested module's output without supplying `x` to it. Its members still belong to the nested module.
 

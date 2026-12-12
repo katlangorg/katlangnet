@@ -11,14 +11,14 @@ Lean/C# divergence on that case.
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
 - surface corpus cases: 2821
-- excluded parse-level cases (Lean has no surface parser): 15
-- Lean-representable surface cases: 2806
+- excluded parse-level cases (Lean has no surface parser): 16
+- Lean-representable surface cases: 2805
 - internal-node cases: 19
-- neutral guards: 2825 case guards + 2 count guards
+- neutral guards: 2824 case guards + 2 count guards
 - supplementary errorObs guards compare supported shared payloads independently
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 2821 programs have no cache observation, which is not an empty cache
+  the other 2820 programs have no cache observation, which is not an empty cache
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_SEMANTIC_EXPLORER = "1"
@@ -14276,12 +14276,6 @@ def case_special__huntA7Dot1D03LexicalStringIgnored : Expr :=
   .algorithmExpr (alg [] [] [privateProp "string" (alg ["x"] [] [] [.num 99])] [(.dotCall (.num 3) "string" none), (.call (.resolve "string") [.num 3])])
 #guard obs case_special__huntA7Dot1D03LexicalStringIgnored == "ok raw=S['3', 99] n=2"
 
--- special__huntA7Dot1D04BranchMember: F(0) = { \n   public X = 1 \n   X \n } \n F(n) = n \n F.X
-def case_special__huntA7Dot1D04BranchMember : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.resolve "X"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.dotCall (.resolve "F") "X" none)])
-#guard obs case_special__huntA7Dot1D04BranchMember == "err localOnlyProperty"
-
-#guard errorObs case_special__huntA7Dot1D04BranchMember == .matched (some { kind := "localOnlyProperty", names := ["X", "conditional"], counts := [] })
 -- special__huntA7Dot1D05PrivateStructural: Box = { \n   X = 5 \n   public Y = 6 \n } \n Box.X
 def case_special__huntA7Dot1D05PrivateStructural : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [privateProp "X" (alg [] [] [] [.num 5]), publicProp "Y" (alg [] [] [] [.num 6])] [])] [(.dotCall (.resolve "Box") "X" none)])
@@ -14657,7 +14651,7 @@ def case_special__huntA14Open1O09OpenPrivateNotProvided : Expr :=
 #guard obs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == "err unresolvedImplicitParams"
 
 #guard errorObs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["X"], counts := [] })
--- 2806 differential cases.
+-- 2805 differential cases.
 
 /--
 Machine-checked surface partition count: the id list is built by the same
@@ -17397,7 +17391,6 @@ def surfaceCaseIds : List String := [
   "special__huntA7Dot1D01ChainFallback",
   "special__huntA7Dot1D02DeclaredString",
   "special__huntA7Dot1D03LexicalStringIgnored",
-  "special__huntA7Dot1D04BranchMember",
   "special__huntA7Dot1D05PrivateStructural",
   "special__huntA7Dot1D06SpreadReceiver",
   "special__huntA7Anchor1H01StatedCarriedContainer",
@@ -17472,7 +17465,7 @@ def surfaceCaseIds : List String := [
   "special__huntA14Open1O06CountUserCallable",
   "special__huntA14Open1O09OpenPrivateNotProvided"
 ]
-#guard surfaceCaseIds.length == 2806
+#guard surfaceCaseIds.length == 2805
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -17617,5 +17610,5 @@ def internalNodeCaseIds : List String := [
 #guard internalNodeCaseIds.length == 19
 
 -- 19 internal-node cases.
--- Total: 2825 case guards (2806 surface + 19 internal-node).
+-- Total: 2824 case guards (2805 surface + 19 internal-node).
 end SemanticExplorerCases

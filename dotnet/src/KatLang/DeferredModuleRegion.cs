@@ -40,24 +40,28 @@ namespace KatLang;
 /// anything.</para>
 ///
 /// <para><b>One declaration identity, one written declaration</b> (THE ONE DECLARATION RULE,
-/// <see cref="WrittenDeclarations"/>; owner decisions of 2026-12-09, option 1, and 2026-12-10, option
-/// B-2). The clones of one raw body all carry its declaration, so two regions of a body a host
-/// shares between branches can materialize two different bodies of it, one per binding region. A
-/// materialization's passes therefore identify their elaborations as the program's admission
-/// passes identify theirs (<see cref="FrontEndElaborations"/>, through the program's
-/// <see cref="MaterializedElaborations"/>): a body that keeps what was written keeps the written
-/// declaration, and one its region changed shares the identity of an earlier elaboration of that
-/// declaration it agrees with, whether the program's own passes or an earlier materialization
+/// <see cref="WrittenDeclarations"/>; owner decisions of 2026-12-09, option 1, 2026-12-10, option
+/// B-2, and 2026-12-11, review-log item 6(c), option (b)). Every program elaborates a raw body more
+/// than once: provisionally, as its placeholder's content, which is the only form of the body a
+/// host can reach, and again when the branch materializes; and the clones of one raw body all
+/// carry its declaration, so two regions of a body a host shares between branches can materialize
+/// two different bodies of it, one per binding region. The program's passes and a
+/// materialization's passes therefore identify what they elaborate alike
+/// (<see cref="FrontEndElaborations"/>, through the program's <see cref="MaterializedElaborations"/>):
+/// a block that keeps what was written keeps the written declaration, and one that an elaboration
+/// changed shares the identity of an earlier elaboration of that declaration it agrees with,
+/// whether the program's own passes, a provisional view among them, or an earlier materialization
 /// gave it and whichever branch a run selected first, and otherwise holds a fresh elaboration
 /// identity linked to the written declaration (<see cref="DeclarationIdentity.Written"/>).
-/// A parsed program holds every declaration once, so its materializations keep the written
-/// identities as before. The body then joins a run's program at the selection boundary, where
+/// The body then joins a run's program at the selection boundary, where
 /// every run, a run of the root a parse published included, compares it with the occurrences it
-/// admitted and every body it admitted before, and the region's body as the host wrote it with
+/// admitted and every body it admitted before, the program's copy of a block of the branch with
+/// the form that the copy's own identity names, and the region's body as the host wrote it with
 /// the program's other written forms, with admission's messages
 /// (<see cref="Evaluation.DeferredBodyAdmission"/>, <see cref="WrittenDeclarations.JoiningBodies"/>,
 /// <see cref="WrittenDeclarations.WrittenForms"/>): a host copy that changed a declaration the body
-/// holds is refused there, before any row of the body is evaluated. No written body of a branch is
+/// holds is refused there, before any row of the body is evaluated, and an unchanged copy of a
+/// block of the view runs as the elaboration it is. No written body of a branch is
 /// read by the comparison before a run selects the branch. The materialization is the region's,
 /// made from the region's own facts and shared by every run that selects it, so a run's refusal
 /// does not take it back: the next run that selects the branch compares the same materialization
@@ -69,9 +73,11 @@ namespace KatLang;
 /// <para>Lean has no counterpart: its input model is an already-elaborated tree with no
 /// external modules and no demand timing. Once materialized, the selected branch is the very
 /// tree eager elaboration would have produced for the same contexts, and the elaborations that
-/// agree share one declaration identity whichever branch a run selected first, as they do there;
-/// the one difference is a graph whose eager passes leave two agreeing elaborations under two
-/// identities, which materializations share (<see cref="MaterializedElaborations"/>). So core
+/// agree share one declaration identity whichever branch a run selected first, as they do there.
+/// Only the identities can be others: a block that the materialization changed holds an elaboration
+/// identity also where eager elaboration, the declaration's only one, would keep the written
+/// identity, and a graph whose eager passes leave two agreeing elaborations under two
+/// identities has materializations share one (<see cref="MaterializedElaborations"/>). So core
 /// semantics are unchanged — only host dependency materialization (and the timing of module-load
 /// and demand-time elaboration diagnostics, the one declaration rule's comparison of the body
 /// included) moves to the selection boundary.</para>
@@ -132,6 +138,7 @@ internal sealed class DeferredModuleRegion
         ImportChain = source.ImportChain;
         _validation = source._validation;
         _neverPassingReadPosition = source._neverPassingReadPosition;
+        ProvisionalBlocks = source.ProvisionalBlocks;
         Exposure = source.Exposure;
         Structure = source.Structure;
     }
@@ -205,6 +212,16 @@ internal sealed class DeferredModuleRegion
     internal ParameterPropertyCollisionValidator.ParameterBindings? Validation => _validation;
 
     internal StaticStructureDeferredContext? Structure { get; private init; }
+
+    /// <summary>
+    /// The changed blocks of this provisional view, as identified by detection and resolution. A host may rebuild
+    /// the placeholder or edit its property list in place, so the list the host submits cannot tell a run which
+    /// form a copied identity names. Each pass records its blocks on its own fork before publication. Forks share
+    /// the immutable tail and the blocks already kept by <see cref="MaterializedElaborations"/>.
+    /// </summary>
+    internal ImmutableStack<Algorithm> ProvisionalBlocks { get; private set; } = ImmutableStack<Algorithm>.Empty;
+
+    internal void RecordProvisionalBlock(Algorithm block) => ProvisionalBlocks = ProvisionalBlocks.Push(block);
 
     internal DeferredModuleRegion WithStructure(StaticStructureDeferredContext context)
         => new(this) { Structure = context };

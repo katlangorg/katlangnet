@@ -1038,6 +1038,10 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
             // The never-passing read (2026-12-09, Option B): the validator hands a branch's pattern to the scope lookup,
             // which reads its names once, and its presence scan reads no head at all.
             "NeverPassingReadValidator", "RequiresWalk",
+            // Its closure over the text of a clause that loads a module (2026-12-12), and the walk that admits that text's
+            // frames to its classification: a clause head binds names, which the scope lookup reads, and writes no name
+            // and no body.
+            "ClauseReads", "ProvisionalFrames",
         ];
         var walkers = typeof(AstWalker).Assembly.GetTypes()
             .Where(static type => type.IsSubclassOf(typeof(AstWalker)))

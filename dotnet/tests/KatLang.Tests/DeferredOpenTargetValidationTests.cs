@@ -759,7 +759,7 @@ public class DeferredOpenTargetValidationTests
             Assert.Equal(1, host.TotalFetches);
         }
 
-        // Only the valid unit is selected: it has its value, and the other unit is never judged.
+        // Only the valid unit is selected: it has its value, and the other unit never materializes.
         var only = TwoUnits("P(1) + F(0)");
         var onlyParsed = await ParseDeferred(only, new RunHost());
         var flat = await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(onlyParsed.Root), null, CancellationToken.None);

@@ -129,9 +129,10 @@ public class ExposureShapeDeferredRouteTests
         var source = DeferredProgram(cell, variant, rows);
         var expected = ExpectedOf(Outcomes(cell, variant), rowName);
 
-        // A source-based test parses cleanly first: a deferred branch is never judged by the parse,
-        // so the shapes refused at materialization are legal source too. The only front-end refusal
-        // is the never-passing read `F.A` of the outside rows when `A` is local-only (Option B).
+        // A source-based test parses cleanly first: the parse judges nothing of a deferred branch but
+        // the reads no module of it can change, so the shapes refused at materialization are legal
+        // source too. The only front-end refusal is the never-passing read `F.A` of the outside rows
+        // when `A` is local-only (Option B).
         if (expected.Outcome == DeferredRefusedBeforeRunning)
         {
             var refused = await SourceProvenance.ParseAllowingNeverPassingReadsAsync(source, new ModuleHost().Options);

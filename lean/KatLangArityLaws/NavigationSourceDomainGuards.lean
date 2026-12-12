@@ -634,8 +634,8 @@ def rootRead : Expr :=
 /- Since the owner decision of 2026-12-09 (Option B, THE NEVER-PASSING READ) the program is refused before it runs:
     `F.p.Q` is written at the root, where no call of `F` can be active. The evaluator's refusal above is what its run
     gave until then. -/
-#guard (neverPassingReads rootRead).map (·.map fun r => (r.member, r.owner, r.parameter, r.site))
-  == some [("Q", some "F", "y", NeverPassingSite.path)]
+#guard (neverPassingReads rootRead).map (·.map fun r => (r.member, r.reason, r.site))
+  == some [("Q", NeverPassingReason.requirement (some "F") "y", NeverPassingSite.path)]
 
 /-! ## Selection gaps of the former candidate domain (independent review, 2026-11-13), closed
 
@@ -1223,8 +1223,8 @@ theorem openCrossingInside_hostBuilt_refused : ¬ SourceDomain openCrossingInsid
     `L`'s row reads `Sub` through `Lib.Mid` on `F`, outside `Mid`, whatever reads `L`. The run above is the
     evaluator's, which checks the `open L` written inside `Mid` there, where it passes, as the program did until
     that decision. -/
-#guard (neverPassingReads openCrossingInside).map (·.map fun r => (r.member, r.owner, r.parameter, r.site))
-  == some [("Sub", some "Mid", "p", NeverPassingSite.path)]
+#guard (neverPassingReads openCrossingInside).map (·.map fun r => (r.member, r.reason, r.site))
+  == some [("Sub", NeverPassingReason.requirement (some "Mid") "p", NeverPassingSite.path)]
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `L = Lib.Mid.Sub` (the same `Lib`, with no reader inside `Mid`), `Box = { public A = if(false, L.Q + 0, 7) }`, `Box.A`, inside `F(y)` / `F(5)`:
     a value crossing checked in `L`'s own scope, outside `Mid`. `A` is exported. -/
@@ -1237,8 +1237,8 @@ theorem valueCrossingOutside_sourceDomain : SourceDomain valueCrossingOutside :=
 
 /- Refused before it runs since the owner decision of 2026-12-09 (Option B): `L`'s row reads `Sub` through `Lib.Mid`,
     outside `Mid`. The run above is the evaluator's, which gave the program `7`. -/
-#guard (neverPassingReads valueCrossingOutside).map (·.map fun r => (r.member, r.owner, r.parameter, r.site))
-  == some [("Sub", some "Mid", "p", NeverPassingSite.path)]
+#guard (neverPassingReads valueCrossingOutside).map (·.map fun r => (r.member, r.reason, r.site))
+  == some [("Sub", NeverPassingReason.requirement (some "Mid") "p", NeverPassingSite.path)]
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `open Lib.Mid.Sub` written on `F`, with the reader `A(z) = Q + 0` inside `Mid` / `F(5)`:
     the consulted level is outside `Mid`. `A` is exported, and the run fails at `Sub`. -/
@@ -1253,8 +1253,8 @@ theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by d
 
 /- Refused before it runs since the owner decision of 2026-12-09 (Option B): the open target's step `Sub` is
     selected on `F`, outside `Mid`, whoever reads through it. -/
-#guard (neverPassingReads consultedOutside).map (·.map fun r => (r.member, r.owner, r.parameter, r.site))
-  == some [("Sub", some "Mid", "p", NeverPassingSite.openTarget)]
+#guard (neverPassingReads consultedOutside).map (·.map fun r => (r.member, r.reason, r.site))
+  == some [("Sub", NeverPassingReason.requirement (some "Mid") "p", NeverPassingSite.openTarget)]
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `F(y) = { A = y + 1 ⏎ A }`, `Box = { public R = if(false, F.A, 0) }` / `Box.R`:
     an impossible read in a branch that does not run. `R` is exported. -/
@@ -1267,8 +1267,8 @@ theorem untakenImpossible_sourceDomain : SourceDomain untakenImpossible := ⟨by
 
 /- Refused before it runs since the owner decision of 2026-12-09 (Option B), which reversed Q1 for such reads:
     `F.A`, written in `Box` outside `F`, can never pass, taken or not. -/
-#guard (neverPassingReads untakenImpossible).map (·.map fun r => (r.member, r.owner, r.parameter, r.site))
-  == some [("A", some "F", "y", NeverPassingSite.path)]
+#guard (neverPassingReads untakenImpossible).map (·.map fun r => (r.member, r.reason, r.site))
+  == some [("A", NeverPassingReason.requirement (some "F") "y", NeverPassingSite.path)]
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `open L, Other`, `L = Lib.Sub.Algorithm`, `Lib = { public Sub = { public Q = 1 ⏎ y } ⏎ 0 }`, `Other = { public Z = 2 }`, `A = Z + 0`, inside `F(y)` / `F(5)`:
     the static prefix of a runtime open. `A` is local-only on `y`. -/

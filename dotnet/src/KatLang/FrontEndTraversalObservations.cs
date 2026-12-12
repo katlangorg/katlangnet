@@ -1663,7 +1663,10 @@ internal sealed class FrontEndTraversalObservations
     /// <summary>
     /// Distinct nodes a run's comparison of joining deferred bodies walked (<c>WrittenDeclarations.JoiningBodies</c>): the
     /// admitted program's, once, each joined body's own and, for a program that keeps its written forms, the nodes of the
-    /// body as the host wrote it; a node an earlier walk of the run visited is not walked again.
+    /// body as the host wrote it; a node an earlier walk of the run visited is not walked again. A program that holds a
+    /// copy of a deferred branch's block adds what the copy is held to: the records of changed provisional blocks, each
+    /// once, for a program that holds an elaboration identity, and a body as written when the program holds the written identity of
+    /// a block the body holds another elaboration of.
     /// </summary>
     public long JoiningBodyNodes { get; private set; }
 
@@ -1679,6 +1682,7 @@ internal sealed class FrontEndTraversalObservations
     /// <summary>
     /// Occurrences a run's comparison of joining deferred bodies compared with the first occurrence of their declaration
     /// identity (<c>WrittenDeclarations.JoiningBodies</c>): each repeated occurrence once, never with every earlier one.
+    /// The form that the identity of a host's copy names in a provisional view or a raw body counts as one occurrence.
     /// </summary>
     public long JoiningBodyOccurrenceComparisons { get; private set; }
 

@@ -1519,6 +1519,82 @@ public class FrontEndDagComplexityTests
             Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(current.Opens));
         }, completedWork: depth + 6);
 
+    /// <summary>
+    /// The judgment of a loading clause's never-passing reads before it is selected (owner decision of 2026-12-11, question
+    /// 2 (c)), over a clause that holds the diamond and declares <c>S</c>, whose <c>W</c> it reads. Which module may change
+    /// what <c>S.W</c> requires is worked out over the clause's written text, where a body held in several places has no one
+    /// site and as many as the paths to it: a clause that holds one gets no answer, and the read waits for selection, which
+    /// refuses it. A read of <c>G.F</c>, declared outside the clause, needs no such answer and is refused before selection,
+    /// as both are without the diamond.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(DeepDepth)]
+    public Task NeverPassingReads_OfALoadingClauseOverAClauseFamilyDiamond_WaitWithoutExpandingPaths(int depth)
+        => AssertCompletesUnderWallClockGuard(depth, async () =>
+        {
+            const string ofTheClause = "Property 'W' on `S` is local-only because it depends on parameter 'x' of `S`, and no call of `S` can be active where this read is written.";
+            const string outsideIt = "Property 'F' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.";
+
+            Assert.Equal([ofTheClause, outsideIt], (await Elaborate(EmptyAlgorithm(new Expr.Num(1)), "S.W", "G.F")).Refusals);
+            Assert.Equal([outsideIt], (await Elaborate(ClauseFamilyDiamond(depth, load: false), "S.W", "G.F")).Refusals);
+
+            // The read that waited is refused when the clause is selected (a small diamond: this is the materialization's work).
+            var (waiting, refusals) = await Elaborate(ClauseFamilyDiamond(2, load: false), "S.W");
+            Assert.Empty(refusals);
+            var result = await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(waiting));
+            Assert.True(result.IsError);
+            var refused = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(result.Error.UnwrapContext());
+            Assert.Equal(ofTheClause, Assert.Single(refused.Diagnostics).Message);
+        });
+
+    /// <summary>
+    /// <c>G(x) = { public F(z) = z + x ⏎ 0 } ⏎ H(0) = 0 ⏎ H(n) = { open 'module' ⏎ D = held ⏎ S(x) = { public W(z) = z + x ⏎
+    /// 0 } ⏎ if(false, read(1), 0) + … + D } ⏎ H(1)</c>, elaborated with nothing loaded, and the reads its never-passing
+    /// judgment refuses.
+    /// </summary>
+    private static async Task<(Algorithm Program, string[] Refusals)> Elaborate(Algorithm held, params string[] reads)
+    {
+        static Algorithm.User Body(string parameter, IReadOnlyList<Property> properties, Expr row)
+            => new(null, Algorithm.NormalParameters([parameter]), [], properties, new OutputBundle([row])) { HasExplicitParameterList = true };
+        static Algorithm.User Owner(string member)
+            => Body("x", [new Property(member, Body("z", [], new Expr.Binary(BinaryOp.Add, new Expr.Resolve("z"), new Expr.Resolve("x"))), IsPublic: true)],
+                new Expr.Num(0));
+        static Expr Lazy(string path)
+            => new Expr.Call(new Expr.Resolve("if"), new OutputBundle([new Expr.BoolLiteral(false),
+                new Expr.DotCall(new Expr.Resolve(path.Split('.')[0]), path.Split('.')[1], new OutputBundle([new Expr.Num(1)])), new Expr.Num(0)]));
+        var clause = EmptyAlgorithm(reads.Reverse().Aggregate((Expr)new Expr.Resolve("D"), (row, read) => new Expr.Binary(BinaryOp.Add, Lazy(read), row))) with
+        {
+            Opens = [LoadCall()],
+            Properties = [new Property("D", held), new Property("S", Owner("W"))],
+        };
+        var family = new Algorithm.Conditional(null, [], [new CondBranch(new Pattern.LitInt(0), EmptyAlgorithm(new Expr.Num(0))), new CondBranch(new Pattern.Bind("n"), clause)]);
+        var program = EmptyAlgorithm(new Expr.Call(new Expr.Resolve("H"), new OutputBundle([new Expr.Num(1)]))) with
+        {
+            Properties = [new Property("G", Owner("F")), new Property("H", family)],
+        };
+
+        var downloads = 0;
+        var diagnostics = new DiagnosticBag();
+        var loader = CreateLoader(diagnostics, observations: null, (url, ct) =>
+        {
+            downloads++;
+            return ValueTask.FromResult("public X = 1");
+        });
+        var elaborated = await loader.ElaborateAsync(program);
+        var modules = new ModuleUnits(loader.ModuleUnits);
+        var detected = ParameterDetector.DetectPrevalidated(elaborated, modules: modules);
+        Assert.Empty(detected.Diagnostics);
+        var resolved = ImplicitArgumentResolver.Resolve(detected);
+        new ParameterPropertyCollisionValidator(diagnostics).VisitAlgorithm(resolved);
+        var exposed = PropertyExposureResolver.Resolve(resolved, observations: null, modules: modules);
+        modules.Publish(detected.Operation!.Freeze());
+        Assert.Empty(diagnostics);
+        NeverPassingReadValidator.Validate(exposed, diagnostics, hostOperations: null);
+        Assert.Equal(0, downloads);
+        return (exposed, [.. diagnostics.Select(static diagnostic => diagnostic.Message)]);
+    }
+
     // ── 6. Shared conditional families (M4): once per distinct node and semantic region ──
 
     /// <summary>

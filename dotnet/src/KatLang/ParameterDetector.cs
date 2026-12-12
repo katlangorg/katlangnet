@@ -290,6 +290,7 @@ internal static class ParameterDetector
     {
         if (!run.Modules.TryGet(ModuleUnitPass.Detection, module, out var elaborated))
         {
+            using var identified = run.Elaborations?.EnterModule();
             elaborated = ProcessUserAlgorithm(module, parentScope.Root, ParameterOwnership.Empty, run.Diagnostics, observations, run);
             run.Modules.Add(ModuleUnitPass.Detection, module, elaborated);
         }
@@ -586,20 +587,26 @@ internal static class ParameterDetector
                 // pass's output view of the placeholder carries the region forked with this
                 // exact context for the demand-time run — one view per family occurrence, so
                 // a placeholder reached under two contexts yields two independent regions.
-                var provisionalBody = ProcessConditionalBranchBody(
-                    branch.Body,
-                    branchParentScope,
-                    binderNames,
-                    propertyName,
-                    capturedParameters,
-                    diagnostics: null,
-                    observations,
-                    run, branch.Pattern);
+                // The body is elaborated again when it materializes, so a block this view changes holds an elaboration
+                // identity (FrontEndElaborations).
                 var structural = branchParentScope.StaticContext
                     ?? throw new InvalidOperationException("Deferred detection requires the admitted structural operation.");
                 run.Modules.AttachRegistry(region.Loader.ModuleUnits);
                 var detectedRegion = region.WithStructure(new StaticStructureDeferredContext(
                     run.Modules.Registry!, structural.Key, branch.Pattern, propertyName, capturedParameters));
+                Algorithm provisionalBody;
+                using (run.Elaborations?.EnterDeferredBranch(detectedRegion))
+                {
+                    provisionalBody = ProcessConditionalBranchBody(
+                        branch.Body,
+                        branchParentScope,
+                        binderNames,
+                        propertyName,
+                        capturedParameters,
+                        diagnostics: null,
+                        observations,
+                        run, branch.Pattern);
+                }
                 processedBranches!.Add(branch with
                 {
                     Body = provisionalBody with
@@ -678,8 +685,8 @@ internal static class ParameterDetector
                 ImportSite = importSite, Diagnostics = diagnostics, Modules = modules ?? new(),
                 // The deferred operation owns the materialization's linked token.
                 CancellationToken = context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default,
-                // The program's materializations identify their elaborations as one admission run would
-                // (MaterializedElaborations); null for a program whose output holds each declaration once.
+                // The program's materializations identify their elaborations as one admission run would, against the
+                // program's provisional views among others (MaterializedElaborations).
                 Elaborations = modules?.MaterializationElaborations(ModuleUnitPass.Detection,
                     context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default),
             }, branchPattern);
@@ -880,8 +887,9 @@ internal static class ParameterDetector
 
         /// <summary>
         /// The declaration identities of this run's elaborations (<see cref="FrontEndElaborations"/>); null when the
-        /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>),
-        /// and in a deferred unit's own run.
+        /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>)
+        /// and no deferred branch. A deferred materialization's run is given the table its program's materializations share
+        /// (<see cref="MaterializedElaborations"/>).
         /// </summary>
         public FrontEndElaborations? Elaborations;
 

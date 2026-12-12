@@ -1083,8 +1083,10 @@ public class SemanticModelTests
         Assert.Equal(IdentifierClassification.Unresolved, missingMember.Classification);
         Assert.Null(missingMember.ResolvedDeclaration);
 
-        // A failed structural receiver (a branch-only member) never reaches the outer member.
-        var failed = BuildModel("F(0) = {\n    Sub = 1\n    0\n}\nF(n) = n\nF.Sub.Q");
+        // A failed structural receiver (a branch-only member) never reaches the outer member. The read can never pass, so
+        // the program is refused before it runs (owner decision of 2026-12-11, question 1 (a)); the editor's resolution is
+        // unchanged.
+        var failed = BuildModelAllowingNeverPassingReads("F(0) = {\n    Sub = 1\n    0\n}\nF(n) = n\nF.Sub.Q");
         Assert.Equal(IdentifierClassification.Unresolved, ResolutionAt(failed, 6, 3).Classification);
         Assert.Equal(IdentifierClassification.Unresolved, ResolutionAt(failed, 6, 7).Classification);
     }
@@ -2546,7 +2548,9 @@ public class SemanticModelTests
     [Fact]
     public void Build_ConditionalBranchProperty_IsNotResolvedThroughParentDotAccess()
     {
-        var model = BuildModel(
+        // `Outer.Inner` selects a member declared only inside clause branches: the read can never pass, so the program is
+        // refused before it runs (owner decision of 2026-12-11, question 1 (a)). The editor's model is the same.
+        var model = BuildModelAllowingNeverPassingReads(
             """
             Outer(0) = {
             Inner = 1

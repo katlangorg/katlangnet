@@ -14,7 +14,8 @@ public sealed partial class DeclarationAdmissionTests
     // MaterializedElaborations), and the run compares the joining body with what it admitted and with every body that
     // joined before (WrittenDeclarations.JoiningBodies), with admission's messages and rank order. Source text cannot share
     // a body between binding regions: the witnesses share one written branch body through the parser's raw tree, as a host
-    // building a graph from parser output can.
+    // building a graph from parser output can. What a host copies from a placeholder's provisional view is judged in
+    // DeclarationAdmissionProvisionalViewTests.cs.
 
     private const string JoinHost = "m.test";
     private const string LibraryUrl = "https://" + JoinHost + "/lib.kat";
@@ -747,10 +748,10 @@ public sealed partial class DeclarationAdmissionTests
     /// declaration identities, and a host can declare a copy of one elsewhere in the program. A copy with another row is
     /// refused where the materialized body joins, at the selection, with admission's message; with the branch unselected
     /// the body never joins. An unchanged copy of a block the view keeps as written (<c>P</c>), and a copy constructed
-    /// anew, run. A block the view elaborated otherwise than the materialization does differs from the materialized block
-    /// under the same identity: <c>A</c>, which only the loaded module declares, is an inferred parameter of <c>Q</c> in
-    /// the view, so even an unchanged copy of that view is refused where the body joins, since the program the run evaluates
-    /// would hold two written forms of one declaration.
+    /// anew, run. So does an unchanged copy of a block the view elaborated otherwise than the materialization does:
+    /// <c>A</c>, which only the loaded module declares, is an inferred parameter of <c>Q</c> in the view, so the view's
+    /// <c>Q</c> holds an elaboration identity of its own and is no second form of the materialized <c>Q</c> (owner decision
+    /// of 2026-12-11, review-log item 6(c), option (b)). A copy of it with another row is refused like a copy of <c>P</c>.
     /// </summary>
     [Fact]
     public async Task AHostCopyOfABlockAPlaceholderHolds_IsComparedWhereTheBodyJoins_ThroughThePublicSurface()
@@ -783,14 +784,20 @@ public sealed partial class DeclarationAdmissionTests
         Assert.Equal("ok 16", await RunJoining(Route.Async, Around(fresh, Call("F", N(0)))));
 
         foreach (var route in AsynchronousRoutes)
-            Assert.Equal("illegal " + ParametersMessage, await RunJoining(route, Around(q with { }, Call("F", N(0)))));
+        {
+            Assert.Equal(Expected(route, "ok 16"), await RunJoining(route, Around(q with { }, Call("F", N(0)))));
+            Assert.Equal("illegal " + OutputMessage, await RunJoining(route,
+                Around(q with { Output = OutputBundle.From([N(6)]) }, Call("F", N(0)))));
+        }
+
         Assert.Equal("ok 1", await RunJoining(Route.Async, Around(q with { }, Call("F", N(1)))));
     }
 
     /// <summary>
     /// EVERY RUN COMPARES WHAT JOINS, a run of the very root a parse published included: a host can edit that root in
-    /// place between runs, and the program a run admits is the root it is given, as it stands then. A parsed program holds
-    /// every declaration once, so its materialization gives no identity and the comparison finds nothing. The host then
+    /// place between runs, and the program a run admits is the root it is given, as it stands then. The parsed program
+    /// holds every declaration once and no pass changed a block of its branch, so the materialization keeps the written
+    /// identities and the comparison finds nothing. The host then
     /// puts a copy of the branch's block <c>P</c> with another row in the root's own property list (the public surface:
     /// <see cref="Parser.ParseAsync(string, RunOptions?)"/> output, public members and <c>with</c>): the same root, and a
     /// record copy of it, are refused where the body joins, on every asynchronous entry, with admission's message. The

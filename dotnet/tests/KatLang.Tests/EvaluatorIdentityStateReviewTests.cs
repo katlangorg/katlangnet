@@ -109,15 +109,20 @@ public class EvaluatorIdentityStateReviewTests
         var placeholder = family.Branches[1].Body;
         var region = placeholder.DeferredRegion;
         Assert.NotNull(region);
+        Assert.Same(placeholder.Declaration, region.RawBody.Declaration);
         Assert.Equal(0, downloads);
+        DeclarationIdentity? materializedIdentity = null;
         for (var run = 0; run < 2; run++)
         {
             var result = await Evaluator.RunAsync(new Expr.AlgorithmExpr(parsed.Root));
             Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
             Assert.Equal([6m, 8m], result.Value.ToAtoms());
             Assert.True(region.TryGetMaterialized(out var materialized));
-            Assert.Same(placeholder.Declaration, materialized.Declaration);
-            Assert.Same(region.RawBody.Declaration, materialized.Declaration);
+            // Inner's member captures n, which the branch as written does not say, so the materialized body holds an
+            // elaboration identity of the branch's declaration (FrontEndElaborations), the same one on every run.
+            Assert.True(materialized.Declaration!.IsElaboration);
+            Assert.Same(placeholder.Declaration, materialized.Declaration.Written);
+            Assert.Same(materializedIdentity ??= materialized.Declaration, materialized.Declaration);
         }
         Assert.Equal(1, downloads);
         Assert.Equal(1, region.MaterializationAttempts);

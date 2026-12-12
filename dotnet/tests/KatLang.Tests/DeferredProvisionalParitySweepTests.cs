@@ -38,6 +38,12 @@ namespace KatLang.Tests;
 /// <c>Zz</c>, the clause binder included, and no corpus program mentions such a name, so the frame rebinds
 /// nothing of <c>P</c>.</para>
 ///
+/// <para><b>Reads that can never pass.</b> A unit is judged when it is selected, except for the reads of its
+/// text that can never pass and that no module of the unit can change, which are refused before the program
+/// runs (owner decision of 2026-12-11, question 2 (c)). Each read the deferred twin reports then is one of the
+/// plain twin's text, and the holder variant's deferred twin reports all of them but the reads of an opened name,
+/// which always wait: its module is a value nothing reads, so it can change none.</para>
+///
 /// <para><b>Host parameters.</b> Shape S1: the root parameter names of <c>P</c>'s standalone parse. Shape S2:
 /// S1 plus every parameter name of <c>P</c>'s root-level callables (the binders of a clause family
 /// included), minus <c>P</c>'s root property names. Under S2 the formulas of the branch forward ENCLOSING
@@ -247,6 +253,7 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
         public int CleanParses;
         public int ReaderLocalOnly;
         public int DeferredRegions;
+        public int NeverPassing;
 
         public SortedDictionary<string, int> Skips { get; } = new(StringComparer.Ordinal);
 
@@ -256,6 +263,18 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
     }
 
     private static string Codes(IReadOnlyList<KatLangErrorCode> codes) => "[" + string.Join(", ", codes) + "]";
+
+    private static (DiagnosticCode Code, SourceSpan? Span, string Message) Report(Diagnostic diagnostic)
+        => (diagnostic.Code, diagnostic.Span, diagnostic.Message);
+
+    /// <summary>The text of <paramref name="span"/>: a path as written, or the opened name of a read that writes no path.</summary>
+    private static string TextAt(string source, SourceSpan span)
+    {
+        var lines = source.Split('\n')[(span.Start.Line - 1)..span.End.Line];
+        lines[^1] = lines[^1][..(span.End.Column - 1)];
+        lines[0] = lines[0][(span.Start.Column - 1)..];
+        return string.Join("\n", lines);
+    }
 
     private static async Task<Census> Sweep(IReadOnlyList<CorpusProgram> programs, Variant variant, Shape shape)
     {
@@ -310,12 +329,29 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
                 Fail("the deferred twin parses cleanly without a deferred region");
 
             // 2. Every parse error of the deferred twin is a parse error of the plain twin: a deferred unit is parsed
-            // eagerly and judged when selected.
-            var plainParseErrors = plain.ParseErrors.Select(static diagnostic => (diagnostic.Code, diagnostic.Span, diagnostic.Message)).ToHashSet();
+            // eagerly and judged when selected, except for its reads no module can change. The front end judges the plain
+            // twin's reads only on a tree its earlier passes accept, so the reads of a refused one are judged here.
+            var plainParseErrors = plain.ParseErrors.Select(Report).ToHashSet();
+            if (deferred.ParseErrors.Any(SourceProvenance.IsNeverPassingRead) && !plain.ParseErrors.Any(SourceProvenance.IsNeverPassingRead))
+            {
+                var reads = new DiagnosticBag();
+                NeverPassingReadValidator.Validate(plain.Parsed!.Root, reads, hostOperations: null);
+                plainParseErrors.UnionWith(reads.Select(Report));
+            }
+
             foreach (var diagnostic in deferred.ParseErrors)
             {
-                if (!plainParseErrors.Contains((diagnostic.Code, diagnostic.Span, diagnostic.Message)))
+                if (!plainParseErrors.Contains(Report(diagnostic)))
                     Fail($"the deferred parse reports {diagnostic.Code} at {diagnostic.Span}, which the plain parse does not: {diagnostic.Message}");
+            }
+
+            if (plain.ParseErrors.Count > 0 && plain.ParseErrors.All(SourceProvenance.IsNeverPassingRead))
+            {
+                census.NeverPassing++;
+                var paths = plain.ParseErrors.Where(diagnostic => TextAt(plainSource, diagnostic.Span!.Value).Contains('.')).Select(Report);
+                if (variant == Variant.Holder && !deferred.ParseErrors.Select(Report).SequenceEqual(paths))
+                    Fail($"the plain parse refuses {plain.ParseErrors.Count} read(s), the deferred parse {deferred.ParseErrors.Count}, and no module can change one that is a path: "
+                        + string.Join("; ", plain.ParseErrors.Select(static diagnostic => $"{diagnostic.Span} {diagnostic.Message}")));
             }
 
             var plainCodes = plain.ErrorCodes;
@@ -394,15 +430,16 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
 
     /// <summary>
     /// One sweep: no failing case, and the minimum counts that keep it from going empty (programs swept, pairs
-    /// compared by value, pairs with at least one host parameter, pairs whose reader is local-only).
+    /// compared by value, pairs with at least one host parameter, pairs whose reader is local-only, pairs whose plain twin
+    /// is refused for reads that can never pass alone).
     /// </summary>
     private async Task AssertSweep(string corpus, IReadOnlyList<CorpusProgram> programs, Variant variant, Shape shape,
-        int minimumSwept, int minimumValues, int minimumWithHostParameters, int minimumReaderLocalOnly)
+        int minimumSwept, int minimumValues, int minimumWithHostParameters, int minimumReaderLocalOnly, int minimumNeverPassing)
     {
         var census = await Sweep(programs, variant, shape);
         output.WriteLine($"{corpus} / {variant} / {shape}: programs {census.Programs}, swept {census.Swept}, "
             + $"with host parameters {census.WithHostParameters}, deferred regions {census.DeferredRegions}, "
-            + $"clean plain parses {census.CleanParses}, reader local-only {census.ReaderLocalOnly}");
+            + $"clean plain parses {census.CleanParses}, reader local-only {census.ReaderLocalOnly}, never-passing reads alone {census.NeverPassing}");
         output.WriteLine($"  compared: values {census.ComparedValues}, evaluation failures {census.ComparedEvaluationFailures}, "
             + $"front-end errors of the branch {census.ComparedFrontEndErrorsOfTheBranch}, syntax errors {census.ComparedSyntaxErrors}");
         foreach (var (reason, count) in census.Skips)
@@ -418,27 +455,30 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
             $"{census.WithHostParameters} pairs have a host parameter, expected at least {minimumWithHostParameters}");
         Assert.True(census.ReaderLocalOnly >= minimumReaderLocalOnly,
             $"{census.ReaderLocalOnly} pairs have a local-only reader, expected at least {minimumReaderLocalOnly}");
+        Assert.True(census.NeverPassing >= minimumNeverPassing,
+            $"{census.NeverPassing} plain twins are refused for never-passing reads alone, expected at least {minimumNeverPassing}");
     }
 
     // Measured 2026-11-17 (language-spec corpus, 581 programs): holder S1 581 swept / 233 values / 4 with host
     // parameters / 1 local-only reader; holder S2 581 / 230 / 346 / 33; open S1 567 / 228 / 2 / 1; open S2
-    // 567 / 225 / 340 / 33 (14 programs have a root open of their own).
+    // 567 / 225 / 340 / 33 (14 programs have a root open of their own). Plain twins refused for never-passing reads
+    // alone, measured 2026-12-12 over 987 programs: 37 (holder) and 36 (open), and 3 in each explorer sweep below.
 
     [Fact]
     public async Task LanguageSpecCorpus_HolderVariant_RootParameters()
-        => await AssertSweep("spec", SpecPrograms(), Variant.Holder, Shape.RootParameters, 500, 200, 1, 1);
+        => await AssertSweep("spec", SpecPrograms(), Variant.Holder, Shape.RootParameters, 500, 200, 1, 1, 25);
 
     [Fact]
     public async Task LanguageSpecCorpus_HolderVariant_RootAndCallableParameters()
-        => await AssertSweep("spec", SpecPrograms(), Variant.Holder, Shape.RootAndCallableParameters, 500, 200, 300, 25);
+        => await AssertSweep("spec", SpecPrograms(), Variant.Holder, Shape.RootAndCallableParameters, 500, 200, 300, 25, 25);
 
     [Fact]
     public async Task LanguageSpecCorpus_OpenVariant_RootParameters()
-        => await AssertSweep("spec", SpecPrograms(), Variant.Open, Shape.RootParameters, 500, 200, 1, 1);
+        => await AssertSweep("spec", SpecPrograms(), Variant.Open, Shape.RootParameters, 500, 200, 1, 1, 25);
 
     [Fact]
     public async Task LanguageSpecCorpus_OpenVariant_RootAndCallableParameters()
-        => await AssertSweep("spec", SpecPrograms(), Variant.Open, Shape.RootAndCallableParameters, 500, 200, 300, 25);
+        => await AssertSweep("spec", SpecPrograms(), Variant.Open, Shape.RootAndCallableParameters, 500, 200, 300, 25, 25);
 
     // Measured 2026-11-17 (semantic-explorer corpus, 2,564 programs, none with a root open): S1 2,564 swept /
     // 1,934 values / 2 with host parameters / 1 local-only reader; S2 2,564 / 1,920 / 1,117 / 41, in both variants.
@@ -446,22 +486,22 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
     [Fact]
     [Trait("Tier", "Slow")]
     public async Task SemanticExplorerCorpus_HolderVariant_RootParameters()
-        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Holder, Shape.RootParameters, 2400, 1800, 1, 1);
+        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Holder, Shape.RootParameters, 2400, 1800, 1, 1, 1);
 
     [Fact]
     [Trait("Tier", "Slow")]
     public async Task SemanticExplorerCorpus_HolderVariant_RootAndCallableParameters()
-        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Holder, Shape.RootAndCallableParameters, 2400, 1800, 1000, 30);
+        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Holder, Shape.RootAndCallableParameters, 2400, 1800, 1000, 30, 1);
 
     [Fact]
     [Trait("Tier", "Slow")]
     public async Task SemanticExplorerCorpus_OpenVariant_RootParameters()
-        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Open, Shape.RootParameters, 2400, 1800, 1, 1);
+        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Open, Shape.RootParameters, 2400, 1800, 1, 1, 1);
 
     [Fact]
     [Trait("Tier", "Slow")]
     public async Task SemanticExplorerCorpus_OpenVariant_RootAndCallableParameters()
-        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Open, Shape.RootAndCallableParameters, 2400, 1800, 1000, 30);
+        => await AssertSweep("explorer", ExplorerPrograms(), Variant.Open, Shape.RootAndCallableParameters, 2400, 1800, 1000, 30, 1);
 
     // ── The frame itself ────────────────────────────────────────────────────
 

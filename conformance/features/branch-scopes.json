@@ -196,10 +196,6 @@
         "expectedNeutral": "err localOnlyProperty"
       },
       {
-        "source": "F(0) = {\n  Lib = { public X = 1 }\n  Lib.X\n}\nF(n) = n\nF.Lib",
-        "expectedNeutral": "err localOnlyProperty"
-      },
-      {
         "source": "Outer = {\n  F(0) = {\n    Lib = { public X = 1 }\n    G = {\n      open Lib\n      X\n    }\n    G\n  }\n  F(n) = n\n  F(0)\n}\nOuter",
         "expectedNeutral": "ok raw=1 n=1"
       },
@@ -210,6 +206,16 @@
     ],
     "explanation": "A library declared inside a conditional branch classifies exactly like one declared in a parameterized body: its self-contained public members are exported, so any body nested in that branch may `open` it (or reach its members with dot access) — `X` is 1 inside `G`. What stays branch-local is the declaration's reach by name: a conditional exposes no members of its branches, so `F.Lib` and `open F.Lib` are refused at the family, and a sibling branch or the enclosing algorithm never sees `Lib` or `X`. A member that captures the branch's pattern binder is local-only for the same reason a parameter-capturing member is.",
     "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "conditional-branch-local-library-read-outside-the-family-refused",
+    "category": "conditionals",
+    "source": "F(0) = {\n  Lib = { public X = 1 }\n  Lib.X\n}\nF(n) = n\nF.Lib",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Lib' on `F` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+    "explanation": "A library declared inside a conditional branch is reachable within that branch only: a clause family exposes no members of its branches, so `F.Lib`, written at the root, selects a member declared only inside a branch of `F`. Such a read can never pass, so the program is refused before it runs, with the error the read would give if it ran.",
+    "notes": "Owner decision of 2026-12-11 (question 1 (a)): a written read of a member declared only inside clause branches can never pass, so it is refused before the program runs. Formerly probe 7 of `conditional-branch-local-library-is-openable-within-the-branch`, an evaluation error (`localOnlyProperty`) when the read ran."
   },
   {
     "id": "conditional-branch-local-library-does-not-leak-to-sibling-branches",

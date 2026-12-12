@@ -563,7 +563,7 @@ public enum DiagnosticCode
     /// its module on demand passes enclosing parameters to that module only explicitly: write
     /// <c>X(y)</c>. Reported by the selecting evaluation
     /// (<see cref="KatLangErrorCode.DeferredBranchForwardsEnclosingParameter"/>), never by the parse;
-    /// a branch that is never selected is never judged.
+    /// a branch that is never selected never reports it.
     /// </summary>
     DeferredBranchForwardsEnclosingParameter = 70,
 

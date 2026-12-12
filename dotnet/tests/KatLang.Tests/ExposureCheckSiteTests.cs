@@ -635,13 +635,13 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
     /// A LOAD-BEARING BRANCH IS CLASSIFIED FROM ITS PROVISIONAL BODY AND HELD TO IT WHEN IT MATERIALIZES. The decision's
     /// programs are written as the body of a clause that loads a module that provides nothing they name, beside the
     /// same text without the load (the construction of <see cref="DeferredProvisionalParitySweepTests"/>, which sweeps
-    /// every conformance case, these included). Both twins parse clean, classify the family and its reader alike, and
-    /// run to the same outcome: the check sites of the provisional contribution and of the materialized body agree, so
-    /// site selection alone never reports <c>DeferredBranchForwardsEnclosingParameter</c>. A twin that holds a read that
-    /// can never pass where it is written (THE NEVER-PASSING READ, owner decision of 2026-12-09, Option B; every shape
-    /// but <c>genuine</c>, whose outcomes until that decision were <c>1</c>, <c>2</c>, <c>1</c> and a run-time
-    /// <c>LocalOnlyProperty</c>) is refused with the same report in both: the plain one before the program runs, the
-    /// deferred one when its region materializes, before the region's body runs.
+    /// every conformance case, these included). Both twins classify the family and its reader alike, and run to the same
+    /// outcome: the check sites of the provisional contribution and of the materialized body agree, so site selection alone
+    /// never reports <c>DeferredBranchForwardsEnclosingParameter</c>. A twin that holds a read that can never pass where it
+    /// is written (THE NEVER-PASSING READ, owner decision of 2026-12-09, Option B; every shape but <c>genuine</c>, whose
+    /// outcomes until that decision were <c>1</c>, <c>2</c>, <c>1</c> and a run-time <c>LocalOnlyProperty</c>) is refused
+    /// before the program runs, with the same reports in both: the module is a value nothing the clause writes reads, so it
+    /// can change none of those reads (owner decision of 2026-12-11, question 2 (c)).
     /// </summary>
     [Theory]
     [InlineData("path", "F.H(1)", "LocalOnlyProperty")]
@@ -664,11 +664,10 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
 
         var plain = await Parser.ParseAsync(plainSource, Options());
         var deferred = await Parser.ParseAsync(deferredSource, Options());
-        // The eager pass judges no provisional body: the deferred twin's never-passing reads wait for its region.
         var refused = shape != "genuine";
         Assert.Equal(refused, plain.Diagnostics.Count > 0);
         Assert.All(plain.Diagnostics, static diagnostic => Assert.True(SourceProvenance.IsNeverPassingRead(diagnostic), diagnostic.Message));
-        Assert.Empty(deferred.Diagnostics);
+        Assert.Equal(plain.Diagnostics, deferred.Diagnostics);
         static (PropertyExposure, PropertyExposure) Exposures(ParseResult parsed)
         {
             var host = parsed.Root.Properties.Single(property => property.Name == "ZzHost").Value;
@@ -680,19 +679,14 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
 
         // The deferred placeholder publishes the family's provisional contribution. Its members receive
         // their individual classifications when the region materializes. Compare the written F subtree
-        // with its eager twin, including every required name and owner depth.
+        // with its eager twin, including every required name and owner depth. A refused program has no
+        // region to materialize: only an error-free parse publishes what a region compiles against.
         static Algorithm.Conditional Family(ParseResult parsed) =>
             Assert.IsType<Algorithm.Conditional>(Member(parsed.Root, "ZzHost", "ZzFam").Value);
         var region = Assert.Single(Family(deferred).Branches, branch => branch.Body.DeferredRegion is not null).Body.DeferredRegion!;
-        var loaded = await region.MaterializeAsync(CancellationToken.None);
-        if (refused)
+        if (!refused)
         {
-            // The materialized body is judged before it is handed out: its never-passing reads refuse it.
-            Assert.False(loaded.IsOk);
-            AssertTheRefusals(plain.Diagnostics, KatLangError.FromEvalError(loaded.Error));
-        }
-        else
-        {
+            var loaded = await region.MaterializeAsync(CancellationToken.None);
             Assert.True(loaded.IsOk, loaded.IsOk ? "" : loaded.Error.ToString());
             var eagerBody = Assert.Single(Family(plain).Branches, branch => branch.Body.Properties.Any(property => property.Name == "F")).Body;
             Assert.Equal(ExposureSettlementFrameChargeTests.Metadata(Member(eagerBody, "F").Value),
@@ -714,22 +708,9 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         Assert.DoesNotContain(nameof(KatLangErrorCode.DeferredBranchForwardsEnclosingParameter), deferredRun, StringComparison.Ordinal);
         if (refused)
         {
-            Assert.IsType<RunResult.ParseFailure>(plainResult);
-            AssertTheRefusals(plain.Diagnostics, Assert.Single(Assert.IsType<RunResult.EvalFailure>(deferredResult).Errors));
-        }
-
-        // A failed materialization is one error holding every diagnostic of the region, one line each, at the first one's
-        // span: the plain twin's never-passing reads in its order, the first line inside the frames of the calls that
-        // selected the region's branch.
-        static void AssertTheRefusals(IReadOnlyList<Diagnostic> expected, KatLangError actual)
-        {
-            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, actual.Code);
-            Assert.Equal(expected[0].Span, actual.Span);
-            var lines = actual.Message.ReplaceLineEndings("\n").Split('\n');
-            Assert.True(lines.Length == expected.Count && lines[0].EndsWith(expected[0].Message, StringComparison.Ordinal),
-                $"expected the refusals\n{string.Join("\n", expected.Select(static diagnostic => diagnostic.Message))}\nactual\n{actual.Message}");
-            for (var i = 1; i < lines.Length; i++)
-                Assert.Equal(expected[i].Message, lines[i]);
+            static IEnumerable<(KatLangErrorCode, SourceSpan?, string)> Reports(RunResult result)
+                => Assert.IsType<RunResult.ParseFailure>(result).Errors.Select(static error => (error.Code, error.Span, error.Message));
+            Assert.Equal(Reports(plainResult), Reports(deferredResult));
         }
     }
 

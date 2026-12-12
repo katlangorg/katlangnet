@@ -18,6 +18,11 @@ namespace KatLang;
 /// transparent reference it reads through — checked at the level that writes the <c>open</c>, the level a lookup
 /// consults.</item>
 /// </list>
+/// <para>A STEP THAT SELECTS A MEMBER DECLARED ONLY INSIDE CLAUSE BRANCHES can never pass either (owner decision of
+/// 2026-12-11, question 1 (a)): its receiver is a clause family, which exposes no member, so the step is refused wherever
+/// it is written, at the same sites, with the error the evaluator's selection gives it
+/// (<see cref="EvalError.LocalOnlyProperty"/> with <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>, its
+/// message; Lean <c>NeverPassingReason.branchOnly</c>).</para>
 /// <para>A check CAN NEVER PASS when a requirement of the checked member (Lean's exposure judgment, Q-59, gives them)
 /// names a parameter or clause binder whose owner is not lexically around the check's site: the level that binds it
 /// lies on the member's declaring chain below the first level that chain shares with the site's, so no activation of
@@ -46,16 +51,22 @@ namespace KatLang;
 /// region included — and an <c>open</c> walk through the reference is judged where that <c>open</c> is written (b).
 /// The two judgments are independent and neither rescues the other: <c>A = G.F</c> written outside <c>G</c> is refused
 /// at the row although <c>open A</c> written inside <c>G</c> would pass there. Every verdict depends only on the read
-/// and its lexical chain; nothing elsewhere in the program sets a finding aside. A DEFERRED MODULE REGION (Decision 2)
-/// is judged when it materializes, before any of its body runs, because a module the region opens can supply a name
-/// its body writes.</para>
+/// and its lexical chain; nothing elsewhere in the program sets a finding aside.</para>
+/// <para>A DEFERRED MODULE REGION (a clause body that loads a module) is judged when it materializes, before any of its
+/// body runs (Decision 2, 2026-12-10), because a module the region loads can supply a name its body writes. BEFORE
+/// SELECTION its written text is judged for the reads no module of the clause can change (owner decision of 2026-12-11,
+/// question 2 (c); <see cref="JudgeBeforeSelection"/>): a path whose head the owner walk finds without consulting any
+/// <c>open</c>, whose steps go through no opened name and no load value, and whose every check is made on a declaration
+/// written outside the clause, or on one the clause writes whose requirements its written text fixes
+/// (<see cref="ClauseText"/>); a branch-only step qualifies the same way. Everything else waits for selection. Nothing is
+/// fetched for it.</para>
 /// <para>The walk runs after exposure resolution, over the classified tree, with the scope regions of
 /// <see cref="OpenProviderValidator"/>: a user algorithm's or alias's body is one level, a clause family's own open
 /// list one level above its branch bodies, an inline open-target block a region at the prelude, a loaded module
 /// rooted at the prelude, a hoisted deconstruction source the rows of its written owner. It is DAG-safe (one visit per
 /// node per level) and records no traversal observation.</para>
 /// </summary>
-internal sealed class NeverPassingReadValidator : AstWalker
+internal sealed partial class NeverPassingReadValidator : AstWalker
 {
     private readonly DiagnosticBag _diagnostics;
     private readonly Dictionary<ElaboratedPropertyScope, HashSet<object>> _visited = new(ReferenceEqualityComparer.Instance);
@@ -142,10 +153,12 @@ internal sealed class NeverPassingReadValidator : AstWalker
     {
         FrontEndStack.Ensure();
         CancellationToken.ThrowIfCancellationRequested();
-        // A deferred region's provisional body is judged when it materializes, under the chain recorded at its branch.
-        if (algorithm.DeferredRegion is { } region)
+        // A deferred region's body is judged when it materializes, under the chain recorded at its branch; before that,
+        // its written text for the reads no module can change.
+        if (algorithm.DeferredRegion is { } region && _clause is null)
         {
             region.RecordNeverPassingReadPosition(_position);
+            JudgeBeforeSelection(algorithm, region);
             return;
         }
 
@@ -188,6 +201,17 @@ internal sealed class NeverPassingReadValidator : AstWalker
         }
     }
 
+    /// <summary>Enters <paramref name="level"/>, a level of the walked text; before selection it is a level the clause writes.</summary>
+    private void Enter(ElaboratedPropertyScope level) => _scope = _clause is { } clause ? clause.Enter(level) : level;
+
+    /// <summary>Judges the <c>open</c> list of the level just entered; before selection it is collected (<see cref="JudgeBeforeSelection"/>).</summary>
+    private void ReadOpenTargets(IReadOnlyList<Expr> opens)
+    {
+        if (opens.Count == 0) return;
+        if (_clause is { } clause) clause.Collected.Add(new(_scope, _position, Path: null, opens));
+        else JudgeOpenTargets(opens);
+    }
+
     /// <summary>The branch pattern of the body being entered, for its level alone (never a body nested in it).</summary>
     private Pattern? TakeEnteringPattern()
     {
@@ -207,10 +231,10 @@ internal sealed class NeverPassingReadValidator : AstWalker
     protected override void VisitUserAlgorithm(Algorithm.User algorithm)
     {
         var saved = _scope;
-        _scope = ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted, branchPattern: TakeEnteringPattern());
+        Enter(ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted, branchPattern: TakeEnteringPattern()));
         try
         {
-            JudgeOpenTargets(algorithm.Opens);
+            ReadOpenTargets(algorithm.Opens);
             foreach (var open in algorithm.Opens) VisitOpenExpression(open);
             foreach (var property in algorithm.Properties) VisitProperty(property);
             foreach (var row in algorithm.Output) VisitExpr(row);
@@ -225,10 +249,10 @@ internal sealed class NeverPassingReadValidator : AstWalker
     {
         var saved = _scope;
         var savedPosition = _position;
-        _scope = ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted, branchPattern: TakeEnteringPattern());
+        Enter(ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted, branchPattern: TakeEnteringPattern()));
         try
         {
-            JudgeOpenTargets(algorithm.Opens);
+            ReadOpenTargets(algorithm.Opens);
             foreach (var open in algorithm.Opens) VisitOpenExpression(open);
             foreach (var property in algorithm.Properties) VisitProperty(property);
             _position = algorithm.Target.Span ?? _position;
@@ -243,8 +267,8 @@ internal sealed class NeverPassingReadValidator : AstWalker
         _enteringPattern = null;
         if (algorithm.Opens.Count > 0)
         {
-            _scope = ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted);
-            JudgeOpenTargets(algorithm.Opens);
+            Enter(ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted));
+            ReadOpenTargets(algorithm.Opens);
             foreach (var open in algorithm.Opens) VisitOpenExpression(open);
         }
 
@@ -341,7 +365,9 @@ internal sealed class NeverPassingReadValidator : AstWalker
     {
         if (DecomposePath(dot) is { } path)
         {
-            JudgeValuePath(path.Head, path.Edges);
+            // Before selection a path is collected with its site, and judged once the walk has left the clause's text.
+            if (_clause is { } clause) clause.Collected.Add(new(_scope, _position, path, Opens: null));
+            else JudgeValuePath(path.Head, path.Edges);
             if (path.Head is Expr.AlgorithmExpr block)
                 VisitExpr(block);
         }
@@ -375,7 +401,11 @@ internal sealed class NeverPassingReadValidator : AstWalker
     /// (a) The checks a written static path makes where it is written: the member an <c>open</c> provides for its head
     /// (a name the owner walk does not find), then each member its steps select from a statically known structure,
     /// followed through transparent references as the evaluator's receiver resolution follows them. The first check
-    /// that can never pass is reported at its edge; a step that selects nothing statically ends the judgment.
+    /// that can never pass is reported at its edge; a step that selects nothing statically ends the judgment, and a step
+    /// whose receiver declares the member only inside its clause branches is reported (the evaluator's selection refuses
+    /// it before any miss route). Before selection (<see cref="JudgeBeforeSelection"/>) what a module of the clause can
+    /// change ends the judgment: a head the owner walk does not find, a structure the written text does not give, a
+    /// declaration of the clause it does not fix.
     /// </summary>
     private void JudgeValuePath(Expr head, List<Expr.DotCall> edges)
     {
@@ -388,12 +418,12 @@ internal sealed class NeverPassingReadValidator : AstWalker
                 var owned = ElaboratedScopeLookup.SelectOwnedDeclaration(site, name, ElaboratedScopeLookup.OwnParameterBindings.Instance);
                 if (owned.TryGetProperty(out var declaring, out var hit))
                 {
-                    receiver = ElaboratedScopeLookup.StaticStructureWithScopeAt(hit.Property.Value, declaring)
-                        ?? MaterializedStructure(hit.Property.Value, declaring);
+                    receiver = StructureAt(hit.Property.Value, declaring);
                     break;
                 }
 
-                if (owned.Kind != OwnedDeclarationKind.None || OpenedMember(site, name) is not { } opened) return;
+                // Before selection a name no level declares may be one a module of the clause supplies (RES-02).
+                if (_clause is not null || owned.Kind != OwnedDeclarationKind.None || OpenedMember(site, name) is not { } opened) return;
                 var provided = opened.Match.Hit.Property;
                 if (NeverPassing(provided, opened.MemberLevel, site) is { } failure)
                 {
@@ -401,12 +431,12 @@ internal sealed class NeverPassingReadValidator : AstWalker
                     return;
                 }
 
-                receiver = ElaboratedScopeLookup.StaticStructureWithScopeAt(opened.Match.Hit.Property.Value, opened.MemberLevel)
-                    ?? MaterializedStructure(opened.Match.Hit.Property.Value, opened.MemberLevel);
+                receiver = StructureAt(provided.Value, opened.MemberLevel);
                 break;
             }
             case Expr.AlgorithmExpr(var block):
-                receiver = ElaboratedScopeLookup.StaticStructureWithScopeAt(block, site) ?? MaterializedStructure(block, site);
+                _clause?.Write(block);
+                receiver = StructureAt(block, site);
                 break;
             default:
                 return;
@@ -416,24 +446,93 @@ internal sealed class NeverPassingReadValidator : AstWalker
         {
             CancellationToken.ThrowIfCancellationRequested();
             if (receiver is not { } known) return;
-            if (ElaboratedScopeLookup.TryLookupProperty(known.Structure, edge.Name) is not { } member) return;
+            if (ElaboratedScopeLookup.TryLookupProperty(known.Structure, edge.Name) is not { } member)
+            {
+                if (known.Structure.DefinesConditionalBranchProperty(edge.Name))
+                    ReportBranchOnly(edge);
+                return;
+            }
+
             var memberLevel = ElaboratedScopeLookup.BodyLevelOf(known.Structure, known.Scope.Level);
-            if (NeverPassing(member.Property, memberLevel, site) is { } failure)
+            if (Classified(known.Structure, member.Property) is not { } classified) return;
+            if (NeverPassing(classified, memberLevel, site) is { } failure)
             {
                 Report(edge, Evaluator.OpenExprName(edge.Target), member.Property, failure);
                 return;
             }
 
-            receiver = ElaboratedScopeLookup.StaticMemberStructure(known.Structure, known.Scope, edge.Name, member.Property.Value)
-                ?? MaterializedStructure(member.Property.Value, memberLevel);
+            receiver = MemberStructure(known, edge.Name, member.Property.Value, memberLevel);
         }
+    }
+
+    /// <summary>
+    /// The structure of <paramref name="value"/>, declared at <paramref name="declaring"/>, as the program gives it, or,
+    /// before selection, as the clause's written text does (<see cref="ClauseText.StructureOf"/>); null when it is not known.
+    /// </summary>
+    private (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? StructureAt(
+        Algorithm value, ElaboratedPropertyScope declaring)
+        => _clause is { } clause ? clause.StructureOf(value, declaring) : ProgramStructure(value, declaring);
+
+    private (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? ProgramStructure(
+        Algorithm value, ElaboratedPropertyScope declaring)
+        => ElaboratedScopeLookup.StaticStructureWithScopeAt(value, declaring)
+            ?? WrittenFamily(value, declaring)
+            ?? MaterializedStructure(value, declaring);
+
+    /// <summary><see cref="StructureAt"/> of the member <paramref name="name"/> of a known structure, declared at <paramref name="memberLevel"/>.</summary>
+    private (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? MemberStructure(
+        (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope) receiver, string name, Algorithm value,
+        ElaboratedPropertyScope memberLevel)
+    {
+        if (_clause is { } clause && (clause.Writes(receiver.Structure) || value is Algorithm.Alias { IsReference: true }))
+            return clause.StructureOf(value, memberLevel);
+        var known = ElaboratedScopeLookup.StaticMemberStructure(receiver.Structure, receiver.Scope, name, value)
+            ?? WrittenFamily(value, memberLevel)
+            ?? MaterializedStructure(value, memberLevel);
+        return _clause is { } text ? text.Outside(known) : known;
+    }
+
+    /// <summary>
+    /// The view of <paramref name="member"/>, a declaration of <paramref name="structure"/>, whose classification decides its
+    /// access check: the member itself, which its owner's exposure resolution classified. Before selection a declaration the
+    /// clause writes has no classification in the tree, and a read through it is judged only when the written text fixes what
+    /// it requires (<see cref="ClauseText.Fixed"/>); null when it does not, and the read waits, wherever it is written.
+    /// </summary>
+    private Property? Classified(Algorithm structure, Property member)
+        => _clause is { } clause && clause.Writes(structure) ? clause.Fixed(structure, member.Name) : member;
+
+    /// <summary>
+    /// A written clause family <paramref name="value"/>, declared at <paramref name="level"/>, is its own structure: it
+    /// declares no member, and its branches tell which names it declares only inside them. Null for any other value.
+    /// </summary>
+    private static (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? WrittenFamily(
+        Algorithm value, ElaboratedPropertyScope level)
+        => value is Algorithm.Conditional family ? (family, new ElaboratedScopeLookup.StaticStructureScope(level)) : null;
+
+    /// <summary>
+    /// A step that selects a member its receiver declares only inside clause branches (owner decision of 2026-12-11,
+    /// question 1 (a)): the receiver is a clause family, which exposes no member, so the read can never pass wherever it is
+    /// written. Reported with the error the evaluator's selection gives it — <see cref="EvalError.LocalOnlyProperty"/>
+    /// for the receiver as written and the member, <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>, and its
+    /// message — at the edge, never dropped (as <see cref="Report"/>).
+    /// </summary>
+    private void ReportBranchOnly(Expr.DotCall edge)
+    {
+        if (!(edge.Span is { } written ? _reported.Add((written, edge.Name)) : _reportedPositionlessReads.Add(edge)))
+            return;
+        var refusal = new EvalError.LocalOnlyProperty(Evaluator.OpenExprName(edge.Target), edge.Name, PropertyExposure.LocalOnlyConditionalAlgorithm);
+        _diagnostics.Add(new Diagnostic(KatLangError.FormatLocalOnlyProperty(refusal), DiagnosticSeverity.Error, edge.Span ?? _position)
+        {
+            Code = DiagnosticCode.LocalOnlyProperty,
+        });
     }
 
     /// <summary>(c) A name written alone that the owner walk does not find: the member an <c>open</c> provides for it.</summary>
     private void JudgeOpenedName(Expr.Resolve resolve)
     {
         var site = _scope;
-        if (!site.HasOpensInChain) return;
+        // Before selection a name an open provides may be one a module of the clause supplies first (RES-02).
+        if (_clause is not null || !site.HasOpensInChain) return;
         var owned = ElaboratedScopeLookup.SelectOwnedDeclaration(site, resolve.Name, ElaboratedScopeLookup.OwnParameterBindings.Instance);
         if (owned.Kind != OwnedDeclarationKind.None || OpenedMember(site, resolve.Name) is not { } opened) return;
         var provided = opened.Match.Hit.Property;
@@ -491,19 +590,14 @@ internal sealed class NeverPassingReadValidator : AstWalker
         {
             case Expr.Resolve(var name):
             {
-                ElaboratedPropertyScope? found = null;
-                PropertyLookupHit hit = default;
-                for (var level = from; level is not null; level = level.Parent)
-                {
-                    if (level.TryLookupOwnProperty(name) is { } own) { found = level; hit = own; break; }
-                }
-
-                if (found is null) return null;
+                var owned = ElaboratedScopeLookup.SelectOwnedDeclaration(from, name, ElaboratedScopeLookup.OwnParameterBindings.Instance);
+                if (!owned.TryGetProperty(out var found, out var hit)) return null;
                 value = hit.Property.Value;
                 declaring = found;
                 break;
             }
             case Expr.AlgorithmExpr(var block):
+                if (_clause is { } clause && clause.Declares(from)) clause.Write(block);
                 value = block;
                 declaring = isTarget ? ElaboratedScopeLookup.OpenBlockHeadLevel(from) : from;
                 break;
@@ -515,14 +609,14 @@ internal sealed class NeverPassingReadValidator : AstWalker
         foreach (var step in steps)
         {
             if (Cross(site, value, declaring, trail) is { } crossed) return crossed;
-            if ((ElaboratedScopeLookup.StaticStructureWithScopeAt(value, declaring) ?? MaterializedStructure(value, declaring))
-                is not { } known) return null;
+            if (StructureAt(value, declaring) is not { } known) return null;
             var member = isTarget
                 ? ElaboratedScopeLookup.TryLookupPublicProperty(known.Structure, step)
                 : ElaboratedScopeLookup.TryLookupProperty(known.Structure, step);
             if (member is null) return null;
             var memberLevel = ElaboratedScopeLookup.BodyLevelOf(known.Structure, known.Scope.Level);
-            if (NeverPassing(member.Value.Property, memberLevel, site) is { } failure)
+            if (Classified(known.Structure, member.Value.Property) is not { } classified) return null;
+            if (NeverPassing(classified, memberLevel, site) is { } failure)
                 return new OpenFailure(text, member.Value.Property, failure);
             value = member.Value.Property.Value;
             declaring = memberLevel;
@@ -543,7 +637,7 @@ internal sealed class NeverPassingReadValidator : AstWalker
             if (reference.Target.UnwrapGraceOperand() is not Expr target) return null;
             var head = target.OpenTargetHead(out var steps);
             if (head is not (Expr.Resolve or Expr.AlgorithmExpr)) return null;
-            var own = ElaboratedScopeLookup.CreateScope(reference, declaring);
+            var own = _clause is { } clause ? clause.BodyOf(reference, declaring) : ElaboratedScopeLookup.CreateScope(reference, declaring);
             return WalkOpenPath(site, own, head, steps, isTarget: false, trail);
         }
         finally { trail.Remove(reference); }
@@ -687,8 +781,9 @@ internal sealed class NeverPassingReadValidator : AstWalker
     /// <summary>
     /// The structure of a body a deferred region declares. The recorded chain's completed facts were built before the
     /// region's body was loaded, so they know no structure the body declares; a plain body declared there (no transparent
-    /// reference, no clause family) is its own structure, declared at <paramref name="level"/>. Null outside a region and
-    /// for any other value, which the judgment then leaves to the evaluator.
+    /// reference) is its own structure, declared at <paramref name="level"/>, as a clause family is
+    /// (<see cref="WrittenFamily"/>). Null outside a region and for any other value, which the judgment then leaves to
+    /// the evaluator.
     /// </summary>
     private (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? MaterializedStructure(
         Algorithm value, ElaboratedPropertyScope level)
@@ -698,7 +793,9 @@ internal sealed class NeverPassingReadValidator : AstWalker
                 : null;
 
     /// <summary>
-    /// A DAG-safe scan for a local-only member or a deferred body whose enclosing position must survive materialization.
+    /// A DAG-safe scan for a local-only member, a clause family whose branches declare members (a step may select one of
+    /// them through the family), or a deferred body, whose written text is judged and whose enclosing position must survive
+    /// materialization.
     /// </summary>
     private sealed class RequiresWalk : AstWalker
     {
@@ -719,8 +816,19 @@ internal sealed class NeverPassingReadValidator : AstWalker
         {
             FrontEndStack.Ensure();
             if (_found || !_seen.Add(algorithm)) return;
-            if (algorithm.DeferredRegion is not null) _found = true;
+            if (algorithm.DeferredRegion is not null || algorithm is Algorithm.Conditional family && DeclaresBranchMembers(family))
+                _found = true;
             else base.VisitAlgorithm(algorithm);
+        }
+
+        private static bool DeclaresBranchMembers(Algorithm.Conditional family)
+        {
+            foreach (var branch in family.Branches)
+            {
+                if (branch.Body.Properties.Count > 0) return true;
+            }
+
+            return false;
         }
 
         protected override void VisitProperty(Property property)

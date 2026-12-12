@@ -65,13 +65,6 @@ public class ChainedDotStructuralPrecedenceTests
         return success.ToDisplayString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
-    private static EvalError InnermostErrorOf(string source)
-    {
-        var result = EvalFull(source);
-        Assert.True(result.IsError, "Expected an evaluation error but the program evaluated successfully.");
-        return Innermost(result.Error);
-    }
-
     private static Property FindProperty(Algorithm root, params string[] path)
     {
         var current = root;
@@ -127,7 +120,7 @@ public class ChainedDotStructuralPrecedenceTests
         return new Expr.AlgorithmExpr(parsed.Root);
     }
 
-    /// <summary><see cref="InnermostErrorOf"/> for the tree of a refused source (<see cref="RefusedSourceTree"/>).</summary>
+    /// <summary>The innermost evaluation error of the tree of a refused source (<see cref="RefusedSourceTree"/>).</summary>
     private static EvalError InnermostHostTreeErrorOf(string source, string member)
     {
         var result = Evaluator.Run(RefusedSourceTree(source, member));
@@ -355,7 +348,10 @@ public class ChainedDotStructuralPrecedenceTests
     [Fact]
     public void ConditionalIntermediateMember_IsAnError_NeverAFallback()
     {
-        var chained = InnermostErrorOf(ConditionalIntermediate + "\nR(v) = 99\n\nC.Q.R");
+        // A member declared only inside clause branches is never reachable structurally, so the read can never pass: the
+        // source is refused before it runs (owner decision of 2026-12-11, question 1 (a)), and its tree keeps the
+        // evaluator's refusal pinned here.
+        var chained = InnermostHostTreeErrorOf(ConditionalIntermediate + "\nR(v) = 99\n\nC.Q.R", "Q");
         var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(chained);
         Assert.Equal(("C", "Q", PropertyExposure.LocalOnlyConditionalAlgorithm),
             (localOnly.ObjectDesc, localOnly.PropertyName, localOnly.Exposure));
@@ -372,14 +368,13 @@ public class ChainedDotStructuralPrecedenceTests
         string declarations, string receiver, string tail)
     {
         // Keep every tail name bound so the root's unresolved-input check
-        // cannot pre-empt the structural failure under test. The local-only
-        // intermediate's read is written at the root, where it can never pass:
-        // its sources are refused before running (Option B, 2026-12-09), and
-        // their trees keep the evaluator's refusal pinned here.
+        // cannot pre-empt the structural failure under test. Each intermediate's
+        // read is written at the root, where it can never pass: its sources are
+        // refused before running (Option B, 2026-12-09, and, for the member
+        // declared only inside clause branches, the owner decision of 2026-12-11,
+        // question 1 (a)), and their trees keep the evaluator's refusal pinned here.
         var prefix = declarations + "\nR(v) = 99\nS(v) = 99\n";
-        Expr Tree(string source) => declarations == LocalOnlyIntermediate
-            ? RefusedSourceTree(source, "Sub")
-            : AsyncEvaluationHarness.Ast(source);
+        Expr Tree(string source) => RefusedSourceTree(source, declarations == LocalOnlyIntermediate ? "Sub" : "Q");
         var direct = Evaluator.Run(Tree(prefix + receiver));
         Assert.True(direct.IsError);
         var expected = Assert.IsType<EvalError.LocalOnlyProperty>(Innermost(direct.Error));
@@ -584,7 +579,8 @@ public class ChainedDotStructuralPrecedenceTests
         // a fallback), so the chain keeps navigating and the leaf edge's declared member
         // never selects the fallback. A conditional-branch member stays a known failure: the
         // family exposes no structural members at all.
-        // (Written at the root, the read can never pass: the source is refused before it runs, Option B.)
+        // (Written at the root, neither read can pass: each source is refused before it runs, Option B and, for the
+        // conditional-branch member, the owner decision of 2026-12-11, question 1 (a).)
         var localOnlyRoot = SourceProvenance.ParseAllowingNeverPassingReads(LocalOnlyIntermediate + "\nG.Sub.Q").Root;
         var g = Assert.Single(localOnlyRoot.Properties, p => p.Name == "G").Value;
         var localOnlyEdge = Assert.IsType<Expr.DotCall>(localOnlyRoot.Output[^1]);
@@ -596,7 +592,7 @@ public class ChainedDotStructuralPrecedenceTests
         Assert.Same(Assert.Single(g.Properties, p => p.Name == "Sub").Value, navigated.Algorithm);
         Assert.Equal(LexicalFallbackSelection.Never, localOnlyEdge.GetLexicalFallbackSelection(navigated));
 
-        var conditionalRoot = SourceProvenance.ParseValid(ConditionalIntermediate + "\nC.Q.R").Root;
+        var conditionalRoot = SourceProvenance.ParseAllowingNeverPassingReads(ConditionalIntermediate + "\nC.Q.R").Root;
         var c = Assert.Single(conditionalRoot.Properties, p => p.Name == "C").Value;
         var conditionalEdge = Assert.IsType<Expr.DotCall>(conditionalRoot.Output[^1]);
         var failing = conditionalEdge.Target.ResolveStaticStructuralMemberProvider(

@@ -31,7 +31,8 @@ internal static partial class ImplicitArgumentResolver
             Level = operation.ResolverLevel(context.Declaring),
             Diagnostics = diagnostics,
             Modules = modules,
-            // The program's materializations identify their elaborations as one admission run would (MaterializedElaborations).
+            // The program's materializations identify their elaborations as one admission run would, against the program's
+            // provisional views among others (MaterializedElaborations).
             Elaborations = modules.MaterializationElaborations(ModuleUnitPass.Resolution, operation.Queries.OperationToken),
         };
         var map = CompletedSignatureMap(context.Declaring, run);
@@ -169,6 +170,9 @@ internal static partial class ImplicitArgumentResolver
 
         run.Selected = selected;
         run.ProvisionalResolutions++;
+        // The body is elaborated again when it materializes, so a block this view changes holds an elaboration identity
+        // (FrontEndElaborations).
+        using var identified = run.Elaborations?.EnterDeferredBranch(region);
         try
         {
             var resolved = ProcessAlgorithm(body, parentParamMap, forwardable, isRoot: false, observations, diagnostics: null, context, run);
@@ -191,7 +195,8 @@ internal static partial class ImplicitArgumentResolver
     /// in first-occurrence order). None of the body's forwardings is charged to its family, so its materialization can be
     /// refused for a forwarding to the program's OWN callable, and the refusal then must not blame a module for it
     /// (<c>DeferredModuleRegion.ReportUnchargedEnclosingParameters</c> words it from this record). The record decides
-    /// nothing, and nothing is reported here: the refused group is not a program's error.
+    /// no materialization's verdict (the judgment before selection uses it to defer unresolved references), and nothing is reported
+    /// here: the refused group is not a program's error.
     /// <para>The fact rides the region the TREE holds, like every other context of the occurrence: every later fork copies
     /// it (<see cref="DeferredModuleRegion.WithExposure"/>), and a placeholder met inside a materialization's run gets its
     /// own from that run. No side table, and no region already placed in a tree is changed: the body returned is a new

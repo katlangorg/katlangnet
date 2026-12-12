@@ -486,7 +486,8 @@ public class EvaluatorHigherOrderTests
                         }
                         Outer.Inner
                         """,
-                "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.");
+                "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+                refusedBeforeRunning: true);
     }
 
     [Fact]
@@ -504,7 +505,8 @@ public class EvaluatorHigherOrderTests
                         }
                         Outer.Second
                         """,
-                "Property 'Second' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.");
+                "Property 'Second' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+                refusedBeforeRunning: true);
     }
 
     [Fact]

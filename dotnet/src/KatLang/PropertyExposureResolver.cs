@@ -642,8 +642,17 @@ internal static class PropertyExposureResolver
         public SharedBodyCensus? SharedBodies;
 
         /// <summary>
+        /// Whether this run classifies a loading clause's PROVISIONAL body (<see cref="ClassifyProvisionalBranch"/>). An
+        /// inline open block has a separate prelude-rooted analysis (<see cref="ClassifyProvisionalOpenBlock"/>).
+        /// </summary>
+        public bool Provisional;
+
+        /// <summary>
         /// The declaration identities of this run's classifications (<see cref="FrontEndElaborations"/>); null when the
-        /// run's output holds every declaration once, and in a deferred unit's own run, whose body joins after admission.
+        /// run's output holds every declaration once and no deferred branch. A deferred materialization's run is given the
+        /// table its program's materializations share (<see cref="MaterializedElaborations"/>). The view that a deferred
+        /// branch's placeholder holds is published without a classification, so this pass identifies nothing there, and the
+        /// run that classifies one privately (<see cref="Provisional"/>) has no table.
         /// </summary>
         public FrontEndElaborations? Elaborations;
 
@@ -893,6 +902,7 @@ internal static class PropertyExposureResolver
     {
         if (!run.Modules.TryGet(ModuleUnitPass.Exposure, module, out var classified))
         {
+            using var identified = run.Elaborations?.EnterModule();
             classified = ProcessScopeBody(module, parent.Root, summaryMemo, observations, run);
             run.Modules.Add(ModuleUnitPass.Exposure, module, classified);
         }
@@ -1009,6 +1019,7 @@ internal static class PropertyExposureResolver
 
         IReadOnlyList<Expr> rewrittenOpens = algorithm.Opens.Count == 0 && sharesEmptyLists
             ? Array.Empty<Expr>()
+            : run.Provisional ? algorithm.Opens
             : RewriteExprList(
                 algorithm.Opens,
                 new ExposureWalkMemos(summaryMemo, observations, OpenTargetRegion(finalLevel, levelScope, run), run));
@@ -5964,7 +5975,7 @@ internal static class PropertyExposureResolver
         // under the one rule exactly like every other body, in the region the family's own
         // level enters them at (OpenTargetRegion).
         var lookupFamily = ElaboratedScopeLookup.CreateScope(algorithm, memos.Scope.PropertyScope, completedContext: completedContext);
-        var rewrittenOpens = RewriteExprList(
+        var rewrittenOpens = memos.Run.Provisional ? algorithm.Opens : RewriteExprList(
             algorithm.Opens,
             new ExposureWalkMemos(memos.SummaryMemo, memos.Observations, OpenTargetRegion(memos.Scope, lookupFamily, memos.Run), memos.Run));
 
@@ -6125,6 +6136,64 @@ internal static class PropertyExposureResolver
             return byName != 0 ? byName : level.OwnerDepth(left.Owner).CompareTo(level.OwnerDepth(right.Owner));
         });
         return missing;
+    }
+
+    /// <summary>
+    /// THE CLASSIFICATION OF A LOADING CLAUSE'S WRITTEN TEXT, read before the clause is selected (owner decision of
+    /// 2026-12-11, question 2 (c); <c>NeverPassingReadValidator</c>'s judgment before selection): a classified VIEW of
+    /// <paramref name="placeholder"/>, the provisional body the tree holds, elaborated as if the clause's modules were
+    /// empty. It is the ordinary body walk under the ONE rule (<see cref="ClassifyDeclaredProperty"/>) and the chain the
+    /// eager walk recorded at the branch (<paramref name="context"/>), as <see cref="ElaborateDeferredBranch"/> classifies
+    /// the body that materializes, so a declaration no module of the clause can change is classified here as it is there.
+    /// <para>The view is the caller's alone: nothing is published, sealed or placed in the tree, no traversal
+    /// observation is recorded, and every settlement frame is charged to <paramref name="ledger"/>, the caller's own,
+    /// whose refusal (<see cref="StaticQueryLimitExceededException"/>) is the caller's to answer. The recorded chain lives
+    /// as long as the tree and its lookup cache belongs to the materialization attempts (<see cref="OpenMemberIndexCache"/>),
+    /// so the family's own level is built again here, over a cache of its own that every level of the view inherits; the
+    /// levels around the family stay the recorded ones. Null when the branch has no completed structural context.</para>
+    /// </summary>
+    internal static Algorithm? ClassifyProvisionalBranch(Algorithm placeholder, DeferredBranchContext context, Pattern pattern,
+        StaticQueryResourceBudget ledger, CancellationToken cancellationToken)
+    {
+        var recorded = context.Scope;
+        var family = new SummaryScope(recorded.Parent,
+            ElaboratedScopeLookup.CreateScope(recorded.Algorithm!, recorded.PropertyScope.Parent, memberIndexes: new OpenMemberIndexCache(),
+                completedContext: recorded.PropertyScope.CompletedContext),
+            NoSummaries, recorded.Parameters, recorded.Algorithm, recorded.ParentDistance);
+        if (CompletedStructureContext.For(placeholder, family.PropertyScope, pattern) is not { } structural)
+            return null;
+        var run = new ExposureRun(observations: null, ledger, cancellationToken)
+        {
+            SharedBodies = SharedBodyCensus.Of(placeholder, cancellationToken),
+            Provisional = true,
+        };
+        var summaryMemo = new PropertyDependencyGraphBuilder.SummaryMemo
+        {
+            SharedBodies = run.SharedBodies,
+            CancellationToken = cancellationToken,
+        };
+        PropertyDependencyGraphBuilder.AdmitProvisionalFrames(placeholder, structural, summaryMemo);
+        return ProcessAlgorithm(placeholder, family, summaryMemo, observations: null, run, structural);
+    }
+
+    /// <summary>
+    /// An inline open block has no declaring chain beyond the prelude (MOD-06). Its context in the eager program
+    /// has no body and lies outside the placeholder's provisional frames. Analyze the already bound block in its
+    /// own region with the same prelude, including host operations. The snapshot and classification stay private.
+    /// </summary>
+    internal static Algorithm ClassifyProvisionalOpenBlock(Algorithm block, Algorithm prelude, SourceProcessingLimits limits,
+        StaticQueryResourceBudget ledger, CancellationToken cancellationToken)
+    {
+        var measurement = StaticStructureAdmission.Measure(block, prelude, limits, cancellationToken: cancellationToken);
+        var operation = new StaticStructureOperation(block, measurement.Limits, prelude, StaticAstPhase.Resolved, cancellationToken);
+        var structural = AnalyzedStaticStructures.Project(operation, operation.Root, cancellationToken: cancellationToken);
+        ledger.Work(operation.Queries.Resources.WorkCharged, cancellationToken);
+        var root = ElaboratedScopeLookup.CreateScope(prelude, memberIndexes: new OpenMemberIndexCache(),
+            completedContext: structural.Facts.Context(structural.Facts.PreludeKey));
+        var parent = new SummaryScope(null, root, NoSummaries, structural.Facts.Facts(structural.Facts.PreludeKey)?.Parameters, prelude);
+        var run = new ExposureRun(observations: null, ledger, cancellationToken);
+        var memo = new PropertyDependencyGraphBuilder.SummaryMemo { CancellationToken = cancellationToken };
+        return ProcessAlgorithm(block, parent, memo, observations: null, run, structural);
     }
 
     /// <summary>

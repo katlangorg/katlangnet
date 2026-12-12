@@ -223,6 +223,9 @@ public class SemanticExplorerLeanArtifactTests
                 // so it never reaches evaluation either (Lean's `neverPassingReads` judges the same reads).
                 "special__openLocalOnlyCapturedParamsOutsideOwner",
                 "special__huntA7Anchor1H09ContainerReadAtRoot",
+                // ... and so is a read of a member declared only inside clause branches (owner decision of 2026-12-11,
+                // question 1 (a)).
+                "special__huntA7Dot1D04BranchMember",
             ])
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToList();

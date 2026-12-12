@@ -179,8 +179,10 @@ internal sealed partial class StaticStructureOperation
     /// than one path reaches (<see cref="SharesProgramBodies"/>) is elaborated once per binding region, or is kept as
     /// written by a host-supplied scope beside its elaboration; a declaration that deferred placeholders carry twice
     /// (<see cref="RepeatsDeferredDeclarations"/>) is elaborated once per region that materializes. Otherwise the
-    /// program is a tree of distinct declarations and each has exactly one elaboration per pass: a parsed program, with
-    /// or without a module loaded twice, gives no identity and compares nothing, and neither do its materializations.
+    /// program is a tree of distinct declarations, as a parsed program is, with or without a module loaded twice, and
+    /// each has exactly one elaboration per pass, except in the body of a deferred branch, which is elaborated
+    /// provisionally and again when it materializes: the passes then identify what they elaborate there and nothing else
+    /// (<see cref="ProgramElaborations"/>).
     /// </summary>
     internal bool MayHoldOneDeclarationTwice => RepeatsDeclarations || SharesProgramBodies || RepeatsDeferredDeclarations;
 
@@ -218,27 +220,27 @@ internal sealed partial class StaticStructureOperation
 
     /// <summary>
     /// The elaborations this program's passes and its deferred materializations give an identity of their own
-    /// (<see cref="MaterializedElaborations"/>): created when the admitted tree can hold one declaration twice
-    /// (<see cref="MayHoldOneDeclarationTwice"/>) and holds a deferred region (<see cref="HoldsDeferredRegions"/>), null
-    /// otherwise. The passes record into it (<see cref="NewElaborations"/>), and the program's evaluable elaboration
-    /// publishes it for the materializations.
+    /// (<see cref="MaterializedElaborations"/>): created when the admitted tree holds a deferred region
+    /// (<see cref="HoldsDeferredRegions"/>), whose body every program elaborates more than once, and null otherwise. When
+    /// the tree can hold one declaration twice elsewhere (<see cref="MayHoldOneDeclarationTwice"/>) every elaboration is
+    /// identified, otherwise those of the deferred branches' bodies only. The passes record into it
+    /// (<see cref="NewElaborations"/>), and the program's evaluable elaboration publishes it for the materializations.
     /// </summary>
     internal MaterializedElaborations? ProgramElaborations
-        => MayHoldOneDeclarationTwice && HoldsDeferredRegions ? _programElaborations ??= new(ConflictingDeclarations) : null;
+        => HoldsDeferredRegions
+            ? _programElaborations ??= new(ConflictingDeclarations, deferredBranchesOnly: !MayHoldOneDeclarationTwice)
+            : null;
 
     /// <summary>
     /// The declaration identities of the elaborations of <paramref name="pass"/> (<see cref="FrontEndElaborations"/>);
-    /// null when the pass needs none (<see cref="MayHoldOneDeclarationTwice"/>). In a program with deferred regions the
-    /// table also records each identity it gives for the program's materializations (<see cref="ProgramElaborations"/>).
+    /// null when the pass needs none: the tree can hold no declaration twice (<see cref="MayHoldOneDeclarationTwice"/>)
+    /// and holds no deferred region. In a program with deferred regions the table also records each identity it gives for
+    /// the program's materializations (<see cref="ProgramElaborations"/>).
     /// </summary>
     internal FrontEndElaborations? NewElaborations(ModuleUnitPass pass)
-    {
-        if (!MayHoldOneDeclarationTwice)
-            return null;
-        return ProgramElaborations is { } program
-            ? program.BeginProgramPass(pass, Queries.OperationToken)
-            : new(ConflictingDeclarations, cancellationToken: Queries.OperationToken);
-    }
+        => ProgramElaborations is { } program ? program.BeginProgramPass(pass, Queries.OperationToken)
+            : MayHoldOneDeclarationTwice ? new(ConflictingDeclarations, cancellationToken: Queries.OperationToken)
+            : null;
 
     /// <summary>Admission walked every reachable node of this operation's tree, its prelude included, and met no open list.</summary>
     internal bool AdmittedWithoutOpens { get; init; }

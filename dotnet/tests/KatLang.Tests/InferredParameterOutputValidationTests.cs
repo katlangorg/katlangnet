@@ -228,7 +228,7 @@ public sealed class InferredParameterOutputValidationTests
     /// <summary>
     /// A deferred branch body is judged when its region materializes: a name its module supplies is
     /// no parameter (the evaluator gate used to reject this program at the start of every run, the
-    /// branch selected or not), a branch never selected cannot fail, and a selected body that IS
+    /// branch selected or not), a branch never selected cannot fail by this rule, and a selected body that IS
     /// invalid fails with the positioned front-end diagnostic.
     /// </summary>
     [Theory]

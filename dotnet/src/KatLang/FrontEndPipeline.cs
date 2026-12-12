@@ -542,8 +542,8 @@ internal static class FrontEndPipeline
         {
             deferredOperation = operation;
             // The program's materializations identify their elaborations against the ones these passes gave an identity,
-            // when the output can hold one declaration twice (MaterializedElaborations); the evaluable elaboration
-            // publishes the table.
+            // those of the provisional views included (MaterializedElaborations); the evaluable elaboration publishes the
+            // table.
             if (operation.ProgramElaborations is { } programElaborations)
                 modules.StageMaterializedElaborations(programElaborations);
         }
@@ -712,7 +712,7 @@ internal static class FrontEndPipeline
         /// <summary>
         /// The declaration identities of the exposure pass's classifications (<see cref="FrontEndElaborations"/>), handed
         /// over by the admission operation's frame, which ends before exposure; null when the operation's graph holds
-        /// every declaration once.
+        /// every declaration once and no deferred branch.
         /// </summary>
         public FrontEndElaborations? ExposureElaborations { get; set; }
 

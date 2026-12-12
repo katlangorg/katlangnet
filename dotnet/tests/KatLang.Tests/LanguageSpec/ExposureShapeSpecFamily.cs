@@ -148,7 +148,7 @@ internal static class ExposureShapeSpecFamily
     // alike, with the download charged (the front end cannot know the module's text, so the outside
     // read is not refused before running). The eager twin forwards `y` as usual: `A` is local-only
     // there, so its outside read `F.A` can never pass and is refused before running, after the
-    // front end loaded the holder. Never selected, the branch is never judged: `A` stays the
+    // front end loaded the holder. Never selected, the branch never materializes: `A` stays the
     // exported `0`.
     private static readonly RowOutcomes ModuleMemberCaptureSelected = new(new(DeferredForwardingRefused, 1), new(DeferredForwardingRefused, 1), new(DeferredForwardingRefused, 1));
     private static readonly RowOutcomes ModuleMemberCaptureEager = new(new("ok 5, 7", 1), new(DeferredRefusedBeforeRunning, 1), new(DeferredRefusedBeforeRunning, 1));

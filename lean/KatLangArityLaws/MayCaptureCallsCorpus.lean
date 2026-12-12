@@ -24,11 +24,11 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5189
-- guarded: 4951 (845 may capture calls, 4106 cannot)
-- excluded: 238
-  language-spec: 984 programs, 775 guarded (147 may capture calls), 168 with a local-only member, 185 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
-  explorer: 2821 programs, 2806 guarded (131 may capture calls), 64 with a local-only member, 15 excluded: the source does not parse (Lean has no surface parser)
+- corpus programs: 5192
+- guarded: 4950 (845 may capture calls, 4105 cannot)
+- excluded: 242
+  language-spec: 987 programs, 775 guarded (147 may capture calls), 168 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  explorer: 2821 programs, 2805 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 470 programs, 470 guarded (166 may capture calls)
@@ -4351,7 +4351,6 @@ def languageSpecProgramsWithLocalOnlyMember : Nat := 168
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Dot1D01ChainFallback == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Dot1D02DeclaredString == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Dot1D03LexicalStringIgnored == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Dot1D04BranchMember == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Dot1D05PrivateStructural == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Dot1D06SpreadReceiver == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__huntA7Anchor1H01StatedCarriedContainer == false
@@ -7161,7 +7160,6 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__huntA7Dot1D01ChainFallback,
   SemanticExplorerCases.case_special__huntA7Dot1D02DeclaredString,
   SemanticExplorerCases.case_special__huntA7Dot1D03LexicalStringIgnored,
-  SemanticExplorerCases.case_special__huntA7Dot1D04BranchMember,
   SemanticExplorerCases.case_special__huntA7Dot1D05PrivateStructural,
   SemanticExplorerCases.case_special__huntA7Dot1D06SpreadReceiver,
   SemanticExplorerCases.case_special__huntA7Anchor1H01StatedCarriedContainer,
@@ -7236,7 +7234,7 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__huntA14Open1O06CountUserCallable,
   SemanticExplorerCases.case_special__huntA14Open1O09OpenPrivateNotProvided
 ]
-#guard explorerPrograms.length == 2806
+#guard explorerPrograms.length == 2805
 #guard (explorerPrograms.filter Expr.mayCaptureCalls).length == 131
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
@@ -10054,5 +10052,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4951 gate guards over 5189 corpus programs.
+-- 4950 gate guards over 5192 corpus programs.
 end KatLang.MayCaptureCallsCorpus

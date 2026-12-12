@@ -103,10 +103,9 @@ internal sealed class ModuleUnitRegistry
 
     /// <summary>
     /// The elaborations of this program that hold an identity of their own, which its deferred materializations read and
-    /// add to (<see cref="MaterializedElaborations"/>): published by the program's evaluable elaboration when its admission
-    /// found that its passes' output can hold one declaration twice
-    /// (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>); null otherwise, and then no materialization
-    /// gives an identity. Read and written inside the loader's materialization gate only, after the elaboration that
+    /// add to (<see cref="MaterializedElaborations"/>): published by the program's evaluable elaboration when it holds a
+    /// deferred branch (<see cref="StaticStructureOperation.ProgramElaborations"/>); null before that, and for a program
+    /// that holds none. Read and written inside the loader's materialization gate only, after the elaboration that
     /// publishes it.
     /// </summary>
     internal MaterializedElaborations? MaterializedElaborations { get; private set; }
@@ -209,10 +208,11 @@ internal sealed class ModuleUnits(ModuleUnitRegistry? registry = null)
 
     /// <summary>
     /// The identity table of this DEFERRED MATERIALIZATION's <paramref name="pass"/> (<see cref="MaterializedElaborations"/>):
-    /// it reads every elaboration the program's passes and its earlier materializations gave an identity of its own, and
-    /// what it adds is published by <see cref="Publish"/> with this operation's units, or dropped with an attempt that
-    /// publishes nothing.
-    /// Null when the program's registry holds no shared table (a parsed program), and without a registry.
+    /// it reads every elaboration the program's passes, their provisional views of the deferred branches included, and
+    /// its earlier materializations gave an identity of its own, and what it adds is published by <see cref="Publish"/>
+    /// with this operation's units, or dropped with an attempt that publishes nothing.
+    /// Null without a registry, and when the program's registry holds no shared table: no evaluable elaboration of the
+    /// program published one.
     /// </summary>
     internal FrontEndElaborations? MaterializationElaborations(ModuleUnitPass pass, CancellationToken cancellationToken)
     {
@@ -226,8 +226,7 @@ internal sealed class ModuleUnits(ModuleUnitRegistry? registry = null)
 
     /// <summary>
     /// Stages the identity table the program's materializations will share (<see cref="ModuleUnitRegistry.MaterializedElaborations"/>):
-    /// called by the admission of an elaboration with deferred regions whose output can hold one declaration twice, and
-    /// published with that elaboration's units.
+    /// called by the admission of an elaboration with deferred regions, and published with that elaboration's units.
     /// </summary>
     internal void StageMaterializedElaborations(MaterializedElaborations elaborations) => _stagedMaterializedElaborations = elaborations;
 

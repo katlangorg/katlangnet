@@ -1005,9 +1005,10 @@ public class DetachedInputDiagnosticContextTests
     /// (the root <c>R</c> runs inside <c>P</c>, which alone names itself); an explicit invocation <c>P()</c>, already
     /// framed by its call; and an access no detached activation refused — a member of a STATIC owner, which has no
     /// activation, and a member declared only in a conditional family's branches — which records none, so the
-    /// exported root property <c>R</c> that reads it adds nothing. The static owner's member, read at the root, can
-    /// never pass: since the never-passing read (Option B, 2026-12-09) the public surface refuses that program before
-    /// it runs, and its tree, handed to the evaluator as a host would, keeps the run-time refusal pinned here.
+    /// exported root property <c>R</c> that reads it adds nothing. Both, read at the root, can never pass: since the
+    /// never-passing read (Option B, 2026-12-09, and the owner decision of 2026-12-11, question 1 (a), for the branch-only
+    /// member) the public surface refuses those programs before they run, and their trees, handed to the evaluator as a
+    /// host would, keep the run-time refusals pinned here.
     /// </summary>
     [Fact]
     public async Task MemberAccess_Controls_KeepTheirChain()
@@ -1020,8 +1021,6 @@ public class DetachedInputDiagnosticContextTests
             (MemberAccess.Replace("if(k == 0, Box.Q, P)", "if(k == 0, Box.Q, P())", StringComparison.Ordinal),
                 ["call(B)", "call(if)", "call(P)", "call(B)", "call(if)", "dotCall(Box.Q)"],
                 "while evaluating call to B: while evaluating call to if: while evaluating call to P: while evaluating call to B: while evaluating call to if: " + RefusedQText),
-            ("Outer(0) = {\n  Inner = 1\n  0\n}\nOuter(x) = {\n  Inner = x + 1\n  x\n}\nR = Outer.Inner + 0\nR\n", ["dotCall(Outer.Inner)"],
-                "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible."),
         };
 
         foreach (var (source, frames, message) in cases)
@@ -1047,6 +1046,28 @@ public class DetachedInputDiagnosticContextTests
             Assert.Equal(
                 "Property 'Prop' on `Algo` is local-only because it depends on parameter 'x', and a required owner activation is unavailable in this lexical context.",
                 KatLangError.FromEvalError(refused.Error).Message);
+            Assert.IsType<EvalError.LocalOnlyProperty>(Terminal(refused.Error));
+        }
+
+        // A member declared only inside a conditional family's branches, read through the statically known family, can never
+        // pass either: since the owner decision of 2026-12-11 (question 1 (a)) the public surface refuses that program before
+        // it runs, with the evaluator's message at the read, and its tree keeps the run-time refusal and its chain.
+        const string branchOnly = "Outer(0) = {\n  Inner = 1\n  0\n}\nOuter(x) = {\n  Inner = x + 1\n  x\n}\nR = Outer.Inner + 0\nR\n";
+        const string branchOnlyMessage =
+            "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.";
+        foreach (var run in new[] { KatLangEngine.Run(branchOnly), await KatLangEngine.RunAsync(branchOnly) })
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(run).Errors);
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            Assert.Equal(new SourceSpan(9, 5, 9, 16), error.Span);
+            Assert.Equal(branchOnlyMessage, error.Message);
+        }
+        foreach (var route in new[] { Route.Optimized, Route.Generic, Route.AsyncTwin })
+        {
+            var refused = (await Run(new Expr.AlgorithmExpr(DetachedExportedEvaluationTests.HostTree(branchOnly)), route)).Result;
+            Assert.True(refused.IsError, AsyncEvaluationHarness.NeutralOf(refused));
+            Assert.Equal(["dotCall(Outer.Inner)"], Frames(refused.Error));
+            Assert.Equal(branchOnlyMessage, KatLangError.FromEvalError(refused.Error).Message);
             Assert.IsType<EvalError.LocalOnlyProperty>(Terminal(refused.Error));
         }
     }

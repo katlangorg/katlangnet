@@ -366,13 +366,15 @@ public sealed class AlgorithmBodyAdmissionTests
     }
 
     /// <summary>
-    /// A parsed program holds each declaration once and each pass elaborates it once, so the passes give no identity
-    /// and compare nothing, however much they change its bodies (inferred and lifted parameters, forwarding, an
-    /// assignment deconstruction, a clause family, an inline block) and whether or not it loads one module at two
-    /// sites: the module's root is then reached by two paths, and each pass still elaborates the module once.
+    /// A parsed program without a deferred branch holds each declaration once and each pass elaborates it once, so the
+    /// passes give no identity and compare nothing, however much they change its bodies (inferred and lifted parameters,
+    /// forwarding, an assignment deconstruction, a clause family, an inline block) and whether or not it loads one module
+    /// at two sites: the module's root is then reached by two paths, and each pass still elaborates the module once. A
+    /// deferred branch's body is elaborated twice, and only what is changed there receives one
+    /// (<c>DeclarationAdmissionTests.EveryBlockTheViewChanged_HoldsAnElaborationIdentity_SharedWithAnAgreeingMaterialization</c>).
     /// </summary>
     [Fact]
-    public async Task ParsedPrograms_ReceiveNoElaborationIdentity()
+    public async Task ParsedProgramsWithoutADeferredBranch_ReceiveNoElaborationIdentity()
     {
         static void AssertWrittenIdentitiesOnly(string source, Algorithm.User root)
         {

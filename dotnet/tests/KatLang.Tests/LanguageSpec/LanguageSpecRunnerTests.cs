@@ -574,6 +574,12 @@ public class LanguageSpecRunnerTests
             "hunt-collecting-owner-dependent-member-refused-at-root",
             "ownership-open-provided-captured-member-read-by-sibling-is-local-only",
             "ownership-open-head-between-opener-and-settling-level-charges-the-capture",
+            // A written read of a member declared only inside clause branches can never pass (owner decision of
+            // 2026-12-11, question 1 (a)): a front-end rejection (LocalOnlyProperty) before the program runs. In Lean,
+            // `neverPassingReads` judges the same reads with the reason `branchOnly` (CoreTests/NeverPassingReads.lean).
+            "conditional-branch-local-library-read-outside-the-family-refused",
+            "dot-string-branch-only-member-refused",
+            "dot-chain-branch-only-member-is-not-a-fallback",
         ];
         string[] expectedModelDivergences =
         [

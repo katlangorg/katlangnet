@@ -730,14 +730,18 @@
     "outcome": "ParseError",
     "expectedDiagnosticCode": "LocalOnlyProperty",
     "expectedParseDiagnosticFragment": "Property 'Sub' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
-    "probes": [
-      {
-        "source": "C(0) = {\n    public Q = {\n        public R = 1\n    }\n    0\n}\nC(1) = 2\nR(v) = 99\nC.Q.R",
-        "expectedNeutral": "err localOnlyProperty"
-      }
-    ],
-    "explanation": "Accessibility is the established one-level rule applied at every level: `Sub` is declared but local-only (its value reads the enclosing parameter `x`), so `G.Sub.Q` names that structural error at `Sub` — never a fallback to the visible extension `Q(v)` — exactly as `G.Sub` itself would. Written at the root, where no call of `G` can be active, the read can never pass, so the program is refused before it runs. A member defined only inside conditional branches fails the same way when it is read (the probe), and private members remain reachable: structural access ignores `public`, not exposure.",
-    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) at `Sub` when the read ran; the probe `G.Sub` is refused alike and was removed. A member defined only inside conditional branches is local-only to the branch, not on a parameter, and stays the evaluator's refusal."
+    "explanation": "Accessibility is the established one-level rule applied at every level: `Sub` is declared but local-only (its value reads the enclosing parameter `x`), so `G.Sub.Q` names that structural error at `Sub` — never a fallback to the visible extension `Q(v)` — exactly as `G.Sub` itself would. Written at the root, where no call of `G` can be active, the read can never pass, so the program is refused before it runs. A member defined only inside conditional branches is refused the same way (`dot-chain-branch-only-member-is-not-a-fallback`), and private members remain reachable: structural access ignores `public`, not exposure.",
+    "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly an evaluation error (`localOnlyProperty`) at `Sub` when the read ran; the probe `G.Sub` is refused alike and was removed. The probe `C.Q.R`, a member defined only inside conditional branches, became the case `dot-chain-branch-only-member-is-not-a-fallback` with the owner decision of 2026-12-11 (question 1 (a))."
+  },
+  {
+    "id": "dot-chain-branch-only-member-is-not-a-fallback",
+    "category": "access-boundaries",
+    "source": "C(0) = {\n    public Q = {\n        public R = 1\n    }\n    0\n}\nC(1) = 2\nR(v) = 99\nC.Q.R",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Q' on `C` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+    "explanation": "`Q` is declared only inside a branch of the clause family `C`, and a family exposes no members of its branches, so `C.Q.R` names that structural error at `Q` — never a fallback to the visible extension `R(v)`. Such a read can never pass, so the program is refused before it runs.",
+    "notes": "Owner decision of 2026-12-11 (question 1 (a)): a written read of a member declared only inside clause branches can never pass, so it is refused before the program runs. Formerly the probe of `dot-chain-local-only-member-is-not-a-fallback`, an evaluation error (`localOnlyProperty`) when the read ran."
   },
   {
     "id": "open-capture-target-rejected",

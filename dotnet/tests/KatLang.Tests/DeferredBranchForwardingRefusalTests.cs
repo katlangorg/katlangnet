@@ -113,10 +113,11 @@ public class DeferredBranchForwardingRefusalTests
 
     /// <summary>
     /// The source check every test makes first: each module text parses cleanly as raw syntax, and
-    /// the program passes the whole front end (a deferred branch is never judged by the parse), or is
-    /// refused only for its never-passing reads (owner decision of 2026-12-09, Option B): an escape such
-    /// as <c>G.R</c> of a reader the classification makes local-only, written outside <c>G</c>, is
-    /// refused before the program runs, where the evaluator refused it until that decision.
+    /// the program passes the whole front end (the parse judges nothing of a deferred branch but the
+    /// reads no module of it can change), or is refused only for its never-passing reads (owner decision
+    /// of 2026-12-09, Option B): an escape such as <c>G.R</c> of a reader the classification makes
+    /// local-only, written outside <c>G</c>, is refused before the program runs, where the evaluator
+    /// refused it until that decision.
     /// </summary>
     private static async Task AssertCleanSource(string source)
     {

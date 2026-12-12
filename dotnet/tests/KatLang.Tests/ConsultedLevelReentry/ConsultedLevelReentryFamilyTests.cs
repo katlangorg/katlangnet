@@ -863,13 +863,15 @@ public sealed class ConsultedLevelReentryFamilyTests
               | some members => members.all expected.contains && expected.all members.contains
               | none => false
 
-            /-- Lean's never-passing judgment refuses exactly `expected` in `program`: the same reads, by member, owner and
-                parameter, each as often. -/
+            /-- Lean's never-passing judgment refuses exactly `expected` in `program`: the same reads, by member and by the
+                owner and parameter of the requirement that can never be met there, each as often. -/
             def refusesExactly (program : Expr) (expected : List (Ident × Option Ident × Ident)) : Bool :=
               match neverPassingReads program csharpPrelude with
               | some reads =>
-                  let found := reads.map fun read => (read.member, read.owner, read.parameter)
-                  found.length == expected.length && found.all fun entry => found.count entry == expected.count entry
+                  let found := reads.map fun read => (read.member, read.reason)
+                  let wanted := expected.map fun (member, owner, parameter) =>
+                    (member, NavigationSourceDomain.NeverPassingReason.requirement owner parameter)
+                  found.length == wanted.length && found.all fun entry => found.count entry == wanted.count entry
               | none => false
 
 

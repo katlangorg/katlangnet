@@ -778,6 +778,16 @@ public class MaintainedDocumentationConsistencyTests
             @"\bidentity\s+of\s+the\s+pass's\s+first\s+changed\s+elaboration\b|\bwith\s+the\s+first\s+changed\s+(?:one|elaboration)\s+(?:of\s+its\s+declaration\s+)?only\b|\bwith\s+at\s+most\s+one\s+earlier\s+elaboration\b|\bwherever\s+the\s+eager\s+passes\s+share\s+every\s+agreeing\s+pair\b",
             "an eager pass sharing an identity only with its first changed elaboration of a declaration (superseded by the owner decision of 2026-12-11: every agreeing pair of changed elaborations shares one identity)"
         },
+        // A PROVISIONAL VIEW'S CHANGED BLOCKS HOLD ELABORATION IDENTITIES (owner decision of 2026-12-11 on provisional
+        // views, option (b); C# only): every program, a parsed one included, identifies what its passes elaborate inside
+        // a deferred branch's body, provisionally or when it materializes, and a host's copy of a block is held to the
+        // form its own identity names. So no current text says that a parsed program's materializations keep the written
+        // identities or identify nothing, or that a host's unchanged copy of a block which the view elaborated otherwise
+        // than the materialization is refused.
+        {
+            @"\bmaterializations\s+keep\s+(?:the|their)\s+written(?:\s+identit(?:y|ies)\b|\s*$)|\bneither\s+do\s+(?:its\s+materializations|the\s+passes\s+of\s+its)\b|\beven\s+an\s+unchanged\s+copy\b|\bunchanged\s+where\s+the\s+placeholder's\s+provisional\s+view\s+elaborated\b",
+            "a parsed program's materializations keeping their written identities, or an unchanged copy of a block that a placeholder's provisional view changed refused (superseded by the owner decision of 2026-12-11 on provisional views, option (b): a changed block holds an elaboration identity in every elaboration of a deferred branch, and a copy is held to the form its own identity names)"
+        },
         // A CHAIN OF `.Algorithm` LINKS NESTS ONE EVALUATION PER LINK (owner decision of 2026-12-11, option (c); C#
         // host-stack safety): since owner decision C2-1 no route decision projects, so using a chain of runtime links
         // projects each link's binding cell inside the previous link's, and the chain needs host stack in proportion to

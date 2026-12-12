@@ -776,11 +776,18 @@ public class ConditionalBranchElaborationTests
         Assert.Equal(PropertyExposure.Exported, declared.Exposure);
         Assert.Equal(PropertyExposure.Exported, Assert.Single(declared.Value.Properties).Exposure);
 
-        var structural = Evaluator.RunFlat(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(body + "F.Lib").Root));
+        // Written through the statically known family, the read can never pass, so the front end refuses the program before
+        // it runs (owner decision of 2026-12-11, question 1 (a)) with the evaluator's message; the tree, as a host hands
+        // it to the evaluator, keeps the run-time refusal.
+        var refused = Assert.Single(SourceProvenance.ParseAllowingNeverPassingReads(body + "F.Lib").Diagnostics);
+        Assert.Equal(DiagnosticCode.LocalOnlyProperty, refused.Code);
+        Assert.Equal(new SourceSpan(10, 1, 10, 6), refused.Span);
+        var structural = Evaluator.RunFlat(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(body + "F.Lib").Root));
         Assert.True(structural.IsError);
         var structuralError = Assert.IsType<EvalError.LocalOnlyProperty>(EvaluatorTestSupport.Innermost(structural.Error));
         Assert.Equal("Lib", structuralError.PropertyName);
         Assert.Equal(PropertyExposure.LocalOnlyConditionalAlgorithm, structuralError.Exposure);
+        Assert.Equal(KatLangError.FromEvalError(structural.Error).Message, refused.Message);
 
         // A dotted open through the family names no algorithm, so the front end refuses it
         // statically with the same family-level reason (every open target must resolve,

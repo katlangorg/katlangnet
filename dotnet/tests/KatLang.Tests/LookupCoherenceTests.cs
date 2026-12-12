@@ -166,12 +166,21 @@ public class LookupCoherenceTests
             "X", "ok raw=101 n=1", new Declared("X", 1)),
 
         // The family-level rule in all three views: a structural path into a branch body is
-        // refused at the family (runtime localOnlyProperty with the family-level reason), the
-        // editor leaves the member unresolved, and the detector promotes nothing — the branch
-        // declaration's own Exported classification never enters into it.
+        // refused at the family, the editor leaves the member unresolved, and the detector
+        // promotes nothing — the branch declaration's own Exported classification never enters
+        // into it. Written through the statically known family, the read can never pass, so the
+        // program is refused before it runs (owner decision of 2026-12-11, question 1 (a);
+        // formerly runtime localOnlyProperty with the family-level reason).
         new("exposure.structuralDotDoesNotReachBranchDeclarations",
             "F(0) = {\n    Lib = { public X = 101 }\n    Lib.X\n}\nF(n) = n\nF.Lib",
-            "Lib", "err localOnlyProperty", new NoDeclaration()),
+            "Lib", "parseError", new NoDeclaration()),
+
+        // The same member through a receiver only the runtime supplies is not a static read: the
+        // evaluator refuses it when it runs (runtime localOnlyProperty with the family-level
+        // reason), and the editor leaves the member to the runtime.
+        new("exposure.runtimeReceiverDotDoesNotReachBranchDeclarations",
+            "Get(f) = f.Lib\nF(0) = {\n    Lib = { public X = 101 }\n    Lib.X\n}\nF(n) = n\nGet(F)",
+            "Lib", "err localOnlyProperty", new NoDeclaration(IdentifierClassification.RuntimeMemberReference), ReferenceOccurrence: 1),
 
         // Structural dot access deliberately sees private members; `open` does not.
         new("exposure.structuralDotSeesPrivateMember",

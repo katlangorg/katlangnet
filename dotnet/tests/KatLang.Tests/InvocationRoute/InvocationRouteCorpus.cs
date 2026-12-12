@@ -206,6 +206,14 @@ internal static class InvocationRouteCorpus
 
     internal static Case ById(string id) => Cases.Single(c => c.Id == id);
 
+    /// <summary>
+    /// The cases that read <c>Fam.Q</c>, a member <c>Fam</c> declares only inside a clause branch. Since the owner decision of
+    /// 2026-12-11 (question 1 (a)) the front end refuses each before it runs, as a read that can never pass (RES-08): the public
+    /// route reports <c>LocalOnlyProperty</c> at the path. The corpus observes the evaluator's refusal of the same elaborated
+    /// tree, as a host hands it over.
+    /// </summary>
+    internal static readonly string[] RefusedBeforeRunning = ["X1a", "X1b", "X1c", "X1d", "EQ5p", "EQ5m"];
+
     internal sealed record Observation(string Outcome, int Count, string Trace, long Steps, long Checkpoints,
         long Items, long Chars, long Loops, long LoopFallbacks, long Plans, long Formations, int Suspensions)
     {
@@ -253,7 +261,14 @@ internal static class InvocationRouteCorpus
             };
         var source = Core + (c.Plain ? Plain : Meta) + c.Source;
         var parsed = c.Module is null ? Parser.Parse(source, options) : await Parser.ParseAsync(source, options);
-        Assert.False(parsed.HasErrors, c.Id + ": " + string.Join(" | ", parsed.Diagnostics.Select(d => d.Message)));
+        if (RefusedBeforeRunning.Contains(c.Id))
+        {
+            Assert.True(parsed.HasErrors, c.Id);
+            Assert.All(parsed.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error),
+                d => Assert.True(SourceProvenance.IsNeverPassingRead(d), c.Id + ": " + d.Message));
+        }
+        else
+            Assert.False(parsed.HasErrors, c.Id + ": " + string.Join(" | ", parsed.Diagnostics.Select(d => d.Message)));
         var program = new Expr.AlgorithmExpr(parsed.Root);
         var observations = new EvaluationObservations();
         var loops = new LoopOptimizationDiagnostics();

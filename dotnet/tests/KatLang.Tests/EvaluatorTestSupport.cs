@@ -555,9 +555,10 @@ internal static class EvaluatorTestSupport
 
     /// <summary>
     /// The evaluator's report of a member read refused at run time, through the tree of <paramref name="source"/>. With
-    /// <paramref name="refusedBeforeRunning"/> the read is STATIC and written where no call of its owner can be active:
-    /// since the never-passing read (owner decision of 2026-12-09, Option B) the front end refuses the source before it
-    /// runs, naming the same member, and its tree is the one a host hands the evaluator, whose report is pinned here.
+    /// <paramref name="refusedBeforeRunning"/> the read is STATIC and can never pass where it is written: since the
+    /// never-passing read (owner decisions of 2026-12-09, Option B, and of 2026-12-11, question 1 (a), for a member
+    /// declared only inside clause branches) the front end refuses the source before it runs, naming the same member,
+    /// and its tree is the one a host hands the evaluator, whose report is pinned here.
     /// </summary>
     internal static void AssertLocalOnlyPropertyMessage(string source, string expectedMessage, bool refusedBeforeRunning = false)
     {
@@ -565,7 +566,10 @@ internal static class EvaluatorTestSupport
         if (refusedBeforeRunning)
         {
             var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
-            var stem = expectedMessage[..(expectedMessage.IndexOf("', and", StringComparison.Ordinal) + 1)];
+            // A requirement's refusal shares the evaluator's message up to the owner it names; a branch-only member's
+            // refusal is the evaluator's message exactly.
+            var requirementTail = expectedMessage.IndexOf("', and", StringComparison.Ordinal);
+            var stem = requirementTail < 0 ? expectedMessage : expectedMessage[..(requirementTail + 1)];
             Assert.Contains(parsed.Diagnostics, diagnostic => diagnostic.Message.StartsWith(stem, StringComparison.Ordinal));
             result = Evaluator.Run(new Expr.AlgorithmExpr(parsed.Root));
         }

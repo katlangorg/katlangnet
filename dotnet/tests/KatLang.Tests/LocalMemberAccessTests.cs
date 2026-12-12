@@ -624,8 +624,16 @@ public class LocalMemberAccessTests
     public void BranchBinderCapture_IsReachableInsideTheBranch_AndRefusedOutsideIt()
     {
         Assert.Equal("10", Display("F(0) = 0\nF(n) = {\n    Lib = { public X = n }\n    G = {\n        open Lib\n        X\n    }\n    G + Lib.X\n}\nF(5)"));
-        // Outside the branch a family exposes no members at all (unchanged).
-        RunFailure("F(0) = 0\nF(n) = {\n    public Lib = { public X = n }\n    Lib.X\n}\nF.Lib", KatLangErrorCode.LocalOnlyProperty);
+        // Outside the branch a family exposes no members at all: `F.Lib` selects a member declared only inside clause
+        // branches, a read that can never pass, so the program is refused before it runs (owner decision of 2026-12-11,
+        // question 1 (a)) with the evaluator's message.
+        var refused = Assert.Single(Assert.IsType<RunResult.ParseFailure>(
+            KatLangEngine.Run("F(0) = 0\nF(n) = {\n    public Lib = { public X = n }\n    Lib.X\n}\nF.Lib")).Errors);
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, refused.Code);
+        Assert.Equal(new SourceSpan(6, 1, 6, 6), refused.Span);
+        Assert.Equal(
+            "Property 'Lib' on `F` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+            refused.Message);
     }
 
     // ── K/L: precedence and provider selection are unchanged ─────────────────

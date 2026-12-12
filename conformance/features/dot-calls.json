@@ -282,10 +282,6 @@
       {
         "source": "Apply(f, v) = f(v)\nObj = {\n    public string(x) = x * 2\n    7\n}\nApply(Obj.string, 5)",
         "expectedNeutral": "ok raw=10 n=1"
-      },
-      {
-        "source": "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nF.string",
-        "expectedNeutral": "err localOnlyProperty"
       }
     ],
     "explanation": "A dot edge selects a DECLARED member first, whatever its spelling: a member named `string` is selected like any member — read, called, navigated, supplied as a callable — and its accessibility is checked after selection, so a local-only or branch-only `string` member is the LocalOnlyProperty error, never a fall-through to the intrinsic. Declarations named `string` are ordinary declarations."
@@ -299,6 +295,16 @@
     "expectedParseDiagnosticFragment": "Property 'string' on `G.Sub` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
     "explanation": "A declared member named `string` is selected like any member, so `G.Sub.string` selects `Sub`'s member, which reads `G`'s `x`: written at the root, where no call of `G` can be active, the read can never pass and the program is refused before it runs.",
     "notes": "Owner decision of 2026-12-09 (Option B): a read that can never pass its owner's access check is refused before the program runs. Formerly probe 3 of `dot-string-declared-member-wins`, an evaluation error (`localOnlyProperty`) when the read ran."
+  },
+  {
+    "id": "dot-string-branch-only-member-refused",
+    "category": "strings",
+    "source": "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nF.string",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'string' on `F` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+    "explanation": "A declared member named `string` is selected like any member, also when only a clause branch declares it: `F.string` selects the member the branch of `F` declares, never the intrinsic. A clause family exposes no members of its branches, so the read can never pass and the program is refused before it runs.",
+    "notes": "Owner decision of 2026-12-11 (question 1 (a)): a written read of a member declared only inside clause branches can never pass, so it is refused before the program runs. Formerly probe 4 of `dot-string-declared-member-wins`, an evaluation error (`localOnlyProperty`) when the read ran."
   },
   {
     "id": "dot-string-intrinsic-on-structural-miss",

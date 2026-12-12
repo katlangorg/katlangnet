@@ -88,13 +88,15 @@ internal enum DeclarationField
 /// written declaration per identity like any program a host writes. A deferred placeholder
 /// (<see cref="Algorithm.DeferredRegion"/>), whose body is unknown until it is materialized, is no occurrence of it at
 /// admission.</para>
-/// <para><b>A body that joins the program after admission</b> (a deferred branch's materialization, B2c; owner decision
-/// of 2026-12-09, option 1) is held to the same rule where it joins. Its front-end run identifies its elaborations as
-/// the program's admission run identified the program's (<see cref="FrontEndElaborations"/>, sharing
-/// <see cref="MaterializedElaborations"/> with the program's other materializations), so a body its binding region
-/// elaborated differently holds an identity of its own; and the run that selects the branch compares the body with the
-/// occurrences it admitted and with every body that joined it before (<see cref="JoiningBodies"/>), with admission's
-/// messages and rank order, before evaluating it.</para>
+/// <para><b>A body that joins the program after admission</b> (a deferred branch's materialization, B2c; owner decisions
+/// of 2026-12-09, option 1, and of 2026-12-11, review-log item 6(c), option (b)) is held to the same rule where it joins.
+/// Its front-end run identifies its elaborations as the program's admission run identified the program's
+/// (<see cref="FrontEndElaborations"/>, sharing <see cref="MaterializedElaborations"/> with the provisional views of the
+/// program's deferred branches and with its other materializations), so a block that the body's binding region, or the
+/// module it loaded, elaborated differently holds an identity of its own; and the run that selects the branch compares
+/// the body with the occurrences it admitted, with every body that joined it before and, where the program holds a copy
+/// of one of the branch's blocks, that copy with the form its identity names (<see cref="JoiningBodies"/>), with
+/// admission's messages and rank order, before evaluating it.</para>
 /// Lean: <c>declarationConflict?</c> over <c>declarationOccurrencesExpr</c>, applied by <c>checkProgramAdmission</c>.
 /// </summary>
 internal static class WrittenDeclarations
@@ -276,7 +278,8 @@ internal static class WrittenDeclarations
     /// identity in two algorithms, or carried by a deferred placeholder and another algorithm
     /// (<see cref="StaticStructureOperation.RepeatsDeclarations"/>, <see cref="StaticStructureOperation.RepeatsDeferredDeclarations"/>;
     /// the admission walk reads a placeholder's provisional content, which shares the raw body's blocks). A parsed
-    /// program holds every declaration once, so it has none and its runs compare no raw body.</para>
+    /// program holds every declaration once, so it has none, and a run of it, or of a host's edit of it, reads a raw body
+    /// only for the program's copy of a block that the materialization changed (<see cref="JoiningBodies"/>).</para>
     /// <para><b>Retained, and its bound.</b> One entry per declaration identity of the eager part of the tree as written,
     /// each naming a node of that tree, for the elaborated tree's lifetime (published with the program's module units:
     /// <see cref="ModuleUnitRegistry.WrittenForms"/>). Building it is one walk of the admitted tree, which finds the
@@ -291,13 +294,13 @@ internal static class WrittenDeclarations
         {
             var work = CancellableWork(cancellationToken);
             // The raw bodies the loader deferred, by their placeholders in the loaded tree: the walk enters no placeholder.
-            var deferred = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            var placeholders = new List<Algorithm>();
             var facts = default(ScanFacts);
             Walk(admittedRoot, ScanState.FirstOccurrencesOnly(), new HashSet<object>(ReferenceEqualityComparer.Instance), work,
-                levelNames: null, visitedJournal: null, ref facts, deferredRawBodies: deferred);
+                levelNames: null, visitedJournal: null, ref facts, placeholders);
             var first = ScanState.FirstOccurrencesOnly();
             Walk(writtenRoot, first, new HashSet<object>(ReferenceEqualityComparer.Instance), work, levelNames: null,
-                visitedJournal: null, ref facts, skipped: deferred);
+                visitedJournal: null, ref facts, skipped: RawBodiesOf(placeholders));
             return new(first);
         }
 
@@ -328,18 +331,37 @@ internal static class WrittenDeclarations
     /// since an elaboration that changed what its source wrote holds an identity of its own. A raw body is read only
     /// when a run selects its branch, and the walk does not enter the raw bodies of the branches the materialized body
     /// defers again. Of the two comparisons the conflict of the lower rank is reported, the written one first.</para>
+    /// <para><b>A host's copy of a block of the branch</b> (owner decision of 2026-12-11, review-log item 6(c), option
+    /// (b)). A host reaches the blocks of a deferred branch only through its placeholder, whose content is the branch's
+    /// PROVISIONAL VIEW, and a copy of a block keeps the block's identity. Where the view or the materialization changed
+    /// the block, the two hold different identities (<see cref="FrontEndElaborations"/>), so the joined body does not
+    /// hold the copy's. The copy is then held to the form ITS OWN identity names, when a body that holds a block of the
+    /// same written declaration joins: a copy under an elaboration identity to the block of the view
+    /// (<see cref="ViewedElaborations"/>), and a copy under the written identity to the block as the branch's raw body
+    /// writes it. An unchanged copy agrees, joins and runs as the elaboration it is; a changed one is a second form of
+    /// its identity and is refused like any other conflict, at the selection that joins the block. A block inside a
+    /// branch the joined body defers again is in no body yet, so its copies are compared when a run selects that branch.
+    /// A program that keeps its written forms has the raw body compared with those instead, as above: there the loader's
+    /// copy of the block, whose directives are resolved, can stand in the program under the written identity.</para>
     /// <para><b>Retained, and its bound.</b> The first occurrence of each identity the program and the joined bodies
     /// hold, and the nodes the walks visited: one table entry per distinct declaration identity and one per distinct
-    /// node of the admitted program, of the bodies joined so far and, with written forms, of their raw bodies, released
-    /// with the run. Nothing outlives the run, and nothing is built for a run that joins no body.</para>
+    /// node of the admitted program, of the bodies joined so far and, with written forms, of their raw bodies. For a
+    /// program that holds elaboration identities, one reference per identity copied from a view. Released with the run: nothing
+    /// outlives the run, and nothing is built for a run that joins no body.</para>
     /// <para><b>Work.</b> The program is walked once, when the first body joins; a body walks only the nodes no earlier
     /// walk of the run visited (a module view every body splices is walked once, and so is a raw body two branches
-    /// share), and each new occurrence is compared once with the first occurrence of its identity under the run's one
-    /// <see cref="WrittenAgreement"/>: near-linear in the program and the bodies, however many join. The walks observe
-    /// the run's token like admission's scan.</para>
+    /// share), and each new occurrence is compared once with the first occurrence of its identity under one
+    /// <see cref="WrittenAgreement"/>: near-linear in the program and the bodies, however many join. A program that holds
+    /// no elaboration identity reads no provisional block. Otherwise the run reads the changed blocks recorded on each
+    /// region once, without entering any placeholder. It walks a raw body for a copy only when the program holds the
+    /// written identity of a block the joined body holds another elaboration of. The walks observe the run's token like
+    /// admission's scan.</para>
     /// </summary>
     internal sealed class JoiningBodies
     {
+        // The admitted program's occurrences, and those of the bodies that joined it: an identity the program holds is held
+        // there alone.
+        private readonly ScanState _program;
         private readonly ScanState _state;
         private readonly HashSet<object> _visited;
         private readonly ValidationWork? _work;
@@ -347,12 +369,15 @@ internal static class WrittenDeclarations
         // The raw bodies of the branches that joined, as the host wrote them (built when the first one is compared).
         private ScanState? _writtenState;
         private HashSet<object>? _writtenVisited;
+        // The elaborations of the provisional views that the program holds too; null when it holds no elaboration identity.
+        private ViewedElaborations? _viewed;
 
         private JoiningBodies(ValidationWork? work, FrontEndTraversalObservations? observations, int nodeCountHint)
         {
             _work = work;
             _observations = observations;
-            _state = new ScanState(work, conflicting: null);
+            _program = new ScanState(work, conflicting: null);
+            _state = new ScanState(work, conflicting: null) { Fallback = _program };
             _visited = new HashSet<object>(nodeCountHint, ReferenceEqualityComparer.Instance);
         }
 
@@ -365,11 +390,19 @@ internal static class WrittenDeclarations
         {
             var bodies = new JoiningBodies(work, observations, nodeCountHint);
             var facts = default(ScanFacts);
+            var placeholders = new List<Algorithm>();
             // The admitted program holds the rule (admission refused it otherwise), so this walk reports nothing.
-            Walk(admittedProgram, bodies._state, bodies._visited, work, levelNames: null, visitedJournal: null, ref facts);
-            bodies._state.Reported = null;
+            Walk(admittedProgram, bodies._program, bodies._visited, work, levelNames: null, visitedJournal: null, ref facts, placeholders);
+            bodies._program.Reported = null;
             observations?.RecordJoiningBodyNodes(bodies._visited.Count);
-            observations?.RecordJoiningBodyOccurrenceComparisons(bodies._state.Comparisons);
+            observations?.RecordJoiningBodyOccurrenceComparisons(bodies._program.Comparisons);
+            // Only a program that holds an elaboration identity can hold a copy of a block that a provisional view changed.
+            if (bodies._program.HoldsElaborations)
+            {
+                bodies._viewed = new(bodies._program);
+                bodies.ReadViews(placeholders);
+            }
+
             return bodies;
         }
 
@@ -383,13 +416,17 @@ internal static class WrittenDeclarations
             public readonly List<object> Visited = [];
             public List<DeclarationIdentity>? WrittenHeld;
             public List<object>? WrittenVisited;
+            // The copies this body's blocks were asked for (ViewedElaborations.Take).
+            public List<List<DeclarationIdentity>>? Copies;
         }
 
         /// <summary>
         /// The first conflict of <paramref name="body"/> with the occurrences held so far, or null, and then the body's
-        /// occurrences are held for every later body. With <paramref name="written"/>, the written forms of the body's
-        /// program, <paramref name="rawBody"/> — the body as the host wrote it — is compared alike with the program's
-        /// written forms and the raw bodies that joined before. A refused body is taken back: nothing of it is held.
+        /// occurrences are held for every later body; the program's copies of the body's blocks are compared with the
+        /// forms their own identities name (see the class). <paramref name="rawBody"/> is the body as the host wrote it.
+        /// With <paramref name="written"/>, the written forms of the body's program, it is compared alike with the
+        /// program's written forms and the raw bodies that joined before. Without it, the raw body is the form that the
+        /// written identities of the body's blocks name. A refused body is taken back: nothing of it is held.
         /// </summary>
         internal PreEvaluationAstViolation.DeclarationConflict? Join(Algorithm body, Algorithm? rawBody = null, WrittenForms? written = null)
         {
@@ -397,16 +434,16 @@ internal static class WrittenDeclarations
             var facts = default(ScanFacts);
             var comparisons = _state.Comparisons + (_writtenState?.Comparisons ?? 0);
             _last = null;
-            // The raw bodies of the branches this body defers again: not read until a run selects them.
-            var deferredAgain = written is not null && rawBody is not null
-                ? new HashSet<object>(ReferenceEqualityComparer.Instance)
-                : null;
+            // The branches this body defers again: nothing of them is compared until a run selects them.
+            var deferredAgain = new List<Algorithm>();
             PreEvaluationAstViolation.DeclarationConflict? conflict;
+            int nodes;
             _state.Journal = journals.Held;
             try
             {
-                conflict = Walk(body, _state, _visited, _work, levelNames: null, journals.Visited, ref facts,
-                    deferredRawBodies: deferredAgain);
+                Walk(body, _state, _visited, _work, levelNames: null, journals.Visited, ref facts, deferredAgain);
+                nodes = journals.Visited.Count + CompareCopies(journals, written is null ? rawBody : null, deferredAgain, ref facts);
+                conflict = _state.Reported;
             }
             finally
             {
@@ -414,18 +451,17 @@ internal static class WrittenDeclarations
                 _state.Reported = null;
             }
 
-            var nodes = journals.Visited.Count;
-            if (deferredAgain is not null)
+            if (written is not null && rawBody is not null)
             {
                 var state = _writtenState ??= new ScanState(_work, conflicting: null);
-                state.Fallback = written!.First;
+                state.Fallback = written.First;
                 _writtenVisited ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
                 (journals.WrittenHeld, journals.WrittenVisited) = ([], []);
                 state.Journal = journals.WrittenHeld;
                 try
                 {
-                    var writtenConflict = Walk(rawBody!, state, _writtenVisited, _work, levelNames: null,
-                        journals.WrittenVisited, ref facts, skipped: deferredAgain);
+                    var writtenConflict = Walk(rawBody, state, _writtenVisited, _work, levelNames: null,
+                        journals.WrittenVisited, ref facts, skipped: RawBodiesOf(deferredAgain));
                     // Admission's rank order over both comparisons; the host's written forms first.
                     if (writtenConflict is not null && (conflict is null || Rank(writtenConflict.Field) <= Rank(conflict.Field)))
                         conflict = writtenConflict;
@@ -446,11 +482,67 @@ internal static class WrittenDeclarations
             if (conflict is null)
             {
                 _last = journals;
+                ReadViews(deferredAgain);
                 return null;
             }
 
             Forget(journals);
             return conflict;
+        }
+
+        // Holds the program's copies of the blocks a joining body holds against the forms the copies' own identities name,
+        // in the body's order and after the body's own conflicts of the same rank: a copy of a block that a provisional view
+        // changed against that block, and, with `rawBody`, a copy under the written identity of a block this body holds
+        // another elaboration of against the block as the raw body writes it. Returns the nodes walked for it.
+        private int CompareCopies(Journals journals, Algorithm? rawBody, List<Algorithm> deferredAgain, ref ScanFacts facts)
+        {
+            ScanState? raw = null;
+            var rawNodes = 0;
+            foreach (var node in journals.Visited)
+            {
+                _work?.Step();
+                // Nothing outranks a differing alias target.
+                if (_state.Reported is { } reported && Rank(reported.Field) == 0)
+                    break;
+                if (node is not Algorithm { DeferredRegion: null, Declaration: { } declaration })
+                    continue;
+
+                if (_viewed?.Take(declaration.Written) is { } copies)
+                {
+                    (journals.Copies ??= []).Add(copies);
+                    foreach (var copy in copies)
+                    {
+                        _work?.Step();
+                        // The body walk already compared a materialization that agrees with the view.
+                        if (!ReferenceEquals(copy, declaration))
+                            _state.Hold(copy, _viewed.Block(copy), ref facts);
+                    }
+                }
+
+                if (rawBody is null || !declaration.IsElaboration || !_program.Holds(declaration.Written))
+                    continue;
+                if (raw is null)
+                {
+                    var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+                    Walk(rawBody, raw = ScanState.FirstOccurrencesOnly(), visited, _work, levelNames: null, visitedJournal: null,
+                        ref facts, skipped: RawBodiesOf(deferredAgain));
+                    rawNodes = visited.Count;
+                }
+
+                if (raw.TryGetFirst(declaration.Written, out var block))
+                    _state.Hold(declaration.Written, block, ref facts);
+            }
+
+            return rawNodes;
+        }
+
+        // Reads the regions' records of changed blocks, for a program that can hold copies of those blocks.
+        private void ReadViews(List<Algorithm> placeholders)
+        {
+            if (_viewed is null || placeholders.Count == 0)
+                return;
+            var nodes = _viewed.Read(placeholders, _work);
+            _observations?.RecordJoiningBodyNodes(nodes);
         }
 
         /// <summary>Takes back the body that joined last: the run refused it for a later reason, so it never joins.</summary>
@@ -467,11 +559,78 @@ internal static class WrittenDeclarations
             _state.Forget(journals.Held);
             foreach (var node in journals.Visited)
                 _visited.Remove(node);
+            if (journals.Copies is { } copies)
+                _viewed!.PutBack(copies);
             if (journals.WrittenHeld is null)
                 return;
             _writtenState!.Forget(journals.WrittenHeld);
             foreach (var node in journals.WrittenVisited!)
                 _writtenVisited!.Remove(node);
+        }
+
+        /// <summary>
+        /// <b>THE ELABORATIONS OF THE PROVISIONAL VIEWS THAT THE PROGRAM HOLDS TOO.</b> For each elaboration identity that
+        /// the admitted program holds (<paramref name="program"/>, its occurrences), the block that a provisional view
+        /// holds under it: what a host's copy of that block is held to. Each region records those blocks before a host
+        /// can edit or replace the placeholder's content (<see cref="DeferredModuleRegion.ProvisionalBlocks"/>).
+        /// The copies wait by WRITTEN declaration until a body that holds a
+        /// block of that declaration joins (<see cref="Take"/>). Built only for a program that holds an elaboration
+        /// identity.
+        /// </summary>
+        private sealed class ViewedElaborations(ScanState program)
+        {
+            private readonly Dictionary<DeclarationIdentity, Algorithm> _blocks = [];
+            private readonly HashSet<DeferredModuleRegion> _visited = new(ReferenceEqualityComparer.Instance);
+            private readonly Dictionary<DeclarationIdentity, List<DeclarationIdentity>> _waiting = [];
+
+            /// <summary>Indexes the changed blocks held by this program. Returns the number of records read.</summary>
+            internal int Read(List<Algorithm> placeholders, ValidationWork? work)
+            {
+                var records = 0;
+                foreach (var placeholder in placeholders)
+                {
+                    work?.Step();
+                    var region = placeholder.DeferredRegion!;
+                    if (!_visited.Add(region))
+                        continue;
+                    foreach (var block in region.ProvisionalBlocks)
+                    {
+                        work?.Step();
+                        records++;
+                        var declaration = block.Declaration!;
+                        if (!program.Holds(declaration) || !_blocks.TryAdd(declaration, block))
+                            continue;
+                        if (!_waiting.TryGetValue(declaration.Written, out var copies))
+                            _waiting.Add(declaration.Written, copies = []);
+                        copies.Add(declaration);
+                    }
+                }
+                return records;
+            }
+
+            /// <summary>The block a view holds under <paramref name="elaboration"/>, which <see cref="Take"/> returned.</summary>
+            internal Occurrence Block(DeclarationIdentity elaboration)
+                => new(_blocks[elaboration]);
+
+            /// <summary>
+            /// Takes the identities of the program's copies that wait for <paramref name="written"/>, for the comparison that
+            /// a joining body's block of that declaration asks for; null when none waits. A copy is compared once: what is
+            /// taken waits again only when the body that asked is taken back (<see cref="PutBack"/>).
+            /// </summary>
+            internal List<DeclarationIdentity>? Take(DeclarationIdentity written)
+                => _waiting.Remove(written, out var copies) ? copies : null;
+
+            internal void PutBack(List<List<DeclarationIdentity>> taken)
+            {
+                foreach (var copies in taken)
+                {
+                    // The views of the body that is taken back can have added other copies of the same declaration.
+                    if (_waiting.TryGetValue(copies[0].Written, out var waiting))
+                        waiting.AddRange(copies);
+                    else
+                        _waiting.Add(copies[0].Written, copies);
+                }
+            }
         }
     }
 
@@ -526,8 +685,8 @@ internal static class WrittenDeclarations
     // The state of one walk: the reference of each identity, and the conflict to report so far. A journal, while one is
     // kept, lists the identities first held since it began, so that a body the rule refuses can be taken back
     // (JoiningBodies). A state that keeps first occurrences only compares nothing (WrittenForms). A fallback is another
-    // state whose references this one reads for an identity it holds no reference of: the program's written forms, under
-    // the raw bodies a run joined.
+    // state whose references this one reads for an identity it holds no reference of: the admitted program, under the
+    // bodies a run joined, and the program's written forms, under their raw bodies.
     internal sealed class ScanState(ValidationWork? work, HashSet<DeclarationIdentity>? conflicting, bool firstOccurrencesOnly = false)
     {
         private readonly Dictionary<DeclarationIdentity, Occurrence> _first = [];
@@ -538,6 +697,14 @@ internal static class WrittenDeclarations
         internal ScanState? Fallback { get; set; }
 
         internal int HeldCount => _first.Count;
+
+        // Whether this state itself, its fallback aside, held an elaboration identity.
+        internal bool HoldsElaborations { get; private set; }
+
+        internal bool Holds(DeclarationIdentity declaration) => _first.ContainsKey(declaration);
+
+        // The reference of an identity this state itself holds.
+        internal bool TryGetFirst(DeclarationIdentity declaration, out Occurrence first) => _first.TryGetValue(declaration, out first);
 
         internal PreEvaluationAstViolation.DeclarationConflict? Reported { get; set; }
 
@@ -555,6 +722,7 @@ internal static class WrittenDeclarations
                 && !(Fallback is { } fallback && fallback._first.TryGetValue(declaration, out reference)))
             {
                 _first.Add(declaration, occurrence);
+                HoldsElaborations |= declaration.IsElaboration;
                 Journal?.Add(declaration);
                 return false;
             }
@@ -601,14 +769,23 @@ internal static class WrittenDeclarations
             work, levelNames, visitedJournal: null, ref facts);
     }
 
+    // The raw bodies the loader deferred, by their placeholders: a walk of a tree as written passes over them.
+    private static HashSet<object> RawBodiesOf(List<Algorithm> placeholders)
+    {
+        var rawBodies = new HashSet<object>(placeholders.Count, ReferenceEqualityComparer.Instance);
+        foreach (var placeholder in placeholders)
+            rawBodies.Add(placeholder.DeferredRegion!.RawBody);
+        return rawBodies;
+    }
+
     // The walk of `Scan` from `root` over every node not yet in `visited`, holding what it meets in `state`; a
-    // `visitedJournal` lists the nodes it added to `visited`. `deferredRawBodies` receives the raw body of every
-    // placeholder the walk meets (the object, unread), and a node in `skipped` is not visited: the walk of a tree as
-    // written passes over the raw bodies the loader deferred (WrittenForms, JoiningBodies.Join).
+    // `visitedJournal` lists the nodes it added to `visited`. `placeholders` receives every deferred placeholder the walk
+    // meets and does not enter, and a node in `skipped` is not visited: the walk of a tree as written passes over the raw
+    // bodies the loader deferred (WrittenForms, JoiningBodies.Join).
     private static PreEvaluationAstViolation.DeclarationConflict? Walk(
         object root, ScanState state, HashSet<object> visited, ValidationWork? work,
         Evaluation.PropertyBindingIndexCache? levelNames, List<object>? visitedJournal,
-        ref ScanFacts facts, HashSet<object>? deferredRawBodies = null, HashSet<object>? skipped = null)
+        ref ScanFacts facts, List<Algorithm>? placeholders = null, HashSet<object>? skipped = null)
     {
         var nameWork = new DuplicateScanWork(work?.CancellationToken ?? default);
         var pending = new Stack<object>();
@@ -656,9 +833,9 @@ internal static class WrittenDeclarations
                     if (algorithm.Parent is not null)
                         facts.HoldsHostScope = true;
                     PushParent(pending, algorithm.Parent);
-                    if (algorithm.DeferredRegion is { } region)
+                    if (algorithm.DeferredRegion is not null)
                     {
-                        deferredRawBodies?.Add(region.RawBody);
+                        placeholders?.Add(algorithm);
                         break;
                     }
                     if (levelNames is not null && DuplicatePropertyNames.ListHoldsDuplicate(algorithm.Properties, levelNames, ref nameWork))
@@ -1486,44 +1663,94 @@ internal readonly record struct DeclarationPair(Algorithm First, Algorithm Next)
 /// comparison. So the work is near-linear in what the pass produces however many distinct elaborations a declaration
 /// has, and it observes the operation's cancellation. A pass keeps this table only when its output can hold one
 /// declaration twice (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>,
-/// <see cref="WrittenDeclarations.StandaloneElaborations"/>): a parsed program holds each declaration once and
-/// elaborates it once, so its passes give no identity and compare nothing, and neither do the passes of its
-/// materializations.</para>
-/// <para><b>Deferred materializations.</b> A deferred branch's body is elaborated by an operation of its own when a run
-/// first selects the branch (B2c), after the program's passes published, and in the order runs select branches, not
-/// the order the program declares them. Its passes identify their elaborations by this rule (owner decision of
-/// 2026-12-09, option 1), reading also the distinct elaborations the same pass of the program's own elaboration and of
-/// its earlier materializations gave an identity (<see cref="MaterializedElaborations"/>). So the materializations of
-/// one written body in binding regions that elaborate it alike share one identity whichever is selected first, they
-/// share it with an eager elaboration of that body that agrees (a body a host holds at a deferred branch and at an
-/// eagerly loaded position), and regions that elaborate it differently hold different identities: the identities the
-/// program's eager elaboration without the loads gives. A host's change of a declaration that a deferred branch holds
-/// is not decided here: the run that selects the branch compares the branch's raw body with the host's other written
-/// forms (<see cref="WrittenDeclarations.WrittenForms"/>, <see cref="WrittenDeclarations.JoiningBodies"/>).</para>
+/// <see cref="WrittenDeclarations.StandaloneElaborations"/>) or when the program holds a deferred branch
+/// (<see cref="StaticStructureOperation.HoldsDeferredRegions"/>). Any other program, a parsed one included, holds each
+/// declaration once and elaborates it once, so its passes give no identity and compare nothing.</para>
+/// <para><b>Deferred branches.</b> Every program, a parsed one included, elaborates the body of a deferred branch MORE
+/// THAN ONCE: PROVISIONALLY, by the program's own passes and as if the modules it loads were empty (the placeholder's
+/// content, the only form of the body a host can reach), and again from the loaded body, by an operation of its own when
+/// a run first selects the branch (B2c), after the program's passes published, and in the order runs select branches,
+/// not the order the program declares them. The two can differ: a name only a module declares is an inferred parameter
+/// of a block of the view (<c>Q = { A + 1 }</c> becomes <c>Q(A)</c>) and none of the materialized block. Both are
+/// identified by this rule (owner decisions of 2026-12-09, option 1, and of 2026-12-11, review-log item 6(c), option
+/// (b)): a block an elaboration changed holds an identity of its own, linked to the written declaration and shared with
+/// every elaboration it agrees with, and a block it left as written keeps the written identity. The materialization's
+/// passes read the distinct elaborations the same pass of the program's own elaboration, its provisional views
+/// included, and of its earlier materializations gave an identity (<see cref="MaterializedElaborations"/>). So a
+/// materialized block shares the identity of the view's block it agrees with, the materializations of one written body
+/// in binding regions that elaborate it alike share one identity whichever is selected first, they share it with an
+/// eager elaboration of that body that agrees (a body a host holds at a deferred branch and at an eagerly loaded
+/// position), and regions that elaborate it differently hold different identities: the identities the program's eager
+/// elaboration without the loads gives. A host's change of a declaration that a deferred branch holds is not decided
+/// here: the run that selects the branch compares the branch's raw body with the host's other written forms, and a
+/// host's copy of a block with the form its identity names (<see cref="WrittenDeclarations.WrittenForms"/>,
+/// <see cref="WrittenDeclarations.JoiningBodies"/>).</para>
+/// <para><b>Deferred branches only</b> (<paramref name="deferredBranchesOnly"/>): what the passes identify in a program
+/// that holds each declaration once apart from its deferred branches, a parsed one. Only the body of a deferred branch
+/// has more than one elaboration there, so only what a pass elaborates inside one is compared and identified
+/// (<see cref="EnterDeferredBranch"/>); every other algorithm keeps its written identity, and so does the content of a
+/// loaded module wherever it is spliced (<see cref="EnterModule"/>), because each pass elaborates a module once for the
+/// whole program (Q-32). Whatever a deferred branch inside the module holds is identified again.</para>
 /// <para><paramref name="published"/> is what a materialization's table reads and never writes: the distinct
 /// elaborations its program's passes and earlier materializations gave an identity. <paramref name="own"/> is where
 /// the table records the identities it gives: the program's shared table for the program's own pass, and otherwise a
 /// table of its own (<see cref="Own"/>), which a materialization's operation publishes with its units.</para>
 /// </summary>
 internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? conflicting,
-    ElaborationClasses? published = null, ElaborationClasses? own = null, CancellationToken cancellationToken = default)
+    ElaborationClasses? published = null, ElaborationClasses? own = null, bool deferredBranchesOnly = false,
+    CancellationToken cancellationToken = default)
 {
     private readonly ElaborationClasses _own = own ?? new();
     private readonly WrittenDeclarations.Fingerprints _fingerprints = new(WrittenDeclarations.CancellableWork(cancellationToken));
+    // Whether what the pass is elaborating now is identified: always, unless the table identifies deferred branches only.
+    private bool _identifies = !deferredBranchesOnly;
+    private DeferredModuleRegion? _provisional;
 
     /// <summary>The distinct elaborations this table gave an identity of their own, by declaration: what a materialization's operation publishes.</summary>
     internal ElaborationClasses Own => _own;
+
+    /// <summary>
+    /// The pass elaborates the body of a DEFERRED BRANCH until the extent ends: what it elaborates there is identified in
+    /// every program, because the body is elaborated again. For a provisional view the pass records the forms it
+    /// identifies on its own fork of the region. A materialization starts without a provisional view.
+    /// </summary>
+    internal Extent EnterDeferredBranch(DeferredModuleRegion? provisional = null) => Enter(identifies: true, provisional);
+
+    /// <summary>
+    /// The pass elaborates a LOADED MODULE, which it does once for the whole program, until the extent ends: where the
+    /// table identifies deferred branches only, the module's content keeps its written identities.
+    /// </summary>
+    internal Extent EnterModule() => Enter(identifies: !deferredBranchesOnly, provisional: null);
+
+    private Extent Enter(bool identifies, DeferredModuleRegion? provisional)
+    {
+        var extent = new Extent(this, _identifies, _provisional);
+        _identifies = identifies;
+        _provisional = provisional;
+        return extent;
+    }
+
+    /// <summary>One extent of a pass's walk (<see cref="EnterDeferredBranch"/>, <see cref="EnterModule"/>); disposing it restores the extent around it.</summary>
+    internal readonly struct Extent(FrontEndElaborations table, bool around, DeferredModuleRegion? provisional) : IDisposable
+    {
+        public void Dispose()
+        {
+            table._identifies = around;
+            table._provisional = provisional;
+        }
+    }
 
     /// <summary>
     /// <paramref name="elaboration"/>, the pass's elaboration of <paramref name="source"/>, under its declaration identity:
     /// unchanged when it is its source's written declaration, or when the input already holds its declaration in two
     /// written forms; otherwise a copy under the identity of the earlier changed elaboration of that declaration it
     /// agrees with, or under a fresh elaboration identity of the same written declaration when it agrees with none. A
-    /// builtin and a deferred placeholder are returned unchanged: neither is an occurrence of a declaration.
+    /// builtin and a deferred placeholder are returned unchanged: neither is an occurrence of a declaration. So is
+    /// everything the pass elaborates outside a deferred branch when the table identifies those only.
     /// </summary>
     internal T Identify<T>(Algorithm source, T elaboration) where T : Algorithm
     {
-        if (elaboration is Algorithm.Builtin || elaboration.DeferredRegion is not null
+        if (!_identifies || elaboration is Algorithm.Builtin || elaboration.DeferredRegion is not null
             || elaboration.Declaration is not { } declaration || !ReferenceEquals(declaration, source.Declaration))
             return elaboration;
         // The host's own change of a written declaration keeps its identity: admission refuses what of it the passes keep.
@@ -1535,10 +1762,14 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
         var earlier = published?.Agreeing(declaration, elaboration, _fingerprints, ref fingerprint)
             ?? _own.Agreeing(declaration, elaboration, _fingerprints, ref fingerprint);
         if (earlier is not null)
+        {
+            _provisional?.RecordProvisionalBlock(earlier);
             return (T)elaboration.WithElaborationIdentity(earlier.Declaration!);
+        }
 
         var identified = (T)elaboration.WithElaborationIdentity(declaration.NewElaboration());
         _own.Add(declaration, identified);
+        _provisional?.RecordProvisionalBlock(identified);
         return identified;
     }
 }
@@ -1661,37 +1892,46 @@ internal sealed class ElaborationClasses
 /// them, and a materialization shares the identity of an agreeing eager elaboration. The program's eager passes follow
 /// the same rule, so this is the sharing the program's eager elaboration without the loads gives.</para>
 /// <para><b>Provisional elaborations.</b> The program's passes elaborate a placeholder's content provisionally, as if
-/// the deferred modules were empty, and a block they change there holds an elaboration identity like any other. It is
-/// kept here with the rest: a materialized block that agrees with it shares its identity, which is then the identity a
-/// host's copy of that placeholder block carries, and one that differs is held against the others.</para>
+/// the deferred modules were empty, and so does a materialization for a branch its body defers again. A block they
+/// change there holds an elaboration identity like any other and is kept here with the rest: a materialized block that
+/// agrees with it shares its identity, which is then the identity a host's copy of that placeholder block carries, and
+/// one that differs is held against the others and receives an identity of its own, so the host's copy is no second
+/// form of it.</para>
 /// <para><b>The host's own change</b> of a declaration the admitted tree holds in two written forms keeps its identity,
 /// as in an admission run: <paramref name="conflicting"/> is the admission operation's
 /// (<see cref="StaticStructureOperation.ConflictingDeclarations"/>). A change that a deferred branch's body holds is not
 /// read then (no raw body of an unselected branch is compared): the run that selects the branch compares the body as
 /// the host wrote it (<see cref="WrittenDeclarations.WrittenForms"/>, <see cref="WrittenDeclarations.JoiningBodies"/>).</para>
-/// <para><b>Who has one.</b> A program whose admission found that its passes' output can hold one declaration twice
-/// (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>, which counts a declaration that two deferred
-/// placeholders carry, or a placeholder and another algorithm) and met a deferred region: its admission creates this
-/// table, its passes record into it, and the program's evaluable elaboration publishes it to the program's module
-/// registry (<see cref="ModuleUnitRegistry.MaterializedElaborations"/>). A parsed program has none, so the passes of its
-/// materializations give no identity and compare nothing, as its admission passes do.</para>
+/// <para><b>Who has one.</b> Every program whose admission met a deferred region
+/// (<see cref="StaticStructureOperation.HoldsDeferredRegions"/>): its admission creates this table, its passes record
+/// into it, and the program's evaluable elaboration publishes it to the program's module registry
+/// (<see cref="ModuleUnitRegistry.MaterializedElaborations"/>). When the passes' output can hold one declaration twice
+/// anywhere (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>, which counts a declaration that two
+/// deferred placeholders carry, or a placeholder and another algorithm) the passes identify every elaboration. In any
+/// other program, a parsed one included, they identify the bodies of its deferred branches only
+/// (<paramref name="deferredBranchesOnly"/>, see <see cref="FrontEndElaborations"/>).</para>
 /// <para><b>Retained, and its bound.</b> Per pass (<see cref="ModuleUnitPass"/>), one entry per elaboration identity the
 /// program's passes and its published materializations gave: one per distinct elaboration of a declaration, each a
 /// node of that pass's output, for the elaborated tree's lifetime. An attempt that publishes nothing publishes no
 /// entry. The program's passes write before the table is published; afterwards every access happens inside the
 /// loader's materialization gate, the fingerprint index a search brings up to date included.</para>
 /// </summary>
-internal sealed class MaterializedElaborations(IReadOnlySet<DeclarationIdentity>? conflicting)
+internal sealed class MaterializedElaborations(IReadOnlySet<DeclarationIdentity>? conflicting, bool deferredBranchesOnly = false)
 {
     private readonly ElaborationClasses[] _identified = [new(), new(), new()];
 
     /// <summary>The identity table of the program's own <paramref name="pass"/>, which records the identities it gives here.</summary>
     internal FrontEndElaborations BeginProgramPass(ModuleUnitPass pass, CancellationToken cancellationToken)
-        => new(conflicting, published: null, own: _identified[(int)pass], cancellationToken);
+        => new(conflicting, published: null, own: _identified[(int)pass], deferredBranchesOnly, cancellationToken);
 
     /// <summary>The identity table of one materialization's <paramref name="pass"/>, reading every distinct elaboration kept so far.</summary>
     internal FrontEndElaborations BeginPass(ModuleUnitPass pass, CancellationToken cancellationToken)
-        => new(conflicting, published: _identified[(int)pass], own: null, cancellationToken);
+    {
+        var table = new FrontEndElaborations(conflicting, published: _identified[(int)pass], own: null, deferredBranchesOnly, cancellationToken);
+        // The whole operation elaborates one deferred branch's body.
+        table.EnterDeferredBranch();
+        return table;
+    }
 
     /// <summary>Publishes the elaborations a published materialization's <paramref name="pass"/> gave a fresh identity.</summary>
     internal void Publish(ModuleUnitPass pass, FrontEndElaborations elaborations)

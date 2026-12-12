@@ -9,10 +9,13 @@ import CoreTests.ExposureJudgment
 elaborated source that can never pass its owner's access check where it is written: a member that a
 written static path selects (from a declaration reached directly, through transparent references or
 through the member an `open` provides) and that requires a parameter or clause binder of an owner whose
-activation can never be on the lexical chain of the read. A program with such a read is refused before it
-runs, with `LocalOnlyProperty` at the read (C#: `NeverPassingReadValidator`). These guards state, for the
-decision's examples and the further check sites, the reads EXPLICITLY — each as the selected member, the
-owner of its requirement, the parameter, and the kind of site — and for the controls, none. Laziness still
+activation can never be on the lexical chain of the read; and, since the owner decision of 2026-12-11
+(question 1 (a)), a step whose receiver, a clause family, declares the member only inside its branches
+(`NeverPassingReason.branchOnly`). A program with such a read is refused before it runs, with
+`LocalOnlyProperty` at the read (C#: `NeverPassingReadValidator`). These guards state, for the
+decision's examples and the further check sites, the reads EXPLICITLY — each as the selected member, why it
+can never pass (the owner of its requirement and the parameter, or the branch-only step), and the kind of
+site — and for the controls, none. Laziness still
 decides when evaluation happens; where the evaluator alone would let a refused program succeed (the read is
 never evaluated), the guard runs it, which is what the decision reverses. The evaluator keeps its own
 refusal for the reads it reaches: a run-time receiver is judged there only.
@@ -26,13 +29,22 @@ carries the classification Lean derives (`exposureAgrees`), so both judgments re
 
 namespace NeverPassingReadGuards
 open KatLang
-open KatLang.NavigationSourceDomain (NeverPassingSite)
+open KatLang.NavigationSourceDomain (NeverPassingSite NeverPassingReason)
 open ExposureJudgmentGuards (csharpPrelude atomOf)
 
-/-- A program's never-passing reads as (member, owner, parameter, site), judged over the C# prelude;
-    `none` when the exposure derivation is incomplete. -/
-def reads (program : Expr) : Option (List (Ident × Option Ident × Ident × NeverPassingSite)) :=
-  (neverPassingReads program csharpPrelude).map (·.map fun r => (r.member, r.owner, r.parameter, r.site))
+/-- A program's never-passing reads as (member, reason, site), judged over the C# prelude; `none` when the exposure
+    derivation is incomplete. -/
+def reads (program : Expr) : Option (List (Ident × NeverPassingReason × NeverPassingSite)) :=
+  (neverPassingReads program csharpPrelude).map (·.map fun r => (r.member, r.reason, r.site))
+
+/-- A read refused on a requirement: the member, the requirement's owner and parameter, and the site. -/
+def needs (member : Ident) (owner : Option Ident) (parameter : Ident) (site : NeverPassingSite) :
+    Ident × NeverPassingReason × NeverPassingSite :=
+  (member, .requirement owner parameter, site)
+
+/-- A branch-only step: the member a clause family declares only inside its branches, read at a path. -/
+def branchOnly (member : Ident) : Ident × NeverPassingReason × NeverPassingSite :=
+  (member, .branchOnly, .path)
 
 /-- The member a run's innermost `LocalOnlyProperty` refusal names, whatever its receiver's display. -/
 def innermostLocalOnlyMember : Error → Option Ident
@@ -68,13 +80,13 @@ def loopSetup : Expr :=
 def algorithmMemberStep : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [(.dotCall (.dotCall (.resolve "G") "Algorithm" (some [.num 1])) "repeat" (some [.num 0]))])
 
-#guard reads staticReceiver == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads untakenBranch == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads aliasRow == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads unusedProperty == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads throughReference == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads loopSetup == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads algorithmMemberStep == some [("Algorithm", some "G", "x", NeverPassingSite.path)]
+#guard reads staticReceiver == some [needs "F" (some "G") "x" .path]
+#guard reads untakenBranch == some [needs "F" (some "G") "x" .path]
+#guard reads aliasRow == some [needs "F" (some "G") "x" .path]
+#guard reads unusedProperty == some [needs "F" (some "G") "x" .path]
+#guard reads throughReference == some [needs "F" (some "G") "x" .path]
+#guard reads loopSetup == some [needs "F" (some "G") "x" .path]
+#guard reads algorithmMemberStep == some [needs "Algorithm" (some "G") "x" .path]
 -- The evaluator alone: the reads it reaches fail, the others never run.
 #guard refusedMember (runResult staticReceiver) == some "F"
 #guard refusedMember (runResult throughReference) == some "F"
@@ -92,7 +104,7 @@ holding the read never runs). -/
 def memberBody : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
 
-#guard reads memberBody == some [("A", some "F", "y", NeverPassingSite.path)]
+#guard reads memberBody == some [needs "A" (some "F") "y" .path]
 #guard atomOf (runResult memberBody) == some 1
 
 /-! ## Further sites
@@ -117,12 +129,12 @@ def openedName : Expr :=
 def shadowedOwner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "P" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "Mid") "X" none), .num 10])]), privateProp "Read" (.alias none [] [] ((.dotCall (.resolve "Outer") "P" none))), privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }] [.num 0])] [.resolve "Read"])] [(.call (.resolve "Outer") [.num 5])])
 
-#guard reads argument == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads deconstructionSource == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads referenceChain == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads openTargetStep == some [("Sub", some "G", "x", NeverPassingSite.openTarget)]
-#guard reads openedName == some [("R", some "F", "y", NeverPassingSite.openedName)]
-#guard reads shadowedOwner == some [("X", some "Mid", "n", NeverPassingSite.path)]
+#guard reads argument == some [needs "F" (some "G") "x" .path]
+#guard reads deconstructionSource == some [needs "F" (some "G") "x" .path]
+#guard reads referenceChain == some [needs "F" (some "G") "x" .path]
+#guard reads openTargetStep == some [needs "Sub" (some "G") "x" .openTarget]
+#guard reads openedName == some [needs "R" (some "F") "y" .openedName]
+#guard reads shadowedOwner == some [needs "X" (some "Mid") "n" .path]
 #guard atomOf (runResult shadowedOwner) == some 10
 
 /-! ## Owners past a nearer binder
@@ -153,9 +165,9 @@ def ownerPastNearerBinderIsClauseBinder : Expr :=
 def ownerPastNearerBinderIsHoistedOwner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 3)] }] [.num 0])] [.num 0])) "Mid" none) "K" none), .num 2])) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "a"])] [(.call (.resolve "Outer") [.num 5])])
 
-#guard reads ownerPastNearerBinder == some [("K", some "Outer", "n", NeverPassingSite.path)]
-#guard reads ownerPastNearerBinderInClause == some [("K", some "Outer", "n", NeverPassingSite.path)]
-#guard reads ownerPastNearerBinderInHoistedSource == some [("K", some "Box", "n", NeverPassingSite.path)]
+#guard reads ownerPastNearerBinder == some [needs "K" (some "Outer") "n" .path]
+#guard reads ownerPastNearerBinderInClause == some [needs "K" (some "Outer") "n" .path]
+#guard reads ownerPastNearerBinderInHoistedSource == some [needs "K" (some "Box") "n" .path]
 #guard reads ownerPastNearerBinderInsideOwner == some []
 #guard reads ownerPastNearerBinderIsClauseBinder == some []
 #guard reads ownerPastNearerBinderIsHoistedOwner == some []
@@ -171,12 +183,12 @@ def ownerPastNearerBinderIsHoistedOwner : Expr :=
 
 def shadowInClause : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "M" (alg ["n"] [] [{ (privateLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }] [.num 0])] [(.dotCall (.resolve "M") "K" none)])⟩])] [(.call (.resolve "F") [.num 1])])
-#guard reads shadowInClause == some [("K", some "M", "n", NeverPassingSite.path)]
+#guard reads shadowInClause == some [needs "K" (some "M") "n" .path]
 #guard refusedMember (runResult shadowInClause) == some "K"
 
 def shadowInHoistedSource : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["n"] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.dotCall (.algorithmExpr (alg [] [] [privateProp "M" (alg ["n"] [] [{ (privateLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }] [.num 0])] [.num 0])) "M" none) "K" none), .num 2]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [.resolve "a"])] [(.call (.resolve "F") [.num 1])])
-#guard reads shadowInHoistedSource == some [("K", some "M", "n", NeverPassingSite.path)]
+#guard reads shadowInHoistedSource == some [needs "K" (some "M") "n" .path]
 #guard refusedMember (runResult shadowInHoistedSource) == some "K"
 
 /-! ## Alias rows, judged where they are written (owner decision of 2026-12-10)
@@ -208,13 +220,13 @@ def siblingClauseReads : Expr :=
 def openThroughValidReference : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "G")), privateProp "B" (alg [] [(.dotCall (.resolve "R") "Sub" none)] [] [.num 5]), privateProp "G" (alg ["x"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["x"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "x") none false)) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0])] [.resolve "B"])
 
-#guard reads openCrossedReference == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads openAtOwnerLevel == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads siblingClauseAlias == some [("F", some "G", "x", NeverPassingSite.path)]
-#guard reads siblingClauseAliasRenamed == some [("F", some "G", "x", NeverPassingSite.path)]
+#guard reads openCrossedReference == some [needs "F" (some "G") "x" .path]
+#guard reads openAtOwnerLevel == some [needs "F" (some "G") "x" .path]
+#guard reads siblingClauseAlias == some [needs "F" (some "G") "x" .path]
+#guard reads siblingClauseAliasRenamed == some [needs "F" (some "G") "x" .path]
 #guard reads siblingClauseReads ==
-  some [("F", some "G", "x", NeverPassingSite.path), ("F", some "G", "x", NeverPassingSite.path)]
-#guard reads openThroughValidReference == some [("Sub", some "G", "x", NeverPassingSite.openTarget)]
+  some [needs "F" (some "G") "x" .path, needs "F" (some "G") "x" .path]
+#guard reads openThroughValidReference == some [needs "Sub" (some "G") "x" .openTarget]
 -- The evaluator alone: each `open` written inside `G` passes its own check, and no refused row's read runs.
 #guard atomOf (runResult openCrossedReference) == some 1
 #guard atomOf (runResult openAtOwnerLevel) == some 1
@@ -222,15 +234,77 @@ def openThroughValidReference : Expr :=
 #guard atomOf (runResult siblingClauseAliasRenamed) == some 1
 #guard atomOf (runResult siblingClauseReads) == some 1
 
+/-! ## Members declared only inside clause branches (owner decision of 2026-12-11, question 1 (a))
+
+`F(0) = 0`, `F(n) = { public Box = { public K = n ⏎ 0 } ⏎ Box.K }`: `Box` is declared only by a clause of the family
+`F`, and a family exposes no member, so a step that selects `Box` through `F` selects nothing wherever it is written —
+the evaluator's selection refuses it (`selectDotEdge`: `localOnlyProperty … .localConditional`) before any miss route.
+Each read below is refused at its step (`NeverPassingReason.branchOnly`), at the sites a requirement is judged at: an
+untaken branch, a taken row (the evaluator alone refuses it with the same member when it runs), a read through a
+transparent reference, an alias row, a property body, an argument, a loop setup, an `.Algorithm` member step, a
+member a block declares, the member an `open` provides for the head, a hoisted deconstruction source, and a read
+written inside the family's own branch, through the family. The evaluator alone gives each untaken read's value.
+`clauseBinderInsideBranch` (a control below) reads `Box.K` in the body that declares `Box`, never through the family. -/
+
+def branchMemberOutside : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "F") "Box" none) "K" none), .num 3])])
+def branchMemberTaken : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.dotCall (.dotCall (.resolve "F") "Box" none) "K" none)])
+def branchMemberThroughReference : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "F")), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "R") "Box" none) "K" none), .num 3])])
+def branchMemberAliasRow : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.resolve "F") "Box" none)]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [.num 7])
+def branchMemberPropertyBody : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q" (alg [] [] [publicProp "H" (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "F") "Box" none) "K" none), .param "k"])])] []), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.dotCall (.resolve "Q") "H" (some [.num 1]))])
+def branchMemberArgument : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩]), privateProp "H" (alg ["f"] [] [] [.num 3])] [(.call (.resolve "H") [(.dotCall (.resolve "F") "Box" none)])])
+def branchMemberLoopSetup : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.dotCall (.dotCall (.resolve "F") "Box" none) "repeat" (some [.num 0]))])
+def branchMemberAlgorithmStep : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])⟩])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "Algorithm" none), .num 3])])
+def branchMemberOfABlock : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg [] [] [publicProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [{ (publicLocalProp "Box" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])⟩])] [])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "Outer") "F" none) "Box" none), .num 3])])
+def branchMemberOpenedHead : Expr :=
+  .algorithmExpr (alg [] [.resolve "L"] [privateProp "L" (alg [] [] [publicProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [{ (publicLocalProp "Box" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])⟩])] [])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "Box" none), .num 3])])
+def branchMemberDeconstructionSource : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.dotCall (.resolve "F") "Box" none) "K" none), .num 2]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [.num 7])
+def branchMemberInsideItsBranch : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.resolve "Box") "K" none), (.dotCall (.dotCall (.resolve "F") "Box" none) "K" none)])])⟩])] [(.call (.resolve "F") [.num 1])])
+
+#guard reads branchMemberOutside == some [branchOnly "Box"]
+#guard reads branchMemberTaken == some [branchOnly "Box"]
+#guard reads branchMemberThroughReference == some [branchOnly "Box"]
+#guard reads branchMemberAliasRow == some [branchOnly "Box"]
+#guard reads branchMemberPropertyBody == some [branchOnly "Box"]
+#guard reads branchMemberArgument == some [branchOnly "Box"]
+#guard reads branchMemberLoopSetup == some [branchOnly "Box"]
+#guard reads branchMemberAlgorithmStep == some [branchOnly "Algorithm"]
+#guard reads branchMemberOfABlock == some [branchOnly "Box"]
+#guard reads branchMemberOpenedHead == some [branchOnly "Box"]
+#guard reads branchMemberDeconstructionSource == some [branchOnly "Box"]
+#guard reads branchMemberInsideItsBranch == some [branchOnly "Box"]
+-- The evaluator alone: a taken read fails at the same member when it runs; every other read never runs.
+#guard atomOf (runResult branchMemberOutside) == some 3
+#guard refusedMember (runResult branchMemberTaken) == some "Box"
+#guard refusedMember (runResult branchMemberLoopSetup) == some "Box"
+#guard atomOf (runResult branchMemberThroughReference) == some 3
+#guard atomOf (runResult branchMemberAliasRow) == some 7
+#guard atomOf (runResult branchMemberPropertyBody) == some 1
+#guard atomOf (runResult branchMemberArgument) == some 3
+#guard atomOf (runResult branchMemberAlgorithmStep) == some 3
+#guard atomOf (runResult branchMemberOfABlock) == some 3
+#guard atomOf (runResult branchMemberOpenedHead) == some 3
+#guard atomOf (runResult branchMemberDeconstructionSource) == some 7
+#guard atomOf (runResult branchMemberInsideItsBranch) == some 1
+
 /-! ## Controls: nothing to refuse
 
 A member that requires nothing (`H.K(3)` gives `6`); the same reads written inside their owners (`G.F(1)`
 in `G`'s body, `open G.Sub` in a block inside `G`, the opened name `R` in `F`'s body); a run-time receiver
-(`Use(y) = y.F(1)`, `Use(G)`), which the evaluator refuses when the read runs; a member that requires a
-clause binder, read inside the clause; a branch-only member read from outside (`F.Box.K`, where `Box` is
-declared only by a clause of the family `F`: static selection does not enter clauses, and the read is the
-evaluator's); and an alias row written inside its owner and opened there (`A = G.F` and `open A`, both in
-`G`'s body), each judged where it is written, inside `G`. -/
+(`Use(y) = y.F(1)`, `Use(G)`, and `Use(f) = f.Box.K`, `Use(F)` for a member declared only inside clause branches),
+which the evaluator refuses when the read runs; a member that requires a clause binder, read inside the clause
+(`Box.K` in the body that declares `Box`, not through the family); and an alias row written inside its owner and
+opened there (`A = G.F` and `open A`, both in `G`'s body), each judged where it is written, inside `G`. -/
 
 def memberWithoutParameter : Expr :=
   .algorithmExpr (alg [] [] [privateProp "H" (alg ["x"] [] [publicProp "K" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 2))])] [.num 0])] [(.dotCall (.resolve "H") "K" (some [.num 3]))])
@@ -244,10 +318,10 @@ def runtimeReceiver : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [.num 0]), privateProp "Use" (alg ["y"] [] [] [(.dotCall (.param "y") "F" (some [.num 1]))])] [(.call (.resolve "Use") [.resolve "G"])])
 def clauseBinderInsideBranch : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.call (.resolve "F") [.num 2])])
-def branchMemberOutside : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "F") "Box" none) "K" none), .num 3])])
 def aliasRowInsideOwner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [{ (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "x") none false)) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (.alias none [] [] ((.dotCall (.resolve "G") "F" none)))) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["x"]) (.alias none [.resolve "A"] [] (.resolve "Q") none false)) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "B"])] [(.call (.resolve "G") [.num 5])])
+def branchMemberRuntimeReceiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [(.dotCall (.resolve "Box") "K" none)])⟩]), privateProp "Use" (alg ["f"] [] [] [(.dotCall (.dotCall (.param "f") "Box" none) "K" none)])] [(.call (.resolve "Use") [.resolve "F"])])
 
 #guard reads memberWithoutParameter == some []
 #guard reads readInsideOwner == some []
@@ -255,16 +329,16 @@ def aliasRowInsideOwner : Expr :=
 #guard reads openedNameInsideOwner == some []
 #guard reads runtimeReceiver == some []
 #guard reads clauseBinderInsideBranch == some []
-#guard reads branchMemberOutside == some []
 #guard reads aliasRowInsideOwner == some []
+#guard reads branchMemberRuntimeReceiver == some []
 #guard atomOf (runResult memberWithoutParameter) == some 6
 #guard atomOf (runResult readInsideOwner) == some 6
 #guard atomOf (runResult openTargetStepInsideOwner) == some 1
 #guard atomOf (runResult openedNameInsideOwner) == some 5
 #guard refusedMember (runResult runtimeReceiver) == some "F"
 #guard atomOf (runResult clauseBinderInsideBranch) == some 2
-#guard atomOf (runResult branchMemberOutside) == some 3
 #guard atomOf (runResult aliasRowInsideOwner) == some 1
+#guard refusedMember (runResult branchMemberRuntimeReceiver) == some "Box"
 
 /-! ## Every tree carries the derived classification -/
 
@@ -276,6 +350,9 @@ def aliasRowInsideOwner : Expr :=
     siblingClauseAliasRenamed, siblingClauseReads, openThroughValidReference, ownerPastNearerBinder,
     ownerPastNearerBinderInClause, ownerPastNearerBinderInHoistedSource, ownerPastNearerBinderInsideOwner,
     ownerPastNearerBinderIsClauseBinder, ownerPastNearerBinderIsHoistedOwner, shadowInClause,
-    shadowInHoistedSource].all (exposureAgrees · csharpPrelude)
+    shadowInHoistedSource, branchMemberTaken, branchMemberThroughReference, branchMemberAliasRow,
+    branchMemberPropertyBody, branchMemberArgument, branchMemberLoopSetup, branchMemberAlgorithmStep,
+    branchMemberOfABlock, branchMemberOpenedHead, branchMemberDeconstructionSource,
+    branchMemberInsideItsBranch, branchMemberRuntimeReceiver].all (exposureAgrees · csharpPrelude)
 
 end NeverPassingReadGuards

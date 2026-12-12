@@ -258,16 +258,26 @@ public class RetainedCellReuseMessageTests
             }
             Outer.Inner
             """;
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source)).Errors);
+        const string message =
+            "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.";
 
+        // `Inner` is declared only inside clause branches, so the read can never pass: the public run refuses it before
+        // it runs (owner decision of 2026-12-11, question 1 (a)), with the evaluator's message at the same span.
+        var refused = Assert.Single(Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source)).Errors);
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, refused.Code);
+        Assert.Equal(new SourceSpan(9, 1, 9, 12), refused.Span);
+        Assert.Equal(message, refused.Message);
+
+        // The tree, as a host hands it to the evaluator, keeps the evaluator's refusal and its fields.
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
+        Assert.False(result.IsOk);
+        var error = KatLangError.FromEvalError(result.Error);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
         Assert.Equal(new SourceSpan(9, 1, 9, 12), error.Span);
         var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(error.Source!.UnwrapContext());
         Assert.Equal(new EvalError.LocalOnlyProperty("Outer", "Inner", PropertyExposure.LocalOnlyConditionalAlgorithm), refusal);
         Assert.Equal(LocalOnlyPropertyReason.Exposure, refusal.Reason);
-        Assert.Equal(
-            "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.",
-            error.Message);
+        Assert.Equal(message, error.Message);
     }
 
     /// <summary>

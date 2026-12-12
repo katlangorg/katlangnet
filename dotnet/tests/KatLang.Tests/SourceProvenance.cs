@@ -93,6 +93,7 @@ public sealed record SourceProvenance(string Source, ParseResult Parsed)
     /// <summary>
     /// Parses and requires a front end that is clean EXCEPT for never-passing reads (owner decision of 2026-12-09,
     /// Option B): reads through a statically known receiver whose access check can never pass where they are written,
+    /// or that select a member declared only inside clause branches (owner decision of 2026-12-11, question 1 (a)),
     /// which the front end refuses with <see cref="DiagnosticCode.LocalOnlyProperty"/> after every other pass. That pass
     /// reads the finished tree and changes nothing in it, so the tree carries the metadata a clean parse would publish.
     /// For tests whose subject is that metadata on a program the front end now refuses before it runs; any other
@@ -132,10 +133,15 @@ public sealed record SourceProvenance(string Source, ParseResult Parsed)
         return new SourceProvenance(source, parsed);
     }
 
-    /// <summary>Whether <paramref name="diagnostic"/> is the front end's refusal of a never-passing read.</summary>
+    /// <summary>
+    /// Whether <paramref name="diagnostic"/> is the front end's refusal of a never-passing read: a member whose requirement no
+    /// call can meet where the read is written, or a member declared only inside clause branches.
+    /// </summary>
     public static bool IsNeverPassingRead(Diagnostic diagnostic)
         => diagnostic is { Code: DiagnosticCode.LocalOnlyProperty, Severity: DiagnosticSeverity.Error }
-           && diagnostic.Message.EndsWith("can be active where this read is written.", StringComparison.Ordinal);
+           && (diagnostic.Message.EndsWith("can be active where this read is written.", StringComparison.Ordinal)
+               || diagnostic.Message.EndsWith(
+                   "because properties defined inside conditional algorithms are not publicly visible.", StringComparison.Ordinal));
 
     /// <summary>
     /// Raw-syntax root for tests that inspect the pre-elaboration tree

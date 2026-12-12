@@ -223,7 +223,10 @@ public class OpenStructureChainTests
         Assert.Equal(new Result.Atom(expected), result.Value);
         Assert.True(region.TryGetMaterialized(out var materialized));
         var selected = Assert.IsType<Algorithm.Alias>(materialized.Properties.Single(p => p.Name == "A").Value);
-        Assert.Same(provisional.Declaration, selected.Declaration);
+        // One written declaration. The front end elaborated its row into an alias twice, provisionally and for the selected
+        // branch, and both name the written target, so they share one elaboration identity (FrontEndElaborations).
+        Assert.Same(provisional.Declaration, selected.Declaration!.Written);
+        Assert.Same(placeholder.Properties.Single(p => p.Name == "A").Value.Declaration, selected.Declaration);
         Assert.Equal(writtenTarget, Assert.IsType<Expr.Resolve>(selected.Target).Name);
     }
 

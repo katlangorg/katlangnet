@@ -2830,6 +2830,75 @@ internal static class PropertyDependencyGraphBuilder
     }
 
     /// <summary>
+    /// Admits to <paramref name="memo"/> every body written in <paramref name="body"/>, a loading clause's PROVISIONAL body
+    /// whose frame is <paramref name="context"/>. The program's facts name those frames and hold no body for them, and a
+    /// summary walk admits one only where it reads its value (<see cref="SummaryMemo.RequirementContext"/>). The
+    /// classification of the whole body settles through any of them, as it does through the bodies published for a
+    /// completed one. An inline block written as an <c>open</c> target is no frame of it: it is declared at the prelude.
+    /// </summary>
+    internal static void AdmitProvisionalFrames(Algorithm body, CompletedStructureContext context, SummaryMemo memo)
+        => new ProvisionalFrames(memo, context).Admit(body, context);
+
+    private sealed class ProvisionalFrames(SummaryMemo memo, CompletedStructureContext region) : AstWalker
+    {
+        private readonly HashSet<StaticScopeKey> _admitted = new(ReferenceEqualityComparer.Instance);
+        private CompletedStructureContext _context = region;
+        // The expressions visited in the current frame: a shared node is walked once there.
+        private HashSet<object> _visited = new(ReferenceEqualityComparer.Instance);
+
+        protected override bool VisitsExplicitParameterDeclarations => false;
+
+        // SHARED-DAG RULE (AstWalker audit): a clause head writes no body, so the per-path head walk is skipped.
+        public override void VisitPattern(Pattern pattern) { }
+
+        internal void Admit(Algorithm body, CompletedStructureContext context)
+        {
+            FrontEndStack.Ensure();
+            memo.ObserveCancellation();
+            // A loaded module's frames are published.
+            if (body.IsModuleRoot || !_admitted.Add(context.Key)) return;
+            var (enclosing, visited) = (_context, _visited);
+            (_context, _visited) = (memo.RequirementContext(context, body), new(ReferenceEqualityComparer.Instance));
+            try { base.VisitAlgorithm(body); }
+            finally { (_context, _visited) = (enclosing, visited); }
+        }
+
+        public override void VisitAlgorithm(Algorithm algorithm) => Admit(algorithm, ChildContext(_context, algorithm));
+
+        protected override void VisitConditionalAlgorithm(Algorithm.Conditional algorithm)
+        {
+            foreach (var branch in algorithm.Branches)
+                Admit(branch.Body, ChildContext(_context, branch.Body, branch.Pattern, algorithm.Opens.Count == 0));
+        }
+
+        protected override void VisitProperty(Property property)
+        {
+            if (property.Value is not Algorithm.User { IsAssignmentDeconstructionSource: true } source)
+            {
+                VisitAlgorithm(property.Value);
+                return;
+            }
+
+            // What a hoisted right-hand side writes is declared at the level that writes the deconstruction.
+            memo.RequirementContext(ChildContext(_context, source), source);
+            foreach (var row in source.Output) VisitExpr(row);
+        }
+
+        protected override void VisitOpenExpression(Expr expression) { }
+
+        private protected override void VisitCallArguments(OutputBundle arguments)
+        {
+            if (_visited.Add(arguments)) base.VisitCallArguments(arguments);
+        }
+
+        public override void VisitExpr(Expr expr)
+        {
+            FrontEndStack.Ensure();
+            if (_visited.Add(expr)) base.VisitExpr(expr);
+        }
+    }
+
+    /// <summary>
     /// A fresh walk-memo bundle over a shared memo at <paramref name="completedContext"/>, for the exposure resolver's
     /// own charging calls.
     /// </summary>

@@ -19999,7 +19999,11 @@ site the evaluator makes it (RES-08):
 
 A check CAN NEVER PASS when a declared requirement of the checked member names a level that is not on the chain
 of the check's site: `selectedRequirements` charges nothing for it (owner decision Q1), and no activation of that
-owner can be on the site's lexical chain. AN ALIAS ROW IS JUDGED WHERE IT IS WRITTEN (owner decision of
+owner can be on the site's lexical chain. A STEP THAT SELECTS A MEMBER DECLARED ONLY INSIDE CLAUSE BRANCHES can
+never pass either (owner decision of 2026-12-11, question 1 (a)): its receiver is a clause family, which exposes no
+member, so the step selects nothing wherever it is written, and the evaluator's selection refuses it (`selectDotEdge`:
+`localOnlyProperty … .localConditional`, before any miss route). It is judged at the same sites (a), as the reason
+`NeverPassingReason.branchOnly`. AN ALIAS ROW IS JUDGED WHERE IT IS WRITTEN (owner decision of
 2026-12-10, Decision 1): a transparent reference's own row is a written path like any other, judged in the
 reference's own scope whatever reads the reference — nothing, a value read, or an `open`, an `open` written inside
 the owner included — and an `open` walk through the reference is judged where that `open` is written (b). The two
@@ -20009,9 +20013,11 @@ depends on the read and its lexical chain only.
 
 Out of the judgment, and refused by the evaluator when they run: a receiver known only at run time (a parameter,
 a call result, a value `.Algorithm` or another operation produces; a selection that ends `runtime`), a dot edge
-that selects no declared member (its miss route; the edge's fallback is never judged), host-built and host-wired
-trees, a detached exported evaluation and a retained alias cell. An undecided selection (`stuck`) refuses
-nothing. C#: `NeverPassingReadValidator`, after exposure resolution, `DiagnosticCode.LocalOnlyProperty`. -/
+that selects no declared member and that no branch of its receiver declares (its miss route; the edge's fallback is
+never judged), host-built and host-wired trees, a detached exported evaluation and a retained alias cell. An
+undecided selection (`stuck`) refuses nothing. C#: `NeverPassingReadValidator`, after exposure resolution,
+`DiagnosticCode.LocalOnlyProperty`; it also judges, before selection, the written text of a clause that loads a module
+(MOD-10), which Lean, with no modules, does not model. -/
 
 namespace KatLang.NavigationSourceDomain
 
@@ -20034,42 +20040,64 @@ inductive NeverPassingSite where
   | openTarget
   deriving BEq, Repr, DecidableEq
 
+/-- Why a read can never pass. -/
+inductive NeverPassingReason where
+  /-- A declared requirement of the checked member names a level that is not on the chain of the read's site
+      (`Located.impossibleRequirement?`): the requirement's owner (the property whose body binds it; `none` for a
+      block or a clause body without one) and its parameter or binder. -/
+  | requirement (owner : Option Ident) (parameter : Ident)
+  /-- The step's receiver, a clause family, declares the member only inside its branches
+      (`Algorithm.conditionalBranchesDefineProperty`): a family exposes no member, so the step selects nothing wherever
+      it is written (owner decision of 2026-12-11, question 1 (a); the evaluator's `localOnlyProperty … .localConditional`). -/
+  | branchOnly
+  deriving BEq, Repr, DecidableEq
+
 /-- One read that can never pass: its site, the key of the level it is written at, the member whose check can
-    never pass there, the owner of the requirement (the property whose body binds it; `none` for a block or a
-    clause body without one) and the requirement's parameter or binder. -/
+    never pass there, and why. -/
 structure NeverPassingRead where
   site : NeverPassingSite
   level : List String
   member : Ident
-  owner : Option Ident
-  parameter : Ident
+  reason : NeverPassingReason
   deriving BEq, Repr
 
-/-- A check that can never pass, as a read written at the level whose key is `level`. -/
-def NeverPassingRead.of? (site : NeverPassingSite) (level : List String) (L : Located) : Option NeverPassingRead :=
-  match L.name, L.impossibleRequirement? with
-  | some member, some r => some { site, level, member, owner := (L.stack[r.2]?).bind (·.self), parameter := r.1 }
-  | _, _ => none
+/-- One check a written static path makes where it is written. -/
+inductive PathCheck where
+  /-- The access check of a member a step selects, or of the member an `open` provides for the head. -/
+  | access (L : Located)
+  /-- A step whose receiver, a clause family, declares the member only inside its branches: the step selects nothing,
+      and the walk ends there. -/
+  | branchOnly (member : Ident)
 
-/-- The members a static path's STEPS select from the stack `R` (the value walk of `walkSteps`), in order, until a
-    step selects nothing statically (a miss, a runtime receiver, an undecided selection). The target walks of the
-    references the receivers cross are not among them: each is checked in its reference's own scope, where that
-    reference's own row is judged. -/
-def stepSelections (R : Stack) : Nat → List Ident → Located → List Located
+/-- A check that can never pass, as a read written at the level whose key is `level`. -/
+def NeverPassingRead.of? (site : NeverPassingSite) (level : List String) : PathCheck → Option NeverPassingRead
+  | .access L =>
+      match L.name, L.impossibleRequirement? with
+      | some member, some r =>
+          some { site, level, member, reason := .requirement ((L.stack[r.2]?).bind (·.self)) r.1 }
+      | _, _ => none
+  | .branchOnly member => some { site, level, member, reason := .branchOnly }
+
+/-- The checks a static path's STEPS make from the stack `R` (the value walk of `walkSteps`), in order: each member a
+    step selects, until a step selects nothing statically (a miss, a runtime receiver, an undecided selection) or its
+    receiver declares the member only inside its clause branches, the last check. The target walks of the references
+    the receivers cross are not among them: each is checked in its reference's own scope, where that reference's own
+    row is judged. -/
+def stepSelections (R : Stack) : Nat → List Ident → Located → List PathCheck
   | _, [], _ => []
   | 0, _ :: _, _ => []
   | .succ fuel, m :: rest, c =>
       match structureOf R false fuel [] c with
       | .found container =>
           match lookupPropDefAny? (levelOf container.loc.key container.loc.name container.loc.alg).props m with
-          | some p => let member := memberOf R container.loc p; member :: stepSelections R fuel rest member
-          | none => []
+          | some p => let member := memberOf R container.loc p; .access member :: stepSelections R fuel rest member
+          | none => if container.loc.alg.conditionalBranchesDefineProperty m then [.branchOnly m] else []
       | _ => []
 
 /-- (a), (c) The checks a written static path `e` makes where it is written, at the stack `R`: the member an
-    `open` provides for its head (a name no level declares and the prelude does not), then each member its steps
-    select. A head the owner walk finds and a block head are no check. -/
-def pathChecks (R : Stack) (e : Expr) : List Located :=
+    `open` provides for its head (a name no level declares and the prelude does not), then each check its steps
+    make. A head the owner walk finds and a block head are no check. -/
+def pathChecks (R : Stack) (e : Expr) : List PathCheck :=
   match Expr.staticAliasPath? e with
   | none => []
   | some (head, steps) =>
@@ -20090,19 +20118,19 @@ def pathChecks (R : Stack) (e : Expr) : List Located :=
         | _ => none
       match start with
       | none => []
-      | some (c, opened) => opened ++ stepSelections R fuel steps c
+      | some (c, opened) => opened.map .access ++ stepSelections R fuel steps c
 
 /-- (b) The checks the walk of the `j`-th `open` target `e` of the level heading `S` (its key `levelKey`) makes at
     that level, the level a lookup consults: every declaration its trail access-checks (`openProvider`, as
     `openedAt` consults it; at its own level nothing is restricted). A target that selects no provider is
-    `unresolvedOpenTarget`'s or `illegalInOpen`'s. -/
-def openTargetChecks (S : Stack) (levelKey : List String) (j : Nat) (e : Expr) : List Located :=
+    `unresolvedOpenTarget`'s or `illegalInOpen`'s, a written branch-only step included. -/
+def openTargetChecks (S : Stack) (levelKey : List String) (j : Nat) (e : Expr) : List PathCheck :=
   match openProvider S (selFuel S e) S (readerMap S 0) levelKey j e with
-  | .found h => h.trail
+  | .found h => h.trail.map .access
   | _ => []
 
 /-- The first check of `checks` that can never pass, as a read written at `S`. -/
-def firstNeverPassing (site : NeverPassingSite) (S : Stack) (checks : List Located) : List NeverPassingRead :=
+def firstNeverPassing (site : NeverPassingSite) (S : Stack) (checks : List PathCheck) : List NeverPassingRead :=
   (checks.findSome? (NeverPassingRead.of? site (stackKey S))).toList
 
 /-- The `open` targets of the level heading `S` (its key `levelKey`): the first check of each walk that can never

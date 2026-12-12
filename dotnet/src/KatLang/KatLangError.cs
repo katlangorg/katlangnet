@@ -1262,7 +1262,7 @@ public sealed class KatLangError
     /// member, a host-built conditional member, or an error built from those fields alone) keep the
     /// explanation of their exposure.
     /// </summary>
-    private static string FormatLocalOnlyProperty(EvalError.LocalOnlyProperty error)
+    internal static string FormatLocalOnlyProperty(EvalError.LocalOnlyProperty error)
     {
         var (objectDesc, propertyName, exposure) = error;
         if (error.Reason == LocalOnlyPropertyReason.UnnamedAliasReuse)

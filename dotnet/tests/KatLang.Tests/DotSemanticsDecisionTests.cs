@@ -74,11 +74,14 @@ public class DotSemanticsDecisionTests
 
         // Selection then accessibility: an inaccessible or branch-only member is an error, never the intrinsic. Read at
         // the root, where no call of G can be active, the local-only member can never pass: the program is refused before
-        // it runs (the never-passing read, owner decision of 2026-12-09, Option B; formerly the same error at run time).
+        // it runs (the never-passing read, owner decision of 2026-12-09, Option B; formerly the same error at run time). A
+        // member declared only inside clause branches, read through the statically known family, can never pass either
+        // (owner decision of 2026-12-11, question 1 (a); formerly the same error at run time); through a parameter the
+        // receiver is the runtime's, and so is the refusal.
         { "local-only member", "G(x) = {\n    public Sub = {\n        public string = x + 1\n        0\n    }\n    0\n}\nG.Sub.string", "refused LocalOnlyProperty", "" },
         { "local-only member at the final edge", "G(x) = {\n    public string = x + 1\n    0\n}\nG.string", "refused LocalOnlyProperty", "" },
         { "branch-only member", "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nUse(o) = o.string\nUse(F)", "err LocalOnlyProperty", "" },
-        { "branch-only member, root", "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nF.string", "err LocalOnlyProperty", "" },
+        { "branch-only member, root", "F(0) = {\n    string = 1\n    0\n}\nF(n) = n\nF.string", "refused LocalOnlyProperty", "" },
 
         // A structural miss is the intrinsic; a lexical `string` is never consulted.
         { "number", "7.string", "ok '7'", "" },
@@ -213,8 +216,10 @@ public class DotSemanticsDecisionTests
     {
         // The first edge selects a branch-only member and fails structurally. The outer
         // `.string` edge is never reached, so it has no intrinsic symbol or hover signature.
+        // The read can never pass, so the program is refused before it runs (owner decision of
+        // 2026-12-11, question 1 (a); formerly the same LocalOnlyProperty at run time).
         var source = $"F(0) = {{\n    {member} = 1\n    0\n}}\nF(n) = n\nF.{member}.string";
-        var parsed = SourceProvenance.ParseValid(source);
+        var parsed = SourceProvenance.ParseAllowingNeverPassingReads(source);
         var model = SemanticModelBuilder.Build(parsed.Root);
         var site = new SourcePosition(6, $"F.{member}.".Length + 2);
         var resolution = model.FindResolutionAt(site);
@@ -226,8 +231,15 @@ public class DotSemanticsDecisionTests
         Assert.NotNull(failedMember);
         Assert.Equal(IdentifierClassification.Unresolved, failedMember.Classification);
         Assert.Null(model.FindPropertyAt(new SourcePosition(6, 4)));
-        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        var refusal = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, refusal.Code);
+        Assert.Equal(new SourceSpan(6, 1, 6, 3 + member.Length), refusal.Span);
+        // The editor's diagnostics carry the same refusal at the same position.
+        var diagnostic = Assert.Single(Parser.Parse(source).Diagnostics, static d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCode.LocalOnlyProperty, diagnostic.Code);
+        Assert.Equal(refusal.Span, diagnostic.Span);
+        Assert.Equal(refusal.Message, diagnostic.Message);
     }
 
     // ── 2. Q-18 C-B3: one callable identity in callee position ──────────────────────────────────
@@ -447,10 +459,11 @@ public class DotSemanticsDecisionTests
 
         // NEVER: a structural member is selected (accessibility is checked afterwards), or `.string`. An inaccessible
         // member written where no call of its owner can be active is refused before the program runs, unused or not
-        // (the never-passing read, owner decision of 2026-12-09, Option B; formerly "ok 7").
+        // (the never-passing read, owner decision of 2026-12-09, Option B; formerly "ok 7"). So is a member declared only
+        // inside clause branches (owner decision of 2026-12-11, question 1 (a); formerly "ok 7").
         { "NEVER: declared member", "Obj = {\n    public size = 3\n}\nGet(o) = Obj.size\nGet(0)", "ok 3" },
         { "NEVER: inaccessible declared member", "G(x) = {\n    public Sub = {\n        public size = x + 1\n        0\n    }\n    0\n}\nGet(o) = G.Sub.size\n7", "refused LocalOnlyProperty" },
-        { "NEVER: branch-only member", "F(0) = {\n    size = 1\n    0\n}\nF(n) = n\nGet(o) = F.size\n7", "ok 7" },
+        { "NEVER: branch-only member", "F(0) = {\n    size = 1\n    0\n}\nF(n) = n\nGet(o) = F.size\n7", "refused LocalOnlyProperty" },
         { "NEVER: .string intrinsic", "Get(o) = 5.string\nGet(0)", "ok '5'" },
         { "NEVER: .string member", ObjStringValue + "Get(o) = Obj.string\nGet(0)", "ok 5" },
 
@@ -886,13 +899,19 @@ public class DotSemanticsDecisionTests
 
         if (expected.StartsWith("refused ", StringComparison.Ordinal))
         {
-            // Refused before running: every error is the front end's refusal of a read that can never pass.
+            // Refused before running: every error is the front end's refusal of a read that can never pass, a requirement no
+            // call can meet where the read is written or a member declared only inside clause branches (owner decision of
+            // 2026-12-11, question 1 (a)).
             Assert.True(observation.Kind == "parse", $"{name}: {observation}");
             Assert.NotEmpty(observation.Errors);
             Assert.All(observation.Errors, error =>
             {
                 Assert.StartsWith(expected["refused ".Length..] + ":", error, StringComparison.Ordinal);
-                Assert.Contains("can be active where this read is written.", error, StringComparison.Ordinal);
+                Assert.True(
+                    error.Contains("can be active where this read is written.", StringComparison.Ordinal)
+                    || error.Contains("because properties defined inside conditional algorithms are not publicly visible.",
+                        StringComparison.Ordinal),
+                    $"{name}: {error}");
             });
             return;
         }
