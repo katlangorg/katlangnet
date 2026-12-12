@@ -347,6 +347,7 @@ internal enum StaticQueryProjection : byte
     OpenReferenceReceiver,
     DeferredOpenPresence,
     NonRuntimeReceiver,
+    RuntimeMemberReference,
 }
 
 /// <summary>

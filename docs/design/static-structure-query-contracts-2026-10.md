@@ -73,7 +73,7 @@ their existing diagnostics. Cancellation and resource failures remain terminal o
 | Q3 TargetWalk | Body context + stratum. A bare open row's immediate target uses the same direct head and input gate in every stratum, so open structure demands one shared row target. Structures preserve exact terminal/carrier identity; refusal is interpreted at the queried body, never at a union-find representative. Reads Q1/Q6, Q4 and lower-stratum walks. | A reference successor is committed only after all binding/parameter/member conditions selecting it are definite. Unknown alternatives remain ordinary dependencies. Carriers terminate member-structure projection but remain edges in OD-D target-cycle projection. |
 | Q4 Members | Structure context. Immutable first-declaration map, public-member map and conditional branch-only marks. | Syntax-only total fact; any visibility blocks fallback. No dependencies, no `Follow`. |
 | Q5 MissSelection | Written edge reference + context. Reads receiver Q3/Q4 and the written binding of its receiver. | Unknown static knowledge is bottom; a decided runtime-dependent MAY is a definite value, distinct from bottom. Existing post-detection Q8 MAY→MUST refinement remains a later consumer projection, not feedback into Q1–Q7. No `Follow`. |
-| Q6 IsInput | Body context + candidate name; Yes/No/Unknown. Reads Q1 inference availability and Q5 for conditional occurrences. | Negation/AND/OR use the three-valued information order and branch agreement. A definite binding or impossible occurrence yields No even if another dependency is Unknown. A lone member path through an enclosing parameter or a transparent runtime alias infers no member names (OD-B). Q6 checks the head's inference binding and reads Q3's receiver. A carrier keeps its own namespace. No `Follow`. |
+| Q6 IsInput | Body context + candidate name; Yes/No/Unknown. Reads Q1 inference availability and Q5 for conditional occurrences. | Negation/AND/OR use the three-valued information order and branch agreement. A definite binding or impossible occurrence yields No even if another dependency is Unknown. A lone member path through an enclosing parameter or a transparent runtime alias infers no member names (OD-B). For a lone member path, Q6 reads one per-body fact (`RuntimeMemberReference`) for every name it has not ruled out, even while the name's candidacy is open. That fact checks the head's inference binding and reads Q3's receiver; while the body would infer some name, a runtime or undecided receiver defers to `NonRuntimeReceiver`. A carrier keeps its own namespace. No `Follow`. |
 | Q7 Inputs | Body context. Membership, first semantic occurrence and exact Grace movement. Reads Q6 and Q5 for participating occurrences. | Publish the ordered signature only when every relevant classification/occurrence is decided. Unresolved Q6 names are reported separately in first-occurrence order at the A1 boundary, once per body. No `Follow`. |
 
 ## Projections inside the same authority
@@ -282,8 +282,10 @@ blocking failures. Own/calculation/ineligibility/refusal alternatives are includ
 their own structure, and ordinary reader lower bounds prune only conclusive alternatives. Empty endpoints are
 omitted only in namespace/receiver observations, never binding/target selection. Runtime and static miss agree on
 fallback participation. For a lone reference row Q6 also needs to rule out OD-B before promoting a name.
-If Q3 still depends on that input, `NonRuntimeReceiver` proves that no possible receiver is runtime
-using the same closed graph. A possible runtime receiver or an unresolved alternative leaves the proof undecided. No local edge is Follow.
+While Q3's receiver is runtime or undecided, possibly through the body's own candidates, `NonRuntimeReceiver` proves
+that no possible receiver is runtime from pre-existing ownership, using the same closed graph. It reads no input of
+the asking body, nor, in a reference walk, of the body it starts in: that body's row is expanded only where it has no
+inputs. A possible runtime receiver or an unresolved alternative leaves the proof undecided. No local edge is Follow.
 
 An iterative worklist closes every reachable local dependency before any absence is returned. Incomplete cycles
 cannot prove absence. `NamespaceCoverage` records a completed finite cover still containing public alternatives;

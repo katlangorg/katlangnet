@@ -54,6 +54,8 @@ internal sealed partial class StaticStructureQueries
         private int _liveEntries;
         private int _temporaryEntries;
         private StaticScopeKey? _preservedProvider;
+        // The body whose OD-B exemption NonRuntimeReceiver decides; null in every other certificate.
+        private StaticScopeKey? _excludedInference;
 
         private int Total(int extra = 0) => NamespaceCertificateTotal(_liveEntries, _temporaryEntries, extra);
         private void Work() => reader.ChargeAuxiliary(Total());
@@ -235,8 +237,10 @@ internal sealed partial class StaticStructureQueries
 
         // A participating fallback can still be exempt from inference (OD-B). In a cycle we
         // can rule out that exemption without selecting a particular declaration or namespace.
+        // OD-B is decided from pre-existing ownership, so this graph reads no input of the asking body (see SkipsInput).
         internal StaticFact NonRuntimeReceiver(StaticScopeKey scope, Expr receiver)
         {
+            _excludedInference = scope;
             var outcomes = Solve(ReceiverKey(scope, receiver, StaticCycleCheck.Formation));
             return outcomes.Runtime || outcomes.Unresolved ? StaticFact.Unknown : StaticFact.Yes;
         }
@@ -264,6 +268,17 @@ internal sealed partial class StaticStructureQueries
             _ => Structure(key),
         };
 
+        /// <summary>
+        /// Whether OD-B's certificate passes a level's candidate input of a name without reading it. It reads no input
+        /// of the body it decides: that body's candidate inference is no pre-existing ownership, so its name is looked up
+        /// past it, as its inference binding is. Nor does a reference walk read the inputs of the body it starts in. Only
+        /// that body's own row starts a walk there (the asking body's receiver aside), and the row is expanded only as a
+        /// reference, which has no inputs: a body with inputs keeps its own structure, which is already counted.
+        /// </summary>
+        private bool SkipsInput(StaticQueryKey key, StaticScopeKey at)
+            => _excludedInference is { } excluded && (ReferenceEquals(at, excluded)
+                || (key.Projection == StaticQueryProjection.Default && ReferenceEquals(at, key.Scope)));
+
         private Outcomes Binding(StaticQueryKey key)
         {
             var result = NewOutcomes();
@@ -287,7 +302,7 @@ internal sealed partial class StaticStructureQueries
                     Add(result, queries.BodyIn(at, property.Value));
                     return result;
                 }
-                if (!phantom && context.Infers && context.Syntax.Uses.ContainsKey(key.Name!))
+                if (!phantom && context.Infers && context.Syntax.Uses.ContainsKey(key.Name!) && !SkipsInput(key, at))
                 {
                     var input = reader.Read(StaticQueryKey.IsInput(at, key.Name!));
                     if (input.Kind != StaticFactKind.No) result.Runtime = true;

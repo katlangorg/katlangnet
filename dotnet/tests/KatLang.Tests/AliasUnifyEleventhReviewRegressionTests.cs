@@ -362,7 +362,15 @@ public sealed class AliasUnifyEleventhReviewRegressionTests
     [InlineData(true)]
     public async Task NestedOwnersOverALinkReceiver_AreDetectedInLinearWork(bool missedPath)
     {
-        await OkAsync(NestedOwnersOverALink(3, missedPath), "0");
+        if (missedPath)
+        {
+            // C2-1: `O3 = X.foo.Algorithm` is a runtime link, so O2 and O1 are runtime-target aliases. `O1.foo` is decided
+            // member-first through them, which demands the link: `X.foo` is `foo(X)` = 0, no call reference.
+            var outcome = await ErrAsync(NestedOwnersOverALink(3, missedPath), "TypeMismatch");
+            Assert.Contains("`Algorithm` requires a call reference, got numeric value 0", outcome.Errors[0], StringComparison.Ordinal);
+        }
+        else
+            await OkAsync(NestedOwnersOverALink(3, missedPath), "0");
         AssertLinear(Detect(NestedOwnersOverALink(100, missedPath)).StaticQueryEvaluationCount, Detect(NestedOwnersOverALink(200, missedPath)).StaticQueryEvaluationCount, "detection work");
     }
 

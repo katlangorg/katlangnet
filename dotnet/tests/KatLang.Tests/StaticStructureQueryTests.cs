@@ -118,6 +118,37 @@ public sealed class StaticStructureQueryTests
     }
 
     [Fact]
+    public void OD_B_IsDecidedFromPreExistingOwnership_InEveryQueryOrder()
+    {
+        // P's own candidate h is no pre-existing owner: without it, S is X's h, Lib, which declares no h, so P infers h
+        // (and S then reads P's h). G's candidate m waits on A, so A's exemption must not wait on A's own candidacy:
+        // its receiver R = y is runtime, and both A and G stay parameterless.
+        var source = "Lib = { public x = 1 }\nX = { public h = Lib }\nP = {\nN = {\nopen X\npublic S = h\n0\n}\nN.S.h\n}\n"
+            + "Use(y) = {\nG = {\nR = y\nA = R.m\nA.m\n}\nG\n}\n0";
+        var raw = SourceProvenance.ParseSyntaxValidRoot(source);
+        foreach (var reverse in new[] { false, true })
+        {
+            var q = new StaticStructureQueries(raw, Limits);
+            var p = Child(q, q.Root, "P");
+            var s = Child(q, Child(q, p, "N"), "S");
+            var g = Child(q, Child(q, q.Root, "Use"), "G");
+            var a = Child(q, g, "A");
+            if (reverse)
+            {
+                q.Get(StaticQueryKey.TargetWalk(s, StaticCycleCheck.Formation));
+                q.Get(StaticQueryKey.Inputs(g));
+            }
+            Assert.Equal(new[] { "h" }, Inputs(q, p));
+            var h = q.Get(StaticQueryKey.Binding(s, "h", StaticCycleCheck.Formation));
+            Assert.Equal(StaticFactKind.Parameter, h.Kind);
+            Assert.Same(p, h.Scope);
+            Assert.Empty(Inputs(q, a));
+            Assert.Empty(Inputs(q, g));
+            Assert.Equal(StaticFactKind.Runtime, q.Get(StaticQueryKey.TargetWalk(a, StaticCycleCheck.Formation)).Kind);
+        }
+    }
+
+    [Fact]
     public void OpensDeduplicateTheTransportedProvider_AndPreserveAmbiguity()
     {
         var (_, q) = Model("Lib = { public V = 42\n0 }\nA = Lib\nOther = { public V = 9\n0 }\nP = { open A, Lib\nV + 0 }\nQ = { open A, Other\nV + 0 }\n0");

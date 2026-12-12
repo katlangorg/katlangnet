@@ -203,6 +203,25 @@ internal sealed partial class StaticStructureQueries
 
     private StaticFact IsInput(BodyContext context, string name, StaticQueryReader<StaticQueryKey, StaticFact> reader)
     {
+        var result = Candidate(context, name, reader);
+        if (result.Kind == StaticFactKind.No || ReferenceEquals(context.Key, Root) || MemberPathRow(context) is not { } row)
+            return result;
+        // OD-B: a lone member path through an enclosing parameter or a transparent runtime reference infers no member names.
+        var head = MemberPathHead(row);
+        if (head is Expr.Param) return StaticFact.No;
+        if (head is not (Expr.Resolve or Expr.AlgorithmExpr)) return result;
+        // Any other head is decided once for the whole body, the name's one further dependency. It is read while the name's
+        // own candidacy is still open too: an enclosing candidate may wait on this body, and a decided exemption breaks that.
+        var reference = reader.Read(StaticQueryKey.Project(StaticQueryKind.IsInput, context.Key, StaticQueryProjection.RuntimeMemberReference));
+        return reference.IsUnknown ? reference : reference.Kind == StaticFactKind.Yes ? StaticFact.No : result;
+    }
+
+    /// <summary>
+    /// Whether the body would infer <paramref name="name"/> before OD-B applies: nothing binds the name for the body and
+    /// one of its uses participates.
+    /// </summary>
+    private StaticFact Candidate(BodyContext context, string name, StaticQueryReader<StaticQueryKey, StaticFact> reader)
+    {
         if (!context.Infers || context.WrittenParameters.Contains(name) || context.Members.Declared(name) is not null
             || !context.Syntax.Uses.TryGetValue(name, out var uses)) return StaticFact.No;
         var available = reader.Read(Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.InferenceBinding, name));
@@ -210,36 +229,61 @@ internal sealed partial class StaticStructureQueries
         if (unbound.Kind == StaticFactKind.No) return unbound;
         var participation = reader.Read(StaticQueryKey.Project(StaticQueryKind.IsInput, context.Key, StaticQueryProjection.InputUses,
             name, length: uses.Count));
-        var result = And(unbound, participation);
-        if (result.Kind == StaticFactKind.No || ReferenceEquals(context.Key, Root)) return result;
-        // OD-B applies to a whole lone reference row. A name the row itself might infer is not
-        // a pre-existing runtime receiver, even though Q3 treats a missing head as dynamic.
-        if (context.Body is not Algorithm.User { ParameterPatterns.Count: 0, Output.Count: 1 } body
-            || context.Syntax.Rows.Count != 1 || body.Output[0] is not Expr.DotCall { Args: null } row)
-            return result;
+        return And(unbound, participation);
+    }
 
+    /// <summary>OD-B's shape: a parameterless body whose one written row is an argumentless member path.</summary>
+    private static Expr.DotCall? MemberPathRow(BodyContext context)
+        => context.Body is Algorithm.User { ParameterPatterns.Count: 0, Output.Count: 1 } body && context.Syntax.Rows.Count == 1
+            && body.Output[0] is Expr.DotCall { Args: null } row ? row : null;
+
+    private static Expr MemberPathHead(Expr.DotCall row)
+    {
         var head = row.Target.UnwrapGraceOperand();
         while (head is Expr.DotCall { Args: null } edge) head = edge.Target.UnwrapGraceOperand();
-        if (head is Expr.Param) return StaticFact.No;
+        return head;
+    }
+
+    /// <summary>
+    /// OD-B for a body of <see cref="MemberPathRow"/>'s shape: Yes when it is a runtime member reference. This is decided
+    /// from pre-existing ownership, never from the body's own candidate inference. The head's inference binding already
+    /// leaves that inference out. Q3's receiver does not: it may wait on the body's own candidates, or be runtime only
+    /// through one of them (`P = { N = { open X ⏎ public S = h ⏎ 0 } ⏎ N.S.h }`, where `S = h` reads P's candidate `h`).
+    /// So while the body has a candidate, a receiver that is runtime or undecided defers to the <c>NonRuntimeReceiver</c>
+    /// certificate, which closes the receiver graph without this body's inputs. Without one, nothing the body infers can
+    /// make the receiver runtime, and the receiver decides.
+    /// </summary>
+    private StaticFact RuntimeMemberReference(BodyContext context, StaticQueryReader<StaticQueryKey, StaticFact> reader)
+    {
+        var row = MemberPathRow(context) ?? throw new InvalidOperationException("OD-B is asked only of a lone member path.");
+        var head = MemberPathHead(row);
+        if (head is Expr.Param) return StaticFact.Yes;
         if (head is Expr.Resolve resolve)
         {
             var binding = reader.Read(Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.InferenceBinding, resolve.Name));
             if (binding.HasUnknownSelection) return StaticFact.Unknown;
-            if (binding.Kind == StaticFactKind.Parameter) return StaticFact.No;
-            if (binding.Kind != StaticFactKind.Declaration) return result;
+            if (binding.Kind == StaticFactKind.Parameter) return StaticFact.Yes;
+            if (binding.Kind != StaticFactKind.Declaration) return StaticFact.No;
         }
-        else if (head is not Expr.AlgorithmExpr) return result;
+        else if (head is not Expr.AlgorithmExpr) return StaticFact.No;
 
         // Ask the same receiver question as member selection. It stops at a carrier's own
         // structure and follows a transparent alias even when its callee comes from a call reference.
-        var receiver = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key,
-            StaticQueryProjection.Receiver, node: row.Target));
-        if (!receiver.IsUnknown) return receiver.Kind == StaticFactKind.Runtime ? StaticFact.No : result;
-        // A receiver return (A = A.F) may need this input before Q3 settles. Keep the
-        // fallback only if every possible receiver agrees that OD-B cannot apply.
-        if (result.IsUnknown) return StaticFact.Unknown;
-        return reader.Read(Project(StaticQueryKind.TargetWalk, context.Key,
-            StaticQueryProjection.NonRuntimeReceiver, node: row.Target));
+        var receiver = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key, StaticQueryProjection.Receiver, node: row.Target));
+        if (!receiver.IsUnknown && receiver.Kind != StaticFactKind.Runtime) return StaticFact.No;
+        var verdict = receiver.IsUnknown ? StaticFact.Unknown : StaticFact.Yes;
+        if (!HasCandidate(context, reader)) return verdict;
+        // Candidacy only grows, so the certificate, once asked, stays asked: its sticky Yes keeps this answer No when an
+        // input admitted on that proof makes the receiver runtime. Asked first of a runtime receiver, it never answers Yes.
+        var preexisting = reader.Read(Project(StaticQueryKind.TargetWalk, context.Key, StaticQueryProjection.NonRuntimeReceiver, node: row.Target));
+        return preexisting.Kind == StaticFactKind.Yes ? StaticFact.No : verdict;
+    }
+
+    private bool HasCandidate(BodyContext context, StaticQueryReader<StaticQueryKey, StaticFact> reader)
+    {
+        foreach (var name in context.Syntax.Names)
+            if (Candidate(context, name, reader).Kind == StaticFactKind.Yes) return true;
+        return false;
     }
 
     private StaticFact Inputs(BodyContext context, StaticQueryReader<StaticQueryKey, StaticFact> reader)

@@ -376,6 +376,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
             StaticQueryKind.IsInput when key.Projection == StaticQueryProjection.ActivationRange => ActivationRange(context, key, reader),
             StaticQueryKind.IsInput when key.Projection == StaticQueryProjection.InputRange => InputRange(context, key, reader),
             StaticQueryKind.IsInput when key.Projection == StaticQueryProjection.InputUses => InputUses(context, key, reader),
+            StaticQueryKind.IsInput when key.Projection == StaticQueryProjection.RuntimeMemberReference => RuntimeMemberReference(context, reader),
             StaticQueryKind.IsInput => IsInput(context, key.Name!, reader),
             StaticQueryKind.Inputs => Inputs(context, reader),
             _ => throw new InvalidOperationException($"Unsupported static query projection: {key}"),
