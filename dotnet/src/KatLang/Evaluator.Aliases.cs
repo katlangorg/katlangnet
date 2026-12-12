@@ -187,34 +187,31 @@ public static partial class Evaluator
     /// invocation or VALUE chase at the root keeps its steps in a set of its own and lends none (the context
     /// is empty whenever control is back at it). This is exactly the snapshot-per-nesting it replaces, in
     /// linear rather than quadratic work: the same visits count as a cycle.</para>
-    /// <para>SETTLED ROUTE DECISIONS (implementation-only reuse). An <c>.Algorithm</c> link's route decision
-    /// navigated CLEANLY — no alias cycle or static navigation failure, no <c>ResolveAlg</c> fallback, no
-    /// non-exported member, and every runtime projection it read a PUBLISHED (sticky) outcome, success or
-    /// failure — is recorded per alias declaration and declaring scope on the alias's memo owner
-    /// (<see cref="AliasRouteDecision"/>: the nearest activation of its declaring chain, or the run), and
-    /// reused by every later chase. It is a function of what it read: the alias's own scope (the static
-    /// end's key), declarations, and published projections, which never change; a later fresh navigation reads the
-    /// same facts or a memo of them, and it cannot meet a cycle the first one did not (a structure computation
-    /// that encloses the decision and is reached by it was itself reached, uncut, by the first navigation —
-    /// cut-offs only grow — whose nested re-entry of the decision would have met that cycle). A navigation that
-    /// met a cycle, a flow-local <see cref="EvalError.DemandCycle"/>, a pending observation or a resolution's
-    /// recorded-only outcome is never recorded: it stays flow-local and is navigated again. A reused decision
-    /// that read projections first observes the run's continuation exactly as its first projection would
-    /// (cancellation, terminal run).</para>
-    /// <para>NO ROUTE DECISION PROJECTS (owner decision C2-1, 2026-12-10): every alias receiver a decision reads is read
+    /// <para>SETTLED ROUTE DECISIONS (implementation-only reuse). A clean member-edge decision depends only
+    /// on the alias's declaring scope and the declarations reached through it. The memo owner (the nearest
+    /// activation of that chain, or the run) records it per alias declaration and declaring scope
+    /// (<see cref="AliasRouteDecision"/>). A fresh navigation sees the same facts or a memo of them.
+    /// It cannot meet a new cycle. Any enclosing structure computation reached by the decision was also reached
+    /// by the first navigation, when re-entering the decision would have exposed that cycle. A cycle,
+    /// failed lookup or failed nested chase, <c>ResolveAlg</c> fallback or non-exported member taints the
+    /// navigation and prevents settlement.</para>
+    /// <para>NO ROUTE DECISION PROJECTS (owner decision C2-1, 2026-12-10). Every alias receiver a decision reads is read
     /// through its STATIC structure, and a receiver whose static structure ends at a runtime-target alias makes the step
     /// RUNTIME. So the static structure chase — the supply-time classification (C# implementation only; Option S, owner
     /// decision 2026-12-07) — computes exactly the decisions a projecting chase computes, projecting nothing.</para>
-    /// <para>PARKED CHASES (async resolution, implementation-only). Inside an asynchronous resolution's
-    /// observation (<see cref="ResolveAsync{TState,T}"/>), a runtime projection reported pending suspends the whole
-    /// machine in the resolution's flow-local record instead of unwinding it; the resolver's result is discarded
-    /// for that attempt anyway. The retry is the same synchronous resolver over a superset of determined facts, so
-    /// it reaches the same root chase (same alias, context, reading and binding); that chase resumes at the
-    /// projection, which now reads the recorded outcome, rather than walking the chain above it again. Every
-    /// frame below the projection holds what a fresh walk would recompute: the same steps, visits and memo keys
-    /// (a fresh walk could only cut more through memos, whose results are equal). Only an untainted prefix can
-    /// park: a recorded-only outcome loses to a subsequently published outcome on a fresh retry, so a prefix
-    /// that read one must be walked again, even though both attempts belong to the same resolution.</para>
+    /// <para>PARKED CHASES (async resolution, implementation-only). <see cref="ResolveAsync{TState,T}"/>
+    /// creates a flow-local record after the first pending step. On a later pending runtime projection,
+    /// <see cref="Park"/> can save an untainted machine in that record. When the retry reaches the same
+    /// root chase (alias, context, reading and binding), <see cref="TryResume"/> repeats the projection
+    /// with its outcome now available. The saved prefix contains the same steps, visits and memo keys a
+    /// fresh walk would compute. An unpublished failure ends the chase that reads it and cannot become
+    /// part of that prefix.</para>
+    /// <para>The earlier step can be another projection in the same chase (a carrier such as
+    /// <c>C = { R.Algorithm }</c> or a forwarded <c>A = { f }</c> beside a deferred module), an earlier
+    /// receiver on a member path, or a VALUE demand before the captured call's route is selected.
+    /// Resuming keeps the clean carrier chain linear. The HP-31 link chains never park because each
+    /// projection is first in its resolution. Even consecutive <c>.Algorithm</c> links can park when
+    /// selecting a captured call's route reads a link after a VALUE demand.</para>
     /// </summary>
     private sealed class AliasChaseMachine
     {
@@ -222,8 +219,8 @@ public static partial class Evaluator
         private HashSet<AliasChaseVisit>? _structure;
         private List<AliasChaseVisit>? _undo;
 
-        // Monotone counters: a route decision is clean when no taint and only published projections occurred
-        // between its start and its end; a reused decision that read projections counts as a projection read.
+        // Taints prevent parking and settlement. A route decision compares both counters with its starting
+        // values. Under C2-1 the projection count stays constant during the decision itself.
         private int _taints;
         private int _projections;
 
@@ -454,9 +451,8 @@ public static partial class Evaluator
                 }
                 else
                     projection = cell.ProjectCallable();
-                // An unpublished outcome (a recorded-only result, a flow-local DemandCycle, a pending observation
-                // or terminal answer) settles no route decision; the cell's published outcome — a failure included — is
-                // the sticky fact every later navigation reads.
+                // A failed projection ends the chase unless this observation can park it. A successful
+                // projection must be published before its result can be part of a parked prefix.
                 var published = cell.IsPublishedCallable(projection);
                 if (projection.IsError)
                 {
@@ -637,13 +633,9 @@ public static partial class Evaluator
         }
 
         /// <summary>
-        /// The settled route decision of <paramref name="step"/>, if a clean navigation recorded one (see the
-        /// machine's remarks): whether the step is RUNTIME. A decision that read runtime projections observes the
-        /// run's continuation first, exactly as its first projection would. On the synchronous channel a
-        /// cancellation throws there. Inside an asynchronous twin run's host-termination boundary the cancellation
-        /// is the run's carried marker, a terminal answer like a terminal run's failure: either is a navigation
-        /// failure, which makes the step runtime (whose own projection then reports it). The supply-time
-        /// classification reuses a settled decision under the same rule.
+        /// The settled route decision of <paramref name="step"/>, if a clean navigation recorded one.
+        /// Under C2-1 the decision reads only static structure, so <c>ReadProjections</c> is false and
+        /// reuse returns the recorded answer without a continuation check.
         /// </summary>
         private bool? SettledRoute(Algorithm.Alias step, EvalCtx ctx)
         {
@@ -682,7 +674,8 @@ public static partial class Evaluator
         /// Parks this machine when <paramref name="error"/> is the pending marker of the asynchronous resolution
         /// observing it (<see cref="ResolveAsync{TState,T}"/>) and its prefix is untainted: the frame will repeat the projection of
         /// <paramref name="step"/> when the resolution's retry resumes the same root chase. The root's end is the
-        /// marker, which the attempt discards. False outside a resolution's observation or for any other failure.
+        /// marker, which the attempt discards. False outside a resolution's observation, in the resolution's first
+        /// attempt, which has no record yet, or for any other failure.
         /// </summary>
         private bool Park(ChaseFrame frame, Algorithm.Alias step, EvalError error)
         {
@@ -953,10 +946,8 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// A SETTLED <c>.Algorithm</c> route decision of a runtime-row alias (C# implementation-only; see
-    /// <see cref="AliasChaseMachine"/>): whether the step is RUNTIME (the intrinsic route, or a navigation
-    /// failure), and whether its navigation read runtime projections, so a reuse observes the run's continuation
-    /// first as that navigation's first projection did.
+    /// A settled member-edge decision records whether the alias step is runtime. Under C2-1 the
+    /// decision itself reads no runtime projections (<see cref="AliasChaseMachine"/>).
     /// </summary>
     internal readonly record struct AliasRouteDecision(bool IsRuntime, bool ReadProjections);
 
@@ -1881,11 +1872,10 @@ public static partial class Evaluator
     }
 
     // ── Async twins ──
-    // Every chase may reach a runtime-target alias's projection — a projecting chase directly, a static
-    // one through a route decision (`AliasChaseMachine.NavigateRoute`) whose receiver is read through its structure —
-    // so the async family runs each through the ONE asynchronous resolution adapter (ResolveAsync,
-    // META-S3-0b), which awaits the step and replays its outcome. A runtime alias's bare read awaits its
-    // binding cell's VALUE.
+    // The async family runs every chase through the ONE asynchronous resolution adapter (ResolveAsync,
+    // META-S3-0b), which awaits the runtime projections a projecting chase needs and replays their outcomes. A
+    // VALUE chase ends AT a runtime-target alias and its route decisions project nothing (owner decision C2-1,
+    // 2026-12-10), so it has no pending step. A runtime alias's bare read awaits its binding cell's VALUE.
 
     /// <summary>The async twin's INVOCATION chase: <see cref="ResolveAliasTarget"/> through <see cref="ResolveAsync{TState,T}"/>.</summary>
     internal static ValueTask<EvalResult<Algorithm>> ResolveAliasTargetAsync(Algorithm.Alias alias, EvalCtx ctx, Property? binding = null)

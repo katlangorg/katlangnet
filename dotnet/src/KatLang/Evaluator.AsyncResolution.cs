@@ -25,10 +25,11 @@ namespace KatLang;
 // NeedCell), so the set is finite and the resolution ends after at most one step per reachable
 // pair. Guard A below fails loud if a recorded pair is ever reported pending again.
 //
-// A retry re-runs the whole resolver, but an untainted alias chase the previous attempt suspended at the projection
-// it reported pending resumes there (ResolutionRecord.ParkedChase, Evaluator.AliasChaseMachine): the chain
-// above that projection is not walked again, so a resolution that determines one link per retry stays
-// linear in the chain (implementation-only; the resolver's result is unchanged).
+// A retry re-runs the resolver. The first pending step creates the record, so the first retry walks the
+// chase again. At a later pending projection an untainted alias chase can park on ResolutionRecord.ParkedChase.
+// When the retry reaches that same root chase, AliasChaseMachine resumes it at the projection. A chain of
+// carriers in one such chase takes linear work. Separate chases of earlier receivers on a member path can
+// still repeat on every retry.
 public static partial class Evaluator
 {
     /// <summary>

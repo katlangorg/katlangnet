@@ -1760,23 +1760,28 @@ Each study's engine-internal evidence is identified separately and compares noth
   Running the two production chases alone on HP-30a advances the counter from 0 to 1 to 2.
   Both chases return a runtime target. On HP-30b they return a runtime target with the counter at 0 throughout.
   The full value read includes the binding cell's computation of the link.
-- **C#.** An instrumented forced async run of HP-31a/b/c counted 3, 1 and 2 successful resumes, with 5, 3
-  and 4 resolution retries. Making `TryResume` decline every parked chase preserved the errors and retry counts
-  but raised `AliasChaseVisits` from 54/21/32 to 69/22/36. The generic runs and HP-31d recorded zero resumes.
-  Until 2026-12-06 the tracked test checked only that retries occur and that work stays below those restart
-  totals, so a retry was a proxy for a resume. Since then the budget counts successful `TryResume` calls
-  (`EvaluationBudget.ParkedChaseResumes`, a test-only observation beside `ResolutionRetries`), and
-  `ParkedChaseWitnesses_ResumeTheirParkedChases` requires 5/3/4 retries and 3/1/2 resumes on the forced async twin,
-  none of either on the generic route, and work below the restart totals. Two retries of HP-31a, two of HP-31b and
-  two of HP-31c therefore resume nothing. With `TryResume` declining, the test fails on the resume count while the
-  retry count still matches.
-  **Superseded 2026-12-11 (owner decision C2-1).** A route decision now reads its receiver's static structure and
-  projects nothing, so a link over a runtime alias is runtime at once and each alias's projection runs in the
-  resolution that reads that alias. Its first attempt reports the pending cell before the attempt record exists, so
-  nothing parks. An instrumented scratch copy measured the same errors, steps, ticks and 5/3/4 retries, no resume, and
-  43/22/36 counted chase work. The test, renamed
-  `ParkedChaseWitnesses_RetryWithoutParking_SinceRouteDecisionsProjectNothing`, requires 5/3/4 retries, no resume
-  and work no greater than the old restart totals.
+- **C#.** On the forced async twin HP-31a/b/c retry their resolutions 5, 3 and 4 times with 43/22/36 units
+  of chase work and zero parks or resumes. The generic route neither retries nor resumes
+  (`ParkedChaseWitnesses_RetryWithoutParking_SinceRouteDecisionsProjectNothing`). A route decision reads its
+  receiver's static structure and projects nothing (owner decision C2-1). In these programs each link's
+  projection is the first pending step in its resolution, before the attempt record exists.
+- **C# parking witnesses.** A later pending projection can park an untainted chase
+  ([Callable aliases in the evaluator](language-rules/evaluator-and-hosting.md#callable-aliases-in-the-evaluator-fwd-02-october-2026)).
+  In `C(meta r) = r`, `R = C(A.C())`, `A = R.Algorithm`, `A()`, the resolution awaits `R`'s VALUE before
+  selecting the captured call's route. Reading `A` again then parks the chase. Both the forced twin and
+  the suspending route report `DemandCycle` with three retries and one resume. A two-link variant has four
+  retries and one resume. `CallableAliasBindingIndirectionTests.ParkedChases_ResumeOnTheForcedAsyncTwin`
+  checks both, successful calls and a tainted control using `EvaluationBudget.ResolutionRetries` and
+  `ParkedChaseResumes`. `CarrierChains_ChaseInLinearWork` checks the work bound.
+- **C# census, 2026-12-12.** Before adding these tests, an instrumented build of `661f7f83` scanned
+  test literals, conformance cases and probes, the semantic explorer and SEM-2B families, module and host-parent
+  cases, generator examples and tutorial blocks. Of 60,738 distinct inputs, 39,399 ran on both the forced twin
+  and the suspending route. Neither route parked or resumed a chase. A separate sweep adding a never-selected
+  module-loading clause to source programs ran 38,910 of 60,701 distinct inputs. Only the specification's
+  `carrier-of-a-parameter-in-every-activation` parked, once on each route, with two retries and one resume.
+  `ForwardedCarriers_ParkBesideADeferredModule` pins it with and without that clause. The four
+  `LanguageSpecCorpus_*` sweeps of `DeferredProvisionalParitySweepTests` also exercise it. The hand-set
+  record in `AlgorithmRouteDecisions_RetryRechecksAnUnpublishedEarlierOutcome` tests retry ordering separately.
 
 The internal counters describe each engine separately. The disputed colliding host trees from the alias
 studies remain outside these witnesses. HP-29a and HP-29c compare the public refusal reason on matched trees.

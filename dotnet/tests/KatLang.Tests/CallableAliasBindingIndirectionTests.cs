@@ -988,6 +988,142 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         Assert.True(forcedAsyncTwin ? full.Retries >= 1_000 - 1 : full.Retries == 0, detail);
     }
 
+    private const string CallADemandCycle =
+        "err DemandCycle: while evaluating call to A: Demand cycle: the argument depends on its own value while it is being evaluated.";
+    private const string CapturedAbs = "Cap(meta r) = r\nR = Cap(abs(1))\n";
+
+    /// <summary>
+    /// C# only. Each row pins the outcome on every route and the retries and resumes on the forced async twin
+    /// with and without suspension. A resolution awaits one pending step at a time and retries its resolver after
+    /// each. Only the second and later attempts have a record on which to park. The earlier step may be a VALUE
+    /// demand before selecting a captured call's route, a projection in the same chase through a carrier, or
+    /// the projection of an earlier receiver on a member path. The tainted control walks its chase again on
+    /// every retry.
+    /// </summary>
+    public static TheoryData<string, string, int, int> ParkedChaseCases() => new()
+    {
+        // The smallest cycle found. Once R's VALUE is known, selecting the captured call's route projects A again.
+        // On the retry that chase resumes and sees the cycle. The same happens with a prelude name.
+        { "C(meta r) = r\nR = C(A.C())\nA = R.Algorithm\nA()", CallADemandCycle, 3, 1 },
+        { "Cap(meta r) = r\nR = Cap(A.abs())\nA = R.Algorithm\nA()", CallADemandCycle, 3, 1 },
+        // Two consecutive .Algorithm links, as in HP-31. Here the captured call leads back to A after
+        // a VALUE demand in the same resolution, so the chase of A can park.
+        { "Cap(meta r) = r\nR = Cap(A.abs())\nB = R.Algorithm\nA = B.Algorithm\nA()", CallADemandCycle, 4, 1 },
+        // The same route without the cycle: `B.abs` reads the runtime alias B after Q's VALUE.
+        { CapturedAbs + "B = R.Algorithm\nQ = Cap(B.abs())\nA = Q.Algorithm\nA(-5)", "ok 5", 4, 1 },
+        // A's projected identity is the carrier C, whose own row is the next runtime link.
+        { CapturedAbs + "C = { R.Algorithm }\nQ = Cap(C())\nA = Q.Algorithm\nA(-5)", "ok 5", 4, 1 },
+        // `A.M` reads A, then A's member M, a second runtime alias.
+        { CapturedAbs + "M(x) = x\nBox = {\n  public M = R.Algorithm\n  1\n}\nQ = Cap(Box())\nA = Q.Algorithm\n(A.M)(-5)", "ok 5", 4, 1 },
+        // The carrier program with the captured call in A's own row: the route decision over a computed receiver is
+        // never settled.
+        { CapturedAbs + "C = { R.Algorithm }\nA = Cap(C()).Algorithm\nA(-5)", "ok 5", 4, 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(ParkedChaseCases))]
+    public async Task ParkedChases_ResumeOnTheForcedAsyncTwin(string source, string expected, int retries, int resumes)
+    {
+        Assert.Equal(expected, await Outcome(source));
+        var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+        var (_, generic) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
+        Assert.Equal((0L, 0), (generic.ResolutionRetries, generic.ParkedChaseResumes));
+        var (result, twin) = OnForcedAsyncTwin(program);
+        Assert.True(twin.IsAsynchronousRun);
+        Assert.Equal((retries, resumes), (twin.ResolutionRetries, twin.ParkedChaseResumes));
+
+        var cache = new AsyncEvaluation.SuspendingAsyncZeroArgPropertyResultCache();
+        var (suspended, budget) = await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: cache);
+        Assert.True(budget.IsAsynchronousRun);
+        Assert.True(cache.AsyncAccesses > 0);
+        Assert.Equal((retries, resumes), (budget.ResolutionRetries, budget.ParkedChaseResumes));
+        Assert.Equal(result.IsError, suspended.IsError);
+        if (result.IsError)
+        {
+            Assert.Equal(expected, RenderedFailure(suspended));
+            Assert.Equal(result.Error.Span, suspended.Error.Span);
+        }
+        else
+            Assert.Equal(result.Value, suspended.Value);
+    }
+
+    /// <summary>
+    /// What parking saves. <c>C{i} = { A{i-1} }</c> is a carrier, so the chase of <c>A{length}(-5)</c> goes on past every
+    /// projected identity and ONE resolution determines all the links' projections, one per retry. Every retry after the
+    /// first resumes the parked chase at the next link, so the twin's chase work is a few units per link (6 when this was
+    /// written), like the generic evaluator's. Walking the chain again on every retry would be quadratic.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CarrierChains_ChaseInLinearWork(bool forcedAsyncTwin)
+    {
+        (long Work, int Resumes) Measure(int length)
+        {
+            var source = CapturedAbs + "A0 = R.Algorithm\n"
+                + string.Concat(Enumerable.Range(1, length).Select(i => $"C{i} = {{ A{i - 1} }}\nR{i} = Cap(C{i}())\nA{i} = R{i}.Algorithm\n"))
+                + $"A{length}(-5)";
+            var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+            var (result, budget) = OnOneMebibyteStack(() => forcedAsyncTwin
+                ? OnForcedAsyncTwin(program)
+                : Evaluator.RunCountedObserved(program, enableOptimizations: false));
+            Assert.Equal(forcedAsyncTwin, budget.IsAsynchronousRun);
+            Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+            Assert.Equal(new Result.Atom(5), result.Value.Value);
+            return (budget.AliasChaseVisits, budget.ParkedChaseResumes);
+        }
+
+        var half = Measure(500);
+        var full = Measure(1_000);
+        var detail = $"work: 500 links {half.Work}, 1,000 links {full.Work}; resumes: {half.Resumes}, {full.Resumes}";
+        output.WriteLine($"{(forcedAsyncTwin ? "forced async twin" : "generic")}: {detail}");
+        Assert.True(full.Work < 2.5 * half.Work, detail);
+        Assert.True(full.Work <= 16 * 1_000, detail);
+        Assert.Equal(forcedAsyncTwin ? (500, 1_000) : (0, 0), (half.Resumes, full.Resumes));
+    }
+
+    /// <summary>
+    /// C# only. AN ORDINARY PROGRAM PARKS once its admitted tree holds a deferred module region, selected or not. The region's
+    /// modules are unknown, so each new reference cell here gets a runtime projection
+    /// (<see cref="EvaluationBudget.HasDeferredModuleRegions"/>), and the innermost <c>A</c> forwards through the carrier
+    /// <c>A = { f }</c> of every call. The program is the specification's
+    /// <c>carrier-of-a-parameter-in-every-activation</c>, which captures nothing. Its chase parks once per recursive call,
+    /// and resuming keeps its work linear in the depth. Without the loading clause nothing is pending. The clause is never
+    /// selected, so nothing is downloaded.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(60)]
+    public async Task ForwardedCarriers_ParkBesideADeferredModule(int depth)
+    {
+        const string LoadingClause = "Fam(0) = 0\nFam(n) = load('https://modules.example/m.kat').X\n";
+        var recursion = $"Inc(x) = x + 1\nF(f, n) = {{\n    A = {{ f }}\n    if(n == 0, A(5), F(A, n - 1))\n}}\n\nF(Inc, {depth})";
+        var options = new RunOptions
+        {
+            AllowedHosts = ["modules.example"],
+            DownloadCode = static (url, _) => throw new InvalidOperationException($"Unexpected download: {url}"),
+        };
+        async Task<EvaluationBudget> RunOnTheTwin(string source)
+        {
+            var program = new Expr.AlgorithmExpr((await SourceProvenance.ParseValidAsync(source, options)).Root);
+            // Awaited, not required to finish inline: a deep recursion may continue on a fresh stack.
+            var (result, budget) = await Evaluator.RunCountedObservedAsync(program,
+                zeroArgPropertyResultCache: new Evaluation.Caching.RunScopedAsyncZeroArgPropertyResultCache());
+            Assert.True(budget.IsAsynchronousRun);
+            Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+            Assert.Equal(new Result.Atom(6), result.Value.Value);
+            return budget;
+        }
+
+        var alone = await RunOnTheTwin(recursion);
+        Assert.Equal((0L, 0), (alone.ResolutionRetries, alone.ParkedChaseResumes));
+        var deferred = await RunOnTheTwin(LoadingClause + recursion);
+        Assert.Equal((depth + 1, depth), (deferred.ResolutionRetries, deferred.ParkedChaseResumes));
+        Assert.InRange(deferred.AliasChaseVisits, depth, 4 * (depth + 1));
+        var run = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(LoadingClause + recursion, options));
+        Assert.Equal([6m], run.HostAtoms());
+    }
+
     /// <summary>
     /// SETTLED ROUTE DECISIONS are recorded only for a clean navigation — never for one that met an alias cycle or
     /// a flow-local <see cref="EvalError.DemandCycle"/> — on the generic evaluator and the forced async twin alike;
@@ -1090,7 +1226,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         var settled = Assert.Single(parent.Activation.AliasRouteDecisions).Value;
         Assert.True(settled.IsRuntime);
         Assert.False(settled.ReadProjections);
-        // The walk still parks: its runtime step waits for f's pending projection.
+        // The hand-set record lets the walk park on the link's projection. It has yet to project f.
         Assert.NotNull(record.ParkedChase);
 
         // Simulate the earlier flight completing before the pending projection's retry.

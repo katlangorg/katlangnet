@@ -2618,7 +2618,7 @@ public class HostParentDifferentialTests
     /// succeeds. So no chase is parked or resumed, and the counted chase work (alias visits, route decisions and resumes) is
     /// 43/22/36, never above the old fresh-chase measurement (measured by an instrumented scratch copy on 2026-12-11, which
     /// also found the same payloads, steps, ticks and retry counts before and after). The generic route neither retries nor
-    /// resumes.
+    /// resumes. <c>CallableAliasBindingIndirectionTests.ParkedChaseCases</c> pins programs whose chases do park.
     /// </summary>
     [Theory]
     [InlineData("HP-31a", 5, 0, 69)]

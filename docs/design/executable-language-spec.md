@@ -193,7 +193,7 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   witnesses of three alias studies, HP-29…31 (2026-12-04), brought it to 275 cases, 267 comparable (125 with pre-wired
   parents): the propertyless-alias reuse refusal and its reader-first `unknownName(y)` control (HP-29, an R-1 family),
   VALUE reads of an `.Algorithm` alias over a dot-result receiver with their inert control (HP-30, Lean 18's SRC_STATE),
-  and the activation experiment's nested activated levels and parked chases (HP-31). Their trees are the front end's
+  and the activation experiment's link chains and nested activated levels (HP-31). Their trees are the front end's
   own classification, so each also guards `exposureAgrees`, and `!exposureAgrees (eraseExposure …)` when it carries a
   local-only member.
   The `.Algorithm` route classification's source witnesses HP-32 (2026-12-05; ledger R-1, owner decision of 2026-12-04)

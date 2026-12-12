@@ -1729,12 +1729,13 @@ public static class HostParentDifferentialCorpus
             Judged("HP-30c", "SRC_STATE read twice: the second VALUE read reuses A's binding cell and repeats only the terminal's two chases",
                 DotResultLinkWith("Box.Mk(5)", "A, A"), "A", "Seven");
 
-            // HP-31: ALIAS CHASES UNDER NESTED ACTIVATIONS AND PARKED CHASES (the alias-chase-key activation experiment's
+            // HP-31: LINK CHAINS AND ALIAS CHASES UNDER NESTED ACTIVATIONS (the alias-chase-key activation experiment's
             // targeted fixtures, `docs/design/experiments/alias-chase-key/AliasChaseKeyCensus.cs`, copied verbatim). Lean keys a
-            // chase visit by the activation of every level of the alias's declaring chain, C# by the nearest one. HP-31a's root
-            // `.Algorithm` link chain and HP-31b/c's chains under two activated levels are where an asynchronous resolution's
-            // retry resumes the chase it parked (C# only); HP-31d chases a static block's alias under three activated levels,
-            // the deepest the experiment met. The keys themselves are compared by that experiment, not here.
+            // chase visit by the activation of every level of the alias's declaring chain, C# by the nearest one. HP-31a is a root
+            // `.Algorithm` link chain and HP-31b/c are chains under two activated levels; on the asynchronous twin their
+            // resolutions retry and park no chase (C# only; CallableAliasBindingIndirectionTests.ParkedChaseCases pins programs
+            // whose chases do park). HP-31d chases a static block's alias under three activated levels, the deepest the
+            // experiment met. The keys themselves are compared by that experiment, not here.
             Judged("HP-31a", "activation experiment link-chain: five root .Algorithm links over Box, whose V(1) supplies a zero-parameter V (arity)",
                 "Box = {\n  public M = Box\n  public V = 7\n  V(1)\n}\nA6 = Box\nA5 = A6.Algorithm\nA4 = A5.Algorithm\nA3 = A4.Algorithm\nA2 = A3.Algorithm\n" +
                 "A1 = A2.Algorithm\nA1", "Box", "V");
