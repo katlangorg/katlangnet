@@ -22,8 +22,8 @@ full `embed` state equation by kernel reduction.
   ordinary `map` and `filter` allocate and demand applications for a deferred position and a concrete item
   (`map_*`, `filter_*`). The materializer allocates a source, an empty path and its application; the demand shell
   passes the shifted source and path cell addresses to the oracle's dispatch (`materialized_*`).
-* CALLBACK IDENTITY. The suffix accessor reads a stage callback directly and an ordinary cell through CALLABLE
-  projection (`callback_outcome`, `callback_state`).
+* THE STEP CALLBACK. The suffix accessor reads the callback's cell through its CALLABLE projection
+  (`callback_outcome`, `callback_state`).
 * `reduce` over two items appends `2 + 2 * 2` cells on both sides: the empty start, the start application and, per
   item, its Ready element and step application (`reduce_*`; `HeapInsertionConsumerBodies.reduce_appends`).
 * THE `.Algorithm` ROUTE AT THE PLAN CELL (`AlgorithmExecution`). Production supplies the plan's callee link and its
@@ -173,27 +173,19 @@ theorem materialized_state : materializedPlan.2 = embed ι materializedProd.2 :=
 theorem materialized_appends : materializedProd.2.needs.size = 4 + 3 ∧ materializedPlan.2.needs.size = 5 + 3 :=
   ⟨rfl, rfl⟩
 
-/-! ## The `reduce` step's callback identity -/
-
-def directAlg : Algorithm := .builtin .lastBuiltin
-def callbackHeap : EvalState :=
-  let callback : NeedCell :=
-    { suspension := .expression (.algorithmExpr directAlg) EvalCtx.empty [], invocation := .stageCallback }
-  { needs := sCol.needs.push callback }
+/-! ## The `reduce` step's callback -/
 
 def callbackCall (address : Nat) : EvalCall :=
   .expectPreparedSequenceBuiltinAlgorithmSuffixArg .reduceBuiltin
     ((sequenceBuiltinMetadata? .reduceBuiltin).getD {}).suffixArgs
-    [.needAlgorithm address, .deferred { value? := some (.atom 0) }] 0
+    [.needAlgorithm address, .deferred { need := 1, value? := some (.atom 0) }] 0
 def callbackProd (address : Nat) : Except Error Algorithm × EvalState :=
-  (evalStep orc (callbackCall address)).runState callbackHeap
+  (evalStep orc (callbackCall address)).runState sCol
 def callbackPlan (address : Nat) : Except Error Algorithm × EvalState :=
-  (evalStep orc (shiftCall ι.site (callbackCall address))).runState (embed ι callbackHeap)
+  (evalStep orc (shiftCall ι.site (callbackCall address))).runState (embed ι sCol)
 
-theorem callback_outcome : (callbackProd 4).1 = .ok directAlg ∧ (callbackPlan 4).1 = .ok directAlg ∧
-    (callbackProd 2).1 = .ok alg ∧ (callbackPlan 2).1 = .ok alg := ⟨rfl, rfl, rfl, rfl⟩
-theorem callback_state : (callbackProd 4).2 = callbackHeap ∧ (callbackPlan 4).2 = embed ι callbackHeap ∧
-    (callbackProd 2).2 = callbackHeap ∧ (callbackPlan 2).2 = embed ι callbackHeap := ⟨rfl, rfl, rfl, rfl⟩
+theorem callback_outcome : (callbackProd 2).1 = .ok alg ∧ (callbackPlan 2).1 = .ok alg := ⟨rfl, rfl⟩
+theorem callback_state : (callbackProd 2).2 = sCol ∧ (callbackPlan 2).2 = embed ι sCol := ⟨rfl, rfl⟩
 
 /-! ## `reduce` -/
 

@@ -38,17 +38,17 @@ evaluator's fuel rule is unchanged: nothing here edits `lean/KatLang.lean`.
   every reached collection binder is fuel-stable for every insertion length.
 * **§10. The other direct allocations of a suspended expression**, each inside its enclosing operation: a link's
   retained receiver from every reached state (`receiverCell_bsound`), a plan's callee link under the evaluator's
-  own route classifier (`calleeCell_rec`), a stage's cell-less callback from the binder's controls
-  (`stageCallback_bsound`), and a runtime-target alias's binding cell, whose first use records an activation
-  before it suspends the row (`aliasBindingCell_bsound`).
+  own route classifier (`calleeCell_rec`), and a runtime-target alias's binding cell, whose first use records an
+  activation before it suspends the row (`aliasBindingCell_bsound`). A stage's callback cell is the one the
+  binder's controls supply: reading it allocates nothing (`stageCallback_bsound`).
 * **§11. A list literal's deferred elements** (`evalListLiteralCounted_keeps`).
 * **§12. The two public root requests.** `evalRunValue_keeps` covers the root and the cells it allocates to
   materialize a lazy result. `evalAlgOutputCountedCore_keeps` covers the counted projection used by the root-row
   gate. `public_binders_probeFuel_of_rest` requires the per-body obligation only outside `Proven`.
 
-A suspended expression is allocated by `supplyNeed` and by three direct `allocateNeedAs` calls (link, receiver,
-stage callback); `supplyNeed` is called by the supply former, the alias binding cell, the list literal, the plan
-callee and the link receiver. Each of these is proved here to push only born cells from valid and bounded inputs.
+A suspended expression is allocated by `supplyNeed` and by two direct `allocateNeedAs` calls (link, receiver);
+`supplyNeed` is called by the supply former, the alias binding cell, the list literal, the plan callee and the link
+receiver. Each of these is proved here to push only born cells from valid and bounded inputs.
 
 `BornPassProduction.lean` completes `bornContract.Body` for all calls (`BornPass.bornContract_body`)
 and proves `CellsBorn` at every request entry of every public run (`BornPass.public_entries_reached`).
@@ -343,21 +343,18 @@ instance instBndCell : Bnd NeedCell :=
    fun h _ hx => ⟨Bnd.mono h _ hx.1, Bnd.mono h _ hx.2.1, Bnd.mono h _ hx.2.2⟩⟩
 
 instance instBndArg : Bnd ResolvedArgumentAlgorithm :=
-  ⟨fun n a => bnd n a.algorithm ∧ bnd n a.source?,
-   fun h _ hx => ⟨Bnd.mono h _ hx.1, Bnd.mono h _ hx.2⟩⟩
+  ⟨fun n a => bnd n a.source?, fun h _ hx => Bnd.mono h _ hx⟩
 
 instance instBndItem : Bnd CallableCallItem :=
-  ⟨fun n i => bnd n i.algorithm? ∧ bnd n i.source? ∧ bnd n i.callable?,
-   fun h _ hx => ⟨Bnd.mono h _ hx.1, Bnd.mono h _ hx.2.1, Bnd.mono h _ hx.2.2⟩⟩
+  ⟨fun n i => bnd n i.source? ∧ bnd n i.callable?,
+   fun h _ hx => ⟨Bnd.mono h _ hx.1, Bnd.mono h _ hx.2⟩⟩
 
 def bndSuffix (n : Nat) : PreparedSequenceBuiltinSuffixArg → Prop
-  | .algorithm a => bnd n a
   | .deferred item => bnd n item
   | _ => True
 instance instBndSuffix : Bnd PreparedSequenceBuiltinSuffixArg :=
   ⟨bndSuffix, fun h x hx => by
     cases x with
-    | algorithm a => exact Bnd.mono h a hx
     | deferred i => exact Bnd.mono h i hx
     | _ => trivial⟩
 
@@ -461,7 +458,6 @@ def CallPreB (n : Nat) : EvalCall → Prop
   | .evalNeedUserSupply callee _ ctx _ => bnd n callee ∧ bnd n ctx
   | .evalNeedFamilySupply callee _ ctx _ _ => bnd n callee ∧ bnd n ctx
   | .invokeNeed arg => bnd n arg
-  | .argumentNeed arg ctx _ => bnd n arg ∧ bnd n ctx
   | .runNeedStepSlots step ctx _ cells _ => bnd n step ∧ bnd n ctx ∧ bnd n cells
   | .runNeedWhileRound step ctx _ cells _ => bnd n step ∧ bnd n ctx ∧ bnd n cells
   | .evalAlgOutputSlots a ctx _ => bnd n a ∧ bnd n ctx
@@ -551,7 +547,6 @@ def CallPostB (n : Nat) : (c : EvalCall) → c.Ret → Prop
   | .evalNeedUserSupply .., r => bnd n r
   | .evalNeedFamilySupply .., r => bnd n r
   | .invokeNeed .., r => bnd n r
-  | .argumentNeed .., r => bnd n r
   | .runNeedStepSlots .., r => bnd n r
   | .runNeedWhileRound .., r => bnd n r
   | .evalAlgOutputSlots .., r => bnd n r
@@ -1104,15 +1099,14 @@ theorem evalConditionalCallCounted_keeps : bornContract.BodyAt (fun c =>
 /-- The arguments a builtin receives from a formed supply: each cell with its written source. -/
 def suppliedArguments (cells : List NeedSupply.Sourced) : List ResolvedArgumentAlgorithm :=
   cells.map fun (address, source?) =>
-    ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } :
+    ({ need := address, source? := source? } :
       ResolvedArgumentAlgorithm)
 
 theorem suppliedArguments_valid {h : Array NeedCell} {cells : List NeedSupply.Sourced} (v : ValidSourced h cells) :
     AddressInvariant.RALV h (suppliedArguments cells) := by
-  intro x hx a ha
+  intro x hx
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
   obtain ⟨address, source?⟩ := p
-  cases ha
   exact v _ hp
 
 theorem suppliedArguments_bnd {n : Nat} {cells : List NeedSupply.Sourced} (h : bnd n cells) :
@@ -1120,7 +1114,7 @@ theorem suppliedArguments_bnd {n : Nat} {cells : List NeedSupply.Sourced} (h : b
   intro x hx
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
   obtain ⟨address, source?⟩ := p
-  exact ⟨⟨trivial, trivial, trivial, trivial, trivial⟩, (h _ hp).2⟩
+  exact (h _ hp).2
 
 /-- A builtin callee's dispatch is the builtin's application to the supplied cells, in the same state. -/
 theorem evalSuppliedCallCounted_builtin (rec : EvalRec) (origin : CalleeOrigin) (b : Builtin)
@@ -1376,9 +1370,9 @@ theorem public_binders_probeFuel (hbody : bornContract.Body) (program : Expr) (r
 /-! ## 10. The other direct allocations of a suspended expression
 
 Besides `supplyNeed`, a suspended expression is allocated directly for a link's retained receiver
-(`NeedLink.supplyReceiver`), a plan's callee link (`NeedPlan.supplyCallee`) and a stage's cell-less callback
-(`LazyList.callbackCell`). Each enclosing operation reads what it suspends from data that is already valid and
-bounded: a stored cell's own suspension, or a control of the binder's answer. -/
+(`NeedLink.supplyReceiver`) and a plan's callee link (`NeedPlan.supplyCallee`). Each enclosing operation reads what
+it suspends from data that is already valid and bounded: a stored cell's own suspension. A stage reads its callback
+cell from a control of the binder's answer (`LazyList.callbackCell`) and allocates none. -/
 
 /-- The triple at one entry state. -/
 def BSoundAt {α : Type} (st : EvalState) (m : EvalM α) (Q : α → EvalState → Prop) : Prop :=
@@ -1744,9 +1738,9 @@ theorem expectSuffixArgAt_bsound {α : Type} {P : EvalState → Prop} {Q : α �
       · exact BSound.error _
     · exact BSound.error _
 
-/-- **A STAGE'S CALLBACK CELL** (`LazyList.callbackCell`): a supplied callback's original cell, or ONE fresh
-    suspended expression holding a cell-less callback's algorithm in the empty context. From controls valid in the
-    heap and bounded by the recorded activations: what the binder's answer satisfies (`CallPost`, `CallPostB`). -/
+/-- **A STAGE'S CALLBACK CELL** (`LazyList.callbackCell`): the supplied callback's original cell. From controls valid
+    in the heap and bounded by the recorded activations: what the binder's answer satisfies (`CallPost`,
+    `CallPostB`). -/
 theorem callbackCell_bsound {P : EvalState → Prop} (b : Builtin)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (controls : List PreparedSequenceBuiltinSuffixArg)
     (index : Nat)
@@ -1756,15 +1750,11 @@ theorem callbackCell_bsound {P : EvalState → Prop} (b : Builtin)
   refine expectSuffixArgAt_bsound _ _ _ _ _ _ (fun d x hx => ?_)
   cases x with
   | needAlgorithm address => exact BSound.pure _ (fun s ps => (hreq s ps).1 _ hx)
-  | algorithm algorithm =>
-    exact allocateAs_bsound (fun s ps => ⟨⟨fun _ m => by simp [EvalCtx.empty] at m, AddressInvariant.VEV.nil⟩,
-      (hreq s ps).2 _ hx, fun _ m => by simp [EvalCtx.empty] at m, trivial⟩)
   | value _ => exact BSound.error _
   | wholeNumber _ => exact BSound.error _
   | deferred _ => exact BSound.error _
 
-/-- The stage adapter: every control list reads its callback cell through the metadata check (owner decision
-    2026-12-08; until then a supplied cell transferred under any metadata). -/
+/-- The stage adapter: every control list reads its callback cell through the metadata check. -/
 theorem stageCallback_bsound {P : EvalState → Prop} (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (controls : List PreparedSequenceBuiltinSuffixArg)
     (hreq : ∀ s, P s → AddressInvariant.SuffixLV s.needs controls ∧ bnd s.lexicalActivations.size controls) :

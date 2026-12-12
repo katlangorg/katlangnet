@@ -174,10 +174,9 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   publish nothing under the false key, and six correctly classified controls keep
   their values. Every host level is encoded
   with its OBJECT's host-scope token (`PropertyIdentity.host`, one per
-  original `ScopeCtx` by reference, HOST-LEAN-O6). Evaluator-owned record copies
-  that replace nonempty opens/property lists also carry `sharedView`/`moduleView`
-  provenance over their declaration, with component tokens global across declarations; scope comparison retains this view and
-  callable identity erases it. The encoder keeps context-qualified property
+  original `ScopeCtx` by reference, HOST-LEAN-O6). An evaluator-owned level is
+  encoded with its declaration's number, which scope comparison, callable identity
+  and the component tokens of the keys read. The encoder keeps context-qualified property
   provenance for cache and alias shapes. It emits exact owner positions when
   nonempty, and an explicitly empty list only where that changes access (KL-04,
   HP-05j/k; a hand-written Lean guard in `lean/CoreTests/NameOwnership.lean`

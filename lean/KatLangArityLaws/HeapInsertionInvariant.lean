@@ -302,14 +302,12 @@ theorem framed_push {base plan : Nat} {s : EvalState} (c : NeedCell) (hc : c.cal
     (hs : Framed base plan s) : Framed base plan { s with needs := s.needs.push c } :=
   framed_of_recorded (W := fun _ => False) hs (RecHeapKept.push _ _ c hc) (fun h => h)
 
-/-- **The invariant survives the consumer's own allocations**: the three cells of a top-level materialization
-    and a Ready start. -/
+/-- **The invariant survives the consumer's own allocations**: the three cells of a top-level materialization. -/
 theorem consumerAdmissible_framed (base plan : Nat) : ConsumerAdmissible (Framed base plan) where
   materialize s v hs _ := by
     refine framed_of_recorded (W := fun _ => False) hs ?_ (fun h => h)
     rw [KatLang.HeapInsertionPrivatePaths.matAlloc_needs]
     exact (RecHeapKept.push _ _ _ rfl).trans ((RecHeapKept.push _ _ _ rfl).trans (RecHeapKept.push _ _ _ rfl))
-  ready _ _ hs := framed_push _ rfl hs
 
 /-- A cell that holds a callee record without being a written invocation. -/
 def strayCell : NeedCell := { suspension := .ready (.atom 0, 1), callee := some 0 }

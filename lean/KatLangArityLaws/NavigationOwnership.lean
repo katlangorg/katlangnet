@@ -63,7 +63,6 @@ namespace KatLang.NavigationOwnership
     module root is re-parented onto the chain's root). -/
 def NotModule : Option PropertyIdentity → Prop
   | some (.module _) => False
-  | some (.moduleView _ _) => False
   | _ => True
 
 theorem withParent_alias (sc parent : Option ScopeCtx) (opens : List Expr) (props : List PropDef)

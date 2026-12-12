@@ -50,7 +50,7 @@ The table records the outcomes until 7 December 2026. `observe` reads the result
 | Unmarked copy, same slots in the same order | none | `(10, 10)` | 1 |
 | Copy with view tokens | none | `(10, 100)` | 2 |
 
-The former run of the unmarked permutation is pinned in `lean/KatLangArityLaws/IdentityCoherenceAdmission.lean`, which keeps the admission check of `99b3aa48` as a frozen copy. `lean/CoreTests/DeclarationIdentityCoherence.lean` covers each rule alone, the combined tree, the order of the diagnostics and the controls. The key-level guards in § "Why the unmarked pair merges" still hold: they call the key functions directly, without admission.
+The former run of the unmarked permutation was pinned in `lean/KatLangArityLaws/IdentityCoherenceAdmission.lean`, which kept the admission check of `99b3aa48` as a frozen copy; that module was retired on 12 December 2026 ([ledger § Retired frozen claims](../../formal-correspondence-ledger.md#retired-frozen-claims)). `lean/CoreTests/DeclarationIdentityCoherence.lean` covers each rule alone, the combined tree, the order of the diagnostics and the controls. The key-level guards in § "Why the unmarked pair merges" still hold: they call the key functions directly, without admission.
 
 The per-decision comparison below ran on `53606aeb`, before option D. Its “Unmarked Lean trees” table and the census totals describe that revision. The current trace check expects the three refused inputs to produce zero cells and no alias decisions on either route.
 

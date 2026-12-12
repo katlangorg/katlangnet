@@ -43,8 +43,7 @@ the activation array (`aliasCellBindingContext_activations`), so the copy takes 
 def legacyAliasBindingCellScopeKey (wired : Algorithm) : String :=
   hostKeyPrefix (ScopeCtx.hostChainOf wired.parent) ++
     (hostKeyPrefix (ScopeCtx.componentChainOf wired.parent) ++
-      (reprStr (PropertyIdentity.callableDeclaration wired.declarationId) ++ "@"
-        ++ reprStr (aliasBindingCellScopeOwnerKey wired)))
+      (reprStr wired.declarationId ++ "@" ++ reprStr (aliasBindingCellScopeOwnerKey wired)))
 
 /-- `aliasBindingCellKey` at HEAD `ad394a6f`: the former key of a binding cell. -/
 def legacyAliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : String :=

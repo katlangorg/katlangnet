@@ -534,8 +534,6 @@ variable {n : Nat}
 @[bp_simp] theorem bnd_terminal_runtime (a : Algorithm) (b : Bool) : bnd n (AliasTerminal.runtime a b) ↔ bnd n a :=
   Iff.rfl
 
-@[bp_simp] theorem bnd_suffix_algorithm (a : Algorithm) :
-    bnd n (PreparedSequenceBuiltinSuffixArg.algorithm a) ↔ bnd n a := Iff.rfl
 @[bp_simp] theorem bnd_suffix_deferred (i : CallableCallItem) :
     bnd n (PreparedSequenceBuiltinSuffixArg.deferred i) ↔ bnd n i := Iff.rfl
 @[bp_simp] theorem bnd_suffix_need (a : Nat) :

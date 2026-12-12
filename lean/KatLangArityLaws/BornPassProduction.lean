@@ -96,8 +96,6 @@ theorem remaining_bounds (rec : EvalRec) (hr : BoundedRec rec) (ha : addressCont
     exact boundsPost_of_csound (EvalBody.evalNeedFamilySupply_sound rec (rec_of_bounded hr) callee cells ctx env calleeName) hp
   | invokeNeed arg =>
     exact boundsPost_of_csound (EvalBody.invokeNeed_sound rec (rec_of_bounded hr) arg) hp
-  | argumentNeed arg ctx env =>
-    exact boundsPost_of_csound (EvalBody.argumentNeed_sound rec (rec_of_bounded hr) arg ctx env) hp
   | runNeedStepSlots step ctx env cells stepName =>
     exact boundsPost_of_csound (EvalBody.runNeedStepSlots_sound rec (rec_of_bounded hr) step ctx env cells stepName) hp
   | runNeedWhileRound step ctx env cells stepName =>
@@ -208,9 +206,9 @@ theorem probed_address_live {b : Builtin} {metadata : SequenceBuiltinMetadata}
     {args : List ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv} {s : EvalState}
     (hpre : bornContract.Pre (.bindSequenceBuiltinArguments b metadata args ctx env) s)
     {ci : CallableCallItem} {rest : List CallableCallItem} {a : Nat}
-    (hitems : collectSequenceCallableCallItems args = ci :: rest) (hneed : ci.need? = some a) :
+    (hitems : collectSequenceCallableCallItems args = ci :: rest) (hneed : ci.need = a) :
     a < s.needs.size :=
-  ((AddressInvariant.collectItems_valid hpre.2.1.1) ci (by rw [hitems]; exact List.mem_cons_self)).1 a hneed
+  hneed ▸ ((AddressInvariant.collectItems_valid hpre.2.1.1) ci (by rw [hitems]; exact List.mem_cons_self)).1
 
 /-- **THE RETAINED-COLLECTOR PROBE IS FUEL-STABLE AT EVERY REACHED BINDER OF EVERY PUBLIC RUN.** Every public
     program, with its actual root-row input facts, from the empty state: the wrapper refuses before its first
@@ -234,7 +232,7 @@ theorem public_probe_fuelStable (program : Expr) (rows : RootRowInputs) :
       ∀ n, ∀ e ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
         ∀ b metadata args ctx env, e.call = .bindSequenceBuiltinArguments b metadata args ctx env →
           ∀ ci rest a, collectSequenceCallableCallItems args = ci :: rest → b.readsRetainedCollector = true →
-            ci.need? = some a →
+            ci.need = a →
               a < e.state.needs.size ∧
               (∃ m, m ≤ e.state.needs.size ∧ Settles evalUnbounded m a e.state) ∧
               ∀ k, FuelStable evalUnbounded k a e.state := by
@@ -260,7 +258,7 @@ theorem public_probe_fuelStable_iterates (program : Expr) (rows : RootRowInputs)
       ∀ n, ∀ e ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
         ∀ b metadata args ctx env, e.call = .bindSequenceBuiltinArguments b metadata args ctx env →
           ∀ ci rest a, collectSequenceCallableCallItems args = ci :: rest → b.readsRetainedCollector = true →
-            ci.need? = some a →
+            ci.need = a →
               ∀ d, (∃ m, m ≤ e.state.needs.size ∧ Settles (evalFuel d) m a e.state) ∧
                 ∀ k, FuelStable (evalFuel d) k a e.state := by
   rcases public_entries_reached program rows with h | ⟨root, k, hrun, hentries⟩

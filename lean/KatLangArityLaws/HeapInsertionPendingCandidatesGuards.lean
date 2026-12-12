@@ -5,7 +5,7 @@ open KatLang KatLang.HeapInsertion
 /-!
 # Guards: the production binder under the heap insertion, pending-list exit (ledger E-18.11, E-33)
 
-The witnesses of `HeapInsertionPendingCandidates.lean` § 7 show the cells a bound candidate denotes before and after
+The witnesses of `HeapInsertionPendingCandidates.lean` § 6 show the cells a bound candidate denotes before and after
 one inserted cell. Here the AUTHORITATIVE binder runs on both sides: `bindSequenceBuiltinArguments` (production,
 `evalUnbounded`) on the call from a production state, and on the SHIFTED call (`shiftArgument`, `shiftCtx`,
 `shiftValEnv`) from that state's plan-side embedding (`embed`). The state adds two cells to the witness heap: the
@@ -26,16 +26,13 @@ namespace KatLang.HeapInsertionPendingCandidatesGuards
 
 open KatLang.HeapInsertionPendingCandidates.Witness
 
-/-- An algorithm for the call items; the binder reads their cells, never this. -/
-def anyAlg : Algorithm := .builtin .countBuiltin
-
 /-- The witness heap with the collection argument (cell 3) and the control argument (cell 4). -/
 def runState : EvalState :=
   { needs := (heap.push { suspension := .ready (.pendingList [candidate], 1) }).push
       { suspension := .ready (.atom 1, 1) } }
 
 def args : List ResolvedArgumentAlgorithm :=
-  [{ need? := some 3, algorithm := anyAlg }, { need? := some 4, algorithm := anyAlg }]
+  [{ need := 3 }, { need := 4 }]
 
 def metadataOf (b : Builtin) : SequenceBuiltinMetadata := (sequenceBuiltinMetadata? b).getD {}
 

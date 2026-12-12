@@ -1,4 +1,3 @@
-import KatLangArityLaws.DotMemberDuplicateRefusal
 import KatLangArityLaws.DuplicateNameAdmission
 
 open KatLang KatLang.EvaluatorCore
@@ -8,36 +7,22 @@ open KatLang KatLang.EvaluatorCore
 
 Host-built programs whose `Mid` declares a member twice. `Mid = { members / 0 }` is a property of the root beside the
 program's other declarations; the dot route reads `Mid` through its structure and never enters its body. Each program
-runs on the compiled production evaluator (`runResult`) and, behind the admission as it stood before the duplicate
-name rule (`DuplicateNameAdmission.duplicateAdmittingWithAdmittedProgram`), on the production fuel evaluator and on
-the evaluator whose three dot bodies are frozen as they stood before the member selection's own refusal
-(`DotMemberDuplicateRefusal.historicalEvalFuel`).
+runs on the compiled production evaluator (`runResult`) and on the production fuel evaluator behind the same
+admission (`fueled`).
 
-* THE RULE (owner decision 2026-12-10, option A-1). Admission refuses every program whose `Mid` declares a name twice
-  with `duplicateProperty` naming it, before any row runs: every use of the selection below, in either order, and the
-  controls that hold a duplicate.
-* THE SELECTION'S OWN VERDICT (`memberDuplicate?`), which no admitted program is expected to reach. Behind the former
-  admission the production bodies refuse every use of the selection the three dot bodies make — a value read in either order, a
+* THE RULE. Admission refuses every program whose `Mid` declares a name twice with `duplicateProperty` naming it,
+  before any row runs: each use the three dot bodies make of the member selection, in either order — a value read, a
   member call, a callee, a receiver navigated on, an alias receiver, a parameter receiver, a member spelled `string`
-  or `Algorithm`, two declarations that would each fail, and a lexical extension `D(r)` beside `Mid` — with
-  `duplicateProperty` naming the member.
-* THE FROZEN BODIES selected the FIRST declaration: behind the former admission the frozen evaluator gives, on each of
-  these programs, what the program with only the first declaration gives on the production evaluator, never the
-  refusal, and the program with only the second declaration gives something else.
-* AN ALIAS TARGET `A = Mid.D` is walked by the static alias path walk (`aliasStepNavigateWith`), which the frozen step
-  does not hold: behind the former admission both evaluators refuse it. The frozen walk is compared in
-  `DotMemberDuplicateRefusal.lean` § 4.
-* THE CONTROLS give the same outcome on both evaluators behind the former admission: one declaration of `D`, a unique
-  `E` beside two `D`s, a unique `D` beside two `E`s, a miss beside two `E`s (the extension call) and a selection that
-  is never demanded. The rule refuses the four that hold a duplicate.
+  or `Algorithm`, two declarations that would each fail, and a lexical extension `D(r)` beside `Mid` — an alias
+  target `A = Mid.D`, and the controls that hold a duplicate.
+* THE REFUSAL IS NEITHER SELECTION. Each declaration alone gives its own outcome, and the two outcomes differ.
+* THE CONTROLS. One declaration of `D` is selected; the rule refuses a program for a duplicate even when the program
+  selects only the unique name beside it, or never demands the selection.
 * `runVia` runs a whole program over an evaluator answer exactly as `runResultM` runs it over the production answer:
   over the production fuel evaluator (`evalFuel`) it gives the production outcome on every program here.
-  `runViaFormer` is the same run behind the former admission.
 -/
 
 namespace KatLang.DotMemberDuplicateRefusalGuards
-
-open KatLang.DotMemberDuplicateRefusal (historicalEvalFuel)
 
 /-! ## The runs -/
 
@@ -58,21 +43,11 @@ def runBehind (admitted : Expr → (Expr → EvalM Result) → EvalM Result) (re
 def runVia (rec : EvalRec) (e : Expr) : Except Error Result :=
   runBehind (fun e run => withAdmittedProgram e run) rec e
 
-/-- The run behind the admission as it stood before the duplicate name rule. -/
-def runViaFormer (rec : EvalRec) (e : Expr) : Except Error Result :=
-  runBehind (fun e run => DuplicateNameAdmission.duplicateAdmittingWithAdmittedProgram e run) rec e
-
 /-- Ample fuel for every program here. -/
 def fuel : Nat := 4096
 
-/-- The frozen evaluator's run, behind the former admission. -/
-def historical (e : Expr) : Except Error Result := runViaFormer (historicalEvalFuel fuel) e
-
 /-- The production fuel evaluator's run. -/
 def fueled (e : Expr) : Except Error Result := runVia (evalFuel fuel) e
-
-/-- The production fuel evaluator's run behind the former admission: the dot bodies' own verdict. -/
-def formerFueled (e : Expr) : Except Error Result := runViaFormer (evalFuel fuel) e
 
 partial def innermost : Error → Error
   | .withContext _ inner => innermost inner
@@ -155,7 +130,7 @@ def refused : List Refused := [
     first := const "D" 1, second := const "D" 2 }
 ]
 
-/-! ## The refusal, and the first declaration the frozen bodies selected -/
+/-! ## The refusal -/
 
 -- Both orders are refused at admission, naming the member, and the production fuel run agrees.
 #guard refused.all fun r =>
@@ -164,80 +139,45 @@ def refused : List Refused := [
   describe (fueled r.both) == s!"duplicate {r.name}" &&
   describe (fueled r.reversed) == s!"duplicate {r.name}"
 
--- Behind the former admission the production dot bodies refuse both orders themselves, naming the member.
-#guard refused.all fun r =>
-  describe (formerFueled r.both) == s!"duplicate {r.name}" &&
-  describe (formerFueled r.reversed) == s!"duplicate {r.name}"
+-- Each declaration alone gives its own outcome, and the two differ: the refusal is neither selection.
+#guard refused.all fun r => describe (runResult r.firstOnly) != describe (runResult r.secondOnly)
 
--- The frozen bodies gave what the first declaration alone gives, in either order: the refusal is neither selection.
-#guard refused.all fun r =>
-  describe (historical r.both) == describe (runResult r.firstOnly) &&
-  describe (historical r.reversed) == describe (runResult r.secondOnly) &&
-  describe (runResult r.firstOnly) != describe (runResult r.secondOnly) &&
-  !(describe (historical r.both)).startsWith "duplicate"
-
--- The exact outcomes of the first use, on each evaluator.
+-- The exact outcome of the first use.
 #guard describe (runResult (refused.head!).both) == "duplicate D"
-#guard describe (historical (refused.head!).both) == "ok 1"
-#guard describe (historical (refused.head!).reversed) == "ok 2"
 
--- A zero-supply member invocation can publish its result. A duplicate is refused before that call: at admission, and
--- behind the former admission by the selection.
+-- A zero-supply member invocation can publish its result. A duplicate is refused before that call.
 #guard Id.run do
   let callD := fun members => describe (runResult (program members [] (.dotCall (.resolve "Mid") "D" (some []))))
-  let formerCallD := fun members => describe (formerFueled (program members [] (.dotCall (.resolve "Mid") "D" (some []))))
   let first := const "D" 1
   let second := const "D" 2
   return callD [first, second] == "duplicate D" && callD [second, first] == "duplicate D" &&
-    formerCallD [first, second] == "duplicate D" && formerCallD [second, first] == "duplicate D" &&
     callD [first] == "ok 1" && callD [second] == "ok 2"
 
--- Two declarations that would each fail: the refusal comes before either runs; the frozen bodies ran the first.
+-- Two declarations that would each fail, each with its own error: the refusal comes before either runs.
 #guard describe (runResult (refused[9]!).both) == "duplicate D"
-#guard describe (formerFueled (refused[9]!).both) == "duplicate D"
-#guard describe (historical (refused[9]!).both) == "div0"
-#guard describe (historical (refused[9]!).reversed) == "unknownName Nope"
+#guard describe (runResult (refused[9]!).firstOnly) == "div0" &&
+  describe (runResult (refused[9]!).secondOnly) == "unknownName Nope"
 
-/-! ## An alias target: behind the former admission the static walk refuses on both evaluators -/
+/-! ## An alias target -/
 
 def aliasTarget (mid : List PropDef) : Expr := program mid [aliasOf "A" midD] (.resolve "A")
 
 #guard describe (runResult (aliasTarget [const "D" 1, const "D" 2])) == "duplicate D"
-#guard describe (formerFueled (aliasTarget [const "D" 1, const "D" 2])) == "duplicate D"
-#guard describe (historical (aliasTarget [const "D" 1, const "D" 2])) == "duplicate D"
 #guard describe (runResult (aliasTarget [const "D" 1])) == "ok 1"
 
-/-! ## The controls: the same outcome on both evaluators behind the former admission -/
+/-! ## The controls -/
 
-/-- A control, its outcome behind the former admission and its outcome under the duplicate name rule. -/
-def controls : List (Expr × String × String) := [
-  (program [const "D" 1] [] midD, "ok 1", "ok 1"),
-  (program [const "D" 1, const "D" 2, const "E" 5] [] (.dotCall (.resolve "Mid") "E" none), "ok 5", "duplicate D"),
-  (program [const "E" 1, const "E" 2, const "D" 5] [] midD, "ok 5", "duplicate E"),
-  (program [const "E" 1, const "E" 2] [privateProp "D" (alg ["r"] [] [] [.num 999])] midD, "ok 999", "duplicate E"),
+/-- A control and its outcome. -/
+def controls : List (Expr × String) := [
+  (program [const "D" 1] [] midD, "ok 1"),
+  (program [const "D" 1, const "D" 2, const "E" 5] [] (.dotCall (.resolve "Mid") "E" none), "duplicate D"),
+  (program [const "E" 1, const "E" 2, const "D" 5] [] midD, "duplicate E"),
+  (program [const "E" 1, const "E" 2] [privateProp "D" (alg ["r"] [] [] [.num 999])] midD, "duplicate E"),
   (program [const "D" 1, const "D" 2] [privateProp "F" (alg ["a", "b"] [] [] [.param "b"])]
-    (.call (.resolve "F") [midD, .num 5]), "ok 5", "duplicate D")
+    (.call (.resolve "F") [midD, .num 5]), "duplicate D")
 ]
 
-#guard controls.all fun (e, former, now) =>
-  describe (formerFueled e) == former && describe (historical e) == former &&
-  describe (runResult e) == now && describe (fueled e) == now
-
-/-! ## The theorems' axioms -/
-
-/-- info: 'KatLang.DotMemberDuplicateRefusal.selectDotEdge_refuses' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.DotMemberDuplicateRefusal.selectDotEdge_refuses
-
-/-- info: 'KatLang.DotMemberDuplicateRefusal.selectDotEdge_eq_historical' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.DotMemberDuplicateRefusal.selectDotEdge_eq_historical
-
-/-- info: 'KatLang.DotMemberDuplicateRefusal.evalDotCallCounted_eq_historical' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.DotMemberDuplicateRefusal.evalDotCallCounted_eq_historical
-
-/-- info: 'KatLang.DotMemberDuplicateRefusal.Witness.decisions_differ' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.DotMemberDuplicateRefusal.Witness.decisions_differ
-
-/-- info: 'KatLang.DotMemberDuplicateRefusal.Witness.walks_differ' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.DotMemberDuplicateRefusal.Witness.walks_differ
+#guard controls.all fun (e, expected) =>
+  describe (runResult e) == expected && describe (fueled e) == expected
 
 end KatLang.DotMemberDuplicateRefusalGuards

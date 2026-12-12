@@ -45,13 +45,11 @@ namespace KatLang.CallableIdentityClosure
 
 /-! ## The comparator with its fallback as a parameter -/
 
-/-- `sameDeclaringScope` over any fallback for the pairs that are not both identified. Two identified
-    levels compare their declarations (`PropertyIdentity.callableDeclaration`), as production does. -/
+/-- `sameDeclaringScope` over any fallback for the pairs that are not both identified. -/
 def sameScopeVia (fallback : ScopeCtx → ScopeCtx → Bool) (left right : ScopeCtx) : Bool :=
   match left, right with
   | .mk leftParent leftParams _ _ _ _ _ (some a), .mk rightParent rightParams _ _ _ _ _ (some b) =>
-      PropertyIdentity.callableDeclaration (some a) == PropertyIdentity.callableDeclaration (some b) &&
-      leftParams == rightParams &&
+      a == b && leftParams == rightParams &&
       match leftParent, rightParent with
       | none, none => true
       | some p, some q => sameScopeVia fallback p q
@@ -139,10 +137,8 @@ structure CallableFork (a b c : Algorithm) (x y z u v w : ScopeCtx) : Prop where
   builtin_a : asBuiltin? a = none
   builtin_b : asBuiltin? b = none
   builtin_c : asBuiltin? c = none
-  declaration_ab : PropertyIdentity.callableDeclaration a.declarationId =
-    PropertyIdentity.callableDeclaration b.declarationId
-  declaration_bc : PropertyIdentity.callableDeclaration b.declarationId =
-    PropertyIdentity.callableDeclaration c.declarationId
+  declaration_ab : a.declarationId = b.declarationId
+  declaration_bc : b.declarationId = c.declarationId
   parent_a : a.parent = some x
   parent_b : b.parent = some y
   parent_c : c.parent = some z
@@ -216,8 +212,7 @@ def sameIdentityVia (f : ScopeCtx → ScopeCtx → Bool) (l r : Algorithm) : Boo
   match asBuiltin? l, asBuiltin? r with
   | some p, some q => p == q
   | none, none =>
-      PropertyIdentity.callableDeclaration l.declarationId ==
-          PropertyIdentity.callableDeclaration r.declarationId &&
+      l.declarationId == r.declarationId &&
         (match l.parent, r.parent with
          | none, none => true
          | some p, some q => sameScopeVia f p q
@@ -245,8 +240,7 @@ theorem some_fallback_is_intransitive (h : CallableFork a b c x y z u v w)
     sameIdentityVia acceptAll a b = true ∧ sameIdentityVia acceptAll b c = true ∧
       sameIdentityVia acceptAll a c = false := by
   obtain ⟨h1, h2, h3⟩ := fork_comparisons acceptAll x y z u v w h.fork
-  have hac : PropertyIdentity.callableDeclaration a.declarationId =
-      PropertyIdentity.callableDeclaration c.declarationId := h.declaration_ab.trans h.declaration_bc
+  have hac : a.declarationId = c.declarationId := h.declaration_ab.trans h.declaration_bc
   refine ⟨?_, ?_, ?_⟩
   · simp only [sameIdentityVia, h.builtin_a, h.builtin_b, h.parent_a, h.parent_b, h.declaration_ab,
       h.compatible_xy, h.compatible_yx, h1, acceptAll, beq_self_eq_true, Bool.and_self]

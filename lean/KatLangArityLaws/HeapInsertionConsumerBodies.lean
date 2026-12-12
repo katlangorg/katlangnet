@@ -20,17 +20,17 @@ BODIES over the recursive answers. This module proves those bodies over recursiv
   plan is executed along a written route (`.call`, `.extension`). A collector demands its elements. A deferred
   application is dispatched over its shifted cells; this covers the applications the materializer (`materializeVia`),
   `map` and `filter` allocate.
-* For `reduce`: the initial value's demand (`demandSequenceBuiltinCallItemValue`), the step's callback identity
-  (`expectPreparedSequenceBuiltinAlgorithmSuffixArg`, `LazyList.callbackIdentity`) and the fold (`evalReduceCounted`:
-  the empty start, the start application, the chain, the last cell's demand; it appends `2 + 2n` cells before that
-  demand, `reduce_appends`).
+* For `reduce`: the initial value's demand (`demandSequenceBuiltinCallItemValue`), the step callback's CALLABLE
+  projection (`expectPreparedSequenceBuiltinAlgorithmSuffixArg`) and the fold (`evalReduceCounted`: the empty start,
+  the start application, the chain, the last cell's demand; it appends `2 + 2n` cells before that demand,
+  `reduce_appends`).
 
 THE DOMAIN. `BodyReach` covers each family required by `ConsumerCalls` and adds an argument view's cells
 (`consumerCalls_bodyReach`). These are constructor families, with all arguments allowed except where the consumer
 fixes them. `BodyCalls` lists the families the ordinary branches ask of the recursive oracle: the VALUE demand, a cell's written-expression
 evaluator, the supply spread, the route classifier's receiver identity and `.Algorithm` route reads, a written route's
 callee, normalization and dispatch, an argument view's cells, a cell's CALLABLE projection, and the item demand's
-alias target and zero-argument demand.
+alias target.
 
 THE PREMISES. `P` survives the bodies' own writes (`WriteClosed`: pushes of cells without a callee record, writes of one
 cell that keep its suspension and callee record and never return a cell to `suspended`, and the input records) and
@@ -61,7 +61,7 @@ namespace KatLang.HeapInsertionConsumerBodies
 open KatLang.HeapInsertion
 open KatLang.PlanAlgorithmBridge (After Simulates KeepsOn embedCell_suspension embedCell_state)
 open KatLang.PlanConservativity (Keeps)
-open KatLang.HeapInsertionPendingStages (embed_size embed_push allocateNeedAs_inserted directCallback_inserted)
+open KatLang.HeapInsertionPendingStages (embed_size embed_push allocateNeedAs_inserted)
 open KatLang.HeapInsertionBinderExits (SimOn Sim Answers sim_pure sim_error sim_pure_eq sim_throw sim_get
   sim_mapM_loop CellInputsBlind)
 open KatLang.HeapInsertionConsumerExits (AnyState)
@@ -373,77 +373,49 @@ include hans
 
 theorem sim_demandItem_body (hd : ∀ a, Q (.demandNeedRecursive a)) (hproj : ∀ a, Q (.projectNeedCallable a))
     (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv)
-    (halias : ∀ carrier, Q (.resolveAliasValueTarget carrier ctx))
-    (hzero : ∀ alg, Q (.evalZeroArgumentDemandOutputCounted alg ctx env)) :
+    (halias : ∀ carrier, Q (.resolveAliasValueTarget carrier ctx)) :
     Sim P ι (shiftItem ι.site) (evalStep recp (shiftCall ι.site (.demandSequenceBuiltinCallItemValue item ctx env)))
       (evalStep reco (.demandSequenceBuiltinCallItemValue item ctx env)) := by
   show Sim P ι (shiftItem ι.site)
     (EvalBody.demandSequenceBuiltinCallItemValue recp (shiftItem ι.site item) (shiftCtx ι.site ctx)
       (shiftValEnv ι.site env))
     (EvalBody.demandSequenceBuiltinCallItemValue reco item ctx env)
-  obtain ⟨need?, value?, algorithm?, error?, source?, callable?⟩ := item
+  obtain ⟨address, value?, error?, source?, callable?⟩ := item
   unfold EvalBody.demandSequenceBuiltinCallItemValue
-  simp only [shiftItem]
-  cases need? with
-  | some address =>
-    simp only [Option.map_some, Option.isSome_map]
-    by_cases hc : (value?.isSome || error?.isSome) = true
-    · simp only [hc, ↓reduceIte]
-      exact sim_pure_eq ι rfl
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      refine (hans _ (hd address)).attempt.bind (fun r => ?_)
-      cases r with
-      | ok v => exact sim_pure_eq ι rfl
-      | error err =>
-        dsimp only [Except.map]
-        split
-        · exact sim_pure_eq ι rfl
-        · have hp : Sim P ι (id : Option Algorithm → Option Algorithm)
-              (recp.projectNeedCallable (ι.site.addr address)) (reco.projectNeedCallable address) :=
-            hans _ (hproj address)
-          refine hp.attempt.bind (fun r => ?_)
-          cases r with
-          | error e => exact sim_pure_eq ι rfl
-          | ok named =>
-            dsimp only [Except.map, id]
-            split
-            · have ha : ∀ c : Algorithm, Sim P ι (id : AliasTerminal → AliasTerminal)
-                  (recp.resolveAliasValueTarget c (shiftCtx ι.site ctx))
-                  (reco.resolveAliasValueTarget c ctx) := fun c => hans _ (halias c)
-              refine (ha _).attempt.bind (fun r => ?_)
-              cases r with
-              | error e => exact sim_pure_eq ι rfl
-              | ok t =>
-                dsimp only [Except.map, id]
-                split <;> exact sim_pure_eq ι rfl
-            · exact sim_pure_eq ι rfl
-            · exact sim_pure_eq ι rfl
-  | none =>
-    cases value? <;> cases error? <;> cases algorithm? <;> simp only [Option.map_none, Option.map_some]
-    all_goals try exact sim_pure_eq ι rfl
-    rename_i alg
-    by_cases hacc : acceptsZeroArgumentValueDemand (callable?.getD alg) = true
-    · simp only [hacc, ↓reduceIte]
-      refine (hans _ (hzero alg)).attempt.bind (fun r => ?_)
-      cases r <;> exact sim_pure_eq ι rfl
-    · simp only [hacc, Bool.false_eq_true, ↓reduceIte]
-      exact sim_pure_eq ι rfl
-
-theorem sim_callbackIdentity (hproj : ∀ a, Q (.projectNeedCallable a)) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-    (address : Nat) :
-    Sim P ι (id : Option Algorithm → Option Algorithm)
-      (LazyList.callbackIdentity recp.projectNeedCallable (ι.site.addr address))
-      (LazyList.callbackIdentity reco.projectNeedCallable address) := by
-  unfold LazyList.callbackIdentity
-  refine sim_get ι (fun s hs => ?_)
-  rw [directCallback_inserted ι s (hb s hs) address]
-  cases s.needs[address]?.bind LazyList.directCallback? with
-  | some alg => exact (sim_pure ι id (some alg)).mono (fun t ht => ht ▸ hs)
-  | none => exact (show Sim P ι id (recp.projectNeedCallable (ι.site.addr address)) (reco.projectNeedCallable address)
-      from hans _ (hproj address)).mono (fun t ht => ht ▸ hs)
+  simp only [shiftItem, Option.isSome_map]
+  by_cases hc : (value?.isSome || error?.isSome) = true
+  · simp only [hc, ↓reduceIte]
+    exact sim_pure_eq ι rfl
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    refine (hans _ (hd address)).attempt.bind (fun r => ?_)
+    cases r with
+    | ok v => exact sim_pure_eq ι rfl
+    | error err =>
+      dsimp only [Except.map]
+      split
+      · exact sim_pure_eq ι rfl
+      · have hp : Sim P ι (id : Option Algorithm → Option Algorithm)
+            (recp.projectNeedCallable (ι.site.addr address)) (reco.projectNeedCallable address) :=
+          hans _ (hproj address)
+        refine hp.attempt.bind (fun r => ?_)
+        cases r with
+        | error e => exact sim_pure_eq ι rfl
+        | ok named =>
+          dsimp only [Except.map, id]
+          split
+          · have ha : ∀ c : Algorithm, Sim P ι (id : AliasTerminal → AliasTerminal)
+                (recp.resolveAliasValueTarget c (shiftCtx ι.site ctx))
+                (reco.resolveAliasValueTarget c ctx) := fun c => hans _ (halias c)
+            refine (ha _).attempt.bind (fun r => ?_)
+            cases r with
+            | error e => exact sim_pure_eq ι rfl
+            | ok t =>
+              dsimp only [Except.map, id]
+              split <;> exact sim_pure_eq ι rfl
+          · exact sim_pure_eq ι rfl
+          · exact sim_pure_eq ι rfl
 
 theorem sim_expectAlgorithm_body (hproj : ∀ a, Q (.projectNeedCallable a))
-    (hb : ∀ s, P s → ι.base ≤ s.needs.size)
     (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg)
     (index : Nat) :
     Sim P ι (shiftRet ι.site (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b ds args index))
@@ -469,11 +441,12 @@ theorem sim_expectAlgorithm_body (hproj : ∀ a, Q (.projectNeedCallable a))
         · rw [ite_eq_left hk, ite_eq_left hk]
           cases a with
           | needAlgorithm address =>
-            refine (sim_callbackIdentity ι hans hproj hb address).bind (fun alg => ?_)
+            refine (show Sim P ι (id : Option Algorithm → Option Algorithm)
+              (recp.projectNeedCallable (ι.site.addr address)) (reco.projectNeedCallable address)
+              from hans _ (hproj address)).bind (fun alg => ?_)
             cases alg with
             | some x => exact sim_pure ι id x
             | none => exact sim_error ι _ _
-          | algorithm alg => exact sim_pure ι id alg
           | value _ => exact sim_error ι _ _
           | wholeNumber _ => exact sim_error ι _ _
           | deferred _ => exact sim_error ι _ _
@@ -1045,12 +1018,11 @@ end Demand
 /-! ## 6. The bodies behind `consumer_after_bind` -/
 
 /-- The requests the bodies of §2–§5 make of their recursive answers: `DemandCalls`, an argument view's cells, a
-    cell's CALLABLE projection, and the item demand's alias target and zero-argument demand. -/
+    cell's CALLABLE projection, and the item demand's alias target. -/
 structure BodyCalls (Q : EvalCall → Prop) : Prop extends DemandCalls Q where
   cells : ∀ a, Q (.argumentViewCells a)
   project : ∀ a, Q (.projectNeedCallable a)
   alias : ∀ carrier ctx, Q (.resolveAliasValueTarget carrier ctx)
-  zero : ∀ alg ctx env, Q (.evalZeroArgumentDemandOutputCounted alg ctx env)
 
 /-- The calls the bodies of this module answer at a consumer of `b` in `ctx`/`env`: the families required by
     `ConsumerCalls`, plus an argument view's cells. -/
@@ -1089,8 +1061,7 @@ theorem answers_bodies {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : In
   | cells a => exact sim_argumentViewCells_body ι hans hw hb hplan bc.spread bc.receiver bc.algorithmRoute a
   | item _ item =>
     exact sim_demandItem_body ι hans bc.demand bc.project item ctx env (fun carrier => bc.alias carrier ctx)
-      (fun alg => bc.zero alg ctx env)
-  | expect _ controls => exact sim_expectAlgorithm_body ι hans bc.project hb b metadata.suffixArgs controls 0
+  | expect _ controls => exact sim_expectAlgorithm_body ι hans bc.project b metadata.suffixArgs controls 0
   | reduce _ collection stepAlg start =>
     exact sim_evalReduceCounted ι hans hw hb hplan bc.demand collection stepAlg start ctx env
 

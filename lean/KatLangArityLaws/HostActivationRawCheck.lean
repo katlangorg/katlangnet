@@ -8,9 +8,8 @@ open KatLang
 The incoming check `checkIncomingProgram` (owner decision of 2026-12-07, option 2) refuses a program
 as received when it holds an activated host level (`Expr.holdsActivatedHostLevel`): a scope level
 whose identity slot holds a host-scope token, `PropertyIdentity.host`, and that also carries a runtime
-activation. Its documentation and `HostActivationAdmission` say that this is the violation the raw
-admission check `checkProgramAdmission` reports on the tree as received. That module pins one tree.
-This module proves the claim for every tree:
+activation. Its documentation says that this is the violation the raw admission check
+`checkProgramAdmission` reports on the tree as received. This module proves the claim for every tree:
 
 * **The scan never clears its flag** (§ 1). Every step of the host provenance scan
   (`scanHostProvenanceExpr` and its companions) ends misplaced when it starts misplaced

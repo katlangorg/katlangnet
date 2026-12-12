@@ -135,9 +135,7 @@ theorem okPost_lexicalSelection {a : Algorithm} {name : Ident} {ctx : EvalCtx} (
       cases hl : lookupInParentsStructuralProperty sc name with
       | some r =>
         dsimp only
-        split
-        · exact okPost_error _
-        · exact okPost_pure (bnd_parentSelection hsc hl)
+        exact okPost_pure (bnd_parentSelection hsc hl)
       | none =>
         dsimp only
         refine okPost_bind (okPost_openSelectionInChain ha hc) (fun r hr => ?_)

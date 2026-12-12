@@ -10,7 +10,7 @@ open Lean.Order
 
 `lean/KatLang.lean` § The fuel-indexed evaluator core defines the recursive evaluator as the
 functional `evalStep : EvalRec → EvalRec` over the call universe `EvalCall` (one constructor per
-recursive evaluator operation plus the `while` round, 82 in all; the 22 derived `EvalRec`
+recursive evaluator operation plus the `while` round, 81 in all; the 22 derived `EvalRec`
 operations forward or project a call's answer without adding a constructor), iterated by
 `evalFuel n`, and runs production as the fuel search
 `evalUnbounded` over the same core. This module proves, with standard axioms only:
@@ -133,7 +133,7 @@ macro "evalrec_unfold" cfg:Lean.Parser.Tactic.optConfig " [" extra:Lean.Parser.T
     EvalRec.demandNeedRecursive, EvalRec.evalSuppliedAt, EvalRec.linkValue, EvalRec.algorithmOfValue,
     EvalRec.capturedCallee, EvalRec.referenceReceiverValue, EvalRec.algorithmCalleeOf,
     EvalRec.evalSuppliedCallCounted, EvalRec.evalNeedUserSupply, EvalRec.evalNeedFamilySupply,
-    EvalRec.invokeNeed, EvalRec.argumentNeed, EvalRec.runNeedStepSlots, EvalRec.runNeedWhileRound,
+    EvalRec.invokeNeed, EvalRec.runNeedStepSlots, EvalRec.runNeedWhileRound,
     EvalRec.evalAlgOutputSlots, EvalRec.formOutputRow, EvalRec.whileVerdictSlots,
     EvalRec.evalAlgOutputPreparedCore, EvalRec.evalOutputRowsPreparedCore, EvalRec.evalCaptureCountedCore,
     EvalRec.evalAlgOutputCountedCore, EvalRec.evalZeroArgumentDemandOutputCounted,

@@ -410,7 +410,7 @@ public class StructuralParentLookupTests
         ["value-mid-leaf-unrelated-duplicate"] = () => new(place => MidLeaf([.. place(Prop("E", 1), Prop("E", 2)), Prop("D", 5),
             new Property("Leaf", Body(R("D")))]), Duplicate: "E", First: 5, Last: 5),
 
-        // An open target's head (ResolveAlgForOpen's name arm, Lean `openTargetHeadDuplicate?` in `resolveOpen`).
+        // An open target's head (ResolveAlgForOpen's name arm, Lean `resolveOpen`).
         ["open-head-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Lib(10), Lib(20))), Prop("Y", 100)), [R("Lib")],
             Add(R("Lp"), R("Y"))), Duplicate: "Lib", First: 110, Last: 120),
         ["open-head-nearer-unique-shadows-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Lib(10), Lib(20))),

@@ -16,7 +16,7 @@ with one inserted cell at each base up to the entry heap's size (plan cell 0, `H
 its value shifted, its final state production's embedded) and the relation `insertedB` at the final states.
 
 * THE ORDINARY ALTERNATIVE. Lazy `map` and `filter` over a known list holding a position and a value: the position
-  keeps its cell and the value gets a fresh Ready cell; a callback without a cell first gets its own cell; an empty
+  keeps its cell and the value gets a fresh Ready cell; an empty
   collection allocates nothing. `contains` and `distinct` materialize a lazy item (three cells: source, empty path,
   application); `distinct` over call references keeps the shifted references apart. `first` and `last` demand one
   position, `take` returns a shifted position, and `skip` returns the suffix. `count` and the numeric builtins return
@@ -24,7 +24,7 @@ its value shifted, its final state production's embedded) and the relation `inse
 * THE ARGUMENT VIEW: `count`, `first` and `last` over the view of a real call, whose supply is allocated on demand.
 * THE RETAINED SLICE: `count`, `first`, `last` and `take` over a collector's shifted slice.
 * THE BINDER'S FAILURE: the arity refusal, and a failing collection demand recorded in its cell.
-* `reduce`: an empty collection, an initial control with a cell, and one without a cell (its Ready start).
+* `reduce`: an empty collection and a nonempty one.
 * THE LIMIT OF THE PLAIN RELATION. When a position holds a lazy value, the MATERIALIZER's nested path names that
   position as data. At a base at or below it the plan side's path holds the shifted number while `embed` keeps
   production's, so the final states are not related although the outcomes agree. The consumer's own allocation (an
@@ -47,7 +47,7 @@ open KatLang.HeapInsertionConsumerExits
 open KatLang.HeapInsertionPendingCandidates.Witness (planCell insertionAt)
 open KatLang.HeapInsertionPendingStages (BodyInsertedAt embed_size)
 
-open KatLang.HeapInsertionPendingCandidatesGuards (anyAlg metadataOf)
+open KatLang.HeapInsertionPendingCandidatesGuards (metadataOf)
 open KatLang.HeapInsertionPendingStagesGuards (producedStep plannedStep insertedStep)
 
 /-- The binder's answer before insertion. -/
@@ -61,7 +61,7 @@ def plannedBind (ι : Insertion) (b : Builtin) (st : EvalState) (as : List Resol
     (shiftValEnv ι.site [])).runState (embed ι st)).1
 
 def cellArgs (cells : List Nat) : List ResolvedArgumentAlgorithm :=
-  cells.map fun c => { need? := some c, algorithm := anyAlg }
+  cells.map fun c => { need := c }
 
 def ready (v : Result) : NeedCell := { suspension := .ready (v, Result.valueCount v) }
 
@@ -78,9 +78,6 @@ def okValue (v : Result) : String := reprStr (Except.ok (v, 1) : Except Error Co
 /-- The position 1 (`7`), the collection 2 holding `[position 1, 5]`, a callback cell 3. -/
 def itemsHeap : EvalState := heapOf [ready (.atom 7), ready (.listValue [.deferred 1, .atom 5]), ready (.atom 0)]
 
-/-- The same collection with a callback WITHOUT a cell. -/
-def handArgs : List ResolvedArgumentAlgorithm := [{ need? := some 2, algorithm := anyAlg }, { algorithm := anyAlg }]
-
 -- `map`: the position's cell 1 is kept, the value 5 gets the Ready cell 5; the mapped cells are 4 and 6. On the plan
 -- side every cell from 1 on moves up by one.
 #guard reprStr (producedStep .mapBuiltin itemsHeap (cellArgs [2, 3])).1 ==
@@ -90,11 +87,8 @@ def handArgs : List ResolvedArgumentAlgorithm := [{ need? := some 2, algorithm :
 -- `filter`: the source 4, then per item its cell, marker and verdict: (1, 6) and (7, 9).
 #guard reprStr (producedStep .filterBuiltin itemsHeap (cellArgs [2, 3])).1 == okValue (.pendingList [(1, 6), (7, 9)])
 #guard (producedStep .filterBuiltin itemsHeap (cellArgs [2, 3])).2.needs.size == 10
--- A callback without a cell gets the cell 4 first.
-#guard reprStr (producedStep .mapBuiltin itemsHeap handArgs).1 == okValue (.listValue [.deferred 5, .deferred 7])
-#guard reprStr (producedStep .filterBuiltin itemsHeap handArgs).1 == okValue (.pendingList [(1, 7), (8, 10)])
 #guard (insertionBases itemsHeap).all fun base => [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  insertedStep (insertionAt base) b itemsHeap (cellArgs [2, 3]) && insertedStep (insertionAt base) b itemsHeap handArgs
+  insertedStep (insertionAt base) b itemsHeap (cellArgs [2, 3])
 
 -- An empty collection is `[]` at once and allocates nothing.
 def emptyHeap : EvalState := heapOf [ready (.listValue []), ready (.atom 0)]
@@ -208,22 +202,14 @@ def reduceHeap : EvalState :=
   heapOf [ready (.listValue [.atom 1]), { suspension := .expression (.algorithmExpr (.builtin .rangeBuiltin)) EvalCtx.empty [] },
     ready (.atom 3), ready (.listValue [])]
 
-/-- The same with an initial control WITHOUT a cell. -/
-def reduceHandArgs : List ResolvedArgumentAlgorithm :=
-  [{ need? := some 1, algorithm := anyAlg }, { need? := some 2, algorithm := anyAlg }, { algorithm := alg [] [] [] [num 3] }]
-
--- `range(1, 3)` from the initial's cell; the empty collection's initial value; the Ready start of an initial without
--- a cell (one cell more).
+-- `range(1, 3)` from the initial's cell; the empty collection's initial value.
 #guard reprStr (producedStep .reduceBuiltin reduceHeap (cellArgs [1, 2, 3])).1 ==
   okValue (.listValue [.atom 1, .atom 2, .atom 3])
 #guard (producedStep .reduceBuiltin reduceHeap (cellArgs [1, 2, 3])).2.needs.size == 9
 #guard reprStr (producedStep .reduceBuiltin reduceHeap (cellArgs [4, 2, 3])).1 == okValue (.atom 3)
-#guard reprStr (producedStep .reduceBuiltin reduceHeap reduceHandArgs).1 == okValue (.listValue [.atom 1, .atom 2, .atom 3])
-#guard (producedStep .reduceBuiltin reduceHeap reduceHandArgs).2.needs.size == 10
 #guard (insertionBases reduceHeap).all fun base =>
   insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [1, 2, 3]) &&
-    insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [4, 2, 3]) &&
-    insertedStep (insertionAt base) .reduceBuiltin reduceHeap reduceHandArgs
+    insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [4, 2, 3])
 
 /-! ## The limit of the plain relation: a nested materialization path -/
 

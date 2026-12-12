@@ -250,7 +250,7 @@ def VEV (h : Array NeedCell) (env : ValEnv) : Prop := ∀ p ∈ env, RV h p.2
 def OptAddr (h : Array NeedCell) (o : Option Nat) : Prop := ∀ a, o = some a → a < h.size
 
 /-- A resolved builtin argument: its supplied cell. -/
-def RAV (h : Array NeedCell) (arg : ResolvedArgumentAlgorithm) : Prop := OptAddr h arg.need?
+def RAV (h : Array NeedCell) (arg : ResolvedArgumentAlgorithm) : Prop := arg.need < h.size
 
 def RALV (h : Array NeedCell) (args : List ResolvedArgumentAlgorithm) : Prop := ∀ x ∈ args, RAV h x
 
@@ -262,7 +262,7 @@ def OriginV (h : Array NeedCell) : CalleeOrigin → Prop
 
 /-- A collection-builtin call item: its supplied cell and its demanded value. -/
 def ItemV (h : Array NeedCell) (item : CallableCallItem) : Prop :=
-  OptAddr h item.need? ∧ ∀ v, item.value? = some v → RV h v
+  item.need < h.size ∧ ∀ v, item.value? = some v → RV h v
 
 def ItemLV (h : Array NeedCell) (items : List CallableCallItem) : Prop := ∀ x ∈ items, ItemV h x
 
@@ -392,7 +392,7 @@ theorem CRLV.mono {xs : List CountedResult} (v : CRLV h xs) : CRLV h' xs := fun 
 theorem VEV.mono {env : ValEnv} (v : VEV h env) : VEV h' env := fun p m => RV.mono g (v p m)
 theorem OptAddr.mono {o : Option Nat} (v : OptAddr h o) : OptAddr h' o :=
   fun a e => Nat.lt_of_lt_of_le (v a e) g.le
-theorem RAV.mono {x : ResolvedArgumentAlgorithm} (v : RAV h x) : RAV h' x := OptAddr.mono g v
+theorem RAV.mono {x : ResolvedArgumentAlgorithm} (v : RAV h x) : RAV h' x := Nat.lt_of_lt_of_le v g.le
 theorem RALV.mono {xs : List ResolvedArgumentAlgorithm} (v : RALV h xs) : RALV h' xs :=
   fun x m => RAV.mono g (v x m)
 theorem OriginV.mono {o : CalleeOrigin} (v : OriginV h o) : OriginV h' o := by
@@ -402,7 +402,7 @@ theorem OriginV.mono {o : CalleeOrigin} (v : OriginV h o) : OriginV h' o := by
   | none => trivial
   | bound _ _ => trivial
 theorem ItemV.mono {x : CallableCallItem} (v : ItemV h x) : ItemV h' x :=
-  ⟨OptAddr.mono g v.1, fun r e => RV.mono g (v.2 r e)⟩
+  ⟨Nat.lt_of_lt_of_le v.1 g.le, fun r e => RV.mono g (v.2 r e)⟩
 theorem ItemLV.mono {xs : List CallableCallItem} (v : ItemLV h xs) : ItemLV h' xs :=
   fun x m => ItemV.mono g (v x m)
 theorem SuffixV.mono {x : PreparedSequenceBuiltinSuffixArg} (v : SuffixV h x) : SuffixV h' x := by
@@ -410,7 +410,6 @@ theorem SuffixV.mono {x : PreparedSequenceBuiltinSuffixArg} (v : SuffixV h x) : 
   | needAlgorithm a => exact Nat.lt_of_lt_of_le v g.le
   | value r => exact RV.mono g v
   | deferred item => exact ItemV.mono g v
-  | algorithm _ => trivial
   | wholeNumber _ => trivial
 theorem SuffixLV.mono {xs : List PreparedSequenceBuiltinSuffixArg} (v : SuffixLV h xs) : SuffixLV h' xs :=
   fun x m => SuffixV.mono g (v x m)
@@ -1020,7 +1019,6 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .evalNeedUserSupply _ cells ctx env => fun h => ValidAddresses h cells ∧ ValidCtx h ctx ∧ VEV h env
   | .evalNeedFamilySupply _ cells ctx env _ => fun h => ValidAddresses h cells ∧ ValidCtx h ctx ∧ VEV h env
   | .invokeNeed arg => fun h => RAV h arg
-  | .argumentNeed arg ctx env => fun h => RAV h arg ∧ ValidCtx h ctx ∧ VEV h env
   | .runNeedStepSlots _ ctx env cells _ => fun h => ValidCtx h ctx ∧ VEV h env ∧ ValidSourced h cells
   | .runNeedWhileRound _ ctx env cells _ => fun h => ValidCtx h ctx ∧ VEV h env ∧ ValidSourced h cells
   | .evalAlgOutputSlots _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
@@ -1106,7 +1104,6 @@ def CallPost : (c : EvalCall) → c.Ret → Array NeedCell → Prop
   | .evalNeedUserSupply .., r, h => CRV h r
   | .evalNeedFamilySupply .., r, h => CRV h r
   | .invokeNeed .., _, _ => True
-  | .argumentNeed .., a, h => a < h.size
   | .runNeedStepSlots .., rs, h => RLV h rs
   | .runNeedWhileRound .., o, h => OptRLV h o
   | .evalAlgOutputSlots .., rs, h => RLV h rs

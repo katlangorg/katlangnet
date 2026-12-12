@@ -13,8 +13,8 @@ namespace KatLang.Tests;
 /// fails on every item still builds it, and an empty collection never uses the callback. The FIRST demand reads
 /// only the first position, and only a LATER demand exposes a later item's failure. The first position remains readable
 /// after the later failure.
-/// <para><c>lean/KatLangArityLaws/HandBuiltCallbackStagesGuards.lean</c> checks the corresponding stages for
-/// Lean's hand-built callbacks. The alias rows below exercise the CALLABLE projection of a supplied block.
+/// <para><c>lean/KatLangArityLaws/HandBuiltCallbackStagesGuards.lean</c> checks the corresponding stages of
+/// Lean's hand-built calls. The alias rows below exercise the CALLABLE projection of a supplied block.
 /// Every row runs on the synchronous consumer and its asynchronous twin, over an ordinary list and over a PENDING one (a <c>filter</c>
 /// stage's result, whose positions are found by judging candidates).</para>
 /// </summary>

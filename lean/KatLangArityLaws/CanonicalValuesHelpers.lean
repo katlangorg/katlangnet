@@ -668,9 +668,7 @@ theorem canon_shapeAt_values {h : Array NeedCell} {a : Nat} {shape : NeedPlan.Ca
     exact canon_ofSuspension_values hs (v a cell hc).susp
   · cases hs
 
-theorem canon_callbackSlot (slot : ResolvedArgumentAlgorithm) : canon (LazyList.callbackSlot slot) := by
-  unfold LazyList.callbackSlot
-  split <;> exact trivial
+theorem canon_callbackSlot (slot : ResolvedArgumentAlgorithm) : canon (LazyList.callbackSlot slot) := trivial
 
 /-- What a source of a pattern level holds, over values. -/
 def SourceC : NeedSource Result → Prop

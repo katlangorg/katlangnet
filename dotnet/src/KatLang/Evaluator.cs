@@ -613,8 +613,8 @@ public static partial class Evaluator
     /// THE MEMBER SELECTION of a level: <paramref name="alg"/>'s declaration of <paramref name="name"/> (any
     /// visibility), or null (Lean <c>Algorithm.lookupPropDefAny?</c>). A level of an admitted program declares a name
     /// once (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>: admission refuses a program in which any
-    /// level declares a name twice), so no lookup judges duplicates; Lean keeps the unreachable verdict
-    /// <c>memberDuplicate?</c>. Selection only: it evaluates and charges nothing.
+    /// level declares a name twice), so no lookup judges duplicates. Selection only: it evaluates and charges
+    /// nothing.
     /// </summary>
     private static Property? LookupPropBinding(Algorithm alg, string name, EvaluationBudget budget)
         => budget.PropertyBindings.Lookup(alg.Properties, name);
@@ -1677,8 +1677,8 @@ public static partial class Evaluator
     /// <see cref="LookupInParentsDirect"/> the member wired under it, <see cref="LookupInParentsDirectBinding"/>
     /// also its declaring owner and binding. A declaration in a nearer level shadows every farther one. A level
     /// declares a name once: admission refuses a program in which any level, searched or not, declares a name
-    /// twice (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>), so the search judges no duplicate;
-    /// Lean keeps the unreachable verdict <c>parentPropertyDuplicate?</c>. It consults no <c>open</c>, parameter, exposure or
+    /// twice (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>), so the search judges no duplicate.
+    /// It consults no <c>open</c>, parameter, exposure or
     /// alias, evaluates nothing, charges nothing and allocates nothing of its own (the run's index builds a
     /// wide list's entry once per run). Iterative over the parent chain: scope chains grow with structural
     /// nesting, and resolving a name from the deepest evaluation frame must not add another O(chain)

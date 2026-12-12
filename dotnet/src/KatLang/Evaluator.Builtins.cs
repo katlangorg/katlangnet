@@ -3388,7 +3388,7 @@ public static partial class Evaluator
     /// initial state or count reach A through A's own property access, whose dynamic
     /// invocation bounds the recursion. Laziness is untouched: a slot is demanded only when
     /// the builtin selects it, so an unselected parameterized branch is never even
-    /// signature-checked. Lean: <c>evalArgumentValueCounted</c> over <c>need?</c>.
+    /// signature-checked. Lean: <c>evalArgumentValueCounted</c>.
     /// </summary>
     private static EvalResult<CountedResult> EvalResolvedArgumentCounted(ResolvedArgumentAlgorithm arg)
     {

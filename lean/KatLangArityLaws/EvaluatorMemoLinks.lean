@@ -1471,10 +1471,6 @@ theorem EvalBody.invokeNeed_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (re
     LinkDisc (EvalBody.invokeNeed rec arg) := by
   unfold EvalBody.invokeNeed; link_tac
 
-theorem EvalBody.argumentNeed_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    LinkDisc (EvalBody.argumentNeed rec arg ctx env) := by
-  unfold EvalBody.argumentNeed; link_tac
-
 theorem EvalBody.runNeedStepSlots_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     LinkDisc (EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
   unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; link_tac
@@ -1772,7 +1768,6 @@ theorem evalStep_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) :
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_linkDisc rec hrec callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_linkDisc rec hrec callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_linkDisc rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_linkDisc rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_linkDisc rec hrec step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_linkDisc rec hrec step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_linkDisc rec hrec a ctx env

@@ -22,10 +22,10 @@ namespace KatLang.CallableIdentityProvenanceGuards
 def chainEntries : Option ScopeCtx → List (Option PropertyIdentity × Bool)
   | none => []
   | some (.mk p _ _ _ _ _ _ id) =>
-      (if id.isSome then [(declKey id, parentAnonymous p)] else []) ++ chainEntries p
+      (if id.isSome then [(id, parentAnonymous p)] else []) ++ chainEntries p
 
 def identityEntries (a : Algorithm) : List (Option PropertyIdentity × Bool) :=
-  if a.isBuiltin then [] else (declKey a.declarationId, parentAnonymous a.parent) :: chainEntries a.parent
+  if a.isBuiltin then [] else (a.declarationId, parentAnonymous a.parent) :: chainEntries a.parent
 
 /-- All the given identities follow ONE table: no key is required at both presences. -/
 def identitiesFollowATable (identities : List Algorithm) : Bool :=
@@ -43,7 +43,7 @@ def walkAligned : ScopeCtx → ScopeCtx → Bool
   | _, _ => false
 
 def identityWalkAligned (a b : Algorithm) : Bool :=
-  if declKey a.declarationId == declKey b.declarationId then
+  if a.declarationId == b.declarationId then
     match a.parent, b.parent with
     | some p, some q => walkAligned p q
     | _, _ => true
@@ -274,10 +274,7 @@ def isFork (a b c : Algorithm) : Bool :=
       match forkOf? x y z with
       | some (u, _, w) =>
           (asBuiltin? a).isNone && (asBuiltin? b).isNone && (asBuiltin? c).isNone &&
-            PropertyIdentity.callableDeclaration a.declarationId ==
-              PropertyIdentity.callableDeclaration b.declarationId &&
-            PropertyIdentity.callableDeclaration b.declarationId ==
-              PropertyIdentity.callableDeclaration c.declarationId &&
+            a.declarationId == b.declarationId && b.declarationId == c.declarationId &&
             compatibleActivations (some x) (some y) && compatibleActivations (some y) (some x) &&
             compatibleActivations (some y) (some z) && compatibleActivations (some z) (some y) &&
             !sameDeclaringScope u w
@@ -381,22 +378,14 @@ def under (p : ScopeCtx) (d : Nat := 9) : Algorithm := .mk (some p) [] [] [] [] 
 #guard sameRepeatedCallableIdentity (under (lvl (some anon) (some (.syntax 1)) (some 0)))
   (under (lvl (some anon) (some (.syntax 1)) (some 0)))
 
--- Host provenance and owned views. A table key erases a callable's own view, as the comparison
--- does, and `sameDeclaringScope` erases a PARENT's view too: every view of a declaration is that
--- declaration (THE ONE DECLARATION RULE). Same host token: one scope; distinct tokens: two.
+-- Host provenance. Same host token: one scope; distinct tokens: two.
 def host (n : Nat) : ScopeCtx := lvl none (some (.host n))
-def viewed (view : Nat) : Algorithm :=
-  .mk (some (host 1)) [] [] [] [] (some (.sharedView 4 view))
-#guard declKey (viewed 1).declarationId == declKey (viewed 2).declarationId
-#guard sameRepeatedCallableIdentity (viewed 1) (viewed 2)
-#guard identitiesFollowATable [viewed 1, viewed 2]
 #guard sameRepeatedCallableIdentity (under (host 1)) (under (host 1))
 #guard !sameRepeatedCallableIdentity (under (host 1)) (under (host 2))
 #guard identitiesFollowATable [under (host 1), under (host 2)]
-def viewParent (view : Nat) : ScopeCtx := lvl none (some (.sharedView 4 view))
-#guard sameRepeatedCallableIdentity (under (viewParent 1)) (under (viewParent 2))
-#guard sameRepeatedCallableIdentity (under (viewParent 1)) (under (viewParent 1))
-#guard !sameRepeatedCallableIdentity (under (viewParent 1)) (under (lvl none (some (.sharedView 5 1))))
+-- One shared declaration as the parent: one scope; two declarations: two.
+#guard sameRepeatedCallableIdentity (under (lvl none (some (.shared 4)))) (under (lvl none (some (.shared 4))))
+#guard !sameRepeatedCallableIdentity (under (lvl none (some (.shared 4)))) (under (lvl none (some (.shared 5))))
 -- A module member is wired under the chain root, wherever it is reached.
 def moduleAlg : Algorithm := .mk none [] [] [] [] (some (.module 5))
 #guard (moduleAlg.withParent (some (lvl (some anon) (some (.syntax 1)) (some 3)))).parent.map

@@ -34,7 +34,7 @@ assumed.
 RESULTS.
 1. Kind disjointness: `hostToken_eq_some_iff`, `host_ne_*`.
 2. Preparation: `preparedAlgorithmIdentity_*`, `preparedPropertyIdentity_*` (supplied host tokens
-   survive, none is ever minted, the decision is the former one off host/owned-view provenance);
+   survive, none is ever minted, the decision is the former one off host provenance);
    `derived_owner_host_identity` (the owner rebuilt from a host level carries its token and chain).
 3/4. Reuse and separation: `cacheKey_hostOwners`, `cacheKey_eq_of_owner_components`,
    `cacheKey_separates_hostMarks`, `cacheKey_separates_ancestor` (a changed host token at ANY depth
@@ -53,19 +53,14 @@ RESULTS.
 8. Token-free compatibility and renaming: `hostMarks_tokenFree`, `cacheKey_tokenFree`,
    `aliasCellKey_tokenFree`, `aliasCellKey_eq_iff_of_tokenFree`; `hostMarks_rename`,
    `hostMarks_rename_eq_iff`.
-9. View tokens: `sharedView_declaration`, `moduleView_declaration`,
-   `preparedAlgorithmIdentity_sharedView` / `_moduleView`, `sameDeclaringScope_sharedViews`,
-   `sameDeclaringScope_sharedView_declarations_distinct`, `sameRepeatedCallableIdentity_sharedViews`,
-   `aliasCellKey_sharedViews`. Every view of a declaration is that declaration (THE ONE DECLARATION
-   RULE, owner decision of 2026-12-10, option B-2): the scope, callable and alias declaration
-   comparisons erase the view, and two declarations stay two declaring scopes. The encoder's existing
-   context-qualified property ids are still required by cache/alias structural shapes.
+9. Declarations (THE ONE DECLARATION RULE, owner decision of 2026-12-10, option B-2):
+   `sameDeclaringScope_shared_distinct` (two declarations are two declaring scopes) and
+   `sameRepeatedCallableIdentity_shared` (one declaration under one parent is one callable, whatever
+   lists it presents).
 10. Actual component keys: `cacheKey_componentOwners`, `cacheKey_separates_components`,
     `aliasCellKey_separates_components`, `aliasChaseKey_separates_components`,
-    `cacheKey_componentFree`, `empty_component_token`, `component_token_views`,
-    `module_component_token_views`. A level that declares nothing (read from its own lists)
-    contributes no component; every view of a declaration, and the declaration unmarked, is one
-    component, its declaration's.
+    `cacheKey_componentFree`, `empty_component_token`. A level that declares nothing (read from its own
+    lists) contributes no component; any other level's component is its declaration.
 
 THE FORMER TEXTUAL HOST COMPONENT. `KatLang.hostKeyPrefix` is defined here, not in `KatLang.lean`: both
 alias keys carry their marks as fields, so no production definition reads it, and the correspondence
@@ -101,14 +96,6 @@ theorem host_ne_syntax (n m : Nat) : PropertyIdentity.host n ≠ .syntax m := no
 theorem host_ne_shared (n m : Nat) : PropertyIdentity.host n ≠ .shared m := nofun
 theorem host_ne_runtime (n m : Nat) : PropertyIdentity.host n ≠ .runtime m := nofun
 theorem host_ne_module (n m : Nat) : PropertyIdentity.host n ≠ .module m := nofun
-theorem host_ne_sharedView (n d v : Nat) : PropertyIdentity.host n ≠ .sharedView d v := nofun
-theorem host_ne_moduleView (n d v : Nat) : PropertyIdentity.host n ≠ .moduleView d v := nofun
-
-/-- Owned-view provenance preserves the declaration seen by callable/alias identity. -/
-theorem sharedView_declaration (d v : Nat) :
-    PropertyIdentity.callableDeclaration (some (.sharedView d v)) = some (.shared d) := rfl
-theorem moduleView_declaration (d v : Nat) :
-    PropertyIdentity.callableDeclaration (some (.moduleView d v)) = some (.module d) := rfl
 
 /-- A level that declares nothing contributes no component, whatever identity it carries: empty
     component pairs are equivalent even across annotated input and runtime-created levels. -/
@@ -117,15 +104,6 @@ theorem empty_component_token (i : Option PropertyIdentity) :
   rcases i with _ | i
   · rfl
   · cases i <;> rfl
-
-/-- Every view of a declaration, and the declaration unmarked, is one component: its declaration's. -/
-theorem component_token_views (declares : Bool) (d v : Nat) :
-    PropertyIdentity.componentToken? declares (some (.sharedView d v)) =
-      PropertyIdentity.componentToken? declares (some (.shared d)) := rfl
-
-theorem module_component_token_views (declares : Bool) (d v : Nat) :
-    PropertyIdentity.componentToken? declares (some (.moduleView d v)) =
-      PropertyIdentity.componentToken? declares (some (.module d)) := rfl
 
 /-- A declaration, module or runtime identity is never read as a host token. -/
 theorem hostToken_of_not_host (i : PropertyIdentity) (h : ∀ n, i ≠ .host n) :
@@ -141,11 +119,6 @@ theorem preparedAlgorithmIdentity_host (n next : Nat) :
 
 theorem preparedPropertyIdentity_host (n next : Nat) :
     preparedPropertyIdentity (some (.host n)) next = (.host n, next) := rfl
-
-theorem preparedAlgorithmIdentity_sharedView (d v next : Nat) :
-    preparedAlgorithmIdentity (some (.sharedView d v)) next = (.sharedView d v, next) := rfl
-theorem preparedAlgorithmIdentity_moduleView (d v next : Nat) :
-    preparedAlgorithmIdentity (some (.moduleView d v)) next = (.moduleView d v, next) := rfl
 
 /-- Identification never MINTS a host identity: a host result was supplied. -/
 theorem preparedAlgorithmIdentity_host_supplied (id : Option PropertyIdentity) (next n : Nat)
@@ -171,16 +144,14 @@ def legacyPropertyIdentity (id : Option PropertyIdentity) (next : Nat) : Propert
   | some (.shared n) => (.shared n, next)
   | _ => (.syntax next, next + 1)
 
-/-- Off host and owned-view provenance the algorithm decision is exactly the former one
-    (ordinary unannotated source unchanged). Owned views have their own preservation law below. -/
+/-- Off host provenance the algorithm decision is exactly the former one (ordinary unannotated source
+    unchanged). -/
 theorem preparedAlgorithmIdentity_legacy (id : Option PropertyIdentity) (next : Nat)
-    (h : PropertyIdentity.hostToken? id = none)
-    (hv : PropertyIdentity.callableDeclaration id = id) :
+    (h : PropertyIdentity.hostToken? id = none) :
     preparedAlgorithmIdentity id next = legacyAlgorithmIdentity id next := by
   rcases id with _ | i
   · rfl
-  · cases i <;> simp_all [PropertyIdentity.hostToken?, PropertyIdentity.callableDeclaration,
-      preparedAlgorithmIdentity, legacyAlgorithmIdentity]
+  · cases i <;> simp_all [PropertyIdentity.hostToken?, preparedAlgorithmIdentity, legacyAlgorithmIdentity]
 
 theorem preparedPropertyIdentity_legacy (id : Option PropertyIdentity) (next : Nat)
     (h : PropertyIdentity.hostToken? id = none) :
@@ -304,8 +275,8 @@ theorem cacheKey_eq_of_owner_components (k : ZeroArgPropertyAccessKind) (o o' : 
     (hc : o.asScopeCtx.componentChain = o'.asScopeCtx.componentChain) :
     zeroArgPropertyCacheKey k o b ctx env obc = zeroArgPropertyCacheKey k o' b ctx env obc := by
   have ho : propertyKeyOwner o.asScopeCtx = propertyKeyOwner o'.asScopeCtx := by
-    change reprStr (PropertyIdentity.callableDeclaration o.declarationId) ++ reprStr (cacheScopeShape o.asScopeCtx) =
-      reprStr (PropertyIdentity.callableDeclaration o'.declarationId) ++ reprStr (cacheScopeShape o'.asScopeCtx)
+    change reprStr o.declarationId ++ reprStr (cacheScopeShape o.asScopeCtx) =
+      reprStr o'.declarationId ++ reprStr (cacheScopeShape o'.asScopeCtx)
     rw [hd, hs]
   simp only [zeroArgPropertyCacheKey, ho, hh, hc]
 
@@ -459,7 +430,7 @@ theorem aliasBindingCellKey_separates_components (a b : Algorithm) (ctx ctx' : E
 theorem aliasBindingCellKey_eq_of_components (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (hm : hostMarks 0 (ScopeCtx.hostChainOf a.parent) = hostMarks 0 (ScopeCtx.hostChainOf b.parent))
     (hc : hostMarks 0 (ScopeCtx.componentChainOf a.parent) = hostMarks 0 (ScopeCtx.componentChainOf b.parent))
-    (hd : PropertyIdentity.callableDeclaration a.declarationId = PropertyIdentity.callableDeclaration b.declarationId)
+    (hd : a.declarationId = b.declarationId)
     (hs : aliasBindingCellScopeOwnerKey a = aliasBindingCellScopeOwnerKey b)
     (hb : aliasCellBindingContext a ctx s = aliasCellBindingContext b ctx' s') :
     aliasBindingCellKey a ctx s = aliasBindingCellKey b ctx' s' := by
@@ -511,7 +482,7 @@ theorem sameDeclaringScope_host_distinct (p q : Option ScopeCtx) (ps qs : List I
     cases hb : (PropertyIdentity.host a == PropertyIdentity.host b)
     · rfl
     · exact absurd (by simpa using property_identity_eq_of_beq _ _ hb) h
-  cases p <;> cases q <;> simp [sameDeclaringScope, PropertyIdentity.callableDeclaration, hne]
+  cases p <;> cases q <;> simp [sameDeclaringScope, hne]
 
 /-- An identified level is never the same declaring scope as one whose parent chain is a different
     declaring scope: a host ancestor separates at any depth through this recursion. -/
@@ -520,8 +491,7 @@ theorem sameDeclaringScope_parent_distinct (p q : ScopeCtx) (ps qs : List Ident)
     (x y : PropertyIdentity) (h : sameDeclaringScope p q = false) :
     sameDeclaringScope (.mk (some p) ps o pr out br act (some x)) (.mk (some q) qs o' pr' out' br' act' (some y))
       = false := by
-  show ((PropertyIdentity.callableDeclaration (some x) == PropertyIdentity.callableDeclaration (some y) &&
-    ps == qs) && sameDeclaringScope p q) = false
+  show ((x == y && ps == qs) && sameDeclaringScope p q) = false
   rw [h]; simp
 
 /-- NEED-04 and Q-19 compare algorithms by `sameRepeatedCallableIdentity`: two user algorithms whose
@@ -531,47 +501,33 @@ theorem sameRepeatedCallableIdentity_parent_distinct (p q : ScopeCtx) (ps qs : L
     (o o' : List Expr) (pr pr' : List PropDef) (out out' : List Expr) (d d' : Option PropertyIdentity)
     (h : sameDeclaringScope p q = false) :
     sameRepeatedCallableIdentity (.mk (some p) ps o pr out d) (.mk (some q) qs o' pr' out' d') = false := by
-  show (((PropertyIdentity.callableDeclaration d == PropertyIdentity.callableDeclaration d' && sameDeclaringScope p q) && compatibleActivations (some p) (some q)) &&
+  show (((d == d' && sameDeclaringScope p q) && compatibleActivations (some p) (some q)) &&
     compatibleActivations (some q) (some p)) = false
   rw [h]; simp
 
 /-! ## 8. Token-free compatibility and renaming -/
 
-/-- Two views of one declaration are one declaring scope (THE ONE DECLARATION RULE): the view tokens
-    separate nothing. -/
-theorem sameDeclaringScope_sharedViews (p : Option ScopeCtx) (ps : List Ident)
+/-- Two shared declarations are two declaring scopes, even if every printed field and host ancestor is
+    equal. -/
+theorem sameDeclaringScope_shared_distinct (p : Option ScopeCtx) (ps : List Ident)
     (op : List Expr) (pr : List PropDef) (out : List Expr) (br : List CondBranch) (act : Option Nat)
-    (d v w : Nat) :
-    sameDeclaringScope (.mk p ps op pr out br act (some (.sharedView d v)))
-      (.mk p ps op pr out br act (some (.sharedView d w))) = true := by
-  cases p <;> simp [sameDeclaringScope, PropertyIdentity.callableDeclaration, same_declaring_scope_refl]
+    (d e : Nat) (h : d ≠ e) :
+    sameDeclaringScope (.mk p ps op pr out br act (some (.shared d)))
+      (.mk p ps op pr out br act (some (.shared e))) = false := by
+  have hn : (PropertyIdentity.shared d == PropertyIdentity.shared e) = false := by
+    cases hb : (PropertyIdentity.shared d == PropertyIdentity.shared e)
+    · rfl
+    · exact absurd (by simpa using property_identity_eq_of_beq _ _ hb) h
+  cases p <;> simp [sameDeclaringScope, hn]
 
-/-- Views of two declarations are two declaring scopes, even if every printed field, view number and
-    host ancestor is equal. -/
-theorem sameDeclaringScope_sharedView_declarations_distinct (p : Option ScopeCtx) (ps : List Ident)
-    (op : List Expr) (pr : List PropDef) (out : List Expr) (br : List CondBranch) (act : Option Nat)
-    (d e v w : Nat) (h : d ≠ e) :
-    sameDeclaringScope (.mk p ps op pr out br act (some (.sharedView d v)))
-      (.mk p ps op pr out br act (some (.sharedView e w))) = false := by
-  have hn : (some (PropertyIdentity.shared d) == some (PropertyIdentity.shared e)) = false := by
-    simp [h]
-  cases p <;> simp [sameDeclaringScope, PropertyIdentity.callableDeclaration, hn]
-
-/-- Replacing a callable's own component lists never changes its declaration identity. Its
-    declaring parent and captured activations remain determinants. -/
-theorem sameRepeatedCallableIdentity_sharedViews (p : Option ScopeCtx) (ps qs : List ParameterPattern)
-    (op oq : List Expr) (pr qr : List PropDef) (out output : List Expr) (d v w : Nat) :
-    sameRepeatedCallableIdentity (.mk p ps op pr out (some (.sharedView d v)))
-      (.mk p qs oq qr output (some (.sharedView d w))) = true := by
+/-- A callable's own lists never change its declaration identity: one declaration under one declaring
+    parent is one callable. Its declaring parent and captured activations remain determinants. -/
+theorem sameRepeatedCallableIdentity_shared (p : Option ScopeCtx) (ps qs : List ParameterPattern)
+    (op oq : List Expr) (pr qr : List PropDef) (out output : List Expr) (d : Nat) :
+    sameRepeatedCallableIdentity (.mk p ps op pr out (some (.shared d)))
+      (.mk p qs oq qr output (some (.shared d))) = true := by
   cases p <;> simp [sameRepeatedCallableIdentity, Algorithm.declarationId, Algorithm.parent,
-    PropertyIdentity.callableDeclaration,
     same_declaring_scope_refl, compatible_activations_refl]
-
-/-- Alias cells compare their own declaration, not their own component-list view. -/
-theorem aliasCellKey_sharedViews (a : Algorithm) (d v w : Nat) :
-    aliasCellKey (a.withDeclarationId (some (.sharedView d v))) =
-      aliasCellKey (a.withDeclarationId (some (.sharedView d w))) := by
-  cases a <;> rfl
 
 /-- A chain with no host level has no marks. -/
 theorem hostMarks_tokenFree : ∀ (d : Nat) (c : List (Option Nat)), (∀ x ∈ c, x = none) → hostMarks d c = []

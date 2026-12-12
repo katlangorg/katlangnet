@@ -48,7 +48,7 @@ public class LeanAstEncoderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SharedDeclarations_CopyViewsUseTheDeclarationToken(bool conditional)
+    public void SharedDeclarations_CopiesUseTheDeclarationToken(bool conditional)
     {
         Algorithm first = conditional
             ? new Algorithm.Conditional(null, [], [])
@@ -1046,13 +1046,11 @@ public class LeanAstEncoderTests
     // ancestors before the level and the level before anything nested in it.
     private const string EmptyHostLevel = "(ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))";
 
-    // THE ONE DECLARATION RULE: a copy whose list is built again with the same contents is the same declaration: the
-    // encoder gives every occurrence of one written content of a declaration one class (SharedDeclarations.ContentClass),
-    // so the copy gets the declaration's one identity and no view token. A copy that changes a list is two written
-    // declarations under one identity, which both engines refuse by comparing the written contents; its lists keep one
-    // view each, which Lean's keys read as the one declaration.
+    // THE ONE DECLARATION RULE: a copy of an algorithm carries the declaration's one identity, whether its list is built
+    // again with the same contents or changed. The changed copy is a second written declaration under that identity, which
+    // both engines refuse by comparing the written contents.
     [Fact]
-    public void EqualRebuiltLists_AreOneDeclaration_AndChangedListsKeepTheirComponentTokens()
+    public void RebuiltAndChangedLists_KeepTheDeclarationsOneIdentity()
     {
         var first = Body(new Expr.Num(7)) with { Opens = new Expr[] { new Expr.Resolve("Unused") } };
         var rebuilt = first with { Opens = first.Opens.ToArray() };
@@ -1063,15 +1061,15 @@ public class LeanAstEncoderTests
 
         var changed = first with { Opens = new Expr[] { new Expr.Resolve("Other") } };
         Assert.Equal(
-            "(.capture [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 0 1)) (alg [] [.resolve \"Unused\"] [] [.num 7]))), " +
-            "(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 0 2)) (alg [] [.resolve \"Other\"] [] [.num 7])))])",
+            "(.capture [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [.resolve \"Unused\"] [] [.num 7]))), " +
+            "(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [.resolve \"Other\"] [] [.num 7])))])",
             LeanAstEncoder.EncodeExpr(new Expr.Capture(new OutputBundle([new Expr.AlgorithmExpr(first), new Expr.AlgorithmExpr(changed)]))));
     }
 
     // One record held by copies of TWO declarations (B copies X and D copies Y, each with the one record q): a copy's
     // member is its declaration's member, so q joins X's member and Y's into one written record, and each declaration's
     // two occurrences write its member under one slot. Joining q to Y's member must not undo its link to X's: B's member
-    // would then have a slot of its own beside A's in one scope, which Lean refuses while C# admits the program.
+    // would then have a slot of its own beside A's, and Lean would cache one C# property twice.
     [Fact]
     public void ARecordHeldByCopiesOfTwoDeclarations_KeepsEachDeclarationsSlot()
     {
@@ -1099,11 +1097,11 @@ public class LeanAstEncoderTests
     [InlineData("algorithm")]
     [InlineData("expression")]
     [InlineData("property")]
-    public void ComponentProvenance_IsSharedAcrossEveryEncoderEntryPoint(string entry)
+    public void SharedAliasLiteral_NamesItsOwnersAtEveryEncoderEntryPoint(string entry)
     {
-        var first = Body(new Expr.Num(7)) with { Opens = new Expr[] { new Expr.Resolve("Unused") } };
-        var second = first with { Opens = new Expr[] { new Expr.Resolve("Other") } };
-        var root = Body(new Expr.Capture(new OutputBundle([new Expr.AlgorithmExpr(first), new Expr.AlgorithmExpr(second)])));
+        var literal = new Algorithm.Alias(null, [], [], new Expr.Num(1)) { HasRuntimeTarget = true };
+        var root = Body(new Expr.Capture(new OutputBundle(
+            [new Expr.AlgorithmExpr(Body(new Expr.AlgorithmExpr(literal))), new Expr.AlgorithmExpr(Body(new Expr.AlgorithmExpr(literal)))])));
         var encoded = entry switch
         {
             "program" => LeanAstEncoder.EncodeProgram(root),
@@ -1112,8 +1110,8 @@ public class LeanAstEncoderTests
             "property" => LeanAstEncoder.EncodeProperty(new Property("P", root)),
             _ => throw new ArgumentOutOfRangeException(nameof(entry)),
         };
-        Assert.Contains("(some (.sharedView 0 1))", encoded, StringComparison.Ordinal);
-        Assert.Contains("(some (.sharedView 0 2))", encoded, StringComparison.Ordinal);
+        // In text order: the root, the first owner, the literal, the second owner, the literal again.
+        Assert.Equal(["3", "1", "0", "2", "0"], DeclarationNumbers(encoded));
     }
 
     // A runtime alias literal shared by two parents is keyed under each parent's declaration: two declarations are two
@@ -1137,15 +1135,17 @@ public class LeanAstEncoderTests
         var right = StructuralOwnerIdentity.FromScope(new ScopeCtx(null, other.Opens, other.Properties) { Owner = other });
         Assert.Equal(oneDeclaration, left.Equals(right));
         var encoded = LeanAstEncoder.EncodeExpr(new Expr.Capture(new OutputBundle([new Expr.AlgorithmExpr(first), new Expr.AlgorithmExpr(other)])));
-        var parents = System.Text.RegularExpressions.Regex.Matches(encoded, @"\(some \(\.sharedView ([1-9]\d*) (\d+)\)\)")
-            .Select(static match => (Declaration: match.Groups[1].Value, View: match.Groups[2].Value))
-            .ToArray();
-        Assert.Equal(2, parents.Length);
-        Assert.All(parents, static parent => Assert.NotEqual("0", parent.View));
-        Assert.Equal(oneDeclaration ? 1 : 2, parents.Select(static parent => parent.Declaration).Distinct().Count());
-        Assert.Equal(oneDeclaration ? 1 : 2, parents.Distinct().Count());
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(encoded, @"\(some \(\.sharedView 0 0\)\)").Count);
+        // The literal is declaration 0, reached twice; every other identity is an owner's.
+        var numbers = DeclarationNumbers(encoded);
+        Assert.Equal(2, numbers.Count(static number => number == "0"));
+        Assert.Equal(2, numbers.Count(static number => number != "0"));
+        Assert.Equal(oneDeclaration ? 1 : 2, numbers.Where(static number => number != "0").Distinct().Count());
     }
+
+    /// <summary>The declaration number of every algorithm the text names, in text order.</summary>
+    private static string[] DeclarationNumbers(string encoded)
+        => System.Text.RegularExpressions.Regex.Matches(encoded, @"\(some \(\.shared (\d+)\)\)")
+            .Select(static match => match.Groups[1].Value).ToArray();
 
     private static Algorithm.User Body(params Expr[] rows) => new(null, [], [], [], new OutputBundle(rows));
 

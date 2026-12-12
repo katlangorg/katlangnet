@@ -10,10 +10,7 @@ readers — `evalAlgOutputPreparedCore`, `evalExplicitSequenceValueItems`, `eval
 `whileVerdictSlots` — each run from `EvalState.empty` in the prelude context. A refusal is observed
 as its exact outcome (error kind, payload and context) together with the WHOLE exit state; a
 success as its exact output shape and the number of lexical activations the one body entry
-recorded. The legacy column runs the definitions as they stood before the refactor (`legacy*`,
-frozen in `BodyAdmission.lean`) over production on the same fixtures, so the old/new equations are
-executed too. Local negative controls (an admission with the missing-output check first, the actual
-`tick()` invocation) show that the same observations distinguish what they guard.
+recorded. The actual `tick()` invocation is the control beside the bare builtin refusal.
 -/
 
 namespace KatLang.BodyAdmissionGuards
@@ -30,45 +27,20 @@ def readers (a : Algorithm) : List String :=
    reprStr (run (evalAlgOutputSlots a ctx0 [])),
    reprStr (run (whileVerdictSlots a ctx0 []))]
 
-/-- The same four readers as they stood before the refactor, over production. -/
-def legacyReaders (a : Algorithm) : List String :=
-  [reprStr (run (legacyPreparedCore evalUnbounded a ctx0 [])),
-   reprStr (run (legacyExplicitItems evalUnbounded a ctx0 [])),
-   reprStr (run (legacyEvalAlgOutputSlots evalUnbounded a ctx0 [])),
-   reprStr (run (legacyWhileVerdictSlots evalUnbounded a ctx0 []))]
-
 /-- Every reader fails with exactly `e` and leaves the entry state unchanged: nothing was entered,
     read, recorded or published. (An error renders the same whatever the reader's result type.) -/
 def refusedAtEntry (a : Algorithm) (e : Error) : Bool :=
   readers a == List.replicate 4 (reprStr ((Except.error e : Except Error Unit), EvalState.empty))
 
-/-! ## 1. The admission and its precedence (host-built bodies) -/
+/-! ## 1. The admission (host-built bodies) -/
 
-/-- A host-built body with BOTH a duplicate property and no written output. -/
-def dupNoOutput : Algorithm :=
-  alg [] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "P" (alg [] [] [] [.num 2])] []
 def noOutput : Algorithm := alg [] [] [] []
-def dupWithOutput : Algorithm :=
-  alg [] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "P" (alg [] [] [] [.num 2])] [.num 3]
 /-- A clause family read as a value. -/
 def family : Algorithm := .conditional none [] [⟨.litInt 0, alg [] [] [] [.num 0]⟩]
 
--- The duplicate is reported before the missing output, by every reader, from the entry state.
-#guard refusedAtEntry dupNoOutput (.duplicateProperty "P")
-#guard refusedAtEntry dupWithOutput (.duplicateProperty "P")
+-- Every reader refuses alike, from the entry state.
 #guard refusedAtEntry noOutput (.missingOutput .own)
 #guard refusedAtEntry family (.noMatchingBranch "conditional")
-
-/-- NEGATIVE CONTROL (never a production path): an admission that checks the missing output FIRST.
-    The precedence fixture distinguishes it from the one admission. -/
-def missingOutputFirst (a : Algorithm) : EvalM Unit := do
-  match a with
-  | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
-  | _ => pure ()
-  ActivatedBody.check a
-
-#guard reprStr (run (missingOutputFirst dupNoOutput)).1 != reprStr (run (ActivatedBody.check dupNoOutput)).1
-#guard reprStr (run (missingOutputFirst dupWithOutput)).1 == reprStr (run (ActivatedBody.check dupWithOutput)).1
 
 /-! ## 2. The bare builtin refusal -/
 
@@ -137,11 +109,5 @@ def seq12 : Result := .sequenceValue [.atom 1, .atom 2]
 #guard (run (evalAlgOutputPreparedCore twoRows ctx0 [])).2.lexicalActivations.size == 0
 #guard preparedIs paramBody (.sequenceValue [.atom 1, .bool true]) 2 [.atom 1, .bool true]
 #guard (run (whileVerdictSlots paramBody ctx0 [])).1 matches .ok (some [.atom 1])
-
-/-! ## 4. Old/new, executed: the legacy readers over production agree exactly -/
-
-#guard [dupNoOutput, noOutput, dupWithOutput, family, twoRows, captureRow, spreadRow, flagBody true,
-        flagBody false, paramBody].all fun a => legacyReaders a == readers a
-#guard allBuiltins.all fun b => legacyReaders (.builtin b) == readers (.builtin b)
 
 end KatLang.BodyAdmissionGuards

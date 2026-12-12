@@ -913,10 +913,6 @@ theorem EvalBody.invokeNeed_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplin
     Disciplined (EvalBody.invokeNeed rec arg) := by
   unfold EvalBody.invokeNeed; disc_tac
 
-theorem EvalBody.argumentNeed_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Disciplined (EvalBody.argumentNeed rec arg ctx env) := by
-  unfold EvalBody.argumentNeed; disc_tac
-
 theorem EvalBody.runNeedStepSlots_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     Disciplined (EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
   unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; disc_tac
@@ -1214,7 +1210,6 @@ theorem evalStep_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c))
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_disciplined rec hrec callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_disciplined rec hrec callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_disciplined rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_disciplined rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_disciplined rec hrec step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_disciplined rec hrec step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_disciplined rec hrec a ctx env

@@ -7,36 +7,28 @@ open KatLang KatLang.EvaluatorCore KatLang.WhileRoundProduction KatLang.BodyAdmi
 # The body admission is a pure decision
 
 `ActivatedBody.check` is the one admission every reader of a non-builtin body makes before it enters
-the body (ledger row E-27, `BodyAdmission.lean`). It was written as `EvalM` steps, but its three
-ordered refusals — a duplicate property, a clause family read as a value, a user body without written
-output — inspect only the body. The decision is now the pure `ActivatedBody.admissionError?`
-(`Algorithm → Option Error`), and `check`, still the readers' one entry point, is that decision lifted
-into `EvalM`. No reader changed: each calls `check` exactly where it did.
+the body (ledger row E-27, `BodyAdmission.lean`). Its two refusals — a clause family read as a value, a
+user body without written output — inspect only the body, so the decision is the pure
+`ActivatedBody.admissionError?` (`Algorithm → Option Error`), and `check`, the readers' one entry
+point, is that decision lifted into `EvalM`. A name declared twice is no body check: the public
+admission check refuses the tree (ledger row E-6).
 
-* **Old/new (§ 2).** The former `check` is frozen verbatim as `legacyCheck`. For EVERY algorithm the
-  two are equal evaluator values (`legacyCheck_eq`, `legacyCheck_funext`), so for every continuation
-  and every entry state the former admission followed by the continuation and the lifted decision
-  followed by it reach the same outcome — error kind, payload and context — and the same exit state
-  (`legacyCheck_bind_runState`): the decision's refusal from the entry state, the continuation never
-  running, or the continuation from the entry state (`check_bind_runState`). Every evaluator
-  definition that calls the admission is therefore the same function it was, at every evaluator
-  answer, fuel and at production.
-* **The decision (§ 3).** `Passes a` holds exactly when the decision admits `a` and `Fails a e`
+* **The entry point (§ 1).** At every entry state, and followed by any continuation, the admission is
+  the decision's refusal from the entry state, the continuation never running, or the continuation
+  from the entry state (`check_runState`, `check_bind`, `check_bind_runState`).
+* **The decision (§ 2).** `Passes a` holds exactly when the decision admits `a` and `Fails a e`
   exactly when it refuses `a` with `e` (`passes_iff`, `fails_iff`), so every law stated with those
   predicates (`WhileRoundProduction.lean`, `BodyAdmission.lean`, `FiniteLoopCorrespondence.lean`) is a
-  law of the pure decision. The refusals, in order: `admissionError?_duplicate`,
-  `admissionError?_conditional`, `admissionError?_missing_output`, and the admission
-  `admissionError?_admits`; what each body shape is refused with (`admissionError?_kinds`). Only a
-  duplicate and a missing output can apply to the same body, and the duplicate is reported
-  (`admissionError?_duplicate` holds without an output premise; at every reader
-  `duplicate_precedes_missing_output`). Only a clause family is refused as a value, and a family has
-  no property list to duplicate and no written output to miss (`conditional_refusal_exclusive`), so
-  the conditional refusal never competes with the other two: putting it first or last decides
-  every body the same way (`conditionalFirst_eq`, `conditionalLast_eq`).
-* **Where the check happens (§ 4).** At the four body readers, a refusal preserves the entry state
+  law of the pure decision. The refusals are `admissionError?_conditional` and
+  `admissionError?_missing_output`, the admission `admissionError?_admits`, and
+  `admissionError?_kinds` says what each body shape is refused with. Only a clause family is refused
+  as a value, and a family has no written output to miss (`conditional_refusal_exclusive`), so the two
+  refusals never compete: asking the conditional refusal last decides every body the same way
+  (`conditionalLast_eq`).
+* **Where the check happens (§ 3).** At the four body readers, a refusal preserves the entry state
   (`readers_refuse`, `readRows_refuse`), and an admitted non-builtin body is entered once
   (`readers_admit`). These follow from `readers_fail_with_admission`, `readRows_check_fails` and
-  `readers_entered` through § 3. A parameterless property owner is also checked before entry
+  `readers_entered` through § 2. A parameterless property owner is also checked before entry
   (`property_read_refuses`, `property_read_admits`). A property read with parameter patterns first
   binds the empty supply. If binding fails, that failure is returned. If it succeeds, the reader
   mints the binding context before checking the body (`property_read_binds_first`). FUEL:
@@ -44,28 +36,13 @@ into `EvalM`. No reader changed: each calls `check` exactly where it did.
   refused body is the refusal from the entry state (`fuel_readers_refuse`), and so it is at
   production, without a completion premise (`production_readers_refuse`).
 
-Executed witnesses, the precedence pins, a successful entry and negative controls for each position:
+Executed witnesses, a successful entry and negative controls for each position:
 `BodyAdmissionDecisionGuards.lean`.
 -/
 
 namespace KatLang.BodyAdmissionDecision
 
-/-! ## 1. The admission before this change, frozen -/
-
-/-- `ActivatedBody.check` as it stood before this change (HEAD `0add62a5`, 2026-12-04), frozen
-    VERBATIM: the three ordered refusals written as `EvalM` steps. -/
-def legacyCheck (a : Algorithm) : EvalM Unit := do
-  match a.findDuplicatePropName with
-  | some n => .error (Error.duplicateProperty n)
-  | none =>
-    match conditionalValueAccessError? "conditional" a with
-    | some err => .error err
-    | none => pure ()
-    match a with
-    | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
-    | _ => pure ()
-
-/-! ## 2. The lifted entry point, old and new -/
+/-! ## 1. The lifted entry point -/
 
 /-- A failure skips every continuation, from every entry state. -/
 theorem error_bind {α β : Type} (e : Error) (k : α → EvalM β) :
@@ -103,50 +80,7 @@ theorem check_bind_runState {β : Type} (a : Algorithm) (k : Unit → EvalM β) 
   rw [check_bind]
   cases ActivatedBody.admissionError? a <;> rfl
 
-/-- **OLD/NEW.** For EVERY algorithm, the lifted pure decision IS the former admission, as an
-    evaluator value: from every entry state, the same outcome — error kind, payload and context —
-    and the same exit state. -/
-theorem legacyCheck_eq (a : Algorithm) : legacyCheck a = ActivatedBody.check a := by
-  apply EvalM.ext
-  intro s
-  unfold legacyCheck ActivatedBody.check ActivatedBody.admissionError?
-  cases a.findDuplicatePropName with
-  | some _ => rfl
-  | none =>
-    dsimp only
-    cases conditionalValueAccessError? "conditional" a with
-    | some _ => rfl
-    | none =>
-      cases a with
-      | mk _ _ _ _ rows _ => cases rows <;> rfl
-      | _ => rfl
-
-/-- The former admission and the lifted decision are the same function: substituting one for the
-    other changes no definition that calls it. -/
-theorem legacyCheck_funext : legacyCheck = ActivatedBody.check :=
-  funext legacyCheck_eq
-
-/-- Old/new at every entry state. -/
-theorem legacyCheck_runState (a : Algorithm) (s : EvalState) :
-    (legacyCheck a).runState s = (ActivatedBody.check a).runState s := by
-  rw [legacyCheck_eq]
-
-/-- **OLD/NEW WITH A CONTINUATION.** For every algorithm, every continuation `k` and every entry
-    state, the former admission followed by `k` and the lifted decision followed by `k` reach the same
-    outcome and the same exit state. -/
-theorem legacyCheck_bind_runState {β : Type} (a : Algorithm) (k : Unit → EvalM β) (s : EvalState) :
-    (legacyCheck a >>= k).runState s = (ActivatedBody.check a >>= k).runState s := by
-  rw [legacyCheck_eq]
-
-/-- What both reach: the decision's refusal from the entry state, or `k ()` from the entry state. -/
-theorem legacyCheck_bind_decision {β : Type} (a : Algorithm) (k : Unit → EvalM β) (s : EvalState) :
-    (legacyCheck a >>= k).runState s =
-      (match ActivatedBody.admissionError? a with
-       | some e => (.error e, s)
-       | none => (k ()).runState s) := by
-  rw [legacyCheck_eq, check_bind_runState]
-
-/-! ## 3. The pure decision -/
+/-! ## 2. The pure decision -/
 
 /-- The checks pass exactly when the decision admits the body. -/
 theorem passes_iff (a : Algorithm) : Passes a ↔ ActivatedBody.admissionError? a = none := by
@@ -183,34 +117,22 @@ theorem fails_iff (a : Algorithm) (e : Error) :
   · intro h s
     rw [check_runState, h]
 
-/-- **First, a duplicate property** — whatever else the body lacks, its written output included. -/
-theorem admissionError?_duplicate (a : Algorithm) (n : Ident) (h : a.findDuplicatePropName = some n) :
-    ActivatedBody.admissionError? a = some (Error.duplicateProperty n) := by
-  unfold ActivatedBody.admissionError?
-  rw [h]
-
-/-- **Then a clause family read as a value.** -/
-theorem admissionError?_conditional (a : Algorithm) (err : Error) (hd : a.findDuplicatePropName = none)
+/-- **A clause family read as a value.** -/
+theorem admissionError?_conditional (a : Algorithm) (err : Error)
     (hc : conditionalValueAccessError? "conditional" a = some err) :
     ActivatedBody.admissionError? a = some err := by
   unfold ActivatedBody.admissionError?
-  rw [hd, hc]
+  rw [hc]
 
-/-- **Then a user body without written output.** -/
+/-- **A user body without written output.** -/
 theorem admissionError?_missing_output (p : Option ScopeCtx) (pp : List ParameterPattern)
-    (o : List Expr) (pr : List PropDef) (d : Option PropertyIdentity)
-    (hd : (Algorithm.mk p pp o pr [] d).findDuplicatePropName = none) :
-    ActivatedBody.admissionError? (.mk p pp o pr [] d) = some (Error.missingOutput .own) := by
-  unfold ActivatedBody.admissionError?
-  rw [hd] <;> rfl
+    (o : List Expr) (pr : List PropDef) (d : Option PropertyIdentity) :
+    ActivatedBody.admissionError? (.mk p pp o pr [] d) = some (Error.missingOutput .own) := rfl
 
-/-- **A successful admission**: a user body with written output and no duplicate property. -/
+/-- **A successful admission**: a user body with written output. -/
 theorem admissionError?_admits (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
-    (pr : List PropDef) (e : Expr) (rows : List Expr) (d : Option PropertyIdentity)
-    (hd : (Algorithm.mk p pp o pr (e :: rows) d).findDuplicatePropName = none) :
-    ActivatedBody.admissionError? (.mk p pp o pr (e :: rows) d) = none := by
-  unfold ActivatedBody.admissionError?
-  rw [hd] <;> rfl
+    (pr : List PropDef) (e : Expr) (rows : List Expr) (d : Option PropertyIdentity) :
+    ActivatedBody.admissionError? (.mk p pp o pr (e :: rows) d) = none := rfl
 
 /-- A clause family is always refused as a value: its flat multi-binder compatibility core reports
     its ordinary call arity, any other family `noMatchingBranch`. -/
@@ -222,42 +144,23 @@ theorem conditional_family_refused (p : Option ScopeCtx) (opens : List Expr) (bs
   | some simple => exact ⟨_, rfl⟩
   | none => exact ⟨_, rfl⟩
 
-/-- **The conditional refusal never competes.** Only a clause family is refused as a value, and a
-    family has no property list to duplicate and no written output to miss. -/
+/-- **The two refusals never compete.** Only a clause family is refused as a value, and a family has
+    no written output to miss. -/
 theorem conditional_refusal_exclusive (a : Algorithm) (err : Error)
     (hc : conditionalValueAccessError? "conditional" a = some err) :
-    a.findDuplicatePropName = none ∧
-      ∀ p pp o pr d, a ≠ Algorithm.mk p pp o pr [] d := by
+    ∀ p pp o pr d, a ≠ Algorithm.mk p pp o pr [] d := by
   cases a with
-  | conditional _ _ _ _ => exact ⟨rfl, fun _ _ _ _ _ h => Algorithm.noConfusion h⟩
+  | conditional _ _ _ _ => exact fun _ _ _ _ _ h => Algorithm.noConfusion h
   | _ => exact nomatch hc
 
-/-- The three refusals with the clause-family refusal FIRST. -/
-def conditionalFirst (a : Algorithm) : Option Error :=
-  match conditionalValueAccessError? "conditional" a with
-  | some err => some err
-  | none =>
-    match a.findDuplicatePropName with
-    | some n => some (Error.duplicateProperty n)
-    | none =>
-      match a with
-      | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
-      | _ => none
-
-/-- The three refusals with the clause-family refusal LAST. -/
+/-- The two refusals with the clause-family refusal LAST. -/
 def conditionalLast (a : Algorithm) : Option Error :=
-  match a.findDuplicatePropName with
-  | some n => some (Error.duplicateProperty n)
-  | none =>
-    match a with
-    | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
-    | _ => conditionalValueAccessError? "conditional" a
+  match a with
+  | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
+  | _ => conditionalValueAccessError? "conditional" a
 
-/-- The place of the conditional refusal is not observable: first, second or last, every body is
-    decided the same way. -/
-theorem conditionalFirst_eq (a : Algorithm) : conditionalFirst a = ActivatedBody.admissionError? a := by
-  cases a <;> rfl
-
+/-- The place of the conditional refusal is not observable: first or last, every body is decided the
+    same way. -/
 theorem conditionalLast_eq (a : Algorithm) : conditionalLast a = ActivatedBody.admissionError? a := by
   cases a with
   | mk _ _ _ _ rows _ => cases rows <;> rfl
@@ -267,49 +170,34 @@ theorem conditionalLast_eq (a : Algorithm) : conditionalLast a = ActivatedBody.a
     cases conditionalValueAccessError? "conditional" (.conditional p opens bs d) <;> rfl
   | _ => rfl
 
-/-- **What each body shape is refused with.** A user body: a duplicate property, otherwise a
-    missing output; a clause family: always its value refusal; an alias: a duplicate property only;
-    a builtin: nothing (no reader asks: each reads a builtin body as the bare builtin refusal before
-    any admission, `bare_builtin_reads_fail`). -/
+/-- **What each body shape is refused with.** A user body: a missing output; a clause family: always
+    its value refusal; an alias: nothing; a builtin: nothing (no reader asks: each reads a builtin body
+    as the bare builtin refusal before any admission, `bare_builtin_reads_fail`). -/
 theorem admissionError?_kinds (a : Algorithm) (e : Error) (h : ActivatedBody.admissionError? a = some e) :
-    (∃ n, a.findDuplicatePropName = some n ∧ e = Error.duplicateProperty n) ∨
     (∃ p opens bs d, a = Algorithm.conditional p opens bs d ∧
       conditionalValueAccessError? "conditional" a = some e) ∨
-    (a.findDuplicatePropName = none ∧ (∃ p pp o pr d, a = Algorithm.mk p pp o pr [] d) ∧
-      e = Error.missingOutput .own) := by
-  cases hd : a.findDuplicatePropName with
-  | some n =>
-    rw [admissionError?_duplicate a n hd] at h
-    injection h with h
-    exact .inl ⟨n, rfl, h.symm⟩
-  | none =>
-    cases a with
-    | mk p pp o pr rows d =>
-      cases rows with
-      | nil =>
-        rw [admissionError?_missing_output p pp o pr d hd] at h
-        injection h with h
-        exact .inr (.inr ⟨rfl, ⟨p, pp, o, pr, d, rfl⟩, h.symm⟩)
-      | cons r rows =>
-        rw [admissionError?_admits p pp o pr r rows d hd] at h
-        exact nomatch h
-    | conditional p opens bs d =>
-      obtain ⟨err, hc⟩ := conditional_family_refused p opens bs d
-      rw [admissionError?_conditional _ err hd hc] at h
-      exact .inr (.inl ⟨p, opens, bs, d, rfl, h ▸ hc⟩)
-    | builtin _ => exact nomatch h
-    | alias p opens pr t d r =>
-      have : ActivatedBody.admissionError? (.alias p opens pr t d r) = none := by
-        unfold ActivatedBody.admissionError?
-        rw [hd] <;> rfl
-      rw [this] at h
+    ((∃ p pp o pr d, a = Algorithm.mk p pp o pr [] d) ∧ e = Error.missingOutput .own) := by
+  cases a with
+  | mk p pp o pr rows d =>
+    cases rows with
+    | nil =>
+      rw [admissionError?_missing_output p pp o pr d] at h
+      injection h with h
+      exact .inr ⟨⟨p, pp, o, pr, d, rfl⟩, h.symm⟩
+    | cons r rows =>
+      rw [admissionError?_admits p pp o pr r rows d] at h
       exact nomatch h
+  | conditional p opens bs d =>
+    obtain ⟨err, hc⟩ := conditional_family_refused p opens bs d
+    rw [admissionError?_conditional _ err hc] at h
+    exact .inl ⟨p, opens, bs, d, rfl, h ▸ hc⟩
+  | builtin _ => exact nomatch h
+  | alias p opens pr t d r => exact nomatch h
 
 /-- The decision never refuses with the R7 incomplete outcome. -/
 theorem admissionError?_ne_fuelExhausted (a : Algorithm) (e : Error)
     (h : ActivatedBody.admissionError? a = some e) : e ≠ .fuelExhausted := by
-  rcases admissionError?_kinds a e h with ⟨n, _, rfl⟩ | ⟨p, opens, bs, d, rfl, hc⟩ | ⟨_, _, rfl⟩
-  · nofun
+  rcases admissionError?_kinds a e h with ⟨p, opens, bs, d, rfl, hc⟩ | ⟨_, rfl⟩
   · unfold conditionalValueAccessError? at hc
     cases hf : flatBinderUserEquivalent? (.conditional p opens bs d) with
     | some simple =>
@@ -324,7 +212,7 @@ theorem admissionError?_ne_fuelExhausted (a : Algorithm) (e : Error)
       nofun
   · nofun
 
-/-! ## 4. Where the check happens -/
+/-! ## 3. Where the check happens -/
 
 /-- **ENTRY, refused.** Whichever of the four readers reads a refused non-builtin body, the
     decision's refusal from the entry state: no entry, no row, no state change — for EVERY evaluator

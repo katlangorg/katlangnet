@@ -66,8 +66,6 @@ not depend on the entry state. This module states WHICH trees it accepts.
   `public_refused_internalOperation`, `public_refused_internalMaterializer`,
   `public_refused_duplicateName`), each under the rules the check applies before it. They read a
   received program that holds no activated host level, which the incoming check refuses first.
-  The statements `70429f81` made here about the six rules the one declaration rule replaced are kept
-  over the former check (`FormerDeclarationRules` § 5).
 
 What is NOT re-expressed: the node conditions are the validator's own total executable checks
 (`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostTokenViolation?`, …), named

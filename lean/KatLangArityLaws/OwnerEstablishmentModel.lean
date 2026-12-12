@@ -286,7 +286,6 @@ def callContext? : EvalCall → Option EvalCtx
   | .evalSuppliedCallCounted _ _ _ ctx _ _ => some ctx
   | .evalNeedUserSupply _ _ ctx _ => some ctx
   | .evalNeedFamilySupply _ _ ctx _ _ => some ctx
-  | .argumentNeed _ ctx _ => some ctx
   | .runNeedStepSlots _ ctx _ _ _ => some ctx
   | .runNeedWhileRound _ ctx _ _ _ => some ctx
   | .evalAlgOutputSlots _ ctx _ => some ctx

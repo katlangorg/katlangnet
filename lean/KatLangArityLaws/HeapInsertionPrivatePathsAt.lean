@@ -278,7 +278,7 @@ theorem materialized_body_at (ι : Insertion) (recp reco : EvalRec) (source path
           materializedTail rec.demandNeedRecursive (materializationPath p.1)) := by
     unfold application
     rw [materialized_arm_tail]
-    rw [BoundCollectionAlternatives.map_bind_left]
+    rw [EvalMapLaws.map_bind_left]
   have sim := m.nested.sound (fun _ _ _ => True) S s hpath
   change ReplyAt ι _ (withNestedMissingOutput (_ >>= afterArg recp _)) (withNestedMissingOutput (_ >>= afterArg reco _)) _ S s at sim
   rw [← arms recp (ι.site.addr source) (ι.site.addr path), ← arms reco source path] at sim

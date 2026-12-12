@@ -117,15 +117,18 @@ def atoms (xs : List Int) : Result := .listValue (xs.map Result.atom)
 /-! ## The synthetic boundary: a number in a verdict cell -/
 
 def readyCell (v : Result) : NeedCell := { suspension := .ready (v, Result.valueCount v) }
-def cellArg (a : Nat) : ResolvedArgumentAlgorithm := { algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some a }
-def positive : ResolvedArgumentAlgorithm := { algorithm := alg ["n"] [] [] [gt n (.num 0)] }
-def negative : ResolvedArgumentAlgorithm := { algorithm := alg ["n"] [] [] [lt n (.num 0)] }
+def cellArg (a : Nat) : ResolvedArgumentAlgorithm := { need := a }
+def blockCell (a : Algorithm) : NeedCell := { suspension := .expression (.algorithmExpr a) EvalCtx.empty [] }
 
 /-- 0 an item `7`, 1 the NUMBER `5` where a verdict belongs, 2 the verdict `false`, 3 an empty pending source, 4 an
-    item whose VALUE fails (`1 / 0`), 5 the number `1`. -/
+    item whose VALUE fails (`1 / 0`), 5 the number `1`, 6 the predicate `n > 0`, 7 the predicate `n < 0`. -/
 def hostHeap : EvalState :=
   { needs := #[readyCell (.atom 7), readyCell (.atom 5), readyCell (.bool false), readyCell (.pendingList []),
-      { suspension := .expression (.binary .div (.num 1) (.num 0)) EvalCtx.empty [] }, readyCell (.atom 1)] }
+      { suspension := .expression (.binary .div (.num 1) (.num 0)) EvalCtx.empty [] }, readyCell (.atom 1),
+      blockCell (alg ["n"] [] [] [gt n (.num 0)]), blockCell (alg ["n"] [] [] [lt n (.num 0)])] }
+
+def positive : ResolvedArgumentAlgorithm := cellArg 6
+def negative : ResolvedArgumentAlgorithm := cellArg 7
 
 def keptOn (rec : EvalRec) (predicate : ResolvedArgumentAlgorithm) (marker item : Nat) :
     Except Error CountedResult × EvalState :=

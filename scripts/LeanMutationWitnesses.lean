@@ -179,16 +179,6 @@ def found? (sc : ScopeCtx) (name : Ident) : Option (Option PropertyIdentity × O
 -- parent_lookup_first_duplicate: the walk's selection in a level that declares the name twice is its FIRST declaration
 #guard (parentProperty? chainInner "D").map (fun (_, prop) => prop.identity) == some (some (.syntax 11))
 
-/-- The refusal names `name`. (`Error` has no `BEq`.) -/
-def refuses (name : Ident) : Option Error → Bool
-  | some (.duplicateProperty n) => n == name
-  | _ => false
-
--- parent_lookup_duplicate_refused: every consumer refuses that selection; a nearer unique declaration and another name are not refused
-#guard refuses "D" (parentPropertyDuplicate? chainInner "D") && refuses "D" (parentPropertyDuplicate? chainMid "D") &&
-  (parentPropertyDuplicate? chainInner "P").isNone && (parentPropertyDuplicate? chainMid "P").isNone &&
-  (parentPropertyDuplicate? chainInner "Q").isNone
-
 -- parent_lookup_declaring_level: the level is returned as found, one and two levels out
 #guard (parentProperty? chainInner "D").map (fun (level, _) => level.declarationId) == some (some (.syntax 200)) &&
   found? chainInner "Q" == some (some (.syntax 100), some (.syntax 1))
@@ -221,9 +211,8 @@ def duplicateFailure (name : Ident) : Error → Bool
   | .duplicateProperty n => n == name
   | _ => false
 
-/-- The evaluator's run of the identified program WITHOUT the public admission check. The duplicate name
-    rule (owner decision of 2026-12-10, option A-1) refuses at admission every tree in which a level
-    declares a name twice, so only this run reaches what a lookup decides over such a level. -/
+/-- The evaluator's run of the identified program WITHOUT the public admission check: what a program whose
+    refusal is the admission's own would give if it were admitted. -/
 def unadmitted (program : Expr) : Except Error Result :=
   let identified := (identifyPropertyExpr program).run' 0
   let run : EvalM Result := do exportRunValue (<- evalRunValue identified { callStack := [preludeAlg] } [])
@@ -247,20 +236,17 @@ def unadmittedFailsWith (p : Error → Bool) (program : Expr) : Bool :=
      privateProp "Mid" (alg [] [] [privateProp "P" (one 2), privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
     [.resolve "Mid"]) (.atom 2)
 
--- Host-built trees whose level `Mid` declares a name twice. The public run refuses each at admission
--- with the first repeated name of that level (the duplicate name rule), whatever a row reads, so the
--- first half of each guard passes under every mutant of a lookup. The second half runs the evaluator
--- without the admission (`unadmitted`): `Mid`'s body is never entered (the dot route reads it through
--- its structure), so no body admission meets its duplicate, and the structural parent search refuses
--- it (`parentPropertyDuplicate?`, owner decision 2026-12-05). There a silent FIRST selection gives 1
--- and a silent LAST one 2.
+-- Host-built trees whose level `Mid` declares a name twice and whose row reads that name through a nested
+-- algorithm, an `open` target's head or a static reference's head. The public run refuses each at
+-- admission with the first repeated name of that level (the duplicate name rule). No lookup judges a
+-- duplicate, so without the rule each selects the first declaration.
 def duplicateRead : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2), privateProp "Leaf" (reads "D")]
       [.num 0])]
     [.dotCall (.resolve "Mid") "Leaf" none]
 
 -- parent_program_duplicate_refused: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf
-#guard failsWith (duplicateFailure "D") duplicateRead && unadmittedFailsWith (duplicateFailure "D") duplicateRead
+#guard failsWith (duplicateFailure "D") duplicateRead
 
 def libOf (n : Int) : Algorithm := alg [] [] [publicProp "P" (one n)] []
 def opensReading (target : Expr) (name : Ident) : Algorithm := alg [] [target] [] [.resolve name]
@@ -271,8 +257,7 @@ def duplicateOpenHead : Expr := programOf
     [.dotCall (.resolve "Mid") "Leaf" none]
 
 -- parent_program_open_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf
-#guard failsWith (duplicateFailure "Lib") duplicateOpenHead &&
-  unadmittedFailsWith (duplicateFailure "Lib") duplicateOpenHead
+#guard failsWith (duplicateFailure "Lib") duplicateOpenHead
 
 def duplicateReferenceHead : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "Lib" (libOf 1), privateProp "Lib" (libOf 2),
@@ -281,12 +266,11 @@ def duplicateReferenceHead : Expr := programOf
     [.dotCall (.resolve "Mid") "Leaf" none]
 
 -- parent_program_reference_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf
-#guard failsWith (duplicateFailure "Lib") duplicateReferenceHead &&
-  unadmittedFailsWith (duplicateFailure "Lib") duplicateReferenceHead
+#guard failsWith (duplicateFailure "Lib") duplicateReferenceHead
 
--- The reach of the parent search's verdict, which the admission no longer shows: the public run refuses
--- both trees for the level's duplicate, and without the admission a nearer unique declaration shadows
--- the duplicate and a duplicate of another name refuses nothing.
+-- The rule judges the level, not the name a row reads: the public run refuses both trees for the level's
+-- duplicate, though without the admission a nearer unique declaration shadows the duplicate and the
+-- duplicate of another name is never read.
 def shadowedDuplicate : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2),
       privateProp "Inner" (alg [] [] [privateProp "D" (one 3), privateProp "Leaf" (reads "D")] [.num 0])] [.num 0])]
@@ -323,28 +307,21 @@ def unrelatedDuplicate : Expr := programOf
     [.resolve "Mid"]) (.atom 1)
 
 -- ---------------------------------------------------------------------------------------------
--- Body admission order (added 2026-12-04). The parser refuses a duplicate declaration, so only a
--- host-built body declares a name twice, and since the duplicate name rule (2026-12-10) the public
--- run refuses such a tree at admission, before any body is entered: the first half of each guard.
--- Without the admission (`unadmitted`, above), a body that also has no written output is refused by
--- its one body admission (`ActivatedBody.admissionError?`), which names the duplicate before the
--- missing output for every reader that enters the body through it: the second half. A call `Mid()`
--- is no witness of that order: the user-call driver checks the callee's own output first.
+-- A duplicate beside a missing output (added 2026-12-04). The parser refuses a duplicate declaration,
+-- so only a host-built body declares a name twice, and the public run refuses such a tree at admission
+-- (the duplicate name rule, 2026-12-10), before any body is entered. So a body that also has no written
+-- output is refused for the duplicate, never for the missing output its body admission would report.
 -- ---------------------------------------------------------------------------------------------
 
 def dupNoOutput : Algorithm := alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2)] []
 def readsDupNoOutput : Expr := programOf [privateProp "Mid" dupNoOutput] [.resolve "Mid"]
 def blockRowDupNoOutput : Expr := programOf [] [.algorithmExpr dupNoOutput]
 
--- admission_decision_duplicate_before_missing_output: the body admission's own decision for { D = 1 / D = 2 } with no output
-#guard refuses "D" (ActivatedBody.admissionError? dupNoOutput)
-
 -- admission_read_duplicate_before_missing_output: Mid = { D = 1 / D = 2 } (host-built, no output) / Mid
-#guard failsWith (duplicateFailure "D") readsDupNoOutput && unadmittedFailsWith (duplicateFailure "D") readsDupNoOutput
+#guard failsWith (duplicateFailure "D") readsDupNoOutput
 
 -- admission_block_row_duplicate_before_missing_output: { D = 1 / D = 2 } (host-built, no output) as the program's row
-#guard failsWith (duplicateFailure "D") blockRowDupNoOutput &&
-  unadmittedFailsWith (duplicateFailure "D") blockRowDupNoOutput
+#guard failsWith (duplicateFailure "D") blockRowDupNoOutput
 
 -- ---------------------------------------------------------------------------------------------
 -- The duplicate name rule (added 2026-12-10; owner decision of 2026-12-10, option A-1). The public

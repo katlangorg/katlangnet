@@ -25,9 +25,9 @@ gives it, and the premise that needs, is `NavigationOwnership`.
 level with `activation := none` (`identifyPropertyScope`), at every depth, so every algorithm of
 the prepared program — whatever a host put in a parent slot — has an activation-free chain
 (`noActExpr`), and an activation-free chain is backed in EVERY state (`backed_of_noAct`). This is
-the static fact the three uses that take a parent from the written tree need (below: 1, 2, 7).
+the static fact the two uses that take a parent from the written tree need (below: 1, 2).
 
-## 2. The seven uses of a nested algorithm without in-context re-wiring
+## 2. The six uses of a nested algorithm without in-context re-wiring
 
 | use | what establishes its chain |
 | --- | --- |
@@ -37,10 +37,8 @@ the static fact the three uses that take a parent from the written tree need (be
 | 4. `Algorithm.withParent` at a module root — the chain's root level | a level of the chain it is given (`Backed.chainRoot`, `backed_withParent`) |
 | 5. `lookupInParentsDirect` / `lookupInParentsStructuralProperty` — the level as found | a level of the chain walked: the one walk `parentProperty?` returns a level of the chain (`Backed.level`), and both lookups wire under it (`backed_lookupInParentsDirect`, `backed_lookupInParentsStructuralProperty`) |
 | 6. `Algorithm.forOpens` — an algorithm over a chain level | that level (`backed_forOpens`) |
-| 7. a builtin argument without a cell — used as given | host-only (the hand-built fixture seam: a source call supplies every argument through a cell); the written chain is activation-free (§ 1) |
 
-Re-verified at 75c3f1f2 (the anchoring, B2 preparation pass 2): the seven categories are unchanged;
-the static `Algorithm.childOf` of use 3 has three sites (`lookupLexicalDirect`,
+The static `Algorithm.childOf` of use 3 has three sites (`lookupLexicalDirect`,
 `wireOpenBlockToGlobalScope`'s unparented arm, and the host-only `flatBinderUserEquivalent?`), and
 `open Name` now resolves on `scopeInContext` of the head in both engines (use 5).
 
@@ -318,7 +316,7 @@ theorem noActAlg_parent {a : Algorithm} (h : noActAlg a = true) : noActParent a.
     simp only [noActAlg, Bool.and_eq_true] at h
     exact h.1.1.1
 
-/-- A written algorithm of an activation-free tree is usable where it stands (uses 1, 2, 7): its own
+/-- A written algorithm of an activation-free tree is usable where it stands (uses 1, 2): its own
     chain is backed in every state. -/
 theorem backed_of_noActAlg (acts : Array ParameterActivation) {a : Algorithm} (h : noActAlg a = true) :
     Backed acts a.parent := backed_of_noAct acts (noActAlg_parent h)

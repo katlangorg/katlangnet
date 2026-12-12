@@ -754,50 +754,40 @@ theorem demandSequenceBuiltinCallItemValue_keeps : bornContract.BodyAt (fun c =>
     (fun x t => bnd t.lexicalActivations.size x)
   unfold EvalBody.demandSequenceBuiltinCallItemValue
   split
-  · rename_i address _
-    split
-    · exact BSound.pure _ (fun _ h => h.2.1)
-    · refine bind_keep mono ((call_bound hr (.demandNeedRecursive address) (fun _ _ => trivial)).attempt.post
-        (fun _ _ _ => trivial)) (fun outcome => ?_)
-      cases outcome with
-      | ok v => exact BSound.pure _ (fun _ h => h.2.1)
-      | error err =>
-        dsimp only
-        split
-        · exact BSound.pure _ (fun _ h => h.2.1)
-        · refine BSound.bind ((call_bound hr (.projectNeedCallable address) (fun _ _ => trivial)).attempt)
-            mono (fun projected => ?_)
-          split
-          · rename_i owner opens props target identity
-            let carrier := Algorithm.alias owner opens props target identity false
-            have carrierB : ∀ t, Inputs c t ∧
-                (∀ x, (Except.ok (some carrier) : Except Error (Option Algorithm)) = .ok x → CallPostB t.lexicalActivations.size (.projectNeedCallable address) x) →
-                bnd t.lexicalActivations.size carrier := fun t h => h.2 _ rfl _ rfl
-            refine BSound.bind ((call_bound hr (.resolveAliasValueTarget carrier ctx)
-              (fun t h => ⟨carrierB t h, h.1.2.2⟩)).attempt) (mono.and ?_) (fun term => ?_)
-            · exact fun _ _ g h x hx => Bnd.mono g.2 x (h x hx)
-            · cases term with
-              | error _ =>
-                simp only [EvalM.pure_bind]
-                exact BSound.pure _ (fun s h => ⟨h.1.1.2.1.1, h.1.1.2.1.2.1, fun _ hx => by cases hx; exact carrierB _ h.1⟩)
-              | ok t =>
-                cases t <;> simp only [EvalM.pure_bind] <;> refine BSound.pure _ (fun s h => ⟨h.1.1.2.1.1,
-                  h.1.1.2.1.2.1, fun x hx => ?_⟩) <;> cases hx
-                · exact h.2 _ rfl
-                · exact (h.2 _ rfl).2.2
-                · exact carrierB _ h.1
-          · simp only [EvalM.pure_bind]
-            exact BSound.pure _ (fun _ h => ⟨h.1.2.1.1, h.1.2.1.2.1, h.2 _ rfl⟩)
-          · simp only [EvalM.pure_bind]
-            exact BSound.pure _ (fun _ h => ⟨h.1.2.1.1, h.1.2.1.2.1, fun _ hx => by cases hx⟩)
-  · split
-    · rename_i alg _ _ ha
+  · exact BSound.pure _ (fun _ h => h.2.1)
+  · refine bind_keep mono ((call_bound hr (.demandNeedRecursive item.need) (fun _ _ => trivial)).attempt.post
+      (fun _ _ _ => trivial)) (fun outcome => ?_)
+    cases outcome with
+    | ok v => exact BSound.pure _ (fun _ h => h.2.1)
+    | error err =>
+      dsimp only
       split
-      · refine bind_keep mono ((call_bound hr (.evalZeroArgumentDemandOutputCounted alg ctx env)
-          (fun _ h => ⟨h.2.1.1 _ ha, h.2.2⟩)).attempt.post (fun _ _ _ => trivial)) (fun r => ?_)
-        cases r <;> exact BSound.pure _ (fun _ h => h.2.1)
       · exact BSound.pure _ (fun _ h => h.2.1)
-    · exact BSound.pure _ (fun _ h => h.2.1)
+      · refine BSound.bind ((call_bound hr (.projectNeedCallable item.need) (fun _ _ => trivial)).attempt)
+          mono (fun projected => ?_)
+        split
+        · rename_i owner opens props target identity
+          let carrier := Algorithm.alias owner opens props target identity false
+          have carrierB : ∀ t, Inputs c t ∧
+              (∀ x, (Except.ok (some carrier) : Except Error (Option Algorithm)) = .ok x → CallPostB t.lexicalActivations.size (.projectNeedCallable item.need) x) →
+              bnd t.lexicalActivations.size carrier := fun t h => h.2 _ rfl _ rfl
+          refine BSound.bind ((call_bound hr (.resolveAliasValueTarget carrier ctx)
+            (fun t h => ⟨carrierB t h, h.1.2.2⟩)).attempt) (mono.and ?_) (fun term => ?_)
+          · exact fun _ _ g h x hx => Bnd.mono g.2 x (h x hx)
+          · cases term with
+            | error _ =>
+              simp only [EvalM.pure_bind]
+              exact BSound.pure _ (fun s h => ⟨h.1.1.2.1.1, fun _ hx => by cases hx; exact carrierB _ h.1⟩)
+            | ok t =>
+              cases t <;> simp only [EvalM.pure_bind] <;> refine BSound.pure _ (fun s h => ⟨h.1.1.2.1.1,
+                fun x hx => ?_⟩) <;> cases hx
+              · exact h.2 _ rfl
+              · exact (h.2 _ rfl).2.2
+              · exact carrierB _ h.1
+        · simp only [EvalM.pure_bind]
+          exact BSound.pure _ (fun _ h => ⟨h.1.2.1.1, h.2 _ rfl⟩)
+        · simp only [EvalM.pure_bind]
+          exact BSound.pure _ (fun _ h => ⟨h.1.2.1.1, fun _ hx => by cases hx⟩)
 
 /-- A supplied VALUE evaluates the written expression, reads the retained receiver, or
     follows its link. The receiver's bound comes from the actual written edge. -/
@@ -1291,11 +1281,6 @@ private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (project :
         split <;> exact BSound.error _
       | some p =>
         dsimp only
-        -- A member the receiver declares twice is refused (`memberDuplicate?`).
-        cases memberDuplicate? receiver member with
-        | some duplicate => exact BSound.error _
-        | none =>
-        dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact BSound.error _
         | some reads =>
@@ -1335,11 +1320,6 @@ private theorem routeNavigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (visi
         dsimp only
         split <;> exact BSound.error _
       | some p =>
-        dsimp only
-        -- A member the receiver declares twice is refused (`memberDuplicate?`).
-        cases memberDuplicate? receiver member with
-        | some duplicate => exact BSound.error _
-        | none =>
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact BSound.error _
@@ -1679,11 +1659,6 @@ theorem projectNeedStructuralMember_keeps : bornContract.BodyAt (fun c =>
           · exact BSound.pure _ (fun _ _ _ he => nomatch he)
         | some p =>
           dsimp only
-          -- A member the receiver declares twice is refused (`memberDuplicate?`).
-          cases memberDuplicate? a name with
-          | some duplicate => exact BSound.throw _
-          | none =>
-          dsimp only
           cases admitMember? ctx a p with
           | none => exact BSound.throw _
           | some reads =>
@@ -1862,25 +1837,17 @@ private theorem probeOf_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builti
     {P : EvalState → Prop} : BSound P (HeapInsertionBinderExits.probeOf rec b ci) (fun _ _ => True) := by
   unfold HeapInsertionBinderExits.probeOf
   split
-  · split
-    · unfold EvalBody.retainedSliceAt?
-      exact BSound.get_bind (fun st hst ps => (retainedCellSlice_bsound hr st.needs.size _).at hst ps)
-    · exact BSound.pure _ (fun _ _ => trivial)
+  · unfold EvalBody.retainedSliceAt?
+    exact BSound.get_bind (fun st hst ps => (retainedCellSlice_bsound hr st.needs.size _).at hst ps)
   · exact BSound.pure _ (fun _ _ => trivial)
 
-/-- A prepared control holds the item's algorithm or the item itself: bounded with the item. -/
+/-- A prepared control holds the item's cell, a value or the item itself: bounded with the item. -/
 private theorem okPost_suffixItem {top : Nat} (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor)
     (item : CallableCallItem) (h : bnd top item) :
     OkPost (prepareSequenceBuiltinSuffixArgItem b d item) (fun x => bnd top x) := by
   unfold prepareSequenceBuiltinSuffixArgItem demandedSequenceBuiltinValue
   cases d.kind with
-  | algorithm =>
-    cases item.need? with
-    | some a => exact okPost_pure trivial
-    | none =>
-      cases found : item.algorithm? with
-      | some alg => exact okPost_pure (h.1 alg found)
-      | none => cases item.error? <;> exact okPost_error _
+  | algorithm => exact okPost_pure trivial
   | value =>
     cases d.deferred
     · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -2129,7 +2096,7 @@ theorem bindSequenceBuiltinArguments_keeps : bornContract.BodyAt (fun c =>
         rw [← items]
         intro item member
         obtain ⟨arg, found, rfl⟩ := List.mem_map.mp member
-        exact ⟨fun _ e => by cases e; exact (h.2.1 arg found).1, (h.2.1 arg found).2, fun _ e => nomatch e⟩
+        exact ⟨h.2.1 arg found, fun _ e => nomatch e⟩
       rw [HeapInsertionBinderExits.body_eq rec b metadata args ctx env ci rest items rests]
       refine bind_keep mono (probeOf_bsound hr b ci) (fun probed => ?_)
       cases probed with

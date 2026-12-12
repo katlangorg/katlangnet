@@ -6,7 +6,7 @@ open Lean.Order
 # The accessor monotonicity rules, as an importer of `KatLang` uses them (ledger E-38)
 
 `lean/KatLang.lean` § Monotonicity of the accessors registers one `@[partial_fixpoint_monotone]`
-rule per public accessor of an evaluator answer: `EvalRec.<f>_mono` for each of the 82 call
+rule per public accessor of an evaluator answer: `EvalRec.<f>_mono` for each of the 81 call
 accessors and each of the 22 derived answers. The names and the registrations are a proof
 interface of the model. This module checks the rules available with `import KatLang` alone.
 
@@ -50,7 +50,7 @@ local macro "monotonicity_crosses " f:ident : tactic => do
     first | fail_if_success (fail_if_success (unfold $f:ident)) | fail $label:str
     first | (monotonicity <;> assumption) | fail $missing:str))
 
-/-! ## The 82 call accessors, in the order of the `EvalCall` constructors -/
+/-! ## The 81 call accessors, in the order of the `EvalCall` constructors -/
 
 theorem whileLoop {γ : Type} [PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : monotone recOf) (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (stepName : String) (cells : List NeedSupply.Sourced) :
@@ -255,12 +255,6 @@ theorem invokeNeed {γ : Type} [PartialOrder γ]
     monotone (fun ρ => (recOf ρ).invokeNeed arg) := by
   monotonicity_crosses EvalRec.invokeNeed
 theorem invokeNeed_rule : type_of% @invokeNeed := @EvalRec.invokeNeed_mono
-
-theorem argumentNeed {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).argumentNeed arg ctx env) := by
-  monotonicity_crosses EvalRec.argumentNeed
-theorem argumentNeed_rule : type_of% @argumentNeed := @EvalRec.argumentNeed_mono
 
 theorem runNeedStepSlots {γ : Type} [PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : monotone recOf) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :

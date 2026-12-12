@@ -485,7 +485,7 @@ theorem form_plain (spread : NeedSupply.SpreadEval) (ctx : EvalCtx) (env : ValEn
 
 /-- The argument a builtin receives for one sourced supply cell (`evalSuppliedCallCounted`). -/
 def sourcedArgument (c : NeedSupply.Sourced) : ResolvedArgumentAlgorithm :=
-  { algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some c.1, source? := c.2 }
+  { need := c.1, source? := c.2 }
 
 /-- The builtin arm of the supplied call IS `applyBuiltinCounted` over its sourced arguments
     (through `applyBuiltinCountedResolved`), for every origin. -/

@@ -11,7 +11,7 @@ namespace KatLang.Tests;
 /// identity and a numeric literal by its stored representation, and agrees with the comparison Lean makes of the
 /// encoded expressions. The refusals and controls of whole programs, on every entry, are the rows of
 /// <see cref="DeclarationAdmissionTests"/>. Lean: <c>CoreTests/AliasDeclarationIdentity.lean</c>,
-/// <c>KatLangArityLaws/AliasDeclarationConverse.lean</c>; the differential rows are HP-34 and HP-36.
+/// <c>KatLangArityLaws/WrittenTargetView.lean</c>; the differential rows are HP-34 and HP-36.
 /// </summary>
 public sealed class AliasDeclarationConflictAdmissionTests
 {
@@ -130,7 +130,7 @@ public sealed class AliasDeclarationConflictAdmissionTests
     //
     // Lean compares PRINTED written target views (`aliasTargetsAgree`, `Expr.writtenTargetView`) of the ENCODED targets.
     // Three classes of evidence, kept apart: the kernel theorems and interpreter guards of
-    // `KatLangArityLaws/AliasDeclarationConverse.lean` (Lean alone), the end-to-end rows HP-36 of the host-parent
+    // `KatLangArityLaws/WrittenTargetView.lean` (Lean alone), the end-to-end rows HP-36 of the host-parent
     // differential (both engines on one host tree), and the C#-only checks below. Equal Lean encodings make equal views,
     // so Lean agrees with itself on them (`agree_refl`). Block identities are allocated within one encoding,
     // so a block comparison has to encode the two occurrences together (HP-36f/g/h).
@@ -181,7 +181,7 @@ public sealed class AliasDeclarationConflictAdmissionTests
             => new Expr.Comparison(operands[0], [.. operands.Skip(1).Select(operand => new ComparisonLink(op, operand))]);
 
         // Change the constructor, a scalar field, a child or the length of a list. The differences here are in
-        // encoder text. AliasDeclarationConverse § 9 and HP-36 exercise the Lean comparison on concrete examples.
+        // encoder text. WrittenTargetView § 3 and HP-36 exercise the Lean comparison on concrete examples.
         var differing = new (string Label, Expr Left, Expr Right)[]
         {
             ("name", R("C"), R("D")),

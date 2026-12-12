@@ -213,13 +213,10 @@ internal sealed class LeanAstEncoding
     // OBJECT; the declaring host object is the level's token above, never part of this id.
     private readonly Dictionary<Property, int> _hostPropertyIdentities = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<DeclarationIdentity, int> _algorithmIdentities = new();
-    // A declaring scope names its nonempty lists by the written-content class of its declaration's occurrences
-    // (SharedDeclarations.ContentClass; empty lists are view 0). Component tokens are global across declarations: they
-    // tell apart the lists of different declarations, and two differing lists a refused program claims for one.
-    // When owned variants or shared alias literals need them, every owned node is annotated
-    // coherently; ordinary source keeps its existing text.
-    private readonly Dictionary<object, int> _componentIdentities = new(ReferenceEqualityComparer.Instance);
-    private readonly bool _needsComponentProvenance;
+    // A shared alias LITERAL has no binding property: its Lean key tells its owners apart by their declarations alone
+    // (`PropertyIdentity.componentToken?`), so a graph that holds one names the declaration of every owned node.
+    // Ordinary source keeps its existing text.
+    private readonly bool _namesEveryDeclaration;
     private int _nextIdentity;
     private ScopeCtx? _scope;
     private readonly bool _compact;
@@ -237,7 +234,7 @@ internal sealed class LeanAstEncoding
         RequireAdmissibleGraph(root, domain, provisional);
         _compact = NeedsCompactTerms(root);
         _sharing.VisitAlgorithm(root);
-        _needsComponentProvenance = _sharing.NeedsComponentProvenance;
+        _namesEveryDeclaration = _sharing.SharesAliasLiteral;
     }
 
     public LeanAstEncoding(Expr root, LeanEncodingDomain domain)
@@ -245,7 +242,7 @@ internal sealed class LeanAstEncoding
         RequireAdmissibleGraph(root, domain);
         _compact = NeedsCompactTerms(root);
         _sharing.VisitExpr(root);
-        _needsComponentProvenance = _sharing.NeedsComponentProvenance;
+        _namesEveryDeclaration = _sharing.SharesAliasLiteral;
     }
 
     // Keep existing small and source-derived goldens byte-identical. Large host graphs use Lean
@@ -405,24 +402,8 @@ internal sealed class LeanAstEncoding
         return identity;
     }
 
-    private string AlgorithmIdentity(Algorithm algorithm, int identity, bool module)
-    {
-        var kind = module ? "module" : "shared";
-        if (!_needsComponentProvenance) return $"(.{kind} {identity})";
-        // Zero denotes the resolution-equivalent pair of empty lists, including runtime-created
-        // empty owners that carry no input component annotation.
-        if (algorithm.Opens.Count == 0 && algorithm.Properties.Count == 0)
-            return $"(.{kind}View {identity} 0)";
-        // One view per written content of a declaration's own lists (SharedDeclarations.ContentClass): every
-        // occurrence of an admitted declaration carries one, and a refused copy that changed a list another.
-        var components = _sharing.ContentClass(algorithm);
-        if (!_componentIdentities.TryGetValue(components, out var view))
-        {
-            view = _componentIdentities.Count + 1;
-            _componentIdentities.Add(components, view);
-        }
-        return $"(.{kind}View {identity} {view})";
-    }
+    private static string AlgorithmIdentity(int identity, bool module)
+        => module ? $"(.module {identity})" : $"(.shared {identity})";
 
     // Two graph-bounded walks preserve host sharing without confusing equal
     // bodies with one declaration. A repeated subtree marks all its properties.
@@ -441,26 +422,23 @@ internal sealed class LeanAstEncoding
         private readonly HashSet<ScopeCtx> _scopes = new(ReferenceEqualityComparer.Instance);
         private readonly SharedMarker _marker = new();
         // THE ONE DECLARATION RULE: the written contents of each declaration's own lists, each by its first occurrence in
-        // walk order, and the class of every occurrence compared. An occurrence whose lists agree with an earlier class's
-        // (WrittenDeclarations.SameWrittenList, SameDeclarations) presents that class's lists whatever objects it holds,
-        // and its member records are that class's members (`_writtenRecords`), sharing one Lean property identity like
-        // one record reached twice. A second class of one declaration is a copy that changed a list, which both engines
-        // refuse.
-        private readonly Dictionary<DeclarationIdentity, List<Algorithm>> _contentClasses = new();
-        private readonly Dictionary<Algorithm, Algorithm> _classOf = new(ReferenceEqualityComparer.Instance);
+        // walk order. An occurrence whose lists agree with an earlier one's (WrittenDeclarations.SameWrittenList,
+        // SameDeclarations) presents that one's lists whatever objects it holds, and its member records are that one's
+        // members (`_writtenRecords`), sharing one Lean property identity like one record reached twice. A copy that
+        // changed a list agrees with none, and both engines refuse it.
+        private readonly Dictionary<DeclarationIdentity, List<Algorithm>> _writtenLists = new();
+        private readonly HashSet<Algorithm> _joined = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<Property, Property> _writtenRecords = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<Property> _recordsWithCopies = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<Algorithm.Alias> _literalAliases = new(ReferenceEqualityComparer.Instance);
-        private bool _hasOwnedVariants;
-        public bool NeedsComponentProvenance => _hasOwnedVariants || _literalAliases.Any(Contains);
+        public bool SharesAliasLiteral => _literalAliases.Any(Contains);
         public bool Contains(Property property) => _marker.Properties.Contains(property) || _recordsWithCopies.Contains(property);
         public bool Contains(Algorithm algorithm) => _marker.Algorithms.Contains(algorithm)
             || HasDeclarationCopies(algorithm);
         protected override bool VisitsExplicitParameterDeclarations => false;
         public override void VisitAlgorithm(Algorithm algorithm)
         {
-            if (algorithm.Declaration is { } ownerDeclaration)
-                _hasOwnedVariants |= !ReferenceEquals(ContentClass(algorithm), _contentClasses[ownerDeclaration][0]);
+            JoinWrittenRecords(algorithm);
             // A host `with` copy is another object representing the SAME declaration.
             // Visit distinct object graphs normally (a copy a refused program changed may have
             // different children), but give every copy of a repeated declaration the same Lean shared id.
@@ -477,39 +455,34 @@ internal sealed class LeanAstEncoding
             => algorithm.Declaration is { } declaration && _sharedDeclarations.Contains(declaration);
 
         /// <summary>
-        /// The written-content class of <paramref name="algorithm"/>'s own lists among the occurrences of its declaration:
-        /// the first occurrence, in the order asked, whose <c>open</c> targets and own declarations agree with its own.
-        /// An algorithm without a declaration is a class of its own.
+        /// Joins the member records of <paramref name="algorithm"/> to those of the first occurrence of its declaration, in
+        /// walk order, whose <c>open</c> targets and own declarations agree with its own.
         /// </summary>
-        public object ContentClass(Algorithm algorithm)
+        private void JoinWrittenRecords(Algorithm algorithm)
         {
-            if (algorithm.Declaration is not { } declaration)
-                return algorithm;
-            if (_classOf.TryGetValue(algorithm, out var known))
-                return known;
-            if (!_contentClasses.TryGetValue(declaration, out var classes))
-                _contentClasses.Add(declaration, classes = []);
-            var representative = classes.FirstOrDefault(first => SameOwnLists(first, algorithm));
-            if (representative is null)
-                classes.Add(representative = algorithm);
-            else if (!ReferenceEquals(representative, algorithm))
+            if (algorithm.Declaration is not { } declaration || !_joined.Add(algorithm))
+                return;
+            if (!_writtenLists.TryGetValue(declaration, out var lists))
+                _writtenLists.Add(declaration, lists = []);
+            if (lists.FirstOrDefault(first => SameOwnLists(first, algorithm)) is not { } earlier)
             {
-                // A union of the two members' classes, joined root to root: a record an earlier class already joined
-                // (one record held by copies of two declarations) keeps that link, and the two classes become one.
-                for (var index = 0; index < algorithm.Properties.Count; index++)
-                {
-                    var (record, first) = (algorithm.Properties[index], WrittenRecord(representative.Properties[index]));
-                    var root = WrittenRecord(record);
-                    if (ReferenceEquals(root, first))
-                        continue;
-                    _writtenRecords[root] = first;
-                    _recordsWithCopies.Add(record);
-                    _recordsWithCopies.Add(root);
-                    _recordsWithCopies.Add(first);
-                }
+                lists.Add(algorithm);
+                return;
             }
-            _classOf.Add(algorithm, representative);
-            return representative;
+
+            // A union of the two members' records, joined root to root: a record an earlier occurrence already joined
+            // (one record held by copies of two declarations) keeps that link, and the two members become one.
+            for (var index = 0; index < algorithm.Properties.Count; index++)
+            {
+                var (record, first) = (algorithm.Properties[index], WrittenRecord(earlier.Properties[index]));
+                var root = WrittenRecord(record);
+                if (ReferenceEquals(root, first))
+                    continue;
+                _writtenRecords[root] = first;
+                _recordsWithCopies.Add(record);
+                _recordsWithCopies.Add(root);
+                _recordsWithCopies.Add(first);
+            }
         }
 
         /// <summary>The record that stands for <paramref name="property"/>: the first record of its member.</summary>
@@ -771,15 +744,15 @@ internal sealed class LeanAstEncoding
                     ?? throw new NotSupportedException("A loaded module must have a declaration identity.");
                 if (!_algorithmIdentities.TryGetValue(module, out var moduleIdentity))
                     _algorithmIdentities[module] = moduleIdentity = _algorithmIdentities.Count;
-                return $"(Algorithm.withDeclarationId (some {AlgorithmIdentity(algorithm, moduleIdentity, module: true)}) {encoded})";
+                return $"(Algorithm.withDeclarationId (some {AlgorithmIdentity(moduleIdentity, module: true)}) {encoded})";
             }
 
-            if (!_sharing.Contains(algorithm) && !_needsComponentProvenance) return encoded;
+            if (!_sharing.Contains(algorithm) && !_namesEveryDeclaration) return encoded;
             var declaration = algorithm.Declaration
                 ?? throw new NotSupportedException("A shared algorithm must have a declaration identity.");
             if (!_algorithmIdentities.TryGetValue(declaration, out var identity))
                 _algorithmIdentities[declaration] = identity = _algorithmIdentities.Count;
-            return $"(Algorithm.withDeclarationId (some {AlgorithmIdentity(algorithm, identity, module: false)}) {encoded})";
+            return $"(Algorithm.withDeclarationId (some {AlgorithmIdentity(identity, module: false)}) {encoded})";
         }
         finally { _scope = parent; }
     }

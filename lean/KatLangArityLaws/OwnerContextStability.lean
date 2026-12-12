@@ -431,13 +431,13 @@ def WiresDirectly (a : Algorithm) : Prop := ∀ p, (a.withParent p).parent = p
 
 theorem wiresDirectly_mk (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
     (pr : List PropDef) (out : List Expr) (d : Option PropertyIdentity)
-    (hm : ∀ n, d ≠ some (.module n)) (hv : ∀ n view, d ≠ some (.moduleView n view)) :
+    (hm : ∀ n, d ≠ some (.module n)) :
     WiresDirectly (.mk p pp o pr out d) := by
   intro q
   cases d with
   | none => rfl
   | some i =>
-    cases i <;> first | rfl | exact absurd rfl (hm _) | exact absurd rfl (hv _ _)
+    cases i <;> first | rfl | exact absurd rfl (hm _)
 
 theorem wiresDirectly_conditional (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
     (d : Option PropertyIdentity) : WiresDirectly (.conditional p o br d) := fun _ => rfl
@@ -643,8 +643,7 @@ theorem fallback_publication_reused_after_production (c : EvalCall) (k k' : Zero
 /-! ## 5. Lexical and structural reads -/
 
 /-- The key fields besides the access context: equal for two reads of one binding through two
-    spellings. Equality of the retained context ALONE does not equate keys; this does. The owner
-    component reads every view of a declaration as that declaration (`propertyKeyOwner`). -/
+    spellings. Equality of the retained context ALONE does not equate keys; this does. -/
 structure SameKeyFields (owner : Algorithm) (binding : PropDef) (owner' : Algorithm) (binding' : PropDef) : Prop where
   ownerShape : propertyKeyOwner owner.asScopeCtx = propertyKeyOwner owner'.asScopeCtx
   hostOwners : hostMarks 0 owner.asScopeCtx.hostChain = hostMarks 0 owner'.asScopeCtx.hostChain

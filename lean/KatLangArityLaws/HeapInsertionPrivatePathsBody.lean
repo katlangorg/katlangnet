@@ -730,7 +730,7 @@ theorem materialized_pathSim (ι : Insertion) (recp reco : EvalRec) (source path
   refine PathSim.bindFrom (Q := fun S s v => RV s.needs v ∧ ∀ r ∈ S, ¬ Mentions v r.cell) hsv ?_
     (fun v S₁ s₁ hs₁ hq => ?_) (fun _ _ h => h)
   · intro S s hs v t hrun
-    obtain ⟨⟨w, n⟩, hrun', hw⟩ := KatLang.BoundCollectionAlternatives.map_runState_ok_inv hrun
+    obtain ⟨⟨w, n⟩, hrun', hw⟩ := KatLang.EvalMapLaws.map_runState_ok_inv hrun
     rw [hw]
     exact hprivate S s hs.1 (hs.2.1.unrecorded hsrc₀ hun₀) w n t hrun'
   · have hpb : PrivateBelow s₁.needs.size S₁ v :=

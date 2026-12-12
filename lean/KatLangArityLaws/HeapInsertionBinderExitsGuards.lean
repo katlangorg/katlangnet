@@ -70,7 +70,7 @@ def s0 : EvalState :=
 def ins : Insertion := { base := 2, cells := [{ suspension := .collector [7] }], plan := 0 }
 
 /-- `count`'s collection argument is cell 0. -/
-def args : List ResolvedArgumentAlgorithm := [{ need? := some 0, algorithm := owner }]
+def args : List ResolvedArgumentAlgorithm := [{ need := 0 }]
 
 def call : EvalCall := .bindSequenceBuiltinArguments .countBuiltin {} args EvalCtx.empty []
 
@@ -129,7 +129,7 @@ theorem not_bodyInsertedAt : ¬ HeapInsertionPendingStages.BodyInsertedAt (fun _
 
 /-- Mark the collection's demand. Only the shorter probe misses and reaches it. -/
 theorem only_production_incomplete :
-    let marked : List ResolvedArgumentAlgorithm := [{ need? := some 0, algorithm := owner, source? := some (.resolve "r") }]
+    let marked : List ResolvedArgumentAlgorithm := [{ need := 0, source? := some (.resolve "r") }]
     let c := EvalCall.bindSequenceBuiltinArguments .countBuiltin {} marked EvalCtx.empty []
     ((evalStep counterRec c).runState s0).1 = .error .fuelExhausted ∧
       ((evalStep counterRec (shiftCall ins.site c)).runState (embed ins s0)).1 =
@@ -138,7 +138,7 @@ theorem only_production_incomplete :
 
 /-- Mark `take`'s control. Only the longer probe finds the slice and reaches that demand. -/
 theorem only_plan_incomplete :
-    let supplied := args ++ [{ algorithm := owner, source? := some (.num 1) }]
+    let supplied : List ResolvedArgumentAlgorithm := args ++ [{ need := 0, source? := some (.num 1) }]
     let c := EvalCall.bindSequenceBuiltinArguments .takeBuiltin ((sequenceBuiltinMetadata? .takeBuiltin).getD {})
       supplied EvalCtx.empty []
     ((evalStep counterRec c).runState s0).1 = .error .badArity ∧
@@ -238,7 +238,7 @@ private def pathHeap : EvalState :=
       { suspension := .ready (.atom 1, 1) }] }
 
 private def pathArgs : List ResolvedArgumentAlgorithm :=
-  [{ need? := some 4, algorithm := owner }, { need? := some 5, algorithm := owner }]
+  [{ need := 4 }, { need := 5 }]
 
 #guard match (prodBind (evalFuel 40) .takeBuiltin pathArgs pathHeap).1 with
   | .ok (.retainedSlice [0, 2, 2] [.wholeNumber 1]) => true
@@ -257,36 +257,39 @@ def valueRec (v : Option Result) (e : Option Error) : EvalRec := fun c =>
 
 def valueRecP (v : Option Result) (e : Option Error) : EvalRec := valueRec (v.map (shiftResult ins.site)) e
 
-/-- A collection argument without a cell: no probe. -/
-def args1 : List ResolvedArgumentAlgorithm := [{ algorithm := owner }]
+/-- The witness heap with one more cell, a Ready value: the probe passes over it. -/
+def s1 : EvalState := { s0 with needs := s0.needs.push { suspension := .ready (.atom 0, 1) } }
+
+/-- A collection argument that the probe misses: the Ready cell 2, above the insertion base. -/
+def args1 : List ResolvedArgumentAlgorithm := [{ need := 2 }]
 
 def valueCase (v : Option Result) (e : Option Error) (b : Builtin) (as : List ResolvedArgumentAlgorithm) : Bool :=
-  insertedBind (valueRecP v e) (valueRec v e) b as s0
+  insertedBind (valueRecP v e) (valueRec v e) b as s1
 
 -- The argument view: `count` binds it (cell 5 becomes 6); `distinct` refuses it.
-#guard reprStr (planBind (valueRecP (some (.argView 5)) none) .countBuiltin args1 s0).1 ==
+#guard reprStr (planBind (valueRecP (some (.argView 5)) none) .countBuiltin args1 s1).1 ==
   reprStr (Except.ok (.argumentView 6) : Except Error BoundSequenceBuiltinArguments)
 #guard valueCase (some (.argView 5)) none .countBuiltin args1
-#guard match (prodBind (valueRec (some (.argView 5)) none) .distinctBuiltin args1 s0).1 with
+#guard match (prodBind (valueRec (some (.argView 5)) none) .distinctBuiltin args1 s1).1 with
   | .error (.typeMismatch msg) => msg == argumentViewUnsupportedMessage (builtinDisplayName .distinctBuiltin)
   | _ => false
 #guard valueCase (some (.argView 5)) none .distinctBuiltin args1
 -- The ordinary preparation: the call reference 3 becomes 4.
-#guard reprStr (planBind (valueRecP (some (.sequenceValue [.atom 1, .callRef 3])) none) .countBuiltin args1 s0).1 ==
+#guard reprStr (planBind (valueRecP (some (.sequenceValue [.atom 1, .callRef 3])) none) .countBuiltin args1 s1).1 ==
   reprStr (Except.ok (.ordinary { items := [.atom 1, .callRef 4] } []) : Except Error BoundSequenceBuiltinArguments)
 #guard valueCase (some (.sequenceValue [.atom 1, .callRef 3])) none .countBuiltin args1
 #guard valueCase (some (.sequenceValue [.atom 1, .callRef 3])) none .distinctBuiltin args1
 -- A missing value: the established error, else the binder's own refusal.
-#guard match (prodBind (valueRec none (some (.unknownName "q"))) .countBuiltin args1 s0).1 with
+#guard match (prodBind (valueRec none (some (.unknownName "q"))) .countBuiltin args1 s1).1 with
   | .error (.unknownName "q") => true
   | _ => false
-#guard match (prodBind (valueRec none none) .countBuiltin args1 s0).1 with
+#guard match (prodBind (valueRec none none) .countBuiltin args1 s1).1 with
   | .error .badArity => true
   | _ => false
 #guard valueCase none (some (.unknownName "q")) .countBuiltin args1
 #guard valueCase none none .countBuiltin args1
 -- The arity refusal.
-#guard reprStr (prodBind (valueRec (some (.atom 4)) none) .countBuiltin (args1 ++ args1) s0).1 ==
+#guard reprStr (prodBind (valueRec (some (.atom 4)) none) .countBuiltin (args1 ++ args1) s1).1 ==
   reprStr (Except.error (Error.arityMismatch 1 2) : Except Error BoundSequenceBuiltinArguments)
 #guard valueCase (some (.atom 4)) none .countBuiltin (args1 ++ args1)
 
@@ -295,8 +298,8 @@ def fuelRec : EvalRec := fun _ => EvalM.error .fuelExhausted
 
 -- An incomplete collection demand, and an incomplete probe hop (`evalAttempt` keeps it incomplete): incomplete on
 -- BOTH sides.
-#guard reprStr (prodBind fuelRec .distinctBuiltin args1 s0).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
-#guard insertedBind fuelRec fuelRec .distinctBuiltin args1 s0
+#guard reprStr (prodBind fuelRec .distinctBuiltin args1 s1).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
+#guard insertedBind fuelRec fuelRec .distinctBuiltin args1 s1
 #guard reprStr (prodBind fuelRec .countBuiltin args s0).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
 #guard reprStr (planBind fuelRec .countBuiltin args s0).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
 

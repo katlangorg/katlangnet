@@ -153,18 +153,6 @@ def aliasB : Algorithm := .alias none [] [] (resolve "C") (some (.shared 3))
   privateProp "D" (alg [] [] [] [num 9]),
   privateProp "L" (alg [] [] [privateProp "A" (.alias none [] [] (resolve "D") (some (.shared 3)))] [resolve "A"])]
   [resolve "A" + resolve "L"])) (aliasDeclarationConflictMessage "C" "D")
--- A view token separates nothing (`PropertyIdentity.callableDeclaration` erases it): one declaration
--- under two tokens with different targets conflicts in its targets; with one target it is one
--- declaration, under two tokens as under one (Lean-only).
-#guard refusedWith (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (resolve "C") (some (.sharedView 7 1))),
-  privateProp "B" (.alias none [] [] (resolve "D") (some (.sharedView 7 2))), privateProp "C" five,
-  privateProp "D" (alg [] [] [] [num 9])] [resolve "A"])) (aliasDeclarationConflictMessage "C" "D")
-#guard returns (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (resolve "C") (some (.sharedView 7 1))),
-  privateProp "B" (.alias none [] [] (resolve "C") (some (.sharedView 7 2))), privateProp "C" five]
-  [resolve "A" + resolve "B"])) (.atom 10)
-#guard returns (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (resolve "C") (some (.sharedView 7 1))),
-  privateProp "B" (.alias none [] [] (resolve "C") (some (.sharedView 7 1))), privateProp "C" five]
-  [resolve "A" + resolve "B"])) (.atom 10)
 -- Inline aliases of one level's rows are that level's.
 #guard refusedWith (.algorithmExpr (alg [] [] [privateProp "C" five, privateProp "D" (alg [] [] [] [num 9])]
   [.algorithmExpr (.alias none [] [] (resolve "C") (some (.shared 8))),
@@ -229,17 +217,13 @@ def host (n : Nat) : ScopeCtx := .mk none [] [] [] [] [] none (some (.host n))
   .algorithmExpr (alg [] [] [privateProp "A" (aliasA.withDeclarationId (some (.module 1)))] [num 0]),
   .algorithmExpr (alg [] [] [privateProp "R" (copiedR.withDeclarationId (some (.module 1)))] [num 0])]) synMessage
 
--- Under parent levels that differ in their activation or their view token (both formerly admitted).
--- Public input identification clears runtime activations. The two calls of F above exercise real
--- activations.
-def activatedOpen (n view : Nat) (a : Algorithm) : Expr :=
-  openHolder (a.withParent (some (.mk none [] [] [] [] [] (some n) (some (.sharedView 40 view)))))
-#guard refusedWith (.listLiteral [activatedOpen 1 1 aliasA, activatedOpen 1 1 copiedR]) synMessage
-#guard declarationViolation? (.listLiteral [activatedOpen 1 1 aliasA, activatedOpen 2 1 copiedR]) ==
+-- Under parent levels that differ in their activation (formerly admitted). Public input
+-- identification clears runtime activations. The two calls of F above exercise real activations.
+def activatedOpen (n : Nat) (a : Algorithm) : Expr :=
+  openHolder (a.withParent (some (.mk none [] [] [] [] [] (some n) (some (.shared 40)))))
+#guard refusedWith (.listLiteral [activatedOpen 1 aliasA, activatedOpen 1 copiedR]) synMessage
+#guard declarationViolation? (.listLiteral [activatedOpen 1 aliasA, activatedOpen 2 copiedR]) ==
   some (.declarationConflict (.aliasTarget "R.m" "C"))
-#guard declarationViolation? (.listLiteral [activatedOpen 1 1 aliasA, activatedOpen 1 2 copiedR]) ==
-  some (.declarationConflict (.aliasTarget "R.m" "C"))
-
 
 /-! ## 4. An alias's other parts: kind, own `open` targets, own declarations
 
@@ -315,11 +299,11 @@ def memberX (m v : Nat) (isPublic : Bool := true) : PropDef :=
 #guard (let x := { memberX 30 1 with exposure := .localCapturedAncestorParams ["n"] }
   !(aliasMembersAgree x { x with requiredOwnerDepths := some [] }))
 
--- A declaring level is no boundary, and neither is a view token: the carrier copy in a nested level is
--- the same declaration with another kind (formerly `(1, 2)`).
-#guard refusedWith (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" ((aliasG 20).withDeclarationId (some (.sharedView 20 0))),
+-- A declaring level is no boundary: the carrier copy in a nested level is the same declaration with
+-- another kind (formerly `(1, 2)`).
+#guard refusedWith (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" (aliasG 20),
   privateProp "L" (alg [] [] [privateProp "G" (gWith 1),
-    privateProp "B" ((aliasG 20 false [] [publicProp "X" (alg [] [] [] [num 2])]).withDeclarationId (some (.sharedView 20 1)))]
+    privateProp "B" (aliasG 20 false [] [publicProp "X" (alg [] [] [] [num 2])])]
     [.dotMember (resolve "B") "X" (resolve "X") none])]
   [.dotMember (resolve "A") "X" (resolve "X") none, resolve "L"])) kindMessage
 
@@ -347,10 +331,9 @@ same written declaration: the rule admits it, and opening the declaration and it
 provider (HP-38c, d, h). A copy that changes anything written is refused wherever it stands, with the
 part that differs (HP-38a, b, e, k, m). The fixtures are the encoder's output for those C# host graphs
 (`CoreTests/HostParentDifferential.lean`), and `AdmittedAliasViewReplayTests` checks that each is that
-generated text. The encoder gives the occurrences of one written declaration one view token and a
-changed copy another, which the rule reads as the same declaration, so a changed copy is refused for
-its contents. The generated module pins each alias of
-HP-38c and HP-38d read alone (HP-38i, HP-38j: 1, 1) and the fresh declarations of HP-38l (1, 2). -/
+generated text. The encoder gives every occurrence of one C# declaration one identity, so a changed
+copy is refused for its contents. The generated module pins each alias of HP-38c and HP-38d read
+alone (HP-38i, HP-38j: 1, 1) and the fresh declarations of HP-38l (1, 2). -/
 
 /-- The program the public run judges, identified as `withAdmittedProgram` identifies it. -/
 def identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
@@ -382,7 +365,7 @@ def ownDeclarationsOf (e : Expr) (name : Ident) : List PropDef :=
 /-- HP-38a: the root opens `A = { U }.N` and its copy `B = { U' }.N`, `U'` a copy of `U` (its
     declaration) that declares another `N`. -/
 def targetBlockCopy : Expr :=
-  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) "N" none))))] [.resolve "X"])))
+  (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] []))) "N" none))))] [.resolve "X"]))
 
 -- One block declaration, two lists of own declarations (formerly `ambiguousOpen X`).
 #guard verdict targetBlockCopy == some (.declarationConflict .declarations)
@@ -390,7 +373,7 @@ def targetBlockCopy : Expr :=
 
 /-- HP-38e: two readers open the aliases of HP-38a separately. -/
 def targetBlockCopyReadAlone : Expr :=
-  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] []))) "N" none)))), privateProp "Ra" (alg [] [.resolve "A"] [] [.resolve "X"]), privateProp "Rb" (alg [] [.resolve "B"] [] [.resolve "X"])] [.resolve "Ra", .resolve "Rb"]))
 
 -- Refused wherever the copy stands (formerly `(1, 2)`).
 #guard verdict targetBlockCopyReadAlone == some (.declarationConflict .declarations)
@@ -432,17 +415,17 @@ def rebuiltOpensNoMembers : Expr :=
 /-- HP-38b: `A = H.N` with its own `H = U`, and its copy `B` with its own `H = U'`, a copy of `U` (its
     declaration) with another member `N`. -/
 def bodyCopy : Expr :=
-  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 6)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 5)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+  (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"]))
 
 -- The aliases' own declarations agree (`H` is one declaration in both); the holder `U` presents two
 -- lists of own declarations (formerly `ambiguousOpen X`).
-#guard aliasMemberListsAgree (ownDeclarationsOf bodyCopy "A") (ownDeclarationsOf bodyCopy "B")
+#guard declarationMemberListsAgree (ownDeclarationsOf bodyCopy "A") (ownDeclarationsOf bodyCopy "B")
 #guard verdict bodyCopy == some (.declarationConflict .declarations)
 
 /-- HP-38k: HP-38e's aliases with `U''`, a copy of `U` (its declaration) that also writes the row `0`;
     `Ra` and `Rb` each open one alias and read `X`. -/
 def rowAddedCopy : Expr :=
-  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] [.num 0]))) "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 1)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] [.num 0]))) "N" none)))), privateProp "Ra" (alg [] [.resolve "A"] [] [.resolve "X"]), privateProp "Rb" (alg [] [.resolve "B"] [] [.resolve "X"])] [.resolve "Ra", .resolve "Rb"]))
 
 -- The written target compares `U''` by its declaration, so the aliases agree; the block's own
 -- declarations and its output rows differ, and its own declarations are compared first. Constructing
@@ -453,7 +436,7 @@ def rowAddedCopy : Expr :=
 /-- HP-38m: HP-38c's copy with its own-declaration list rebuilt around `H` = a holder constructed
     anew: the same contents under another declaration. -/
 def freshMemberCopy : Expr :=
-  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 7)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 6)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+  (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [privateProp "H" (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [])] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [privateProp "H" (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [])] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"]))
 
 -- The aliases differ in their own declarations: each holder is one written declaration, and the two
 -- members are different declarations.

@@ -812,15 +812,11 @@ theorem evalStep_demandNeedRecursive (rec : EvalRec) (a : Nat) :
   rfl
 
 /-- The evaluator body of a supplied argument's VALUE read is its cell's VALUE demand. -/
-theorem evalStep_argumentValue (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (p : Nat) (harg : arg.need? = some p)
+theorem evalStep_argumentValue (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (p : Nat) (harg : arg.need = p)
     (ctx : EvalCtx) (env : ValEnv) :
     evalStep rec (.evalArgumentValueCounted arg ctx env) = rec.demandNeedRecursive p := by
-  cases arg with
-  | mk need? algorithm source? =>
-    simp only at harg
-    subst harg
-    show (do return ← rec.demandNeedRecursive p : EvalM CountedResult) = _
-    simp
+  subst harg
+  rfl
 
 /-- **THE CALL-SPECIFIC REPLY.** For EVERY pair of recursive answers, the evaluator body of the VALUE demand of a
     recorded path cell, run on production's call from production's state and on its shifted call from the plan-side

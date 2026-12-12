@@ -563,11 +563,6 @@ theorem okPost_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm ×
     cases hp : Algorithm.lookupPropDefAny? receiver member with
     | some prop =>
       dsimp only
-      -- A member the receiver declares twice is refused (`memberDuplicate?`).
-      cases memberDuplicate? receiver member with
-      | some duplicate => exact okPost_error _
-      | none =>
-      dsimp only
       cases admitMember? ctx receiver prop with
       | none => exact okPost_error _
       | some reads =>
@@ -615,15 +610,13 @@ theorem okPost_openStructure {ctx : EvalCtx} (hc : BCtx top ctx) :
         · rename_i name
           split
           · rename_i found hfound
-            split
-            · exact okPost_error_bind _
-            · refine okPost_bind (okPost_pure (bnd_lookupLexicalDirect ha hfound)) (fun start hstart => ?_)
-              refine okPost_bind (tail start hstart) (fun r hr => ?_)
-              obtain ⟨endpoint, walked⟩ := r
-              cases endpoint with
-              | none => exact okPost_pure ha
-              | some value =>
-                exact okPost_bind (okPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
+            refine okPost_bind (okPost_pure (bnd_lookupLexicalDirect ha hfound)) (fun start hstart => ?_)
+            refine okPost_bind (tail start hstart) (fun r hr => ?_)
+            obtain ⟨endpoint, walked⟩ := r
+            cases endpoint with
+            | none => exact okPost_pure ha
+            | some value =>
+              exact okPost_bind (okPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
           · exact okPost_error_bind _
         · rename_i block
           refine okPost_bind (okPost_pure (childOfInContext_bnd ha hhead hc)) (fun start hstart => ?_)
@@ -666,11 +659,6 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
     cases hp : Algorithm.lookupPropDefAny? a n with
     | some p =>
       dsimp only
-      -- A member the receiver declares twice is refused (`memberDuplicate?`).
-      cases memberDuplicate? a n with
-      | some duplicate => exact okPost_error _
-      | none =>
-      dsimp only
       split
       · exact okPost_error _
       · split
@@ -706,19 +694,17 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
 theorem okPost_resolveOpen {ctx : EvalCtx} (hc : BCtx top ctx) (e : Expr) (he : BExpr top e) :
     OkPost (resolveOpen e ctx) (fun r => BAlg top r.1) := by
   unfold resolveOpen
+  refine okPost_bind (okPost_resolveAlgForOpen hc e he) (fun r hr => ?_)
+  obtain ⟨target, path⟩ := r
+  dsimp only at hr ⊢
+  refine okPost_bind (okPost_openStructure hc _ target hr) (fun r' hr' => ?_)
+  obtain ⟨provider, crossed⟩ := r'
+  dsimp only at hr' ⊢
   split
   · exact okPost_error _
-  · refine okPost_bind (okPost_resolveAlgForOpen hc e he) (fun r hr => ?_)
-    obtain ⟨target, path⟩ := r
-    dsimp only at hr ⊢
-    refine okPost_bind (okPost_openStructure hc _ target hr) (fun r' hr' => ?_)
-    obtain ⟨provider, crossed⟩ := r'
-    dsimp only at hr' ⊢
-    split
+  · split
     · exact okPost_error _
-    · split
-      · exact okPost_error _
-      · exact okPost_pure hr'
+    · exact okPost_pure hr'
 
 /-- The providers of a level's opens: each one a resolved target. -/
 theorem okPost_resolveAllOpens {a : Algorithm} {ctx : EvalCtx} (ha : BAlg top a) (hc : BCtx top ctx) :
@@ -868,11 +854,7 @@ theorem okPost_lookupLexicalPropertyRaw {a : Algorithm} {name : Ident} {ctx : Ev
       dsimp only
       have hsc : BScope top sc := by have := ha.parent; rw [hpa] at this; exact this
       cases hl : lookupInParentsStructuralProperty sc name with
-      | some r =>
-        dsimp only
-        split
-        · exact okPost_error _
-        · exact okPost_pure (bnd_lookupInParentsStructuralProperty hsc hl)
+      | some r => exact okPost_pure (bnd_lookupInParentsStructuralProperty hsc hl)
       | none =>
         dsimp only
         refine okPost_bind (okPost_lookupOpenPropertiesInChain ha hc) (fun r hr => ?_)
@@ -913,11 +895,6 @@ theorem okPost_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM 
       dsimp only
       cases hp : Algorithm.lookupPropDefAny? receiver member with
       | some p =>
-        dsimp only
-        -- A member the receiver declares twice is refused (`memberDuplicate?`).
-        cases memberDuplicate? receiver member with
-        | some duplicate => exact okPost_error _
-        | none =>
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact okPost_error _
@@ -1275,13 +1252,10 @@ theorem keepsNF_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM
     | some receiver =>
       dsimp only
       split
-      · -- A member the receiver declares twice is refused (`memberDuplicate?`).
-        split
+      · split
         · exact keepsNF_error _
-        · split
-          · exact keepsNF_error _
-          · exact keepsNF_bind (inert_noteMemberAccess _ _ _).keepsNF
-              (fun _ => keepsNF_aliasStepNavigate structureOf hs stepCtx notStatic rest _ _ _)
+        · exact keepsNF_bind (inert_noteMemberAccess _ _ _).keepsNF
+            (fun _ => keepsNF_aliasStepNavigate structureOf hs stepCtx notStatic rest _ _ _)
       · split
         · exact keepsNF_error _
         · exact keepsNF_error _
@@ -1930,7 +1904,7 @@ def exhaustedBinder : EvaluatorDialogue.Stop
   | .bindSequenceBuiltinArguments b metadata args _ _, s =>
       match collectSequenceCallableCallItems args with
       | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector &&
-          ci.need?.any (fun a => (residual? evalUnbounded s.needs.size a s).isSome)
+          (residual? evalUnbounded s.needs.size ci.need s).isSome
       | [] => false
   | _, _ => false
 

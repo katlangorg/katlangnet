@@ -687,12 +687,12 @@ public class MaintainedDocumentationConsistencyTests
             "what a returned callable leads an exported evaluation back to described as an open question of static exposure (decided 2026-12-06, Option K: a call result or a returned `.Algorithm` value adds no static requirement, and the read that reaches the detached invocation's input is refused)"
         },
         // EVALUATOR BODY COUNTS (2026-12-08): the per-body proof families range over the constructors of `EvalCall`, one
-        // arm of `evalStep` each, and that number changes with the evaluator; the Lean doc comments name the declaration
-        // instead of a count. So no current text states the stale count of 81 evaluator bodies or calls (`EvalCall` had 82
-        // constructors when the last of those comments was replaced).
+        // arm of `evalStep` each, and that number changes with the evaluator (81, then 82, then 81 again since the
+        // request for a cell-less argument was removed on 2026-12-12); the Lean doc comments and the ledger name the
+        // declaration instead of a count. So no current text states either count of evaluator bodies or calls.
         {
-            @"\bconstructor,\s+81\s+in\s+all\b|\b(?:all|the)\s+81\s+(?:`?EvalCall`?\s+|evaluator\s+)?(?:bodies|calls)\b",
-            "a hard-coded count of 81 evaluator bodies or calls (stale: the per-body proofs range over every `EvalCall` constructor; cite `EvalCall` or the enumerated declaration instead of a count)"
+            @"\bconstructor,\s+8[12]\s+in\s+all\b|\b(?:all|the)\s+8[12]\s+(?:`?EvalCall`?\s+|evaluator\s+)?(?:bodies|calls)\b",
+            "a hard-coded count of evaluator bodies or calls (81 and 82 have both been stale: the per-body proofs range over every `EvalCall` constructor; cite `EvalCall` or the enumerated declaration instead of a count)"
         },
         // NUMBERS IN ALIAS TARGETS (FWD-03, owner decision of 2026-12-08, option 2): a number in a written target is its
         // stored Decimal128 representation, all 128 bits, so two representations of one value are two targets. So no
@@ -722,11 +722,11 @@ public class MaintainedDocumentationConsistencyTests
         // which any level declares a name twice, and no lookup judges a duplicate or chooses between two declarations of
         // a name. So no current text names the removed C# repeat-noting lookups or the parent search's `duplicated`
         // verdict, says that a child or a dot edge reports the duplicate at its lookup, or that both evaluators refuse a
-        // lookup or a selection for it. Lean keeps its lookups' verdicts as arms no admitted program is expected to
-        // reach, and the Lean texts that describe those arms are not these shapes.
+        // lookup or a selection for it. Nor does it say that Lean keeps such verdicts as unreachable arms: they were
+        // removed with the frozen statements over them (owner decision of 2026-12-11).
         {
-            @"\bLookup(?:Member)?NotingRepeat\b|\bduplicated`?\s+verdict\s+of\b|\ba\s+child\s+reports\s+`?DuplicateProperty\b|\brefuses\s+a\s+name\s+its\s+nearest\s+declaring\s+level\s+declares\s+twice\b|\bboth\s+evaluators\s+refuse\s+(?:that\s+lookup|the\s+selection)\b|\bC#'s\s+one\s+walk\s+that\s+notes\s+the\s+duplicate\b",
-            "a duplicate refused by a lookup (the parent search, a dot edge or an `open` target's step) in C# or in both evaluators (superseded by the owner decision of 2026-12-10, option A-1: admission refuses a program in which any level declares a name twice, and no C# lookup judges a duplicate)"
+            @"\bLookup(?:Member)?NotingRepeat\b|\bduplicated`?\s+verdict\s+of\b|\ba\s+child\s+reports\s+`?DuplicateProperty\b|\brefuses\s+a\s+name\s+its\s+nearest\s+declaring\s+level\s+declares\s+twice\b|\bboth\s+evaluators\s+refuse\s+(?:that\s+lookup|the\s+selection)\b|\bC#'s\s+one\s+walk\s+that\s+notes\s+the\s+duplicate\b|\bLean\s+(?:still\s+)?keeps\s+(?:one\s+in\s+|its\s+lookups'\s+verdicts\b|the\s+unreachable\s+verdict\b|the\s+duplicate\s+arms?\b)",
+            "a duplicate refused by a lookup (the parent search, a dot edge or an `open` target's step) in C# or in both evaluators, or kept by Lean as an unreachable arm (superseded by the owner decision of 2026-12-10, option A-1: admission refuses a program in which any level declares a name twice, and no lookup judges a duplicate; the Lean arms were removed by the owner decision of 2026-12-11)"
         },
         // THE NEVER-PASSING READ (owner decision of 2026-12-09, Option B): a read through a statically known receiver
         // that can never pass its owner's access check is refused before the program runs. So no current text says that
@@ -737,23 +737,24 @@ public class MaintainedDocumentationConsistencyTests
         },
         // THE ONE DECLARATION RULE (owner decision of 2026-12-10, option B-2): one declaration identity is one written
         // declaration, compared whole at admission; a list built again with the same contents is the same declaration
-        // for admission, providers and cache keys, and Lean reads every view token of a declaration as that
-        // declaration. So no current text keys a level by the run's written storage (the `WrittenStorage` of the first
-        // candidate), says that a rebuilt list creates a distinct view or that a level's lists compare by reference, or
-        // that Lean requires distinct view tokens for, or refuses one view token on, two lists of one declaration, or
-        // refuses one declaration under two identity slots.
+        // for admission, providers and cache keys, and Lean has no token for a view of a declaration (the tokens
+        // B-2 left without meaning were removed by the owner decision of 2026-12-11). So no current text keys a level by
+        // the run's written storage (the `WrittenStorage` of the first candidate), says that a rebuilt list creates a
+        // distinct view or that a level's lists compare by reference, or that Lean requires distinct view tokens for,
+        // refuses one view token on, or reads every view token of, two lists of one declaration, or refuses one
+        // declaration under two identity slots.
         {
-            @"\bWrittenStorage\b|\bthe\s+run's\s+written\s+storage\b|\brebuilt\s+(?:nonempty\s+)?list\s+creates\s+a\s+distinct\s+view\b|\bcompares\s+a\s+level's\s+lists\s+by\s+reference\b|\brequires\s+distinct\s+view\s+tokens\b|\brefuses\s+one\s+view\s+token\b|\bone\s+declaration\s+under\s+two\s+identity\s+slots\b",
-            "list storage in keys, a rebuilt list as a distinct view, or view tokens that separate one declaration (superseded by the owner decision of 2026-12-10, option B-2: one declaration identity is one written declaration, and equal lists and every view of a declaration are that declaration)"
+            @"\bWrittenStorage\b|\bthe\s+run's\s+written\s+storage\b|\brebuilt\s+(?:nonempty\s+)?list\s+creates\s+a\s+distinct\s+view\b|\bcompares\s+a\s+level's\s+lists\s+by\s+reference\b|\brequires\s+distinct\s+view\s+tokens\b|\brefuses\s+one\s+view\s+token\b|\breads\s+every\s+view\s+(?:token\s+)?of\s+a\s+declaration\b|\bone\s+declaration\s+under\s+two\s+identity\s+slots\b",
+            "list storage in keys, a rebuilt list as a distinct view, or view tokens of one declaration (superseded by the owner decision of 2026-12-10, option B-2: one declaration identity is one written declaration, and equal lists are that declaration; Lean's view tokens were removed by the owner decision of 2026-12-11)"
         },
         // THE RULES THE ONE DECLARATION RULE REPLACED (owner decision of 2026-12-10, option B-2): C#'s alias declaration
         // rule and algorithm body rule are removed with their classes (`AliasDeclarationTargets`,
         // `AlgorithmDeclarationBodies`, their gates), their three violations and their message builders; the one rule is
         // `WrittenDeclarations`, `PreEvaluationAstViolation.DeclarationConflict` and `Evaluator.DeclarationConflictMessage`.
-        // Lean's ten former `AdmissionViolation` constructors and the replaced checks survive only as the definitions
-        // `FormerDeclarationRules.lean` keeps for the frozen layers, which name them legitimately, so they are not these
-        // shapes. So no current text names a removed C# class, violation or message builder, and no C# documentation
-        // cites a replaced Lean check (`<c>…Violation?</c>`) as the counterpart of a current one.
+        // Lean's copies of the replaced checks were removed with the frozen layers over them (owner decision of
+        // 2026-12-11); the ledger's record of the retired claims names them as retired. So no current text names a
+        // removed C# class, violation or message builder, and no C# documentation cites a replaced Lean check
+        // (`<c>…Violation?</c>`) as the counterpart of a current one.
         {
             @"\bAliasDeclarationTargets\b|\bAlgorithmDeclarationBodies\b|\bAliasDeclarationGate\b|\bAlgorithmBodyGate\b|\bPreEvaluationAstViolation\.(?:AliasDeclarationConflict|AliasDeclarationFieldConflict|AlgorithmBodyConflict)\b|\bEvaluator\.(?:AliasDeclarationConflictMessage|AliasDeclarationFieldConflictMessage|AlgorithmBodyConflictMessage)\b|<c>(?:hostProvenance|aliasDeclaration|aliasDeclarationField|declarationIdentity|propertyIdentity|ownerView|ownerOpens|internalStep|declarationStructure|algorithmBody)Violation\?</c>",
             "a C# class, violation or message builder of the replaced alias declaration and algorithm body rules, or a replaced Lean check cited from C# (superseded by the owner decision of 2026-12-10, option B-2: the one declaration rule, `WrittenDeclarations` in C# and `declarationViolation?` in Lean)"

@@ -27,22 +27,6 @@ verdict or take verdict step is refused) and the duplicate name rule
 (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: one name, one declaration per
 level), and each `EvalM` entry is ONE
 explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toError`.
-`TypedAdmission` proves the translated check equal to the former `Except Error Unit` check, and
-`PureAdmission` the lift of that check equal to the former `EvalM` walk, for every input; both name
-the program check as it stood before the materializer refusal (`MaterializerAdmission`), which
-equals the check before the field rule (`AliasFieldAdmission.targetOnlyCheckProgramAdmission`) on
-every program that does not hold the materializer, which in turn equals the check before the
-declaration identity rules (`IdentityCoherenceAdmission.identityTrustingCheckProgramAdmission`) on
-every program the field rule does not refuse, which equals the check before the internal step rule
-(`InternalStepAdmission.stepAdmittingCheckProgramAdmission`) on every program the declaration
-identity rules do not refuse, which equals the check before the declaration structure rules
-(`DeclarationStructureAdmission.structureTrustingCheckProgramAdmission`) on every program where the
-internal step rule's diagnostic does not take precedence (`InternalStepAdmission.stepRefusal?`), which
-equals the check before the duplicate name rule
-(`DuplicateNameAdmission.duplicateAdmittingCheckProgramAdmission`) on every program where the declaration
-structure rules' diagnostic does not take precedence (`DeclarationStructureAdmission.structureRefusal?`),
-which equals the current check on every program where the duplicate name rule's diagnostic does not
-take precedence (`DuplicateNameAdmission.duplicateRefusal?`).
 
 * **Former bodies** (§ 1): each former `partial` body, verbatim, is an equation of the total
   definition (`*_equation`); the validation walk's bodies are stated in
@@ -167,8 +151,7 @@ theorem ScopeCtx.staticChain_equation (s : ScopeCtx) :
 
 /-- The body of `validateAlgorithmTree`, as written: its `partial` predecessor's, plus the two
     clause-family collector checks of Q-47 (a direct collector, a repeated collecting name), in the
-    pure walk's monad `Except AdmissionViolation Unit`, each former error its violation (the former
-    errors are their translations, `TypedAdmission.untypedAlgorithmTree_eq`). -/
+    pure walk's monad `Except AdmissionViolation Unit`, each former error its violation. -/
 theorem validateAlgorithmTree_equation (a : Algorithm) (name : Ident) (chain : List Algorithm)
     (aliases : Nat) :
     validateAlgorithmTree a name chain aliases = (do

@@ -1265,17 +1265,14 @@ never an open), and applies the provider rule to THAT structure — so `open A` 
 `Lib`'s own provider, and `open A, Lib` is one provider. (The resolution `resolveAlgForOpen` is a
 plain total definition; this theorem is its composition with the provider rule.) The target's
 ADMISSIONS (ledger R-1, the `open`-target rule) are its path's, then those of the reference paths its
-structure crosses, in that order. A target whose name head's nearest declaring level declares that
-name twice is refused before its path (`openTargetHeadDuplicate?`, owner decision 2026-12-05), so the
-composition assumes no such refusal (`hd`). -/
+structure crosses, in that order. -/
 theorem resolveOpen_opens_the_target_structure (e : Expr) (ctx : EvalCtx) (a provider : Algorithm)
     (path crossed : List OpenAdmission) (state state' state'' : EvalState)
-    (hd : openTargetHeadDuplicate? e ctx = none)
     (h : (resolveAlgForOpen e ctx).runState state = (.ok (a, path), state'))
     (hs : (openStructure (openStructureFuel a) ctx a).runState state' = (.ok (provider, crossed), state''))
     (hb : provider.isBuiltin = false) (hr : provider.requiresArguments = false) :
     (resolveOpen e ctx).runState state = (.ok (provider, path ++ crossed), state'') := by
-  rw [resolveOpen, hd]
+  rw [resolveOpen]
   show ((resolveAlgForOpen e ctx).runState >>= fun a => _) state = _
   simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
   rw [h]
@@ -4004,7 +4001,7 @@ theorem filter_predicate_is_a_callback_slot :
 /-- Builtin call-item assembly evaluates nothing (CALL-02, CALL-03): one item per received
 argument, carrying that argument's cell, and no value, recorded failure or projected callable. -/
 theorem call_item_assembly_evaluates_nothing (args : List ResolvedArgumentAlgorithm) :
-    (collectSequenceCallableCallItems args).map (·.need?) = args.map (·.need?)
+    (collectSequenceCallableCallItems args).map (·.need) = args.map (·.need)
     ∧ ∀ item ∈ collectSequenceCallableCallItems args,
         item.value? = none ∧ item.error? = none ∧ item.callable? = none := by
   constructor
@@ -4014,23 +4011,11 @@ theorem call_item_assembly_evaluates_nothing (args : List ResolvedArgumentAlgori
     obtain ⟨arg, _, rfl⟩ := h
     exact ⟨rfl, rfl, rfl⟩
 
-/-- A CALLBACK control item WITHOUT a need cell binds the item's algorithm channel, and nothing
-else: the item's value and any value failure are never consulted (CALL-03). (Production items
-are need-backed: `callback_control_transports_need_address`.) -/
-theorem callback_control_binds_only_the_algorithm_channel
-    (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor) (item : CallableCallItem)
-    (alg : Algorithm) (hk : descriptor.kind = .algorithm) (ha : item.algorithm? = some alg)
-    (hn : item.need? = none) :
-    runEvalM (prepareSequenceBuiltinSuffixArgItem b descriptor item)
-      = .ok (.algorithm alg) := by
-  simp [prepareSequenceBuiltinSuffixArgItem, hk, ha, hn, runEvalM]
-  rfl
-
 /-- A suspended callback control transports its address without changing the heap. -/
 theorem callback_control_transports_need_address
     (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor) (item : CallableCallItem)
     (address : Nat) (state : EvalState) (hk : descriptor.kind = .algorithm)
-    (hn : item.need? = some address) :
+    (hn : item.need = address) :
     (prepareSequenceBuiltinSuffixArgItem b descriptor item).run state =
       .ok (.needAlgorithm address, state) := by
   simp [prepareSequenceBuiltinSuffixArgItem, hk, hn]
@@ -4046,17 +4031,15 @@ theorem value_control_binds_its_established_value
   rfl
 
 /-- A VALUE control item carrying ONLY a recorded failure reports that failure: preparation
-never evaluates the slot again, so a failure cannot be retried into a different outcome (PV-05).
-(Production items, whose placeholder algorithm accepts zero arguments, behave the same by
-inspection; not proved here.) -/
+never evaluates the slot again, so a failure cannot be retried into a different outcome (PV-05). -/
 theorem value_control_reports_a_bare_recorded_failure
-    (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor) (err : Error)
+    (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor) (address : Nat) (err : Error)
     (hk : descriptor.kind = .value) (hd : descriptor.deferred = false) :
-    runEvalM (prepareSequenceBuiltinSuffixArgItem b descriptor { error? := some err })
+    runEvalM (prepareSequenceBuiltinSuffixArgItem b descriptor { need := address, error? := some err })
       = .error err := by
   cases b <;>
     simp [prepareSequenceBuiltinSuffixArgItem, demandedSequenceBuiltinValue, hk, hd,
-      sequenceBuiltinValueDemandErrorWith?, CallableCallItem.named?, runEvalM] <;> rfl
+      sequenceBuiltinValueDemandErrorWith?, runEvalM] <;> rfl
 
 /-- A DEFERRED value control (lazy `reduce` accumulators, November 2026) is retained exactly as
 supplied: preparation consults neither its value nor its failure, demands nothing, and leaves
@@ -4080,11 +4063,10 @@ theorem demanded_value_control_reads_its_established_value
 /-- ... and of one carrying ONLY a recorded failure, that failure: the demand is never repeated,
 so `reduce`'s `initial` reports the failure its one demand established (PV-05). -/
 theorem demanded_value_control_reports_a_bare_recorded_failure
-    (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor) (err : Error) :
-    runEvalM (demandedSequenceBuiltinValue b descriptor { error? := some err }) = .error err := by
+    (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor) (address : Nat) (err : Error) :
+    runEvalM (demandedSequenceBuiltinValue b descriptor { need := address, error? := some err }) = .error err := by
   cases b <;>
-    simp [demandedSequenceBuiltinValue, sequenceBuiltinValueDemandErrorWith?,
-      CallableCallItem.named?, runEvalM] <;> rfl
+    simp [demandedSequenceBuiltinValue, sequenceBuiltinValueDemandErrorWith?, runEvalM] <;> rfl
 
 /-- `reduce`'s controls: the reducer is a callback, and `initial` is the ONE deferred value. -/
 theorem reduce_initial_is_a_deferred_value_control :

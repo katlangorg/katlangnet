@@ -1114,7 +1114,7 @@ theorem family_step_agreement (p : Option ScopeCtx) (o : List Expr) (br : List C
     sourced supply (`ordinary_builtin_is_step_application`). -/
 def stepArguments (cells : List NeedSupply.Sourced) : List ResolvedArgumentAlgorithm :=
   cells.map fun (address, source?) =>
-    ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)
+    ({ need := address, source? := source? } : ResolvedArgumentAlgorithm)
 
 theorem finite_withCtx {α : Type} (c : String) {B : EvalRec → EvalM α} (hB : Finite B) :
     Finite (fun rec => withCtx c (B rec)) := by
@@ -1773,9 +1773,9 @@ def boundCell (bindings : NeedEnv) (name : Ident) : EvalM Nat :=
   | some address => pure address
   | none => throw (Error.illegalInEval s!"unbound builtin parameter {name}")
 
-/-- The cell-backed step argument the arms pass the drivers. -/
+/-- The step argument the arms pass the drivers. -/
 def stepArgument (stepCell : Nat) : ResolvedArgumentAlgorithm :=
-  { algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some stepCell }
+  { need := stepCell }
 
 /-- The arms' captured setup (`metaLoopCaptureSourced` at the evaluator's channels): the step and
     the plan's sourced supply, the state the first round runs over. -/
@@ -1788,7 +1788,7 @@ def loopCapture (rec : EvalRec) (bindings : NeedEnv) : EvalM (ResolvedArgumentAl
 /-- The `repeat` arm's count demand. -/
 def countDemand (rec : EvalRec) (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx)
     (env : ValEnv) : EvalM Int := do
-  expectInt (<- rec.evalArgumentValue { c with need? := some (<- boundCell bindings "count") } ctx env)
+  expectInt (<- rec.evalArgumentValue { c with need := (<- boundCell bindings "count") } ctx env)
 
 /-- A driver, then the loop's separate final boundary (LOOP-07): the final state's cells are
     demanded by address; a written slot plays no part in materialization. -/
@@ -1823,12 +1823,12 @@ def repeatBinding (rec : EvalRec) (c : ResolvedArgumentAlgorithm) (ctx : EvalCtx
   | some bindings => repeatTail rec c bindings ctx env
   | _ => throw Error.badArity
 
-/-- The `repeat` arm: its cells, THE one binder over its signature, then its tail. -/
+/-- The `repeat` arm: THE one binder over its signature and its arguments' cells, then its tail. -/
 def repeatBody (rec : EvalRec) (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalM CountedResult :=
-  [a, c].mapM (fun arg => rec.argumentNeed arg ctx env) >>= fun cells =>
-    bindNeedPatterns rec.bindingChannels ((builtinSignature .repeatBuiltin).map NeedPattern.ofParameter) cells >>=
-      repeatBinding rec c ctx env
+  bindNeedPatterns rec.bindingChannels ((builtinSignature .repeatBuiltin).map NeedPattern.ofParameter)
+      [a.need, c.need] >>=
+    repeatBinding rec c ctx env
 
 /-- The `while` arm once its binding is formed. -/
 def whileTail (rec : EvalRec) (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
@@ -1844,9 +1844,8 @@ def whileBinding (rec : EvalRec) (ctx : EvalCtx) (env : ValEnv) : Option NeedEnv
 /-- The `while` arm. -/
 def whileBody (rec : EvalRec) (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalM CountedResult :=
-  [a].mapM (fun arg => rec.argumentNeed arg ctx env) >>= fun cells =>
-    bindNeedPatterns rec.bindingChannels ((builtinSignature .whileBuiltin).map NeedPattern.ofParameter) cells >>=
-      whileBinding rec ctx env
+  bindNeedPatterns rec.bindingChannels ((builtinSignature .whileBuiltin).map NeedPattern.ofParameter) [a.need] >>=
+    whileBinding rec ctx env
 
 /-- **THE INSTALLATION.** The `repeat` arm of `applyBuiltinCounted` IS these stages, at every evaluator
     answer: an exact definitional equation over the real channels. -/
@@ -2158,14 +2157,6 @@ def adapterRead (s : EvalState) (plan : Nat) : EvalState :=
   { adapterPushed s plan with
     needs := evaluatedAt (adapterPushed s plan).needs s.needs.size (.callRef plan, 1) }
 
-theorem argumentNeed_cell (arg : ResolvedArgumentAlgorithm) (p : Nat) (h : arg.need? = some p)
-    (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
-    (evalUnbounded (.argumentNeed arg ctx env)).runState s = (.ok p, s) := by
-  refine production_of_answer_free (.argumentNeed arg ctx env) s _ (fun rec => ?_) nofun
-  show (EvalBody.argumentNeed rec arg ctx env).runState s = _
-  simp only [EvalBody.argumentNeed, h]
-  rfl
-
 theorem repeat_binder_run (ch : NeedChannels) (p c : Nat) (s : EvalState) (shape : NeedPlan.CallShape)
     (h : NeedPlan.shapeAt? s.needs p = some shape) :
     (bindNeedPatterns ch ((builtinSignature .repeatBuiltin).map NeedPattern.ofParameter) [p, c]).runState s =
@@ -2283,11 +2274,11 @@ theorem capture_view_fails (bindings : NeedEnv) (s t : EvalState) (plan : Nat) (
       plan).runState (adapterRead s plan) = _ from hv]
   rw [hm]
 
-/-- The `repeat` arm's setup prefix at production, for cell-backed arguments of a captured call. -/
+/-- The `repeat` arm's setup prefix at production, for the arguments of a captured call. -/
 structure RepeatPrefix (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan cnt : Nat)
     (s : EvalState) : Prop where
-  stepNeed : a.need? = some plan
-  countNeed : c.need? = some cnt
+  stepNeed : a.need = plan
+  countNeed : c.need = cnt
   isPlan : ∃ shape, NeedPlan.shapeAt? s.needs plan = some shape
 
 /-- The binding the `repeat` arm forms. -/
@@ -2299,15 +2290,8 @@ theorem repeat_body_prefix (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (en
       (repeatTail evalUnbounded c (repeatBindings s cnt) ctx env).runState (adapterPushed s plan) := by
   obtain ⟨shape, hshape⟩ := h.isPlan
   unfold repeatBody
-  rw [EvalM.bind_runState, KatLang.NeedControl.Schedule.mapM_schedule]
-  simp only [KatLang.NeedControl.Schedule.schedule]
-  rw [show (EvalRec.argumentNeed evalUnbounded a ctx env).runState s = (.ok plan, s) from
-      argumentNeed_cell a plan h.stepNeed ctx env s]
-  dsimp only
-  rw [show (EvalRec.argumentNeed evalUnbounded c ctx env).runState s = (.ok cnt, s) from
-      argumentNeed_cell c cnt h.countNeed ctx env s]
-  simp only [EvalM.bind_runState]
-  rw [repeat_binder_run (EvalRec.bindingChannels evalUnbounded) plan cnt s shape hshape]
+  rw [h.stepNeed, h.countNeed, EvalM.bind_runState,
+    repeat_binder_run (EvalRec.bindingChannels evalUnbounded) plan cnt s shape hshape]
   rfl
 
 theorem repeat_tail_capture_fails (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx)
@@ -2499,7 +2483,7 @@ theorem repeat_builtin_count_one {a c : ResolvedArgumentAlgorithm} {ctx : EvalCt
 /-- The `while` arm's complete successful setup. -/
 structure WhileSetup (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan : Nat)
     (s s₂ s₃ : EvalState) (sourced : List NeedSupply.Sourced) (stepCell : Nat) (name : String) : Prop where
-  stepNeed : a.need? = some plan
+  stepNeed : a.need = plan
   isPlan : ∃ shape, NeedPlan.shapeAt? s.needs plan = some shape
   capture : CaptureRun plan (adapterRead s plan) s₂ s₃ sourced stepCell
   stepName : (loopStepName "while" (stepArgument stepCell)).runState s₃ = (.ok name, s₃)
@@ -2512,12 +2496,8 @@ theorem while_setup_stages {a : ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env 
       (whileAfterSetup evalUnbounded (stepArgument stepCell) ctx env name sourced).runState s₃ := by
   obtain ⟨shape, hshape⟩ := h.isPlan
   unfold whileBody
-  rw [EvalM.bind_runState, KatLang.NeedControl.Schedule.mapM_schedule]
-  simp only [KatLang.NeedControl.Schedule.schedule]
-  rw [show (EvalRec.argumentNeed evalUnbounded a ctx env).runState s = (.ok plan, s) from
-      argumentNeed_cell a plan h.stepNeed ctx env s]
-  simp only [EvalM.bind_runState]
-  rw [while_binder_run (EvalRec.bindingChannels evalUnbounded) plan s shape hshape]
+  rw [h.stepNeed, EvalM.bind_runState,
+    while_binder_run (EvalRec.bindingChannels evalUnbounded) plan s shape hshape]
   show (whileTail evalUnbounded [("step", s.needs.size)] ctx env).runState (adapterPushed s plan) = _
   unfold whileTail
   rw [EvalM.bind_runState, capture_run _ s s₂ s₃ plan stepCell sourced rfl h.capture]
@@ -2635,7 +2615,7 @@ theorem repeatBindings_cells (s : EvalState) (cnt : Nat) :
 theorem countDemand_run (c : ResolvedArgumentAlgorithm) (s₀ s : EvalState) (cnt : Nat) (ctx : EvalCtx)
     (env : ValEnv) :
     (countDemand evalUnbounded c (repeatBindings s₀ cnt) ctx env).runState s =
-      (evalArgumentValue { c with need? := some cnt } ctx env >>= expectInt).runState s := by
+      (evalArgumentValue { c with need := cnt } ctx env >>= expectInt).runState s := by
   unfold countDemand
   rw [EvalM.bind_runState, boundCell_run _ "count" cnt s (repeatBindings_cells s₀ cnt).2]
   rfl
@@ -2655,14 +2635,9 @@ theorem loopStepName_run (loopName : String) (step : ResolvedArgumentAlgorithm) 
       cases c with
       | mk sus _ _ _ _ _ _ => cases sus <;> exact ⟨_, rfl⟩
   unfold loopStepName
-  dsimp only
-  cases hn : step.need? with
-  | none => exact ⟨_, rfl⟩
-  | some a =>
-    dsimp only
-    obtain ⟨w, hw⟩ := hsrc a
-    rw [EvalM.bind_runState, hw]
-    exact ⟨_, rfl⟩
+  obtain ⟨w, hw⟩ := hsrc step.need
+  rw [EvalM.bind_runState, hw]
+  exact ⟨_, rfl⟩
 
 /-! ## 11. The `repeat` round's dispatch, both directions
 

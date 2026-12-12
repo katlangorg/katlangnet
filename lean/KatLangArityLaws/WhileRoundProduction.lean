@@ -95,43 +95,34 @@ def Passes (a : Algorithm) : Prop := ∀ s, (ActivatedBody.check a).runState s =
 /-- The body checks fail with `e` (state-free). -/
 def Fails (a : Algorithm) (e : Error) : Prop := ∀ s, (ActivatedBody.check a).runState s = (.error e, s)
 
-theorem check_duplicate (a : Algorithm) (n : Ident) (h : a.findDuplicatePropName = some n) :
-    Fails a (Error.duplicateProperty n) := by
-  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, h]; rfl
-
-theorem check_conditional (a : Algorithm) (err : Error) (hd : a.findDuplicatePropName = none)
+theorem check_conditional (a : Algorithm) (err : Error)
     (hc : conditionalValueAccessError? "conditional" a = some err) : Fails a err := by
-  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hc]; rfl
 
 theorem check_missing_output (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
     (pr : List PropDef) (d : Option PropertyIdentity)
-    (hd : (Algorithm.mk p pp o pr [] d).findDuplicatePropName = none)
     (hc : conditionalValueAccessError? "conditional" (Algorithm.mk p pp o pr [] d) = none) :
     Fails (Algorithm.mk p pp o pr [] d) (Error.missingOutput .own) := by
-  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hc]; rfl
 
-/-- A user body with written output and no duplicate property passes the checks. -/
+/-- A user body with written output passes the checks. -/
 theorem check_user_passes (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
     (pr : List PropDef) (e : Expr) (rows : List Expr) (d : Option PropertyIdentity)
-    (hd : (Algorithm.mk p pp o pr (e :: rows) d).findDuplicatePropName = none)
     (hc : conditionalValueAccessError? "conditional" (Algorithm.mk p pp o pr (e :: rows) d) = none) :
     Passes (Algorithm.mk p pp o pr (e :: rows) d) := by
-  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hc]; rfl
 
 /-- The checks are state-free: they pass or fail with one error, whatever the state. -/
 theorem check_dichotomy (a : Algorithm) : Passes a ∨ ∃ e, Fails a e := by
-  cases hd : a.findDuplicatePropName with
-  | some n => exact .inr ⟨_, check_duplicate a n hd⟩
+  cases hc : conditionalValueAccessError? "conditional" a with
+  | some err => exact .inr ⟨_, check_conditional a err hc⟩
   | none =>
-    cases hc : conditionalValueAccessError? "conditional" a with
-    | some err => exact .inr ⟨_, check_conditional a err hd hc⟩
-    | none =>
-      cases a with
-      | mk p pp o pr out d =>
-        cases out with
-        | nil => exact .inr ⟨_, check_missing_output p pp o pr d hd hc⟩
-        | cons e rows => exact .inl (check_user_passes p pp o pr e rows d hd hc)
-      | _ => left; intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
+    cases a with
+    | mk p pp o pr out d =>
+      cases out with
+      | nil => exact .inr ⟨_, check_missing_output p pp o pr d hc⟩
+      | cons e rows => exact .inl (check_user_passes p pp o pr e rows d hc)
+    | _ => left; intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hc]; rfl
 
 /-- Whether a body entry that is NOT a call records a lexical activation (`enterAlgorithmBody`
     without the invocation mark): a body with parameters or a local-only property does; a
@@ -741,7 +732,7 @@ theorem runNeedWhileRound_builtin (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (
     (runNeedWhileRound (.builtin b) ctx env cells stepName).runState s =
       (withCtx s!"while evaluating call to {stepName}" do
         let out ← applyBuiltinCountedResolved b (cells.map fun (address, source?) =>
-          ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
+          ({ need := address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
         WhileRound.ofSupply (loopStepBuiltinRows out)).runState s := by
   rw [runNeedWhileRound_unfolds _ ctx env cells stepName s hc]; rfl
 
@@ -877,12 +868,12 @@ theorem runNeedWhileRound_builtin_folds (b : Builtin) (ctx : EvalCtx) (env : Val
     (stepName : String) (s : EvalState)
     (hc : ProductionCompletes (withCtx s!"while evaluating call to {stepName}" do
         let out ← applyBuiltinCountedResolved b (cells.map fun (address, source?) =>
-          ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
+          ({ need := address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
         WhileRound.ofSupply (loopStepBuiltinRows out)) s) :
     (runNeedWhileRound (.builtin b) ctx env cells stepName).runState s =
       (withCtx s!"while evaluating call to {stepName}" do
         let out ← applyBuiltinCountedResolved b (cells.map fun (address, source?) =>
-          ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
+          ({ need := address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
         WhileRound.ofSupply (loopStepBuiltinRows out)).runState s :=
   runNeedWhileRound_folds _ ctx env cells stepName s hc
 

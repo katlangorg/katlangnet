@@ -323,7 +323,6 @@ theorem link_cell_keeps_its_evaluator (r : Nat) (source receiver fallback : Expr
       | receiver => exact absurd h hrole
       | supplied => rfl
       | link => rfl
-      | stageCallback => rfl
   dsimp only
   rw [EvalM.bind_runState, isInvocationReceiver_run, hb]
   rfl
@@ -770,30 +769,9 @@ theorem select_member (ctx : EvalCtx) (target : Expr) (N : Ident) (owner owner' 
     dsimp only at hsel
     split at hsel
     · cases hsel
-    · split at hsel
-      · cases hsel
-      · rename_i hacc
-        cases hsel
-        exact ⟨rfl, rfl, hacc⟩
-
-/-- A member selection names a member its receiver declares once: a member declared twice is refused
-    (`memberDuplicate?`, the duplicate refusal of a direct member selection). -/
-theorem select_member_unique (ctx : EvalCtx) (target : Expr) (N : Ident) (owner owner' : Algorithm) (p : PropDef)
-    {reads : List Nat} (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner' p reads)) :
-    memberDuplicate? owner N = none := by
-  unfold selectDotEdge at hsel
-  dsimp only at hsel
-  cases hd : memberDuplicate? owner N with
-  | none => rfl
-  | some e =>
-    cases hq : Algorithm.lookupPropDefAny? owner N with
-    | none =>
-      rw [hq] at hsel
-      dsimp only at hsel
-      split at hsel <;> cases hsel
-    | some q =>
-      rw [hq, hd] at hsel
+    · rename_i hacc
       cases hsel
+      exact ⟨rfl, rfl, hacc⟩
 
 /-- **The receiver premise, discharged for a named receiver.** For `n.N` with `n` a name, the
     plan's structural projection of the argumentless path and the production receiver probe make
@@ -807,7 +785,6 @@ theorem member_projection_of_probe (n N : Ident) (fallback : Expr) (ctx : EvalCt
     (projectNeedStructuralMember (.dotMember (.resolve n) N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s') := by
   obtain ⟨-, hlook, hacc⟩ := select_member ctx (.resolve n) N owner owner p hsel
-  have hunique := select_member_unique ctx (.resolve n) N owner owner p hsel
   have hpc : ProductionCompletes (resolveDotReceiver? (.resolve n) ctx) s := by
     unfold ProductionCompletes; rw [hprobe]; nofun
   have hpu := production_unfolds (.resolveDotReceiver? (.resolve n) ctx) s hpc
@@ -857,8 +834,6 @@ theorem member_projection_of_probe (n N : Ident) (fallback : Expr) (ctx : EvalCt
         rw [hs]
         dsimp only
         rw [hlook]
-        dsimp only
-        rw [hunique]
         dsimp only
         rw [hacc]
         simp only [noteMemberAccess_unmarked _ _ _ hq]
@@ -1055,13 +1030,12 @@ def headParam? : Expr → Option Ident
   | _ => none
 
 /-- **One member step of the plan's projection.** When the receiver's projected structure is `owner`
-    at `s'` and `owner` declares the accessible member `p` named `N` once (a member declared twice is
-    refused, `memberDuplicate?`), the structural projection of the argumentless path `target.N` is
-    `p`'s member, wired to `owner`, at `s'`. -/
+    at `s'` and `owner` declares the accessible member `p` named `N`, the structural projection of the
+    argumentless path `target.N` is `p`'s member, wired to `owner`, at `s'`. -/
 theorem member_projection_run (target : Expr) (N : Ident) (fallback : Expr) (ctx : EvalCtx) (s s' : EvalState)
     (owner : Algorithm) (p : PropDef)
     (hstruct : (projectedStructure target ctx).runState s = (.ok (some owner), s'))
-    (hlook : Algorithm.lookupPropDefAny? owner N = some p) (hunique : memberDuplicate? owner N = none)
+    (hlook : Algorithm.lookupPropDefAny? owner N = some p)
     (hacc : memberAccessible? ctx owner p = true)
     (hq : ctx.inputRecord = none) :
     (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
@@ -1092,8 +1066,6 @@ theorem member_projection_run (target : Expr) (N : Ident) (fallback : Expr) (ctx
         rw [hs']
         dsimp only
         rw [hlook]
-        dsimp only
-        rw [hunique]
         dsimp only
         rw [hreads]
         simp only [noteMemberAccess_unmarked _ _ _ hq]
@@ -1303,15 +1275,6 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
           | some q =>
             rw [hl] at hprobe'
             dsimp only at hprobe'
-            -- A member the receiver declares twice is refused (`memberDuplicate?`).
-            cases hdup : memberDuplicate? a n with
-            | some d =>
-              rw [hdup] at hprobe'
-              dsimp only at hprobe'
-              cases hprobe'
-            | none =>
-            rw [hdup] at hprobe'
-            dsimp only at hprobe'
             split at hprobe'
             · cases hprobe'
             · rename_i hacc
@@ -1340,7 +1303,7 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
                   have hacc' : memberAccessible? ctx a q = true := memberAccessible?_of_admitMember? hacc
                   have ih := probe_is_projected_structure o ctx s s1 a n q hpo hl
                     (fun x o' t hx => hnorm x o' t (by simpa [headParam?] using hx)) hq
-                  have hstep := member_projection_run o n fb ctx s s1 a q ih hl hdup hacc' hq
+                  have hstep := member_projection_run o n fb ctx s s1 a q ih hl hacc' hq
                   unfold projectedStructure
                   rw [bind_run, hstep]
                   exact hst
@@ -1377,10 +1340,9 @@ theorem member_projection_of_selection (target : Expr) (N : Ident) (fallback : E
   cases alg? with
   | none => simp [selectDotEdge] at hsel
   | some owner' =>
-    have hunique := select_member_unique ctx target N owner' owner p hsel
     obtain ⟨rfl, hlook, hacc⟩ := select_member ctx target N owner' owner p hsel
     exact member_projection_run target N fallback ctx s s' owner p
-      (probe_is_projected_structure target ctx s s' owner N p hprobe hlook hnorm hq) hlook hunique
+      (probe_is_projected_structure target ctx s s' owner N p hprobe hlook hnorm hq) hlook
       (memberAccessible?_of_admitMember? hacc) hq
 
 /-- A receiver that is not rooted at a parameter has no parameter head. -/
@@ -1678,12 +1640,10 @@ theorem lookup_local_inert (top : Algorithm) (n : Ident) (ctx : EvalCtx) (prop :
   rw [h]
   rfl
 
-/-- A name an ENCLOSING scope declares once is looked up without reading or changing the state (a
-    declaring level that declares it twice refuses it, `parentPropertyDuplicate?`). -/
+/-- A name an ENCLOSING scope declares is looked up without reading or changing the state. -/
 theorem lookup_parent_inert (top : Algorithm) (n : Ident) (ctx : EvalCtx) (sc : ScopeCtx) (r : ResolvedProperty)
     (h : Algorithm.lookupPropDefAny? top n = none) (hp : Algorithm.parent top = some sc)
-    (hr : lookupInParentsStructuralProperty sc n = some r) (hd : parentPropertyDuplicate? sc n = none)
-    (t : EvalState) :
+    (hr : lookupInParentsStructuralProperty sc n = some r) (t : EvalState) :
     (lookupLexicalPropertyRaw top n ctx).runState t = (.ok r, t) := by
   unfold lookupLexicalPropertyRaw
   rw [h]
@@ -1691,20 +1651,17 @@ theorem lookup_parent_inert (top : Algorithm) (n : Ident) (ctx : EvalCtx) (sc : 
   rw [hp]
   dsimp only
   rw [hr]
-  dsimp only
-  rw [hd]
   rfl
 
-/-- One declared (once), accessible, structure-normal member step keeps the navigation inert. -/
+/-- One declared, accessible, structure-normal member step keeps the navigation inert. -/
 theorem navInert_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (a : Algorithm) (q : PropDef)
     (h : NavInert o ctx a) (hl : Algorithm.lookupPropDefAny? a n = some q)
-    (hunique : memberDuplicate? a n = none)
     (hacc : memberAccessible? ctx a q = true)
     (hn : structureNormal (childOfInContext a q.alg ctx) = true)
     (hq : ctx.inputRecord = none) :
     NavInert (.dotMember o n fb none) ctx (childOfInContext a q.alg ctx) := by
   intro t
-  have hstep := member_projection_run o n fb ctx t t a q (h t) hl hunique hacc hq
+  have hstep := member_projection_run o n fb ctx t t a q (h t) hl hacc hq
   unfold projectedStructure
   rw [bind_run, hstep]
   dsimp only

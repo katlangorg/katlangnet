@@ -113,7 +113,7 @@ theorem public_probe_boundary (program : Expr) (rows : RootRowInputs) :
       ∀ n, ∀ entry ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
         ∀ b md args ctx env ci rest a,
           entry.call = .bindSequenceBuiltinArguments b md args ctx env →
-          collectSequenceCallableCallItems args = ci :: rest → ci.need? = some a →
+          collectSequenceCallableCallItems args = ci :: rest → ci.need = a →
           a < entry.state.needs.size ∧
             ∀ next t, residual? evalUnbounded entry.state.needs.size a entry.state = some (next, t) →
               ∃ i x cell, i ≤ a ∧ x ≤ a ∧ NonDescendingHop evalUnbounded a entry.state x i ∧
@@ -126,7 +126,7 @@ theorem public_probe_boundary (program : Expr) (rows : RootRowInputs) :
   rw [call] at valid
   have allItems := AddressInvariant.collectItems_valid valid.1
   rw [items] at allItems
-  have live := (allItems ci List.mem_cons_self).1 a addr
+  have live : a < e.state.needs.size := addr ▸ (allItems ci List.mem_cons_self).1
   exact ⟨live, fun _ _ exhausted => exhausted_birth live exhausted⟩
 
 private abbrev Neutral (rec : EvalRec) (t : EvalState) (a k : Nat) : Prop :=
@@ -251,7 +251,7 @@ theorem public_probeFuel_iff_bounded (program : Expr) (rows : RootRowInputs) :
         ∀ b md args ctx env ci rest a,
         e.call = .bindSequenceBuiltinArguments b md args ctx env →
         collectSequenceCallableCallItems args = ci :: rest → rest.length = md.suffixArgs.length →
-        b.readsRetainedCollector = true → ci.need? = some a →
+        b.readsRetainedCollector = true → ci.need = a →
         a < e.state.needs.size ∧ ((∀ k, ProbeFuel evalUnbounded b args k e.state) ↔
           ∀ next t, residual? evalUnbounded e.state.needs.size a e.state = some (next, t) →
             ∀ j, 0 < j → j ≤ t.needs.size →

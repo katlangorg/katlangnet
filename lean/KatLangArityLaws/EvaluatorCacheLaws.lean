@@ -1208,10 +1208,6 @@ theorem EvalBody.invokeNeed_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec
     Preserves R (EvalBody.invokeNeed rec arg) := by
   unfold EvalBody.invokeNeed; pres_tac
 
-theorem EvalBody.argumentNeed_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Preserves R (EvalBody.argumentNeed rec arg ctx env) := by
-  unfold EvalBody.argumentNeed; pres_tac
-
 theorem EvalBody.runNeedStepSlots_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     Preserves R (EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
   unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; pres_tac
@@ -1499,7 +1495,6 @@ theorem evalStep_preserves
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_pres rec hrec callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_pres rec hrec callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_pres rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_pres rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_pres rec hrec step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_pres rec hrec step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_pres rec hrec a ctx env
@@ -1591,7 +1586,6 @@ theorem evalStep_preserves_other (rec : EvalRec) (hrec : ∀ c, Preserves R (rec
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_pres rec hrec callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_pres rec hrec callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_pres rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_pres rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_pres rec hrec step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_pres rec hrec step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_pres rec hrec a ctx env

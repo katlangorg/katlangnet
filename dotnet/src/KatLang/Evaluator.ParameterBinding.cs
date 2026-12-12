@@ -26,7 +26,7 @@ public static partial class Evaluator
     /// VALUE demand established, and <see cref="Callable"/>, the callable the slot NAMES after
     /// a failed demand — the cell's CALLABLE projection, the identity the zero-argument
     /// value-demand law judges (<see cref="FinishNeedCallItemDemand"/>).
-    /// Lean: <c>CallableCallItem</c> (<c>named?</c>).
+    /// Lean: <c>CallableCallItem</c> (<c>callable?</c>).
     /// </summary>
     private readonly record struct VariadicCallItem(
         NeedCell Cell,
@@ -39,9 +39,8 @@ public static partial class Evaluator
     /// One argument a builtin receives: a SUPPLIED CELL (<see cref="Cell"/>). A builtin call
     /// passes its supply (<see cref="ResolveNeedSupply"/>, explicit spreads already opened), a
     /// builtin loop step its state cells and a builtin callback its element cells; a VALUE
-    /// slot demands the cell and an invoking slot projects it. This corresponds to Lean's
-    /// <c>ResolvedArgumentAlgorithm</c> with <c>need?</c> set. Lean's fixtures and proof
-    /// layers also use the case with <c>need? := none</c>.
+    /// slot demands the cell and an invoking slot projects it. Lean: <c>ResolvedArgumentAlgorithm</c>,
+    /// whose <c>need</c> is the cell.
     /// </summary>
     internal readonly record struct ResolvedArgumentAlgorithm(NeedCell Cell)
     {

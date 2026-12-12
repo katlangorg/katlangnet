@@ -160,7 +160,7 @@ def atBornBinder : EvaluatorDialogue.Stop
   | .bindSequenceBuiltinArguments b metadata args _ _, s =>
       match collectSequenceCallableCallItems args with
       | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector && reachedB s &&
-          ci.need?.any (fun a => decide (a < s.needs.size))
+          decide (ci.need < s.needs.size)
       | [] => false
   | _, _ => false
 
@@ -389,7 +389,7 @@ private def twoCounts : Expr := .algorithmExpr (alg [] [] [] [literalCount, call
 private def countSlot (value : Int) : EvalCall → Bool
   | .bindSequenceBuiltinArguments .countBuiltin md args _ _ =>
     md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
-      | [ci] => ci.need?.isSome && match ci.source? with
+      | [ci] => match ci.source? with
         | some (.num v) => v == value
         | _ => false
       | _ => false
@@ -406,7 +406,7 @@ private def failingSecond : Expr :=
 private def failingSlot : EvalCall → Bool
   | .bindSequenceBuiltinArguments .countBuiltin md args _ _ =>
     md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
-      | [ci] => ci.need?.isSome && match ci.source? with
+      | [ci] => match ci.source? with
         | some (.binary ..) => true
         | _ => false
       | _ => false

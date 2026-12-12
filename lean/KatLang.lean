@@ -1427,19 +1427,16 @@ end Pattern
     identities), checked for consistency before evaluation (`hostTokenViolation?`). A
     derived owner rebuilt from a host level (`lookupInParentsStructuralProperty`) carries the
     level's token as its own `declarationId`; no input algorithm or property may.
-    `sharedView` / `moduleView` retain a declaration together with a view token, which the encoder
-    writes on a whole graph when owned variants or shared alias literals are present (a nonzero view
-    on a level that declares something, view 0 on one that declares nothing); ordinary source keeps
-    its prior encoding. No key reads the view token: a level's COMPONENT is its declaration exactly
-    when the level's own lists declare something (`componentToken?`), so a marked and an unmarked
-    occurrence of one declaration are one component. Typed `componentOwners` and a second alias
-    prefix preserve the components at every depth, even in property-free parents. Every key reads
-    every view of one declaration as that declaration (`componentToken?`, `sameDeclaringScope`,
-    `declaringScope`, `propertyKeyOwner`), and
-    `PropertyIdentity.callableDeclaration` erases the view for callable identity and an alias's own
-    declaration: equal lists of one declaration are one declaration (THE ONE DECLARATION RULE; C#
-    compares the declaration and its PARENT, never list storage). The encoder retains
-    context-qualified property identities for cache/alias structural owner components.
+    A level's COMPONENT in the evaluator's keys is its declaration exactly when the level's own lists
+    declare something (`componentToken?`). Typed `componentOwners` and a second alias prefix preserve
+    the components at every depth, even in property-free parents. Equal lists of one declaration are
+    one declaration (THE ONE DECLARATION RULE; C# compares the declaration and its PARENT, never list
+    storage).
+    In a PROPERTY's identity slot (`PropDef.identity`) a `shared` number is a storage number, part
+    of the encoder's input contract and no declaration of its own: the encoder numbers the own
+    declarations of one written declaration alike at every occurrence and gives two written properties
+    two numbers, and admission does not compare the numbers. A hand-built tree that writes one number
+    on two property definitions is outside that contract.
     `module` marks the ONE declaration of a loaded module (Q-31 H-P + Q-32 I-U, decided
     2026-10-06): a hygienic source unit rooted at the prelude, so wherever it is reached it is
     wired under the chain's root level (`Algorithm.withParent`), never under its holder, and
@@ -1452,15 +1449,6 @@ inductive PropertyIdentity where
   | runtime : Nat -> PropertyIdentity
   | module : Nat -> PropertyIdentity
   | host : Nat -> PropertyIdentity
-  /-- One declaration with a view token (encoder provenance): a nonzero view marks a level that
-      declares something, view 0 one that declares nothing. Every key reads every view of one
-      declaration, and the declaration unmarked, as that declaration (`componentToken?`, which reads
-      whether the level declares something from its own lists, `sameDeclaringScope`,
-      `declaringScope`, `propertyKeyOwner`), and a callable or alias declaration erases it
-      (`callableDeclaration`): equal lists of one declaration are one declaration (THE ONE
-      DECLARATION RULE). -/
-  | sharedView : Nat -> Nat -> PropertyIdentity
-  | moduleView : Nat -> Nat -> PropertyIdentity
   deriving Repr, BEq
 
 /-- The host-scope token an identity slot carries, if it is one (`PropertyIdentity.host`). -/
@@ -1468,26 +1456,16 @@ def PropertyIdentity.hostToken? : Option PropertyIdentity -> Option Nat
   | some (.host n) => some n
   | _ => none
 
-/-- The declaration carried by an owned view, independently of that view's scope components.
-    A C# record copy keeps its declaration even when it replaces an opens/property list. -/
-def PropertyIdentity.callableDeclaration : Option PropertyIdentity -> Option PropertyIdentity
-  | some (.sharedView declaration _) => some (.shared declaration)
-  | some (.moduleView declaration _) => some (.module declaration)
-  | id => id
-
 /-- THE COMPONENT a level contributes to the evaluator's keys: its declaration, exactly when the
     level declares something (`declares`: its own `open` targets or own declarations, read from its
     lists by `ScopeCtx.componentChain`) — a shared declaration `d` as `2 * d + 1`, a module
-    declaration as `2 * d + 2`, the same for the declaration and for every view of it, marked or not
-    — and none for a level that declares nothing or carries no declaration. The view token is not
-    read: equal lists of one declaration are one component however an occurrence is marked (THE ONE
-    DECLARATION RULE). C#: the declaration component of `ScopeChainIdentity`, present exactly when
-    the level declares something. -/
+    declaration as `2 * d + 2` — and none for a level that declares nothing or carries no
+    declaration. Equal lists of one declaration are one component (THE ONE DECLARATION RULE). C#: the
+    declaration component of `ScopeChainIdentity`, present exactly when the level declares
+    something. -/
 def PropertyIdentity.componentToken? (declares : Bool) : Option PropertyIdentity -> Option Nat
-  | some (.shared declaration) | some (.sharedView declaration _) =>
-      if declares then some (2 * declaration + 1) else none
-  | some (.module declaration) | some (.moduleView declaration _) =>
-      if declares then some (2 * declaration + 2) else none
+  | some (.shared declaration) => if declares then some (2 * declaration + 1) else none
+  | some (.module declaration) => if declares then some (2 * declaration + 2) else none
   | _ => none
 
 mutual
@@ -2718,14 +2696,11 @@ inductive PlanRoute where
       reads): the same failures, missing-output nesting and error context — never the supplied-VALUE
       read of `t`, never an invocation plan of a receiver that is itself a written call.
       C#: `InvocationReceiverSuspension`, read by `EvalInvocationReceiver`.
-    * `stageCallback` — a lazy pipeline's private control holding the resolved algorithm it invokes.
     Allocation fixes the role of the cell (`allocateNeedAs`). Ordinary allocation uses `supplied`. -/
 inductive NeedInvocationRole where
   | supplied
   | link
   | receiver
-  /-- A private pipeline control holding an already resolved callback for invocation. -/
-  | stageCallback
   deriving Repr, BEq, DecidableEq
 
 structure NeedCell where
@@ -2742,7 +2717,7 @@ structure NeedCell where
       lazily by the first channel that needs it (`NeedLink.receiverCell`) and shared by the
       link's VALUE and CALLABLE. -/
   receiver : Option Nat := none
-  /-- Allocation role for ordinary cells, planned invocation links and receivers, and resolved pipeline callbacks. -/
+  /-- Allocation role for ordinary cells, planned invocation links and receivers. -/
   invocation : NeedInvocationRole := .supplied
   deriving Repr
 
@@ -3120,8 +3095,7 @@ end EvalCtx
 
 /-- Append a fresh cell with its invocation role (META-S3-4 D-3). A planned `.Algorithm`
     invocation allocates its callee link with role `link` (`NeedPlan.supplyCallee`) and its retained
-    receiver cell with role `receiver` (`NeedLink.supplyReceiver`). A direct pipeline callback is
-    allocated with role `stageCallback`. Ordinary allocation uses
+    receiver cell with role `receiver` (`NeedLink.supplyReceiver`). Ordinary allocation uses
     `supplied`. Transporting a parameter keeps its existing cell.
     C#: the cells `Evaluator.CalleeCellOf` and `LinkSuspension.NewReceiver` construct. -/
 def allocateNeedAs (role : NeedInvocationRole) (suspension : NeedSuspension) : EvalM Nat := do
@@ -3268,7 +3242,7 @@ namespace Algorithm
 
   /-- Whether this is a loaded module's own declaration (`PropertyIdentity.module`). -/
   def isModuleRoot (a : Algorithm) : Bool :=
-    match PropertyIdentity.callableDeclaration a.declarationId with
+    match a.declarationId with
     | some (.module _) => true
     | _ => false
 
@@ -3276,16 +3250,12 @@ namespace Algorithm
       level instead, wherever it is reached: its names never see its holder's, and every reach
       is the one declaration in the one declaring scope (Q-32 I-U). C#: `Evaluator.WithParent`. -/
   def withParent (p : Option ScopeCtx) : Algorithm -> Algorithm
-    | .mk _ parameterPatterns op pr out (some (.moduleView n view)) =>
-        .mk (p.map ScopeCtx.chainRoot) parameterPatterns op pr out (some (.moduleView n view))
     | .mk _ parameterPatterns op pr out (some (.module n)) =>
         .mk (p.map ScopeCtx.chainRoot) parameterPatterns op pr out (some (.module n))
     | .mk _ parameterPatterns op pr out id => .mk p parameterPatterns op pr out id
     | .builtin b => .builtin b
     | .conditional _ op bs id => .conditional p op bs id
     | .alias _ op pr target (some (.module n)) r => .alias (p.map ScopeCtx.chainRoot) op pr target (some (.module n)) r
-    | .alias _ op pr target (some (.moduleView n view)) r =>
-        .alias (p.map ScopeCtx.chainRoot) op pr target (some (.moduleView n view)) r
     | .alias _ op pr target id r => .alias p op pr target id r
 
   def parameterForName? (x : Ident) : List CallableParameter -> Option CallableParameter
@@ -3524,9 +3494,10 @@ namespace Algorithm
             else none
     | _ => none
 
-  /-- Check whether the property list of an Algorithm.mk contains duplicate
-      property names.  Returns the first duplicate name found, or `none`
-      if all names are unique.  This enforces the unique property name invariant. -/
+  /-- The first name an algorithm's own property list declares more than once, or `none` when every
+      name is declared once and for an algorithm that declares no properties. THE DUPLICATE NAME RULE
+      (`duplicateNameViolation?`) asks its `firstDuplicateName` of every declaration level, so no
+      algorithm of an admitted program answers a name. C#: `Algorithm.User.FindDuplicatePropName`. -/
   def findDuplicatePropName : Algorithm -> Option Ident
     | .mk _ _ _ ps _ _ => firstDuplicateName (ps.map (·.name))
     | .alias _ _ ps _ _ _ => firstDuplicateName (ps.map (·.name))
@@ -3766,21 +3737,8 @@ def DeclarationVariant.describe : DeclarationVariant → String
     their own declarations, each with the later alias's target name. Every other pair: the
     declaration's own declarations, then its own `open` targets, then its body: the variant, with
     both variants; an algorithm's parameter patterns and output rows; a clause family's branches.
-    C#: `DeclarationField`.
-
-    One part is Lean-only, the input contract of the identities a hand-built tree states explicitly:
-    `property`, one explicit shared property identity on two different property definitions, with
-    the identity and the two names. The explicit shared identity an own declaration is written under
-    is part of that declaration in its enclosing scope: two occurrences of one declaration in one
-    enclosing scope that write an own declaration under two identities differ in their own
-    declarations, since the identity would give one member two cache entries. The C# encoder
-    supplies both from object references (`LeanAstEncoder`): a C# property is one object, and the
-    encoder numbers the own declarations of every occurrence of one written declaration alike.
-
-    Two parts are kept for the frozen admission layers only (`KatLangArityLaws/FormerDeclarationRules`):
-    `ownerView` and `ownerOpens`, the refusals of the owner view rule and the owner view open rule of
-    `70429f81`, each with the owner declaration's label and its former message. The one declaration
-    rule never reports them. -/
+    The identities a tree writes are the marks that pair occurrences up, never a part
+    (`PropertyIdentity`). C#: `DeclarationField`, the same parts. -/
 inductive DeclarationField where
   /-- Two aliases name different written targets: the first target's name and the later one's. -/
   | aliasTarget (first second : String)
@@ -3790,8 +3748,6 @@ inductive DeclarationField where
   | aliasOpens (target : String)
   /-- Two aliases differ in their own declarations. -/
   | aliasDeclarations (target : String)
-  /-- One shared property identity on two different property definitions (Lean-only). -/
-  | property (identity : Nat) (first second : Ident)
   /-- The variants differ. -/
   | kind (first second : DeclarationVariant)
   /-- An algorithm's parameter patterns differ. -/
@@ -3804,32 +3760,24 @@ inductive DeclarationField where
   | opens
   /-- The declaration's own declarations differ. -/
   | declarations
-  /-- Kept for the frozen layers: the former owner view rule's refusal, with the owner's label. -/
-  | ownerView (owner : String)
-  /-- Kept for the frozen layers: the former owner view open rule's refusal, with the owner's label. -/
-  | ownerOpens (owner : String)
   deriving Repr, BEq, DecidableEq
 
 /-- WHICH DIFFERENCE IS REPORTED when a tree holds several: the lowest rank, and within a rank the
-    first in admission order (`declarationConflict?`), the order of the admission rules the one
-    declaration rule replaced. A differing alias target outranks everything; then an alias's other
-    parts; then a property identity; then a declaration's own declarations; then — after the internal
+    first in admission order (`declarationConflict?`). A differing alias target outranks everything;
+    then an alias's other parts; then a declaration's own declarations; then — after the internal
     operation rule (`internalOperationRank`) — its own `open` targets; then its variant, parameters,
-    output rows or branches. The two parts kept for the frozen layers rank with the parts they were.
-    C#: `WrittenDeclarations.Rank`. -/
+    output rows or branches. C#: `WrittenDeclarations.Rank`. -/
 def DeclarationField.rank : DeclarationField → Nat
   | .aliasTarget .. => 0
   | .aliasKind .. | .aliasOpens .. | .aliasDeclarations .. => 1
-  | .property .. => 2
-  | .declarations | .ownerView .. => 3
-  | .opens | .ownerOpens .. => 4
-  | .kind .. | .parameters | .output | .branches => 5
+  | .declarations => 2
+  | .opens => 3
+  | .kind .. | .parameters | .output | .branches => 4
 
 /-- THE PLACE OF THE INTERNAL OPERATION RULE among the parts of the one declaration rule: a
     difference of a lower rank is reported before a held internal operation, every other one after
-    it (`checkProgramAdmission`), where the internal step rule stood between the owner view rule and
-    the owner view open rule. -/
-def internalOperationRank : Nat := 4
+    it (`checkProgramAdmission`). -/
+def internalOperationRank : Nat := 3
 
 /-- THE INTERNAL OPERATIONS of the evaluator's own pipeline, which no submitted tree may hold
     (`internalOperationViolation?`): the materializer (`Builtin.materializedBuiltin`), the map element
@@ -3863,8 +3811,8 @@ inductive InternalOperation where
     The declaration conflict case, `declarationConflict` (owner decision of 2026-12-10, option B-2),
     refuses a tree in which two occurrences of one declaration identity are not one written
     declaration (`declarationViolation?`); C# refuses it too
-    (`PreEvaluationAstViolation.DeclarationConflict`, `WrittenDeclarations`), except for the Lean-only
-    part of `DeclarationField`. The admission checks report a conflict whose part ranks below
+    (`PreEvaluationAstViolation.DeclarationConflict`, `WrittenDeclarations`). The admission checks
+    report a conflict whose part ranks below
     `internalOperationRank` before the internal operation rule and every other one after it
     (`AdmissionViolation.precedesInternalOperations`).
     The duplicate name case, `duplicateProperty` (owner decision of 2026-12-10, option A-1), refuses a
@@ -4193,10 +4141,8 @@ macro "validation_decreasing" : tactic => `(tactic| (
    and an optional child is matched explicitly, so that each child is visibly a subterm.
    Otherwise the bodies are the former ones; `KatLangArityLaws/ValidationFrame` proves each
    former body as an equation of the total definition. The validation walk returns
-   `Except AdmissionViolation Unit`. `KatLangArityLaws/TypedAdmission` proves it, translated by
-   `AdmissionViolation.toError`, equal to the former `Except Error Unit` walk for every input, and
-   `KatLangArityLaws/PureAdmission` proves that walk's one lift into `EvalM` equal to the former
-   `EvalM` walk. -/
+   `Except AdmissionViolation Unit`, and the admission boundary lifts its first violation into
+   `EvalM` once, translated by `AdmissionViolation.toError`. -/
 mutual
   /-- The number of callable aliases in an algorithm tree — the fuel of the static alias chase
       (`staticAliasCycle`): a chase landing on more aliases than the tree holds has revisited one.
@@ -4597,8 +4543,8 @@ def internalTakeVerdictMessage : String :=
    reads — expressions, algorithm bodies, opens, properties, clause-family branches, alias targets and
    host-built parent scopes with their output rows and branches — so a builtin held as an uncalled
    member counts as much as a called one. The internal operation rule reads the same parts for all four
-   internal pipeline steps in one pass (`Expr.heldInternalOperations`); the rules of the frozen
-   admission layers read this scan. -/
+   internal pipeline steps in one pass (`Expr.heldInternalOperations`); this scan answers for one
+   builtin, which is how the laws state that a tree holds none. -/
 mutual
   /-- Whether an algorithm holds the builtin `b`: it is that builtin, or a part holds it. -/
   def Algorithm.holdsBuiltin (b : Builtin) : Algorithm -> Bool
@@ -4948,58 +4894,6 @@ def lookupLexicalDirect (a : Algorithm) (name : Ident) : Option Algorithm :=
     | some sc => lookupInParentsDirect sc name
     | none    => none
 
-/-- Whether the property list `ps` declares `k` MORE THAN ONCE (any visibility). -/
-def declaresMoreThanOnce (ps : List PropDef) (k : Ident) : Bool :=
-  match ps.filter (fun p => p.name == k) with
-  | _ :: _ :: _ => true
-  | _ => false
-
-/-- THE DUPLICATE VERDICT OF THE STRUCTURAL PARENT SEARCH. When the NEAREST level of the chain `sc`
-    that declares `name` (`parentProperty?`) declares it more than once, a lookup that consumes the
-    walk's selection reports `duplicateProperty name` instead of selecting either declaration. The
-    judgment is local to the requested name and that level: a unique declaration in a nearer level
-    still shadows every farther one, duplicates included, and a duplicate of another name in the
-    declaring level refuses nothing. The walk, its selection and the level it returns for a
-    successful lookup are unchanged. A pure decision that evaluates nothing. Asked by the value read's
-    parent half (`lookupLexicalPropertyRaw`), by an `open` target's head (`openTargetHeadDuplicate?`,
-    in `resolveOpen`) and by a static reference's head in an open target's structure
-    (`openStructure`).
-
-    NO ADMITTED PROGRAM IS EXPECTED TO MEET IT (owner decision of 2026-12-10, option A-1): the public
-    admission check refuses every tree in which a level declares a name twice
-    (`duplicateNameViolation?`), so a run should reach these lookups over duplicate-free levels only;
-    that is not proved (ledger E-6). The verdict remains because the proof layer of ledger row E-29
-    states it (`KatLangArityLaws/ParentPropertyLookup.lean`). C# has no counterpart. -/
-def parentPropertyDuplicate? (sc : ScopeCtx) (name : Ident) : Option Error :=
-  match parentProperty? sc name with
-  | some (level, _) =>
-      if declaresMoreThanOnce (ScopeCtx.props level) name then some (Error.duplicateProperty name)
-      else none
-  | none => none
-
-/-- THE DUPLICATE VERDICT OF A DIRECT MEMBER SELECTION. A dot edge `X.M` selects `M` by the receiver's
-    own declarations (`Algorithm.lookupPropDefAny?`, the FIRST of the name). When the receiver declares
-    `M` more than once, every consumer of the selection reports `duplicateProperty M` instead of using
-    either declaration — before the selected member's access is judged (`admitMember?`), before
-    anything is evaluated or published and before a miss route (an intrinsic or the extension fallback)
-    is taken: the dot decision (`selectDotEdge`), the receiver navigation
-    (`EvalBody.resolveDotReceiver?`), the callable projection (`EvalBody.projectNeedStructuralMember`)
-    and the static alias path walk (`aliasStepNavigateWith`). An `open` target's member steps ask it
-    too: a dotted step of the target (`resolveAlgForOpen`) before its builtin, visibility and access
-    checks, and a step of a crossed reference's static path (`openNavigateWith`) before its access
-    check, so no `.Algorithm` runtime link is taken for a duplicated name. The judgment is local to the
-    requested name: a duplicate of another name refuses nothing, and the selection of a unique member
-    is unchanged. A pure decision that evaluates nothing.
-
-    NO ADMITTED PROGRAM IS EXPECTED TO MEET IT (owner decision of 2026-12-10, option A-1): the public
-    admission check refuses every tree in which a level declares a name twice
-    (`duplicateNameViolation?`); that no run reaches it is not proved (ledger E-6). The verdict
-    remains because the frozen layers `KatLangArityLaws/DotMemberDuplicateRefusal.lean` (the dot
-    route) and `KatLangArityLaws/OpenStepDuplicateRefusal.lean` (the `open` target's steps) state it
-    (ledger row E-39). C# has no counterpart. -/
-def memberDuplicate? (receiver : Algorithm) (name : Ident) : Option Error :=
-  if declaresMoreThanOnce (Algorithm.props receiver) name then some (Error.duplicateProperty name) else none
-
 --------------------------------------------------------------------------------
 -- Member accessibility (the local-only law)
 --------------------------------------------------------------------------------
@@ -5085,9 +4979,9 @@ mutual
   decreasing_by validation_decreasing
 end
 
-/-- Known declaration identities compare the declaration (`PropertyIdentity.callableDeclaration`: every
-    view of one declaration is that declaration, THE ONE DECLARATION RULE), binder view and parent
-    chain. Walking or printing their complete property/output graphs at every lookup is unnecessary.
+/-- Known declaration identities compare the declaration (equal lists of one declaration are one
+    declaration, THE ONE DECLARATION RULE), binder view and parent chain. Walking or printing their
+    complete property/output graphs at every lookup is unnecessary.
     A host level's identity is its host-scope token (`PropertyIdentity.host`), so two host
     levels are one declaring scope exactly when they carry one token — the C# object-reference
     comparison of ownerless levels (HOST-LEAN-O6) — at every depth of the compared chains; this
@@ -5100,8 +4994,7 @@ end
 def sameDeclaringScope (left right : ScopeCtx) : Bool :=
   match left, right with
   | .mk leftParent leftParams _ _ _ _ _ (some a), .mk rightParent rightParams _ _ _ _ _ (some b) =>
-      PropertyIdentity.callableDeclaration (some a) == PropertyIdentity.callableDeclaration (some b) &&
-      leftParams == rightParams &&
+      a == b && leftParams == rightParams &&
       match leftParent, rightParent with
       | none, none => true
       | some p, some q => sameDeclaringScope p q
@@ -6046,24 +5939,19 @@ def sortIntsAsc : List Int -> List Int
 def sortIntsDesc (xs : List Int) : List Int :=
   (sortIntsAsc xs).reverse
 
+/-- One call item of a collection builtin: the supplied cell it reads, its written slot, and what
+    its VALUE demand established. C#: `Evaluator.VariadicCallItem`. -/
 structure CallableCallItem where
-  need? : Option Nat := none
+  need : Nat
   value? : Option Result := none
-  algorithm? : Option Algorithm := none
   error? : Option Error := none
   source? : Option Expr := none
-  /-- The callable the item NAMES, beside the value-side `algorithm?`: for a supplied
-      cell whose VALUE demand failed, the cell's CALLABLE projection (unless the
-      written slot is a parameter — `demandSequenceBuiltinCallItemValue`; C#
-      `VariadicCallItem.Callable`, set by `FinishNeedCallItemDemand`). -/
+  /-- The callable the item NAMES, which the zero-argument value-demand law judges: for a cell
+      whose VALUE demand failed, the cell's CALLABLE projection (unless the written slot is a
+      parameter — `demandSequenceBuiltinCallItemValue`; C# `VariadicCallItem.Callable`, set by
+      `FinishNeedCallItemDemand`). -/
   callable? : Option Algorithm := none
   deriving Repr
-
-/-- The algorithm a call item NAMES: the identity the zero-argument value-demand law
-    judges — the projected `callable?` when the item has one, otherwise the
-    value-side `algorithm?`, which a VALUE demand evaluates. -/
-def CallableCallItem.named? (item : CallableCallItem) : Option Algorithm :=
-  item.callable?.or item.algorithm?
 
 /-- The context of NEED-04's value verdict: the occurrences of one repeated
     parameter name received unequal VALUE contributions (the binder's
@@ -6078,7 +5966,7 @@ def sameRepeatedCallableIdentity (left right : Algorithm) : Bool :=
   | .builtin a, .builtin b => a == b
   | .builtin _, _ | _, .builtin _ => false
   | _, _ =>
-      PropertyIdentity.callableDeclaration left.declarationId == PropertyIdentity.callableDeclaration right.declarationId &&
+      left.declarationId == right.declarationId &&
       (match left.parent, right.parent with
        | none, none => true
        | some a, some b => sameDeclaringScope a b
@@ -6605,16 +6493,13 @@ structure PreparedSequenceBuiltinInput where
   deriving Repr
 
 /-- One bound control argument of a collection builtin. A CALLBACK control carries
-    no value — it was never value-evaluated — only its callable: a supplied cell's
-    address (`.needAlgorithm`, projected when the builtin invokes it), or, for an
-    argument without a cell (the hand-built fixture seam), the algorithm it invokes
-    (`.algorithm`; a lazy `map` or `filter` stage gives it a cell, `LazyList.callbackCell`,
-    and `reduce` invokes it as it is). A `map` or `filter` checks its controls' structure when it
-    builds its stage, over an empty collection too (`LazyList.checkStageCallback`). A VALUE control carries the value its one demand established. A
-    DEFERRED control (`SequenceBuiltinSuffixArgDescriptor.deferred`) carries its
+    no value — it was never value-evaluated — only its supplied cell's address
+    (`.needAlgorithm`), projected when the builtin invokes it. A `map` or `filter` checks its
+    controls' structure when it builds its stage, over an empty collection too
+    (`LazyList.checkStageCallback`). A VALUE control carries the value its one demand
+    established. A DEFERRED control (`SequenceBuiltinSuffixArgDescriptor.deferred`) carries its
     undemanded call item, which the builtin demands itself when it needs the value. -/
 inductive PreparedSequenceBuiltinSuffixArg where
-  | algorithm (value : Algorithm)
   | needAlgorithm (address : Nat)
   | value (value : Result)
   | wholeNumber (value : Int)
@@ -6690,34 +6575,27 @@ def Builtin.readsArgumentView : Builtin -> Bool
   | .countBuiltin | .firstBuiltin | .lastBuiltin => true
   | _ => false
 
-/-- One argument a builtin receives. Every argument the evaluator builds is a SUPPLIED
-    CELL (`need?`): the builtin arm of `evalResolvedCallCounted` passes the call's
-    supply (`formNeedSupplySourced`, explicit spreads already opened), a builtin loop
-    step its state cells and a builtin callback its element cells; a VALUE slot
-    demands the cell (`demandNeedRecursive`) and an invoking slot projects it
-    (`projectNeedCallable`), while `algorithm` is an inert placeholder. An argument
-    WITHOUT a cell is the direct-invocation seam that hand-built fixtures use
-    (`CoreTests/ParityGuards.lean`, the slot-role laws): a VALUE slot then demands
-    `algorithm` through the zero-argument law, and an invoking slot calls it.
-    C#'s `Evaluator.ResolvedArgumentAlgorithm` represents the supplied-cell case. -/
+/-- One argument a builtin receives: always a SUPPLIED CELL (`need`). The builtin arm of
+    `evalResolvedCallCounted` passes the call's supply (`formNeedSupplySourced`, explicit
+    spreads already opened), a builtin loop step its state cells and a builtin callback its
+    element cells. A VALUE slot demands the cell (`demandNeedRecursive`) and an invoking slot
+    projects it (`projectNeedCallable`). C#: `Evaluator.ResolvedArgumentAlgorithm`. -/
 structure ResolvedArgumentAlgorithm where
-  need? : Option Nat := none
-  algorithm : Algorithm
+  need : Nat
   /-- The argument's WRITTEN slot at this call: the builtin arm of
       `evalResolvedCallCounted` records it from the supply formation
       (`formNeedSupplySourced` — the slot as written; for a transported collector
       slice, each cell's own original source; none for a spread's ready items), and a
       builtin VALUE slot's rejection report reads it: a written parameter reports its
       established failure (CALL-06), and any other written source keys the
-      zero-argument law's report (`sequenceBuiltinValueDemandErrorWith?`). For an
-      argument WITHOUT a cell it is the demand-site identity `zeroArgumentDemandError?`
-      reports through. C#: `ResolvedArgumentAlgorithm.Source`. -/
+      zero-argument law's report (`sequenceBuiltinValueDemandErrorWith?`).
+      C#: `ResolvedArgumentAlgorithm.Source`. -/
   source? : Option Expr := none
   deriving Repr
 
 /-- Collection-builtin call items: each argument the builtin receives, wrapped for
     binding, evaluating NOTHING (CALL-02, CALL-03, NEED-01..05). Every argument is
-    already a supplied cell (`need?`): a builtin loop step's state cells, a builtin
+    already a supplied cell (`need`): a builtin loop step's state cells, a builtin
     callback's element cells, or a call's supply, formed before this, left to right
     (`formNeedSupplySourced`, the builtin arm of `evalResolvedCallCounted`) — where a
     SPREAD slot's operand was evaluated and supplied exactly its spread items, which
@@ -6735,14 +6613,12 @@ structure ResolvedArgumentAlgorithm where
     read retries it (`reduce`'s `initial` included, HO-04, whose demand is DEFERRED to the
     fold's start, `SequenceBuiltinSuffixArgDescriptor.deferred`;
     `demandSequenceBuiltinCallItemValue`); a SURPLUS slot is never demanded: the call
-    reports its arity error first (NEED-05). An argument without a cell (the
-    hand-built fixture seam) is never evaluated standalone either: a VALUE slot judges
-    its algorithm by the ONE zero-argument law first. *(Until Model C, 2026-10-02, a
+    reports its arity error first (NEED-05). *(Until Model C, 2026-10-02, a
     value slot was demanded here, before the arity check, its ordinary failure retained
     on the item, and a surplus slot was prepared like a value slot's eager attempt.)*
     C#: `BuildCallableCallItems`. -/
 def collectSequenceCallableCallItems (args : List ResolvedArgumentAlgorithm) : List CallableCallItem :=
-  args.map fun arg => { algorithm? := some arg.algorithm, source? := arg.source?, need? := arg.need? }
+  args.map fun arg => { need := arg.need, source? := arg.source? }
 
 def intPow (b : Int) : Nat -> Int
   | 0 => 1
@@ -7186,10 +7062,9 @@ def zeroArgumentDemandError? (source? : Option Expr) (a : Algorithm) : Option Er
     deliberately passes through to its own arity rejection
     (`bareBuiltinError`) — the law
     `zero_argument_value_demand_accepts_exactly_zero_supply_callables` in
-    `KatLangArityLaws.lean` proves the two agree everywhere else. Used by the
-    demand sites that decide the same question without building a report: the
-    structurally navigated member arm of `evalDotCallCounted` and the collection
-    builtins' value slots. C#: `AcceptsZeroArgumentValueDemand`. -/
+    `KatLangArityLaws.lean` proves the two agree everywhere else. Used where the
+    same question is decided without building a report: the structurally navigated
+    member arm of `evalDotCallCounted`. C#: `AcceptsZeroArgumentValueDemand`. -/
 def acceptsZeroArgumentValueDemand (a : Algorithm) : Bool :=
   (zeroArgumentDemandError? none a).isNone
 
@@ -7500,9 +7375,7 @@ def needWrittenSource? (address : Nat) : EvalM (Option Expr) := do
     the ordinary call names its callee (`openExprName`); a cell with no written source
     (a spread item) is the loop's step. C#: `Evaluator.StepDiagnosticName`. -/
 def loopStepName (loopName : String) (step : ResolvedArgumentAlgorithm) : EvalM String := do
-  let written? : Option Expr <- match step.need? with
-    | some address => needWrittenSource? address
-    | none => pure step.source?
+  let written? <- needWrittenSource? step.need
   pure (match written? with
     | some e => openExprName e
     | none => loopName ++ " step")
@@ -7677,25 +7550,19 @@ namespace ActivatedBody
     non-builtin body makes before entering it — the row readers (`readRows`), the output reader
     (`EvalBody.evalAlgOutputPreparedCore`), the written-slot reader
     (`EvalBody.evalExplicitSequenceValueItems`) and a property-style read
-    (`EvalBody.evalPropertyDemandCounted`). In order: a duplicate property name
-    (`duplicateProperty`), a clause family read as a value (`conditionalValueAccessError?`), a user
-    body without written output (`missingOutput`); `none` admits the body. A PURE function of the
-    body: it reads and writes no evaluator state, so its answer never depends on the state in which
-    a reader asks. No body of an admitted program is expected to take the duplicate arm (owner
-    decision of 2026-12-10, option A-1: the public admission check refuses the tree first,
-    `duplicateNameViolation?`; not proved, ledger E-6); it remains because the proof layers of ledger
-    rows E-27 and E-34 state it (`KatLangArityLaws/BodyAdmissionDecision.lean`). C#:
-    `Evaluator.OutputRowsAccessError`, which makes the other two checks. -/
+    (`EvalBody.evalPropertyDemandCounted`). In order: a clause family read as a value
+    (`conditionalValueAccessError?`), a user body without written output (`missingOutput`); `none`
+    admits the body. A PURE function of the body: it reads and writes no evaluator state, so its
+    answer never depends on the state in which a reader asks. A name declared twice is no body
+    check: the public admission check refuses the tree before it runs (`duplicateNameViolation?`).
+    C#: `Evaluator.OutputRowsAccessError`. -/
 def admissionError? (a : Algorithm) : Option Error :=
-  match a.findDuplicatePropName with
-  | some n => some (Error.duplicateProperty n)
+  match conditionalValueAccessError? "conditional" a with
+  | some err => some err
   | none =>
-    match conditionalValueAccessError? "conditional" a with
-    | some err => some err
-    | none =>
-      match a with
-      | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
-      | _ => none
+    match a with
+    | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
+    | _ => none
 
 /-- THE BODY ADMISSION, the readers' one entry point: the decision `admissionError?` lifted into
     `EvalM` — a refusal is that error from the entry state, an admitted body `pure ()`, the state
@@ -7770,12 +7637,11 @@ def propertyKeyBindingContext (exported : Bool) (ownerBindingContext : Option Na
     (ownerInvocation : Option Nat := none) : Option Nat :=
   if exported then ownerInvocation else some (ownerBindingContext.getD ctx.bindingContext)
 
-/-- The declaring OWNER component of a property-style key: the owner's declaration, every view of it
-    read as that declaration (`PropertyIdentity.callableDeclaration`, THE ONE DECLARATION RULE), and
-    its structural scope. Shared property lists do not identify distinct owners. Shared by the
+/-- The declaring OWNER component of a property-style key: the owner's declaration and its
+    structural scope. Shared property lists do not identify distinct owners. Shared by the
     property cache and the runtime-alias binding-cell key (ALIAS-CELL-LIFETIME). -/
 def propertyKeyOwner (owner : ScopeCtx) : String :=
-  reprStr (PropertyIdentity.callableDeclaration owner.declarationId) ++ reprStr (cacheScopeShape owner)
+  reprStr owner.declarationId ++ reprStr (cacheScopeShape owner)
 
 /-- The cache key of one property-style access. An exported binding carries its owning
     invocation, when one exists, and omits the value environment.
@@ -7984,8 +7850,7 @@ def internalSequenceBuiltinSuffixArgMetadataError
 
 /-- After binding chooses a VALUE position, apply the shared demand rejection to
     an unevaluated callable using its written source — judging the callable the
-    item NAMES (`CallableCallItem.named?`: a failed cell's CALLABLE projection, or a
-    fixture item's algorithm). Preserve a
+    item NAMES (`CallableCallItem.callable?`, a failed cell's CALLABLE projection). Preserve a
     valid value's body error; callback positions never consult this helper. A
     parameter's established failure precedes callable classification. `refine`
     rewrites only the zero-argument law's REJECTION of the named callable (every
@@ -7995,7 +7860,7 @@ def sequenceBuiltinValueDemandErrorWith? (refine : Algorithm -> Error -> Error)
     (item : CallableCallItem) : Option Error :=
   match item.source?, item.error? with
   | some (.param _), some err => some err
-  | _, _ => match item.named? with
+  | _, _ => match item.callable? with
     | some alg => ((zeroArgumentDemandError? item.source? alg).map (refine alg)).or item.error?
     | none => item.error?
 
@@ -8047,18 +7912,9 @@ def prepareSequenceBuiltinSuffixArgItem
     (item : CallableCallItem) : EvalM PreparedSequenceBuiltinSuffixArg := do
   match descriptor.kind with
   | .algorithm =>
-    if let some address := item.need? then return .needAlgorithm address
-    -- A CALLBACK slot: call-item assembly never evaluated the item (CALL-03), so
-    -- it carries its algorithm channel only; the builtin invokes it later.
-    match item.algorithm? with
-    | some alg => pure (.algorithm alg)
-    | none =>
-        match item.error? with
-        | some err => .error err
-        | none =>
-        .error (Error.withContext
-          (sequenceBuiltinSuffixArgErrorContext b descriptor)
-          Error.badArity)
+    -- A CALLBACK slot: call-item assembly never evaluated the item (CALL-03), so its control is
+    -- its supplied cell, which the builtin projects when it invokes the callback.
+    return .needAlgorithm item.need
   | .value =>
     -- A DEFERRED value control was not demanded: binding retains its call item as supplied, and
     -- the builtin demands it when its execution needs the value (`reduce`'s `initial`).
@@ -8372,9 +8228,7 @@ def openStructureFuel (a : Algorithm) : Nat :=
     `A = G.Sub` reports what `open G.Sub` reports. With the endpoint it returns the walk's ADMISSIONS
     (ledger R-1, the `open`-target rule): each receiver's own, then the step's (`openAdmissionOf` over
     the evidence of the step's admission, `admitMember?`), then the rest of the path's — the order the
-    walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. A member the
-    receiver declares more than once is refused before its admission (`memberDuplicate?`, a verdict no
-    admitted program meets), so it never ends the walk as an `.Algorithm` runtime link. C#: the
+    walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. C#: the
     navigation loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
     `(inline library)` here, `{...}` in C# — at every navigation site; the object description is a
     rendered description, `docs/design/differential-observations.md`.) -/
@@ -8385,9 +8239,6 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
       let (receiver, walked) <- structureOf value
       match Algorithm.lookupPropDefAny? receiver member with
       | some prop =>
-          match memberDuplicate? receiver member with
-          | some duplicate => .error duplicate
-          | none =>
           match admitMember? ctx receiver prop with
           | none => .error (Error.localOnlyProperty receiverName member prop.exposure)
           | some reads => do
@@ -8412,15 +8263,8 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
     parameter row, a parameter-rooted path, an `.Algorithm` link on the intrinsic route: its own,
     empty, namespace, so nothing is opened dynamically. Every non-alias is itself. With the structure it
     returns the ADMISSIONS of the reference paths it crossed (ledger R-1, the `open`-target rule;
-    `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing. A name head
-    whose nearest declaring level declares it more than once is refused with `duplicateProperty`
-    (`parentPropertyDuplicate?` over the walk `lookupLexicalDirect` is, from the reference's own level:
-    `lookupLexicalDirect_eq_walk`), and so is a member step whose receiver declares the member more than
-    once (`openNavigateWith`, `memberDuplicate?`). No admitted program is expected to meet either
-    refusal (`duplicateNameViolation?`). C#: `Evaluator.OpenStructure`, whose `LookupLexicalDirect` walks once
-    and carries no duplicate verdict. `KatLangArityLaws/OpenStructureHeadCheck.lean` states this walk
-    over a head step that notes the duplicate while it walks (`openStructure_eq_noting`, with its
-    boundary). -/
+    `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing. C#:
+    `Evaluator.OpenStructure`, whose `LookupLexicalDirect` is the same one walk. -/
 def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List OpenAdmission)
   | 0, _, a =>
       match a with
@@ -8436,10 +8280,7 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
               let start <- match head with
                 | .resolve name =>
                     match lookupLexicalDirect a name with
-                    | some found =>
-                        match parentPropertyDuplicate? a.asScopeCtx name with
-                        | some refusal => .error refusal
-                        | none => pure found
+                    | some found => pure found
                     | none => .error (Error.unknownName name)
                 | .algorithmExpr block => pure (childOfInContext a block ctx)
                 | _ => .error notStatic
@@ -8493,13 +8334,7 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
     With the target it returns the path's ADMISSIONS (ledger R-1, the `open`-target rule): the
     receiver path's, the crossed references' (`openStructure`), then the step's own
     (`openAdmissionOf` over the evidence of its admission, `admitMember?`), in traversal order. A head
-    admits nothing.
-
-    A dotted step whose receiver declares the member more than once is refused with
-    `duplicateProperty` for the member (`memberDuplicate?`, a verdict no admitted program is expected to meet), as a
-    direct dot selection of it is, before the builtin, visibility and access checks: neither
-    declaration is selected. Frozen layer: `KatLangArityLaws/OpenStepDuplicateRefusal.lean`. C#:
-    `Evaluator.ResolveOpenPropAccess`. -/
+    admits nothing. C#: `Evaluator.ResolveOpenPropAccess`. -/
 def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
   -- This match mirrors `Expr.openForm?` case-for-case (algorithmExpr /
   -- resolve / no-arg dotCall / reject-the-rest) but matches the
@@ -8532,10 +8367,6 @@ def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List Open
     -- First check if property exists at all so ownership still wins over opens.
     match Algorithm.lookupPropDefAny? a n with
     | some p =>
-        -- A receiver that declares the member twice selects neither (`memberDuplicate?`).
-        match memberDuplicate? a n with
-        | some duplicate => .error duplicate
-        | none =>
         if p.alg.isBuiltin then
           .error (Error.illegalInOpen s!"builtin not allowed in open: {openExprName o}.{n}")
         else if !p.isPublic then
@@ -8581,36 +8412,14 @@ def Expr.openTargetHead : Expr → Expr
   | .dotMember receiver _ _ none => receiver.openTargetHead
   | e => e
 
-/-- THE DUPLICATE VERDICT AT AN `open` TARGET'S HEAD: a name head
-    resolves through the structural parent search from the current head's scope in context, as
-    `resolveAlgForOpen`'s `.resolve` arm resolves it (`lookupInParentsDirect (scopeInContext a ctx) n`),
-    and when the nearest declaring level declares that name more than once the target is refused
-    with `duplicateProperty` (`parentPropertyDuplicate?`). `resolveOpen` asks it before the path: the
-    head is the first step `resolveAlgForOpen` takes, through argumentless member steps only
-    (`Expr.openTargetHead`), so the refusal is the one that step would report, before anything else is
-    resolved. It was placed here while `resolveAlgForOpen` was the frozen E-30 layer's subject; that layer
-    is now stated over the frozen copy `historicalResolveAlgForOpen` (`OpenStepDuplicateRefusal.lean`), and
-    the `.resolve` arm is unchanged. No admitted program is expected to meet this verdict (owner
-    decision of 2026-12-10, option A-1; `duplicateNameViolation?`; not proved, ledger E-6); it remains
-    because the proof layers of ledger row E-29 state it (`KatLangArityLaws/OpenTargetHeadPrecheck.lean`,
-    `KatLangArityLaws/OpenStructureHeadCheck.lean`). C# has no counterpart. -/
-def openTargetHeadDuplicate? (e : Expr) (ctx : EvalCtx) : Option Error :=
-  match e.openTargetHead, ctx.callStack with
-  | .resolve n, a :: _ => parentPropertyDuplicate? (scopeInContext a ctx) n
-  | _, _ => none
-
 /-- Apply MOD-04 to the final provider. An ordinary algorithm must have zero input patterns
     because opening creates no activation to bind them. A parameterized intermediate can
     still supply an accessible member by identity: `open Lib.Sub` with `Lib(p)` can open
     a self-contained `Sub`. With the provider it returns the target's ADMISSIONS (ledger R-1, the
     `open`-target rule): its path's (`resolveAlgForOpen`), then those of the reference paths its
-    structure crosses (`openStructure`); a refused target reports none. A name head whose nearest
-    declaring level declares it twice is refused first (`openTargetHeadDuplicate?`).
+    structure crosses (`openStructure`); a refused target reports none.
     C#: `Evaluator.ResolveOpen`. -/
-def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) :=
-  match openTargetHeadDuplicate? e ctx with
-  | some refusal => .error refusal
-  | none => do
+def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
   -- OD-C (M4★): a transparent reference opens its TARGET's namespace, under the target's own
   -- provider identity (so `open A, Lib` with `A = Lib` is ONE provider).
   let (target, path) <- resolveAlgForOpen e ctx
@@ -8825,9 +8634,7 @@ def lookupOpenPropertiesInChain (a : Algorithm) (name : Ident)
     the input reads of the accesses an `open` admitted — the consulted levels' target
     admissions (`ResolvedProperty.openAdmissions`) and the provided member's (ledger R-1);
     this lookup itself reads and writes no state (`MemberSettled.sf_lookupLexicalPropertyRaw`).
-    A parent-chain selection whose declaring level declares the name more than once is refused
-    with `duplicateProperty` (`parentPropertyDuplicate?`, a verdict no admitted program is expected to meet), before
-    any open is consulted. C#: `Evaluator.LookupLexicalRaw`. -/
+    C#: `Evaluator.LookupLexicalRaw`. -/
 def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
     : EvalM ResolvedProperty := do
   match Algorithm.lookupPropDefAny? a name with
@@ -8841,10 +8648,7 @@ def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
       match Algorithm.parent a with
       | some sc =>
           match lookupInParentsStructuralProperty sc name with
-          | some r =>
-              match parentPropertyDuplicate? sc name with
-              | some refusal => .error refusal
-              | none => pure r
+          | some r => pure r
           | none =>
               match (<- lookupOpenPropertiesInChain a name ctx) with
               | some r => pure r
@@ -8935,9 +8739,7 @@ theorem lookupLexicalPropertyNoted_unmarked (a : Algorithm) (name : Ident) (ctx 
 /-- The member steps of a static alias path (`resolveAliasStepWith`): each receiver read through
     `structureOf`, each declared member wired to it and admitted from the site (`admitMember?`), whose
     evidence the step's input read records (`noteMemberAccess`), the binding of the last member
-    selected (`last`). A member the receiver declares more than once is refused before its admission
-    (`memberDuplicate?`, a verdict no admitted program is expected to meet). C#: the navigation loop of
-    `Evaluator.ResolveAliasStep`. -/
+    selected (`last`). C#: `AliasChaseMachine.NavigatePath`. -/
 def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (stepCtx : EvalCtx) (notStatic : Error) :
     Algorithm → Option ResolvedProperty → String → List Ident → EvalM (Option ResolvedProperty)
@@ -8946,9 +8748,6 @@ def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option
       let some receiver <- structureOf value stepCtx | .error notStatic
       match Algorithm.lookupPropDefAny? receiver member with
       | some p =>
-          match memberDuplicate? receiver member with
-          | some duplicate => .error duplicate
-          | none =>
           match admitMember? stepCtx receiver p with
           | none => .error (Error.localOnlyProperty receiverName member p.exposure)
           | some reads => do
@@ -9019,12 +8818,13 @@ def ScopeCtx.activationChain : Option ScopeCtx -> List (Option Nat)
   | none => []
   | some (.mk parent _ _ _ _ _ activation _) => activation :: ScopeCtx.activationChain parent
 
-/-- The STRUCTURAL part of an alias binding's chase identity (`aliasCellKey`): the alias's declaration (independent of its own list view), the shape of its declaring
+/-- The STRUCTURAL part of an alias binding's chase identity (`aliasCellKey`): the alias's
+    declaration, the shape of its declaring
     chain (`cacheScopeShape`, which carries no identity slot) and that chain's activations, printed
     as one OPAQUE text. It keys the CHASE (`aliasChaseKey`); a binding cell is keyed by
     `aliasBindingCellKey`, which carries no activation. -/
 def aliasCellShapeKey (wired : Algorithm) : String :=
-  reprStr (PropertyIdentity.callableDeclaration wired.declarationId) ++ "@" ++ reprStr (wired.parent.map cacheScopeShape)
+  reprStr wired.declarationId ++ "@" ++ reprStr (wired.parent.map cacheScopeShape)
     ++ "@" ++ reprStr (ScopeCtx.activationChain wired.parent)
 
 /-- The fields produced for each alias in a chase (`resolveAliasChase`): the
@@ -9094,16 +8894,15 @@ def aliasChaseKey (a : Algorithm) : AliasChaseKey := .key (aliasChaseFields a)
 
 /-- THE ALIAS'S OWN PROPERTY (ALIAS-CELL-LIFETIME): the property of the alias's declaring scope that
     carries the alias's declaration — the first one in declaration order, compared by declaration
-    identity (`PropertyIdentity.callableDeclaration`, so an owned list view of one declaration is
-    that declaration), never by spelling. It is where the alias's EXPOSURE is read: a wired
+    identity, never by spelling. It is where the alias's EXPOSURE is read: a wired
     `Algorithm.alias` does not carry it, and no copy of it is kept anywhere else. `none` for an
     alias that is no property of its declaring scope — an inline alias block wired to its caller, a
     loaded module's root (wired under the chain's root level), a host-built alias without a
     declaration identity. C#: `Evaluator.AliasOwnProperty`. -/
 def aliasOwnProperty? (wired : Algorithm) : Option PropDef :=
-  match wired.parent, PropertyIdentity.callableDeclaration wired.declarationId with
+  match wired.parent, wired.declarationId with
   | some (.mk _ _ _ props _ _ _ _), some declaration =>
-      props.find? (fun p => PropertyIdentity.callableDeclaration p.alg.declarationId == some declaration)
+      props.find? (fun p => p.alg.declarationId == some declaration)
   | _, _ => none
 
 /-- Whether the alias's binding cell is keyed like an EXPORTED property's entry — by the owning
@@ -9141,8 +8940,7 @@ def aliasBindingCellScopeOwnerKey (wired : Algorithm) : Option String :=
 def aliasBindingCellScopeKey (wired : Algorithm) : AliasBindingCellFields :=
   { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
     componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
-    remainder := reprStr (PropertyIdentity.callableDeclaration wired.declarationId) ++ "@"
-      ++ reprStr (aliasBindingCellScopeOwnerKey wired) }
+    remainder := reprStr wired.declarationId ++ "@" ++ reprStr (aliasBindingCellScopeOwnerKey wired) }
 
 /-- The cell key of the structural scope `scope` under the binding-context component `context`: the
     printed component closes the remainder after `@`. -/
@@ -9877,21 +9675,14 @@ def takeCandidates (count : Int) (candidates : List (Nat × Nat)) : EvalM Result
   pure (.pendingList taken)
 
 /-- The callback control a pipeline step invokes: the stage's callback cell (`callbackCell`), which
-    the step reads on use, or — for a step called directly with an argument without a cell
-    (no stage allocates such a step) — its algorithm. -/
+    the step projects on use. -/
 def callbackSlot (slot : ResolvedArgumentAlgorithm) : PreparedSequenceBuiltinSuffixArg :=
-  match slot.need? with
-  | some address => .needAlgorithm address
-  | none => .algorithm slot.algorithm
+  .needAlgorithm slot.need
 
 /-- THE CALLBACK CELL a `map` or `filter` stage hands its steps, read from the stage's callback
-    control through the metadata-checked accessor (`expectPreparedSequenceBuiltinSuffixArgAt`): a
-    supplied callback's ORIGINAL cell, or — for a callback WITHOUT a cell (the hand-built fixture
-    seam, `PreparedSequenceBuiltinSuffixArg.algorithm`) — ONE fresh cell holding its algorithm as a
-    block tagged with the private stageCallback role. On demand the step takes the original
-    algorithm from this control and invokes it in its own context. This also preserves a transparent
-    alias until callback invocation. Ordinary supplied cells keep their normal CALLABLE projection. A
-    control that is no callback is the accessor's internal metadata error, before anything is
+    control through the metadata-checked accessor (`expectPreparedSequenceBuiltinSuffixArgAt`): the
+    supplied callback's ORIGINAL cell, which each step projects on the CALLABLE channel. A control
+    that is no callback is the accessor's internal metadata error, before anything is
     allocated; binding never prepares one for a builtin's own metadata. C#: the stage keeps the
     control (`MappedList`, `FilteredList`), and each step reads it (`ExpectPreparedAlgorithmSuffixArg`). -/
 def callbackCell (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor)
@@ -9899,7 +9690,6 @@ def callbackCell (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescr
   expectPreparedSequenceBuiltinSuffixArgAt b descriptors controls index .algorithm fun descriptor control =>
     match control with
     | .needAlgorithm address => pure address
-    | .algorithm algorithm => allocateNeedAs .stageCallback (.expression (.algorithmExpr algorithm) EvalCtx.empty [])
     | _ =>
         internalSequenceBuiltinSuffixArgMetadataError b
           s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
@@ -9910,7 +9700,7 @@ def stageControlMismatch? : List SequenceBuiltinSuffixArgDescriptor →
     List PreparedSequenceBuiltinSuffixArg → Nat → Option String
   | d :: ds, c :: cs, index =>
     let kindMatches := match d.kind, d.deferred, c with
-      | .algorithm, _, .needAlgorithm _ | .algorithm, _, .algorithm _ => true
+      | .algorithm, _, .needAlgorithm _ => true
       | .wholeNumber, _, .wholeNumber _ => true
       | .value, false, .value _ | .value, true, .deferred _ => true
       | _, _, _ => false
@@ -9920,8 +9710,8 @@ def stageControlMismatch? : List SequenceBuiltinSuffixArgDescriptor →
 
 /-- THE STAGE CONTROL CHECK (owner decision 2026-12-08, option 1; ledger E-33). The controls must
     match the metadata's descriptors. The first descriptor must be the callback slot
-    (`.algorithm`), with a supplied cell (`.needAlgorithm`) or a resolved algorithm
-    (`.algorithm`) as its control. A mismatch is the internal metadata error. The check reads
+    (`.algorithm`), with a supplied cell (`.needAlgorithm`) as its control. A mismatch is the
+    internal metadata error. The check reads
     nothing, projects nothing, allocates nothing and leaves the state as it is. A `map` or `filter`
     over an EMPTY ordinary collection makes it before returning `[]`; other constructions make
     it before supplying the callback cell (`stageCallback`). The binder
@@ -9932,7 +9722,7 @@ def checkStageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (controls : List PreparedSequenceBuiltinSuffixArg) : EvalM Unit :=
   expectPreparedSequenceBuiltinSuffixArgAt b metadata.suffixArgs controls 0 .algorithm fun descriptor control =>
     match control with
-    | .needAlgorithm _ | .algorithm _ =>
+    | .needAlgorithm _ =>
         match stageControlMismatch? metadata.suffixArgs.tail controls.tail 1 with
         | none => pure ()
         | some message => internalSequenceBuiltinSuffixArgMetadataError b message
@@ -9950,21 +9740,6 @@ def stageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (controls : List PreparedSequenceBuiltinSuffixArg) : EvalM Nat := do
   checkStageCallback b metadata controls
   callbackCell b metadata.suffixArgs controls 0
-
-/-- Recover the direct callback stored by the stage adapter. Reading the control leaves the heap
-    untouched. Only an ordinary supplied callback needs CALLABLE projection. -/
-def directCallback? (cell : NeedCell) : Option Algorithm :=
-  match cell.suspension with
-  | .expression (.algorithmExpr algorithm) _ _ =>
-      if cell.invocation = .stageCallback then some algorithm else none
-  | _ => none
-
-/-- At step time only ordinary supplied cells need a CALLABLE projection. A resolved callback
-    stays intact for the invocation's own alias chase. -/
-def callbackIdentity (project : Nat → EvalM (Option Algorithm)) (address : Nat) : EvalM (Option Algorithm) := do
-  match (← get).needs[address]?.bind directCallback? with
-  | some algorithm => pure (some algorithm)
-  | none => project address
 
 end LazyList
 
@@ -10947,8 +10722,8 @@ that cell selects the member and checks its access there (`EvalBody.projectNeedW
   runtime receiver is demanded here, Review-C0 — then `selectDotRoute`, without the member admission),
   prepares the bundle of the selected route and establishes that route's callee without recording the
   route (`deferredCalleeCell`), so the member's access, and the input read that records it (ledger
-  R-1), wait for the iteration. A selection failure (a duplicate, a branch-only member, a value
-  intrinsic's refusal) stays at the setup.
+  R-1), wait for the iteration. A selection failure (a branch-only member, a value intrinsic's
+  refusal) stays at the setup.
 * The supply of an `Algorithm` step, dotted or grouped, never depends on its selection: its fallback is
   the call reference's callee, never the extension, so its bundle is `args` either way and its callee
   the edge itself, the link (`loopDefersRouteIn`). Its setup selects nothing.
@@ -11644,7 +11419,6 @@ inductive EvalCall : Type where
   | evalNeedUserSupply (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv)
   | evalNeedFamilySupply (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
   | invokeNeed (arg : ResolvedArgumentAlgorithm)
-  | argumentNeed (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
   | runNeedStepSlots (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String)
   | runNeedWhileRound (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String)
   | evalAlgOutputSlots (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -11728,7 +11502,6 @@ inductive EvalCall : Type where
   | .evalNeedUserSupply .. => CountedResult
   | .evalNeedFamilySupply .. => CountedResult
   | .invokeNeed .. => (Option Algorithm)
-  | .argumentNeed .. => Nat
   | .runNeedStepSlots .. => (List Result)
   | .runNeedWhileRound .. => (Option (List Result))
   | .evalAlgOutputSlots .. => (List Result)
@@ -11847,8 +11620,6 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   rec (.evalNeedFamilySupply callee cells ctx env calleeName)
 @[inline] def EvalRec.invokeNeed (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM (Option Algorithm) :=
   rec (.invokeNeed arg)
-@[inline] def EvalRec.argumentNeed (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Nat :=
-  rec (.argumentNeed arg ctx env)
 @[inline] def EvalRec.runNeedStepSlots (rec : EvalRec) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) : EvalM (List Result) :=
   rec (.runNeedStepSlots step ctx env cells stepName)
 @[inline] def EvalRec.runNeedWhileRound (rec : EvalRec) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) : EvalM (Option (List Result)) :=
@@ -12157,9 +11928,7 @@ def DotMiss.ofName (name : Ident) : DotMiss :=
   else .extension
 
 /-- META-S3-4: THE dot-edge route decision over the receiver's typed identity (`none` = a value
-    receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); a member
-    the receiver declares more than once is refused with `duplicateProperty` for its name before
-    anything else (`memberDuplicate?`; never a miss, and never met by an admitted program); the
+    receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); the
     selected member's accessibility from the site is judged after selection by THE member admission
     (`admitMember?`), whose evidence a selected member carries (`member targetAlg p reads`) for the
     consumers that record the access; a branch-only member is the local-only error (never a miss);
@@ -12177,9 +11946,6 @@ def selectDotEdge (ctx : EvalCtx) (target : Expr) (name : Ident) : Option Algori
   | some targetAlg =>
     match Algorithm.lookupPropDefAny? targetAlg name with
     | some p =>
-      match memberDuplicate? targetAlg name with
-      | some duplicate => .error duplicate
-      | none =>
       match admitMember? ctx targetAlg p with
       | none => .error (Error.localOnlyProperty (openExprName target) name p.exposure)
       | some reads => .ok (.member targetAlg p reads)
@@ -12197,18 +11963,15 @@ def DotMiss.planRoute : DotMiss → PlanRoute
 /-- THE SELECTION A SUPPLY DEPENDS ON (owner decision C2-1, 2026-12-10): `selectDotEdge`'s member-first
     decision over the receiver's typed identity (`none` = a value receiver) WITHOUT the member admission —
     a declared member is the member route (`call`) whatever its accessibility, whose access is checked
-    when the edge is used; a member declared more than once and a branch-only member stay the
-    selection's errors (never a miss); only a structural miss takes the miss route (`DotMiss.planRoute`).
+    when the edge is used; a branch-only member stays the selection's error (never a miss); only a
+    structural miss takes the miss route (`DotMiss.planRoute`).
     Pure: it reads the already resolved identity, evaluates nothing and records nothing. A loop setup
     decides a dotted step's bundle through it (`NeedPlan.loopViewCells`). C#: `Evaluator.SelectDotRoute`. -/
 def selectDotRoute (target : Expr) (name : Ident) : Option Algorithm → Except Error PlanRoute
   | none => .ok (DotMiss.ofName name).planRoute
   | some targetAlg =>
     match Algorithm.lookupPropDefAny? targetAlg name with
-    | some _ =>
-      match memberDuplicate? targetAlg name with
-      | some duplicate => .error duplicate
-      | none => .ok .call
+    | some _ => .ok .call
     | none =>
       if Algorithm.conditionalBranchesDefineProperty targetAlg name then
         .error (Error.localOnlyProperty (openExprName target) name .localConditional)
@@ -12374,8 +12137,8 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
   NeedChannels.shell rec.evalSuppliedAt rec.planRoute rec.demandNeedRecursive rec.projectNeedWrittenAt
 
 /-! Monotonicity of the accessors. Importing `KatLang` gives proofs a named theorem
-    `EvalRec.<f>_mono` and its `@[partial_fixpoint_monotone]` registration for each of the 82
-    call accessors (one per `EvalCall` constructor) and 22 derived answers. All 104 names and
+    `EvalRec.<f>_mono` and its `@[partial_fixpoint_monotone]` registration for each of the 81
+    call accessors (one per `EvalCall` constructor) and 22 derived answers. All 103 names and
     registrations are part of the public proof interface (ledger E-38).
 
     Suppose `recOf : γ → EvalRec` is a family over a partial order and `hrec : monotone recOf`.
@@ -12530,10 +12293,6 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
 @[partial_fixpoint_monotone] theorem EvalRec.invokeNeed_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (arg : ResolvedArgumentAlgorithm) :
     Lean.Order.monotone (fun ρ => (recOf ρ).invokeNeed arg) :=
-  fun _ _ h => hrec _ _ h _
-@[partial_fixpoint_monotone] theorem EvalRec.argumentNeed_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).argumentNeed arg ctx env) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.runNeedStepSlots_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
@@ -13141,8 +12900,7 @@ def EvalBody.projectNeedWritten (rec : EvalRec) (source : Expr) (caller : EvalCt
     expression (DOT-09), shared by a supplied argument (`projectNeedCallable`, NEED-06)
     and a callee (`resolveCalleeAlg`, Q-18 C-B3). An argumentless path whose every edge
     selects a DECLARED member — a member named `string` included (Q-17 S-C) — is that
-    member (accessibility checked after selection; a member its receiver declares more than once
-    is refused before, `memberDuplicate?`); a computed dot result (an
+    member (accessibility checked after selection); a computed dot result (an
     argument-bearing edge, a structural miss) has no callable channel, and resolving a
     receiver must not mint a value-thunk identity. C#: `ProjectDotPathCallable`. -/
 def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : EvalCtx) : EvalM (Option Algorithm) := do
@@ -13155,9 +12913,6 @@ def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : 
       let some algorithm <- rec.resolveAliasStructure selected ctx | return none
       match Algorithm.lookupPropDefAny? algorithm name with
       | some property =>
-          match memberDuplicate? algorithm name with
-          | some duplicate => throw duplicate
-          | none =>
           match admitMember? ctx algorithm property with
           | none => throw (Error.localOnlyProperty (openExprName receiver) name property.exposure)
           | some reads =>
@@ -13184,15 +12939,13 @@ def EvalBody.resolveCalleeAlg (rec : EvalRec) (f : Expr) (ctx : EvalCtx) : EvalM
 
 /-- The CALLBACK a sequence builtin invokes from an algorithm suffix slot (the
     `filter` predicate, the `map` mapper, the `reduce` reducer), through the ONE
-    invoking-slot rule (`projectInvokingSlot`): a supplied cell's CALLABLE projection
-    (`projectNeedCallable`), or, for an argument without a cell, its algorithm. -/
+    invoking-slot rule (`projectInvokingSlot`): its supplied cell's CALLABLE projection
+    (`projectNeedCallable`). -/
 def EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg (rec : EvalRec) (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) : EvalM Algorithm :=
   expectPreparedSequenceBuiltinSuffixArgAt b descriptors args index .algorithm fun descriptor arg =>
     match arg with
     | .needAlgorithm address => do
-        projectInvokingSlot (invokingSlotRole b) (← LazyList.callbackIdentity rec.projectNeedCallable address)
-    | .algorithm algorithm =>
-        projectInvokingSlot (invokingSlotRole b) (some algorithm)
+        projectInvokingSlot (invokingSlotRole b) (← rec.projectNeedCallable address)
     | _ =>
         internalSequenceBuiltinSuffixArgMetadataError b
           s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
@@ -13208,9 +12961,8 @@ def EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg (rec : EvalRec) (b 
     before any lexical `Q(x)` is considered, exactly as `Lib.Q` reads `Lib`'s.
     A member named `string` is navigated like any member (Q-17 S-C:
     `Obj.string.Q` reads the declared `string`'s own `Q`). A declared `M` that
-    is inaccessible from the site (`memberAccessible?`), one defined only
-    inside conditional branches, or one that `X` declares more than once
-    (`memberDuplicate?`, asked before the access check), is the same structural
+    is inaccessible from the site (`memberAccessible?`), or one defined only
+    inside conditional branches, is the same structural
     error that evaluating `X.M` itself reports — never a fallback. When `X` does not declare `M` (or
     is not an algorithm at all), the edge is an ordinary dot RESULT — its
     lexical fallback's value, or, for `string`, the intrinsic's text — and
@@ -13239,9 +12991,6 @@ def EvalBody.resolveDotReceiver? (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : Ev
         | some a =>
             match Algorithm.lookupPropDefAny? a n with
             | some p =>
-                match memberDuplicate? a n with
-                | some duplicate => .error duplicate
-                | none =>
                 match admitMember? ctx a p with
                 | none => .error (Error.localOnlyProperty (openExprName o) n p.exposure)
                 | some reads => do
@@ -13485,7 +13234,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     match callee with
     | .builtin b =>
       let supplied := cells.map fun (address, source?) =>
-        ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)
+        ({ need := address, source? := source? } : ResolvedArgumentAlgorithm)
       rec.applyBuiltinCountedResolved b supplied ctx env
     | .alias _ _ _ _ _ _ => do
       let target <- rec.resolveAliasTarget callee ctx
@@ -13588,14 +13337,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     let result <- rec.evalAlgOutputCounted body next values
     pure (reCountValueBoundary result)
 
-  def EvalBody.invokeNeed (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM (Option Algorithm) := do
-    if let some address := arg.need? then return (<- rec.projectNeedCallable address)
-    pure (some arg.algorithm)
-
-  def EvalBody.argumentNeed (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Nat :=
-    match arg.need? with
-    | some address => pure address
-    | none => do readyNeed (<- rec.evalArgumentValueCounted arg ctx env)
+  /-- The callable an invoking slot's argument holds: its supplied cell's CALLABLE projection. -/
+  def EvalBody.invokeNeed (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM (Option Algorithm) :=
+    rec.projectNeedCallable arg.need
 
   /-- One loop iteration's step invocation. A LOOP STEP IS AN ORDINARY CALLABLE
       INVOKED OVER THE CURRENT STATE SUPPLY (LOOP-08, Q-23 decided October 2026):
@@ -13636,7 +13380,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     | .builtin b =>
         withCtx s!"while evaluating call to {stepName}" do
           let supplied := cells.map fun (address, source?) =>
-            ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)
+            ({ need := address, source? := source? } : ResolvedArgumentAlgorithm)
           let out <- rec.applyBuiltinCountedResolved b supplied ctx env
           atomic out
     | .conditional _ _ _ _ =>
@@ -13830,23 +13574,13 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         let newCtx <- needBindingContext ctx bindings
         rec.evalAlgOutputCounted a newCtx (ValEnv.shadow env (Algorithm.params a))
 
-  /-- Demand a builtin argument slot for its VALUE. A supplied cell is its one VALUE
-      demand (`demandNeedRecursive`) — every argument the evaluator builds. An argument WITHOUT
-      a cell (the hand-built fixture seam) is judged by the ONE zero-argument
-      value-demand law (`zeroArgumentDemandError?`) from its algorithm's effective
-      signature BEFORE any body is entered — a selected `if` branch, a loop's initial
-      state, the `repeat` count, and the `atoms`/`range` arguments reject a callable
-      that cannot accept zero supplied arguments exactly like value-position access
-      does (`if(true, Inc, 0)` with `Inc(x)` is the property arity error, never
-      `unknownName x` from inside `Inc`), while a callable that CAN (a property, a
-      written value, a collecting-only signature) evaluates through the shared demand
-      funnel. Laziness is untouched: a slot is demanded only when the builtin selects
-      it. C#'s `EvalResolvedArgumentCounted` handles the supplied-cell case. -/
-  def EvalBody.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
-    if let some address := arg.need? then return <- rec.demandNeedRecursive address
-    match zeroArgumentDemandError? arg.source? arg.algorithm with
-    | some err => .error err
-    | none => rec.evalZeroArgumentDemandOutputCounted arg.algorithm ctx env
+  /-- Demand a builtin argument slot for its VALUE: its supplied cell's one VALUE demand
+      (`demandNeedRecursive`), under which a callable that cannot accept zero supplied arguments
+      is rejected exactly like value-position access does (`if(true, Inc, 0)` with `Inc(x)` is the
+      property arity error, never `unknownName x` from inside `Inc`). Laziness is untouched: a
+      slot is demanded only when the builtin selects it. C#: `EvalResolvedArgumentCounted`. -/
+  def EvalBody.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (_ctx : EvalCtx) (_env : ValEnv) : EvalM CountedResult :=
+    rec.demandNeedRecursive arg.need
 
   /-- A property-style READ's zero-argument demand (CACHE-OWNER-D1, owner decision October 23
       2026): DECLARING-CONTEXT INHERITANCE. A parameterless user owner is checked and entered
@@ -14048,7 +13782,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     match callee with
     | .builtin b => do
         let cells <- args.mapM readyNeed
-        let supplied := cells.map fun address => ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address } : ResolvedArgumentAlgorithm)
+        let supplied := cells.map fun address => ({ need := address } : ResolvedArgumentAlgorithm)
         rec.applyBuiltinCounted b supplied ctx env
     | .conditional _ _ _ _ =>
         match flatBinderUserEquivalent? callee with
@@ -14068,7 +13802,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       callable, never a value). An item that was already evaluated, or whose
       evaluation already failed, is never re-entered.
 
-      A supplied cell — every item the evaluator builds — is demanded through its one
+      The item's supplied cell is demanded through its one
       VALUE demand. When that demand FAILS, the item keeps the failure and — unless
       its WRITTEN slot is a parameter, whose established failure is reported as the
       written argument's own (CALL-06) — records the cell's CALLABLE projection, never
@@ -14077,47 +13811,31 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       (`sequenceBuiltinValueDemandErrorWith?`: the zero-argument law's report keyed by
       the written source, and `reduce`'s dedicated initial-accumulator report,
       `reduceInitialRejection`). A projection that fails names no callable.
-
-      An item WITHOUT a cell (the hand-built fixture seam) is evaluated through the
-      shared demand funnel only when the ONE law accepts its callable
-      (`acceptsZeroArgumentValueDemand` — a collecting-only signature such as `Only`
-      alongside every zero-parameter property); every other such item is returned
-      untouched for `sequenceBuiltinValueDemandError?` to report.
-      C# handles supplied cells in `DemandSequenceBuiltinCallItemValue` and `FinishNeedCallItemDemand`. -/
-  def EvalBody.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) : EvalM CallableCallItem := do
-    if let some address := item.need? then
-      if item.value?.isSome || item.error?.isSome then return item
-      match <- evalAttempt (rec.demandNeedRecursive address) with
-      | .ok value => return { item with value? := some value.fst }
-      | .error err =>
-          match item.source? with
-          | some (.param _) => return { item with error? := some err }
-          | _ =>
-              let named? <- match <- evalAttempt (rec.projectNeedCallable address) with
-                | .ok (some carrier@(.alias _ _ _ _ _ false)) =>
-                    -- FA-OQ-1 under M4★: a projected structural CARRIER names its VALUE terminal, whose
-                    -- bare view its VALUE read delegated to, so the slot reports as its written target
-                    -- reference does (the static VALUE chase, which projects no runtime step of its own;
-                    -- any `.Algorithm` route decision it reads was taken by the failed demand, and those
-                    -- projections are sticky); a runtime terminal or a failed chase keeps the carrier.
-                    -- C#: `NameCarrierValueTerminal`, which observes this chase without initiating it
-                    -- (META-S3-0b; ALIAS-UNIFY-1 corrections (5) and (11)).
-                    match <- evalAttempt (rec.resolveAliasValueTarget carrier ctx) with
-                    | .ok (.runtime _ _) => pure (some carrier)
-                    | .ok terminal => pure (some terminal.alg)
-                    | .error _ => pure (some carrier)
-                | .ok projected => pure projected
-                | .error _ => pure none
-              return { item with error? := some err, callable? := named? }
-    match item.value?, item.error?, item.algorithm? with
-    | none, none, some alg =>
-        if acceptsZeroArgumentValueDemand (item.callable?.getD alg) then
-          match <- evalAttempt (rec.evalZeroArgumentDemandOutputCounted alg ctx env) with
-          | .ok counted => pure { item with value? := some counted.fst }
-          | .error err => pure { item with error? := some err }
-        else
-          pure item
-    | _, _, _ => pure item
+      C#: `DemandSequenceBuiltinCallItemValue` and `FinishNeedCallItemDemand`. -/
+  def EvalBody.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) (_env : ValEnv) : EvalM CallableCallItem := do
+    if item.value?.isSome || item.error?.isSome then return item
+    match <- evalAttempt (rec.demandNeedRecursive item.need) with
+    | .ok value => return { item with value? := some value.fst }
+    | .error err =>
+        match item.source? with
+        | some (.param _) => return { item with error? := some err }
+        | _ =>
+            let named? <- match <- evalAttempt (rec.projectNeedCallable item.need) with
+              | .ok (some carrier@(.alias _ _ _ _ _ false)) =>
+                  -- FA-OQ-1 under M4★: a projected structural CARRIER names its VALUE terminal, whose
+                  -- bare view its VALUE read delegated to, so the slot reports as its written target
+                  -- reference does (the static VALUE chase, which projects no runtime step of its own;
+                  -- any `.Algorithm` route decision it reads was taken by the failed demand, and those
+                  -- projections are sticky); a runtime terminal or a failed chase keeps the carrier.
+                  -- C#: `NameCarrierValueTerminal`, which observes this chase without initiating it
+                  -- (META-S3-0b; ALIAS-UNIFY-1 corrections (5) and (11)).
+                  match <- evalAttempt (rec.resolveAliasValueTarget carrier ctx) with
+                  | .ok (.runtime _ _) => pure (some carrier)
+                  | .ok terminal => pure (some terminal.alg)
+                  | .error _ => pure (some carrier)
+              | .ok projected => pure projected
+              | .error _ => pure none
+            return { item with error? := some err, callable? := named? }
 
   /-- The VALUE TERMINAL of a written STATIC REFERENCE, without evaluating it (A-2): a name's is the
       VALUE lookup every read of that name takes (`lookupLexicalValueProperty`); a member path's is
@@ -14240,10 +13958,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- slice is obtained without a VALUE demand, and the controls are demanded and validated
         -- BEFORE any element (`retainedCollectorBuiltin` then reads the cells).
         if b.readsRetainedCollector then
-          if let some address := collectionItem.need? then
-            if let some slice <- EvalBody.retainedSliceAt? rec address then
-              let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-              return .retainedSlice slice suffixArgs
+          if let some slice <- EvalBody.retainedSliceAt? rec collectionItem.need then
+            let suffixArgs <- prepareControls metadata.suffixArgs controlItems
+            return .retainedSlice slice suffixArgs
         -- The `collection` parameter is a VALUE position, so demand the bound item
         -- through the ONE zero-argument value-demand law before reading its value.
         let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
@@ -14407,10 +14124,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       | .retainedSlice slice controls => retainedCollectorBuiltin rec.demandNeedRecursive b metadata controls slice
       -- A PENDING LIST under a lazy stage (issue #204): `take` keeps a quota of its candidates,
       -- `map` gives every candidate a mapped position and `filter` a second verdict; no candidate
-      -- is inspected and no callback projected. A callback WITHOUT a cell (the hand-built fixture
-      -- seam) is given one (`LazyList.callbackCell`), and the same stage is built over it. The
-      -- callback cell is read through the metadata check first, so a control list the metadata does
-      -- not describe is refused before any candidate is inspected (`LazyList.stageCallback`).
+      -- is inspected and no callback projected. The callback cell is read through the metadata
+      -- check first, so a control list the metadata does not describe is refused before any
+      -- candidate is inspected (`LazyList.stageCallback`).
       | .pendingCandidates candidates controls =>
         match b with
         | .takeBuiltin => do
@@ -14439,10 +14155,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- positions — a pending list of candidates with one deferred verdict each, a list of
         -- deferred mapped items — and building it reads no element and projects no callback.
         -- An EMPTY collection is `[]` at once, allocating nothing, once its controls pass the
-        -- stage control check (`LazyList.checkStageCallback`, owner decision 2026-12-08). A
-        -- callback WITHOUT a cell (the hand-built fixture seam) is given one
-        -- (`LazyList.stageCallback`, which makes the same check first), and the same stage is
-        -- built over it.
+        -- stage control check (`LazyList.checkStageCallback`, owner decision 2026-12-08), which
+        -- `LazyList.stageCallback` makes first for every other collection.
         | .filterBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
               if input.items.isEmpty then
@@ -14531,15 +14245,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
               if input.items.isEmpty then return (<- demandInitial)
               let stepAlg <-
                 rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
-              -- The fold defers the ORIGINAL supplied cell with its written slot. An argument
-              -- WITHOUT a cell (the hand-built fixture seam) has no computation to retain: it
-              -- is demanded here, once, and its value supplied as produced data.
-              let start : NeedSupply.Sourced <-
-                match initial.need? with
-                | some address => pure (address, initial.source?)
-                | none => do pure ((<- readyNeed (<- demandInitial)), none)
-              -- The fold iterates the prepared items' derived counted view (ledger E-32).
-              rec.evalReduceCounted input.iterationItems stepAlg start ctx env
+              -- The fold defers the ORIGINAL supplied cell with its written slot, and iterates the
+              -- prepared items' derived counted view (ledger E-32).
+              rec.evalReduceCounted input.iterationItems stepAlg (initial.need, initial.source?) ctx env
         | _ =>
             .error (builtinArityError b args.length)
 
@@ -14568,10 +14276,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- inspecting binder over its signature (`bindNeedPatterns`), whose `.metaRef` arm
         -- captures the supplied call exactly as for a user algorithm (`NeedPlan.reference`:
         -- inert; a non-call cell is `metaRefusal`), then its native arm over the bound
-        -- environment. Every evaluator route supplies cells; an argument WITHOUT a cell (the
-        -- fixture seam) is a VALUE, which META refuses. C#: `Evaluator.ApplyMetaBuiltinCounted`.
+        -- environment. C#: `Evaluator.ApplyMetaBuiltinCounted`.
         if !builtinAcceptsArity b args.length then throw (builtinArityError b args.length)
-        let cells <- args.mapM (fun arg => rec.argumentNeed arg ctx env)
+        let cells := args.map (·.need)
         let some bindings <- bindNeedPatterns (rec.bindingChannels) ((builtinSignature b).map NeedPattern.ofParameter) cells
           | throw Error.badArity
         let bound (name : Ident) : EvalM Nat :=
@@ -14597,7 +14304,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
           let (stepCell, initialCells) <- metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive
             (NeedPlan.loopViewCells rec.evalSupplySpread (selectPlanRouteWith rec.resolveDotReceiver?)
               rec.argumentViewCells) (<- bound "step")
-          pure ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some stepCell }, initialCells)
+          pure ({ need := stepCell }, initialCells)
         match b, args with
         | .whileBuiltin, _ => do
             let (step, initialCells) <- capture
@@ -14613,7 +14320,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             -- VALUE argument, demanded and validated once -- so a captured spread's failure or
             -- effect precedes the count's, as LOOP-01/05 ordered it before META-S3-3.
             let ((step, initialCells), n) <- metaRepeatSetup capture (do
-              expectInt (<- rec.evalArgumentValue { countAlg with need? := some (<- bound "count") } ctx env))
+              expectInt (<- rec.evalArgumentValue { countAlg with need := (<- bound "count") } ctx env))
             if n < 0 then
               .error (Error.illegalInEval "Repeat count must be >= 0")
             else
@@ -15751,7 +15458,6 @@ def evalStep (rec : EvalRec) : EvalRec := fun c =>
   | .evalNeedUserSupply callee cells ctx env => EvalBody.evalNeedUserSupply rec callee cells ctx env
   | .evalNeedFamilySupply callee cells ctx env calleeName => EvalBody.evalNeedFamilySupply rec callee cells ctx env calleeName
   | .invokeNeed arg => EvalBody.invokeNeed rec arg
-  | .argumentNeed arg ctx env => EvalBody.argumentNeed rec arg ctx env
   | .runNeedStepSlots step ctx env cells stepName => EvalBody.runNeedStepSlots rec step ctx env cells stepName
   | .runNeedWhileRound step ctx env cells stepName => EvalBody.runNeedWhileRound rec step ctx env cells stepName
   | .evalAlgOutputSlots a ctx env => EvalBody.evalAlgOutputSlots rec a ctx env
@@ -15927,9 +15633,6 @@ def evalNeedFamilySupply (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx)
 
 def invokeNeed (arg : ResolvedArgumentAlgorithm) : EvalM (Option Algorithm) :=
   evalUnbounded (.invokeNeed arg)
-
-def argumentNeed (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Nat :=
-  evalUnbounded (.argumentNeed arg ctx env)
 
 def runNeedStepSlots (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) : EvalM (List Result) :=
   evalUnbounded (.runNeedStepSlots step ctx env cells stepName)
@@ -17319,7 +17022,7 @@ def preludeAlg : Algorithm :=
 A host may reuse one DECLARATION at several sites: one object reached twice, or a record copy
 (C# `with`), which keeps its declaration identity (the encoder's `shared` or `module` identity).
 Every identity the evaluator builds from a declaration reads that identity: a callable's
-(`PropertyIdentity.callableDeclaration`), an alias binding's chase visit, cell and own property
+(`sameRepeatedCallableIdentity`), an alias binding's chase visit, cell and own property
 (`aliasChaseKey`, `aliasBindingCellKey`, `aliasOwnProperty?`), a declaring scope's
 (`sameDeclaringScope`) and a cache owner's (`cacheScopeShape`). So in a submitted program one
 declaration identity denotes ONE WRITTEN DECLARATION. THE ONE DECLARATION RULE
@@ -17346,58 +17049,43 @@ with may differ, so one declaration can run under two parents and return two val
 with the same contents is the same declaration: there are no views of a declaration. Elaboration
 gives every written declaration one identity and writes it once, so no source program is refused.
 
-A hand-built Lean input states its identities explicitly, and two parts of the rule check that
-input contract, which the C# encoder supplies from object references (`LeanAstEncoder`): one explicit
-shared property identity denotes one property definition (`DeclarationField.property`), and in one
-enclosing scope every occurrence of a declaration writes each of its own declarations under one
-property slot (`memberSlotsDiffer`, a difference in the own declarations), so one member is one cache
-entry in every key the evaluator derives. The identity slot an occurrence carries is no part of it:
-every view token of one declaration (`PropertyIdentity.sharedView`, `moduleView`), and the
-declaration unmarked, reads as that declaration in the evaluator's keys
-(`PropertyIdentity.componentToken?`, which reads from a level's own lists whether it declares
-something, `sameDeclaringScope`, `declaringScope`, `propertyKeyOwner`), so equal lists are one
-declaring scope and one cache owner. The
+The identity slot an occurrence carries only pairs it with its reference and is no part of the
+comparison, and neither are the storage numbers its own declarations carry (`PropertyIdentity`). The
 rule judges the IDENTIFIED tree, where an unmarked algorithm has a fresh syntax identity at every
 position, so an explicit declaration whose rows or open targets hold unmarked blocks at two positions
 is two different written declarations: a raw Lean tree that repeats one must mark its blocks (the
 encoder marks everything under a repeated object). -/
 
-/-- Normalize blocks in a written target to the identity selected by the comparison. -/
-def Expr.writtenTargetViewUsing (identity : Option PropertyIdentity → Option PropertyIdentity) : Expr → Expr
+/-- A written expression — an alias target, an `open` target, an output row — with each block reduced
+    to its declaration identity: the declaration part of the one declaration rule's comparison
+    (`writtenExprsAgree`, which also compares how the blocks are wired).
+    C#: `WrittenDeclarations.SameWritten`. -/
+def Expr.writtenTargetView : Expr → Expr
   | .algorithmExpr a => .algorithmExpr (match a with
       | .builtin b => .builtin b
-      | other => .mk none [] [] [] [] (identity other.declarationId))
-  | .unary op operand => .unary op (operand.writtenTargetViewUsing identity)
-  | .binary op left right => .binary op (left.writtenTargetViewUsing identity) (right.writtenTargetViewUsing identity)
+      | other => .mk none [] [] [] [] other.declarationId)
+  | .unary op operand => .unary op operand.writtenTargetView
+  | .binary op left right => .binary op left.writtenTargetView right.writtenTargetView
   | .comparison first links =>
-      .comparison (first.writtenTargetViewUsing identity)
-        (links.map (fun link => { link with operand := link.operand.writtenTargetViewUsing identity }))
-  | .index target selectors => .index (target.writtenTargetViewUsing identity) (selectors.map (Expr.writtenTargetViewUsing identity))
-  | .sequenceConstruct left right =>
-      .sequenceConstruct (left.writtenTargetViewUsing identity) (right.writtenTargetViewUsing identity)
-  | .sequenceSpread operand => .sequenceSpread (operand.writtenTargetViewUsing identity)
-  | .listLiteral items => .listLiteral (items.map (Expr.writtenTargetViewUsing identity))
-  | .capture rows => .capture (rows.map (Expr.writtenTargetViewUsing identity))
-  | .call fn args => .call (fn.writtenTargetViewUsing identity) (args.map (Expr.writtenTargetViewUsing identity))
+      .comparison first.writtenTargetView
+        (links.map (fun link => { link with operand := link.operand.writtenTargetView }))
+  | .index target selectors => .index target.writtenTargetView (selectors.map Expr.writtenTargetView)
+  | .sequenceConstruct left right => .sequenceConstruct left.writtenTargetView right.writtenTargetView
+  | .sequenceSpread operand => .sequenceSpread operand.writtenTargetView
+  | .listLiteral items => .listLiteral (items.map Expr.writtenTargetView)
+  | .capture rows => .capture (rows.map Expr.writtenTargetView)
+  | .call fn args => .call fn.writtenTargetView (args.map Expr.writtenTargetView)
   | .dotMember target name fallback args? =>
-      .dotMember (target.writtenTargetViewUsing identity) name (fallback.writtenTargetViewUsing identity) (match args? with
+      .dotMember target.writtenTargetView name fallback.writtenTargetView (match args? with
         | none => none
-        | some args => some (args.map (Expr.writtenTargetViewUsing identity)))
+        | some args => some (args.map Expr.writtenTargetView))
   | other => other
 termination_by e => sizeOf e
 decreasing_by validation_decreasing
 
-/-- A written expression — an alias target, an `open` target, an output row — with each block reduced
-    to its callable declaration: the declaration part of the one declaration rule's comparison
-    (`writtenExprsAgree`, which also compares how the blocks are wired).
-    C#: `WrittenDeclarations.SameWritten`. -/
-def Expr.writtenTargetView (e : Expr) : Expr :=
-  e.writtenTargetViewUsing PropertyIdentity.callableDeclaration
-
 /-- Whether two written expressions print alike with every block reduced to its declaration
     (`Expr.writtenTargetView`): the declaration part of ONE WRITTEN EXPRESSION (`writtenExprsAgree`,
-    which also compares how the blocks are wired), and the comparison the former rules read
-    (`KatLangArityLaws/FormerDeclarationRules.lean`). C#: `WrittenDeclarations.SameWritten`. -/
+    which also compares how the blocks are wired). C#: `WrittenDeclarations.SameWritten`. -/
 def aliasTargetsAgree (left right : Expr) : Bool :=
   reprStr left.writtenTargetView == reprStr right.writtenTargetView
 
@@ -17415,13 +17103,6 @@ def aliasDeclarationTargetName (e : Expr) : String :=
       let label := openExprName e
       if label.utf8ByteSize ≤ 256 then label else s!"({e.kind})"
   | _ => s!"({e.kind})"
-
-/-- Whether two lists of written expressions agree position by position as written targets
-    (`aliasTargetsAgree`): the same length, the same order. -/
-def aliasExprListsAgree : List Expr → List Expr → Bool
-  | [], [] => true
-  | a :: as, b :: bs => aliasTargetsAgree a b && aliasExprListsAgree as bs
-  | _, _ => false
 
 /-- Only a captured member consults owner depths in `admitMember?`. With no required names,
     absent and empty requirements both admit the access without reading an owner. -/
@@ -17442,38 +17123,13 @@ def aliasMembersAgree (p q : PropDef) : Bool :=
     p.aliasMemberOwnerDepths == q.aliasMemberOwnerDepths &&
     aliasTargetsAgree (.algorithmExpr p.alg) (.algorithmExpr q.alg)
 
-/-- Whether two lists of own declarations agree position by position (`aliasMembersAgree`). -/
-def aliasMemberListsAgree : List PropDef → List PropDef → Bool
-  | [], [] => true
-  | p :: ps, q :: qs => aliasMembersAgree p q && aliasMemberListsAgree ps qs
-  | _, _ => false
-
-/-- The explicit shared identity a property carries, if any (`PropertyIdentity.shared`). -/
-def PropDef.sharedIdentity? (p : PropDef) : Option Nat :=
-  match p.identity with
-  | some (.shared n) => some n
-  | _ => none
-
-/-- The owner declaration an identity slot names for the one declaration rule: an explicit shared or
-    module declaration, with its view token if it has one. Fresh syntax and runtime identities name
-    no shared declaration, and a host token names a host level, which the host provenance check
-    judges. -/
+/-- The declaration an identity slot names for the one declaration rule: an explicit shared or
+    module declaration. Fresh syntax and runtime identities name no shared declaration, and a host
+    token names a host level, which the host provenance check judges. -/
 def PropertyIdentity.ownerDeclaration? : Option PropertyIdentity → Option PropertyIdentity
   | some (.shared n) => some (.shared n)
   | some (.module n) => some (.module n)
-  | some (.sharedView n view) => some (.sharedView n view)
-  | some (.moduleView n view) => some (.moduleView n view)
   | _ => none
-
-/-- An identity as the diagnostics print it: its kind and numbers. -/
-def PropertyIdentity.label : PropertyIdentity → String
-  | .syntax n => s!"syntax {n}"
-  | .shared n => s!"shared {n}"
-  | .runtime n => s!"runtime {n}"
-  | .module n => s!"module {n}"
-  | .host n => s!"host {n}"
-  | .sharedView n view => s!"sharedView {n} {view}"
-  | .moduleView n view => s!"moduleView {n} {view}"
 
 /-- Whether two clause-family branch lists are one written branch list: position by position, one
     pattern as written (`reprStr`) and a body that is the same declaration (`aliasTargetsAgree`, a
@@ -17558,68 +17214,62 @@ def declarationMemberListsAgree : List PropDef → List PropDef → Bool
 def declarationBranchesAgree (bs cs : List CondBranch) : Bool :=
   branchListsAgree bs cs && blocksWiredAlike (bs.map (·.body)) (cs.map (·.body))
 
-/-- A declaration level as the one declaration rule reads it: the identity slot it carries, the
-    scope that encloses it, the level itself when it is an algorithm, and the own `open` targets and
-    own declarations it presents. A host-supplied scope level presents its lists for the declaration
-    its identity slot names and has no algorithm. A clause family has no declarations. The enclosing
-    scope is the one the encoder numbers the level's property slots in (`LeanAstEncoder`): a written
-    parent takes precedence, a module or an `open` target starts in the global context, and a clause
-    body is a child of its family. -/
+/-- A declaration level as the one declaration rule and the duplicate name rule read it: the identity
+    slot it carries, the level itself when it is an algorithm, and the own `open` targets and own
+    declarations it presents. A host-supplied scope level presents its lists for the declaration its
+    identity slot names and has no algorithm. A clause family has no declarations. -/
 structure DeclarationOccurrence where
   declaration : Option PropertyIdentity
-  parent : Option ScopeCtx
   algorithm : Option Algorithm
   opens : List Expr
   props : List PropDef
 
 /- THE ONE COLLECTOR: the declaration levels of a tree in admission order — a level, its opens, its
    declarations, its rows (an alias's target, a family's branch bodies), then its parent scope.
-   C#: `WrittenDeclarations.FindFirstConflict`. -/
+   C#: `WrittenDeclarations.FindFirstConflict` and `DuplicatePropertyNames.FindFirst`. -/
 mutual
-  def declarationOccurrencesExpr (e : Expr) (parent : Option ScopeCtx) : List DeclarationOccurrence :=
+  def declarationOccurrencesExpr (e : Expr) : List DeclarationOccurrence :=
     match e with
-    | .algorithmExpr a => declarationOccurrencesAlgorithm a parent
-    | .unary _ operand | .sequenceSpread operand => declarationOccurrencesExpr operand parent
+    | .algorithmExpr a => declarationOccurrencesAlgorithm a
+    | .unary _ operand | .sequenceSpread operand => declarationOccurrencesExpr operand
     | .binary _ left right | .sequenceConstruct left right =>
-        declarationOccurrencesExpr left parent ++ declarationOccurrencesExpr right parent
-    | .comparison first links => declarationOccurrencesExpr first parent ++
-        links.attach.flatMap (fun ⟨link, _⟩ => declarationOccurrencesExpr link.operand parent)
-    | .index target selectors => declarationOccurrencesExpr target parent ++
-        selectors.attach.flatMap (fun ⟨selector, _⟩ => declarationOccurrencesExpr selector parent)
+        declarationOccurrencesExpr left ++ declarationOccurrencesExpr right
+    | .comparison first links => declarationOccurrencesExpr first ++
+        links.attach.flatMap (fun ⟨link, _⟩ => declarationOccurrencesExpr link.operand)
+    | .index target selectors => declarationOccurrencesExpr target ++
+        selectors.attach.flatMap (fun ⟨selector, _⟩ => declarationOccurrencesExpr selector)
     | .listLiteral rows | .capture rows =>
-        rows.attach.flatMap (fun ⟨row, _⟩ => declarationOccurrencesExpr row parent)
-    | .call fn args => declarationOccurrencesExpr fn parent ++
-        args.attach.flatMap (fun ⟨arg, _⟩ => declarationOccurrencesExpr arg parent)
+        rows.attach.flatMap (fun ⟨row, _⟩ => declarationOccurrencesExpr row)
+    | .call fn args => declarationOccurrencesExpr fn ++
+        args.attach.flatMap (fun ⟨arg, _⟩ => declarationOccurrencesExpr arg)
     | .dotMember target _ fallback args? =>
-        declarationOccurrencesExpr target parent ++
-        declarationOccurrencesExpr fallback parent ++ (match args? with
+        declarationOccurrencesExpr target ++
+        declarationOccurrencesExpr fallback ++ (match args? with
           | none => []
-          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => declarationOccurrencesExpr arg parent))
+          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => declarationOccurrencesExpr arg))
     | _ => []
   termination_by sizeOf e
   decreasing_by validation_decreasing
 
-  def declarationOccurrencesAlgorithm (a : Algorithm) (parent : Option ScopeCtx) : List DeclarationOccurrence :=
-    let owner := if a.parent.isSome || a.isModuleRoot then a else a.withParent parent
-    let scope := some owner.asScopeCtx
+  def declarationOccurrencesAlgorithm (a : Algorithm) : List DeclarationOccurrence :=
     match a with
     | .builtin _ => []
     | .mk host parameters opens props output id =>
-        DeclarationOccurrence.mk id owner.parent (some (.mk host parameters opens props output id)) opens props ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e none) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => declarationOccurrencesAlgorithm p.alg scope) ++
-        output.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e scope) ++
+        DeclarationOccurrence.mk id (some (.mk host parameters opens props output id)) opens props ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => declarationOccurrencesAlgorithm p.alg) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e) ++
         (match host with | none => [] | some s => declarationOccurrencesScope s))
     | .alias host opens props target id reference =>
-        DeclarationOccurrence.mk id owner.parent (some (.alias host opens props target id reference)) opens props ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e none) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => declarationOccurrencesAlgorithm p.alg scope) ++
-        declarationOccurrencesExpr target scope ++
+        DeclarationOccurrence.mk id (some (.alias host opens props target id reference)) opens props ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => declarationOccurrencesAlgorithm p.alg) ++
+        declarationOccurrencesExpr target ++
         (match host with | none => [] | some s => declarationOccurrencesScope s))
     | .conditional host opens branches id =>
-        DeclarationOccurrence.mk id owner.parent (some (.conditional host opens branches id)) opens [] ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e none) ++
-        branches.attach.flatMap (fun ⟨b, _⟩ => declarationOccurrencesAlgorithm b.body scope) ++
+        DeclarationOccurrence.mk id (some (.conditional host opens branches id)) opens [] ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ => declarationOccurrencesAlgorithm b.body) ++
         (match host with | none => [] | some s => declarationOccurrencesScope s))
   termination_by sizeOf a
   decreasing_by validation_decreasing
@@ -17627,22 +17277,22 @@ mutual
   def declarationOccurrencesScope (s : ScopeCtx) : List DeclarationOccurrence :=
     match s with
     | .mk parent _ opens props output branches _ id =>
-        DeclarationOccurrence.mk id parent none opens props ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e none) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => declarationOccurrencesAlgorithm p.alg (some s)) ++
-        output.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e (some s)) ++
-        branches.attach.flatMap (fun ⟨b, _⟩ => declarationOccurrencesAlgorithm b.body (some s)) ++
+        DeclarationOccurrence.mk id none opens props ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => declarationOccurrencesAlgorithm p.alg) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => declarationOccurrencesExpr e) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ => declarationOccurrencesAlgorithm b.body) ++
         (match parent with | none => [] | some outer => declarationOccurrencesScope outer))
   termination_by sizeOf s
   decreasing_by validation_decreasing
 end
 
 /-- The declaration identity an occurrence is held to: its explicit shared or module declaration
-    with the view token erased (`PropertyIdentity.callableDeclaration`). Fresh syntax and runtime
-    identities name no shared declaration, and a host token names a host level, which the host token
-    check judges (`hostTokenViolation?`). -/
+    (`PropertyIdentity.ownerDeclaration?`). Fresh syntax and runtime identities name no shared
+    declaration, and a host token names a host level, which the host token check judges
+    (`hostTokenViolation?`). -/
 def DeclarationOccurrence.identity? (o : DeclarationOccurrence) : Option PropertyIdentity :=
-  PropertyIdentity.callableDeclaration (PropertyIdentity.ownerDeclaration? o.declaration)
+  PropertyIdentity.ownerDeclaration? o.declaration
 
 /-- The variant of an algorithm (`DeclarationVariant`). -/
 def Algorithm.declarationVariant : Algorithm → DeclarationVariant
@@ -17668,41 +17318,16 @@ def declarationBodyDifference? (a b : Algorithm) : Option DeclarationField :=
       if declarationBranchesAgree bs cs then none else some .branches
   | a, b => some (.kind a.declarationVariant b.declarationVariant)
 
-/-- Whether two occurrences are declared in one enclosing scope (`sameDeclaringScope`), where the
-    property slots of one declaration are numbered alike. -/
-def DeclarationOccurrence.sameScope (a b : DeclarationOccurrence) : Bool :=
-  match a.parent, b.parent with
-  | none, none => true
-  | some p, some q => sameDeclaringScope p q
-  | _, _ => false
-
-/-- The explicit slot a declaration is written under, as two occurrences of its declaring level must
-    agree on it (Lean-only): its shared property identity in one enclosing scope; across scopes, where
-    the encoder numbers the same slot anew, only that it carries one. A fresh syntax identity is no
-    explicit slot. -/
-def PropDef.writtenSlot (p : PropDef) (sameScope : Bool) : Option Nat :=
-  p.sharedIdentity?.map fun identity => if sameScope then identity else 0
-
-/-- Whether two lists of own declarations write a declaration, position by position, under different
-    slots (`PropDef.writtenSlot`, Lean-only). -/
-def memberSlotsDiffer (sameScope : Bool) : List PropDef → List PropDef → Bool
-  | p :: ps, q :: qs => p.writtenSlot sameScope != q.writtenSlot sameScope || memberSlotsDiffer sameScope ps qs
-  | _, _ => false
-
 /-- THE ONE COMPARISON: the first part in which a later occurrence `b` of a declaration identity
     differs from its first occurrence `a`, or none when they are one written declaration. Two aliases
     compare by their written targets (`writtenExprsAgree`), their kind, their own `open` targets
     (`writtenExprListsAgree`) and their own declarations (`declarationMemberListsAgree`), each part after the
     target reported with the later alias's target name. Every other pair compares by its own
-    declarations, then its own `open` targets, then its body (`declarationBodyDifference?`). An own
-    declaration written under another explicit slot is a difference in the own declarations
-    (`memberSlotsDiffer`, Lean-only). The parts are read in the order of their ranks
-    (`DeclarationField.rank`). The identity slots of the two occurrences are not compared: every view
-    token of a declaration names that declaration. It is exposed for a body that joins a run after
-    admission, so that body can be held to its declaration with the same messages.
+    declarations, then its own `open` targets, then its body (`declarationBodyDifference?`). The parts
+    are read in the order of their ranks (`DeclarationField.rank`). It is exposed for a body that
+    joins a run after admission, so that body can be held to its declaration with the same messages.
     C#: `WrittenDeclarations.Difference`. -/
 def declarationDifference? (a b : DeclarationOccurrence) : Option DeclarationField :=
-  let slotsDiffer := memberSlotsDiffer (a.sameScope b) a.props b.props
   match a.algorithm, b.algorithm with
   | some (.alias _ _ _ target _ reference), some (.alias _ _ _ target' _ reference') =>
       let name := aliasDeclarationTargetName target'
@@ -17711,10 +17336,9 @@ def declarationDifference? (a b : DeclarationOccurrence) : Option DeclarationFie
       else if reference != reference' then some (.aliasKind name reference)
       else if !writtenExprListsAgree a.opens b.opens then some (.aliasOpens name)
       else if !declarationMemberListsAgree a.props b.props then some (.aliasDeclarations name)
-      else if slotsDiffer then some .declarations
       else none
   | x, y =>
-      if !declarationMemberListsAgree a.props b.props || slotsDiffer then some .declarations
+      if !declarationMemberListsAgree a.props b.props then some .declarations
       else if !writtenExprListsAgree a.opens b.opens then some .opens
       else match x, y with
         | some x, some y => declarationBodyDifference? x y
@@ -17723,30 +17347,19 @@ def declarationDifference? (a b : DeclarationOccurrence) : Option DeclarationFie
 /-- Every difference of a later occurrence from the reference of its identity, in admission order.
     The reference of an identity is its first occurrence; a scope level that came first lends its
     lists, and the first algorithm of the identity then becomes the algorithm of the reference,
-    whether or not the two agree. The explicit slots of an occurrence's own declarations are also
-    compared with those of the first occurrence of its identity in ITS enclosing scope
-    (`DeclarationOccurrence.sameScope`, where the slots of one declaration are numbered alike): a
-    slot that differs there is a difference in the own declarations, whichever scope the identity
-    was first declared in, so the verdict does not depend on the order of the occurrences
-    (Lean-only, `memberSlotsDiffer`). -/
+    whether or not the two agree. -/
 def declarationDifferencesIn (occurrences : List DeclarationOccurrence) : List DeclarationField :=
-  go [] [] occurrences
+  go [] occurrences
 where
-  go (references slotReferences : List (PropertyIdentity × DeclarationOccurrence)) :
+  go (references : List (PropertyIdentity × DeclarationOccurrence)) :
       List DeclarationOccurrence → List DeclarationField
     | [] => []
     | b :: rest =>
         match b.identity? with
-        | none => go references slotReferences rest
+        | none => go references rest
         | some identity =>
-            -- The first occurrence of the identity in `b`'s enclosing scope, whose slots `b` writes.
-            let slotReference := slotReferences.find? (fun r => r.1 == identity && r.2.sameScope b)
-            let slotReferences' := if slotReference.isSome then slotReferences else (identity, b) :: slotReferences
-            let slotsDiffer := match slotReference with
-              | some (_, s) => memberSlotsDiffer true s.props b.props
-              | none => false
             match references.find? (fun r => r.1 == identity) with
-            | none => go ((identity, b) :: references) slotReferences' rest
+            | none => go ((identity, b) :: references) rest
             | some (_, a) =>
                 let adopted :=
                   if a.algorithm.isNone && b.algorithm.isSome then
@@ -17754,37 +17367,19 @@ where
                       if r.1 == identity then (identity, { a with algorithm := b.algorithm }) else r
                   else references
                 match declarationDifference? a b with
-                | some field => field :: go adopted slotReferences' rest
-                | none => if slotsDiffer then .declarations :: go adopted slotReferences' rest else go adopted slotReferences' rest
-
-/-- Every later declaration whose explicit shared property identity an earlier declaration carries
-    with another definition (`declarationMembersAgree`), in admission order (Lean-only). -/
-def propertyDifferencesIn (props : List PropDef) : List DeclarationField :=
-  go [] props
-where
-  go (references : List (Nat × PropDef)) : List PropDef → List DeclarationField
-    | [] => []
-    | q :: rest =>
-        match q.sharedIdentity? with
-        | none => go references rest
-        | some identity =>
-            match references.find? (fun r => r.1 == identity) with
-            | none => go ((identity, q) :: references) rest
-            | some (_, p) =>
-                if declarationMembersAgree p q then go references rest
-                else .property identity p.name q.name :: go references rest
+                | some field => field :: go adopted rest
+                | none => go adopted rest
 
 /-- Every difference the one declaration rule finds in a tree: those of its declaration occurrences
-    (`declarationOccurrencesExpr`), then those of the property identities they declare. -/
+    (`declarationOccurrencesExpr`). -/
 def declarationDifferences (e : Expr) : List DeclarationField :=
-  let occurrences := declarationOccurrencesExpr e none
-  declarationDifferencesIn occurrences ++ propertyDifferencesIn (occurrences.flatMap (·.props))
+  declarationDifferencesIn (declarationOccurrencesExpr e)
 
 /-- THE DIFFERENCE THE RULE REPORTS: of the lowest rank a tree holds (`DeclarationField.rank`), the
     first in admission order. -/
 def declarationConflict? (e : Expr) : Option DeclarationField :=
   let differences := declarationDifferences e
-  [0, 1, 2, 3, 4, 5].findSome? fun rank => differences.find? (·.rank == rank)
+  [0, 1, 2, 3, 4].findSome? fun rank => differences.find? (·.rank == rank)
 
 /-- What the two occurrences' differing part is, in the message (`declarationConflictMessage`). -/
 def DeclarationField.difference : DeclarationField → String
@@ -17794,10 +17389,9 @@ def DeclarationField.difference : DeclarationField → String
   | .parameters => "their parameters"
   | .output => "their output rows"
   | .branches => "their branches"
-  | .aliasOpens _ | .opens | .ownerOpens _ => "their open targets"
-  | .aliasDeclarations _ | .declarations | .ownerView _ => "their own declarations"
+  | .aliasOpens _ | .opens => "their open targets"
+  | .aliasDeclarations _ | .declarations => "their own declarations"
   | .aliasTarget .. => "their targets"
-  | .property .. => "their definitions"
 
 /-- What the host changed on its copy, in the message's correction. -/
 def DeclarationField.change : DeclarationField → String
@@ -17805,10 +17399,9 @@ def DeclarationField.change : DeclarationField → String
   | .parameters => "its parameters"
   | .output => "its output rows"
   | .branches => "its branches"
-  | .aliasOpens _ | .opens | .ownerOpens _ => "its open targets"
-  | .aliasDeclarations _ | .declarations | .ownerView _ => "its declarations"
+  | .aliasOpens _ | .opens => "its open targets"
+  | .aliasDeclarations _ | .declarations => "its declarations"
   | .aliasTarget .. => "its target"
-  | .property .. => "its definition"
 
 /-- The message of two aliases of one declaration that differ beyond their targets: the later alias's
     written target, the part that differs and the correction. -/
@@ -17824,23 +17417,6 @@ def algorithmFieldConflictMessage (field : DeclarationField) : String :=
     "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm " ++
     s!"instead of copying one and changing {field.change})"
 
-/-- The message of one shared property identity on two definitions (`DeclarationField.property`). -/
-def propertyIdentityConflictMessage (identity : Nat) (first second : Ident) : String :=
-  s!"property identity {identity} is given to two different property definitions ({first} and {second}); " ++
-    "one property identity must denote one definition: give the changed property a fresh identity"
-
-/-- The message of the former owner view rule (`DeclarationField.ownerView`), kept for the frozen
-    admission layers: the one declaration rule never reports it. -/
-def ownerViewConflictMessage (owner : String) : String :=
-  s!"owner declaration {owner} presents two different property lists without distinct view tokens; " ++
-    "give each distinct view of the owner its own view token, or present one property list"
-
-/-- The message of the former owner view open rule (`DeclarationField.ownerOpens`), kept for the
-    frozen admission layers: the one declaration rule never reports it. -/
-def ownerOpensConflictMessage (owner : String) : String :=
-  s!"owner declaration {owner} presents two different open lists without distinct view tokens; " ++
-    "give each distinct view of the owner its own view token, or present one open list"
-
 /-- THE MESSAGE of a declaration conflict, by its differing part. C#:
     `Evaluator.DeclarationConflictMessage`. -/
 def declarationConflictMessage : DeclarationField → String
@@ -17848,9 +17424,6 @@ def declarationConflictMessage : DeclarationField → String
   | .aliasKind target firstIsReference => aliasFieldConflictMessage target (.aliasKind target firstIsReference)
   | .aliasOpens target => aliasFieldConflictMessage target (.aliasOpens target)
   | .aliasDeclarations target => aliasFieldConflictMessage target (.aliasDeclarations target)
-  | .property identity first second => propertyIdentityConflictMessage identity first second
-  | .ownerView owner => ownerViewConflictMessage owner
-  | .ownerOpens owner => ownerOpensConflictMessage owner
   | field => algorithmFieldConflictMessage field
 
 /-- THE ONE DECLARATION RULE (FWD-03, owner decision of 2026-12-10, option B-2): report the difference
@@ -17864,85 +17437,6 @@ def declarationConflictMessage : DeclarationField → String
 def declarationViolation? (e : Expr) : Option AdmissionViolation :=
   (declarationConflict? e).map AdmissionViolation.declarationConflict
 
-/-! ### The declaration levels of a tree
-
-The duplicate name rule reads every declaration level of a tree with its own property list
-(`duplicateNameViolation?`). -/
-
-/-- A declaration level, its enclosing scope for identifying owned property slots, and its own
-    property list. A conditional family has an empty list. -/
-structure OwnerViewOccurrence where
-  declaration : Option PropertyIdentity
-  parent : Option ScopeCtx
-  props : List PropDef
-
-/- Visit written declaration levels in preorder. Follow the input scope that LeanAstEncoder uses
-   to number owned slots: a written parent takes precedence, a module or open starts in the
-   global context, and every clause body is a child of its family. A later call can rewire an
-   algorithm or supply branch binders after the encoder has already assigned its slot numbers. -/
-mutual
-  def ownerViewOccurrencesExpr (e : Expr) (parent : Option ScopeCtx) : List OwnerViewOccurrence :=
-    match e with
-    | .algorithmExpr a => ownerViewOccurrencesAlgorithm a parent
-    | .unary _ operand | .sequenceSpread operand => ownerViewOccurrencesExpr operand parent
-    | .binary _ left right | .sequenceConstruct left right =>
-        ownerViewOccurrencesExpr left parent ++ ownerViewOccurrencesExpr right parent
-    | .comparison first links => ownerViewOccurrencesExpr first parent ++
-        links.attach.flatMap (fun ⟨link, _⟩ => ownerViewOccurrencesExpr link.operand parent)
-    | .index target selectors => ownerViewOccurrencesExpr target parent ++
-        selectors.attach.flatMap (fun ⟨selector, _⟩ => ownerViewOccurrencesExpr selector parent)
-    | .listLiteral rows | .capture rows =>
-        rows.attach.flatMap (fun ⟨row, _⟩ => ownerViewOccurrencesExpr row parent)
-    | .call fn args => ownerViewOccurrencesExpr fn parent ++
-        args.attach.flatMap (fun ⟨arg, _⟩ => ownerViewOccurrencesExpr arg parent)
-    | .dotMember target _ fallback args? =>
-        ownerViewOccurrencesExpr target parent ++
-        ownerViewOccurrencesExpr fallback parent ++ (match args? with
-          | none => []
-          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => ownerViewOccurrencesExpr arg parent))
-    | _ => []
-  termination_by sizeOf e
-  decreasing_by validation_decreasing
-
-  def ownerViewOccurrencesAlgorithm (a : Algorithm) (parent : Option ScopeCtx) :
-      List OwnerViewOccurrence :=
-    let owner := if a.parent.isSome || a.isModuleRoot then a else a.withParent parent
-    let scope := some owner.asScopeCtx
-    match a with
-    | .builtin _ => []
-    | .mk host _ opens props output id =>
-        OwnerViewOccurrence.mk id owner.parent props ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => ownerViewOccurrencesAlgorithm p.alg scope) ++
-        output.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e scope) ++
-        (match host with | none => [] | some s => ownerViewOccurrencesScope s))
-    | .alias host opens props target id _ =>
-        OwnerViewOccurrence.mk id owner.parent props ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => ownerViewOccurrencesAlgorithm p.alg scope) ++
-        ownerViewOccurrencesExpr target scope ++
-        (match host with | none => [] | some s => ownerViewOccurrencesScope s))
-    | .conditional host opens branches id =>
-        OwnerViewOccurrence.mk id owner.parent [] ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
-        branches.attach.flatMap (fun ⟨b, _⟩ => ownerViewOccurrencesAlgorithm b.body scope) ++
-        (match host with | none => [] | some s => ownerViewOccurrencesScope s))
-  termination_by sizeOf a
-  decreasing_by validation_decreasing
-
-  def ownerViewOccurrencesScope (s : ScopeCtx) : List OwnerViewOccurrence :=
-    match s with
-    | .mk parent _ opens props output branches _ id =>
-        OwnerViewOccurrence.mk id parent props ::
-        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => ownerViewOccurrencesAlgorithm p.alg (some s)) ++
-        output.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e (some s)) ++
-        branches.attach.flatMap (fun ⟨b, _⟩ => ownerViewOccurrencesAlgorithm b.body (some s)) ++
-        (match parent with | none => [] | some outer => ownerViewOccurrencesScope outer))
-  termination_by sizeOf s
-  decreasing_by validation_decreasing
-end
-
 /-! ### One name, one declaration per level (owner decision of 2026-12-10, option A-1)
 
 A source scope declares a name once: the parser refuses a second definition of a name in any
@@ -17950,7 +17444,7 @@ algorithm, entered or not (`DuplicateProperty`, PROP-01). THE DUPLICATE NAME RUL
 submitted tree to the same law before evaluation: a tree in which any declaration level declares a
 name more than once is refused with `duplicateProperty` for the first repeated name of the first such
 level. The levels are every algorithm and every host-supplied parent scope of the tree, whether or
-not a run would read them (`ownerViewOccurrencesExpr`): an
+not a run would read them, those the one declaration rule reads (`declarationOccurrencesExpr`): an
 unentered body, an unselected clause body, an alias's own declarations, an opened provider, a scope
 level. Visibility takes no part: a public and a private declaration of one name are a duplicate, as in
 source. The first repeated name of a level is the name of its first declaration that an earlier
@@ -17965,22 +17459,19 @@ proof keep the ordered scan.
 
 The public admission check applies it after the internal operation rule and before the walk, so in
 a tree that breaks both an earlier rule and this one the earlier rule is reported, and a duplicate is
-reported before every violation of the walk. Every evaluator lookup therefore meets duplicate-free
-levels only: the evaluator builds no declaration list of its own (a wired level keeps its algorithm's
-list), and the prelude declares each name once. The refusals the lookups themselves still state
-(`ActivatedBody.admissionError?`, `parentPropertyDuplicate?`, `memberDuplicate?`,
-`openTargetHeadDuplicate?`) are unreachable from an admitted program; they remain because the proof
-layers of ledger rows E-27, E-29, E-34 and E-39 state them. C#: `DuplicatePropertyNames.FindFirst`,
-after the declaration scan and before the validation walk; the C# lookups carry no duplicate
-refusal. -/
+reported before every violation of the walk. The evaluator's lookups state no duplicate refusal of
+their own and select the first declaration of a name. No run of an admitted program is expected to
+meet a level that repeats one, since the evaluator builds no declaration list (a wired level keeps its
+algorithm's list) and the prelude declares each name once; that is not proved (ledger E-6). C#:
+`DuplicatePropertyNames.FindFirst`, after the declaration scan and before the validation walk. -/
 
 /-- THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1): report the first declaration
-    level, in the order of the level traversal (`ownerViewOccurrencesExpr`: a level, its
+    level, in the order of the level traversal (`declarationOccurrencesExpr`: a level, its
     opens, its declarations, its rows, then its parent scope), that declares a name more than once, as
     the violation `duplicateProperty` with the level's first repeated name. C#:
     `DuplicatePropertyNames.FindFirst`. -/
 def duplicateNameViolation? (e : Expr) : Option AdmissionViolation :=
-  (ownerViewOccurrencesExpr e none).findSome? fun level =>
+  (declarationOccurrencesExpr e).findSome? fun level =>
     (Algorithm.findDuplicatePropName.firstDuplicateName (level.props.map (·.name))).map
       AdmissionViolation.duplicateProperty
 
@@ -18124,15 +17615,13 @@ def validateIncomingProgram (e : Expr) : EvalM Unit :=
     (`checkIncomingProgram`, `withAdmittedProgram`). -/
 
 /-- The declaration identity identification gives an ALGORITHM and the next fresh number: a
-    supplied `shared`, `module`, owned-view or `host` identity survives unchanged, anything else takes the next
+    supplied `shared`, `module` or `host` identity survives unchanged, anything else takes the next
     `syntax` id. -/
 def preparedAlgorithmIdentity (id : Option PropertyIdentity) (next : Nat) : PropertyIdentity × Nat :=
   match id with
   | some (.shared n) => (.shared n, next)
   | some (.module n) => (.module n, next)
   | some (.host n) => (.host n, next)
-  | some (.sharedView n view) => (.sharedView n view, next)
-  | some (.moduleView n view) => (.moduleView n view, next)
   | _ => (.syntax next, next + 1)
 
 /-- The declaration identity identification gives a PROPERTY (`preparedAlgorithmIdentity`'s
@@ -18847,8 +18336,7 @@ def Sel.all {α : Type} (xs : List (Sel α)) : Sel (List α) :=
 
 /-- The DECLARING SCOPE of a shared declaration, as `sameDeclaringScope` compares it: `owners`, from
     its immediate owner outward, the levels production identifies by a SUPPLIED identity — a shared
-    declaration, by its declaration (every view of it is that declaration, THE ONE DECLARATION RULE)
-    and binder names — and where they end:
+    declaration, by its declaration and binder names — and where they end:
     * `anchor = none`: at the prelude. A loaded module is rooted there (it is the last owner), and so
       is a declaration with no enclosing level at all, a block an `open` writes;
     * `anchor = some key`: at the first level production identifies AFRESH. An unmarked occurrence
@@ -18865,11 +18353,7 @@ def declaringScope : Stack → DeclaringScope
   | level :: rest =>
       match level.declarationId with
       | some (.module token) => ⟨[(.module token, level.params)], none⟩
-      | some (.moduleView token _) => ⟨[(.module token, level.params)], none⟩
       | some (.shared token) =>
-          let outer := declaringScope rest
-          ⟨(.shared token, level.params) :: outer.owners, outer.anchor⟩
-      | some (.sharedView token _) =>
           let outer := declaringScope rest
           ⟨(.shared token, level.params) :: outer.owners, outer.anchor⟩
       | _ => ⟨[], some level.key⟩
@@ -18885,11 +18369,10 @@ inductive ProviderKey where
   deriving BEq
 
 /-- A module is wired at the prelude regardless of its holder. A shared declaration also needs the
-    identity of its declaring scope (`declaringScope`), inside a module and outside one. In both
-    cases the provider's own view is erased as it is in `sameRepeatedCallableIdentity`. Navigation
+    identity of its declaring scope (`declaringScope`), inside a module and outside one. Navigation
     and alias-cycle detection continue to use `c.key`. -/
 def Located.providerKey (c : Located) : ProviderKey :=
-  match PropertyIdentity.callableDeclaration c.alg.declarationId with
+  match c.alg.declarationId with
   | some (.module token) => .declared (.module token) ⟨[], none⟩
   | some (.shared token) => .declared (.shared token) (declaringScope c.stack)
   | _ => .position c.key

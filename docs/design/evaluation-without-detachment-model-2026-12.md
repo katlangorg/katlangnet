@@ -488,7 +488,7 @@ cache semantics" keeps its key law and loses "the context and values are … the
 - **Law modules**: `DetachedEvaluation.lean` (942 lines, 75 theorems: the detachment laws go; `captured_read_is_lexical`,
   `static_owner_read_refused` and the unavailable-owner laws for an owner with no activation stay) and `RetainedCellReuse.lean`
   (598 lines, 51 theorems). The frozen layer E-31 (`CellInputsErasure.lean` 1,608 lines and `CellInputsErasureReplay.lean`,
-  with `CellInputsErasureGuards.lean`) is retired only under the ledger's § Retaining frozen proof layers; 77 Lean files
+  with `CellInputsErasureGuards.lean`) is retired by the change that breaks it (ledger § Frozen proof layers); 77 Lean files
   name the machinery (with `KatLang.lean`, the five files above, the two models and the generated host-parent corpus) (`EvaluatorCacheLaws` 49 references,
   `HeapInsertionBinderExits` 34, `AliasBindingCellStateTransport` 30, `NavigationReread` 25, `ActivationChainMinting` (E-37)
   among them) and are restated where they unfold a changed definition.

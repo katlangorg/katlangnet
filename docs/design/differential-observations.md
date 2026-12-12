@@ -1966,21 +1966,11 @@ levels that no body entry reaches, grouped by the route that reads them.
 its three readers. `DuplicateNameAdmissionTests` runs the rule's own table through every public entry, synchronous and
 asynchronous.
 
-Lean keeps the duplicate verdicts of its lookups (`parentPropertyDuplicate?`, `openTargetHeadDuplicate?`,
-`memberDuplicate?`, `ActivatedBody.admissionError?`) as arms no admitted program is expected to reach, with the
-equalities proved about them: the open head's two placements (`resolveOpen_eq_armChecked` in
-`KatLangArityLaws/OpenTargetHeadPrecheck.lean`), the one walk that notes a static reference's duplicated head
-(`openStructure_eq_noting` in `KatLangArityLaws/OpenStructureHeadCheck.lean`) and the routes frozen as they stood
-before a member selection and an `open` target's member step refused (ledger E-39). Their guard modules
+No lookup of either engine judges duplicates: the admission is the one place that does. Three Lean guard modules
 (`OpenStructureHeadCheck.lean`, `DotMemberDuplicateRefusalGuards.lean`, `OpenStepDuplicateRefusalGuards.lean`) run
-these families' programs twice: on the public run, which refuses at admission, and behind the admission as it stood
-before the rule (`KatLangArityLaws/DuplicateNameAdmission.lean`), where the lookup's own verdict and the frozen
-route's first selection are still observed. C# has no counterpart of those arms. The catalog's mutants of them
-(`parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last`, `admission-missing-output-first`)
-therefore change no corpus observation: the mutation witness module tells them apart by direct requests and by a run
-without the admission. The catalog's mutant of the rule itself, `admission-duplicate-name-rule-omitted`, fails
-exactly the eighteen cases of these families whose expectation the rule changed
-(`docs/design/lean-model-mutation-campaign-2026-12.md`, section 23).
+these families' programs on the public run, which refuses them at admission, with controls that declare each member
+once (ledger E-39). The mutation catalog's mutant of the rule, `admission-duplicate-name-rule-omitted`, fails cases of
+every one of these families (`docs/design/lean-model-mutation-campaign-2026-12.md`, sections 23 and 24).
 
 The C# per-site plan predictor also looks up a callee's head. For `F(s) = count(s)` called as `F(Step(0))`, a level
 that declares `count` twice, in the callee or in a pre-wired parent, refuses the program at admission, before any plan
@@ -2026,11 +2016,11 @@ The engines agree on every case, and they reach the verdict from different input
 admission, and its declaring-level identity, open-provider identity and zero-argument cache key read a level's
 declaration identity and a binding's written member, never a list object (`ScopeChainIdentity`,
 `PropertyBindingIdentity`, `StructuralOwnerIdentity`, `AliasTargetKey`). Lean reads explicit identities: the encoder
-writes one view token for the lists of a declaration that agree and another only for a copy the rule refuses for its
-contents, every key reads a view as its declaration, and Lean's rule also refuses one shared property identity on two
-definitions (`DeclarationField.property`) and one member under two property slots, which no encoded C# graph
-reaches. `AdmittedAliasViewReplayTests` pins the HP-38 outcomes on the applicable prebuilt-AST routes with
-their providers, cache counts and deciding parts; `CoreTests/AliasDeclarationIdentity.lean` § 5 checks the encoder's trees and the part each refusal names.
+writes a declaration's number at each of its occurrences when it occurs more than once or is a loaded module, and at
+every declaration when the program shares an alias literal; the rule and every key read that number. A property's own
+number names its storage, and no rule compares it. `AdmittedAliasViewReplayTests` pins the HP-38 outcomes on the
+applicable prebuilt-AST routes with their providers, cache counts and deciding parts;
+`CoreTests/AliasDeclarationIdentity.lean` § 5 checks the encoder's trees and the part each refusal names.
 
 The scope a written block is pre-wired under (owner decision of 2026-12-11, on the Codex review's finding 1). The
 evaluator keeps a pre-wired `open` target's parent, and no key reads it apart from the declaration that writes the

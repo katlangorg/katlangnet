@@ -8,9 +8,9 @@ param(
 
     # Catalog groups to run when -Mutants names no mutant; a group the catalog lacks is then an
     # error, the default groups included. "hunt-controls" (seven mutants the corpora
-    # already killed during the 2026-11-20 hunt), "parent-lookup" (six mutants of the structural
+    # already killed during the 2026-11-20 hunt), "parent-lookup" (four mutants of the structural
     # parent declaration search), "lexical-order" (the order of the lexical chain's passes) and
-    # "body-admission" (the order of the body admission's refusals, and the incoming check of a
+    # "body-admission" (the duplicate name rule of the public admission, and the incoming check of a
     # program as received) are left out by default to keep the default run short; the weekly
     # workflow names every group.
     [string[]]$Groups = @("hunt-gaps", "extension"),

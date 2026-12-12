@@ -16,8 +16,9 @@ that runs the case labels and the `RequiredKillers` check on every pull request,
 owner-parameter key fact and the `parent-lookup` rerun of 2026-12-07, section 18 the first weekly run on
 GitHub, of 2026-12-06, section 19 the closure of gap G4 by host-parent cases on 2026-12-08, section 20 the
 owner-parameter fact through the property access, section 21 the runner's selector precedence and the
-retirement of the hand-run label check, both of 2026-12-08, section 22 the incoming check of 2026-12-09, and
-section 23 the duplicate name rule of 2026-12-10, under which three entries lose their corpus killers. Where the two
+retirement of the hand-run label check, both of 2026-12-08, section 22 the incoming check of 2026-12-09,
+section 23 the duplicate name rule of 2026-12-10, under which three entries lose their corpus killers, and
+section 24 the removal of 2026-12-12 of the arms those entries mutated, with the entries. Where the two
 disagree about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -245,11 +246,10 @@ host-parent corpus, because the specification corpus aborts under it (the pilot 
 the ownership-first chain `lookupLexicalPropertyRaw` consumes the latter. Its rule
 (`ownership-and-lookup.md`, ownership-first lookup) has three decisions: the NEAREST declaring
 level, that level's FIRST declaration of the name, and the declaring level returned as found (the
-member wired under it, the owner rebuilt from it). Since 2026-12-05 every consumer of the walk refuses
-a selection whose declaring level declares the name twice (`parentPropertyDuplicate?`, section 13), so
-the second decision is no longer observable through a program. Since 2026-12-10 the public admission
-check refuses every tree that holds such a level before any lookup runs (section 23), so that refusal
-is not observable through a program either.
+member wired under it, the owner rebuilt from it). Since 2026-12-10 the public admission check refuses
+every tree in which a level declares a name twice, before any lookup runs (section 23), so the second
+decision is not observable through a program. From 2026-12-05 to 2026-12-12 every consumer of the walk
+also refused such a selection itself (section 13); section 24 records the removal of that refusal.
 
 The existing guards of those decisions are `lean/KatLangArityLaws/ParentPropertyLookupGuards.lean`.
 Run as a control, that module cannot observe a mutant of the walk, because it imports the theorems
@@ -276,9 +276,9 @@ LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
 
 Five were in the catalog as the opt-in group `parent-lookup` (`-Groups parent-lookup`; no default
 includes it): one per decision, and three for the declaring level because its three consumers fail
-different cases. Since 2026-12-05 the group holds six: the duplicate entry is replaced by two that drop
-the refusal (section 13). Measured again from the catalog they give the same counts (section 6). Two were
-not in the catalog on 2026-12-03:
+different cases. Measured again from the catalog they give the same counts (section 6). From 2026-12-05 to
+2026-12-12 the group held six, the duplicate entry replaced by two that dropped the refusal (section 13);
+since 2026-12-12 it holds the other four (section 24). Two were not in the catalog on 2026-12-03:
 
 - **The parameterless owner.** Only the direct guard `parent_lookup_owner_is_declaring_level`
   tells it apart. Three whole programs written against it gave the same result on the unmodified
@@ -323,12 +323,12 @@ G5 (section 22) stays open, and is permanent while the C# encoder refuses activa
 hold a host level that carries a runtime activation, so only the witness module detects
 `admission-incoming-check-omitted`.
 
-G6 (section 23) is open since the duplicate name rule of 2026-12-10, and is permanent while the lookups keep
-their duplicate verdicts: the public admission check refuses every tree in which a level declares a name twice,
-so no corpus program reaches the verdict of the parent search or the order of the body admission. The cases that
-closed G3 and G4 (HP-33a, b and c; HP-41a and b) are refused at admission under the three mutants too, and only
-the witness module detects `parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last` and
-`admission-missing-output-first`.
+G6 (section 23) was open from 2026-12-10 to 2026-12-12 and is closed. The duplicate name rule refuses at
+admission every tree in which a level declares a name twice, so no corpus program reached the duplicate verdict
+of the parent search or the order of the body admission, and only the witness module detected
+`parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last` and
+`admission-missing-output-first`. The owner decision of 2026-12-11 removed the arms those entries mutated, and
+the entries went with them (section 24).
 
 ## 6. Results at `a345bc9a`
 
@@ -498,10 +498,10 @@ pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -CheckCatalog -Groups
 # The default groups: baseline and ten mutants, about an hour
 pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1
 
-# The opt-in groups: baseline and twelve mutants, a little over an hour
+# The opt-in groups: baseline and eleven mutants, about an hour
 pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Groups hunt-controls,parent-lookup
 
-# The two opt-in groups of 2026-12-04 (section 12): baseline and two mutants, about 18 minutes
+# The two opt-in groups of 2026-12-04 (section 12): baseline and three mutants
 pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Groups lexical-order,body-admission
 
 # One mutant with an existing guard module as a control beside the witnesses
@@ -517,7 +517,7 @@ names it.
 ## 9. Limitations
 
 - The limitations of the pilot report (section 8) stand: the catalog is hand-picked (24 mutants
-  since 2026-12-04, 25 since 2026-12-05), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
+  since 2026-12-12), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
   model is perturbed.
 - A corpus whose imports reject a mutant is unmeasured for it. The catalog avoids this for every
   current entry, by measurement; a new substitution has to be tried against the imports, and a
@@ -1561,6 +1561,9 @@ incoming check; it says nothing about the run that follows them.
 
 ## 23. The duplicate name rule: gap G6 and the rule's own entry (2026-12-10)
 
+(The lookups and the body admission hold no duplicate verdict since 2026-12-12, and the three entries that mutated
+them are gone: section 24.)
+
 **Why.** The owner decision of 2026-12-10 (option A-1) adds the duplicate name rule to the public admission
 check: `checkProgramAdmission` and `checkAlgorithmAdmission` refuse a tree in which any declaration level
 declares a name more than once, read or not, before any row runs (`duplicateNameViolation?`; ledger E-6). The
@@ -1651,3 +1654,59 @@ retained arms decide, not what a program can observe. The three surviving entrie
 arms still agree with the proof layers that state them, and nothing about a run of an admitted program. C# has
 no counterpart of those arms; its admission check is covered by `DuplicateNameAdmissionTests`, whose table
 fails with the check disabled.
+
+## 24. The duplicate arms are removed: gap G6 closed (2026-12-12)
+
+**Why.** The owner decision of 2026-12-11 on frozen proof layers (option (b); ledger § Frozen proof layers) ends
+their hold on the live model. The evaluator's lookups and its body admission had kept their duplicate verdicts
+only because such layers state them (section 23). The verdicts are removed: `parentPropertyDuplicate?`,
+`memberDuplicate?`, `openTargetHeadDuplicate?` and the duplicate arm of `ActivatedBody.admissionError?`. The
+duplicate name rule of the public admission is now the one place that judges a repeated name, as in C#.
+
+**The three entries.** `parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last` and
+`admission-missing-output-first` mutated those verdicts. Every corpus let them survive, and only the witness
+module detected them. They are removed with the code they edited, and gap G6 is closed: the arms that no corpus
+program could reach are gone.
+
+**The witness module.** The two direct guards of the removed verdicts go (`parent_lookup_duplicate_refused`,
+`admission_decision_duplicate_before_missing_output`). Five program witnesses keep their public run, which refuses
+the tree at admission, and lose the `unadmitted` half that reached a lookup's own verdict
+(`parent_program_duplicate_refused`, `parent_program_open_head_duplicate_refused`,
+`parent_program_reference_head_duplicate_refused`, `admission_read_duplicate_before_missing_output`,
+`admission_block_row_duplicate_before_missing_output`). `parent_lookup_first_duplicate`, which pins the walk's own
+choice in a level that repeats the name, stays, and no entry names it.
+
+**The rule's entry.** `admission-duplicate-name-rule-omitted` keeps its substitution and its required killers. Under
+it nothing else judges a duplicate any more, so a selection takes the level's first declaration and a body that
+declares a name twice is entered. The five witnesses above fail under it too, so it names nine for four.
+
+**Two anchors.** `take-first-element-before-count` and `lexical-opens-before-parents` quote code this change
+restated: the collection binder reads the collection's cell directly, and the parent step of
+`lookupLexicalPropertyRaw` returns what it finds. Both substitutions are the former ones over the new text.
+
+**The measurement.** Run `lean-model-mutants-20261212T163526Z-22772` measured the three entries from the catalog
+(`-Mutants` naming them) over the working tree's corpora, with the witness module as the control. The baseline
+was clean in 706 s: model 55.2 s, specification 42.1 s, explorer 92.9 s, SEM-2C 39.1 s, host-parent imports
+39.2 s and corpus 434.2 s, and witnesses 3.8 s. Every stage took about twice as long as in section 23, the
+model's own build included, so the seconds of the two sections do not compare. Failing guards are LanguageSpec /
+SemanticExplorer / SEM-2C / HostParent:
+
+| Entry | Verdict | Failing guards | Failing witnesses | Seconds |
+| --- | --- | --- | --- | --- |
+| `take-first-element-before-count` | Killed | 2 / 0 / 0 / 0 | 3 of 3 | 681 |
+| `lexical-opens-before-parents` | Killed | 2 / 2 / 0 / 147 | 2 of 2 | 2,107 |
+| `admission-duplicate-name-rule-omitted` | Killed | 0 / 0 / 0 / 207 | 9 of 9 | 909 |
+
+The 207 failing guards of the rule's entry belong to 59 cases: HP-33a to o, HP-40a to l and n to q, HP-41a to c,
+and HP-43a to r and u to aa. They are exactly the cases of the corpus that expect a duplicate refusal. In section
+23 eighteen of them failed, because a lookup or the body admission still refused the others. Every entry met its
+expectation (`meets=True`). The run exited 0 with `Completed as expected.` and reported the repository and the
+copied inputs unchanged (model SHA-256 `A30101A2D3FC94C5EA4114B00371A46B674C423FCF067FF6BDDA1B7F6A1366E7`, that of
+the working tree's `lean/KatLang.lean` during the run: `ae8b1ee8` with this change's edits; two doc comments of the
+model were corrected after the run).
+
+**Catalog and cadence.** `-CheckCatalog` over the six groups accepts all 24 entries: three in `hunt-gaps`, seven in
+`extension`, seven in `hunt-controls`, four in `parent-lookup`, one in `lexical-order` and two in `body-admission`.
+The weekly workflow names every group, so its next run measures them, with its schedule and budget unchanged.
+
+**Limits.** Only the model was mutated, and only the three entries whose text changed were measured again.

@@ -175,9 +175,8 @@ public static partial class Evaluator
     /// user call adds its own check first: it refuses a callee without written output before the
     /// bound body's admission (<see cref="EvalNeedUserSupplyCounted"/>, Lean
     /// <c>evalNeedUserSupplyOutput</c>). Lean:
-    /// <c>ActivatedBody.admissionError?</c>, asked through <c>ActivatedBody.check</c>, whose duplicate
-    /// arm no admitted program reaches. The context is passed by reference, as the body-entry frames
-    /// that ask (recursion spines) hand theirs on.
+    /// <c>ActivatedBody.admissionError?</c>, asked through <c>ActivatedBody.check</c>. The context is
+    /// passed by reference, as the body-entry frames that ask (recursion spines) hand theirs on.
     /// </summary>
     private static EvalError? OutputRowsAccessError(Algorithm alg, in EvalCtx ctx)
     {

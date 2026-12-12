@@ -32,17 +32,21 @@ inductive BuiltinApplyOutcome where
 
 def builtinProbeCtx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
 
-/-- Hand-built probe algorithms enter builtin application as anonymous resolved
-    arguments (no written source): the zero-argument demand law then judges them
-    by their signature alone, exactly like a value-reified argument. -/
-def builtinProbeArgs (args : List Algorithm) : List KatLang.ResolvedArgumentAlgorithm :=
-  args.map (fun a => { algorithm := a })
+/-- The probe algorithms as builtin arguments: each is a written block in its own supplied
+    cell, as an ordinary call supplies an argument (`supplyNeed`, its written slot recorded).
+    A VALUE slot demands the block; a callback slot projects it. C#: `SuppliedArguments.Block`. -/
+def builtinProbeArgs (args : List Algorithm) : KatLang.EvalM (List KatLang.ResolvedArgumentAlgorithm) :=
+  args.mapM fun a => do
+    let need <- KatLang.supplyNeed (.algorithmExpr a) builtinProbeCtx []
+    pure { need, source? := some (.algorithmExpr a) }
 
 /-- Apply a builtin through both the plain and the counted dispatch path. -/
 def builtinApplyResults (b : KatLang.Builtin) (args : List Algorithm)
     : List (Except Error Unit) :=
-  [ (KatLang.runEvalM (KatLang.applyBuiltin b (builtinProbeArgs args) builtinProbeCtx [])).map (fun _ => ()),
-    (KatLang.runEvalM (KatLang.applyBuiltinCounted b (builtinProbeArgs args) builtinProbeCtx [])).map (fun _ => ()) ]
+  [ (KatLang.runEvalM (builtinProbeArgs args >>= fun supplied =>
+      KatLang.applyBuiltin b supplied builtinProbeCtx [])).map (fun _ => ()),
+    (KatLang.runEvalM (builtinProbeArgs args >>= fun supplied =>
+      KatLang.applyBuiltinCounted b supplied builtinProbeCtx [])).map (fun _ => ()) ]
 
 def classifyBuiltinApply : Except Error Unit -> BuiltinApplyOutcome
   | .ok _ => .succeeded
@@ -102,9 +106,9 @@ def builtinProbeArgsFor (b : KatLang.Builtin) (argCount : Nat) : List Algorithm 
   | .containsBuiltin | .takeBuiltin | .skipBuiltin =>
       if argCount == 0 then []
       else builtinProbeValueArgs (argCount - 1) ++ [builtinProbeValueArg 1]
-  -- The loops (META-S3-3) bind a `meta step`, which only a supplied call cell satisfies; this
-  -- cell-less seam supplies VALUES, so an accepted loop count is the META refusal here and the
-  -- loops' success paths are pinned on whole programs (`KatLangArityLaws/MetaLoopGuards.lean`).
+  -- The loops (META-S3-3) bind a `meta step`, which only a supplied written CALL satisfies; these
+  -- probes supply BLOCKS, so an accepted loop count is the META refusal here and the loops'
+  -- success paths are pinned on whole programs (`KatLangArityLaws/MetaLoopGuards.lean`).
   | _ => builtinProbeValueArgs argCount
 
 /-- Every builtin is swept for spec/dispatch arity parity. -/
@@ -179,8 +183,8 @@ def builtinArityRejectionCarriesMinimum (b : KatLang.Builtin) (maxArgCount : Nat
 -- actually succeed (not merely avoid arity errors), so a silently broken
 -- dummy argument cannot make the accepted direction of the sweep vacuous.
 -- Covers each builtin's accepted count (every builtin is fixed-arity, so exactly
--- one). The META loops are omitted: through this cell-less seam their accepted count
--- is the META refusal (see `builtinProbeArgsFor`), pinned below as an explicit case.
+-- one). The META loops are omitted: for a supplied block their accepted count is the
+-- META refusal (see `builtinProbeArgsFor`), pinned below as an explicit case.
 def builtinAcceptedAritySpotCases : List (KatLang.Builtin × Nat) :=
   [ (.ifBuiltin, 3),
     (.atomsBuiltin, 1), (.rangeBuiltin, 2),
@@ -240,8 +244,10 @@ def builtinEmptyPolicyFailuresAreNotArityErrors : Bool :=
 -- builtin semantics.
 
 def builtinProjectionParityAt (b : KatLang.Builtin) (args : List Algorithm) : Bool :=
-  let plain := (KatLang.applyBuiltin b (builtinProbeArgs args) builtinProbeCtx []).run KatLang.EvalState.empty
-  let counted := (KatLang.applyBuiltinCounted b (builtinProbeArgs args) builtinProbeCtx []).run KatLang.EvalState.empty
+  let plain := (builtinProbeArgs args >>= fun supplied =>
+    KatLang.applyBuiltin b supplied builtinProbeCtx []).run KatLang.EvalState.empty
+  let counted := (builtinProbeArgs args >>= fun supplied =>
+    KatLang.applyBuiltinCounted b supplied builtinProbeCtx []).run KatLang.EvalState.empty
   match plain, counted with
   | .ok (value, plainState), .ok ((countedValue, _), countedState) =>
       value == countedValue && reprStr plainState == reprStr countedState
@@ -315,10 +321,10 @@ def builtinProjectionExplicitCases
     ("if/atom-free-condition", .ifBuiltin,
       [alg [] [] [] [.emptySequence 0], builtinProbeValueArg 1, builtinProbeValueArg 2],
       .failedOtherwise),
-    -- A VALUE supplied for `meta step` (no call cell) is the META refusal, before the count.
-    ("while/seam-value-is-meta-refused", .whileBuiltin,
+    -- A block supplied for `meta step` (no written call) is the META refusal, before the count.
+    ("while/block-is-meta-refused", .whileBuiltin,
       [builtinProbeValueArg 2], .failedOtherwise),
-    ("repeat/seam-value-is-meta-refused", .repeatBuiltin,
+    ("repeat/block-is-meta-refused", .repeatBuiltin,
       [builtinProbeValueArg 2, builtinProbeValueArg (-1)], .failedOtherwise),
     -- The retired three-argument spelling is the exact-arity rejection.
     ("repeat/retired-spelling-is-arity", .repeatBuiltin,
@@ -360,8 +366,8 @@ def ifBranchSequenceValue : Algorithm :=
 
 /-- Run counted `if` with a Boolean condition and two branch algorithms. -/
 def ifCountedResult (cond : Bool) (t e : Algorithm) : Except KatLang.Error KatLang.CountedResult :=
-  match (KatLang.applyBuiltinCounted .ifBuiltin
-      (builtinProbeArgs [builtinProbeBoolArg cond, t, e]) builtinProbeCtx []).run KatLang.EvalState.empty with
+  match (builtinProbeArgs [builtinProbeBoolArg cond, t, e] >>= fun supplied =>
+      KatLang.applyBuiltinCounted .ifBuiltin supplied builtinProbeCtx []).run KatLang.EvalState.empty with
   | .ok (counted, _) => .ok counted
   | .error err => .error err
 

@@ -27,8 +27,7 @@ bridge `production_completes_iff`).
   the target keeps its own declaration and declaring context.
 * **§2 Structure-first inertness** (statement 2). A carrier's members are its own `properties`,
   decided without its target (`carrier_members_ignore_the_target`); an own-member hit on a navigated
-  carrier, on a member it declares once, ends with exactly the navigation's state
-  (`own_member_hit_never_resolves_the_target`; a member declared twice is refused, `memberDuplicate?`).
+  carrier ends with exactly the navigation's state (`own_member_hit_never_resolves_the_target`).
   Runtime-reference establishment is distinguished: a chase that projects nothing stops AT a runtime
   alias before its binding cell is projected (`nonprojecting_chase_stops_at_runtime`), and a
   non-runtime row is classified with nothing evaluated (`static_row_is_no_runtime_step`).
@@ -277,26 +276,25 @@ theorem carrier_members_ignore_the_target (p : Option ScopeCtx) (op : List Expr)
 /-- **An own-member hit never resolves the forwarding target** (the production body of the dot-path
 projection, over any recursive answer): once the receiver navigates to an algorithm `c` whose
 STRUCTURE is `c` itself — production: every carrier (`production_structure_of_carrier`) — and `c`
-declares an accessible member once (a member declared twice is refused, `memberDuplicate?`), the
-selected member is `c`'s own, and the run ends with EXACTLY the navigation's state: the carrier's
+declares an accessible member, the selected member is `c`'s own, and the run ends with EXACTLY the navigation's state: the carrier's
 target row is never resolved, projected or evaluated. -/
 theorem own_member_hit_never_resolves_the_target (rec : EvalRec) (receiver : Expr) (name : Ident)
     (fb : Expr) (ctx : EvalCtx) (c : Algorithm) (prop : PropDef) (s s' : EvalState)
     (hrecv : (rec.projectNeedStructuralMember receiver ctx).runState s = (.ok (some c), s'))
     (hstruct : (rec.resolveAliasStructure c ctx).runState s' = (.ok (some c), s'))
-    (hprop : c.lookupPropDefAny? name = some prop) (hunique : memberDuplicate? c name = none)
+    (hprop : c.lookupPropDefAny? name = some prop)
     (hacc : memberAccessible? ctx c prop = true)
     (hq : ctx.inputRecord = none) :
     (EvalBody.projectNeedStructuralMember rec (.dotMember receiver name fb none) ctx).runState s
       = (.ok (some (childOfInContext c prop.alg ctx)), s') := by
   obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? hacc
-  simp only [EvalBody.projectNeedStructuralMember, EvalM.bind_runState, hrecv, hstruct, hprop, hunique,
-    hreads, noteMemberAccess_unmarked _ _ _ hq]
+  simp only [EvalBody.projectNeedStructuralMember, EvalM.bind_runState, hrecv, hstruct, hprop, hreads,
+    noteMemberAccess_unmarked _ _ _ hq]
   rfl
 
 /-- **Production: an own-member hit on a navigated carrier.** Where the production projection of
 `receiver.name` completes (the standard completion premise) and its receiver navigates to a carrier
-declaring an accessible `name` once, the projection is that own member with exactly the navigation's
+declaring an accessible `name`, the projection is that own member with exactly the navigation's
 state. -/
 theorem production_own_member_hit (receiver : Expr) (name : Ident) (fb : Expr) (ctx : EvalCtx)
     (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity)
@@ -305,7 +303,6 @@ theorem production_own_member_hit (receiver : Expr) (name : Ident) (fb : Expr) (
     (hrecv : (projectNeedStructuralMember receiver ctx).runState s
       = (.ok (some (.alias p op pr target id false)), s'))
     (hprop : KatLang.lookupPropDefAny? pr name = some prop)
-    (hunique : memberDuplicate? (.alias p op pr target id false) name = none)
     (hacc : memberAccessible? ctx (.alias p op pr target id false) prop = true)
     (hq : ctx.inputRecord = none) :
     (projectNeedStructuralMember (.dotMember receiver name fb none) ctx).runState s
@@ -313,7 +310,7 @@ theorem production_own_member_hit (receiver : Expr) (name : Ident) (fb : Expr) (
   show (evalUnbounded (.projectNeedStructuralMember (.dotMember receiver name fb none) ctx)).runState s = _
   rw [← production_unfolds _ s hcomp]
   exact own_member_hit_never_resolves_the_target evalUnbounded receiver name fb ctx _ prop s s' hrecv
-    (production_structure_of_carrier p op pr target id ctx s') hprop hunique hacc hq
+    (production_structure_of_carrier p op pr target id ctx s') hprop hacc hq
 
 /-- **A non-runtime row is classified with nothing evaluated**: a static path is no runtime step. -/
 theorem static_row_is_no_runtime_step (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx)
@@ -527,26 +524,13 @@ theorem written_carrier_projects_the_carrier (rec : EvalRec) (n : Ident) (caller
 /-- **Static open is stratified** (OD-C): a transparent reference whose target is a static NAME opens
 what DIRECT lookup finds in its own declarations and declaring chain — `lookupLexicalDirect`, never an
 open — read through the same stratified structure, with that structure's admissions and none of its own
-(a direct lookup checks no access; ledger R-1, the `open`-target rule), when the level declaring the
-name declares it once (`hd`; owner decision 2026-12-05). -/
+(a direct lookup checks no access; ledger R-1, the `open`-target rule). -/
 theorem open_structure_reads_direct_lookup (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (n : Ident) (id : Option PropertyIdentity) (found : Algorithm)
-    (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found)
-    (hd : parentPropertyDuplicate? (Algorithm.alias p op pr (.resolve n) id true).asScopeCtx n = none) :
+    (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found) :
     openStructure (fuel + 1) ctx (.alias p op pr (.resolve n) id true) = openStructure fuel ctx found := by
-  simp only [openStructure, Expr.staticAliasPath?, h, hd, EvalM.pure_bind, openNavigateWith, List.nil_append]
+  simp only [openStructure, Expr.staticAliasPath?, h, EvalM.pure_bind, openNavigateWith, List.nil_append]
   exact EvalM.bind_pure' _
-
-/-- …and a static name whose declaring level declares it twice is refused with `duplicateProperty`
-(`parentPropertyDuplicate?`, owner decision 2026-12-05), whichever declaration direct lookup selects. -/
-theorem open_structure_refuses_duplicate_head (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx)
-    (op : List Expr) (pr : List PropDef) (n : Ident) (id : Option PropertyIdentity) (found : Algorithm)
-    (refusal : Error) (s : EvalState)
-    (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found)
-    (hd : parentPropertyDuplicate? (Algorithm.alias p op pr (.resolve n) id true).asScopeCtx n = some refusal) :
-    (openStructure (fuel + 1) ctx (.alias p op pr (.resolve n) id true)).runState s = (.error refusal, s) := by
-  simp only [openStructure, Expr.staticAliasPath?, h, hd, EvalM.bind_runState]
-  rfl
 
 /-- …and a static name that direct lookup does not find is unresolved — an open never resolves an
 open target's reference head. -/
@@ -629,21 +613,19 @@ theorem alias_step_is_the_path_selection (structureOf : Algorithm → EvalCtx �
 
 /-- **A member step selects the declared member, never the receiver's output.** The step reads the
     receiver's static structure and its own declaration; the structure's forwarding row, whatever it is,
-    is not consulted: the selected binding is that member wired to the receiver (a member the receiver
-    declares once; one it declares twice is refused, `memberDuplicate?`). -/
+    is not consulted: the selected binding is that member wired to the receiver. -/
 theorem member_step_selects_the_declaration (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (stepCtx : EvalCtx) (notStatic : Error) (value receiver : Algorithm) (last : Option ResolvedProperty)
     (name member : String) (p : PropDef) (s : EvalState)
     (hs : (structureOf value stepCtx).runState s = (.ok (some receiver), s))
     (hp : Algorithm.lookupPropDefAny? receiver member = some p)
-    (hunique : memberDuplicate? receiver member = none)
     (ha : memberAccessible? stepCtx receiver p = true)
     (hq : stepCtx.inputRecord = none) :
     (aliasStepNavigateWith structureOf stepCtx notStatic value last name [member]).runState s =
       (.ok (some { owner := receiver, binding := p, alg := childOfInContext receiver p.alg stepCtx }), s) := by
   obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? ha
   unfold aliasStepNavigateWith
-  simp only [KatLang.CallPlan.bind_run, hs, hp, hunique, hreads, noteMemberAccess_unmarked _ _ _ hq]
+  simp only [KatLang.CallPlan.bind_run, hs, hp, hreads, noteMemberAccess_unmarked _ _ _ hq]
   rfl
 
 /-- **Exact transport.** A transparent reference's slice reaches the supply as a direct spread's does:

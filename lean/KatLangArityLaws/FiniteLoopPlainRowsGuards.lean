@@ -52,16 +52,21 @@ namespace KatLang.FiniteLoopPlainRowsGuards
 
 /-! ## 1. The host-built heap: a completed bare deferred item -/
 
-/-- Position 0 holds the completed value `5`, cell 1 the completed condition `true`, and cell 2 a
-    completed VALUE that is the BARE deferred item over position 0. -/
+/-- The step's supplied cell: the builtin `if` as a written block, already projected. -/
+def stepCell : NeedCell :=
+  { suspension := .expression (.algorithmExpr (.builtin .ifBuiltin)) EvalCtx.empty [],
+    callable := .projected (.ok (some (.builtin .ifBuiltin))) }
+
+/-- Position 0 holds the completed value `5`, cell 1 the completed condition `true`, cell 2 a
+    completed VALUE that is the BARE deferred item over position 0, and cell 3 the loop's step. -/
 def hostState : EvalState :=
-  { needs := #[completedCell (.atom 5), completedCell (.bool true), completedCell (.deferred 0)] }
+  { needs := #[completedCell (.atom 5), completedCell (.bool true), completedCell (.deferred 0), stepCell] }
 
 /-- `if(cell 1, cell 2, cell 0)` as a loop state. -/
 def hostCells : List NeedSupply.Sourced := [(1, none), (2, none), (0, none)]
 
-/-- The retained step: the builtin `if`, with no cell of its own. -/
-def hostStep : ResolvedArgumentAlgorithm := { algorithm := .builtin .ifBuiltin }
+/-- The retained step: the builtin `if` in its supplied cell. -/
+def hostStep : ResolvedArgumentAlgorithm := { need := 3 }
 
 theorem host_demand (a : Nat) (v : Result) (h : hostState.needs[a]? = some (completedCell v)) :
     (demandNeedRecursive a).runState hostState = (.ok (v, Result.valueCount v), hostState) :=
@@ -118,25 +123,37 @@ theorem host_round_not_plain :
 
 /-! ## 2. Without the premise the one-round equation is false -/
 
-theorem host_invoke : (invokeNeed hostStep).runState hostState = (.ok (some (.builtin .ifBuiltin)), hostState) :=
-  production_of_answer_free (.invokeNeed hostStep) hostState _ (fun _ => rfl) nofun
+/-- The step's cell is already projected, so reading its callable asks nothing. -/
+theorem host_project :
+    (projectNeedCallable 3).runState hostState = (.ok (some (.builtin .ifBuiltin)), hostState) :=
+  production_of_answer_free (.projectNeedCallable 3) hostState _ (fun _ => rfl) nofun
 
-/-- The loop's state after the round: one Ready cell, at address 3, holding the bare item. -/
+theorem host_invoke : (invokeNeed hostStep).runState hostState = (.ok (some (.builtin .ifBuiltin)), hostState) := by
+  have hstep : ∀ rec : EvalRec, evalStep rec (.invokeNeed hostStep) =
+      (fun rec : EvalRec => rec (.projectNeedCallable 3)) rec := fun _ => rfl
+  have hc : ProductionCompletes ((fun rec : EvalRec => rec (.projectNeedCallable 3)) evalUnbounded) hostState := by
+    show ((projectNeedCallable 3).runState hostState).1 ≠ _
+    rw [host_project]; nofun
+  show (evalUnbounded (.invokeNeed hostStep)).runState hostState = _
+  rw [production_eq_of_step _ _ hstep hostState hc]
+  exact host_project
+
+/-- The loop's state after the round: one Ready cell, at address 4, holding the bare item. -/
 abbrev hostPushed : EvalState := pushReady hostState [.deferred 0]
 
 /-- The final heap: that cell completed with the POSITION's value. -/
-abbrev hostFinal : EvalState := { hostPushed with needs := evaluatedAt hostPushed.needs 3 (.atom 5, 1) }
+abbrev hostFinal : EvalState := { hostPushed with needs := evaluatedAt hostPushed.needs 4 (.atom 5, 1) }
 
 /-- The loop's final read of its state cell: the cell is an ALIAS of position 0, so it reads `5`. -/
 theorem host_materialize :
     (materialize (readyAddrs hostState.needs.size [.deferred 0])).runState hostPushed =
       (.ok [.atom 5], hostFinal) := by
-  have halias := demand_ready_alias_completed 3 0 1 hostPushed (readyCell (.deferred 0))
+  have halias := demand_ready_alias_completed 4 0 1 hostPushed (readyCell (.deferred 0))
     (completedCell (.atom 5)) (.atom 5, 1) rfl rfl rfl (by decide) rfl rfl
-  show ([3].mapM (fun address => Prod.fst <$> demandNeedRecursive address)).runState hostPushed = _
+  show ([4].mapM (fun address => Prod.fst <$> demandNeedRecursive address)).runState hostPushed = _
   rw [KatLang.NeedControl.Schedule.mapM_schedule]
   simp only [KatLang.NeedControl.Schedule.schedule]
-  have hm : (Prod.fst <$> demandNeedRecursive 3).runState hostPushed = _ :=
+  have hm : (Prod.fst <$> demandNeedRecursive 4).runState hostPushed = _ :=
     KatLang.NeedControl.Collector.map_run _ _ _
   rw [hm, halias]
 
@@ -172,11 +189,11 @@ theorem one_round_without_plainRows_is_false :
   fun h => one_round_needs_plainRows (h hostStep EvalCtx.empty [] "S" hostCells hostState hostState _ host_invoke)
 
 -- The two cells the distinction is about, executed: the item as a completed VALUE (cell 2, which the
--- step returned as its row) and the Ready ALIAS the loop allocated for that row (cell 3, which the
+-- step returned as its row) and the Ready ALIAS the loop allocated for that row (cell 4, which the
 -- loop read back as the position's value).
 #guard reprStr (hostState.needs[2]?.map (·.state)) ==
   reprStr (some (NeedState.completed (.ok (Result.deferred 0, 1))))
-#guard reprStr (hostFinal.needs[3]?.map (fun c => (c.suspension, c.state))) ==
+#guard reprStr (hostFinal.needs[4]?.map (fun c => (c.suspension, c.state))) ==
   reprStr (some (NeedSuspension.ready (Result.deferred 0, 1), NeedState.completed (.ok (Result.atom 5, 1))))
 #guard reprStr ((repeatAfterSetup evalUnbounded hostStep EvalCtx.empty [] "S" 1 hostCells).runState hostState).1 ==
   reprStr (Except.ok (loopResultCounted [.atom 5]) : Except Error CountedResult)
@@ -220,7 +237,6 @@ def whStep : Algorithm :=
      .comparison (.param "n") [⟨.gt, .num 0⟩]]
 
 def stepCtx : EvalCtx := { callStack := [preludeAlg] }
-def stepArg (a : Algorithm) : ResolvedArgumentAlgorithm := { algorithm := a }
 
 /-- The first round's state: one supplied cell per written argument, allocated by the production
     supply formation (`supplyNeed`), each with its written slot. -/
@@ -229,17 +245,24 @@ def firstState (args : List Expr) : List NeedSupply.Sourced × EvalState :=
   | (.ok cells, s) => (cells, s)
   | (.error _, s) => ([], s)
 
+/-- The first round's state with the step supplied after it, as a written block in the loop's context. -/
+def withStep (a : Algorithm) (args : List Expr) : ResolvedArgumentAlgorithm × List NeedSupply.Sourced × EvalState :=
+  let (cells, s) := firstState args
+  match (supplyNeed (.algorithmExpr a) stepCtx []).runState s with
+  | (.ok step, s) => ({ need := step }, cells, s)
+  | (.error _, s) => ({ need := s.needs.size }, cells, s)
+
 def viaStep (a : Algorithm) (args : List Expr) : Except Error (List Result) × EvalState :=
   let (cells, s) := firstState args
   (runNeedStepSlots a stepCtx [] cells "S").runState s
 
 def viaRepeat (a : Algorithm) (args : List Expr) (n : Nat) : Except Error CountedResult × EvalState :=
-  let (cells, s) := firstState args
-  (repeatAfterSetup evalUnbounded (stepArg a) stepCtx [] "S" n cells).runState s
+  let (step, cells, s) := withStep a args
+  (repeatAfterSetup evalUnbounded step stepCtx [] "S" n cells).runState s
 
 def viaWhile (a : Algorithm) (args : List Expr) : Except Error CountedResult × EvalState :=
-  let (cells, s) := firstState args
-  (whileAfterSetup evalUnbounded (stepArg a) stepCtx [] "S" cells).runState s
+  let (step, cells, s) := withStep a args
+  (whileAfterSetup evalUnbounded step stepCtx [] "S" cells).runState s
 
 def isBare : Result → Bool
   | .deferred _ => true

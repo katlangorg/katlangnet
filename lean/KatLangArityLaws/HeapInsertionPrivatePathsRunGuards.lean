@@ -80,17 +80,17 @@ def callCells : EvalCall → List Nat
   | .evalSuppliedCallCounted origin _ cells _ _ _ =>
     (match origin with | .cell a => [a] | _ => []) ++ cells.map Prod.fst
   | .evalResolvedCallCounted _ _ _ _ _ (.cell a) => [a]
-  | .whileLoop step _ _ _ cells => step.need?.toList ++ cells.map Prod.fst
+  | .whileLoop step _ _ _ cells => step.need :: cells.map Prod.fst
   | .runNeedStepSlots _ _ _ cells _ | .runNeedWhileRound _ _ _ cells _ => cells.map Prod.fst
   | .evalReduceCounted _ _ start _ _ => [start.1]
-  | .demandSequenceBuiltinCallItemValue item _ _ => item.need?.toList
+  | .demandSequenceBuiltinCallItemValue item _ _ => [item.need]
   | .expectPreparedSequenceBuiltinAlgorithmSuffixArg _ _ args _ => args.filterMap fun
     | .needAlgorithm a => some a
-    | .deferred item => item.need?
+    | .deferred item => some item.need
     | _ => none
-  | .invokeNeed arg | .argumentNeed arg _ _ | .evalArgumentValueCounted arg _ _ => arg.need?.toList
+  | .invokeNeed arg | .evalArgumentValueCounted arg _ _ => [arg.need]
   | .bindSequenceBuiltinArguments _ _ args _ _ | .applyBuiltinCountedSequence _ _ args _ _
-  | .applyBuiltinCounted _ args _ _ => args.filterMap (·.need?)
+  | .applyBuiltinCounted _ args _ _ => args.map (·.need)
   | _ => []
 
 /-- E-26's breakpoint replay with the immediate caller passed to the predicate. -/
@@ -108,10 +108,8 @@ theorem replayEdges_entry (stop : EvalCall → EvalState → Bool) (n : Nat) (pa
     simp only [replayEdges, BreakpointReplay.openBreakAt, ih]
 
 def armPath? : EvalCall → Option Nat
-  | .applyBuiltinCounted .materializedBuiltin [source, path] _ _ => do
-    let p ← path.need?
-    let src ← source.need?
-    if src + 1 == p then some p else none
+  | .applyBuiltinCounted .materializedBuiltin [source, path] _ _ =>
+    if source.need + 1 == path.need then some path.need else none
   | _ => none
 
 def dispatchPath? : EvalCall → Option Nat
@@ -120,7 +118,7 @@ def dispatchPath? : EvalCall → Option Nat
   | _ => none
 
 def argumentPath? : EvalCall → Option Nat
-  | .evalArgumentValueCounted arg _ _ => arg.need?
+  | .evalArgumentValueCounted arg _ _ => some arg.need
   | _ => none
 
 def demandCell? : EvalCall → Option Nat
@@ -167,10 +165,7 @@ def violates (births : List Birth) (parent : Option EvalCall) (c : EvalCall) (s 
 /-- A dispatch of the internal materializer whose path argument is no record. -/
 def unrecordedDispatch (c : EvalCall) (s : EvalState) : Bool :=
   match c with
-  | .applyBuiltinCounted .materializedBuiltin [_, path] _ _ =>
-    match path.need? with
-    | some p => !isRecord s p
-    | none => true
+  | .applyBuiltinCounted .materializedBuiltin [_, path] _ _ => !isRecord s path.need
   | _ => false
 
 /-- Require both a completed production run and the same re-counted outcome and full exit state. -/

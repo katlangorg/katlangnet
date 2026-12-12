@@ -493,7 +493,6 @@ theorem spreadOpeningC_items (values : List Result) : SpreadOpeningC (.items val
 theorem spreadOpeningC_view (plan : Nat) : SpreadOpeningC (.view plan) = True := rfl
 theorem suffixC_value (r : Result) : SuffixC (.value r) = canon r := rfl
 theorem suffixC_deferred (item : CallableCallItem) : SuffixC (.deferred item) = canon item := rfl
-theorem suffixC_algorithm (a : Algorithm) : SuffixC (.algorithm a) = True := rfl
 theorem suffixC_needAlgorithm (a : Nat) : SuffixC (.needAlgorithm a) = True := rfl
 theorem suffixC_wholeNumber (n : Int) : SuffixC (.wholeNumber n) = True := rfl
 
@@ -644,7 +643,7 @@ macro_rules
       suspC_expression, suspC_collector, suspC_ready, suspC_applied, stateC_suspended,
       stateC_evaluating, stateC_completed_ok, stateC_completed_error, canon_spreadSupply,
       spreadSupplyC_items, spreadSupplyC_cells, canon_spreadOpening, spreadOpeningC_items,
-      spreadOpeningC_view, canon_suffix, suffixC_value, suffixC_deferred, suffixC_algorithm,
+      spreadOpeningC_view, canon_suffix, suffixC_value, suffixC_deferred,
       suffixC_needAlgorithm, suffixC_wholeNumber, canon_item, canon_prepared, canon_preparedInput, canon_collectedInput,
       canon_bound_ordinary, canon_bound_argumentView, canon_bound_retainedSlice, canon_bound_pendingCandidates,
       canon_iterationItems, canon_callShape, canon_activation, CallPreC, CallPostC,

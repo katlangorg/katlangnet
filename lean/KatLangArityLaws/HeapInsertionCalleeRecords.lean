@@ -1452,13 +1452,10 @@ theorem EvalBody.evalNeedFamilySupply_disc (rec : EvalRec) (hrec : ∀ c, Disc R
     Disc R (EvalBody.evalNeedFamilySupply rec callee cells ctx env calleeName) := by
   unfold EvalBody.evalNeedFamilySupply; cr_tac
 
+omit inst in
 theorem EvalBody.invokeNeed_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (arg : ResolvedArgumentAlgorithm) :
     Disc R (EvalBody.invokeNeed rec arg) := by
   unfold EvalBody.invokeNeed; cr_tac
-
-theorem EvalBody.argumentNeed_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Disc R (EvalBody.argumentNeed rec arg ctx env) := by
-  unfold EvalBody.argumentNeed; cr_tac
 
 theorem EvalBody.runNeedStepSlots_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a, W a) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     Disc R (EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
@@ -1514,6 +1511,7 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_disc (rec : EvalRec) (hrec 
     Disc R (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; cr_tac
 
+omit inst in
 theorem EvalBody.evalArgumentValueCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     Disc R (EvalBody.evalArgumentValueCounted rec arg ctx env) := by
   unfold EvalBody.evalArgumentValueCounted; cr_tac
@@ -1757,7 +1755,6 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_disc rec hrec hW callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_disc rec hrec hW callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_disc rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_disc rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_disc rec hrec hW step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_disc rec hrec hW step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_disc rec hrec a ctx env
@@ -1809,7 +1806,7 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
 
 /-! ## The requests whose body writes no callee record -/
 
-/-- **The requests whose own body reaches the callee record** (`NeedPlan.calleeCell`), 14 of the 82: the link
+/-- **The requests whose own body reaches the callee record** (`NeedPlan.calleeCell`), 14 of the 81: the link
     decoder's users (`linkValue`, `linkCallable`, `aliasOriginBinding?`), the `.Algorithm` intrinsic
     (`algorithmOfValue`, `algorithmCalleeOf`), plan execution (`demandNeedRecursive`, `invokeCallReferenceValue`),
     the loop setup (`applyBuiltinCounted`), and the bodies that run the binder's VALUE channel, which is the VALUE
@@ -1832,7 +1829,7 @@ def recordsCallee : EvalCall → Bool
   | .invokeCallReferenceValue .. => true
   | _ => false
 
-/-- The body of `c` performs no callee-record write of its own (68 of the 82 requests). -/
+/-- The body of `c` performs no callee-record write of its own (67 of the 81 requests). -/
 def RecordFree (c : EvalCall) : Prop := recordsCallee c = false
 
 instance (c : EvalCall) : Decidable (RecordFree c) := by unfold RecordFree; infer_instance
@@ -1877,7 +1874,6 @@ theorem evalStep_disc_of_recordFree (rec : EvalRec) (hrec : ∀ c, Disc R (rec c
   | evalNeedUserSupply callee cells ctx env => exact Bool.noConfusion hc
   | evalNeedFamilySupply callee cells ctx env calleeName => exact Bool.noConfusion hc
   | invokeNeed arg => exact EvalBody.invokeNeed_disc rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_disc rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact Bool.noConfusion hc
   | runNeedWhileRound step ctx env cells stepName => exact Bool.noConfusion hc
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_disc rec hrec a ctx env

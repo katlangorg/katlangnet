@@ -783,7 +783,6 @@ def CallPreC : EvalCall → Prop
   | .evalNeedUserSupply _ _ _ env => canon env
   | .evalNeedFamilySupply _ _ _ env _ => canon env
   | .invokeNeed _ => True
-  | .argumentNeed _ _ env => canon env
   | .runNeedStepSlots _ _ env _ _ => canon env
   | .runNeedWhileRound _ _ env _ _ => canon env
   | .evalAlgOutputSlots _ _ env => canon env
@@ -868,7 +867,6 @@ def CallPostC : (c : EvalCall) → c.Ret → Prop
   | .evalNeedUserSupply .., r => canon r
   | .evalNeedFamilySupply .., r => canon r
   | .invokeNeed .., _ => True
-  | .argumentNeed .., _ => True
   | .runNeedStepSlots .., rs => canon rs
   | .runNeedWhileRound .., o => canon o
   | .evalAlgOutputSlots .., rs => canon rs

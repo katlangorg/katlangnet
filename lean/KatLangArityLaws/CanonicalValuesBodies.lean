@@ -5,7 +5,7 @@ open KatLang KatLang.AddressInvariant KatLang.EvaluatorCore
 /-!
 # Q-50 (VAL-03): the per-body obligation of the canonical-value invariant
 
-For EVERY evaluator body `EvalBody.X` (one per `EvalCall` constructor, 82 in all), from an answer
+For EVERY evaluator body `EvalBody.X` (one per `EvalCall` constructor), from an answer
 `rec` that keeps the call contract (`RecCanon rec`), the body keeps the contract of its own call:
 `CSound (EvalBody.X rec …) (CallPostC c)` under `CallPreC c` (`X_canon`), hence
 `evalStep_canon : BodyCanon`. The proofs are the syntax-directed procedure `cs_tac`
@@ -433,11 +433,6 @@ theorem invokeNeed_canon (arg : ResolvedArgumentAlgorithm)
     CSound (EvalBody.invokeNeed rec arg) (CallPostC (.invokeNeed arg)) := by
   unfold EvalBody.invokeNeed; cs_tac
 
-theorem argumentNeed_canon (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.argumentNeed arg ctx env)) :
-    CSound (EvalBody.argumentNeed rec arg ctx env) (CallPostC (.argumentNeed arg ctx env)) := by
-  unfold EvalBody.argumentNeed; cs_tac
-
 theorem runNeedStepSlots_canon (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String)
     (hpre : CallPreC (.runNeedStepSlots step ctx env cells stepName)) :
     CSound (EvalBody.runNeedStepSlots rec step ctx env cells stepName) (CallPostC (.runNeedStepSlots step ctx env cells stepName)) := by
@@ -484,7 +479,7 @@ theorem evalZeroArgumentDemandOutputCounted_canon (a : Algorithm) (ctx : EvalCtx
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; cs_tac
 
 theorem evalArgumentValueCounted_canon (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.evalArgumentValueCounted arg ctx env)) :
+    (_hpre : CallPreC (.evalArgumentValueCounted arg ctx env)) :
     CSound (EvalBody.evalArgumentValueCounted rec arg ctx env) (CallPostC (.evalArgumentValueCounted arg ctx env)) := by
   unfold EvalBody.evalArgumentValueCounted; cs_tac
 
@@ -719,7 +714,6 @@ theorem evalStep_canon : BodyCanon := by
   | evalNeedUserSupply callee cells ctx env => exact evalNeedUserSupply_canon hrec callee cells ctx env hpre
   | evalNeedFamilySupply callee cells ctx env calleeName => exact evalNeedFamilySupply_canon hrec callee cells ctx env calleeName hpre
   | invokeNeed arg => exact invokeNeed_canon hrec arg hpre
-  | argumentNeed arg ctx env => exact argumentNeed_canon hrec arg ctx env hpre
   | runNeedStepSlots step ctx env cells stepName => exact runNeedStepSlots_canon hrec step ctx env cells stepName hpre
   | runNeedWhileRound step ctx env cells stepName => exact runNeedWhileRound_canon hrec step ctx env cells stepName hpre
   | evalAlgOutputSlots a ctx env => exact evalAlgOutputSlots_canon hrec a ctx env hpre

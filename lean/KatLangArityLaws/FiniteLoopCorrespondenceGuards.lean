@@ -40,7 +40,7 @@ theorem boundedRows_literals (ctx : EvalCtx) (env : ValEnv) :
 
 theorem litStep_domain : UserStep litStep where
   user := ⟨_, _, _, _, _, _, _, rfl⟩
-  checks := check_user_passes _ _ _ _ _ _ _ rfl rfl
+  checks := check_user_passes _ _ _ _ _ _ _ rfl
   noView _ _ := rfl
 
 theorem litStep_rows (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) (s : EvalState) :
@@ -305,33 +305,39 @@ def pair (a b : Int) : Result := .sequenceValue [.atom a, .atom b]
 
 def stepCtx : EvalCtx := { callStack := [preludeAlg] }
 
-def stepArg (a : Algorithm) : ResolvedArgumentAlgorithm := { algorithm := a }
-
 def incStep : Algorithm := alg ["x"] [] [] [add (.param "x") (.num 1)]
 def swapStep : Algorithm := alg ["x"] [] [] [.param "x", add (.param "x") (.num 1)]
 /-- One spread row supplying two slots. -/
 def spreadStep : Algorithm := alg ["x"] [] [] [.sequenceSpread (.capture [.param "x", .num 2])]
 
-def entry (n : Int) : Nat × EvalState :=
-  match (readyNeed (.atom n, 1)).runState EvalState.empty with
-  | (.ok c, s) => (c, s)
-  | (.error _, s) => (0, s)
+/-- One loop entry: cell 0 holds the loop value and cell 1 the step, a written block supplied as an ordinary call
+    supplies an argument. A loop invokes its step before the first round, so every run below starts in the state that
+    invocation leaves and runs the algorithm it answers (the premise `repeat_one_round` reads). -/
+def entry (a : Algorithm) (n : Int) : Nat × ResolvedArgumentAlgorithm × Algorithm × EvalState :=
+  let run : EvalM (Nat × ResolvedArgumentAlgorithm × Option Algorithm) := do
+    let value ← readyNeed (.atom n, 1)
+    let step : ResolvedArgumentAlgorithm := { need := ← supplyNeed (.algorithmExpr a) stepCtx [] }
+    let invoked ← invokeNeed step
+    pure (value, step, invoked)
+  match run.runState EvalState.empty with
+  | (.ok (c, step, some invoked), s) => (c, step, invoked, s)
+  | (_, s) => (0, { need := 0 }, a, s)
 
 def viaRepeat (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
-  let (c, s) := entry n
-  (repeatAfterSetup evalUnbounded (stepArg a) stepCtx [] "S" 1 [(c, none)]).runState s
+  let (c, step, _, s) := entry a n
+  (repeatAfterSetup evalUnbounded step stepCtx [] "S" 1 [(c, none)]).runState s
 
 def viaOneRound (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
-  let (c, s) := entry n
-  oneRoundOutcome ((runNeedStepSlots a stepCtx [] [(c, none)] "S").runState s)
+  let (c, _, invoked, s) := entry a n
+  oneRoundOutcome ((runNeedStepSlots invoked stepCtx [] [(c, none)] "S").runState s)
 
 def viaCall (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
-  let (c, s) := entry n
-  (evalNeedUserSupply a [c] stepCtx []).runState s
+  let (c, _, invoked, s) := entry a n
+  (evalNeedUserSupply invoked [c] stepCtx []).runState s
 
 def viaStep (a : Algorithm) (n : Int) : Except Error (List Result) × EvalState :=
-  let (c, s) := entry n
-  (runNeedStepSlots a stepCtx [] [(c, none)] "S").runState s
+  let (c, _, invoked, s) := entry a n
+  (runNeedStepSlots invoked stepCtx [] [(c, none)] "S").runState s
 
 -- `repeat_one_round`: the whole outcome and final state, for one and for several rows.
 #guard reprStr (viaRepeat incStep 3) == reprStr (viaOneRound incStep 3)

@@ -876,7 +876,7 @@ public sealed partial class DeclarationAdmissionTests
             (DeclarationField.AliasTarget, Target), (DeclarationField.AliasOpens, AliasField),
             (DeclarationField.Declarations, OwnList), (DeclarationField.Opens, OwnOpens), (DeclarationField.Output, BodyRows),
         };
-        Assert.Equal([0, 1, 3, 4, 5], ranked.Select(rank => WrittenDeclarations.Rank(rank.Field)));
+        Assert.Equal([0, 1, 2, 3, 4], ranked.Select(rank => WrittenDeclarations.Rank(rank.Field)));
 
         // The lower rank is reported wherever the two stand.
         for (var low = 0; low < ranked.Length; low++)

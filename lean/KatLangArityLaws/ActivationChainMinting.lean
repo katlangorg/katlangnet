@@ -770,21 +770,18 @@ instance instMintedCell : Minted NeedCell :=
    fun h _ hx => ⟨Minted.mono h _ hx.1, Minted.mono h _ hx.2.1, Minted.mono h _ hx.2.2⟩⟩
 
 instance instMintedArg : Minted ResolvedArgumentAlgorithm :=
-  ⟨fun w a => minted w a.algorithm ∧ minted w a.source?,
-   fun h _ hx => ⟨Minted.mono h _ hx.1, Minted.mono h _ hx.2⟩⟩
+  ⟨fun w a => minted w a.source?, fun h _ hx => Minted.mono h _ hx⟩
 
 instance instMintedItem : Minted CallableCallItem :=
-  ⟨fun w i => minted w i.algorithm? ∧ minted w i.source? ∧ minted w i.callable?,
-   fun h _ hx => ⟨Minted.mono h _ hx.1, Minted.mono h _ hx.2.1, Minted.mono h _ hx.2.2⟩⟩
+  ⟨fun w i => minted w i.source? ∧ minted w i.callable?,
+   fun h _ hx => ⟨Minted.mono h _ hx.1, Minted.mono h _ hx.2⟩⟩
 
 def mintedSuffix (w : MintWorld) : PreparedSequenceBuiltinSuffixArg → Prop
-  | .algorithm a => minted w a
   | .deferred item => minted w item
   | _ => True
 instance instMintedSuffix : Minted PreparedSequenceBuiltinSuffixArg :=
   ⟨mintedSuffix, fun h x hx => by
     cases x with
-    | algorithm a => exact Minted.mono h a hx
     | deferred i => exact Minted.mono h i hx
     | _ => trivial⟩
 
@@ -1058,7 +1055,6 @@ def CallPreM (w : MintWorld) : EvalCall → Prop
   | .evalNeedUserSupply callee _ ctx _ => minted w callee ∧ minted w ctx
   | .evalNeedFamilySupply callee _ ctx _ _ => minted w callee ∧ minted w ctx
   | .invokeNeed arg => minted w arg
-  | .argumentNeed arg ctx _ => minted w arg ∧ minted w ctx
   | .runNeedStepSlots step ctx _ cells _ => minted w step ∧ minted w ctx ∧ minted w cells
   | .runNeedWhileRound step ctx _ cells _ => minted w step ∧ minted w ctx ∧ minted w cells
   | .evalAlgOutputSlots a ctx _ => minted w a ∧ minted w ctx
@@ -1148,7 +1144,6 @@ def CallPostM (w : MintWorld) : (c : EvalCall) → c.Ret → Prop
   | .evalNeedUserSupply .., r => minted w r
   | .evalNeedFamilySupply .., r => minted w r
   | .invokeNeed .., r => minted w r
-  | .argumentNeed .., r => minted w r
   | .runNeedStepSlots .., r => minted w r
   | .runNeedWhileRound .., r => minted w r
   | .evalAlgOutputSlots .., r => minted w r
@@ -1654,12 +1649,12 @@ theorem public_minted_from_empty (hbody : BodyMinted) (e : Expr) (rootRows : Roo
 /-- The activation-qualified part of Lean's chase key (`aliasCellShapeKey`): the alias's
     declaration, the shape of its declaring chain and EVERY activation of that chain. -/
 def chainComponent (a : Algorithm) : Option PropertyIdentity × Option ScopeCtx × List (Option Nat) :=
-  (PropertyIdentity.callableDeclaration a.declarationId, a.parent.map cacheScopeShape, ScopeCtx.activationChain a.parent)
+  (a.declarationId, a.parent.map cacheScopeShape, ScopeCtx.activationChain a.parent)
 
 /-- The same part with C#'s activation component: the NEAREST activation of the declaring chain
     (`Evaluator.AliasChaseVisit` over `DeclaringActivation`). -/
 def nearestComponent (a : Algorithm) : Option PropertyIdentity × Option ScopeCtx × Option Nat :=
-  (PropertyIdentity.callableDeclaration a.declarationId, a.parent.map cacheScopeShape, nearestActivation a.parent)
+  (a.declarationId, a.parent.map cacheScopeShape, nearestActivation a.parent)
 
 /-- **FIXED DECLARATION AND SHAPE.** For two aliases minted in ONE world whose declaring chains have
     one shape, whole activation chains are equal exactly when nearest activations are. -/

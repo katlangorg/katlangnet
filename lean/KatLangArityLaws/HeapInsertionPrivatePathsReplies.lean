@@ -970,7 +970,7 @@ theorem sourceReq_tracked (a : Nat) {K : CountedResult → Domain} {S : List Pat
       (evalUnbounded (argumentCall (ι.site.addr a))) (evalUnbounded (argumentCall a))
       (fun v R t => VerdictProvenance.Inv t ∧ RV t.needs v.1 ∧ ValuePrivate R v.1 ∧ K v R t) S s :=
   replyIn_tracked_of_sound (VerdictProvenance.production_sound_all (argumentCall a)) hinv
-    ⟨fun b e => by cases e; exact hlive, fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil⟩
+    ⟨hlive, fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil⟩
     htr h
 
 end Foreign

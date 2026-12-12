@@ -772,7 +772,6 @@ theorem consumerAdmissible_framedDemanded (base plan : Nat) :
     show Unsuspended plan (KatLang.RecursiveMapWholeRead.matAlloc s v []).needs
     rw [KatLang.HeapInsertionPrivatePaths.matAlloc_needs]
     exact ((hs.2.push _).push _).push _
-  ready s c hs := ⟨(KatLang.HeapInsertionInvariant.consumerAdmissible_framed base plan).ready s c hs.1, hs.2.push _⟩
 
 /-- A production answer preserves the demanded frame when its completed run avoids the protected-plan hazards. -/
 theorem keeps_framedDemanded_of_hazardFree {base plan : Nat} {c : EvalCall} {s : EvalState}

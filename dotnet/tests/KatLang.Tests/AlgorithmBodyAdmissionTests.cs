@@ -658,15 +658,14 @@ public sealed class AlgorithmBodyAdmissionTests
 
         Assert.Equal(Definition(generated, "def hp_42a : Expr :="),
             Definition(fixtures, "def opensWitness (g h : PropertyIdentity) : Expr :=")
-                .Replace("(some g)", "(some (.sharedView 4 3))", StringComparison.Ordinal)
-                .Replace("(some h)", "(some (.sharedView 4 4))", StringComparison.Ordinal));
+                .Replace("(some g)", "(some (.shared 0))", StringComparison.Ordinal)
+                .Replace("(some h)", "(some (.shared 0))", StringComparison.Ordinal));
         Assert.Equal(Definition(generated, "def hp_42b : Expr :="),
             Definition(fixtures, "def bodyWitness (a b : PropertyIdentity) : Expr :=")
                 .Replace("(some a)", "(some (.shared 0))", StringComparison.Ordinal)
                 .Replace("(some b)", "(some (.shared 0))", StringComparison.Ordinal));
-        // The encoder's own identities are refused for the open lists, as HP-42a is in C#; so is every other marking.
-        Assert.Contains("#guard refusedWith (opensWitness (.sharedView 4 3) (.sharedView 4 4)) (.declarationConflict .opens)", fixtures, StringComparison.Ordinal);
-        Assert.Contains("#guard refusedWith (opensWitness (.sharedView 4 3) (.sharedView 4 3)) (.declarationConflict .opens)", fixtures, StringComparison.Ordinal);
+        // The encoder's own identities are refused for the open lists, as HP-42a is in C#.
+        Assert.Contains("#guard refusedWith (opensWitness (.shared 0) (.shared 0)) (.declarationConflict .opens)", fixtures, StringComparison.Ordinal);
         Assert.Contains("\"refused: " + DeclarationAdmissionTests.OpensMessage + "\"", fixtures.Replace("\" ++\n    \"", "", StringComparison.Ordinal), StringComparison.Ordinal);
         // The refusal text the Lean guard pins, its string concatenations joined, is the C# message.
         Assert.Contains("\"refused: " + OutputMessage + "\"", fixtures.Replace("\" ++\n    \"", "", StringComparison.Ordinal), StringComparison.Ordinal);

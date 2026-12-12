@@ -10,7 +10,7 @@ of one declaration identity differ as written declarations, before evaluation or
 (`declarationViolation?`). This module covers the parts of every variant beyond an alias's own.
 
 1. `DeclarationField.opens`: every occurrence of one declaration presents one ordered list of written
-   `open` targets. A view token separates nothing: there are no views of a declaration.
+   `open` targets.
 2. `DeclarationField.kind`, `parameters`, `output` and `branches`: one declaration identifies one
    written body: its variant, then its parameter patterns and output rows, or its branches. The
    parent is no part of a written declaration.
@@ -20,8 +20,7 @@ before a held internal operation, that before a different list of own `open` tar
 a body part (`DeclarationField.rank`). The fixtures are the
 encoder's output for the C# host graphs HP-42a and HP-42b (`CoreTests/HostParentDifferential.lean`)
 with their identities as parameters; `AlgorithmBodyAdmissionTests` checks that each fixture, given the
-encoder's identities, is that generated text. The frozen layer and the former outcomes are
-`KatLangArityLaws/DeclarationStructureAdmission.lean`.
+encoder's identities, is that generated text.
 -/
 
 namespace KatLangTests.DeclarationStructure
@@ -63,36 +62,25 @@ def verdict (e : Expr) : Option AdmissionViolation :=
 
 /-- HP-42a as the encoder writes it, with the identities of `G` and `H` as parameters: `L` and `R`
     declare `X` as 10 and 20, `G` opens `L` and its copy `H`, which keeps `G`'s declaration, opens `R`,
-    and the rows read `G` and `H`. The encoder's identities are `.sharedView 4 3` and `.sharedView 4 4`:
-    it gives the two different lists two view tokens. -/
+    and the rows read `G` and `H`. The encoder's identities are `.shared 0` for both. -/
 def opensWitness (g h : PropertyIdentity) : Expr :=
-  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 5)) (alg [] [] [privateProp "L" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 10]))] [])), privateProp "R" (Algorithm.withDeclarationId (some (.sharedView 3 2)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 20]))] [])), privateProp "G" (Algorithm.withDeclarationId (some g) (alg [] [.resolve "L"] [] [.resolve "X"])), privateProp "H" (Algorithm.withDeclarationId (some h) (alg [] [.resolve "R"] [] [.resolve "X"]))] [.resolve "G", .resolve "H"])))
+  (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] []), privateProp "R" (alg [] [] [publicProp "X" (alg [] [] [] [.num 20])] []), privateProp "G" (Algorithm.withDeclarationId (some g) (alg [] [.resolve "L"] [] [.resolve "X"])), privateProp "H" (Algorithm.withDeclarationId (some h) (alg [] [.resolve "R"] [] [.resolve "X"]))] [.resolve "G", .resolve "H"]))
 
--- The encoder's two tokens: one declaration with two open lists, refused before any lookup (formerly
--- `(10, 20)`: distinct view tokens separated the lists).
-#guard refusedWith (opensWitness (.sharedView 4 3) (.sharedView 4 4)) (.declarationConflict .opens)
-#guard observe (opensWitness (.sharedView 4 3) (.sharedView 4 4)) ==
+-- One declaration with two open lists is refused before any lookup.
+#guard refusedWith (opensWitness (.shared 0) (.shared 0)) (.declarationConflict .opens)
+#guard observe (opensWitness (.shared 0) (.shared 0)) ==
   "refused: algorithms that share one declaration identity differ in their open targets; one algorithm declaration must " ++
     "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm " ++
     "instead of copying one and changing its open targets)"
--- The same under one token, under none, and under one token and none, in either order.
-#guard refusedWith (opensWitness (.sharedView 4 3) (.sharedView 4 3)) (.declarationConflict .opens)
-#guard refusedWith (opensWitness (.shared 4) (.shared 4)) (.declarationConflict .opens)
-#guard refusedWith (opensWitness (.sharedView 4 3) (.shared 4)) (.declarationConflict .opens)
-#guard refusedWith (opensWitness (.shared 4) (.sharedView 4 4)) (.declarationConflict .opens)
 -- Two declarations may open what they like.
-#guard observe (opensWitness (.shared 4) (.shared 6)) == "S[10, 20]"
+#guard observe (opensWitness (.shared 0) (.shared 1)) == "S[10, 20]"
 -- One declaration repeated with the same open list is legitimate sharing.
 def sameOpens (g h : PropertyIdentity) : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] []),
     privateProp "G" (Algorithm.withDeclarationId (some g) (alg [] [.resolve "L"] [] [.resolve "X"])),
     privateProp "H" (Algorithm.withDeclarationId (some h) (alg [] [.resolve "L"] [] [.resolve "X"]))]
     [.resolve "G", .resolve "H"])
-#guard observe (sameOpens (.sharedView 4 3) (.sharedView 4 3)) == "S[10, 10]"
 #guard observe (sameOpens (.shared 4) (.shared 4)) == "S[10, 10]"
--- With the same open list under two view tokens it is the same: every view of a declaration is that
--- declaration (Lean-only; the encoder numbers the equal lists of one declaration alike).
-#guard observe (sameOpens (.sharedView 4 3) (.sharedView 4 4)) == "S[10, 10]"
 /-- A literal block `{ public X = value }` of the declaration `id`, used as an open target; its member
     is marked, as the encoder marks everything under a repeated object. -/
 def openedBlock (id : PropertyIdentity) (value : Int) : Expr :=
@@ -108,12 +96,9 @@ def opensBlocks (first second : Expr) (g h : PropertyIdentity) : Expr :=
 #guard refusedWith (opensBlocks (openedBlock (.shared 8) 10) (openedBlock (.shared 9) 20) (.shared 4) (.shared 4))
   (.declarationConflict .opens)
 -- A block written in an open target is compared by its declaration identity, and is itself held to the
--- rule: two blocks of one declaration with different members are refused for their own declarations,
--- whatever view tokens they and their openers carry (the first formerly `(10, 20)`).
-#guard refusedWith (opensBlocks (openedBlock (.sharedView 8 1) 10) (openedBlock (.sharedView 8 2) 20)
-  (.sharedView 4 3) (.sharedView 4 4)) (.declarationConflict .declarations)
-#guard refusedWith (opensBlocks (openedBlock (.sharedView 8 1) 10) (openedBlock (.sharedView 8 2) 20)
-  (.sharedView 4 3) (.sharedView 4 3)) (.declarationConflict .declarations)
+-- rule: two blocks of one declaration with different members are refused for their own declarations.
+#guard refusedWith (opensBlocks (openedBlock (.shared 8) 10) (openedBlock (.shared 8) 20)
+  (.shared 4) (.shared 4)) (.declarationConflict .declarations)
 
 /-! ## 2. One body -/
 
@@ -131,8 +116,6 @@ def bodyWitness (a b : PropertyIdentity) : Expr :=
     "instead of copying one and changing its output rows)"
 -- A fresh declaration gives `(10, 20)`.
 #guard observe (bodyWitness (.shared 0) (.shared 1)) == "S[10, 20]"
--- View tokens do not separate bodies.
-#guard refusedWith (bodyWitness (.sharedView 0 1) (.sharedView 0 2)) (.declarationConflict .output)
 -- A repeated body under one declaration is admitted, `(10, 10)`.
 def repeatedBody : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 10])),
@@ -153,11 +136,11 @@ def branchCopy : Expr :=
 #guard refusedWith branchCopy (.declarationConflict .branches)
 
 -- One body with two lists of own declarations (HP-42h): the own declarations are part of the written
--- declaration, under two view tokens too (formerly `(1, 2)`).
+-- declaration.
 def ownDeclarations : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 1 1))
+  .algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 1))
       (alg [] [] [privateProp "P" (alg [] [] [] [.num 1])] [.resolve "P"])),
-    privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 1 2))
+    privateProp "B" (Algorithm.withDeclarationId (some (.shared 1))
       (alg [] [] [privateProp "P" (alg [] [] [] [.num 2])] [.resolve "P"]))] [.resolve "A", .resolve "B"])
 #guard refusedWith ownDeclarations (.declarationConflict .declarations)
 -- One declaration under two parents (HP-42g): the parent is no part of the written declaration, so the
@@ -182,13 +165,13 @@ def bothRules : Expr :=
     [.resolve "G", .resolve "H"])
 #guard verdict bothRules == some (.declarationConflict .opens)
 -- The own declarations before the open list: G and H also present different own declarations.
-def ownerViewAndOpens : Expr :=
+def declarationsAndOpens : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] []),
     privateProp "R" (alg [] [] [publicProp "X" (alg [] [] [] [.num 20])] []),
     privateProp "G" (Algorithm.withDeclarationId (some (.shared 4)) (alg [] [.resolve "L"] [privateProp "P" (alg [] [] [] [.num 1])] [.resolve "X"])),
     privateProp "H" (Algorithm.withDeclarationId (some (.shared 4)) (alg [] [.resolve "R"] [privateProp "Q" (alg [] [] [] [.num 1])] [.resolve "X"]))]
     [.resolve "G", .resolve "H"])
-#guard verdict ownerViewAndOpens == some (.declarationConflict .declarations)
+#guard verdict declarationsAndOpens == some (.declarationConflict .declarations)
 -- An alias's target first: two aliases of one declaration with different targets beside the body
 -- conflict.
 def aliasAndBody : Expr :=

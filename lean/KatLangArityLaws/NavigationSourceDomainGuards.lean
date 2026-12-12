@@ -1323,14 +1323,9 @@ Selection — `rootSelection`, the model's decision for the root's read of `X`, 
   declarations of one module) and `writtenBlocks` (two written blocks): two providers. Nothing is
   selected, as before, and production answers `ambiguousOpen`.
 * `failingTarget`: a target that fails beside a repeated provider fails the level.
-* Host-built identities (the encoder emits none of them from source): `twoViews` — two view tokens of
-  one module declaration are one provider (`PropertyIdentity.callableDeclaration` erases the own view)
-  — `viewDescendants` — and so are their members (`declaringScope` and `sameDeclaringScope` read every
-  view of a declaring scope as its declaration) — `referenceTargets` — and the targets of a
-  reference-rooted module under two view tokens — and `sharedMember` — two providers that provide one
-  module as their member are two (providers are counted, never members). Every view of a declaration
-  is that declaration (the one declaration rule, owner decision of 2026-12-10, option B-2), so the
-  model and production select one provider on the first three, which were two before that decision.
+* Host-built identities (the encoder emits none of them from source): `referenceTargets` — the targets
+  of a reference-rooted module held twice are one provider — and `sharedMember` — two providers that
+  provide one module as their member are two (providers are counted, never members).
 
 Exposure — `captureWitness`: `R` reads `X` through `F`'s opens `Lib.Sub, A, B`. Production resolves all
 three targets, checks `Sub` (which needs `F`'s `y`) and selects the one module's `X`, so `R` requires
@@ -1489,10 +1484,6 @@ def writtenBlocks : Expr :=
 def xModule (id : PropertyIdentity) : Algorithm :=
   Algorithm.withDeclarationId (some id) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 5]))) with identity := some (.shared 0) }] [])
 
-/-- The module `public Sub = { public X = 5 }` with declaration identity `id`. -/
-def subModule (id : PropertyIdentity) : Algorithm :=
-  Algorithm.withDeclarationId (some id) (alg [] [] [{ (publicProp "Sub" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 5]))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] [])
-
 /-- Host-built: `twoHolders` with a third target `Missing` that no level declares. The level fails. -/
 def failingTarget : Expr :=
   .algorithmExpr (alg [] [.resolve "A", .resolve "B", .resolve "Missing"]
@@ -1502,34 +1493,6 @@ def failingTarget : Expr :=
 #guard (match runResult failingTarget with
   | .error e => (match innermost e with | .unknownName "Missing" => true | _ => false)
   | .ok _ => false)
-
-/-- Host-built: one module declaration under two VIEW TOKENS, held by `A` and `B`. Every view of a
-    declaration is that declaration (THE ONE DECLARATION RULE, owner decision of 2026-12-10, option
-    B-2): the model and production select one provider. -/
-def twoViews : Expr :=
-  .algorithmExpr (alg [] [.resolve "A", .resolve "B"]
-    [privateProp "A" (xModule (.moduleView 1 1)), privateProp "B" (xModule (.moduleView 1 2))] [.resolve "X"])
-
-#guard rootSelection twoViews == .member ["A", "X"] [["A", "X"]] [some "A"]
-#guard (match runResult twoViews with | .ok (.atom 5) => true | _ => false)
-
-/-- Host-built: `open A.Sub, B.Sub` over one module declaration under two view tokens. A view token
-    is no declaring scope of its own (`declaringScope`), so the model selects the one provider it
-    selects under one view token, and production reads `5` (formerly `ambiguousOpen X` in both). -/
-def viewDescendants : Expr :=
-  .algorithmExpr (alg [] [(.dotCall (.resolve "A") "Sub" none), (.dotCall (.resolve "B") "Sub" none)]
-    [privateProp "A" (subModule (.moduleView 2 1)), privateProp "B" (subModule (.moduleView 2 2))] [.resolve "X"])
-
-/-- Host-built: the same targets over ONE view. One provider. -/
-def sameViewDescendants : Expr :=
-  .algorithmExpr (alg [] [(.dotCall (.resolve "A") "Sub" none), (.dotCall (.resolve "B") "Sub" none)]
-    [privateProp "A" (subModule (.moduleView 2 1)), privateProp "B" (subModule (.moduleView 2 1))] [.resolve "X"])
-
-#guard rootSelection sameViewDescendants ==
-  .member ["A", "Sub", "X"] [["A", "Sub"], ["B", "Sub"], ["A", "Sub", "X"]] [some "Sub", some "A"]
-#guard (match runResult sameViewDescendants with | .ok (.atom 5) => true | _ => false)
-#guard rootSelection viewDescendants == rootSelection sameViewDescendants
-#guard (match runResult viewDescendants with | .ok (.atom 5) => true | _ => false)
 
 /-- Host-built: two written providers `P` and `Q` whose member `X` is one module. The PROVIDERS are
     two, although the member they provide is one declaration. -/
@@ -1548,24 +1511,20 @@ def referenceModule (id : PropertyIdentity) : Algorithm :=
     [{ (publicProp "T" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 5]))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }]
     (.resolve "T") (some id) true
 
-/-- Host-built: `open A, B` over two holders of `referenceModule`. The provider is the reference's
-    TARGET, a member of the module: one under one view token and one under two (formerly
-    `ambiguousOpen X` under two). -/
-def referenceTargets (a b : PropertyIdentity) : Expr :=
+/-- Host-built: `open A, B` over two holders of one `referenceModule`. The provider is the reference's
+    TARGET, a member of the module: one provider. -/
+def referenceTargets : Expr :=
   .algorithmExpr (alg [] [.resolve "A", .resolve "B"]
-    [privateProp "A" (referenceModule a), privateProp "B" (referenceModule b)] [.resolve "X"])
+    [privateProp "A" (referenceModule (.module 1)), privateProp "B" (referenceModule (.module 1))] [.resolve "X"])
 
 -- The member's key and trail; its location is the next guard's (since the reference-root cut of
 -- 2026-11-19 the target is walked on the module's own level, and its chain ends at the module `A`).
-#guard (match rootSelection (referenceTargets (.moduleView 1 1) (.moduleView 1 1)) with
+#guard (match rootSelection referenceTargets with
   | .member key trail _ => key == ["A", "T", "X"] && trail == [["A", "T", "X"]]
   | _ => false)
-#guard rootSelection (referenceTargets (.moduleView 1 1) (.moduleView 1 1)) ==
+#guard rootSelection referenceTargets ==
   .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A"]
-#guard (match runResult (referenceTargets (.moduleView 1 1) (.moduleView 1 1)) with | .ok (.atom 5) => true | _ => false)
-#guard rootSelection (referenceTargets (.moduleView 1 1) (.moduleView 1 2)) ==
-  rootSelection (referenceTargets (.moduleView 1 1) (.moduleView 1 1))
-#guard (match runResult (referenceTargets (.moduleView 1 1) (.moduleView 1 2)) with | .ok (.atom 5) => true | _ => false)
+#guard (match runResult referenceTargets with | .ok (.atom 5) => true | _ => false)
 
 /-- Host-built descendants with independent control of the member and parent identities. -/
 private def openDescendants (a b : Algorithm) (path : List Ident) : Expr :=
@@ -1600,26 +1559,14 @@ private def memberPair (a b : Option PropertyIdentity) : Expr :=
 #guard rootSelection (memberPair (some (.shared 7)) (some (.shared 8))) == .nothing
 #guard refusedAtAdmission (memberPair (some (.shared 7)) (some (.shared 8))) (.declarationConflict .declarations)
 
--- The model and production erase the provider's own view even when it is a shared descendant of the
--- module: the two holders present one member declaration under two view tokens, one provider.
-#guard rootSelection (memberPair (some (.sharedView 7 1)) (some (.sharedView 7 2))) == rootSelection descendant
-#guard (match runResult (memberPair (some (.sharedView 7 1)) (some (.sharedView 7 2))) with
-  | .ok (.atom 5) => true | _ => false)
+private def innerHolder : Algorithm :=
+  holding (.module 2) "Inner" (holding (.shared 3) "Sub" (subWithId (some (.shared 1))))
 
-private def innerView (view : Nat) : Algorithm :=
-  holding (.module 2) "Inner" (holding (.sharedView 3 view) "Sub" (subWithId (some (.shared 1))))
-
--- A view token at an intermediate declaring level takes no part in a deeper provider's identity: one
--- module declaration whose member `Inner` is one declaration under two view tokens is one provider, as
--- under one token (formerly `ambiguousOpen X`).
-#guard rootSelection (openDescendants (innerView 1) (innerView 2) ["Inner", "Sub"]) ==
-  rootSelection (openDescendants (innerView 1) (innerView 1) ["Inner", "Sub"])
-#guard (match runResult (openDescendants (innerView 1) (innerView 2) ["Inner", "Sub"]) with
-  | .ok (.atom 5) => true | _ => false)
-#guard (match rootSelection (openDescendants (innerView 1) (innerView 1) ["Inner", "Sub"]) with
+-- One module held twice, read through two intermediate levels: one provider.
+#guard (match rootSelection (openDescendants innerHolder innerHolder ["Inner", "Sub"]) with
   | .member key _ _ => key == ["A", "Inner", "Sub", "X"]
   | _ => false)
-#guard (match runResult (openDescendants (innerView 1) (innerView 1) ["Inner", "Sub"]) with
+#guard (match runResult (openDescendants innerHolder innerHolder ["Inner", "Sub"]) with
   | .ok (.atom 5) => true | _ => false)
 
 /-- Two written reaches of a module whose root is a transparent reference. -/
@@ -1656,19 +1603,19 @@ private def writtenCarrier : Expr := writtenCarrierWith true
   | .error (.illegalInEval msg) => msg == declarationConflictMessage (.aliasDeclarations "T")
   | _ => false)
 
-/-- The navigation model follows both views to `Second.T`. When the two module roots share a
-    declaration, admission sees their different targets at the prelude. -/
-private def viewWalk (secondToken : Nat) : Expr :=
-  let second := referenceModule (.moduleView secondToken 2)
-  let first := Algorithm.alias none [] [privateProp "Second" second] (.resolve "Second") (some (.moduleView 5 1)) true
+/-- The navigation model follows both module roots to `Second.T`. When they share a declaration,
+    admission sees their different targets at the prelude. -/
+private def moduleWalk (secondToken : Nat) : Expr :=
+  let second := referenceModule (.module secondToken)
+  let first := Algorithm.alias none [] [privateProp "Second" second] (.resolve "Second") (some (.module 5)) true
   .algorithmExpr (alg [] [.resolve "First"] [privateProp "First" first] [.resolve "X"])
 
-#guard (match rootSelection (viewWalk 5) with
+#guard (match rootSelection (moduleWalk 5) with
   | .member key _ _ => key == ["First", "Second", "T", "X"] | _ => false)
-#guard (match runResult (viewWalk 5) with
+#guard (match runResult (moduleWalk 5) with
   | .error (.illegalInEval reason) => reason == aliasDeclarationConflictMessage "Second" "T"
   | _ => false)
-#guard (match runResult (viewWalk 6) with | .ok (.atom 5) => true | _ => false)
+#guard (match runResult (moduleWalk 6) with | .ok (.atom 5) => true | _ => false)
 
 /-- Host-built module whose open list reaches `F.Sub` directly and through `L`. Neither target
     needs an input. The selected `Sub.X` requires `F`'s `y`, which is available at the reader
@@ -1878,10 +1825,9 @@ def pathSelection (program : Expr) : Selection :=
       | _ => .undecided
   | _, _ => .undecided
 
-/-- The three identities of a root: an ordinary alias, a module, a view of a module. -/
+/-- The two identities of a root: an ordinary alias and a module. -/
 def ordinary : Option PropertyIdentity := none
 def moduleRoot : Option PropertyIdentity := some (.module 1)
-def moduleViewRoot : Option PropertyIdentity := some (.moduleView 1 1)
 
 /-- `{ public X = n }`. -/
 def xBlock (n : Int) : Algorithm := alg [] [] [publicProp "X" (alg [] [] [] [.num n])] []
@@ -1981,21 +1927,17 @@ def openOwnTarget (id : Option PropertyIdentity) : Expr :=
 -- Production: the ordinary alias finds its enclosing scope's `T`; the module twin does not.
 #guard answers 5 (openHolderTarget ordinary)
 #guard unknownName "T" (openHolderTarget moduleRoot)
-#guard unknownName "T" (openHolderTarget moduleViewRoot)
 
--- The model: the same. (Before the cut it selected `T.X` for all three.)
+-- The model: the same. (Before the cut it selected `T.X` for both.)
 #guard rootSelection (openHolderTarget ordinary) == .member ["T", "X"] [["T", "X"]] [some "T", none]
 #guard rootSelection (openHolderTarget moduleRoot) == .nothing
-#guard rootSelection (openHolderTarget moduleViewRoot) == .nothing
 
--- The control: a target the root declares itself is found by all three, and never the holder's `T`.
+-- The control: a target the root declares itself is found by both, and never the holder's `T`.
 #guard answers 5 (openOwnTarget ordinary)
 #guard answers 5 (openOwnTarget moduleRoot)
-#guard answers 5 (openOwnTarget moduleViewRoot)
 #guard rootSelection (openOwnTarget ordinary) == .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A", none]
 -- The module's member is declared in a chain that ends at the module.
 #guard rootSelection (openOwnTarget moduleRoot) == .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A"]
-#guard rootSelection (openOwnTarget moduleViewRoot) == .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A"]
 
 /-- The positions on the reader's stack of the levels the selected member is declared in
     (`Located.map`): one per level of its declaring chain. -/
@@ -2012,7 +1954,6 @@ def rootPositions (program : Expr) : Option (List (Option Nat)) :=
 -- reader's own, position 0); the module's has no level of its holder to count a requirement at.
 #guard rootPositions (openOwnTarget ordinary) == some [none, none, some 0]
 #guard rootPositions (openOwnTarget moduleRoot) == some [none, none]
-#guard rootPositions (openOwnTarget moduleViewRoot) == some [none, none]
 
 /-! ### Value route -/
 
@@ -2043,38 +1984,29 @@ def valueOwnOpen (id : Option PropertyIdentity) : Expr :=
 -- Production: a holder's declaration …
 #guard answers 5 (valueHolderTarget ordinary)
 #guard unknownName "T" (valueHolderTarget moduleRoot)
-#guard unknownName "T" (valueHolderTarget moduleViewRoot)
 -- … and a member the holder's `open` provides.
 #guard answers 5 (valueHolderOpen ordinary)
 #guard unknownName "T" (valueHolderOpen moduleRoot)
-#guard unknownName "T" (valueHolderOpen moduleViewRoot)
 
 -- The model: the same.
 #guard pathSelection (valueHolderTarget ordinary) == .member ["T", "X"] [["T", "X"]] [some "T", none]
 #guard pathSelection (valueHolderTarget moduleRoot) == .nothing
-#guard pathSelection (valueHolderTarget moduleViewRoot) == .nothing
 -- The ordinary alias consults its holder's open level (the provider's walk `Lib.T` is on the trail);
 -- the module twin consults no level of its holder.
 #guard pathSelection (valueHolderOpen ordinary) ==
   .member ["Lib", "T", "X"] [["Lib", "T"], ["Lib", "T", "X"]] [some "T", some "Lib", none]
 #guard pathSelection (valueHolderOpen moduleRoot) == .nothing
-#guard pathSelection (valueHolderOpen moduleViewRoot) == .nothing
 
 -- The controls: the root's own declaration, and a member its own `open` provides.
 #guard answers 5 (valueOwnTarget ordinary)
 #guard answers 5 (valueOwnTarget moduleRoot)
-#guard answers 5 (valueOwnTarget moduleViewRoot)
 #guard pathSelection (valueOwnTarget ordinary) == .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A", none]
 #guard pathSelection (valueOwnTarget moduleRoot) == .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A"]
-#guard pathSelection (valueOwnTarget moduleViewRoot) == .member ["A", "T", "X"] [["A", "T", "X"]] [some "T", some "A"]
 #guard answers 5 (valueOwnOpen ordinary)
 #guard answers 5 (valueOwnOpen moduleRoot)
-#guard answers 5 (valueOwnOpen moduleViewRoot)
 #guard pathSelection (valueOwnOpen ordinary) ==
   .member ["A", "Lib", "T", "X"] [["A", "Lib", "T"], ["A", "Lib", "T", "X"]] [some "T", some "Lib", some "A", none]
 #guard pathSelection (valueOwnOpen moduleRoot) ==
-  .member ["A", "Lib", "T", "X"] [["A", "Lib", "T"], ["A", "Lib", "T", "X"]] [some "T", some "Lib", some "A"]
-#guard pathSelection (valueOwnOpen moduleViewRoot) ==
   .member ["A", "Lib", "T", "X"] [["A", "Lib", "T"], ["A", "Lib", "T", "X"]] [some "T", some "Lib", some "A"]
 
 /-! ### The walkers: an alias root's row and members -/
@@ -2163,15 +2095,11 @@ theorem memberReadsHolder_module_sourceDomain :
 
 #guard !exposureFull (memberReadsHolder ordinary)
 #guard !exposureFull (memberReadsHolderBlock ordinary)
-#guard exposureFull (rowReadsHolder moduleViewRoot)
-#guard exposureFull (inlineRowReadsWriter moduleViewRoot)
-#guard exposureFull (memberReadsHolder moduleViewRoot)
 
 -- A parameter only the holder binds is UNBOUND in a module, whatever its root. Production reads it
 -- from the reading context's own tier (the read has no owner), which is what `paramsBound` excludes.
 #guard paramsBound (paramRow ordinary)
 #guard !paramsBound (paramRow moduleRoot)
-#guard !paramsBound (paramRow moduleViewRoot)
 #guard paramsBound (paramRowBlock ordinary)
 #guard !paramsBound (paramRowBlock moduleRoot)
 #guard answers 7 (paramRow ordinary)
@@ -2206,13 +2134,11 @@ beside the model's.
 Public admission also requires one written declaration for every declaration identity
 (`declarationViolation?`, the one declaration rule, owner decision of 2026-12-10, option B-2). A copy
 of one declaration with another member list is refused at admission while the model still selects as
-it reads the tree; a view token separates nothing. A fixture that holds one declaration twice therefore
-marks that declaration's member (`xBlock`), as the encoder marks everything under a repeated object.
+it reads the tree. A fixture that holds one declaration twice therefore marks that declaration's member
+(`xBlock`), as the encoder marks everything under a repeated object.
 
-* One provider: `twoNames` over one declaration, also under two view tokens (the provider's own view
-  is erased), `twoPaths` under two holders of ONE shared declaration, also under two view tokens of
-  the holder declaration (every view of a declaring scope is its declaration), and one declaration
-  written as two `open` blocks (both wired at the prelude).
+* One provider: `twoNames` over one declaration, `twoPaths` under two holders of ONE shared
+  declaration, and one declaration written as two `open` blocks (both wired at the prelude).
 * Two providers, as before: two declarations; one declaration under two UNMARKED holders, under two
   shared holder declarations; one declaration at the root and under a container, inside a module, or
   written as an `open` block. The model also selects nothing under one holder declaration with
@@ -2263,13 +2189,6 @@ def one : Algorithm := xBlock (some (.shared 7))
 #guard refusedAtAdmission (twoNames one (xBlock (some (.shared 7)) 6)) (.declarationConflict .declarations)
 #guard rootSelection (twoNames one (xBlock (some (.shared 7)) 6)) == .member ["A", "X"] [["A", "X"]] [some "A", none]
 
--- The model and production erase the provider's own view: one declaration under two view tokens is one
--- provider, as under one.
-#guard answers 5 (twoNames (xBlock (some (.sharedView 7 1))) (xBlock (some (.sharedView 7 2))))
-#guard rootSelection (twoNames (xBlock (some (.sharedView 7 1))) (xBlock (some (.sharedView 7 2)))) ==
-  .member ["A", "X"] [["A", "X"]] [some "A", none]
-#guard answers 5 (twoNames (xBlock (some (.sharedView 7 1))) (xBlock (some (.sharedView 7 1))))
-
 -- Two declarations, and unmarked ones, are two providers.
 #guard ambiguousX (twoNames one (xBlock (some (.shared 8))))
 #guard rootSelection (twoNames one (xBlock (some (.shared 8)))) == .nothing
@@ -2287,11 +2206,6 @@ def one : Algorithm := xBlock (some (.shared 7))
 #guard rootSelection (twoPaths (holding none one) (holding none one)) == .nothing
 #guard ambiguousX (twoPaths (holding (some (.shared 3)) one) (holding (some (.shared 4)) one))
 #guard rootSelection (twoPaths (holding (some (.shared 3)) one) (holding (some (.shared 4)) one)) == .nothing
--- One holder declaration under two view tokens is one declaring scope, as under one token (formerly
--- ambiguous in the model and in production).
-#guard answers 5 (twoPaths (holding (some (.sharedView 3 1)) one) (holding (some (.sharedView 3 2)) one))
-#guard rootSelection (twoPaths (holding (some (.sharedView 3 1)) one) (holding (some (.sharedView 3 2)) one)) ==
-  .member ["A", "S", "X"] [["A", "S"], ["B", "S"], ["A", "S", "X"]] [some "S", some "A", none]
 -- The model reads the holders with different binder names as two declaring scopes. The public run
 -- refuses them at admission (formerly ambiguous): one holder declaration, two written parameter lists.
 #guard refusedAtAdmission (twoPaths (holding (some (.shared 3)) one ["p"]) (holding (some (.shared 3)) one ["q"]))

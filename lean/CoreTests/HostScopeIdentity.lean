@@ -300,78 +300,58 @@ def identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
   == aliasObservation (aliasTwice (hostAt 0 aliasMembers) (hostAt 1 aliasMembers))
 
 --------------------------------------------------------------------------------
--- 9. View tokens. A nonzero view marks an evaluator-owned level that declares something. Every view
---    of one declaration, and the declaration unmarked, is that declaration in every key (THE ONE
---    DECLARATION RULE): a key reads from a level's own lists whether it declares something. Two
---    declarations are two components whatever view numbers they carry.
+-- 9. Explicit declarations. One declaration is one component of every key, for a level that declares
+--    something: a key reads from a level's own lists whether it does. Two declarations are two
+--    components.
 --------------------------------------------------------------------------------
 
-def ownedView (view : Nat) : Algorithm :=
-  (alg ["x"] [.algorithmExpr (alg [] [] [] [.num 9])] [] [.param "x"]).withDeclarationId (some (.sharedView 42 view))
+/-- An owner of the declaration `declaration` that declares something: an `open` target. -/
+def owner (declaration : Nat) : Algorithm :=
+  (alg ["x"] [.algorithmExpr (alg [] [] [] [.num 9])] [] [.param "x"]).withDeclarationId (some (.shared declaration))
 
-#guard sameDeclaringScope (ownedView 1).asScopeCtx (ownedView 2).asScopeCtx
-#guard sameRepeatedCallableIdentity (ownedView 1) (ownedView 2)
-#guard aliasCellKey (aliasUnder (ownedView 1).asScopeCtx) == aliasCellKey (aliasUnder (ownedView 2).asScopeCtx)
-#guard aliasChaseKey (aliasUnder (ownedView 1).asScopeCtx) == aliasChaseKey (aliasUnder (ownedView 2).asScopeCtx)
-#guard cellKey (ownedView 1).asScopeCtx == cellKey (ownedView 2).asScopeCtx
-#guard cellKey (ownedView 1).asScopeCtx != cellKey ((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx
-#guard aliasCellKey (aliasUnder (ownedView 1).asScopeCtx) !=
-  aliasCellKey (aliasUnder ((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx)
-#guard (zeroArgPropertyCacheKey .lexical (ownedView 1) pShared { callStack := [] } []).componentOwners == [(0, 85)]
-#guard PropertyIdentity.componentToken? false (some (.sharedView 42 1)) == none
+#guard cellKey (owner 42).asScopeCtx != cellKey (owner 43).asScopeCtx
+#guard aliasCellKey (aliasUnder (owner 42).asScopeCtx) != aliasCellKey (aliasUnder (owner 43).asScopeCtx)
+#guard (zeroArgPropertyCacheKey .lexical (owner 42) pShared { callStack := [] } []).componentOwners == [(0, 85)]
 #guard PropertyIdentity.componentToken? false (some (.shared 42)) == none
-#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) == PropertyIdentity.componentToken? true (some (.sharedView 42 7))
-#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) == PropertyIdentity.componentToken? true (some (.shared 42))
-#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) != PropertyIdentity.componentToken? true (some (.moduleView 42 1))
-#guard PropertyIdentity.componentToken? true (some (.sharedView 42 1)) != PropertyIdentity.componentToken? true (some (.sharedView 43 1))
+#guard PropertyIdentity.componentToken? true (some (.shared 42)) != PropertyIdentity.componentToken? true (some (.module 42))
+#guard PropertyIdentity.componentToken? true (some (.shared 42)) != PropertyIdentity.componentToken? true (some (.shared 43))
 #guard PropertyIdentity.componentToken? true (some (.runtime 42)) == none
--- A marked and an unmarked occurrence of one declaration are one cache owner and one alias parent.
-#guard (zeroArgPropertyCacheKey .lexical ((ownedView 1).withDeclarationId (some (.shared 42))) pShared { callStack := [] } []).componentOwners == [(0, 85)]
-#guard cellKey (ownedView 1).asScopeCtx == cellKey ((ownedView 1).withDeclarationId (some (.shared 42))).asScopeCtx
-#guard aliasCellKey (aliasUnder ((alg [] [] [] []).withDeclarationId (some (.sharedView 42 0))).asScopeCtx) ==
+-- A level that declares nothing is no component: a shared one and a runtime one are one alias parent.
+#guard aliasCellKey (aliasUnder ((alg [] [] [] []).withDeclarationId (some (.shared 42))).asScopeCtx) ==
   aliasCellKey (aliasUnder ((alg [] [] [] []).withDeclarationId (some (.runtime 3))).asScopeCtx)
-#guard aliasCellKey ((aliasUnder (hostAt 1)).withDeclarationId (some (.sharedView 950 1)))
-  == aliasCellKey ((aliasUnder (hostAt 1)).withDeclarationId (some (.shared 950)))
-#guard preparedAlgorithmIdentity (some (.sharedView 42 1)) 9 == (.sharedView 42 1, 9)
-#guard preparedAlgorithmIdentity (some (.moduleView 42 1)) 9 == (.moduleView 42 1, 9)
-#guard ((alg [] [] [] [.num 1]).withDeclarationId (some (.moduleView 42 0))).isModuleRoot
-#guard (((alg [] [] [] [.num 1]).withDeclarationId (some (.moduleView 42 0))).withParent
+#guard preparedAlgorithmIdentity (some (.shared 42)) 9 == (.shared 42, 9)
+#guard preparedAlgorithmIdentity (some (.module 42)) 9 == (.module 42, 9)
+#guard ((alg [] [] [] [.num 1]).withDeclarationId (some (.module 42))).isModuleRoot
+#guard (((alg [] [] [] [.num 1]).withDeclarationId (some (.module 42))).withParent
     (some (hostAt 2 [] (some (hostAt 3))))).parent.map ScopeCtx.hostChain == some [some 3]
 
--- Exercise the actual accessibility consumer, including its selected active-owner snapshot.
+-- Exercise the actual accessibility consumer, including its selected active-owner snapshot: the
+-- declaration is its member's declaring scope, another declaration is not.
 def capturedMember : PropDef :=
   { privateLocalProp "V" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [.param "x"]) with
     requiredOwnerDepths := some [("x", some 0)] }
-def atView (view : Nat) : EvalCtx :=
-  { callStack := [], headScope := some ((ownedView view).asScopeCtx.withActivation 5) }
-#guard memberAccessible? (atView 1) (ownedView 1) capturedMember
--- Another view of the declaration is its declaring scope too; another declaration is not.
-#guard memberAccessible? (atView 2) (ownedView 1) capturedMember
-def atOtherDeclaration : EvalCtx :=
-  { callStack := [], headScope :=
-      some (((ownedView 1).withDeclarationId (some (.sharedView 43 1))).asScopeCtx.withActivation 5) }
-#guard !memberAccessible? atOtherDeclaration (ownedView 1) capturedMember
+def atOwner (declaration : Nat) : EvalCtx :=
+  { callStack := [], headScope := some ((owner declaration).asScopeCtx.withActivation 5) }
+#guard memberAccessible? (atOwner 42) (owner 42) capturedMember
+#guard !memberAccessible? (atOwner 43) (owner 42) capturedMember
 
 -- A shared runtime alias LITERAL has no binding property in its parents. Their component
--- provenance alone preserves the two cells, and the two parents are two declarations whatever view
--- numbers they carry: the same view number is no shared list (C#: HP-14q, HP-14r).
+-- provenance alone preserves the two cells: the two parents are two declarations (C#: HP-14q, HP-14r).
 def literalHost : ScopeCtx := hostAt 0 (aliasMembers ++
   [{ privateProp "Ignore" ((alg [] [] [] []).withDeclarationId (some (.shared 998))) with identity := some (.shared 999) }])
-def literalOwner (declaration components : Nat) : Expr :=
+def literalOwner (declaration : Nat) : Expr :=
   .algorithmExpr (.mk (some literalHost) [] [.resolve "Ignore"] []
     [.algorithmExpr (.alias none [] [] (.dotCall (.resolve "R") "Algorithm" none) (some (.shared 996)))]
-    (some (.sharedView declaration components)))
-def literalPair (first second : Nat) : Expr :=
-  .algorithmExpr (alg [] [] literalHost.props [literalOwner 990 first, literalOwner 991 second])
-#guard aliasObservation (literalPair 1 2) == some (pair 7 7, 2, 1)
-#guard aliasObservation (literalPair 1 1) == some (pair 7 7, 2, 1)
+    (some (.shared declaration)))
+#guard aliasObservation (.algorithmExpr (alg [] [] literalHost.props [literalOwner 990, literalOwner 991])) ==
+  some (pair 7 7, 2, 1)
 
--- C#'s flat-family adapter is a record view of the branch body. It preserves both declaration
--- and list-component provenance while replacing the binder view.
-def flatViewFamily : Algorithm := .conditional none []
-  [⟨.sequenceValue [.bind "x", .bind "y"], (ownedView 1)⟩]
-#guard (flatBinderUserEquivalent? flatViewFamily).bind Algorithm.declarationId == some (.sharedView 42 1)
-#guard (flatBinderUserEquivalent? flatViewFamily).map Algorithm.params == some ["x", "y"]
+-- C#'s flat-family adapter is a record view of the branch body. It keeps the declaration while replacing
+-- the binder view.
+def flatFamily : Algorithm := .conditional none []
+  [⟨.sequenceValue [.bind "x", .bind "y"], (owner 42)⟩]
+#guard (flatBinderUserEquivalent? flatFamily).bind Algorithm.declarationId == some (.shared 42)
+#guard (flatBinderUserEquivalent? flatFamily).map Algorithm.params == some ["x", "y"]
 
 end KatLangTests.HostScopeIdentity
 

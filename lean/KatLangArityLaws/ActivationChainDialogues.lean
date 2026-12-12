@@ -695,11 +695,6 @@ theorem gPost_openNavigateWith [LevelNone c] (structureOf : Algorithm → EvalM 
     cases hp : Algorithm.lookupPropDefAny? receiver member with
     | some prop =>
       dsimp only
-      -- A member the receiver declares twice is refused (`memberDuplicate?`).
-      cases memberDuplicate? receiver member with
-      | some duplicate => exact okPost_error _
-      | none =>
-      dsimp only
       cases admitMember? ctx receiver prop with
       | none => exact okPost_error _
       | some reads =>
@@ -747,15 +742,13 @@ theorem gPost_openStructure [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) :
         · rename_i name
           split
           · rename_i found hfound
-            split
-            · exact gPost_error_bind _
-            · refine okPost_bind (okPost_pure (deep_lookupLexicalDirect ha hfound)) (fun start hstart => ?_)
-              refine okPost_bind (tail start hstart) (fun r hr => ?_)
-              obtain ⟨endpoint, walked⟩ := r
-              cases endpoint with
-              | none => exact okPost_pure ha
-              | some value =>
-                exact okPost_bind (gPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
+            refine okPost_bind (okPost_pure (deep_lookupLexicalDirect ha hfound)) (fun start hstart => ?_)
+            refine okPost_bind (tail start hstart) (fun r hr => ?_)
+            obtain ⟨endpoint, walked⟩ := r
+            cases endpoint with
+            | none => exact okPost_pure ha
+            | some value =>
+              exact okPost_bind (gPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
           · exact gPost_error_bind _
         · rename_i block
           refine okPost_bind (okPost_pure (childOfInContext_deep ha hhead hc)) (fun start hstart => ?_)
@@ -798,11 +791,6 @@ theorem gPost_resolveAlgForOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) 
     cases hp : Algorithm.lookupPropDefAny? a n with
     | some p =>
       dsimp only
-      -- A member the receiver declares twice is refused (`memberDuplicate?`).
-      cases memberDuplicate? a n with
-      | some duplicate => exact okPost_error _
-      | none =>
-      dsimp only
       split
       · exact okPost_error _
       · split
@@ -838,19 +826,17 @@ theorem gPost_resolveAlgForOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) 
 theorem gPost_resolveOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) (e : Expr) (he : deepExpr c e) :
     OkPost (resolveOpen e ctx) (fun r => deepAlg c r.1) := by
   unfold resolveOpen
+  refine okPost_bind (gPost_resolveAlgForOpen hc e he) (fun r hr => ?_)
+  obtain ⟨target, path⟩ := r
+  dsimp only at hr ⊢
+  refine okPost_bind (gPost_openStructure hc _ target hr) (fun r' hr' => ?_)
+  obtain ⟨provider, crossed⟩ := r'
+  dsimp only at hr' ⊢
   split
   · exact okPost_error _
-  · refine okPost_bind (gPost_resolveAlgForOpen hc e he) (fun r hr => ?_)
-    obtain ⟨target, path⟩ := r
-    dsimp only at hr ⊢
-    refine okPost_bind (gPost_openStructure hc _ target hr) (fun r' hr' => ?_)
-    obtain ⟨provider, crossed⟩ := r'
-    dsimp only at hr' ⊢
-    split
+  · split
     · exact okPost_error _
-    · split
-      · exact okPost_error _
-      · exact okPost_pure hr'
+    · exact okPost_pure hr'
 
 /-- The providers of a level's opens: each one a resolved target. -/
 theorem gPost_resolveAllOpens [LevelNone c] {a : Algorithm} {ctx : EvalCtx} (ha : deepAlg c a) (hc : DCtx c ctx) :
@@ -1031,9 +1017,7 @@ theorem dPost_lookupLexicalPropertyRaw [LevelNone c] {a : Algorithm} {name : Ide
       cases hl : lookupInParentsStructuralProperty sc name with
       | some r =>
         dsimp only
-        split
-        · exact okPost_error _
-        · exact okPost_pure (dres_lookupInParentsStructuralProperty hsc hl)
+        exact okPost_pure (dres_lookupInParentsStructuralProperty hsc hl)
       | none =>
         dsimp only
         refine okPost_bind (dPost_lookupOpenPropertiesInChain ha hc) (fun r hr => ?_)
@@ -1074,11 +1058,6 @@ theorem gPost_aliasStepNavigate [LevelNone c] (structureOf : Algorithm → EvalC
       dsimp only
       cases hp : Algorithm.lookupPropDefAny? receiver member with
       | some p =>
-        dsimp only
-        -- A member the receiver declares twice is refused (`memberDuplicate?`).
-        cases memberDuplicate? receiver member with
-        | some duplicate => exact okPost_error _
-        | none =>
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact okPost_error _
@@ -1202,19 +1181,16 @@ theorem nav_dialogue_minted (resolve : EvalRec → Algorithm → EvalCtx → Eva
         · exact dm_const ht (by split <;> exact MSound.error _)
         · rename_i p
           have hprop : MAlg v p.alg := deep_lookupPropDefAny hrecv hp
-          -- A member the receiver declares twice is refused (`memberDuplicate?`).
-          dm_cases hdup
-          · dm_cases hadm
-            · exact dm_const ht (MSound.error _)
-            · apply dm_bind (R := fun u _ => v = u)
-              · dm_norm
-                exact dm_const ht (inert_msound (inert_noteMemberAccess _ _ _) v)
-              · rintro u _ t' _ ht' rfl
-                dm_norm
-                have hw := childOfInContext_minted hrecv hprop (hc.mono hle)
-                exact nav_dialogue_minted resolve hr ctx err hres rest v _ _ _ t' (h0.trans hle) ht' hw (hc.mono hle)
-                  (fun x hx => by cases hx; exact ⟨hrecv, deepProp_of_alg hprop, hw⟩)
+          dm_cases hadm
           · exact dm_const ht (MSound.error _)
+          · apply dm_bind (R := fun u _ => v = u)
+            · dm_norm
+              exact dm_const ht (inert_msound (inert_noteMemberAccess _ _ _) v)
+            · rintro u _ t' _ ht' rfl
+              dm_norm
+              have hw := childOfInContext_minted hrecv hprop (hc.mono hle)
+              exact nav_dialogue_minted resolve hr ctx err hres rest v _ _ _ t' (h0.trans hle) ht' hw (hc.mono hle)
+                (fun x hx => by cases hx; exact ⟨hrecv, deepProp_of_alg hprop, hw⟩)
 
 
 /-! ## 5. The alias chase body

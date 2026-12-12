@@ -499,10 +499,9 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
       | collectionItem :: controlItems => do
           let prepareControls := EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env
           if b.readsRetainedCollector then
-            if let some address := collectionItem.need? then
-              if let some slice <- EvalBody.retainedSliceAt? rec address then
-                let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-                return .retainedSlice slice suffixArgs
+            if let some slice <- EvalBody.retainedSliceAt? rec collectionItem.need then
+              let suffixArgs <- prepareControls metadata.suffixArgs controlItems
+              return .retainedSlice slice suffixArgs
           let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
           let collectionValue <- match collectionItem.value? with
             | some value => pure value
@@ -545,31 +544,22 @@ theorem sequence_builtin_control_step (rec : EvalRec) (b : Builtin) (ctx : EvalC
 theorem sequence_builtin_item_demand_installs (rec : EvalRec) (item : CallableCallItem)
     (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env = ((do
-      if let some address := item.need? then
-        if item.value?.isSome || item.error?.isSome then return item
-        match <- evalAttempt (rec.demandNeedRecursive address) with
-        | .ok value => return { item with value? := some value.fst }
-        | .error err =>
-            match item.source? with
-            | some (.param _) => return { item with error? := some err }
-            | _ =>
-                let named? <- match <- evalAttempt (rec.projectNeedCallable address) with
-                  | .ok (some carrier@(.alias _ _ _ _ _ false)) =>
-                      match <- evalAttempt (rec.resolveAliasValueTarget carrier ctx) with
-                      | .ok (.runtime _ _) => pure (some carrier)
-                      | .ok terminal => pure (some terminal.alg)
-                      | .error _ => pure (some carrier)
-                  | .ok projected => pure projected
-                  | .error _ => pure none
-                return { item with error? := some err, callable? := named? }
-      match item.value?, item.error?, item.algorithm? with
-      | none, none, some alg =>
-          if acceptsZeroArgumentValueDemand (item.callable?.getD alg) then
-            match <- evalAttempt (rec.evalZeroArgumentDemandOutputCounted alg ctx env) with
-            | .ok counted => pure { item with value? := some counted.fst }
-            | .error err => pure { item with error? := some err }
-          else pure item
-      | _, _, _ => pure item) : EvalM CallableCallItem) := rfl
+      if item.value?.isSome || item.error?.isSome then return item
+      match <- evalAttempt (rec.demandNeedRecursive item.need) with
+      | .ok value => return { item with value? := some value.fst }
+      | .error err =>
+          match item.source? with
+          | some (.param _) => return { item with error? := some err }
+          | _ =>
+              let named? <- match <- evalAttempt (rec.projectNeedCallable item.need) with
+                | .ok (some carrier@(.alias _ _ _ _ _ false)) =>
+                    match <- evalAttempt (rec.resolveAliasValueTarget carrier ctx) with
+                    | .ok (.runtime _ _) => pure (some carrier)
+                    | .ok terminal => pure (some terminal.alg)
+                    | .error _ => pure (some carrier)
+                | .ok projected => pure projected
+                | .error _ => pure none
+              return { item with error? := some err, callable? := named? }) : EvalM CallableCallItem) := rfl
 
 /-- The `first` dispatch: an argument view and a retained collector are read through their own
     selective readers; the ordinary alternative is `evalFirstCounted` of its prepared positions, the
@@ -711,8 +701,7 @@ theorem while_round_installs (rec : EvalRec) (step : ResolvedArgumentAlgorithm) 
       | .inr next => rec.whileLoop step ctx env stepName (retainedSourced next)) :
         EvalM (List NeedSupply.Sourced)) := rfl
 
-/-- A step reads its callback through `callbackIdentity`. Ordinary cells project their CALLABLE
-    and private controls deliver their resolved algorithm to the same invoking-slot rule. -/
+/-- A step reads its callback through the cell's CALLABLE projection, under the one invoking-slot rule. -/
 theorem callback_slot_installs (rec : EvalRec) (b : Builtin)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg)
     (index : Nat) :
@@ -720,9 +709,7 @@ theorem callback_slot_installs (rec : EvalRec) (b : Builtin)
       expectPreparedSequenceBuiltinSuffixArgAt b descriptors args index .algorithm fun descriptor arg =>
         match arg with
         | .needAlgorithm address => do
-            projectInvokingSlot (invokingSlotRole b) (← LazyList.callbackIdentity rec.projectNeedCallable address)
-        | .algorithm algorithm =>
-            projectInvokingSlot (invokingSlotRole b) (some algorithm)
+            projectInvokingSlot (invokingSlotRole b) (← rec.projectNeedCallable address)
         | _ =>
             internalSequenceBuiltinSuffixArgMetadataError b
               s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}" := rfl
@@ -853,7 +840,7 @@ theorem sequence_builtin_arity_gate (rec : EvalRec) (b : Builtin) (metadata : Se
 
 /-- A VALUE slot of a builtin over a supplied cell is that cell's ONE recursive VALUE demand. -/
 theorem argument_value_of_a_cell (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (address : Nat) (h : arg.need? = some address) :
+    (env : ValEnv) (address : Nat) (h : arg.need = address) :
     EvalBody.evalArgumentValueCounted rec arg ctx env = rec.demandNeedRecursive address := by
   unfold EvalBody.evalArgumentValueCounted
   simp only [h]

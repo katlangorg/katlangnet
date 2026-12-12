@@ -163,8 +163,8 @@ def memberPath : Expr :=
 def atProbe (hops : Nat) : EvaluatorDialogue.Stop
   | .bindSequenceBuiltinArguments b metadata args _ _, s =>
     match collectSequenceCallableCallItems args with
-    | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector && ci.need?.any fun a =>
-      (residual? evalUnbounded hops a s).isSome && (residual? evalUnbounded (hops + 1) a s).isNone
+    | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector &&
+      (residual? evalUnbounded hops ci.need s).isSome && (residual? evalUnbounded (hops + 1) ci.need s).isNone
     | [] => false
   | _, _ => false
 
@@ -198,7 +198,7 @@ def owner : Algorithm := rowAlias "o"
 /-- An insertion of one collector at `base`, plan cell 0. -/
 def insAt (base : Nat) : Insertion := { base := base, cells := [{ suspension := .collector [7] }], plan := 0 }
 
-def countArgs (a : Nat) : List ResolvedArgumentAlgorithm := [{ need? := some a, algorithm := owner }]
+def countArgs (a : Nat) : List ResolvedArgumentAlgorithm := [{ need := a }]
 
 def prodBind (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=

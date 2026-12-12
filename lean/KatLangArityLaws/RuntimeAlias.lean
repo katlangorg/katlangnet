@@ -262,8 +262,8 @@ theorem aliasBindingCellScopeKey_declaration (scope : ScopeCtx) (op : List Expr)
       aliasOwnProperty? (.alias (some scope) op pr target id reference) := by
     cases scope with
     | mk parent ps sop spr out br act sid =>
-      cases parent <;> cases hd : PropertyIdentity.callableDeclaration id <;>
-        simp only [aliasOwnProperty?, Algorithm.parent, Algorithm.declarationId, ScopeCtx.declaration, hd]
+      cases parent <;> cases id <;>
+        simp only [aliasOwnProperty?, Algorithm.parent, Algorithm.declarationId, ScopeCtx.declaration]
   simp only [aliasBindingCellScopeKey, aliasBindingCellScopeOwnerKey, hown,
     Algorithm.parent, Algorithm.declarationId, ScopeCtx.hostChainOf,
     ScopeCtx.componentChainOf, Option.map_some, hostChain_declaration, componentChain_declaration,
@@ -290,9 +290,9 @@ theorem aliasCellIsExported_withActivation (scope : ScopeCtx) (v : Nat) (op : Li
       aliasCellIsExported (.alias (some scope) op pr target id reference) := by
   cases scope with
   | mk p ps sop spr out br act sid =>
-    cases hd : PropertyIdentity.callableDeclaration id <;>
+    cases id <;>
       simp only [aliasCellIsExported, aliasOwnProperty?, Algorithm.parent, Algorithm.declarationId,
-        ScopeCtx.withActivation, hd]
+        ScopeCtx.withActivation]
 
 /-- **(a) Read/structural agreement.** Two uses of an alias — two wirings, in two contexts — whose
     declaring chains have the same structural scope (`aliasBindingCellScopeKey`), the same exposure,

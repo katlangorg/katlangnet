@@ -5191,12 +5191,10 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// verdicts, and <c>Evaluator.MaterializeValue</c> reads a list whole). The one declaration rule (owner
 /// decision of 2026-12-10, option B-2) is one kind here and one case there
 /// (<see cref="PreEvaluationAstViolation.DeclarationConflict"/>, Lean <c>declarationConflict</c>), with the
-/// differing part as its payload (<see cref="DeclarationField"/>, Lean <c>DeclarationField</c>). Two of Lean's parts
-/// have no value here, <c>property</c> and <c>view</c>: a Lean tree states a property's identity and an owner's view
-/// token explicitly, while a C# property is one object and the C# encoder derives both from object references, which
-/// agree by construction. The duplicate name rule (owner decision of
-/// 2026-12-10, option A-1) is a kind here too (<see cref="PreEvaluationAstViolation.DuplicateProperty"/>, Lean
-/// <c>duplicateProperty</c>). <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
+/// differing part as its payload (<see cref="DeclarationField"/>, Lean <c>DeclarationField</c>, the same parts). The
+/// duplicate name rule (owner decision of 2026-12-10, option A-1) is a kind here too
+/// (<see cref="PreEvaluationAstViolation.DuplicateProperty"/>, Lean <c>duplicateProperty</c>).
+/// <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
 /// evaluator's translation to <see cref="EvalError"/> names each one with no catch-all arm.
 /// </summary>

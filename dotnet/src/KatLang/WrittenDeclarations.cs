@@ -659,17 +659,16 @@ internal static class WrittenDeclarations
     /// <summary>
     /// The reporting rank of a difference, lowest first (<see cref="FindFirstConflict"/>), the order of the admission
     /// checks this rule replaced: 0 an alias's target; 1 an alias's kind, own <c>open</c> targets or own declarations;
-    /// 3 another algorithm's own declarations; 4 its own <c>open</c> targets; 5 its kind, parameters, output rows or
-    /// branches. Lean: <c>DeclarationField.rank</c>, whose rank 2 (a shared property identity) names a part the C# AST
-    /// has not, and whose internal operation rule runs between ranks 3 and 4.
+    /// 2 another algorithm's own declarations; 3 its own <c>open</c> targets; 4 its kind, parameters, output rows or
+    /// branches. Lean: <c>DeclarationField.rank</c>, whose internal operation rule runs between ranks 2 and 3.
     /// </summary>
     internal static int Rank(DeclarationField field) => field switch
     {
         DeclarationField.AliasTarget => 0,
         DeclarationField.AliasKind or DeclarationField.AliasOpens or DeclarationField.AliasDeclarations => 1,
-        DeclarationField.Declarations => 3,
-        DeclarationField.Opens => 4,
-        _ => 5,
+        DeclarationField.Declarations => 2,
+        DeclarationField.Opens => 3,
+        _ => 4,
     };
 
     // What one walk saw beside its conflicts. `SomeLevelRepeatsName`: a visited level declares one name twice (asked only

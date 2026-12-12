@@ -471,11 +471,6 @@ theorem EvalBody.invokeNeed_sound (rec : EvalRec) (hrec : RecOK rec) (arg : Reso
   unfold EvalBody.invokeNeed; bp_tac
 
 set_option maxHeartbeats 4000000 in
-theorem EvalBody.argumentNeed_sound (rec : EvalRec) (hrec : RecOK rec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    CSound (CallPre (.argumentNeed arg ctx env)) (EvalBody.argumentNeed rec arg ctx env) (CallPost (.argumentNeed arg ctx env)) := by
-  unfold EvalBody.argumentNeed; bp_tac
-
-set_option maxHeartbeats 4000000 in
 theorem EvalBody.runNeedStepSlots_sound (rec : EvalRec) (hrec : RecOK rec) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     CSound (CallPre (.runNeedStepSlots step ctx env cells stepName)) (EvalBody.runNeedStepSlots rec step ctx env cells stepName) (CallPost (.runNeedStepSlots step ctx env cells stepName)) := by
   unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; bp_tac
@@ -549,6 +544,10 @@ set_option maxHeartbeats 4000000 in
 theorem EvalBody.applyBuiltinCounted_sound (rec : EvalRec) (hrec : RecOK rec) (b : Builtin) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     CSound (CallPre (.applyBuiltinCounted b args ctx env)) (EvalBody.applyBuiltinCounted rec b args ctx env) (CallPost (.applyBuiltinCounted b args ctx env)) := by
   unfold EvalBody.applyBuiltinCounted; bp_tac
+  -- The META binding of a builtin binds the level's own supplied cells.
+  intro h ph a m
+  obtain ⟨arg, marg, rfl⟩ := List.mem_map.mp m
+  exact ph.1.1 arg marg
 
 set_option maxHeartbeats 4000000 in
 theorem EvalBody.evalExplicitSequenceValueItems_sound (rec : EvalRec) (hrec : RecOK rec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :

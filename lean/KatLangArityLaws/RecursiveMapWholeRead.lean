@@ -388,14 +388,13 @@ theorem resolveAlg_map (stk : List Algorithm) (X B A : Nat) (s : EvalState) :
 /-! ## 8. The `map` builtin over `[x]` -/
 
 def mapMetadata : SequenceBuiltinMetadata := { suffixArgs := [{ name := "mapper" }] }
-def emptyAlg : Algorithm := Algorithm.ofExpr (.emptySequence 0)
 def litX : Expr := .listLiteral [.param "x"]
 def resolveF : Expr := .resolve "F"
 /-- A supplied argument cell with its written source. -/
 def suppliedArg (a : Nat) (src : Option Expr) : ResolvedArgumentAlgorithm :=
-  { algorithm := emptyAlg, need? := some a, source? := src }
+  { need := a, source? := src }
 def itemOf (a : Nat) (src : Option Expr) : CallableCallItem :=
-  { algorithm? := some emptyAlg, source? := src, need? := some a }
+  { need := a, source? := src }
 
 theorem demandItem (a : Nat) (src : Option Expr) (ctx : EvalCtx) (env : ValEnv) (s t : EvalState)
     (v : CountedResult) (h : EvF (.demandNeedRecursive a) s (.ok v) t) :
@@ -712,8 +711,6 @@ theorem lookupRaw_F (ctx : EvalCtx) :
   rw [show Algorithm.lookupPropDefAny? FW "F" = none from rfl, show Algorithm.parent FW = some progScope from rfl]
   dsimp only
   rw [lookupStructural_F]
-  -- The program's level declares `F` once, so the parent hit is not refused (`parentPropertyDuplicate?`).
-  rfl
 
 theorem projectWritten_F (stk : List Algorithm) (X B A : Nat) (s : EvalState) :
     EvF (.projectNeedWritten resolveF (fCtx stk X B A)) s (.ok (some FW)) s :=
@@ -771,7 +768,7 @@ theorem projectMapper (a : Nat) (stk : List Algorithm) (X B A : Nat) (s : EvalSt
     exact project_expression _ a s _ cell resolveF (fCtx stk X B A) [] (some FW) hcell hc hs rfl
       ((projectWrittenAt_F a stk X B A _).ev j)
 
-theorem mapperSlot (a : Nat) (s t : EvalState) (ordinary : s.needs[a]?.bind LazyList.directCallback? = none)
+theorem mapperSlot (a : Nat) (s t : EvalState)
     (h : EvF (.projectNeedCallable a) s (.ok (some FW)) t) :
     EvF (.expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin [{ name := "mapper" }]
       [.needAlgorithm a] 0) s (.ok FW) t :=
@@ -782,12 +779,7 @@ theorem mapperSlot (a : Nat) (s t : EvalState) (ordinary : s.needs[a]?.bind Lazy
     rw [e]
     unfold EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg expectPreparedSequenceBuiltinSuffixArgAt
     simp only [List.length_cons, List.length_nil, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, List.drop_zero]
-    have lookup : Ev (LazyList.callbackIdentity (evalFuel j).projectNeedCallable a) s (.ok (some FW)) t := by
-      unfold LazyList.callbackIdentity
-      refine Ev.bind (Ev.of_eq rfl : Ev (get : EvalM EvalState) s (.ok s) s) ?_
-      rw [ordinary]
-      exact h.ev j
-    exact Ev.bind lookup (Ev.pure _ _)
+    exact Ev.bind (h.ev j) (Ev.pure _ _)
 
 
 /-! ## 12. One `map` position `F(x)`: the deferred step -/
@@ -928,7 +920,7 @@ theorem demandPosition (c X Mp : Nat) (stk : List Algorithm) (B A : Nat) (s : Ev
   have := demandRec_applied c s _ cellC (.builtin .mappedBuiltin) [(X, none), (Mp, none)] (fCtx stk X B A) []
     "map transform" _ hc hcS hcSusp
     (suppliedMapped X Mp _ _ _ _ (applyMapped X Mp _ _ _ _ _ _ (argValue X none _ _ _ _ _ hdX)
-      (mapperSlot Mp _ _ (by simp [hMp1, LazyList.directCallback?, hMpSusp, resolveF]) hpMp)
+      (mapperSlot Mp _ _ hpMp)
       (mapCounted _ _ _ _ (callbackResolved _ _ _ _ (callbackUser _ _ _ _ hcall)))))
   exact this
 
@@ -1438,9 +1430,7 @@ theorem wired_F : childOfInContext progW fDef rootCtx = FW := by
   simp [activeDeclaration?, sameDeclaringScope, compatibleActivations, siteScope?, EvalCtx.head?, Algorithm.asScopeCtx,
     Algorithm.withParent, Algorithm.parent, Algorithm.params, Algorithm.opens, Algorithm.props,
     Algorithm.output, Algorithm.branches, Algorithm.declarationId, hsame, hcompat, Algorithm.parameters,
-    Algorithm.parameterPatterns, ScopeCtx.activation,
-    show (PropertyIdentity.callableDeclaration (some (PropertyIdentity.syntax 0)) ==
-      PropertyIdentity.callableDeclaration (some (PropertyIdentity.syntax 0))) = true from rfl]
+    Algorithm.parameterPatterns, ScopeCtx.activation, show (PropertyIdentity.syntax 0 == PropertyIdentity.syntax 0) = true from rfl]
 
 
 theorem lookupRaw_root :

@@ -248,14 +248,11 @@ theorem callable_trans_on_of_separating (hsep : ReprSeparatesPresence) (l : List
 has already failed. The two relations below do neither. -/
 
 /-- The comparison's DECISION PATH never meets a mixed-presence level: two identified levels are
-    read further only when their declaration (`PropertyIdentity.callableDeclaration`, which reads
-    every view of a declaration as that declaration) and binder view agree (otherwise the
-    comparison has already failed), two anonymous levels end the walk, a mixed pair is refused.
-    No printed text. -/
+    read further only when their identity and binder view agree (otherwise the comparison has
+    already failed), two anonymous levels end the walk, a mixed pair is refused. No printed text. -/
 def WalkAligned : ScopeCtx → ScopeCtx → Prop
   | .mk p ps _ _ _ _ _ (some a), .mk q qs _ _ _ _ _ (some b) =>
-      PropertyIdentity.callableDeclaration (some a) = PropertyIdentity.callableDeclaration (some b) →
-        ps = qs →
+      a = b → ps = qs →
         match p, q with
         | some p, some q => WalkAligned p q
         | _, _ => True
@@ -329,9 +326,7 @@ theorem callable_trans_on_of_success_aligned (l : List Contribution)
     a successful comparison of builtins has no parent to compare. -/
 theorem same_identity_parts (a b : Algorithm) (h : sameRepeatedCallableIdentity a b = true) :
     (a.parent = none ∧ b.parent = none) ∨
-      (PropertyIdentity.callableDeclaration a.declarationId =
-          PropertyIdentity.callableDeclaration b.declarationId ∧
-        sameParent a.parent b.parent = true) := by
+      (a.declarationId = b.declarationId ∧ sameParent a.parent b.parent = true) := by
   rw [same_identity_eq] at h
   cases ha : asBuiltin? a with
   | some x =>
@@ -364,12 +359,10 @@ def ParentWalkAligned : Option ScopeCtx → Option ScopeCtx → Prop
   | some p, some q => WalkAligned p q
   | _, _ => True
 
-/-- The printer-free pairwise domain: two algorithms of ONE callable declaration compare their
+/-- The printer-free pairwise domain: two algorithms of ONE declaration compare their
     parents along an aligned decision path. Distinct declarations are unconstrained. -/
 def IdentityWalkAligned (a b : Algorithm) : Prop :=
-  PropertyIdentity.callableDeclaration a.declarationId =
-      PropertyIdentity.callableDeclaration b.declarationId →
-    ParentWalkAligned a.parent b.parent
+  a.declarationId = b.declarationId → ParentWalkAligned a.parent b.parent
 
 theorem success_aligned_of_walk_aligned (a b : Algorithm) (h : IdentityWalkAligned a b) :
     SuccessAligned a b := by

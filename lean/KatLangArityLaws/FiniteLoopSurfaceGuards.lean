@@ -58,7 +58,7 @@ def famStep : Algorithm :=
 
 theorem incStep_user : UserStep incStep where
   user := ⟨_, _, _, _, _, _, _, rfl⟩
-  checks := check_user_passes _ _ _ _ _ _ _ rfl rfl
+  checks := check_user_passes _ _ _ _ _ _ _ rfl
   noView _ _ := rfl
 
 theorem incStep_rows : RowsBy scalarRow incStep := by
@@ -66,7 +66,7 @@ theorem incStep_rows : RowsBy scalarRow incStep := by
 
 theorem nextStep_user : UserStep nextStep where
   user := ⟨_, _, _, _, _, _, _, rfl⟩
-  checks := check_user_passes _ _ _ _ _ _ _ rfl rfl
+  checks := check_user_passes _ _ _ _ _ _ _ rfl
   noView _ _ := rfl
 
 theorem nextStep_rows : RowsBy scalarRow nextStep := by
@@ -79,8 +79,8 @@ theorem famStep_clauses : ∀ b ∈ famStep.branches, ClauseBy scalarRow b.body 
   intro b hb
   simp [famStep, Algorithm.branches] at hb
   rcases hb with rfl | rfl
-  · exact ⟨⟨_, _, _, _, _, _, _, rfl⟩, rfl, by intro e he; simp [alg, Algorithm.output] at he; subst he; rfl⟩
-  · exact ⟨⟨_, _, _, _, _, _, _, rfl⟩, rfl, by intro e he; simp [alg, Algorithm.output] at he; subst he; rfl⟩
+  · exact ⟨⟨_, _, _, _, _, _, _, rfl⟩, by intro e he; simp [alg, Algorithm.output] at he; subst he; rfl⟩
+  · exact ⟨⟨_, _, _, _, _, _, _, rfl⟩, by intro e he; simp [alg, Algorithm.output] at he; subst he; rfl⟩
 
 /-- Before E-15's widening, `UserRowsBounded` was discharged for numeric literal rows only; a
     capture row is now discharged for every context, supply and state. -/
@@ -91,8 +91,8 @@ theorem flipStep_rows_bounded (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) 
 theorem famStep_rows_bounded (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) (name : String) (s : EvalState) :
     FamilyRowsBounded famStep ctx env cells name s :=
   familyRowsBounded_of_clauses famStep
-    (fun b hb => ⟨(famStep_clauses b hb).user, (famStep_clauses b hb).props,
-      (famStep_clauses b hb).rows.value_of_scalar⟩) ctx env cells name s
+    (fun b hb => ⟨(famStep_clauses b hb).user, (famStep_clauses b hb).rows.value_of_scalar⟩)
+    ctx env cells name s
 
 /-- `Inc(x).repeat(1) = Inc(x)` BY VALUE, from the projected step alone. -/
 theorem incStep_count_one (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
@@ -139,7 +139,7 @@ def lstStep : Algorithm := alg ["x"] [] [] [.listLiteral [.param "x", .param "x"
 
 theorem lstStep_user : UserStep lstStep where
   user := ⟨_, _, _, _, _, _, _, rfl⟩
-  checks := check_user_passes _ _ _ _ _ _ _ rfl rfl
+  checks := check_user_passes _ _ _ _ _ _ _ rfl
   noView _ _ := rfl
 
 theorem lstStep_rows : RowsBy plainRow lstStep := by
@@ -281,28 +281,35 @@ def valueIs (r : Except Error Result) (v : Result) : Bool := obs r == reprStr v
 /-! ## The theorems' own equations on one concrete supply, with the whole final state -/
 
 def stepCtx : EvalCtx := { callStack := [preludeAlg] }
-def stepArg (a : Algorithm) : ResolvedArgumentAlgorithm := { algorithm := a }
 
-def entry (n : Int) : Nat × EvalState :=
-  match (readyNeed (.atom n, 1)).runState EvalState.empty with
-  | (.ok c, s) => (c, s)
-  | (.error _, s) => (0, s)
+/-- One loop entry: cell 0 holds the loop value and cell 1 the step, a written block supplied as an ordinary call
+    supplies an argument. A loop invokes its step before the first round, so every run below starts in the state that
+    invocation leaves and runs the algorithm it answers (the premise `repeat_one_round` reads). -/
+def entry (a : Algorithm) (n : Int) : Nat × ResolvedArgumentAlgorithm × Algorithm × EvalState :=
+  let run : EvalM (Nat × ResolvedArgumentAlgorithm × Option Algorithm) := do
+    let value ← readyNeed (.atom n, 1)
+    let step : ResolvedArgumentAlgorithm := { need := ← supplyNeed (.algorithmExpr a) stepCtx [] }
+    let invoked ← invokeNeed step
+    pure (value, step, invoked)
+  match run.runState EvalState.empty with
+  | (.ok (c, step, some invoked), s) => (c, step, invoked, s)
+  | (_, s) => (0, { need := 0 }, a, s)
 
 def viaRepeat (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
-  let (c, s) := entry n
-  (repeatAfterSetup evalUnbounded (stepArg a) stepCtx [] "S" 1 [(c, none)]).runState s
+  let (c, step, _, s) := entry a n
+  (repeatAfterSetup evalUnbounded step stepCtx [] "S" 1 [(c, none)]).runState s
 
 def viaCall (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
-  let (c, s) := entry n
-  (evalNeedUserSupply a [c] stepCtx []).runState s
+  let (c, _, invoked, s) := entry a n
+  (evalNeedUserSupply invoked [c] stepCtx []).runState s
 
 def viaFamily (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
-  let (c, s) := entry n
-  (evalNeedFamilySupply a [c] stepCtx [] "S").runState s
+  let (c, _, invoked, s) := entry a n
+  (evalNeedFamilySupply invoked [c] stepCtx [] "S").runState s
 
 def viaStep (a : Algorithm) (n : Int) : Except Error (List Result) × EvalState :=
-  let (c, s) := entry n
-  (runNeedStepSlots a stepCtx [] [(c, none)] "S").runState s
+  let (c, _, invoked, s) := entry a n
+  (runNeedStepSlots invoked stepCtx [] [(c, none)] "S").runState s
 
 -- `count_one_user_value` / `count_one_family_value`: the SAME counted value, and the loop heap is
 -- the call heap plus one completed cell per slot.

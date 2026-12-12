@@ -606,7 +606,7 @@ theorem legacyAliasBindingCellKey_separates_components (a b : Algorithm) (ctx ct
 theorem legacyAliasBindingCellKey_eq_of_components (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (hm : hostMarks 0 (ScopeCtx.hostChainOf a.parent) = hostMarks 0 (ScopeCtx.hostChainOf b.parent))
     (hc : hostMarks 0 (ScopeCtx.componentChainOf a.parent) = hostMarks 0 (ScopeCtx.componentChainOf b.parent))
-    (hd : PropertyIdentity.callableDeclaration a.declarationId = PropertyIdentity.callableDeclaration b.declarationId)
+    (hd : a.declarationId = b.declarationId)
     (hs : aliasBindingCellScopeOwnerKey a = aliasBindingCellScopeOwnerKey b)
     (hb : aliasCellBindingContext a ctx s = aliasCellBindingContext b ctx' s') :
     legacyAliasBindingCellKey a ctx s = legacyAliasBindingCellKey b ctx' s' :=

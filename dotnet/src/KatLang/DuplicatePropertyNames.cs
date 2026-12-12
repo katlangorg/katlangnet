@@ -23,7 +23,7 @@ namespace KatLang;
 /// <para><b>Order.</b> Among the admission checks the rule comes after the structural preflight and the one
 /// declaration rule (<see cref="WrittenDeclarations"/>), and before the validation walk, so it wins against every
 /// violation the walk reports. It comes before every run-time error: a program whose first row fails is refused for a
-/// duplicate in a level no row reads. Lean: <c>duplicateNameViolation?</c> over <c>ownerViewOccurrencesExpr</c>, applied
+/// duplicate in a level no row reads. Lean: <c>duplicateNameViolation?</c> over <c>declarationOccurrencesExpr</c>, applied
 /// by <c>checkProgramAdmission</c> after the host token check, the one declaration rule (<c>declarationViolation?</c>)
 /// and the internal operation rule, and before the walk.</para>
 /// <para><b>Bodies produced later.</b> A deferred module region's body does not exist at admission: the placeholder
@@ -101,7 +101,7 @@ internal static class DuplicatePropertyNames
                     PushExpressions(pending, bundle, work);
                     break;
                 case ScopeCtx scope:
-                    // Lean `ownerViewOccurrencesScope`: the level, its opens, its declarations, then its parent.
+                    // Lean `declarationOccurrencesScope`: the level, its opens, its declarations, then its parent.
                     if (FirstDuplicateOf(scope.Properties, bindings, levelsDecided, ref scanWork) is { } repeatedInScope)
                         return new(repeatedInScope.Name, repeatedInScope.FirstDeclarationSpan);
                     if (scope.Parent is { } outer)
@@ -110,7 +110,7 @@ internal static class DuplicatePropertyNames
                     PushExpressions(pending, scope.Opens, work);
                     break;
                 case Algorithm algorithm:
-                    // Lean `ownerViewOccurrencesAlgorithm`: the level, its opens, its declarations, its rows (an
+                    // Lean `declarationOccurrencesAlgorithm`: the level, its opens, its declarations, its rows (an
                     // alias's target, a family's branch bodies), then its parent.
                     if (algorithm.Parent is { } parent)
                         pending.Push(parent);

@@ -31,7 +31,7 @@ of the four alternatives of its answer.
 * § 6 RESULTS THAT HOLD NO ADDRESS: the numeric builtins (`FixedOutcome`, `fixed_numeric`).
 * § 7 THE EXITS. `ConsumerCalls`: the consumer's requests besides its binder request. `ConsumerAdmissible`: `P`
   survives the consumer's own allocations that a request follows, namely the three cells of a top-level
-  materialization (`contains`, `distinct`) and the Ready start of a `reduce` whose initial control has no cell. Every
+  materialization (`contains`, `distinct`). Every
   `PlanConservativity.PushClosed` `P` is admissible (`consumerAdmissible_of_pushClosed`). `sim_slice`: the retained
   slice. **THE CONSUMER ON EVERY EXIT** (`sim_consumer`): from the states of `D` where the binder request simulates
   into `P`, the plan side's consumer on the shifted call is production's with its value shifted:
@@ -41,10 +41,9 @@ of the four alternatives of its answer.
   - `pendingCandidates`: the established `pendingStep_inserted` covers the lazy stages and the arity refusal;
   - `ordinary`, every arm: lazy `filter` and `map` (an empty collection allocates nothing once the stage control check
     passes, the same check on the shifted controls, `sim_checkStage`; the callback cell comes from
-    `LazyList.stageCallback`, a callback without a cell included, by `HeapInsertionPendingStages.stageCallback_inserted`),
+    `LazyList.stageCallback`, by `HeapInsertionPendingStages.stageCallback_inserted`),
     `order`, `orderDesc`, `min`, `max`, `sum`, `avg`, `count`, `contains`, `distinct`, `first`, `last`, `take`,
-    `skip`, `reduce` (an empty collection, an initial control with a cell, one without), and every other builtin's
-    arity refusal.
+    `skip`, `reduce` (an empty collection and a nonempty one), and every other builtin's arity refusal.
 * § 8 THE FRAGMENTS AND THEIR COMPOSITION. `consumer_bodyInsertedAt`: `BodyInserted`'s obligation at EVERY call
   `applyBuiltinCountedSequence b metadata args ctx env`, on EVERY state of `P`. It applies `consumer_pending_bodyInsertedAt`
   to pending bindings and `sim_consumer_nonpending` to the remaining exits. `collection_bodyInsertedAt`: both calls, the
@@ -293,15 +292,12 @@ theorem takePrefix_map {α β : Type} (f : α → β) (xs : List α) (count : In
 /-! ## 4. The materialization `contains` and `distinct` make -/
 
 /-- **`P` survives the consumer's own allocations that a request follows**: the three cells of a top-level
-    materialization of a lazy value (source, empty path, application), and the Ready start of a `reduce` whose initial
-    control has no cell. -/
+    materialization of a lazy value (source, empty path, application). -/
 structure ConsumerAdmissible (P : EvalState → Prop) : Prop where
   materialize : ∀ s v, P s → v.isLazy = true → P (matAlloc s v [])
-  ready : ∀ s (c : CountedResult), P s → P { s with needs := s.needs.push { suspension := .ready c } }
 
 theorem consumerAdmissible_of_pushClosed {P : EvalState → Prop} (h : PushClosed P) : ConsumerAdmissible P where
   materialize _ _ hs _ := h.1 _ _ (h.1 _ _ (h.1 _ _ hs))
-  ready s _ hs := h.1 s _ hs
 
 /-- The allocated path holds an empty visiting list. Its singleton path record therefore gives the same embedding
     of the three fresh cells as ordinary `embed`. -/
@@ -393,7 +389,6 @@ theorem sim_expectValue (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescrip
         · rw [ite_eq_left hk, ite_eq_left hk]
           cases a with
           | value v => exact sim_pure ι _ v
-          | algorithm _ => exact sim_error ι _ _
           | needAlgorithm _ => exact sim_error ι _ _
           | wholeNumber _ => exact sim_error ι _ _
           | deferred _ => exact sim_error ι _ _
@@ -424,7 +419,6 @@ theorem sim_expectDeferred (b : Builtin) (ds : List SequenceBuiltinSuffixArgDesc
         · rw [ite_eq_left hk, ite_eq_left hk]
           cases a with
           | deferred item => exact sim_pure ι _ item
-          | algorithm _ => exact sim_error ι _ _
           | needAlgorithm _ => exact sim_error ι _ _
           | wholeNumber _ => exact sim_error ι _ _
           | value _ => exact sim_error ι _ _
@@ -660,7 +654,7 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
           (fun _ => simOn_pure_eq htop ι rfl)
       · have he' : ¬ (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_right he', ite_eq_right he]
-        exact simOn_of_allocates (allocates_bind (stageCallback_inserted ι hplan .filterBuiltin metadata controls)
+        exact simOn_of_allocates (allocates_bind (stageCallback_inserted ι .filterBuiltin metadata controls)
           fun p => allocates_bind (filterItems_inserted ι hplan p ctx env input.items)
             fun r => allocates_pure ι (shiftCounted ι.site) (r, 1)) hb (fun _ _ _ => trivial)
     case mapBuiltin =>
@@ -672,7 +666,7 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
           (fun _ => simOn_pure_eq htop ι rfl)
       · have he' : ¬ (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_right he', ite_eq_right he]
-        exact simOn_of_allocates (allocates_bind (stageCallback_inserted ι hplan .mapBuiltin metadata controls)
+        exact simOn_of_allocates (allocates_bind (stageCallback_inserted ι .mapBuiltin metadata controls)
           fun m => allocates_bind (mapItems_inserted ι hplan m ctx env input.items)
             fun r => allocates_pure ι (shiftCounted ι.site) (r, 1)) hb (fun _ _ _ => trivial)
     case orderBuiltin => exact simOn_of_fixed ι (fixed_numeric _ _ input _ (fixed_order _)) htop
@@ -744,19 +738,8 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
         rw [ite_eq_right he', ite_eq_right he]
         refine SimOn.bindTo htop (hans _ (hstep controls)) (fun stepAlg => ?_)
         dsimp only [shiftRet]
-        have hn : (shiftItem ι.site initial).need? = initial.need?.map ι.site.addr := rfl
-        have hsrc : (shiftItem ι.site initial).source? = initial.source? := rfl
-        rw [hn, hsrc, shiftedInput_iterationItems]
-        cases initial.need? with
-        | some address =>
-          simp only [Option.map_some, EvalM.pure_bind]
-          exact SimOn.weaken (hans _ (hfold input.iterationItems stepAlg (address, initial.source?))) htop
-        | none =>
-          simp only [Option.map_none, EvalM.pure_bind]
-          refine SimOn.bindTo htop (hinit initial) (fun v => ?_)
-          refine SimOn.bindTo htop (simOn_of_allocates (allocates_readyNeed ι hplan v) hb
-            (fun s hs _ => hadm.ready s v hs)) (fun c => ?_)
-          exact SimOn.weaken (hans _ (hfold input.iterationItems stepAlg (c, none))) htop
+        rw [shiftedInput_iterationItems]
+        exact SimOn.weaken (hans _ (hfold input.iterationItems stepAlg (initial.need, initial.source?))) htop
     all_goals
       dsimp only
       rw [List.length_map]

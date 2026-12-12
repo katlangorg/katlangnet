@@ -198,8 +198,7 @@ public static partial class Evaluator
         /// assembly never value-evaluated (CALL-03 — supplying a callback evaluates nothing),
         /// so it carries no value, only its callable: the supplied <see cref="Cell"/>, whose
         /// CALLABLE projection an invoking slot applies when the builtin invokes it
-        /// (<see cref="ResolvePreparedCallback"/>). Lean: <c>.needAlgorithm</c>; its
-        /// <c>.algorithm</c> control, for an argument without a cell, has no C# counterpart.
+        /// (<see cref="ResolvePreparedCallback"/>). Lean: <c>.needAlgorithm</c>.
         /// </summary>
         public sealed record AlgorithmArg(KatLang.Evaluation.NeedCell Cell) : PreparedSequenceBuiltinSuffixArg
         {

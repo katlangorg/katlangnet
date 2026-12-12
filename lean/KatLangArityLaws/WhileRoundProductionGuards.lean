@@ -111,9 +111,6 @@ def enteredSide (n : Int) : Except Error (Option (List Result)) × EvalState :=
 /-! ## A failed body check reaches nothing (`production_check_failure_reaches_no_row`) -/
 
 def noOutputStep : Algorithm := alg ["x"] [] [] []
-def duplicateStep : Algorithm :=
-  alg ["x"] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "P" (alg [] [] [] [.num 2])]
-    [sub1 (.param "x"), gt (.param "x") 1]
 
 def failsWith (check : Error → Bool) : Except Error (Option (List Result)) → Bool
   | .error e => check e
@@ -122,9 +119,7 @@ def failsWith (check : Error → Bool) : Except Error (Option (List Result)) →
 -- The check's error, no body entry (no activation) and no row (only the bound Ready cell).
 #guard failsWith (· matches .missingOutput _) (roundOf whileVerdictSlots noOutputStep 4).1
 #guard (roundOf whileVerdictSlots noOutputStep 4).2.lexicalActivations.size == 0
-#guard failsWith (· matches .duplicateProperty "P") (roundOf whileVerdictSlots duplicateStep 4).1
-#guard (roundOf whileVerdictSlots duplicateStep 4).2.lexicalActivations.size == 0
-#guard (roundOf whileVerdictSlots duplicateStep 4).2.needs.size == 1
+#guard (roundOf whileVerdictSlots noOutputStep 4).2.needs.size == 1
 -- The supply reader (`repeat`) shares the same checks.
 #guard (roundOf (fun a c v => (some <$> evalAlgOutputSlots a c v : EvalM _)) noOutputStep 4).1 matches .error (.missingOutput _)
 

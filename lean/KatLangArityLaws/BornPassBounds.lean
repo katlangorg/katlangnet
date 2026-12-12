@@ -64,25 +64,6 @@ theorem flatBinder_bnd {a simple : Algorithm} (h : flatBinderUserEquivalent? a =
     · cases h
   · cases h
 
-/-- A stage's direct callback is the algorithm its cell's suspension holds. -/
-theorem GotS.directCallback {st s : EvalState} (v : GotS st s) {a : Nat} {alg : Algorithm}
-    (h : st.needs[a]?.bind LazyList.directCallback? = some alg) : bnd s.lexicalActivations.size alg := by
-  cases hc : st.needs[a]? with
-  | none => rw [hc] at h; cases h
-  | some cell =>
-    rw [hc] at h
-    have hb := (v.cellB hc).1
-    simp only [Option.bind_some] at h
-    unfold LazyList.directCallback? at h
-    split at h
-    · rename_i algorithm c vals hs
-      split at h
-      · cases h
-        rw [hs] at hb
-        exact hb.1
-      · cases h
-    · cases h
-
 @[bp_simp] theorem bnd_alg_mk (p : Option ScopeCtx) (ps : List ParameterPattern) (op : List Expr)
     (pr : List PropDef) (out : List Expr) (id : Option PropertyIdentity) :
     bnd n (Algorithm.mk p ps op pr out id) ↔ BChain n p ∧ bnd n op ∧ bnd n pr ∧ bnd n out :=
@@ -193,17 +174,10 @@ theorem prepareLexicalDotCallArgs_bnd {receiver : Expr} {extraArgs : Option Outp
     (he : bnd n extraArgs) : bnd n (prepareLexicalDotCallArgs receiver extraArgs) :=
   bnd_append' (bnd_cons' hr bnd_nil') (bnd_getD he bnd_nil')
 
-theorem bnd_arg_algorithm {x : ResolvedArgumentAlgorithm} (h : bnd n x) : bnd n x.algorithm := h.1
-theorem bnd_arg_source {x : ResolvedArgumentAlgorithm} (h : bnd n x) : bnd n x.source? := h.2
-theorem bnd_item_algorithm {x : CallableCallItem} (h : bnd n x) : bnd n x.algorithm? := h.1
-theorem bnd_item_source {x : CallableCallItem} (h : bnd n x) : bnd n x.source? := h.2.1
-theorem bnd_item_callable {x : CallableCallItem} (h : bnd n x) : bnd n x.callable? := h.2.2
-theorem bnd_callbackSlot {slot : ResolvedArgumentAlgorithm} (h : bnd n slot) :
-    bnd n (LazyList.callbackSlot slot) := by
-  unfold LazyList.callbackSlot
-  split
-  · trivial
-  · exact h.1
+theorem bnd_arg_source {x : ResolvedArgumentAlgorithm} (h : bnd n x) : bnd n x.source? := h
+theorem bnd_item_source {x : CallableCallItem} (h : bnd n x) : bnd n x.source? := h.1
+theorem bnd_item_callable {x : CallableCallItem} (h : bnd n x) : bnd n x.callable? := h.2
+theorem bnd_callbackSlot (slot : ResolvedArgumentAlgorithm) : bnd n (LazyList.callbackSlot slot) := trivial
 theorem selectDotEdge_member {ctx : EvalCtx} {target : Expr} {name : Ident} {o : Option Algorithm}
     {a : Algorithm} {p : PropDef} {reads : List Nat}
     (e : selectDotEdge ctx target name o = .ok (.member a p reads)) (h : bnd n o) : bnd n a ∧ bnd n p := by
@@ -214,13 +188,10 @@ theorem selectDotEdge_member {ctx : EvalCtx} {target : Expr} {name : Ident} {o :
     have ht : bnd n targetAlg := h targetAlg rfl
     split at e
     · rename_i p0 hp0
-      -- A member the receiver declares twice is refused (`memberDuplicate?`).
       split at e
       · cases e
-      · split at e
-        · cases e
-        · cases e
-          exact ⟨ht, HeapInsertionCellsBorn.bProp_of_alg (HeapInsertionProbeSettles.bnd_lookupPropDefAny ht hp0)⟩
+      · cases e
+        exact ⟨ht, HeapInsertionCellsBorn.bProp_of_alg (HeapInsertionProbeSettles.bnd_lookupPropDefAny ht hp0)⟩
     · split at e <;> cases e
 theorem selectDotEdge_alg {ctx : EvalCtx} {target : Expr} {name : Ident} {o : Option Algorithm}
     {a : Algorithm} {p : PropDef} {reads : List Nat}
@@ -254,17 +225,17 @@ theorem bnd_resolved_binding {r : ResolvedProperty} (h : bnd n r) : bnd n r.bind
 
 end Free
 
-attribute [bp_lemmas] bnd_arg_algorithm bnd_arg_source bnd_item_algorithm bnd_item_source bnd_item_callable
+attribute [bp_lemmas] bnd_arg_source bnd_item_source bnd_item_callable
   bnd_callbackSlot selectDotEdge_alg selectDotEdge_prop bnd_terminal_alg bnd_terminal_ownerOr bnd_terminal_bindingOr
   And.intro bnd_map_mem bnd_param' bnd_resolve' bnd_num' bnd_str' bnd_bool' bnd_empty' bnd_none' bnd_nil'
   bnd_some' bnd_cons' bnd_append' bnd_getD bnd_snd bnd_fst sequenceConstructLeaves_bnd peel_bnd
   prepareLexicalDotCallArgs_bnd KatLang.AddressInvariant.validAddresses_takePrefix
-  bnd_retainedSourced bnd_ofExpr bnd_map flatBinder_bnd GotS.directCallback bAlg_mk_intro
+  bnd_retainedSourced bnd_ofExpr bnd_map flatBinder_bnd bAlg_mk_intro
   bAlg_conditional_intro bAlg_alias_intro bnd_drop_head bnd_getElem? bnd_head? bnd_eq_cons_head bnd_eq_cons_tail
   bnd_take bnd_drop bnd_reverse bnd_filter bnd_propDefAny bnd_propDefAny_prop bnd_resolved_alg bnd_resolved_owner
   bnd_resolved_binding KatLang.HeapInsertionCellsBorn.aliasPropertyView_bnd
   KatLang.HeapInsertionCellsBorn.bProp_of_alg
-attribute [bp_fwd] selectDotEdge_alg selectDotEdge_prop flatBinder_bnd GotS.directCallback bnd_drop_head bnd_getElem? bnd_head? bnd_eq_cons_head
+attribute [bp_fwd] selectDotEdge_alg selectDotEdge_prop flatBinder_bnd bnd_drop_head bnd_getElem? bnd_head? bnd_eq_cons_head
   bnd_eq_cons_tail bnd_propDefAny bnd_propDefAny_prop
 
 /-! ## Operations whose combined contract is proved in `HeapInsertionCellsBorn*.lean` -/

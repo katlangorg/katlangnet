@@ -53,8 +53,8 @@ WHAT REMAINS CONDITIONAL.
   repeated-name comparison; `CallableIdentityProvenanceGuards` runs those programs. Through unequal
   depths activations refuse the pair anyway; at equal depth the printed fallback alone decides, and
   this module claims nothing.
-* Host tokens and owned views are encoder inputs: a table over them is a statement about those
-  tokens, never about C# object identity.
+* Host tokens and declaration numbers are encoder inputs: a table over them is a statement about
+  those inputs, never about C# object identity.
 
 Identity semantics are unchanged. Binder premises (`ProdRel`, `Fits`, `RepeatedPlainList`) stay
 explicit and independent of everything here.
@@ -67,10 +67,6 @@ namespace KatLang.CallableIdentityProvenance
 /-- Per declaration, whether it is wired under an anonymous level. -/
 abbrev PresenceTable := Option PropertyIdentity → Bool
 
-/-- The table key of an identity slot: the declaration, without an owned component view. -/
-abbrev declKey : Option PropertyIdentity → Option PropertyIdentity :=
-  PropertyIdentity.callableDeclaration
-
 /-- Whether the parent exists and is anonymous. -/
 def parentAnonymous : Option ScopeCtx → Bool
   | some scope => scope.declarationId.isNone
@@ -78,14 +74,14 @@ def parentAnonymous : Option ScopeCtx → Bool
 
 /-- Every identified level of the chain is wired as the table records. -/
 def ChainFollows (T : PresenceTable) : ScopeCtx → Prop
-  | .mk none _ _ _ _ _ _ id => id.isSome = true → T (declKey id) = false
+  | .mk none _ _ _ _ _ _ id => id.isSome = true → T id = false
   | .mk (some p) _ _ _ _ _ _ id =>
-      (id.isSome = true → T (declKey id) = p.declarationId.isNone) ∧ ChainFollows T p
+      (id.isSome = true → T id = p.declarationId.isNone) ∧ ChainFollows T p
 
 /-- An algorithm is a builtin, or it and its parent chain are wired as the table records. -/
 def Follows (T : PresenceTable) (a : Algorithm) : Prop :=
   a.isBuiltin = true ∨
-    (T (declKey a.declarationId) = parentAnonymous a.parent ∧
+    (T a.declarationId = parentAnonymous a.parent ∧
       ∀ p, a.parent = some p → ChainFollows T p)
 
 theorem presence_of_table {b : Bool} {p q : ScopeCtx}
@@ -107,8 +103,7 @@ theorem walk_aligned_of_follows (T : PresenceTable) : ∀ x y : ScopeCtx,
         simp only [ChainFollows] at hx hy
         have hp := hx.1 rfl
         have hq := hy.1 rfl
-        have hk : declKey (some a) = declKey (some b) := hab
-        rw [hk] at hp
+        subst hab
         exact walk_aligned_of_follows T p q (presence_of_table hp hq) hx.2 hy.2
   | .mk _ _ _ _ _ _ _ none, .mk _ _ _ _ _ _ _ none, _, _, _ => by simp only [WalkAligned]
   | .mk _ _ _ _ _ _ _ (some _), .mk _ _ _ _ _ _ _ none, h, _, _ => by
@@ -135,7 +130,7 @@ theorem identity_walk_aligned_of_follows (T : PresenceTable) (a b : Algorithm)
     | none => simp [ParentWalkAligned]
     | some q =>
       simp only [ParentWalkAligned]
-      have hd' : declKey a.declarationId = declKey b.declarationId := hd
+      have hd' : a.declarationId = b.declarationId := hd
       rw [hl] at ta
       rw [hr, ← hd'] at tb
       simp only [parentAnonymous] at ta tb
@@ -328,7 +323,7 @@ theorem withParent_parent_of_not_module (c : Algorithm) (s : ScopeCtx) (hb : c.i
   unfold Algorithm.withParent
   split <;>
     simp_all [Algorithm.parent, Algorithm.isBuiltin, Algorithm.isModuleRoot,
-      Algorithm.declarationId, PropertyIdentity.callableDeclaration]
+      Algorithm.declarationId]
 
 theorem chainFollows_chainRoot (T : PresenceTable) : ∀ s : ScopeCtx,
     ChainFollows T s → ChainFollows T s.chainRoot
@@ -342,7 +337,7 @@ theorem chainFollows_chainRoot (T : PresenceTable) : ∀ s : ScopeCtx,
 theorem follows_withParent (T : PresenceTable) (c : Algorithm) (s : ScopeCtx)
     (hs : ChainFollows T s)
     (ht : c.isBuiltin = false →
-      T (declKey c.declarationId) = parentAnonymous (c.withParent (some s)).parent) :
+      T c.declarationId = parentAnonymous (c.withParent (some s)).parent) :
     Follows T (c.withParent (some s)) := by
   cases hb : c.isBuiltin with
   | true =>
@@ -392,7 +387,7 @@ theorem withActivation_declarationId (v : Nat) (s : ScopeCtx) :
 /-- `childOf`: a lexical child wired under a follower, recorded at that presence. -/
 theorem follows_childOf (T : PresenceTable) (a child : Algorithm) (ha : Follows T a)
     (hm : child.isModuleRoot = false)
-    (ht : child.isBuiltin = false → T (declKey child.declarationId) = a.declarationId.isNone) :
+    (ht : child.isBuiltin = false → T child.declarationId = a.declarationId.isNone) :
     Follows T (Algorithm.childOf a child) := by
   apply follows_withParent T child a.asScopeCtx (chainFollows_asScopeCtx T a ha)
   intro hb
@@ -573,7 +568,7 @@ theorem follows_childOfInContext (T : PresenceTable) (parent child : Algorithm) 
     (hparent : Follows T parent) (hsite : ∀ s, siteScope? ctx = some s → ChainFollows T s)
     (hp : SitePresence parent.asScopeCtx (siteScope? ctx))
     (hm : child.isModuleRoot = false)
-    (ht : child.isBuiltin = false → T (declKey child.declarationId) = parent.declarationId.isNone) :
+    (ht : child.isBuiltin = false → T child.declarationId = parent.declarationId.isNone) :
     Follows T (childOfInContext parent child ctx) := by
   obtain ⟨hs, hpres⟩ := scopeInContext_follows T parent ctx hparent hsite hp
   unfold childOfInContext
@@ -590,7 +585,7 @@ theorem follows_wireToCaller (T : PresenceTable) (caller : Algorithm) (rest : Li
     (hcaller : Follows T caller) (hsite : ∀ s, siteScope? ctx = some s → ChainFollows T s)
     (hp : SitePresence caller.asScopeCtx (siteScope? ctx))
     (hm : a.isModuleRoot = false)
-    (ht : a.isBuiltin = false → T (declKey a.declarationId) = caller.declarationId.isNone) :
+    (ht : a.isBuiltin = false → T a.declarationId = caller.declarationId.isNone) :
     Follows T (wireToCaller ctx a) := by
   unfold wireToCaller
   rw [hstack]
@@ -609,7 +604,7 @@ theorem wireSelectedBranchBody_run (callee body : Algorithm) (binders : List Ide
 theorem follows_wireSelectedBranchBody (T : PresenceTable) (callee body : Algorithm)
     (binders : List Ident) (id : Nat) (hcallee : Follows T callee)
     (hm : body.isModuleRoot = false)
-    (ht : body.isBuiltin = false → T (declKey body.declarationId) = callee.declarationId.isNone) :
+    (ht : body.isBuiltin = false → T body.declarationId = callee.declarationId.isNone) :
     Follows T (body.withParent (some (.mk callee.parent binders callee.opens callee.props
       callee.output callee.branches (some id) callee.declarationId))) := by
   apply follows_withParent T body _ _
@@ -651,7 +646,7 @@ theorem follows_lookupInParentsStructuralProperty (T : PresenceTable) (sc : Scop
     (hl : lookupInParentsStructuralProperty sc name = some r)
     (hprops : ∀ level ∈ chainLevels (some sc), ∀ prop ∈ level.props,
       prop.alg.isBuiltin = false →
-        T (declKey prop.alg.declarationId) =
+        T prop.alg.declarationId =
           parentAnonymous (prop.alg.withParent (some level)).parent) :
     Follows T r.alg := by
   obtain ⟨level, m, hb, ha⟩ := lookupInParentsStructuralProperty_wired name sc r hl
@@ -672,7 +667,7 @@ def PresenceTable.mint (T : PresenceTable) (n : Nat) (b : Bool) : PresenceTable 
 
 /-- The runtime number `n` occurs nowhere in the chain. -/
 def ChainFreshRuntime (n : Nat) (s : ScopeCtx) : Prop :=
-  ∀ x ∈ chainLevels (some s), declKey x.declarationId ≠ some (.runtime n)
+  ∀ x ∈ chainLevels (some s), x.declarationId ≠ some (.runtime n)
 
 theorem mint_other (T : PresenceTable) (n : Nat) (b : Bool) (k : Option PropertyIdentity)
     (h : k ≠ some (.runtime n)) : T.mint n b k = T k := by
@@ -688,13 +683,13 @@ theorem chainFollows_mint (T : PresenceTable) (n : Nat) (b : Bool) : ∀ s : Sco
   | .mk none ps op props out branches activation id, h, hf => by
       simp only [ChainFollows] at h ⊢
       intro hid
-      rw [mint_other T n b (declKey id) (hf (.mk none ps op props out branches activation id)
+      rw [mint_other T n b id (hf (.mk none ps op props out branches activation id)
         (by simp [chainLevels]))]
       exact h hid
   | .mk (some p) ps op props out branches activation id, h, hf => by
       simp only [ChainFollows] at h ⊢
       refine ⟨fun hid => ?_, chainFollows_mint T n b p h.2 ?_⟩
-      · rw [mint_other T n b (declKey id) (hf (.mk (some p) ps op props out branches activation id)
+      · rw [mint_other T n b id (hf (.mk (some p) ps op props out branches activation id)
           (by simp [chainLevels]))]
         exact h.1 hid
       · intro x m
@@ -736,10 +731,9 @@ theorem minted_wrappers_distinct (a b : Algorithm) (n m : Nat) (hne : n ≠ m)
     intro hs
     rcases same_identity_parts _ _ hs with ⟨-, -⟩ | ⟨hd, -⟩
     · cases a <;> cases b <;> simp_all [Algorithm.isBuiltin, same_identity_eq, asBuiltin?,
-        Algorithm.withDeclarationId, identityCore, Algorithm.declarationId,
-        PropertyIdentity.callableDeclaration]
+        Algorithm.withDeclarationId, identityCore, Algorithm.declarationId]
     · rw [withDeclarationId_declarationId a _ ha, withDeclarationId_declarationId b _ hb] at hd
-      simp [PropertyIdentity.callableDeclaration] at hd
+      simp at hd
       exact hne hd
   simpa using h
 
@@ -762,7 +756,7 @@ theorem wireToCaller_entry (a : Algorithm) :
   simp only [hact, Option.isSome_none, Bool.false_eq_true, ite_false, h]
 
 /-- The table recording only the root declaration, wired under the anonymous prelude. -/
-def entryTable (a : Algorithm) : PresenceTable := fun k => k == declKey a.declarationId
+def entryTable (a : Algorithm) : PresenceTable := fun k => k == a.declarationId
 
 theorem prelude_chainRoot : preludeAlg.asScopeCtx.chainRoot = preludeAlg.asScopeCtx := rfl
 
@@ -774,7 +768,7 @@ theorem entry_follows (a : Algorithm) : Follows (entryTable a) (wireToCaller ent
     show (none : Option PropertyIdentity).isSome = true → _ from fun h => by simp at h
   apply follows_withParent (entryTable a) a _ hprelude
   intro hb
-  have htable : entryTable a (declKey a.declarationId) = true := by simp [entryTable]
+  have htable : entryTable a a.declarationId = true := by simp [entryTable]
   rw [htable]
   rcases withParent_parent_cases a _ hb with h | h <;> rw [h]
   · rfl

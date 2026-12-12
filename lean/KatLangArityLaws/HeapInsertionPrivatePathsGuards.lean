@@ -2,7 +2,6 @@ import KatLangArityLaws.HeapInsertionPrivatePaths
 import KatLangArityLaws.PlanAlgorithmBridgeGuards
 import KatLangArityLaws.BreakpointReplay
 import KatLangArityLaws.AddressInvariantSpecs
-import KatLangArityLaws.MaterializerAdmission
 
 open KatLang KatLang.CallPlan KatLang.PlanRouteBridge KatLang.HeapInsertion KatLang.PlanAlgorithmBridge
 open KatLang.HeapInsertionPrivatePaths
@@ -31,8 +30,7 @@ the helper on `[999]`, and full-state breakpoint replay. Under option 2 the
 public run refuses a program that holds the internal materializer at admission
 (`AdmissionViolation.internalOperation`): the raw host programs `M([tick()], [k])` and
 `F([tick()])` with `F(p) = M(p, p)`, and the `[3]` and `[5]` witnesses as whole programs, are refused
-with the exact diagnostic, and their former outcomes are checked through the frozen former run
-(`MaterializerAdmission.historicalRunResultM`). The low-level plan and production runs from `ctxM`
+with the exact diagnostic. The low-level plan and production runs from `ctxM`
 bypass admission, so the forged-path discrepancy stays inspectable. Ordinary source (an own
 declaration named `M`, the nested comparison and its `.Algorithm(0)` control) and the evaluator's own
 numeric paths keep their public results.
@@ -212,7 +210,7 @@ def witnessEntries : Bool :=
           | .demandNeedRecursive a => a == r.cell + 1 && matchesAt s .suspended
           | _ => false) &&
         stops (fun c s => match c with
-          | .evalArgumentValueCounted arg _ _ => arg.need? == some r.cell && matchesAt s .evaluating
+          | .evalArgumentValueCounted arg _ _ => arg.need == r.cell && matchesAt s .evaluating
           | _ => false)
   | none => false
 
@@ -567,7 +565,7 @@ def paramCorpus : List (Expr × Bool) :=
 /-! ## 3. One materialization step over a private path -/
 
 def readyCell (v : Result) : NeedCell := { suspension := .ready (v, Result.valueCount v) }
-def cellArg (a : Nat) : ResolvedArgumentAlgorithm := { algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some a }
+def cellArg (a : Nat) : ResolvedArgumentAlgorithm := { need := a }
 /-- One production cell below the insertion (the plan cell of the frame), two cells inserted. -/
 def ins : Insertion := { base := 1, cells := [readyCell (.atom 99), readyCell (.atom 99)], plan := 0 }
 
@@ -647,12 +645,6 @@ def hostM (k : Int) : Except Error Result := runResult (hostMProgram k)
 /-- The public run of `F([tick()])` with `F(p) = M(p, p)`. -/
 def hostShared : Except Error Result := runResult hostSharedProgram
 
-/-- The public run at `a02e20c7`, which accepted the raw host examples below (`MaterializerAdmission.historicalRunResultM`). -/
-def formerRun (e : Expr) : Except Error Result :=
-  match (KatLang.MaterializerAdmission.historicalRunResultM e).run EvalState.empty with
-  | .ok (result, _) => .ok result
-  | .error err => .error err
-
 /-- The exact admission refusal of a program that holds the internal materializer. -/
 def refusedMaterializer : Except Error Result := .error (.illegalInEval internalMaterializerMessage)
 
@@ -663,12 +655,6 @@ def refusedMaterializer : Except Error Result := .error (.illegalInEval internal
 #guard reprStr refusedMaterializer == reprStr (Except.error (.illegalInEval
   "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
   : Except Error Result)
--- Before that decision the public run admitted them: the number 2 named the tick position cell of that run (a cycle),
--- the others completed with `[1]`, and so did the shared value-and-path call.
-#guard reprStr (formerRun (hostMProgram 2)) ==
-  reprStr (Except.error (.withContext "while evaluating call to M" .demandCycle) : Except Error Result)
-#guard [0, 1, 3, 5].all fun k => reprStr (formerRun (hostMProgram k)) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
-#guard reprStr (formerRun hostSharedProgram) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
 -- The scan matches the builtin, not the name: an ordinary declaration named `M` is admitted and runs.
 def ownMProgram : Expr := program [("M", alg ["a", "b"] [] [] [.param "a"])] [.call (.resolve "M") [lst [tick], lst [.num 3]]]
 #guard reprStr (runResult ownMProgram) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
@@ -725,17 +711,12 @@ def algorithmOfBoolean : Except Error Result :=
   .error (.withContext "while evaluating dotCall .Algorithm of (comparison)"
     (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true"))
 
--- At the public boundary the `[3]` and `[5]` witnesses are refused with the exact diagnostic. Before the decision the
--- public run admitted them and followed production's route to the ordinary type error.
+-- At the public boundary the `[3]` and `[5]` witnesses are refused with the exact diagnostic.
 #guard [3, 5].all fun k => reprStr (runResult (forgedProgram k)) == reprStr refusedMaterializer
-#guard [3, 5].all fun k => reprStr (formerRun (forgedProgram k)) == reprStr algorithmOfBoolean
 
--- ORDINARY SOURCE is unaffected: the nested-list comparison and its `.Algorithm(0)` control give the results they gave
--- before the decision.
+-- ORDINARY SOURCE runs: the nested-list comparison and its `.Algorithm(0)` control.
 #guard reprStr (runResult (program [] [nestedEq])) == reprStr (Except.ok (Result.bool true) : Except Error Result)
 #guard reprStr (runResult (program [] [algoCall nestedEq [.num 0]])) == reprStr algorithmOfBoolean
-#guard [program [] [nestedEq], program [] [algoCall nestedEq [.num 0]], program [] [lst [lst [tick]]], ownMProgram].all
-  fun e => reprStr (runResult e) == reprStr (formerRun e)
 
 /-- The final state of an admitted public run. -/
 def publicFinal (e : Expr) : Option EvalState :=

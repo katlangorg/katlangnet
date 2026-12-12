@@ -1,5 +1,5 @@
 import KatLangArityLaws.PlanAlgorithmBridge
-import KatLangArityLaws.IterationItemsErasure
+import KatLangArityLaws.EvalMapLaws
 
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore
 
@@ -42,13 +42,10 @@ wrong:
   misses on both sides and `P` holds after it. The call domain need only cover the collection demand
   and the supplied controls that the binder demands (`CoversControlDemands`). The probe misses for
   every builtin that keeps a pending list but `take`
-  (`probing_pending_builtin`), for a collection item without a cell, and for an absent cell or one the
-  probe passes over (`probeMisses_inserted`). Under the historical table the same runs refute the
-  equation whenever a candidate moves (`bindStep_pending_historical_ne`).
-* § 6 THE FROZEN LAYERS under the current table: the E-33 and E-32 shift equalities with the pending
-  list's candidates shifted (`shiftBound_ofProduct_current`, `toProduct_shiftBound_current`,
-  `legacyShiftBound_current_candidates`). The frozen statements themselves name `historicalShiftBound`.
-* § 7 WITNESSES on a three-cell heap (the plan cell, a candidate's position cell and its verdict cell),
+  (`probing_pending_builtin`), and for an absent cell or one the probe passes over
+  (`probeMisses_inserted`). Under the historical table the same runs refute the equation whenever a
+  candidate moves (`bindStep_pending_historical_ne`).
+* § 6 WITNESSES on a three-cell heap (the plan cell, a candidate's position cell and its verdict cell),
   one cell inserted: at base 1 (the minimal witness: both cells at or above the base), at base 2 (the
   pair straddles the base) and at base 3 (both below). Each shows the cells every address denotes before
   and after the insertion: the current shift's candidate denotes production's two cells, the historical
@@ -70,9 +67,7 @@ namespace KatLang.HeapInsertionPendingCandidates
 open KatLang.HeapInsertion KatLang.AddressInvariant
 open KatLang.PlanAlgorithmBridge (Simulates embedCell_suspension)
 open KatLang.PlanConservativity (Keeps)
-open KatLang.BoundCollectionAlternatives (ProductBoundSequenceBuiltinArguments ofProduct toProduct
-  productShiftBound map_bind_left map_bind' map_error')
-open KatLang.IterationItemsErasure (withIteration legacyShiftBound)
+open KatLang.EvalMapLaws (map_bind_left map_bind' map_error')
 
 /-! ## 1. The candidate map -/
 
@@ -170,12 +165,12 @@ theorem collectSequenceCallableCallItems_shift (σ : Site) (args : List Resolved
   simp only [collectSequenceCallableCallItems, List.map_map]
   rfl
 
-/-- The binder's retained-collector probe misses from `s₀` and ends in `s₁`: the builtin makes no probe or the
-    collection item has no cell (`s₁ = s₀`), or the probe of the item's cell answers `none`. -/
+/-- The binder's retained-collector probe misses from `s₀` and ends in `s₁`: the builtin makes no probe
+    (`s₁ = s₀`), or the probe of the collection item's cell answers `none`. -/
 def ProbeMisses (rec : EvalRec) (b : Builtin) (collectionItem : CallableCallItem) (s₀ s₁ : EvalState) : Prop :=
-  match b.readsRetainedCollector, collectionItem.need? with
-  | true, some address => (EvalBody.retainedSliceAt? rec address).runState s₀ = (.ok none, s₁)
-  | _, _ => s₁ = s₀
+  match b.readsRetainedCollector with
+  | true => (EvalBody.retainedSliceAt? rec collectionItem.need).runState s₀ = (.ok none, s₁)
+  | false => s₁ = s₀
 
 /-- Of the builtins that keep a pending list pending (`take`, `map`, `filter`), only `take` makes the probe. -/
 theorem probing_pending_builtin {b : Builtin} (hk : b.keepsPendingList = true)
@@ -209,8 +204,8 @@ theorem bind_pending_exit (rec : EvalRec) (b : Builtin) (metadata : SequenceBuil
   unfold EvalBody.bindSequenceBuiltinArguments
   simp only [hitems, hlen, Bool.false_eq_true, ↓reduceIte]
   unfold ProbeMisses at hprobe
-  cases hrc : b.readsRetainedCollector <;> cases hneed : collectionItem.need? <;>
-    simp only [hrc, hneed, Bool.false_eq_true, ↓reduceIte] at hprobe ⊢
+  cases hrc : b.readsRetainedCollector <;>
+    simp only [hrc, Bool.false_eq_true, ↓reduceIte] at hprobe ⊢
   all_goals first
     | (subst hprobe; skip)
     | (rw [EvalM.bind_runState, hprobe]; dsimp only)
@@ -345,21 +340,10 @@ theorem prepareSequenceBuiltinSuffixArgItem_shift (b : Builtin) (d : SequenceBui
     (item : CallableCallItem) :
     prepareSequenceBuiltinSuffixArgItem b d (shiftItem σ item) =
       shiftSuffix σ <$> prepareSequenceBuiltinSuffixArgItem b d item := by
-  have hn : (shiftItem σ item).need? = item.need?.map σ.addr := rfl
   have hv : (shiftItem σ item).value? = item.value?.map (shiftResult σ) := rfl
-  have ha : (shiftItem σ item).algorithm? = item.algorithm? := rfl
-  have he : (shiftItem σ item).error? = item.error? := rfl
   unfold prepareSequenceBuiltinSuffixArgItem
   cases hk : d.kind with
-  | algorithm =>
-    simp only [hn, ha, he]
-    cases item.need? with
-    | some a => rfl
-    | none =>
-      simp only [Option.map_none]
-      cases item.algorithm? with
-      | some alg => rfl
-      | none => cases item.error? <;> exact (map_error' _ _).symm
+  | algorithm => rfl
   | value =>
     simp only
     cases d.deferred
@@ -385,13 +369,7 @@ theorem prepareSequenceBuiltinSuffixArgItem_stateless (b : Builtin) (d : Sequenc
     ∃ o, ∀ s, (prepareSequenceBuiltinSuffixArgItem b d item).runState s = (o, s) := by
   unfold prepareSequenceBuiltinSuffixArgItem demandedSequenceBuiltinValue
   cases d.kind with
-  | algorithm =>
-    cases item.need? with
-    | some a => exact ⟨_, fun _ => rfl⟩
-    | none =>
-      cases item.algorithm? with
-      | some alg => exact ⟨_, fun _ => rfl⟩
-      | none => cases item.error? <;> exact ⟨_, fun _ => rfl⟩
+  | algorithm => exact ⟨_, fun _ => rfl⟩
   | value =>
     cases d.deferred
     · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -558,35 +536,32 @@ theorem retainedSliceAt_inert (rec : EvalRec) (address : Nat) (s : EvalState)
   exact retainedCellSlice_inert rec _ address s h
 
 /-- **The retained-collector probe misses on both sides** when the builtin makes none (of the builtins that keep a
-    pending list, every one but `take`), the collection item has no cell, or its cell is absent or inert: production
-    from `s`, the plan side from `embed ι s`, each changing nothing. -/
+    pending list, every one but `take`) or the collection item's cell is absent or inert: production from `s`, the
+    plan side from `embed ι s`, each changing nothing. -/
 theorem probeMisses_inserted (ι : Insertion) (recp reco : EvalRec) (b : Builtin) (item : CallableCallItem)
     (s : EvalState) (hb : ι.base ≤ s.needs.size)
     (h : b.readsRetainedCollector = true →
-      ∀ address c, item.need? = some address → s.needs[address]? = some c → ProbeInert c.suspension) :
+      ∀ c, s.needs[item.need]? = some c → ProbeInert c.suspension) :
     ProbeMisses reco b item s s ∧ ProbeMisses recp b (shiftItem ι.site item) (embed ι s) (embed ι s) := by
-  have hn : (shiftItem ι.site item).need? = item.need?.map ι.site.addr := rfl
+  have hn : (shiftItem ι.site item).need = ι.site.addr item.need := rfl
   unfold ProbeMisses
   rw [hn]
   cases hrc : b.readsRetainedCollector with
   | false => exact ⟨rfl, rfl⟩
   | true =>
     have h := h hrc
-    cases hneed : item.need? with
-    | none => exact ⟨rfl, rfl⟩
-    | some address =>
-      refine ⟨retainedSliceAt_inert reco address s (h address · hneed), ?_⟩
-      apply retainedSliceAt_inert recp (ι.site.addr address) (embed ι s)
-      intro c' hc'
-      have hs : (embed ι s).needs = embedNeeds ι s.needs := rfl
-      rw [hs, embedNeeds_shifted ι s.needs hb address] at hc'
-      cases hc : s.needs[address]? with
-      | none => rw [hc] at hc'; cases hc'
-      | some c =>
-        rw [hc] at hc'
-        cases hc'
-        rw [embedCell_suspension]
-        exact probeInert_shift ι.site (h address c hneed hc)
+    refine ⟨retainedSliceAt_inert reco item.need s h, ?_⟩
+    apply retainedSliceAt_inert recp (ι.site.addr item.need) (embed ι s)
+    intro c' hc'
+    have hs : (embed ι s).needs = embedNeeds ι s.needs := rfl
+    rw [hs, embedNeeds_shifted ι s.needs hb item.need] at hc'
+    cases hc : s.needs[item.need]? with
+    | none => rw [hc] at hc'; cases hc'
+    | some c =>
+      rw [hc] at hc'
+      cases hc'
+      rw [embedCell_suspension]
+      exact probeInert_shift ι.site (h c hc)
 
 /-- A recursive answer's simulation, forward: a completed production answer from a state of `P` is answered on the
     plan side, from `T` of that state, with its image under `f`, ending in `T` of production's state, which is in
@@ -719,33 +694,7 @@ theorem bindStep_pending_historical_ne (ι : Insertion) (Q : EvalCall → Prop) 
     (bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx env hQ hQc hitems harity hP hprobe hprobep
       hdemand hvalue hpending hcontrols).2 hmoved
 
-/-! ## 6. The frozen E-33 and E-32 shift equalities under the current table
-
-The frozen statements (`BoundCollectionAlternatives.shiftBound_ofProduct`, `toProduct_shiftBound`,
-`IterationItemsErasure.legacyShiftBound_current`) name `historicalShiftBound`. With the current table they hold
-with the former record's pending candidates shifted by `shiftCandidates`; everything else is the former shift. -/
-
-/-- On EVERY former record, read in the precedence. -/
-theorem shiftBound_ofProduct_current (σ : Site) (r : ProductBoundSequenceBuiltinArguments) :
-    shiftBound σ (ofProduct r) =
-      ofProduct { productShiftBound σ r with pending? := r.pending?.map (shiftCandidates σ) } := by
-  rcases r with ⟨p, sa, _ | a, _ | slice, _ | cs⟩ <;> rfl
-
-/-- On the records the former producer builds. -/
-theorem toProduct_shiftBound_current (σ : Site) (x : BoundSequenceBuiltinArguments) :
-    toProduct (shiftBound σ x) =
-      { productShiftBound σ (toProduct x) with pending? := (toProduct x).pending?.map (shiftCandidates σ) } := by
-  cases x <;> rfl
-
-/-- On the E-32 former record of a current answer. -/
-theorem legacyShiftBound_current_candidates (σ : Site) (x : BoundSequenceBuiltinArguments) :
-    withIteration (toProduct (shiftBound σ x)) =
-      { legacyShiftBound σ (withIteration (toProduct x)) with
-        pending? := (toProduct x).pending?.map (shiftCandidates σ) } := by
-  rw [toProduct_shiftBound_current, IterationItemsErasure.legacyShiftBound_withIteration]
-  rfl
-
-/-! ## 7. Witnesses
+/-! ## 6. Witnesses
 
 A three-cell production heap: the plan cell 0 (its content is immaterial; no binder step reads it), a pending
 list's POSITION cell 1 and its VERDICT cell 2. The one candidate is `(1, 2)`. The plan side inserts ONE cell, its

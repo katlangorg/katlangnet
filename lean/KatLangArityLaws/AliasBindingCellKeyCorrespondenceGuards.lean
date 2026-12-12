@@ -46,7 +46,7 @@ def anonymousUnder (row : Expr) (level : ScopeCtx) : Algorithm :=
 def hostLevel (token : Nat) : ScopeCtx :=
   .mk none ["p"] [] [KatLang.RuntimeAliasGuards.keyedProp .exported] [] [] none (some (.host token))
 def componentLevel (component : Nat) : ScopeCtx :=
-  .mk none ["p"] [] [KatLang.RuntimeAliasGuards.keyedProp .exported] [] [] none (some (.sharedView 5 component))
+  .mk none ["p"] [] [KatLang.RuntimeAliasGuards.keyedProp .exported] [] [] none (some (.shared component))
 def nestedUnder (parent : ScopeCtx) : ScopeCtx :=
   .mk (some parent) [] [] [KatLang.RuntimeAliasGuards.keyedProp .exported] [] [] none none
 
@@ -84,11 +84,10 @@ def legacyKey (u : Algorithm × EvalCtx × EvalState) : String := legacyAliasBin
 -- THE SAME DECISION FOR EVERY PAIR (11,664 pairs), in both directions.
 #guard sampleUses.all fun u => sampleUses.all fun v => (typedKey u == typedKey v) == (legacyKey u == legacyKey v)
 -- The two encodings count the same number of distinct cells, fewer than the uses: the samples identify
--- some uses (one cell for several contexts, states or wirings) and separate others. Two views of one
--- declaration are one cell (`componentLevel 1` and `componentLevel 2`, directly and nested: the one
--- declaration rule, 2026-12-10; formerly 20 cells).
+-- some uses (one cell for several contexts, states or wirings) and separate others (two declarations
+-- are two cells: `componentLevel 1` and `componentLevel 2`, directly and nested).
 #guard (sampleUses.map typedKey).eraseDups.length == (sampleUses.map legacyKey).eraseDups.length
-#guard (sampleUses.map typedKey).eraseDups.length == 18
+#guard (sampleUses.map typedKey).eraseDups.length == 20
 
 -- IDENTIFIED REUSE: one declaration under a level and under that level with an activation has one key.
 example : aliasBindingCellScopeKey (identifiedUnder ((hostLevel 1).withActivation 4)) =
@@ -115,7 +114,7 @@ example : legacyAliasBindingCellKey (anonymousUnder target (hostLevel 1)) (KatLa
   | .key fields => fields.hostMarks == [(1, 2)] && fields.componentMarks == []
   | .raw .. => false
 #guard match aliasBindingCellKey (identifiedUnder (componentLevel 2)) (KatLang.RuntimeAliasGuards.accessCtx 1) {} with
-  | .key fields => fields.hostMarks == [] && fields.componentMarks == [(0, 11)]
+  | .key fields => fields.hostMarks == [] && fields.componentMarks == [(0, 5)]
   | .raw .. => false
 
 -- Two calls of one owner: the printed owning invocations differ, the premise of

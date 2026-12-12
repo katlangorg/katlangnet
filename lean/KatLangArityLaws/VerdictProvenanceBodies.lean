@@ -61,11 +61,10 @@ attribute [vt_fwd] ItemLV.head' ItemLV.tail'
 
 theorem SuffixV.of_need {h : Array NeedCell} {a : Nat} (v : a < h.size) : SuffixV h (.needAlgorithm a) := v
 theorem SuffixV.of_value {h : Array NeedCell} {r : Result} (v : RV h r) : SuffixV h (.value r) := v
-theorem SuffixV.of_algorithm {h : Array NeedCell} {a : Algorithm} : SuffixV h (.algorithm a) := trivial
 theorem SuffixV.of_whole {h : Array NeedCell} {n : Int} : SuffixV h (.wholeNumber n) := trivial
 theorem SuffixV.of_deferred {h : Array NeedCell} {item : CallableCallItem} (v : ItemV h item) :
     SuffixV h (.deferred item) := v
-attribute [vt_lemmas] SuffixV.of_need SuffixV.of_value SuffixV.of_algorithm SuffixV.of_whole SuffixV.of_deferred CRV.rv
+attribute [vt_lemmas] SuffixV.of_need SuffixV.of_value SuffixV.of_whole SuffixV.of_deferred CRV.rv
 
 theorem ItemV.with_value {h : Array NeedCell} {item : CallableCallItem} {r : Result} (v : ItemV h item)
     (hv : RV h r) : ItemV h { item with value? := some r } :=
@@ -100,12 +99,7 @@ theorem callbackSlot_valid {h : Array NeedCell} {slot : ResolvedArgumentAlgorith
   intro x m
   simp only [List.mem_singleton] at m
   subst m
-  unfold LazyList.callbackSlot
-  split
-  · rename_i address e
-    show address < h.size
-    exact v address e
-  · trivial
+  exact v
 theorem pendingStageCandidates_valid {h : Array NeedCell} {b : Builtin} {value : Result}
     {candidates : List (Nat × Nat)} (e : pendingStageCandidates? b value = some candidates) (v : RV h value) :
     CandV h candidates := by
@@ -200,12 +194,11 @@ theorem PreparedV.counted' {p : PreparedAlgorithmOutput} (v : PreparedV h p) : C
 theorem PreparedV.slots {p : PreparedAlgorithmOutput} (v : PreparedV h p) : RLV h p.outputSlots := v.2
 theorem PreparedV.mk' {c : CountedResult} {xs : List Result} (v1 : CRV h c) (v2 : RLV h xs) :
     PreparedV h { counted := c, outputSlots := xs } := ⟨v1, v2⟩
-theorem RAV.need {arg : ResolvedArgumentAlgorithm} {a : Nat} (v : RAV h arg) (e : arg.need? = some a) :
-    a < h.size := v a e
-theorem RAV.mk {arg : ResolvedArgumentAlgorithm} (v : OptAddr h arg.need?) : RAV h arg := v
-theorem ItemV.need {x : CallableCallItem} {a : Nat} (v : ItemV h x) (e : x.need? = some a) : a < h.size := v.1 a e
+theorem RAV.need {arg : ResolvedArgumentAlgorithm} (v : RAV h arg) : arg.need < h.size := v
+theorem RAV.mk {arg : ResolvedArgumentAlgorithm} (v : arg.need < h.size) : RAV h arg := v
+theorem ItemV.need {x : CallableCallItem} (v : ItemV h x) : x.need < h.size := v.1
 theorem ItemV.value {x : CallableCallItem} {r : Result} (v : ItemV h x) (e : x.value? = some r) : RV h r := v.2 r e
-theorem ItemV.mk' {x : CallableCallItem} (v1 : OptAddr h x.need?) (v2 : ∀ r, x.value? = some r → RV h r) :
+theorem ItemV.mk' {x : CallableCallItem} (v1 : x.need < h.size) (v2 : ∀ r, x.value? = some r → RV h r) :
     ItemV h x := ⟨v1, v2⟩
 theorem BoundV.items {p : PreparedSequenceBuiltinInput} {sa : List PreparedSequenceBuiltinSuffixArg}
     (v : BoundV h (.ordinary p sa)) : RLV h p.items := v.1
@@ -264,7 +257,7 @@ attribute [vt_fwd] PreparedV.counted' PreparedV.slots RAV.need ItemV.need ItemV.
   SuffixLV.getElem? SuffixV.deferred OptRLV.some'
 
 theorem RALV.map_need {h : Array NeedCell} {α : Type} {xs : List α} {f : α → ResolvedArgumentAlgorithm}
-    (v : ∀ x ∈ xs, OptAddr h (f x).need?) : RALV h (xs.map f) := by
+    (v : ∀ x ∈ xs, (f x).need < h.size) : RALV h (xs.map f) := by
   intro y m
   obtain ⟨x, mx, rfl⟩ := List.mem_map.mp m
   exact v x mx
@@ -714,12 +707,12 @@ theorem EvalBody.evalSuppliedCallCounted_sound (rec : EvalRec) (hrec : RecSound 
   cases callee
   case builtin b =>
     refine SoundI.rec_call hrec (c := .applyBuiltinCounted b (cells.map fun (address, source?) =>
-        ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } :
+        ({ need := address, source? := source? } :
           ResolvedArgumentAlgorithm)) ctx env) (fun h ph => ?_)
     obtain ⟨_, hcells, hctx, henv⟩ := ph
     refine ⟨RALV.map_need (fun p mp => ?_), hctx, henv⟩
     obtain ⟨address, src⟩ := p
-    exact OptAddr.mk (hcells _ mp)
+    exact hcells _ mp
   all_goals
     exact SoundI.conseq (EvalBody.evalSuppliedCallCounted_crv rec hrec origin _ cells ctx env calleeName)
       (fun _ _ _ hx => ⟨hx, fun hc => False.elim hc⟩)
@@ -735,10 +728,6 @@ theorem EvalBody.evalNeedFamilySupply_sound (rec : EvalRec) (hrec : RecSound rec
 theorem EvalBody.invokeNeed_sound (rec : EvalRec) (hrec : RecSound rec) (arg : ResolvedArgumentAlgorithm) :
     SoundI (CallPre (.invokeNeed arg)) (EvalBody.invokeNeed rec arg) (CallPost (.invokeNeed arg)) := by
   unfold EvalBody.invokeNeed; vt_tac
-
-theorem EvalBody.argumentNeed_sound (rec : EvalRec) (hrec : RecSound rec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    SoundI (CallPre (.argumentNeed arg ctx env)) (EvalBody.argumentNeed rec arg ctx env) (CallPost (.argumentNeed arg ctx env)) := by
-  unfold EvalBody.argumentNeed; vt_tac
 
 theorem EvalBody.runNeedStepSlots_sound (rec : EvalRec) (hrec : RecSound rec) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     SoundI (CallPre (.runNeedStepSlots step ctx env cells stepName)) (EvalBody.runNeedStepSlots rec step ctx env cells stepName) (CallPost (.runNeedStepSlots step ctx env cells stepName)) := by
@@ -923,6 +912,10 @@ set_option maxHeartbeats 8000000 in
 theorem EvalBody.applyBuiltinCounted_crv (rec : EvalRec) (hrec : RecSound rec) (b : Builtin) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     SoundI (CallPre (.applyBuiltinCounted b args ctx env)) (EvalBody.applyBuiltinCounted rec b args ctx env) (fun r h => CRV h r) := by
   unfold EvalBody.applyBuiltinCounted; vt_tac
+  -- The META binding of a builtin binds the level's own supplied cells.
+  intro h ph a m
+  obtain ⟨arg, marg, rfl⟩ := List.mem_map.mp m
+  exact ph.1 arg marg
 
 /-- A contract and a property of every completed outcome combine. -/
 theorem SoundI.and_ok {α : Type} {P : Array NeedCell → Prop} {m : EvalM α} {Q : α → Array NeedCell → Prop}
@@ -1221,7 +1214,6 @@ theorem evalStep_sound : BodySound := by
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_sound rec hrec callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_sound rec hrec callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_sound rec hrec arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_sound rec hrec arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_sound rec hrec step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_sound rec hrec step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_sound rec hrec a ctx env

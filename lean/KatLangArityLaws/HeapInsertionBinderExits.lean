@@ -446,14 +446,9 @@ private theorem resolveAlgForOpen_shift (σ : Site) (ctx : EvalCtx) (e : Expr) :
     simp only [resolveAlgForOpen, ih, openStructure_shift, admitMember?_shift, childOfInContext_shift]
   | _ => unfold resolveAlgForOpen <;> (first | rfl | simp_all)
 
-/-- The head's duplicate refusal reads the call stack and the head's scope in context, never the need
-    environment the shift rewrites. -/
-private theorem openTargetHeadDuplicate?_shift (σ : Site) (ctx : EvalCtx) (e : Expr) :
-    openTargetHeadDuplicate? e (shiftCtx σ ctx) = openTargetHeadDuplicate? e ctx := rfl
-
 private theorem resolveOpen_shift (σ : Site) (ctx : EvalCtx) (e : Expr) :
     resolveOpen e (shiftCtx σ ctx) = resolveOpen e ctx := by
-  simp only [resolveOpen, openTargetHeadDuplicate?_shift, resolveAlgForOpen_shift, openStructure_shift]
+  simp only [resolveOpen, resolveAlgForOpen_shift, openStructure_shift]
 
 private theorem resolveAllOpens_shift (σ : Site) (ctx : EvalCtx) (a : Algorithm) :
     resolveAllOpens a (shiftCtx σ ctx) = resolveAllOpens a ctx := by
@@ -552,11 +547,6 @@ theorem sim_aliasStepNavigate (sop soo : Algorithm → EvalCtx → EvalM (Option
         · exact sim_error ι id _
         · exact sim_error ι id _
       | some p =>
-        dsimp only
-        -- A member the receiver declares twice is refused on both sides (`memberDuplicate?`).
-        cases memberDuplicate? receiver member with
-        | some duplicate => exact sim_error ι id _
-        | none =>
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact sim_error ι id _
@@ -1176,13 +1166,9 @@ def afterProbe (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata
   let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs controlItems
   pure (.ordinary preparedInput suffixArgs)
 
-/-- The binder's retained-collector probe: only a builtin that observes a retained collector probes, and only a
-    collection item with a cell. -/
+/-- The binder's retained-collector probe: only a builtin that observes a retained collector probes. -/
 def probeOf (rec : EvalRec) (b : Builtin) (collectionItem : CallableCallItem) : EvalM (Option (List Nat)) :=
-  if b.readsRetainedCollector then
-    match collectionItem.need? with
-    | some address => EvalBody.retainedSliceAt? rec address
-    | none => pure none
+  if b.readsRetainedCollector then EvalBody.retainedSliceAt? rec collectionItem.need
   else pure none
 
 /-- **The binder, restated** once the arity gate passes: the probe, then the retained slice or the rest. -/
@@ -1200,9 +1186,7 @@ theorem body_eq (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadat
     simp [harity, Nat.add_comm]
   unfold EvalBody.bindSequenceBuiltinArguments probeOf
   simp only [hitems, hlen, Bool.false_eq_true, ↓reduceIte]
-  cases b.readsRetainedCollector <;> cases ci.need? <;> simp only [Bool.false_eq_true, ↓reduceIte, EvalM.pure_bind]
-  · rfl
-  · rfl
+  cases b.readsRetainedCollector <;> simp only [Bool.false_eq_true, ↓reduceIte, EvalM.pure_bind]
   · rfl
   · congr 1
     funext o
@@ -1232,11 +1216,10 @@ def BinderCalls (Q : EvalCall → Prop) (b : Builtin) (metadata : SequenceBuilti
   (b.readsRetainedCollector = true → ∀ caller, ProbeCalls Q caller)
 
 /-- **THE PROBE'S STATE PREMISE at the binder**: for a builtin that probes, production's walk from the collection
-    item's cell is fuel-stable for `k` more fuel (`FuelStable`). Vacuous for every other builtin and for an item
-    without a cell. -/
+    item's cell is fuel-stable for `k` more fuel (`FuelStable`). Vacuous for every other builtin. -/
 def ProbeFuel (rec : EvalRec) (b : Builtin) (args : List ResolvedArgumentAlgorithm) (k : Nat) (s : EvalState) : Prop :=
   ∀ ci rest a, collectSequenceCallableCallItems args = ci :: rest → b.readsRetainedCollector = true →
-    ci.need? = some a → FuelStable rec k a s
+    ci.need = a → FuelStable rec k a s
 
 section Binder
 
@@ -1349,10 +1332,7 @@ theorem retainedSliceWith_run {rec : EvalRec} {k a : Nat} {s : EvalState} :
 /-- The binder's probe with `k` more fuel: `probeOf` at `k = 0`. -/
 def probeWith (rec : EvalRec) (k : Nat) (b : Builtin) (collectionItem : CallableCallItem) :
     EvalM (Option (List Nat)) :=
-  if b.readsRetainedCollector then
-    match collectionItem.need? with
-    | some address => retainedSliceWith rec k address
-    | none => pure none
+  if b.readsRetainedCollector then retainedSliceWith rec k collectionItem.need
   else pure none
 
 theorem probeWith_zero (rec : EvalRec) (b : Builtin) (ci : CallableCallItem) : probeWith rec 0 b ci = probeOf rec b ci :=
@@ -1422,14 +1402,10 @@ theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
   rw [body_eq_tail recp b metadata _ _ _ _ _ hitems' harity']
   refine SimOn.bind (f := Option.map (List.map ι.site.addr)) ?_ (fun o => ?_)
   · unfold probeOf probeWith
-    have hn : (shiftItem ι.site ci).need? = ci.need?.map ι.site.addr := rfl
-    rw [hn]
     cases hr : b.readsRetainedCollector
     · exact sim_pure ι _ none
     · obtain ⟨hci, hQp⟩ := hprobe hr
-      cases ci.need? with
-      | none => exact sim_pure ι _ none
-      | some a => exact sim_retainedSliceWith ι hans hb hci hQp a
+      exact sim_retainedSliceWith ι hans hb hci hQp ci.need
   · cases o with
     | none => exact sim_afterProbe ι hans hd b metadata ctx env ci rest hQ hQc
     | some slice =>
@@ -1446,9 +1422,7 @@ theorem probeWith_run (rec : EvalRec) (k : Nat) (b : Builtin) (args : List Resol
   unfold probeWith probeOf
   cases hr : b.readsRetainedCollector
   · rfl
-  · cases hn : ci.need? with
-    | none => rfl
-    | some a => exact h ci rest a hitems hr hn
+  · exact h ci rest ci.need hitems hr rfl
 
 /-- **The arity refusal on both sides**: the shifted call supplies as many items. -/
 theorem sim_body_arity {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec} (b : Builtin)
@@ -1537,7 +1511,7 @@ theorem bind_bodyInsertedAt_noProbe (Q : EvalCall → Prop) (P : EvalState → P
 /-- Every probing walk of the binder ENDS within the heap's size (`Settles`). -/
 def ProbeSettles (rec : EvalRec) (b : Builtin) (args : List ResolvedArgumentAlgorithm) (s : EvalState) : Prop :=
   ∀ ci rest a, collectSequenceCallableCallItems args = ci :: rest → b.readsRetainedCollector = true →
-    ci.need? = some a → ∃ n, n ≤ s.needs.size ∧ Settles rec n a s
+    ci.need = a → ∃ n, n ≤ s.needs.size ∧ Settles rec n a s
 
 theorem probeFuel_of_settles {rec : EvalRec} {b : Builtin} {args : List ResolvedArgumentAlgorithm} {s : EvalState}
     (h : ProbeSettles rec b args s) (k : Nat) : ProbeFuel rec b args k s := fun ci rest a hi hr hn => by

@@ -23,8 +23,7 @@ namespace KatLang.Tests;
 /// <para>A VALID control keeps every lazy behaviour (contrast rows here; the rows over a supplied written block are
 /// <see cref="HandBuiltCallbackStageTests"/>): the construction projects nothing, the first item stays readable when
 /// the callback fails on the second, and an empty input never uses the callback. Lean runs corresponding rows in
-/// <c>lean/KatLangArityLaws/StageControlCheckGuards.lean</c>, and rows of its own for a callback without a cell, a
-/// form C# does not have.</para>
+/// <c>lean/KatLangArityLaws/StageControlCheckGuards.lean</c>.</para>
 /// </summary>
 public sealed class StageControlCheckTests
 {

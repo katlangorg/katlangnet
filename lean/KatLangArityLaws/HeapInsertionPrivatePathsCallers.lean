@@ -386,7 +386,6 @@ theorem pathSim_expectValue (b : Builtin) (ds : List SequenceBuiltinSuffixArgDes
         · rw [ite_eq_left hk, ite_eq_left hk]
           cases a with
           | value v => exact pathSim_pure (fun _ _ h => h) ι _ v
-          | algorithm _ => exact herr _
           | needAlgorithm _ => exact herr _
           | wholeNumber _ => exact herr _
           | deferred _ => exact herr _
@@ -600,7 +599,6 @@ def expectValueStep (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescriptor)
         · rw [ite_eq_left hk, ite_eq_left hk]
           cases a with
           | value v => exact unchanged v _ rfl
-          | algorithm _ => exact HeapInsertionPrivatePathsAt.failure _
           | needAlgorithm _ => exact HeapInsertionPrivatePathsAt.failure _
           | wholeNumber _ => exact HeapInsertionPrivatePathsAt.failure _
           | deferred _ => exact HeapInsertionPrivatePathsAt.failure _

@@ -274,8 +274,7 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
   have admit : checkProgramAdmission (program (.num value)) = .ok () := by
     simp [program, callee, checkProgramAdmission, hostTokenViolation?, scanHostProvenanceExpr,
       declarationViolation?, declarationConflict?, declarationDifferences, declarationOccurrencesExpr,
-      declarationDifferencesIn, declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
-      ownerViewOccurrencesExpr, internalOperationViolation?, Expr.heldInternalOperations,
+      declarationDifferencesIn, declarationDifferencesIn.go, internalOperationViolation?, Expr.heldInternalOperations,
       HeldInternalOperations.union, HeldInternalOperations.unionAll,
       duplicateNameViolation?, Algorithm.findDuplicatePropName.firstDuplicateName,
       validateExprTree, List.attach_cons]
@@ -289,7 +288,7 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
 
 /-- The singleton supply passes the arity check and the probe starts at cell zero. -/
 theorem written_probe_address (source : Expr) :
-    ∃ ci, collectSequenceCallableCallItems (binderArgs source) = [ci] ∧ ci.need? = some 0 :=
+    ∃ ci, collectSequenceCallableCallItems (binderArgs source) = [ci] ∧ ci.need = 0 :=
   ⟨_, rfl, rfl⟩
 
 /-- `G(*xs) = count(xs)`, called with no supplied items. The user's call allocates the
@@ -326,7 +325,7 @@ private def forwardedSlot : Stop
 private def forwardedBinder : Stop
   | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
     soleCollector s && md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
-      | [ci] => ci.need? == some 0 && (match ci.source? with | some (.param x) => x == "xs" | _ => false)
+      | [ci] => ci.need == 0 && (match ci.source? with | some (.param x) => x == "xs" | _ => false)
       | _ => false
   | _, _ => false
 
@@ -351,7 +350,7 @@ private theorem forward_entry (rec : EvalRec) (rows : RootRowInputs) :
     cbv
     simp [scanHostProvenanceExpr, declarationViolation?, declarationConflict?, declarationDifferences,
       declarationOccurrencesExpr, declarationOccurrencesAlgorithm, declarationDifferencesIn,
-      declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      declarationDifferencesIn.go,
       DeclarationOccurrence.identity?, validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv
@@ -413,7 +412,7 @@ theorem public_count_forwarded (rows : RootRowInputs) :
         e.state.needs.size = 1 ∧ t.needs.size = 1 ∧ CellsBorn t) ∧
     (∃ e ∈ (history (fun _ _ => false) 48 r EvalState.empty).entries,
       ∃ md args ctx env ci, e.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
-        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some 0 ∧
+        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧
         CellsBorn e.state ∧ ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded .countBuiltin args k e.state) := by
   refine ⟨.evalRunValue forwardedPrepared caller [], exportRunValue, fun rec => forward_entry rec rows, ?_, ?_⟩
   · obtain ⟨e, he, obs⟩ := forwarded_hit _ forwarded_observation.2.1
@@ -488,7 +487,7 @@ private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : Ro
     cases fails <;> cbv
     all_goals simp [scanHostProvenanceExpr, declarationViolation?, declarationConflict?, declarationDifferences,
       declarationOccurrencesExpr, declarationOccurrencesAlgorithm, declarationDifferencesIn,
-      declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      declarationDifferencesIn.go,
       DeclarationOccurrence.identity?, validateExprTree, List.attach_cons] <;> first | rfl | cbv
     all_goals simp only [scanHostProvenanceExpr]
     all_goals cbv
@@ -499,7 +498,7 @@ private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : Ro
 def countAt (a : Nat) : Stop
   | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
     s.needs.size == a + 1 && md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
-      | [ci] => ci.need? == some a
+      | [ci] => ci.need == a
       | _ => false
   | _, _ => false
 
@@ -569,7 +568,7 @@ theorem public_count_pair (i j : Int) (fails : Bool) (rows : RootRowInputs) :
 /-- An arity-correct count binder over one supplied cell, the last cell of its entry heap. -/
 theorem countAt_spec {a : Nat} {c : EvalCall} {s : EvalState} (h : countAt a c s = true) :
     ∃ md args ctx env ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧ md.suffixArgs = [] ∧
-      collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some a ∧ s.needs.size = a + 1 := by
+      collectSequenceCallableCallItems args = [ci] ∧ ci.need = a ∧ s.needs.size = a + 1 := by
   unfold countAt at h
   split at h <;> try contradiction
   rename_i md args ctx env
@@ -629,7 +628,7 @@ theorem public_count_pair_born (i j : Int) (fails : Bool) (rows : RootRowInputs)
       (rec (pairRoot i j fails) >>= exportRunValue).runState EvalState.empty) ∧
     (∀ a ∈ [0, 1], ∃ e ∈ (history (fun _ _ => false) 48 (pairRoot i j fails) EvalState.empty).entries,
       ∃ md args ctx env ci, e.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
-        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some a ∧
+        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = a ∧
         e.state.needs.size = a + 1 ∧ bornContract.Pre e.call e.state ∧ CellsBorn e.state ∧
         ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded .countBuiltin args k e.state) ∧
     (fails = false → ∀ n, ∀ e ∈ (history (fun _ _ => false) n (pairRoot i j fails) EvalState.empty).entries,
@@ -715,7 +714,7 @@ private theorem property_entry (rec : EvalRec) (rows : RootRowInputs) :
     cbv
     simp [scanHostProvenanceExpr, declarationViolation?, declarationConflict?, declarationDifferences,
       declarationOccurrencesExpr, declarationOccurrencesAlgorithm, declarationDifferencesIn,
-      declarationDifferencesIn.go, propertyDifferencesIn, propertyDifferencesIn.go,
+      declarationDifferencesIn.go,
       DeclarationOccurrence.identity?, validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv
@@ -736,7 +735,7 @@ def countOfProperty : Stop
   | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
     s.needs.size == 1 && s.zeroArgPropertyCache.isEmpty && md.suffixArgs.isEmpty &&
       match collectSequenceCallableCallItems args with
-      | [ci] => ci.need? == some 0 && match ci.source? with
+      | [ci] => ci.need == 0 && match ci.source? with
         | some (.resolve x) => x == "X"
         | _ => false
       | _ => false
@@ -759,7 +758,7 @@ def countAfterProperty : Stop
   | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
     s.needs.size == 2 && s.zeroArgPropertyCache.length == 1 && md.suffixArgs.isEmpty &&
       match collectSequenceCallableCallItems args with
-      | [ci] => ci.need? == some 1 && match ci.source? with
+      | [ci] => ci.need == 1 && match ci.source? with
         | some (.num v) => v == 1
         | _ => false
       | _ => false
@@ -767,7 +766,7 @@ def countAfterProperty : Stop
 
 theorem countOfProperty_spec {c : EvalCall} {s : EvalState} (h : countOfProperty c s = true) :
     ∃ md args ctx env ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧ md.suffixArgs = [] ∧
-      collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some 0 ∧ ci.source? = some (.resolve "X") ∧
+      collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧ ci.source? = some (.resolve "X") ∧
       s.needs.size = 1 ∧ s.zeroArgPropertyCache = [] := by
   unfold countOfProperty at h
   split at h <;> try contradiction
@@ -802,7 +801,7 @@ theorem readOfProperty_spec {c : EvalCall} {s : EvalState} (h : readOfProperty c
 
 theorem countAfterProperty_spec {c : EvalCall} {s : EvalState} (h : countAfterProperty c s = true) :
     ∃ md args ctx env ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧ md.suffixArgs = [] ∧
-      collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some 1 ∧ ci.source? = some (.num 1) ∧
+      collectSequenceCallableCallItems args = [ci] ∧ ci.need = 1 ∧ ci.source? = some (.num 1) ∧
       s.needs.size = 2 ∧ s.zeroArgPropertyCache.length = 1 := by
   unfold countAfterProperty at h
   split at h <;> try contradiction
@@ -956,7 +955,7 @@ theorem public_count_after_property (rows : RootRowInputs) :
       (history (fun _ _ => false) 48 propertyRoot EvalState.empty).entries =
         before₁ ++ first :: between₁ ++ read :: between₂ ++ second :: later ∧
       (∃ md args ctx env ci, first.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
-        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some 0 ∧
+        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧
         ci.source? = some (.resolve "X") ∧ first.state.needs.size = 1 ∧ first.state.zeroArgPropertyCache = [] ∧
         bornContract.Pre first.call first.state) ∧
       (∃ kind owner binding alg ctx env request,
@@ -966,7 +965,7 @@ theorem public_count_after_property (rows : RootRowInputs) :
         (∃ cell, read.state.needs[0]? = some cell ∧ cell.state = .evaluating) ∧
         bornContract.Pre read.call read.state) ∧
       (∃ md args ctx env ci, second.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
-        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need? = some 1 ∧
+        md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 1 ∧
         ci.source? = some (.num 1) ∧ second.state.needs.size = 2 ∧
         second.state.zeroArgPropertyCache.length = 1 ∧
         (∀ e ∈ before₁ ++ first :: between₁ ++ read :: between₂, countAfterProperty e.call e.state = false) ∧

@@ -457,25 +457,23 @@ theorem userRowsBounded_of_valueRows (a : Algorithm) (h : RowsBy valueRow a) (ct
     (env : ValEnv) (cells : List Nat) (s : EvalState) : UserRowsBounded a ctx env cells s :=
   fun _ _ _ _ _ _ => boundedRows_of_valueRows _ _ _ _ h
 
-/-- A clause body in the ordinary-call domain: a user body with written output and no duplicate
-    property, whose rows satisfy `row`. -/
+/-- A clause body in the ordinary-call domain: a user body with written output whose rows satisfy
+    `row`. -/
 structure ClauseBy (row : Expr → Bool) (b : Algorithm) : Prop where
   user : ∃ p pp o pr e rows d, b = .mk p pp o pr (e :: rows) d
-  props : b.findDuplicatePropName = none
   rows : RowsBy row b
 
 theorem ClauseBy.withParent {row : Expr → Bool} {b : Algorithm} (h : ClauseBy row b)
     (q : Option ScopeCtx) : ClauseBy row (b.withParent q) := by
   obtain ⟨p, pp, o, pr, e, rows, d, rfl⟩ := h.user
-  have hp := h.props
   have hr := h.rows
   unfold Algorithm.withParent
   split <;> (rename_i heq; cases heq) <;>
-    exact ⟨⟨_, _, _, _, _, _, _, rfl⟩, hp, hr⟩
+    exact ⟨⟨_, _, _, _, _, _, _, rfl⟩, hr⟩
 
 theorem ClauseBy.passes {row : Expr → Bool} {b : Algorithm} (h : ClauseBy row b) : Passes b := by
   obtain ⟨p, pp, o, pr, e, rows, d, rfl⟩ := h.user
-  exact check_user_passes _ _ _ _ _ _ _ h.props rfl
+  exact check_user_passes _ _ _ _ _ _ _ rfl
 
 theorem ClauseBy.notBuiltin {row : Expr → Bool} {b : Algorithm} (h : ClauseBy row b) : NotBuiltin b := by
   obtain ⟨p, pp, o, pr, e, rows, d, rfl⟩ := h.user
@@ -823,7 +821,7 @@ theorem count_one_family_plain (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome ((runNeedStepSlots (.conditional p o br d) ctx env cells name).runState s₁) := by
   have hv : ∀ b ∈ br, ClauseBy valueRow b.body := fun b hb =>
-    ⟨(h b hb).user, (h b hb).props, (h b hb).rows.value_of_plain⟩
+    ⟨(h b hb).user, (h b hb).rows.value_of_plain⟩
   exact count_one_family step ctx env name cells s s₁ p o br d hi
     (familyRowsBounded_of_clauses (.conditional p o br d) hv ctx env (cells.map Prod.fst) name s₁)
     (family_plainRows p o br d h ctx env cells name s₁)
@@ -895,10 +893,10 @@ theorem count_one_family_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx
     (∃ u, (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s = (.ok v, u)) ↔
       (∃ t, (evalNeedFamilySupply (.conditional p o br d) (cells.map Prod.fst) ctx env name).runState s₁ = (.ok v, t)) := by
   have hv : ∀ b ∈ br, ClauseBy valueRow b.body := fun b hb =>
-    ⟨(h b hb).user, (h b hb).props, (h b hb).rows.value_of_scalar⟩
+    ⟨(h b hb).user, (h b hb).rows.value_of_scalar⟩
   obtain ⟨hag, heq⟩ := count_one_family step ctx env name cells s s₁ p o br d hi
     (familyRowsBounded_of_clauses (.conditional p o br d) hv ctx env (cells.map Prod.fst) name s₁)
-    (family_plainRows p o br d (fun b hb => ⟨(h b hb).user, (h b hb).props, (h b hb).rows.plain_of_scalar⟩)
+    (family_plainRows p o br d (fun b hb => ⟨(h b hb).user, (h b hb).rows.plain_of_scalar⟩)
       ctx env cells name s₁)
   rw [heq]
   exact value_iff_of_agreement hag
@@ -1068,7 +1066,7 @@ theorem if_application_value (cond yes no : ResolvedArgumentAlgorithm) (ctx : Ev
 /-- One argument backed by an already supplied cell, with that cell's written slot, as in
     `stepArguments`. -/
 def stepCellArgument (c : NeedSupply.Sourced) : ResolvedArgumentAlgorithm :=
-  { algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some c.1, source? := c.2 }
+  { need := c.1, source? := c.2 }
 
 /-- The lazy `if` step has the selected branch's value. Canonical selected values include all
     scalar results; the unselected branch may fail or diverge. The selected value must be no bare

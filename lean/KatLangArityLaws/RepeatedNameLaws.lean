@@ -134,14 +134,11 @@ theorem counted_beq_needs_equal_counts (v : Result) (m n : Nat) (h : m ≠ n) :
 
 /-- The former `partial` body of `sameDeclaringScope`, accessor for accessor, is the defining
     equation of the total definition: the function is unchanged (the recursion is structural
-    over a finite chain, so this equation determines it). Two identified levels compare their
-    declarations (`PropertyIdentity.callableDeclaration`: every view of one declaration is that
-    declaration, THE ONE DECLARATION RULE). -/
+    over a finite chain, so this equation determines it). -/
 theorem same_declaring_scope_equation (left right : ScopeCtx) :
     sameDeclaringScope left right =
       match left.declarationId, right.declarationId with
-      | some a, some b => PropertyIdentity.callableDeclaration (some a) ==
-            PropertyIdentity.callableDeclaration (some b) && left.params == right.params &&
+      | some a, some b => a == b && left.params == right.params &&
           match left.parent, right.parent with
           | none, none => true
           | some p, some q => sameDeclaringScope p q
@@ -209,13 +206,11 @@ theorem same_declaring_scope_refl : ∀ s : ScopeCtx, sameDeclaringScope s s = t
 theorem same_declaring_scope_symm : ∀ l r : ScopeCtx, sameDeclaringScope l r = sameDeclaringScope r l
   | .mk lp lps _ _ _ _ _ (some a), .mk rp rps _ _ _ _ _ (some b) => by
       rcases lp with _ | p <;> rcases rp with _ | q
-      · simp only [sameDeclaringScope]
-        rw [beq_comm_of_lawful (PropertyIdentity.callableDeclaration (some a)), beq_comm_of_lawful lps rps]
+      · simp only [sameDeclaringScope]; rw [beq_comm_of_lawful a b, beq_comm_of_lawful lps rps]
       · simp [sameDeclaringScope]
       · simp [sameDeclaringScope]
       · simp only [sameDeclaringScope]
-        rw [beq_comm_of_lawful (PropertyIdentity.callableDeclaration (some a)), beq_comm_of_lawful lps rps,
-          same_declaring_scope_symm p q]
+        rw [beq_comm_of_lawful a b, beq_comm_of_lawful lps rps, same_declaring_scope_symm p q]
   | .mk lp _ _ _ _ _ _ none, .mk rp _ _ _ _ _ _ rid => by
       rcases lp with _ | p <;> rcases rp with _ | q <;> rcases rid with _ | b <;>
         simp only [sameDeclaringScope] <;> exact beq_comm_of_lawful _ _
@@ -296,7 +291,7 @@ def asBuiltin? : Algorithm → Option Builtin
 
 /-- The comparison of two non-builtin algorithms. -/
 def identityCore (a b : Algorithm) : Bool :=
-  PropertyIdentity.callableDeclaration a.declarationId == PropertyIdentity.callableDeclaration b.declarationId && sameParent a.parent b.parent &&
+  a.declarationId == b.declarationId && sameParent a.parent b.parent &&
     compatibleActivations a.parent b.parent && compatibleActivations b.parent a.parent
 
 /-- `sameRepeatedCallableIdentity` in two layers: builtins by their tag, two non-builtins by
@@ -327,7 +322,7 @@ theorem identity_core_refl (a : Algorithm) : identityCore a a = true := by
 
 theorem identity_core_symm (a b : Algorithm) : identityCore a b = identityCore b a := by
   simp only [identityCore]
-  rw [beq_comm_of_lawful (PropertyIdentity.callableDeclaration a.declarationId), same_parent_symm a.parent]
+  rw [beq_comm_of_lawful a.declarationId, same_parent_symm a.parent]
   cases compatibleActivations a.parent b.parent <;> cases compatibleActivations b.parent a.parent <;>
     simp
 

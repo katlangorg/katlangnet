@@ -1525,10 +1525,6 @@ theorem EvalBody.invokeNeed_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec 
     PubDisc (EvalBody.invokeNeed rec arg) := by
   unfold EvalBody.invokeNeed; pub_tac
 
-theorem EvalBody.argumentNeed_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    PubDisc (EvalBody.argumentNeed rec arg ctx env) := by
-  unfold EvalBody.argumentNeed; pub_tac
-
 theorem EvalBody.runNeedStepSlots_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     PubDisc (EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
   unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; pub_tac
@@ -1826,7 +1822,6 @@ theorem evalStep_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres :
   | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_pubDisc rec hrec hres callee cells ctx env
   | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_pubDisc rec hrec hres callee cells ctx env calleeName
   | invokeNeed arg => exact EvalBody.invokeNeed_pubDisc rec hrec hres arg
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_pubDisc rec hrec hres arg ctx env
   | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_pubDisc rec hrec hres step ctx env cells stepName
   | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_pubDisc rec hrec hres step ctx env cells stepName
   | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_pubDisc rec hrec hres a ctx env

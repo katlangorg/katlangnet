@@ -40,23 +40,12 @@ VALUE, because their context and value environment are valid below the insertion
 No per-body obligation is discharged here: the tables only make the obligation
 `PlanAlgorithmBridge.BodyInserted` a concrete statement. `HeapInsertionPendingCandidates.lean`
 derives the binder's pending-list exit of that obligation from its recursive answers.
-
-## The historical binding table
-
-Until 2026-12-03 (owner decision of that day) `shiftBound` kept a bound pending list's candidates
-as they were, while `shiftResult` shifted the candidates of the pending-list VALUE the binder read
-them from. That table is kept verbatim as `historicalShiftBound`: the frozen E-32 and E-33 layers
-state their shift equalities over it (`BoundCollectionAlternatives.shiftBound_ofProduct`,
-`BoundCollectionAlternatives.toProduct_shiftBound`, `IterationItemsErasure.legacyShiftBound_current`),
-which would be false of the current table. When a nonempty insertion moves a candidate cell,
-the historical binding keeps its old address
-(`HeapInsertionPendingCandidates.bind_pending_historical_ne` and its witnesses).
 -/
 
 namespace KatLang.HeapInsertion
 
 def shiftArgument (σ : Site) (arg : ResolvedArgumentAlgorithm) : ResolvedArgumentAlgorithm :=
-  { arg with need? := arg.need?.map σ.addr }
+  { arg with need := σ.addr arg.need }
 
 def shiftOrigin (σ : Site) : CalleeOrigin → CalleeOrigin
   | .written callee caller => .written callee (shiftCtx σ caller)
@@ -64,7 +53,7 @@ def shiftOrigin (σ : Site) : CalleeOrigin → CalleeOrigin
   | o => o
 
 def shiftItem (σ : Site) (item : CallableCallItem) : CallableCallItem :=
-  { item with need? := item.need?.map σ.addr, value? := item.value?.map (shiftResult σ) }
+  { item with need := σ.addr item.need, value? := item.value?.map (shiftResult σ) }
 
 def shiftSuffix (σ : Site) : PreparedSequenceBuiltinSuffixArg → PreparedSequenceBuiltinSuffixArg
   | .needAlgorithm address => .needAlgorithm (σ.addr address)
@@ -80,8 +69,7 @@ theorem shiftResult_pendingList (σ : Site) (candidates : List (Nat × Nat)) :
 /-- The shift of a binding, alternative by alternative (ledger E-33): an ordinary binding's prepared
     items, an argument view's plan cell, a retained slice's cells, a pending list's candidates
     (`shiftCandidates`, the map `shiftResult` applies to the pending-list value the binder read them
-    from: `HeapInsertionPendingCandidates.bind_pending_shift`) and every alternative's controls. The
-    frozen E-32 and E-33 layers state their shift equalities over `historicalShiftBound`. -/
+    from: `HeapInsertionPendingCandidates.bind_pending_shift`) and every alternative's controls. -/
 def shiftBound (σ : Site) : BoundSequenceBuiltinArguments → BoundSequenceBuiltinArguments
   | .ordinary input controls =>
     .ordinary { input with items := input.items.map (shiftResult σ) } (controls.map (shiftSuffix σ))
@@ -91,10 +79,11 @@ def shiftBound (σ : Site) : BoundSequenceBuiltinArguments → BoundSequenceBuil
     .pendingCandidates (shiftCandidates σ candidates) (controls.map (shiftSuffix σ))
 
 /-- THE HISTORICAL TABLE, frozen verbatim from `shiftBound` as it stood until 2026-12-03 (HEAD
-    `4ce19cec`): a PENDING LIST's candidates are kept as they are, as the former record's update
-    `{ b with … }`, which named no pending field, kept them. The frozen E-32 and E-33 layers state their
-    shift equalities over it. It differs from `shiftBound` exactly on a pending binding with a candidate
-    cell the site moves (`HeapInsertionPendingCandidates.shiftBound_eq_historicalShiftBound_iff`). -/
+    `4ce19cec`): a PENDING LIST's candidates are kept as they are. It differs from `shiftBound` exactly
+    on a pending binding with a candidate cell the site moves
+    (`HeapInsertionPendingCandidates.shiftBound_eq_historicalShiftBound_iff`). When a nonempty insertion
+    moves a candidate cell, this table keeps its old address
+    (`HeapInsertionPendingCandidates.bind_pending_historical_ne` and its witnesses). -/
 def historicalShiftBound (σ : Site) : BoundSequenceBuiltinArguments → BoundSequenceBuiltinArguments
   | .ordinary input controls =>
     .ordinary { input with items := input.items.map (shiftResult σ) } (controls.map (shiftSuffix σ))
@@ -153,7 +142,6 @@ def shiftCall (σ : Site) : EvalCall → EvalCall
   | .evalNeedUserSupply callee cells ctx env => .evalNeedUserSupply callee (cells.map σ.addr) (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalNeedFamilySupply callee cells ctx env calleeName => .evalNeedFamilySupply callee (cells.map σ.addr) (shiftCtx σ ctx) (shiftValEnv σ env) calleeName
   | .invokeNeed arg => .invokeNeed (shiftArgument σ arg)
-  | .argumentNeed arg ctx env => .argumentNeed (shiftArgument σ arg) (shiftCtx σ ctx) (shiftValEnv σ env)
   | .runNeedStepSlots step ctx env cells stepName => .runNeedStepSlots step (shiftCtx σ ctx) (shiftValEnv σ env) (shiftSourced σ cells) stepName
   | .runNeedWhileRound step ctx env cells stepName => .runNeedWhileRound step (shiftCtx σ ctx) (shiftValEnv σ env) (shiftSourced σ cells) stepName
   | .evalAlgOutputSlots a ctx env => .evalAlgOutputSlots a (shiftCtx σ ctx) (shiftValEnv σ env)
@@ -238,7 +226,6 @@ def shiftRet (σ : Site) : (c : EvalCall) → c.Ret → (shiftCall σ c).Ret
   | .evalNeedUserSupply .., r => shiftCounted σ r
   | .evalNeedFamilySupply .., r => shiftCounted σ r
   | .invokeNeed .., r => r
-  | .argumentNeed .., r => σ.addr r
   | .runNeedStepSlots .., r => r.map (shiftResult σ)
   | .runNeedWhileRound .., r => r.map (fun xs => xs.map (shiftResult σ))
   | .evalAlgOutputSlots .., r => r.map (shiftResult σ)

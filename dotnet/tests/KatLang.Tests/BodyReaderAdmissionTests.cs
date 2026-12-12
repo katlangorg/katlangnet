@@ -12,8 +12,8 @@ namespace KatLang.Tests;
 /// <para><b>A duplicate is not the readers' to judge.</b> A program in which any level declares a name twice is refused at
 /// admission, before any body is read (THE DUPLICATE NAME RULE, <see cref="DuplicateNameAdmissionTests"/>): the refusal carries
 /// no caller's frame, whatever route would have read the body, and it comes before the missing output of the same body, on a
-/// read and on a call alike. So no reader is handed a body that declares a name twice, and the C# admission holds no duplicate
-/// arm (Lean keeps one in <c>ActivatedBody.admissionError?</c>, which no admitted program is expected to reach).</para>
+/// read and on a call alike. So no reader is handed a body that declares a name twice, and the body admission holds no
+/// duplicate arm in either engine.</para>
 /// <para>The fixtures tell the arms apart, as <c>lean/KatLangArityLaws/BodyAdmissionGuards.lean</c> does: a body with BOTH a
 /// duplicate property and no output and a duplicate beside rows that would otherwise succeed and tick (both refused at
 /// admission), an output-less body, a family read as a value through each arm of the conditional refusal (a literal clause,

@@ -46,7 +46,7 @@ RESULTS (kernel theorems about the definitions of `lean/KatLang.lean`).
    `evalStep rec`, for every fuel and for production (`respects_step`, `respects_fuel`,
    `respects_production`). Every parent-chain selection's access is the access under the paramless
    owner of the level the walk found (`lookup_owner_access`).
-5. A static alias's terminal owner. A bare name absent from the alias's scope and declared once at the
+5. A static alias's terminal owner. A bare name absent from the alias's scope and declared at the
    selected parent level selects exactly the parent-chain binding (`static_name_step_selects_parent_owner`).
    On a fresh static hop the VALUE chase passes that selection's owner and binding into its
    continuation (`value_chase_parent_step`). Production classifies a bare name as static
@@ -320,16 +320,16 @@ theorem lookup_owner_access {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty
 
 /-! ## 7. A static alias's terminal owner -/
 
-/-- A name absent from the current scope and declared once at the selected parent level gives that
+/-- A name absent from the current scope and declared at the selected parent level gives that
     parent-chain selection. A structural selection has no open route to note. -/
 theorem lexical_parent_selection {a : Algorithm} {name : Ident} {sc : ScopeCtx} {r : ResolvedProperty}
     (ctx : EvalCtx) (hown : Algorithm.lookupPropDefAny? a name = none) (hparent : Algorithm.parent a = some sc)
-    (hfound : lookupInParentsStructuralProperty sc name = some r) (hdup : parentPropertyDuplicate? sc name = none) :
+    (hfound : lookupInParentsStructuralProperty sc name = some r) :
     lookupLexicalPropertyNoted a name ctx = pure r := by
   obtain ⟨_, _, _, _, _, hopen, _⟩ := lookup_owner_fields hfound
   have hraw : lookupLexicalPropertyRaw a name ctx = pure r := by
     unfold lookupLexicalPropertyRaw
-    simp only [hown, hparent, hfound, hdup]
+    simp only [hown, hparent, hfound]
   apply EvalM.ext
   intro s
   unfold lookupLexicalPropertyNoted
@@ -354,11 +354,11 @@ theorem staticPathSelect_name (structureOf : Algorithm → EvalCtx → EvalM (Op
 theorem static_name_step_selects_parent_owner (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     {step : Algorithm} {name : Ident} {sc : ScopeCtx} {r : ResolvedProperty} (ctx : EvalCtx)
     (hown : Algorithm.lookupPropDefAny? step name = none) (hparent : Algorithm.parent step = some sc)
-    (hfound : lookupInParentsStructuralProperty sc name = some r) (hdup : parentPropertyDuplicate? sc name = none) :
+    (hfound : lookupInParentsStructuralProperty sc name = some r) :
     resolveAliasStepWith structureOf step (.resolve name) ctx = pure r := by
   unfold resolveAliasStepWith
   rw [staticPathSelect_name]
-  exact lexical_parent_selection _ hown hparent hfound hdup
+  exact lexical_parent_selection _ hown hparent hfound
 
 /-- A bare name is a static step in production, independently of the structure it selects. -/
 theorem production_name_step_is_static (a : Algorithm) (name : Ident) (ctx : EvalCtx)
@@ -377,8 +377,7 @@ theorem value_chase_parent_step (rec : EvalRec) {parent : Option ScopeCtx} {open
     {sc : ScopeCtx} {r : ResolvedProperty} (ctx : EvalCtx) (visited : List AliasChaseKey)
     (last : Option (Algorithm × PropDef))
     (hown : Algorithm.lookupPropDefAny? (.alias parent opens props (.resolve name) id reference) name = none)
-    (hparent : parent = some sc) (hfound : lookupInParentsStructuralProperty sc name = some r)
-    (hdup : parentPropertyDuplicate? sc name = none) :
+    (hparent : parent = some sc) (hfound : lookupInParentsStructuralProperty sc name = some r) :
     let a := Algorithm.alias parent opens props (.resolve name) id reference
     visited.contains (aliasChaseKey a) = false →
     rec.aliasStepIsRuntime a (.resolve name) ctx [] = pure false →
@@ -387,7 +386,7 @@ theorem value_chase_parent_step (rec : EvalRec) {parent : Option ScopeCtx} {open
   dsimp only
   intro hfresh hstatic
   have hstep (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)) :=
-    static_name_step_selects_parent_owner structureOf ctx hown hparent hfound hdup
+    static_name_step_selects_parent_owner structureOf ctx hown hparent hfound
   apply EvalM.ext
   intro s
   simp only [EvalBody.resolveAliasChase, Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false,
@@ -470,7 +469,7 @@ theorem structural_terminal_read_owner_congr (rec : EvalRec) (hrec : RespectsOwn
 theorem static_alias_terminal_owner (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     {step : Algorithm} {name : Ident} {sc : ScopeCtx} {r : ResolvedProperty} (ctx : EvalCtx)
     (hown : Algorithm.lookupPropDefAny? step name = none) (hparent : Algorithm.parent step = some sc)
-    (hfound : lookupInParentsStructuralProperty sc name = some r) (hdup : parentPropertyDuplicate? sc name = none) :
+    (hfound : lookupInParentsStructuralProperty sc name = some r) :
     resolveAliasStepWith structureOf step (.resolve name) ctx = pure r ∧
     ∃ level prop, parentProperty? sc name = some (level, prop) ∧
       ∀ rec : EvalRec, RespectsOwnerKeys rec →
@@ -486,7 +485,7 @@ theorem static_alias_terminal_owner (structureOf : Algorithm → EvalCtx → Eva
           rec.evalZeroArgPropertyAccessCounted .lexical r.owner r.binding callee ctx' env (.invoke calleeName) =
             rec.evalZeroArgPropertyAccessCounted .lexical (paramlessOwner level) r.binding callee ctx' env
               (.invoke calleeName)) := by
-  refine ⟨static_name_step_selects_parent_owner structureOf ctx hown hparent hfound hdup, ?_⟩
+  refine ⟨static_name_step_selects_parent_owner structureOf ctx hown hparent hfound, ?_⟩
   obtain ⟨level, prop, hlevel, _, _, _, hfields⟩ := lookup_owner_fields hfound
   exact ⟨level, prop, hlevel, fun rec hrec =>
     ⟨fun a n ctx' env => terminalAccess_owner_congr rec hrec hfields r.binding a n ctx' env,

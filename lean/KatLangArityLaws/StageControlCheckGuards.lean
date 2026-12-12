@@ -24,14 +24,8 @@ whose FIRST item fails (`map([1, 2], alwaysFails)`, `filter([1, 2], alwaysFails)
 control builds the stage, and only the first demand exposes that item's division by zero.
 
 Valid controls keep the stage lazy: over a supplied callback cell a mapper that fails at the second item leaves the
-first readable, a predicate is run only for the candidates whose verdict a read needs, an empty collection is `[]`
-without the callback, and an alias without a cell keeps its stage context (callbacks without a cell:
-`HandBuiltCallbackStagesGuards.lean`).
-
-THE FROZEN CONSUMER (`StageControlCheck.uncheckedApplyBuiltinCountedSequence`, HEAD `aa0d9b85`) reproduces the
-original Lean timing: it refused such controls when it built the stage too, EXCEPT over an empty ordinary
-collection, where it returned `[]` before reading any control, for ONE supplied cell under any metadata, and when
-only a further control had the wrong kind.
+first readable, a predicate is run only for the candidates whose verdict a read needs, and an empty collection is `[]`
+without the callback.
 -/
 
 namespace KatLang.StageControlCheckGuards
@@ -39,8 +33,6 @@ namespace KatLang.StageControlCheckGuards
 open KatLangTests (innermostIsDivByZero)
 
 /-! ## The callbacks, the inputs and the runs -/
-
-def anyAlg : Algorithm := .builtin .countBuiltin
 
 /-- `10 / (2 - x)`: `10` at `1`, a division by zero at `2`. -/
 def quotient : Expr := .binary .div (.num 10) (.binary .sub (.num 2) (.param "x"))
@@ -63,20 +55,18 @@ def idMapper : Algorithm := alg ["x"] [] [] [.param "x"]
 /-- The callback a row gives `b` when its control is valid. -/
 def callbackFor (b : Builtin) : Algorithm := if b == .mapBuiltin then reciprocal else positiveReciprocal
 
-/-- A callback WITHOUT a cell: the direct-invocation seam. -/
-def handBuilt (f : Algorithm) : ResolvedArgumentAlgorithm := { need? := none, algorithm := f }
-
 /-- A value supplied in a fresh Ready cell. -/
 def supply (v : Result) : EvalM ResolvedArgumentAlgorithm := do
-  pure { need? := some (<- allocateNeed (.ready (v, 1))), algorithm := anyAlg }
+  pure { need := (<- allocateNeed (.ready (v, 1))) }
 
 /-- A supplied callback cell: `f`'s written block in the empty context, unprojected. -/
 def callbackCellOf (f : Algorithm) : EvalM Nat :=
   allocateNeed (.expression (.algorithmExpr f) EvalCtx.empty [])
 
-/-- Builds `b`'s stage over `v` with `f` without a cell. -/
+/-- Builds `b`'s stage over `v` with a supplied callback cell holding `f`, through production's binder. -/
 def stage (b : Builtin) (v : Result) (f : Algorithm) : EvalM Result := do
-  pure (<- applyBuiltinCounted b [<- supply v, handBuilt f] EvalCtx.empty []).1
+  let cell ← callbackCellOf f
+  pure (<- applyBuiltinCounted b [<- supply v, { need := cell }] EvalCtx.empty []).1
 
 /-- Reads `v` with `reader` (`first`, `last`, `count`). -/
 def read (reader : Builtin) (v : Result) : EvalM Result := do
@@ -129,14 +119,6 @@ def built : Except Error Result → Bool
   | .ok (.listValue _) | .ok (.pendingList _) => true
   | _ => false
 
-def builtCounted : Except Error CountedResult → Bool
-  | .ok (.listValue _, _) | .ok (.pendingList _, _) => true
-  | _ => false
-
-def emptyList : Except Error CountedResult → Bool
-  | .ok (.listValue [], _) => true
-  | _ => false
-
 /-- Each read's outcome, each read from the state the previous one ended in. -/
 def readsFrom (v : Result) : List Builtin → EvalState → List (Except Error Result)
   | [], _ => []
@@ -176,36 +158,25 @@ def binderArgs (input : EvalM Result) (shape : BinderShape) : EvalM (List Resolv
   let rest ← shape.supplied.mapM supply
   pure (collection :: rest)
 
-/-- `b` through the binder under the shape's metadata: the construction's outcome, production's binding answer, the
-    state production's binder alone leaves, and the state the construction ends in. -/
-def binderRun (consumer : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedArgumentAlgorithm → EvalCtx →
-    ValEnv → EvalM CountedResult) (b : Builtin) (input : EvalM Result) (shape : BinderShape) :
-    Option (Except Error CountedResult × Except Error BoundSequenceBuiltinArguments × String × String) :=
+/-- `b` through the binder under the shape's metadata, as production runs a collection request: the construction's
+    outcome, the state production's binder alone leaves, and the state the construction ends in. -/
+def binderRun (b : Builtin) (input : EvalM Result) (shape : BinderShape) :
+    Option (Except Error CountedResult × String × String) :=
   match (binderArgs input shape).runState {} with
   | (.ok args, s) =>
     let md := shape.metadata b
-    let (answer, bindState) := (bindSequenceBuiltinArguments b md args EvalCtx.empty []).runState s
-    let (o, after) := (consumer (fun c => evalUnbounded c) b md args EvalCtx.empty []).runState s
-    some (o, answer, reprStr bindState, reprStr after)
+    let (_, bindState) := (bindSequenceBuiltinArguments b md args EvalCtx.empty []).runState s
+    let (o, after) := (applyBuiltinCountedSequence b md args EvalCtx.empty []).runState s
+    some (o, reprStr bindState, reprStr after)
   | _ => none
-
-/-- The production consumer, run as production runs a collection request. -/
-def production : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedArgumentAlgorithm → EvalCtx → ValEnv →
-    EvalM CountedResult :=
-  fun _ b md args ctx env => applyBuiltinCountedSequence b md args ctx env
-
-/-- The frozen consumer over production's every other answer. -/
-def frozen : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedArgumentAlgorithm → EvalCtx → ValEnv →
-    EvalM CountedResult :=
-  StageControlCheck.uncheckedApplyBuiltinCountedSequence
 
 -- Every shape, every input, both builtins: the construction is refused with the pinned diagnostic, and the state is
 -- the one the binder alone leaves (nothing read, judged, allocated or projected after binding).
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   BinderShape.all.all fun shape =>
     Source.all.all fun src =>
-      match binderRun production b src.build shape with
-      | some (o, _, bindState, after) => refusedWith (diagnostic b (shape.detail b)) o && bindState == after
+      match binderRun b src.build shape with
+      | some (o, bindState, after) => refusedWith (diagnostic b (shape.detail b)) o && bindState == after
       | none => false
 
 -- The pinned texts, spelled out.
@@ -220,38 +191,9 @@ def frozen : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedAr
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   BinderShape.all.all fun shape =>
     failingSources.all fun input =>
-      match binderRun production b input shape with
-      | some (o, _, bindState, after) => refusedWith (diagnostic b (shape.detail b)) o && bindState == after
+      match binderRun b input shape with
+      | some (o, bindState, after) => refusedWith (diagnostic b (shape.detail b)) o && bindState == after
       | none => false
-
-/-- Where the frozen consumer did not refuse: an EMPTY ordinary collection, or ONE supplied cell. -/
-def frozenPassed : BoundSequenceBuiltinArguments → Bool
-  | .ordinary _ [.needAlgorithm _] => true
-  | .pendingCandidates _ [.needAlgorithm _] => true
-  | .ordinary input _ => input.items.isEmpty
-  | _ => false
-
-def emptyOrdinary : Except Error BoundSequenceBuiltinArguments → Bool
-  | .ok (.ordinary input _) => input.items.isEmpty
-  | _ => false
-
--- The frozen consumer returned `[]` where the binding answer is an EMPTY ordinary collection, and refused every other
--- input at construction as well.
-#guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  BinderShape.all.all fun shape =>
-    Source.all.all fun src =>
-      match binderRun frozen b src.build shape with
-      | some (old, answer, _, _) =>
-        if emptyOrdinary answer then emptyList old else refusedWith (diagnostic b (shape.detail b)) old
-      | none => false
-
--- `[]` is such an answer under every shape: there the frozen consumer returned `[]`, and the current one refuses.
-#guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  BinderShape.all.all fun shape =>
-    match binderRun frozen b Source.empty.build shape, binderRun production b Source.empty.build shape with
-    | some (old, answer, _, _), some (new, _, _, _) =>
-      emptyOrdinary answer && emptyList old && refusedWith (diagnostic b (shape.detail b)) new
-    | _, _ => false
 
 /-! ## Straight to the consumer, with hand-built controls -/
 
@@ -295,34 +237,29 @@ def handBound (bound : BoundSequenceBuiltinArguments) : EvalRec := fun c =>
 
 /-- Builds the input, a supplied callback cell holding `b`'s valid callback, and production's binding answer under the
     builtin's own metadata; then gives the consumer that answer with the shape's controls. The construction's outcome,
-    whether the frozen consumer was handed one supplied cell, the state before the consumer and the state after it. -/
-def consumerRun (consumer : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedArgumentAlgorithm → EvalCtx →
-    ValEnv → EvalM CountedResult) (b : Builtin) (input : EvalM Result) (shape : ConsumerShape) :
-    Option (Except Error CountedResult × BoundSequenceBuiltinArguments × String × String) :=
+    the state before the consumer and the state after it. -/
+def consumerRun (b : Builtin) (input : EvalM Result) (shape : ConsumerShape) :
+    Option (Except Error CountedResult × String × String) :=
   let prepare : EvalM (List ResolvedArgumentAlgorithm × BoundSequenceBuiltinArguments × Nat) := do
     let v ← input
     let cell ← callbackCellOf (callbackFor b)
-    let args := [← supply v, { need? := some cell, algorithm := anyAlg }]
+    let args := [← supply v, { need := cell }]
     let bound ← bindSequenceBuiltinArguments b (ownMetadata b) args EvalCtx.empty []
     pure (args, bound, cell)
   match prepare.runState {} with
   | (.ok (args, bound, cell), s) =>
     let handed := withControls (shape.controls cell) bound
-    let (o, after) := (consumer (handBound handed) b (shape.metadata b) args EvalCtx.empty []).runState s
-    some (o, handed, reprStr s, reprStr after)
+    let (o, after) := (EvalBody.applyBuiltinCountedSequence (handBound handed) b (shape.metadata b) args EvalCtx.empty
+      []).runState s
+    some (o, reprStr s, reprStr after)
   | _ => none
-
-/-- The current consumer. -/
-def current : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedArgumentAlgorithm → EvalCtx → ValEnv →
-    EvalM CountedResult :=
-  EvalBody.applyBuiltinCountedSequence
 
 -- Every shape, every input, both builtins: refused with the pinned diagnostic, the state as the binding left it.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   ConsumerShape.all.all fun shape =>
     Source.all.all fun src =>
-      match consumerRun current b src.build shape with
-      | some (o, _, before, after) => refusedWith (diagnostic b (shape.detail b)) o && before == after
+      match consumerRun b src.build shape with
+      | some (o, before, after) => refusedWith (diagnostic b (shape.detail b)) o && before == after
       | none => false
 
 -- The pinned texts, spelled out.
@@ -335,47 +272,16 @@ def current : EvalRec → Builtin → SequenceBuiltinMetadata → List ResolvedA
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   ConsumerShape.all.all fun shape =>
     failingSources.all fun input =>
-      match consumerRun current b input shape with
-      | some (o, _, before, after) => refusedWith (diagnostic b (shape.detail b)) o && before == after
+      match consumerRun b input shape with
+      | some (o, before, after) => refusedWith (diagnostic b (shape.detail b)) o && before == after
       | none => false
-
--- The frozen consumer skips the empty collection's controls, accepts a sole supplied callback under any metadata,
--- and checks only the first control when the count and callback slot are correct.
-#guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  ConsumerShape.all.all fun shape =>
-    Source.all.all fun src =>
-      match consumerRun frozen b src.build shape with
-      | some (o, handed, _, _) =>
-        if frozenPassed handed || shape == .wrongFurther || shape == .eagerFurther then
-          (match handed with
-            | .ordinary input _ => if input.items.isEmpty then emptyList o else builtCounted o
-            | _ => builtCounted o)
-        else refusedWith (diagnostic b (shape.detail b)) o
-      | none => false
-
--- Both exceptions are reached: the empty collection under every shape, and the supplied cell over `[1, 2]` and the
--- pending list.
-#guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  ConsumerShape.all.all (fun shape =>
-    match consumerRun frozen b Source.empty.build shape with
-    | some (o, _, _, _) => emptyList o
-    | none => false) &&
-  [Source.ordinary, .pending].all fun src =>
-    match consumerRun frozen b src.build .cellUnderNoSlot with
-    | some (o, _, _, _) => builtCounted o
-    | none => false
 
 /-! ## Valid controls: the stage stays lazy -/
-
-/-- Builds `b`'s stage over `v` with a supplied callback cell holding `f`, through production's binder. -/
-def suppliedStage (b : Builtin) (v : Result) (f : Algorithm) : EvalM Result := do
-  let cell ← callbackCellOf f
-  pure (<- applyBuiltinCounted b [<- supply v, { need? := some cell, algorithm := anyAlg }] EvalCtx.empty []).1
 
 /-- Builds the input and `b`'s stage over it with a supplied cell, then makes `reads` in order. -/
 def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads : List Builtin) :
     Except Error Result × List (Except Error Result) :=
-  match (do suppliedStage b (<- input) f : EvalM Result).runState {} with
+  match (do stage b (<- input) f : EvalM Result).runState {} with
   | (.ok v, s) => (.ok v, readsFrom v reads s)
   | (.error e, _) => (.error e, [])
 
@@ -399,7 +305,7 @@ def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads
 
 -- An empty collection with a valid control is `[]`; the callback cell stays as supplied, unprojected.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  match (suppliedStage b (.listValue []) alwaysFails).runState {} with
+  match (stage b (.listValue []) alwaysFails).runState {} with
   | (.ok (.listValue []), s) =>
     reprStr s.needs[0]? == reprStr (some ({ suspension := .expression (.algorithmExpr alwaysFails) EvalCtx.empty [] } : NeedCell))
   | _ => false
@@ -413,30 +319,9 @@ def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads
       | [f] => isDivByZero f
       | _ => false
 
--- An alias without a cell keeps its stage context: it resolves when the stage invokes it.
-#guard [Source.ordinary, .pending].all fun src =>
-  [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-    let build := do
-      let v ← src.build
-      let fn ← callbackCellOf (callbackFor b)
-      pure (<- applyBuiltinCounted b [<- supply v, handBuilt (.alias none [] [] (.param "fn"))]
-        { EvalCtx.empty with needEnv := [("fn", fn)] } []).1
-    match build.runState {} with
-    | (.ok v, s) =>
-      match readsFrom v [.firstBuiltin, .lastBuiltin] s with
-      | [first, last] => isAtom (if b == .mapBuiltin then 10 else 1) first && isDivByZero last
-      | _ => false
-    | _ => false
-
 /-! ## Axiom footprints -/
 
 /-- info: 'KatLang.StageControlCheck.current_refuses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.StageControlCheck.current_refuses
-
-/-- info: 'KatLang.StageControlCheck.uncheckedApply_eq_current' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.StageControlCheck.uncheckedApply_eq_current
-
-/-- info: 'KatLang.StageControlCheck.Witness.steps_differ' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.StageControlCheck.Witness.steps_differ
 
 end KatLang.StageControlCheckGuards
