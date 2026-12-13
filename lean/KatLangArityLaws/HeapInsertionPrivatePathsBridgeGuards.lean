@@ -194,16 +194,16 @@ theorem production_cycle : PathSim (fun R t => R = records ∧ t = entry) (Paths
       EvalCtx.empty [])) := by
   apply materialized_production_at ins 4 saved records entry entryFrame List.mem_cons_self
   refine ⟨⟨pathFrame, by decide, fun r hr => List.mem_singleton.1 hr ▸ (by decide : saved.cell ≠ 4)⟩, ?_⟩
-  let src (a : Nat) : EvalCall := .evalArgumentValueCounted (suppliedArg a none) EvalCtx.empty []
+  let src (a : Nat) : EvalCall := .evalArgumentValueCounted (suppliedArg a none)
   have ho : (evalUnbounded (src 4)).runState pathExit = (.ok (value, 1), sourceExit) :=
     production_of_fuel' 5 (by rfl) nofun
   have hp : (evalUnbounded (src (ins.site.addr 4))).runState (embedPaths ins records pathExit) =
       (.ok (shiftResult ins.site value, 1), embedPaths ins records sourceExit) :=
     production_of_fuel' 5 (by rfl) nofun
   unfold ReplyAt
-  rw [show (evalUnbounded (.evalArgumentValueCounted (suppliedArg 4 none) EvalCtx.empty [])).runState pathExit = _
+  rw [show (evalUnbounded (.evalArgumentValueCounted (suppliedArg 4 none))).runState pathExit = _
         from ho,
-      show (evalUnbounded (.evalArgumentValueCounted (suppliedArg (ins.site.addr 4) none) EvalCtx.empty [])).runState
+      show (evalUnbounded (.evalArgumentValueCounted (suppliedArg (ins.site.addr 4) none))).runState
         (embedPaths ins records pathExit) = _ from hp]
   exact ⟨⟨nofun, nofun⟩, fun _ => ⟨records, Grows.refl _ _, by decide, sourceFrame, rfl,
     fun _ e => by cases e; exact ⟨sourceFrame, sourceFrame⟩⟩⟩

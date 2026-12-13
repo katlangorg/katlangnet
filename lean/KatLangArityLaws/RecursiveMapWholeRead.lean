@@ -396,27 +396,27 @@ def suppliedArg (a : Nat) (src : Option Expr) : ResolvedArgumentAlgorithm :=
 def itemOf (a : Nat) (src : Option Expr) : CallableCallItem :=
   { need := a, source? := src }
 
-theorem demandItem (a : Nat) (src : Option Expr) (ctx : EvalCtx) (env : ValEnv) (s t : EvalState)
+theorem demandItem (a : Nat) (src : Option Expr) (ctx : EvalCtx) (s t : EvalState)
     (v : CountedResult) (h : EvF (.demandNeedRecursive a) s (.ok v) t) :
-    EvF (.demandSequenceBuiltinCallItemValue (itemOf a src) ctx env) s
+    EvF (.demandSequenceBuiltinCallItemValue (itemOf a src) ctx) s
       (.ok { itemOf a src with value? := some v.fst }) t :=
   EvF.of_body fun j => by
-    show Ev (EvalBody.demandSequenceBuiltinCallItemValue (evalFuel j) (itemOf a src) ctx env) s _ t
+    show Ev (EvalBody.demandSequenceBuiltinCallItemValue (evalFuel j) (itemOf a src) ctx) s _ t
     unfold EvalBody.demandSequenceBuiltinCallItemValue
     simp only [itemOf, Option.isSome_none, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     exact Ev.bind (Ev.evalAttempt (h.ev j)) (Ev.pure _ _)
 
-theorem bindMap (L M : Nat) (ctx : EvalCtx) (env : ValEnv) (s t : EvalState) (v : Result)
+theorem bindMap (L M : Nat) (ctx : EvalCtx) (s t : EvalState) (v : Result)
     (h : EvF (.demandNeedRecursive L) s (.ok (v, 1)) t) (hv : v = .listValue [.deferred X]) :
-    EvF (.bindSequenceBuiltinArguments .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx env)
+    EvF (.bindSequenceBuiltinArguments .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx)
       s (.ok (.ordinary { items := [.deferred X] } [.needAlgorithm M])) t :=
   EvF.of_body fun j => by
-    show Ev (EvalBody.bindSequenceBuiltinArguments (evalFuel j) .mapBuiltin mapMetadata _ ctx env) s _ t
+    show Ev (EvalBody.bindSequenceBuiltinArguments (evalFuel j) .mapBuiltin mapMetadata _ ctx) s _ t
     unfold EvalBody.bindSequenceBuiltinArguments
     simp only [collectSequenceCallableCallItems, suppliedArg, mapMetadata, List.map, List.length_cons,
       List.length_nil, Builtin.readsRetainedCollector]
     simp only [show ((0 + 1 + 1 : Nat) != 1 + (0 + 1)) = false from rfl, Bool.false_eq_true, ↓reduceIte]
-    refine Ev.bind ((demandItem L (some litX) ctx env s t (v, 1) h).ev j) ?_
+    refine Ev.bind ((demandItem L (some litX) ctx s t (v, 1) h).ev j) ?_
     subst hv
     apply Ev.of_eq
     simp [pendingStageCandidates?, collectionPositions, Builtin.readsPositions, discoveredPositions,
@@ -433,7 +433,7 @@ def mappedSusp (X M : Nat) (ctx : EvalCtx) : NeedSuspension :=
   .applied (.builtin .mappedBuiltin) [(X, none), (M, none)] ctx [] "map transform"
 
 theorem applyMapSequence (L M X : Nat) (ctx : EvalCtx) (s t : EvalState)
-    (h : EvF (.bindSequenceBuiltinArguments .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx [])
+    (h : EvF (.bindSequenceBuiltinArguments .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx)
       s (.ok (.ordinary { items := [.deferred X] } [.needAlgorithm M])) t) :
     EvF (.applyBuiltinCountedSequence .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx [])
       s (.ok (.listValue [.deferred t.needs.size], 1)) (pushCell t (mappedSusp X M ctx)) :=
@@ -690,7 +690,7 @@ theorem fCall (ctxC : EvalCtx) (X : Nat) (s : EvalState)
       (.ok (.listValue [.deferred X], 1))).needs.size = s.needs.size + 2 := by
     simp [callSupplied_size]
   have hmap := applyMapSequence s.needs.size (s.needs.size + 1) X (callCtx ctxC X s) _ _
-    (bindMap (X := X) s.needs.size (s.needs.size + 1) (callCtx ctxC X s) [] _ _ _ hL rfl)
+    (bindMap (X := X) s.needs.size (s.needs.size + 1) (callCtx ctxC X s) _ _ _ hL rfl)
   rw [hsize] at hmap
   have := userSupplyF ctxC X s (callState ctxC X s) _ hne
     (countedF _ _ _ _ (preparedF ctxC X s.nextBindingContext (bumpBC s) _ _ hd ho hw hi
@@ -788,12 +788,12 @@ theorem evalCounted_num (n : Int) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     EvF (.evalCounted (.num n) ctx env) s (.ok (.atom n, 1)) s :=
   EvF.of_body fun _ => Ev.of_eq rfl
 
-theorem argValue (a : Nat) (src : Option Expr) (ctx : EvalCtx) (env : ValEnv) (s t : EvalState) (r : CountedResult)
+theorem argValue (a : Nat) (src : Option Expr) (s t : EvalState) (r : CountedResult)
     (h : EvF (.demandNeedRecursive a) s (.ok r) t) :
-    EvF (.evalArgumentValueCounted (suppliedArg a src) ctx env) s (.ok r) t :=
+    EvF (.evalArgumentValueCounted (suppliedArg a src)) s (.ok r) t :=
   EvF.of_body fun j => by
-    have e : evalStep (evalFuel j) (.evalArgumentValueCounted (suppliedArg a src) ctx env) =
-      EvalBody.evalArgumentValueCounted (evalFuel j) (suppliedArg a src) ctx env := rfl
+    have e : evalStep (evalFuel j) (.evalArgumentValueCounted (suppliedArg a src)) =
+      EvalBody.evalArgumentValueCounted (evalFuel j) (suppliedArg a src) := rfl
     rw [e]
     unfold EvalBody.evalArgumentValueCounted
     simp only [suppliedArg]
@@ -831,7 +831,7 @@ theorem mapCounted (ctxF : EvalCtx) (s t : EvalState) (v : Result)
     exact Ev.pure _ _
 
 theorem applyMapped (X Mp : Nat) (ctxF : EvalCtx) (s u w t : EvalState) (v : Result)
-    (hX : EvF (.evalArgumentValueCounted (suppliedArg X none) ctxF []) s (.ok (.atom 1, 1)) u)
+    (hX : EvF (.evalArgumentValueCounted (suppliedArg X none)) s (.ok (.atom 1, 1)) u)
     (hMp : EvF (.expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin [{ name := "mapper" }]
       [.needAlgorithm Mp] 0) u (.ok FW) w)
     (hmap : EvF (.evalMapCounted [(.atom 1, 1)] FW ctxF []) w (.ok (.listValue [v], 1)) t) :
@@ -840,7 +840,7 @@ theorem applyMapped (X Mp : Nat) (ctxF : EvalCtx) (s u w t : EvalState) (v : Res
   EvF.of_body fun j => by
     have e : evalStep (evalFuel j) (.applyBuiltinCounted .mappedBuiltin [suppliedArg X none, suppliedArg Mp none] ctxF []) =
       withNestedMissingOutput (do
-        let value <- (evalFuel j).evalArgumentValueCounted (suppliedArg X none) ctxF []
+        let value <- (evalFuel j).evalArgumentValueCounted (suppliedArg X none)
         let transformAlg <- (evalFuel j).expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin
           [{ name := "mapper" }] [.needAlgorithm Mp] 0
         match (<- (evalFuel j).evalMapCounted [value] transformAlg ctxF []).fst with
@@ -919,7 +919,7 @@ theorem demandPosition (c X Mp : Nat) (stk : List Algorithm) (B A : Nat) (s : Ev
   simp only [pushCell_size, hsize] at hcall
   have := demandRec_applied c s _ cellC (.builtin .mappedBuiltin) [(X, none), (Mp, none)] (fCtx stk X B A) []
     "map transform" _ hc hcS hcSusp
-    (suppliedMapped X Mp _ _ _ _ (applyMapped X Mp _ _ _ _ _ _ (argValue X none _ _ _ _ _ hdX)
+    (suppliedMapped X Mp _ _ _ _ (applyMapped X Mp _ _ _ _ _ _ (argValue X none _ _ _ hdX)
       (mapperSlot Mp _ _ hpMp)
       (mapCounted _ _ _ _ (callbackResolved _ _ _ _ (callbackUser _ _ _ _ hcall)))))
   exact this
@@ -1054,9 +1054,9 @@ theorem materialize_inc (k : Nat) (S P c : Nat) (path : List Nat) (s t : EvalSta
   have e : evalStep (evalFuel k) (.applyBuiltinCounted .materializedBuiltin [suppliedArg S none, suppliedArg P none]
       EvalCtx.empty []) =
     withNestedMissingOutput (do
-      let visiting := materializationPath (← (evalFuel k).evalArgumentValue (suppliedArg P none) EvalCtx.empty [])
+      let visiting := materializationPath (← (evalFuel k).evalArgumentValue (suppliedArg P none))
       let position := materializePosition (evalFuel k).demandNeedRecursive visiting
-      match ← (evalFuel k).evalArgumentValue (suppliedArg S none) EvalCtx.empty [] with
+      match ← (evalFuel k).evalArgumentValue (suppliedArg S none) with
       | .listValue items => do
           pure (Result.listValue (← items.mapM position), 1)
       | .pendingList candidates => do
@@ -1070,11 +1070,11 @@ theorem materialize_inc (k : Nat) (S P c : Nat) (path : List Nat) (s t : EvalSta
   rw [e]
   refine Inc.withNested ?_
   have hdP := demandRec_ready P s cellP _ hP hPs hPst nofun
-  refine Inc.bind (Ev.bind ((argValue P none EvalCtx.empty [] _ _ _ hdP).ev k) (Ev.pure _ _)) ?_
+  refine Inc.bind (Ev.bind ((argValue P none _ _ _ hdP).ev k) (Ev.pure _ _)) ?_
   have hS1 : (markCompleted (markEvaluating s P) P (.ok (pathValue path, 1))).needs[S]? = some cellS := by
     rw [getElem?_markCompleted _ _ _ _ (Ne.symm hSP), getElem?_markEvaluating _ _ _ (Ne.symm hSP), hS]
   have hdS := demandRec_ready S _ cellS _ hS1 hSs hSst nofun
-  refine Inc.bind (Ev.bind ((argValue S none EvalCtx.empty [] _ _ _ hdS).ev k) (Ev.pure _ _)) ?_
+  refine Inc.bind (Ev.bind ((argValue S none _ _ _ hdS).ev k) (Ev.pure _ _)) ?_
   simp only [materializationPath_pathValue]
   refine Inc.bind_left ?_
   simp only [List.mapM, List.mapM.loop]

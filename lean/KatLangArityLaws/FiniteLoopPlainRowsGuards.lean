@@ -73,14 +73,14 @@ theorem host_demand (a : Nat) (v : Result) (h : hostState.needs[a]? = some (comp
   demand_completed a hostState _ _ h rfl nofun
 
 theorem host_argument (a : Nat) (v : Result) (h : hostState.needs[a]? = some (completedCell v)) :
-    (evalUnbounded (.evalArgumentValueCounted (stepCellArgument (a, none)) EvalCtx.empty [])).runState hostState =
+    (evalUnbounded (.evalArgumentValueCounted (stepCellArgument (a, none)))).runState hostState =
       (.ok (v, Result.valueCount v), hostState) := by
   have hstep : ∀ rec : EvalRec,
-      evalStep rec (.evalArgumentValueCounted (stepCellArgument (a, none)) EvalCtx.empty []) =
+      evalStep rec (.evalArgumentValueCounted (stepCellArgument (a, none))) =
         (fun rec : EvalRec => rec (.demandNeedRecursive a)) rec :=
     fun rec => by
-      show EvalBody.evalArgumentValueCounted rec (stepCellArgument (a, none)) EvalCtx.empty [] = rec (.demandNeedRecursive a)
-      exact EvaluatorInstallation.argument_value_of_a_cell rec _ _ _ a rfl
+      show EvalBody.evalArgumentValueCounted rec (stepCellArgument (a, none)) = rec (.demandNeedRecursive a)
+      exact EvaluatorInstallation.argument_value_of_a_cell rec _ a rfl
   have hc : ProductionCompletes ((fun rec : EvalRec => rec (.demandNeedRecursive a)) evalUnbounded) hostState := by
     show ((demandNeedRecursive a).runState hostState).1 ≠ _
     rw [host_demand a v h]; nofun
@@ -88,13 +88,13 @@ theorem host_argument (a : Nat) (v : Result) (h : hostState.needs[a]? = some (co
   exact host_demand a v h
 
 theorem host_condition :
-    (evalArgumentValue (stepCellArgument (1, none)) EvalCtx.empty []).runState hostState =
+    (evalArgumentValue (stepCellArgument (1, none))).runState hostState =
       (.ok (.bool true), hostState) := by
-  show (evalArgumentValueCounted (stepCellArgument (1, none)) EvalCtx.empty [] >>= fun out =>
+  show (evalArgumentValueCounted (stepCellArgument (1, none)) >>= fun out =>
     pure out.fst).runState hostState = _
   rw [EvalM.bind_runState]
-  rw [show evalArgumentValueCounted (stepCellArgument (1, none)) EvalCtx.empty [] =
-    evalUnbounded (.evalArgumentValueCounted (stepCellArgument (1, none)) EvalCtx.empty []) from rfl,
+  rw [show evalArgumentValueCounted (stepCellArgument (1, none)) =
+    evalUnbounded (.evalArgumentValueCounted (stepCellArgument (1, none))) from rfl,
     host_argument 1 (.bool true) rfl]
   rfl
 

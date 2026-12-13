@@ -242,10 +242,10 @@ theorem addressContract_body : addressContract.Body := fun rec hrec c s _ hpre =
   AddressInvariant.evalStep_sound rec (addressContract_rec hrec) c (AddressInvariant.callPre_mono c) s hpre.1 hpre.2
 
 /-- A state outside `Inv`: an alias cell recorded at an address the empty heap does not hold. -/
-def outsideInv : EvalState := { aliasCells := [(.key ⟨[], [], ""⟩, 0)] }
+def outsideInv : EvalState := { aliasCells := [(⟨[], [], ""⟩, 0)] }
 
 theorem outsideInv_not_inv : ¬ Inv outsideInv := fun h =>
-  absurd (h.aliasCells (.key ⟨[], [], ""⟩, 0) List.mem_cons_self) (by simp [outsideInv])
+  absurd (h.aliasCells (⟨[], [], ""⟩, 0) List.mem_cons_self) (by simp [outsideInv])
 
 /-- **THE ADDRESS INVARIANT AT EVERY ENTRY** of a run from a request made inside E-5's contract, at every fuel:
     the entry state satisfies `Inv` and the request's arguments are valid in its heap. -/
@@ -467,14 +467,14 @@ def CallPreB (n : Nat) : EvalCall → Prop
   | .evalOutputRowsPreparedCore rows rowCtx _ => bnd n rows ∧ bnd n rowCtx
   | .evalAlgOutputCountedCore a ctx _ => bnd n a ∧ bnd n ctx
   | .evalZeroArgumentDemandOutputCounted a ctx _ => bnd n a ∧ bnd n ctx
-  | .evalArgumentValueCounted arg ctx _ => bnd n arg ∧ bnd n ctx
+  | .evalArgumentValueCounted arg => bnd n arg
   | .evalZeroArgPropertyAccessCounted _ owner binding resolvedAlgorithm ctx _ _ =>
       bnd n owner ∧ bnd n binding ∧ bnd n resolvedAlgorithm ∧ bnd n ctx
   | .evalConditionalCallbackCallCounted callee _ ctx _ _ => bnd n callee ∧ bnd n ctx
   | .evalUserCallbackCallCounted callee _ ctx _ => bnd n callee ∧ bnd n ctx
   | .evalResolvedCallbackCallCounted callee _ ctx _ _ => bnd n callee ∧ bnd n ctx
-  | .demandSequenceBuiltinCallItemValue item ctx _ => bnd n item ∧ bnd n ctx
-  | .bindSequenceBuiltinArguments _ _ args ctx _ => bnd n args ∧ bnd n ctx
+  | .demandSequenceBuiltinCallItemValue item ctx => bnd n item ∧ bnd n ctx
+  | .bindSequenceBuiltinArguments _ _ args ctx => bnd n args ∧ bnd n ctx
   | .evalReduceCounted _ stepAlg start ctx _ => bnd n stepAlg ∧ bnd n start ∧ bnd n ctx
   | .evalFilterCounted _ _ predicateAlg ctx _ => bnd n predicateAlg ∧ bnd n ctx
   | .evalMapCounted _ transformAlg ctx _ => bnd n transformAlg ∧ bnd n ctx
@@ -1137,7 +1137,7 @@ theorem applyBuiltinCountedSequence_binder (rec : EvalRec) (b : Builtin) (metada
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     ∃ k : BoundSequenceBuiltinArguments → EvalM CountedResult,
       evalStep rec (.applyBuiltinCountedSequence b metadata args ctx env) =
-        (rec (.bindSequenceBuiltinArguments b metadata args ctx env) >>= k) :=
+        (rec (.bindSequenceBuiltinArguments b metadata args ctx) >>= k) :=
   ⟨_, rfl⟩
 
 /-- The builtin dispatch keeps the combined contract: a builtin callee is applied to the supplied cells, and an
@@ -1214,8 +1214,8 @@ theorem builtin_call_binder_born (b : Builtin) (metadata : SequenceBuiltinMetada
       (∀ rec, evalStep rec (.applyBuiltinCounted b (suppliedArguments cells) ctx env) =
         withNestedMissingOutput (rec (.applyBuiltinCountedSequence b metadata (suppliedArguments cells) ctx env))) ∧
       (∀ rec, ∃ k, evalStep rec (.applyBuiltinCountedSequence b metadata (suppliedArguments cells) ctx env) =
-        (rec (.bindSequenceBuiltinArguments b metadata (suppliedArguments cells) ctx env) >>= k)) ∧
-      CallPre (.bindSequenceBuiltinArguments b metadata (suppliedArguments cells) ctx env) t.needs ∧
+        (rec (.bindSequenceBuiltinArguments b metadata (suppliedArguments cells) ctx) >>= k)) ∧
+      CallPre (.bindSequenceBuiltinArguments b metadata (suppliedArguments cells) ctx) t.needs ∧
       ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded b (suppliedArguments cells) k t := by
   let spread₀ : NeedSupply.SpreadEval := fun _ _ _ => EvalM.error .badArity
   have hs₀ : SpreadB spread₀ := fun _ _ _ => BSound.error _
@@ -1245,8 +1245,7 @@ theorem builtin_call_binder_born (b : Builtin) (metadata : SequenceBuiltinMetada
         fun rec => evalSuppliedCallCounted_builtin rec origin b cells ctx env name,
         fun rec => applyBuiltinCounted_sequence rec b metadata hmeta _ ctx env,
         fun rec => applyBuiltinCountedSequence_binder rec b metadata _ ctx env,
-        ⟨suppliedArguments_valid hsrc.1, HeapAddressValidity.ValidCtx.mono hg.1 hpre.2.1,
-          AddressInvariant.VEV.mono hg.1 hpre.2.2⟩,
+        ⟨suppliedArguments_valid hsrc.1, HeapAddressValidity.ValidCtx.mono hg.1 hpre.2.1⟩,
         fun k => probeFuel_evalUnbounded ht.born b _ k⟩
 
 /-! ## 9. Every reached request, given the per-body obligation -/
@@ -1266,11 +1265,11 @@ theorem history_reached (hbody : bornContract.Body) (n : Nat) (c : EvalCall) (s 
 
 /-- The probe premise at an entry: at a collection binder, for every insertion length. -/
 def EntryProbeFuel (e : Entry) : Prop :=
-  ∀ b metadata args ctx env, e.call = .bindSequenceBuiltinArguments b metadata args ctx env →
+  ∀ b metadata args ctx, e.call = .bindSequenceBuiltinArguments b metadata args ctx →
     ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded b args k e.state
 
 theorem entryProbeFuel_of_born {e : Entry} (h : CellsBorn e.state) : EntryProbeFuel e :=
-  fun b _ args _ _ _ k => probeFuel_evalUnbounded h b args k
+  fun b _ args _ _ k => probeFuel_evalUnbounded h b args k
 
 /-- The public wrapper refuses before its first request, or issues one request from its entry state whose
     arguments are valid in every heap and bounded by every count of activations: the prepared program holds no

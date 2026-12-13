@@ -55,18 +55,18 @@ theorem kept_arm (rec : EvalRec) (predicate item marker source offset : Resolved
     evalStep rec (.applyBuiltinCounted .keptBuiltin [predicate, item, marker, source, offset] ctx env) =
       withNestedMissingOutput (do
         let index? <-
-          match <- rec.evalArgumentValue marker ctx env with
+          match <- rec.evalArgumentValue marker with
           | .atom index => pure (some index.toNat)
           | admitted => do
               if <- LazyList.verdict admitted then
                 let before <- LazyList.earlierPositions rec.demandNeedRecursive none
-                  (<- rec.evalArgumentValue source ctx env) (<- expectInt (<- rec.evalArgumentValue offset ctx env))
+                  (<- rec.evalArgumentValue source) (<- expectInt (<- rec.evalArgumentValue offset))
                 pure (some before.length)
               else pure none
         match index? with
         | none => pure (Result.bool false, 1)
         | some index => do
-            let value <- rec.evalArgumentValueCounted item ctx env
+            let value <- rec.evalArgumentValueCounted item
             let predicateAlg <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg .filterBuiltin
               [{ name := "predicate" }] [LazyList.callbackSlot predicate] 0
             match (<- rec.evalFilterCounted index [value] predicateAlg ctx env).fst with
@@ -80,12 +80,12 @@ theorem taken_arm (rec : EvalRec) (limit own source offset : ResolvedArgumentAlg
     (ctx : EvalCtx) (env : ValEnv) :
     evalStep rec (.applyBuiltinCounted .takenBuiltin [limit, own, source, offset] ctx env) =
       withNestedMissingOutput (do
-        let quota := (<- expectInt (<- rec.evalArgumentValue limit ctx env)).toNat
+        let quota := (<- expectInt (<- rec.evalArgumentValue limit)).toNat
         let taken <- LazyList.earlierPositions rec.demandNeedRecursive (some quota)
-          (<- rec.evalArgumentValue source ctx env) (<- expectInt (<- rec.evalArgumentValue offset ctx env))
+          (<- rec.evalArgumentValue source) (<- expectInt (<- rec.evalArgumentValue offset))
         if taken.length >= quota then pure (Result.bool false, 1)
         else do
-          let accepted <- LazyList.verdict (<- rec.evalArgumentValue own ctx env)
+          let accepted <- LazyList.verdict (<- rec.evalArgumentValue own)
           pure (Result.bool accepted, 1)) :=
   rfl
 

@@ -167,7 +167,7 @@ def cellKey (scope : ScopeCtx) : AliasBindingCellKey := aliasBindingCellKey (ali
        componentMarks := []
        remainder := aliasCellShapeKey (aliasUnder (blockLevel (.mk none [] [] [] [] [] none none))) }
 -- The host marks are the key's own field: the ancestor's token at depth 1.
-#guard (aliasChaseFields (aliasUnder (blockLevel (hostAt 1)))).hostMarks == [(1, 1)]
+#guard (aliasChaseKey (aliasUnder (blockLevel (hostAt 1)))).hostMarks == [(1, 1)]
 
 -- End to end: `A = R.Algorithm` declared in two host objects sharing ONE member list (one declaration
 -- each): two binding cells and two R owners; one object reached twice: one of each (C#: HP-12c/HP-12d).
@@ -354,6 +354,3 @@ def flatFamily : Algorithm := .conditional none []
 #guard (flatBinderUserEquivalent? flatFamily).map Algorithm.params == some ["x", "y"]
 
 end KatLangTests.HostScopeIdentity
-
--- Only the correspondence library exposes the former textual prefix.
-#check_failure KatLang.hostKeyPrefix

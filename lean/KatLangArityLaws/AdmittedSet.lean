@@ -73,6 +73,81 @@ as such, not restated in a second vocabulary; and the admitted set is a set of I
 how identification moves a source tree into or out of it is not characterized here.
 -/
 
+/-! ## The builtin scan
+
+The specification the laws of § 5 read the internal operation rule against: one scan per builtin. No run
+calls it, so it stands here, in the namespace of the model, and not in `KatLang.lean` (since 2026-12-13,
+with its text unchanged). -/
+
+namespace KatLang
+
+/- A BUILTIN IN A TREE: whether a tree holds one builtin `b` anywhere. The scan matches the builtin
+   itself, never a name: a host binding such as `M = materializedBuiltin` holds it, an ordinary
+   declaration named `M` or `map` does not. It reads every part of the tree the host provenance scan
+   reads — expressions, algorithm bodies, opens, properties, clause-family branches, alias targets and
+   host-built parent scopes with their output rows and branches — so a builtin held as an uncalled
+   member counts as much as a called one. The internal operation rule reads the same parts for all four
+   internal pipeline steps in one pass (`Expr.heldInternalOperations`); this scan answers for one
+   builtin, which is how the laws state that a tree holds none. -/
+mutual
+  /-- Whether an algorithm holds the builtin `b`: it is that builtin, or a part holds it. -/
+  def Algorithm.holdsBuiltin (b : Builtin) : Algorithm -> Bool
+    | .mk p _ op pr out _ =>
+        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
+          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
+          || (out.map (Expr.holdsBuiltin b)).any id
+    | .builtin held => held == b
+    | .conditional p op branches _ =>
+        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
+          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
+    | .alias p op pr target _ _ =>
+        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
+          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
+          || target.holdsBuiltin b
+  termination_by a => sizeOf a
+  decreasing_by validation_decreasing
+
+  /-- Whether a parent scope chain holds the builtin `b`: in a level's opens, properties, output rows
+      or branches, or in an outer level. -/
+  def ScopeCtx.parentHoldsBuiltin (b : Builtin) : Option ScopeCtx -> Bool
+    | none => false
+    | some (.mk parent? _ op pr out branches _ _) =>
+        ScopeCtx.parentHoldsBuiltin b parent? || (op.map (Expr.holdsBuiltin b)).any id
+          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
+          || (out.map (Expr.holdsBuiltin b)).any id
+          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
+  termination_by p => sizeOf p
+  decreasing_by validation_decreasing
+
+  /-- Whether an expression holds the builtin `b` in one of its blocks. -/
+  def Expr.holdsBuiltin (b : Builtin) : Expr -> Bool
+    | .algorithmExpr alg => alg.holdsBuiltin b
+    | .unary _ operand => operand.holdsBuiltin b
+    | .binary _ left right => left.holdsBuiltin b || right.holdsBuiltin b
+    | .comparison first links =>
+        first.holdsBuiltin b || (links.map (fun link => link.operand.holdsBuiltin b)).any id
+    | .index target selectors =>
+        target.holdsBuiltin b || (selectors.map (Expr.holdsBuiltin b)).any id
+    | .sequenceConstruct left right => left.holdsBuiltin b || right.holdsBuiltin b
+    | .sequenceSpread operand => operand.holdsBuiltin b
+    | .listLiteral items => (items.map (Expr.holdsBuiltin b)).any id
+    | .capture rows => (rows.map (Expr.holdsBuiltin b)).any id
+    | .call fn args => fn.holdsBuiltin b || (args.map (Expr.holdsBuiltin b)).any id
+    | .dotMember target _ fallback args? =>
+        target.holdsBuiltin b || fallback.holdsBuiltin b || (match args? with
+          | none => false
+          | some args => (args.map (Expr.holdsBuiltin b)).any id)
+    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
+  termination_by e => sizeOf e
+  decreasing_by validation_decreasing
+end
+
+/-- Whether an expression holds the internal materializer (`Builtin.materializedBuiltin`) anywhere. -/
+def Expr.holdsInternalMaterializer (e : Expr) : Bool :=
+  e.holdsBuiltin .materializedBuiltin
+
+end KatLang
+
 namespace KatLang.AdmittedSet
 
 /-! ## 1. Pure success

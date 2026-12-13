@@ -83,13 +83,13 @@ def callCells : EvalCall → List Nat
   | .whileLoop step _ _ _ cells => step.need :: cells.map Prod.fst
   | .runNeedStepSlots _ _ _ cells _ | .runNeedWhileRound _ _ _ cells _ => cells.map Prod.fst
   | .evalReduceCounted _ _ start _ _ => [start.1]
-  | .demandSequenceBuiltinCallItemValue item _ _ => [item.need]
+  | .demandSequenceBuiltinCallItemValue item _ => [item.need]
   | .expectPreparedSequenceBuiltinAlgorithmSuffixArg _ _ args _ => args.filterMap fun
     | .needAlgorithm a => some a
     | .deferred item => some item.need
     | _ => none
-  | .invokeNeed arg | .evalArgumentValueCounted arg _ _ => [arg.need]
-  | .bindSequenceBuiltinArguments _ _ args _ _ | .applyBuiltinCountedSequence _ _ args _ _
+  | .invokeNeed arg | .evalArgumentValueCounted arg => [arg.need]
+  | .bindSequenceBuiltinArguments _ _ args _ | .applyBuiltinCountedSequence _ _ args _ _
   | .applyBuiltinCounted _ args _ _ => args.map (·.need)
   | _ => []
 
@@ -118,7 +118,7 @@ def dispatchPath? : EvalCall → Option Nat
   | _ => none
 
 def argumentPath? : EvalCall → Option Nat
-  | .evalArgumentValueCounted arg _ _ => some arg.need
+  | .evalArgumentValueCounted arg => some arg.need
   | _ => none
 
 def demandCell? : EvalCall → Option Nat

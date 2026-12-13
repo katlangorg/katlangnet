@@ -111,8 +111,8 @@ theorem public_probe_boundary (program : Expr) (rows : RootRowInputs) :
       (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
         (rec root >>= k).runState EvalState.empty) ∧
       ∀ n, ∀ entry ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
-        ∀ b md args ctx env ci rest a,
-          entry.call = .bindSequenceBuiltinArguments b md args ctx env →
+        ∀ b md args ctx ci rest a,
+          entry.call = .bindSequenceBuiltinArguments b md args ctx →
           collectSequenceCallableCallItems args = ci :: rest → ci.need = a →
           a < entry.state.needs.size ∧
             ∀ next t, residual? evalUnbounded entry.state.needs.size a entry.state = some (next, t) →
@@ -121,7 +121,7 @@ theorem public_probe_boundary (program : Expr) (rows : RootRowInputs) :
   rcases public_entries_inv program rows with h | ⟨root, k, hk, entries⟩
   · exact .inl h
   refine .inr ⟨root, k, hk, ?_⟩
-  intro n e he b md args ctx env ci rest a call items addr
+  intro n e he b md args ctx ci rest a call items addr
   have valid := (entries n e he).2
   rw [call] at valid
   have allItems := AddressInvariant.collectItems_valid valid.1
@@ -248,8 +248,8 @@ theorem public_probeFuel_iff_bounded (program : Expr) (rows : RootRowInputs) :
       (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
         (rec root >>= cont).runState EvalState.empty) ∧
       ∀ n, ∀ e ∈ (EvaluatorDialogue.history (fun _ _ => false) n root EvalState.empty).entries,
-        ∀ b md args ctx env ci rest a,
-        e.call = .bindSequenceBuiltinArguments b md args ctx env →
+        ∀ b md args ctx ci rest a,
+        e.call = .bindSequenceBuiltinArguments b md args ctx →
         collectSequenceCallableCallItems args = ci :: rest → rest.length = md.suffixArgs.length →
         b.readsRetainedCollector = true → ci.need = a →
         a < e.state.needs.size ∧ ((∀ k, ProbeFuel evalUnbounded b args k e.state) ↔
@@ -259,8 +259,8 @@ theorem public_probeFuel_iff_bounded (program : Expr) (rows : RootRowInputs) :
   rcases public_probe_boundary program rows with refuses | ⟨root, cont, pub, entries⟩
   · exact .inl refuses
   refine .inr ⟨root, cont, pub, ?_⟩
-  intro n e he b md args ctx env ci rest a call items _arity reads address
-  refine ⟨(entries n e he b md args ctx env ci rest a call items address).1, ?_⟩
+  intro n e he b md args ctx ci rest a call items _arity reads address
+  refine ⟨(entries n e he b md args ctx ci rest a call items address).1, ?_⟩
   constructor
   · intro stable next t hr j _ _
     exact (fuelStable_at_residual hr).1 (stable j ci rest a items reads address)

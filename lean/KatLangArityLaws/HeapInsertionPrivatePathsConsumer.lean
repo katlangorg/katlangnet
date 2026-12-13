@@ -142,13 +142,13 @@ include hans hshrink hfixed hrec
     entry record list unchanged. -/
 theorem binder_pathSim (hb : ∀ s, P s → ι.base ≤ s.needs.size) (b : Builtin)
     (hprobe : b.readsRetainedCollector = false) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hcalls : BinderCalls Q b metadata args ctx env) :
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hcalls : BinderCalls Q b metadata args ctx) :
     PathSim (fun S s => S = S₀ ∧ P s) (fun S s => S = S₀ ∧ P s) ι (shiftBound ι.site)
-      (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env)))
-      (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx env)) :=
+      (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx)))
+      (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)) :=
   pathSim_of_simOn_fixed (fun n =>
-    (sim_body ι (answers_grown hans hshrink n) (fun s hs => hb s hs.1) b metadata args ctx env hcalls
+    (sim_body ι (answers_grown hans hshrink n) (fun s hs => hb s hs.1) b metadata args ctx hcalls
       (fun h => absurd (h.symm.trans hprobe) Bool.noConfusion)).mono
       (fun _ hs => ⟨hs, fun _ _ _ _ h => absurd (h.symm.trans hprobe) Bool.noConfusion⟩)) hfixed hrec hrec
 
@@ -185,14 +185,14 @@ theorem consumer_after_bind_paths (ι : Insertion) {Q : EvalCall → Prop} {P : 
     {S₀ : List PathCell} (hfixed : FixedRecords ι S₀) (hPG : ∀ s, P s → G S₀ s)
     (b : Builtin) (hb : b = .containsBuiltin ∨ b = .distinctBuiltin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hbinder : BinderCalls Q b metadata args ctx env) (hcells : ∀ a, Q (.argumentViewCells a)) :
+    (hbinder : BinderCalls Q b metadata args ctx) (hcells : ∀ a, Q (.argumentViewCells a)) :
     PathSim (fun S s => S = S₀ ∧ P s) G ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) := by
   have hrec : ∀ s, P s → PathCells S₀ s := fun s hs => (hG.frame S₀ s (hPG s hs)).2
   have hbase : ∀ s, P s → ι.base ≤ s.needs.size := fun s hs => (hG.frame S₀ s (hPG s hs)).1.2.1
   have hprobe : b.readsRetainedCollector = false := by rcases hb with rfl | rfl <;> rfl
-  have hbind := binder_pathSim ι hans hshrink hfixed hrec hbase b hprobe metadata args ctx env hbinder
+  have hbind := binder_pathSim ι hans hshrink hfixed hrec hbase b hprobe metadata args ctx hbinder
   have hexit : ∀ S s, (S = S₀ ∧ P s) → G S s := fun S s h => h.1 ▸ hPG s h.2
   have herr : ∀ e, PathSim G G ι (shiftCounted ι.site) (EvalM.error e : EvalM CountedResult) (EvalM.error e) :=
     fun e => pathSim_error (fun _ _ h => h) ι _ e
@@ -236,7 +236,7 @@ theorem consumer_after_bind_paths_framed (ι : Insertion) {Q : EvalCall → Prop
     (hdem : DemandsUnrecorded ι (evalStep recp) (evalStep reco))
     (b : Builtin) (hb : b = .containsBuiltin ∨ b = .distinctBuiltin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hbinder : BinderCalls Q b metadata args ctx env) (hcells : ∀ a, Q (.argumentViewCells a)) :
+    (hbinder : BinderCalls Q b metadata args ctx) (hcells : ∀ a, Q (.argumentViewCells a)) :
     PathSim (fun S s => S = [] ∧ Framed ι.base ι.plan s) (PathsFrame ι) ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
@@ -269,15 +269,15 @@ theorem binder_replyAt (ι : Insertion) {Q : EvalCall → Prop} {P : EvalState �
     (hans : Answers Q P ι recp reco) (hshrink : NoShrink Q P reco) {S : List PathCell}
     (hfixed : FixedRecords ι S) (hP : ∀ s, P s → PathsFrame ι S s) (b : Builtin)
     (hprobe : b.readsRetainedCollector = false) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hcalls : BinderCalls Q b metadata args ctx env) {K : BoundSequenceBuiltinArguments → Domain} {s : EvalState}
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hcalls : BinderCalls Q b metadata args ctx) {K : BoundSequenceBuiltinArguments → Domain} {s : EvalState}
     (hs : P s)
-    (hnext : ∀ r t, (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s = (.ok r, t) →
+    (hnext : ∀ r t, (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s = (.ok r, t) →
       K r S t) :
-    ReplyAt ι (shiftBound ι.site) (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env)))
-      (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx env)) K S s :=
+    ReplyAt ι (shiftBound ι.site) (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx)))
+      (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)) K S s :=
   replyAt_of_simOn_fixed (D := P) (P := P) (fun n =>
-    (sim_body ι (answers_grown hans hshrink n) (fun t ht => (hP t ht.1).1.2.1) b metadata args ctx env hcalls
+    (sim_body ι (answers_grown hans hshrink n) (fun t ht => (hP t ht.1).1.2.1) b metadata args ctx hcalls
       (fun h => absurd (h.symm.trans hprobe) Bool.noConfusion)).mono
       (fun _ ht => ⟨ht, fun _ _ _ _ h => absurd (h.symm.trans hprobe) Bool.noConfusion⟩)) hfixed hP hs (hP s hs).2 hnext
 
@@ -288,14 +288,14 @@ theorem binder_replyAt_production (ι : Insertion) {Q : EvalCall → Prop} {P : 
     (hans : Answers Q P ι evalUnbounded evalUnbounded) (hshrink : NoShrink Q P evalUnbounded)
     {S : List PathCell} (hfixed : FixedRecords ι S) (hP : ∀ s, P s → PathsFrame ι S s) (b : Builtin)
     (hprobe : b.readsRetainedCollector = false) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hcalls : BinderCalls Q b metadata args ctx env) {K : BoundSequenceBuiltinArguments → Domain} {s : EvalState}
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hcalls : BinderCalls Q b metadata args ctx) {K : BoundSequenceBuiltinArguments → Domain} {s : EvalState}
     (hs : P s)
-    (hnext : ∀ r t, (evalStep evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s =
+    (hnext : ∀ r t, (evalStep evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx)).runState s =
       (.ok r, t) → K r S t) :
-    ReplyAt ι (shiftBound ι.site) (evalUnbounded (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env)))
-      (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx env)) K S s :=
+    ReplyAt ι (shiftBound ι.site) (evalUnbounded (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx)))
+      (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx)) K S s :=
   HeapInsertionPrivatePathsRun.replyAt_production
-    (binder_replyAt ι hans hshrink hfixed hP b hprobe metadata args ctx env hcalls hs hnext)
+    (binder_replyAt ι hans hshrink hfixed hP b hprobe metadata args ctx hcalls hs hnext)
 
 end KatLang.HeapInsertionPrivatePathsConsumer

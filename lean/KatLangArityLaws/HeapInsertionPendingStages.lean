@@ -422,12 +422,12 @@ theorem pendingExit_total (b : Builtin) (controls : List PreparedSequenceBuiltin
 theorem take_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)}
     {controls : List PreparedSequenceBuiltinSuffixArg}
-    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence .takeBuiltin metadata args ctx env)).runState s₀ =
       ((expectPreparedSequenceBuiltinWholeNumberSuffixArg .takeBuiltin metadata.suffixArgs controls 0 >>= fun count =>
           LazyList.takeCandidates count cs >>= fun r => pure (r, 1)) : EvalM CountedResult).runState s₁ := by
-  show (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind] <;> rfl
 
 /-- The lazy `map` exit, with one callback cell under one callback slot (the builtin's own metadata; any other
@@ -435,11 +435,11 @@ theorem take_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (a
 theorem map_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {mapper : Nat}
-    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm mapper]), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence .mapBuiltin metadata args ctx env)).runState s₀ =
       ((LazyList.mapCandidates (mapper, none) ctx env cs >>= fun r => pure (r, 1)) : EvalM CountedResult).runState s₁ := by
-  show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
   simp [StageControlCheck.stageCallback_needAlgorithm .mapBuiltin metadata d hmd hd mapper, EvalM.pure_bind]
 
@@ -447,12 +447,12 @@ theorem map_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d 
 theorem filter_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {predicate : Nat}
-    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm predicate]), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence .filterBuiltin metadata args ctx env)).runState s₀ =
       ((LazyList.filterCandidates (predicate, none) ctx env cs >>= fun r => pure (r, 1)) :
         EvalM CountedResult).runState s₁ := by
-  show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
   simp [StageControlCheck.stageCallback_needAlgorithm .filterBuiltin metadata d hmd hd predicate, EvalM.pure_bind]
 
@@ -460,25 +460,25 @@ theorem filter_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) 
 theorem mapStage_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState}
     {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
-    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence .mapBuiltin metadata args ctx env)).runState s₀ =
       ((stageCallback .mapBuiltin metadata controls >>= fun mapper =>
           LazyList.mapCandidates (mapper, none) ctx env cs >>= fun r => pure (r, 1)) : EvalM CountedResult).runState s₁ := by
-  show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind] <;> rfl
 
 /-- The `filter` exit with EVERY control list: the stage's callback cell (`stageCallback`), then the stage. -/
 theorem filterStage_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState}
     {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
-    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence .filterBuiltin metadata args ctx env)).runState s₀ =
       ((stageCallback .filterBuiltin metadata controls >>= fun predicate =>
           LazyList.filterCandidates (predicate, none) ctx env cs >>= fun r => pure (r, 1)) :
         EvalM CountedResult).runState s₁ := by
-  show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind] <;> rfl
 
 /-- Every other builtin refuses a pending binding with the arity error, allocating nothing. -/
@@ -486,11 +486,11 @@ theorem other_pending_run (rec : EvalRec) (b : Builtin) (metadata : SequenceBuil
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState}
     {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
     (ht : b ≠ .takeBuiltin) (hm : b ≠ .mapBuiltin) (hf : b ≠ .filterBuiltin)
-    (hbind : (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments b metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence b metadata args ctx env)).runState s₀ =
       (.error (builtinArityError b args.length), s₁) := by
-  show (rec.bindSequenceBuiltinArguments b metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments b metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
   cases b
   case takeBuiltin => exact absurd rfl ht
@@ -520,9 +520,9 @@ theorem pendingStep_inserted (ι : Insertion) (hplan : ι.plan < ι.base) (recp 
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
     (hb : ι.base ≤ s₁.needs.size)
-    (hbind : (reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s₀ =
+    (hbind : (reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁))
-    (hbindp : (recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env))).runState (embed ι s₀) =
+    (hbindp : (recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx))).runState (embed ι s₀) =
       (.ok (shiftBound ι.site (.pendingCandidates cs controls)), embed ι s₁))
     (hexit : PendingExit b controls) :
     (evalStep recp (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env))).runState (embed ι s₀) =
@@ -563,9 +563,9 @@ theorem pendingStep_after_bind_inserted (ι : Insertion) (Q : EvalCall → Prop)
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
-    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx env))
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env))
+    (ctx : EvalCtx) {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
+    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx))
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx))
       metadata.suffixArgs controlItems)
     (hitems : collectSequenceCallableCallItems args = collectionItem :: controlItems)
     (harity : controlItems.length = metadata.suffixArgs.length)
@@ -573,16 +573,16 @@ theorem pendingStep_after_bind_inserted (ι : Insertion) (Q : EvalCall → Prop)
     {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
     (hP : P s₁) (hprobe : ProbeMisses reco b collectionItem s₀ s₁)
     (hprobep : ProbeMisses recp b (shiftItem ι.site collectionItem) (embed ι s₀) (embed ι s₁))
-    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx env).runState s₁ = (.ok item, s₂))
+    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx).runState s₁ = (.ok item, s₂))
     (hvalue : item.value? = some value) (hpending : pendingStageCandidates? b value = some cs)
-    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs
+    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs
         controlItems).runState s₂ = (.ok controls, s₃))
     (hsize : ι.base ≤ s₃.needs.size) (hplan : ι.plan < ι.base) (hexit : PendingExit b controls) :
     let c := EvalCall.applyBuiltinCountedSequence b metadata args ctx env
     (evalStep (evalStep recp) (shiftCall ι.site c)).runState (embed ι s₀) =
       (Except.map (shiftCounted ι.site) ((evalStep (evalStep reco) c).runState s₀).1,
         embed ι ((evalStep (evalStep reco) c).runState s₀).2) := by
-  obtain ⟨hb, hbp⟩ := bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx env hQ hQc
+  obtain ⟨hb, hbp⟩ := bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx hQ hQc
     hitems harity hP hprobe hprobep hdemand hvalue hpending hcontrols
   exact pendingStep_inserted ι hplan (evalStep recp) (evalStep reco) b metadata args ctx env hsize hb hbp hexit
 
@@ -622,20 +622,20 @@ theorem BodyInsertedAt.union {Q : EvalCall → Prop} {P : EvalState → Prop} {b
 
 /-- The production states at which the consumer's binder request answers a pending binding on a proved exit. -/
 def PendingExitAt (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) (reco : EvalRec) (s : EvalState) : Prop :=
-  ∃ cs controls s₁, (reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s =
+    (ctx : EvalCtx) (reco : EvalRec) (s : EvalState) : Prop :=
+  ∃ cs controls s₁, (reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s =
     (.ok (.pendingCandidates cs controls), s₁) ∧ PendingExit b controls
 
 /-- The production states at which the consumer's binder request answers a pending binding. -/
 def PendingAt (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) (reco : EvalRec) (s : EvalState) : Prop :=
-  ∃ cs controls s₁, (reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s =
+    (ctx : EvalCtx) (reco : EvalRec) (s : EvalState) : Prop :=
+  ∃ cs controls s₁, (reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s =
     (.ok (.pendingCandidates cs controls), s₁)
 
 /-- Every state at which the binder answers a pending binding is on a proved exit. -/
 theorem pendingExitAt_iff (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) (reco : EvalRec) (s : EvalState) :
-    PendingExitAt b metadata args ctx env reco s ↔ PendingAt b metadata args ctx env reco s :=
+    (ctx : EvalCtx) (reco : EvalRec) (s : EvalState) :
+    PendingExitAt b metadata args ctx reco s ↔ PendingAt b metadata args ctx reco s :=
   ⟨fun ⟨cs, controls, s₁, h, _⟩ => ⟨cs, controls, s₁, h⟩,
    fun ⟨cs, controls, s₁, h⟩ => ⟨cs, controls, s₁, h, pendingExit_total b controls⟩⟩
 
@@ -649,10 +649,10 @@ theorem except_map_fuel_iff {α β : Type} (f : α → β) (o : Except Error α)
     implies the insertion frame. -/
 theorem consumer_pending_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx env))
+    (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
     (hframe : ∀ s, P s → Frame base plan s) :
     BodyInsertedAt Q P base count plan (.applyBuiltinCountedSequence b metadata args ctx env)
-      (PendingExitAt b metadata args ctx env) := by
+      (PendingExitAt b metadata args ctx) := by
   intro ι hb hc hp recp reco hkeep hrec s ⟨hP, cs, controls, s₁, hbind, hexit⟩
   obtain ⟨hP₁, hbindp⟩ := simulates_forward (hrec _ hQ) (hkeep _ hQ) hP hbind
   obtain ⟨hplan, hsize, -⟩ := hframe s₁ hP₁
@@ -753,7 +753,7 @@ theorem filterCandidates_appends (predicate : Nat × Option Expr) (ctx : EvalCtx
 theorem take_count_refused (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)}
     {controls : List PreparedSequenceBuiltinSuffixArg} {e : Error}
-    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁))
     (hcount : (expectPreparedSequenceBuiltinWholeNumberSuffixArg .takeBuiltin metadata.suffixArgs controls 0).runState s₁ =
       (.error e, s₁)) :
@@ -765,7 +765,7 @@ theorem take_count_refused (rec : EvalRec) (metadata : SequenceBuiltinMetadata) 
 theorem take_count_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)}
     {controls : List PreparedSequenceBuiltinSuffixArg} {count : Int}
-    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁))
     (hcount : (expectPreparedSequenceBuiltinWholeNumberSuffixArg .takeBuiltin metadata.suffixArgs controls 0).runState s₁ =
       (.ok count, s₁)) :
@@ -783,7 +783,7 @@ theorem take_count_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata) 
 theorem take_count_nonpositive (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState}
     {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg} {count : Int}
-    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs controls), s₁))
     (hcount : (expectPreparedSequenceBuiltinWholeNumberSuffixArg .takeBuiltin metadata.suffixArgs controls 0).runState s₁ =
       (.ok count, s₁)) (hc : count ≤ 0) :
@@ -799,7 +799,7 @@ theorem take_count_nonpositive (rec : EvalRec) (metadata : SequenceBuiltinMetada
 theorem map_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {mapper : Nat}
-    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm mapper]), s₁)) :
     ∃ v cells, cells.size = cs.length ∧
       (evalStep rec (.applyBuiltinCountedSequence .mapBuiltin metadata args ctx env)).runState s₀ =
@@ -814,7 +814,7 @@ theorem filter_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (d : SequenceBuiltinSuffixArgDescriptor) (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState}
     {cs : List (Nat × Nat)} {predicate : Nat}
-    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm predicate]), s₁)) :
     ∃ v cells, cells.size = 1 + 2 * cs.length ∧
       (evalStep rec (.applyBuiltinCountedSequence .filterBuiltin metadata args ctx env)).runState s₀ =

@@ -1637,24 +1637,24 @@ theorem probeFuel_evalUnbounded {s : EvalState} (hs : CellsBorn s) (b : Builtin)
     and production do: `recStatic_evalFuel`, `recKeeps_evalFuel`, `recStatic_evalUnbounded`, `recKeeps_evalUnbounded`).
     The fuel selection of `HeapInsertionBinderExits.bind_bodyInsertedAt` is discharged. -/
 theorem bind_bodyInsertedAt_born (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat) (b : Builtin)
-    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hcalls : BinderCalls Q b metadata args ctx env) (hb : ∀ s, P s → base ≤ s.needs.size)
+    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => CellsBorn s ∧ RecStatic reco ∧ RecKeeps reco) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  exact HeapInsertionBinderExits.bind_bodyInsertedAt Q P base count plan b metadata args ctx env hcalls hb hprobe ι
+  exact HeapInsertionBinderExits.bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb hprobe ι
     hbase hc hp recp reco hkeep hrec s ⟨hs.1, probeFuel_of_born hs.2.2.1 hs.2.2.2 hs.2.1 b args count⟩
 
 /-- The same for the evaluator's own recursive answers: every fuel iterate and production. -/
 theorem bind_bodyInsertedAt_production (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hcalls : BinderCalls Q b metadata args ctx env) (hb : ∀ s, P s → base ≤ s.needs.size)
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => CellsBorn s ∧ (reco = evalUnbounded ∨ ∃ n, reco = evalFuel n)) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  refine bind_bodyInsertedAt_born Q P base count plan b metadata args ctx env hcalls hb hprobe ι hbase hc hp recp
+  refine bind_bodyInsertedAt_born Q P base count plan b metadata args ctx hcalls hb hprobe ι hbase hc hp recp
     reco hkeep hrec s ⟨hs.1, hs.2.1, ?_, ?_⟩
   · rcases hs.2.2 with rfl | ⟨n, rfl⟩
     · exact recStatic_evalUnbounded
@@ -1802,8 +1802,8 @@ theorem settles_of_nonmiss (rec : EvalRec) (n a : Nat) (s : EvalState)
     exact False.elim (h (congrArg Prod.fst (run_at_residual rec n a s b t hr 0)))
 
 private theorem afterProbe_exits (rec : EvalRec) (b : Builtin) (m : SequenceBuiltinMetadata) (ctx : EvalCtx)
-    (env : ValEnv) (ci : CallableCallItem) (rest : List CallableCallItem) (slice suffix) :
-    OkPost (HeapInsertionBinderExits.afterProbe rec b m ctx env ci rest) (· ≠ .retainedSlice slice suffix) := by
+    (ci : CallableCallItem) (rest : List CallableCallItem) (slice suffix) :
+    OkPost (HeapInsertionBinderExits.afterProbe rec b m ctx ci rest) (· ≠ .retainedSlice slice suffix) := by
   unfold HeapInsertionBinderExits.afterProbe
   refine okPost_bind_any fun item => ?_
   cases item.value? with
@@ -1823,21 +1823,21 @@ private theorem afterProbe_exits (rec : EvalRec) (b : Builtin) (m : SequenceBuil
     This covers the retained-slice exit at arbitrary public entries, independently of any heap invariant or
     replay. The successful walk and the extra-fuel walk therefore have identical exit states as well as slices. -/
 theorem retained_exit_settles (b : Builtin) (m : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) (s t : EvalState) (slice suffix)
-    (run : (evalUnbounded (.bindSequenceBuiltinArguments b m args ctx env)).runState s =
+    (ctx : EvalCtx) (s t : EvalState) (slice suffix)
+    (run : (evalUnbounded (.bindSequenceBuiltinArguments b m args ctx)).runState s =
       (.ok (.retainedSlice slice suffix), t)) :
     HeapInsertionBinderExits.ProbeSettles evalUnbounded b args s := by
-  let c := EvalCall.bindSequenceBuiltinArguments b m args ctx env
+  let c := EvalCall.bindSequenceBuiltinArguments b m args ctx
   have completes : ProductionCompletes (evalUnbounded c) s := by
     unfold ProductionCompletes
-    change ((evalUnbounded (.bindSequenceBuiltinArguments b m args ctx env)).runState s).1 ≠ _
+    change ((evalUnbounded (.bindSequenceBuiltinArguments b m args ctx)).runState s).1 ≠ _
     rw [run]
     nofun
   have body := (production_unfolds c s completes).trans run
-  change (EvalBody.bindSequenceBuiltinArguments evalUnbounded b m args ctx env).runState s = _ at body
+  change (EvalBody.bindSequenceBuiltinArguments evalUnbounded b m args ctx).runState s = _ at body
   intro ci rest a hi hb ha
   by_cases harity : rest.length = m.suffixArgs.length
-  · rw [HeapInsertionBinderExits.body_eq _ _ _ _ _ _ _ _ hi harity,
+  · rw [HeapInsertionBinderExits.body_eq _ _ _ _ _ _ _ hi harity,
       HeapInsertionBinderExits.probeOf, hb, ha] at body
     simp only [↓reduceIte] at body
     rw [EvalM.bind_runState] at body
@@ -1847,14 +1847,14 @@ theorem retained_exit_settles (b : Builtin) (m : SequenceBuiltinMetadata) (args 
     | error e => cases body
     | ok found =>
       cases found with
-      | none => exact False.elim (afterProbe_exits _ b m ctx env ci rest slice suffix u _ t body rfl)
+      | none => exact False.elim (afterProbe_exits _ b m ctx ci rest slice suffix u _ t body rfl)
       | some found =>
         refine ⟨_, Nat.le_refl _, settles_of_nonmiss evalUnbounded s.needs.size a s ?_⟩
         have h := congrArg Prod.fst hr
         change ((EvalBody.retainedCellSlice? evalUnbounded s.needs.size a).runState s).1 = .ok (some found) at h
         rw [h]
         nofun
-  · rw [HeapInsertionBinderExits.body_arity _ _ _ _ _ _ (by rw [hi]; simp; omega)] at body
+  · rw [HeapInsertionBinderExits.body_arity _ _ _ _ _ (by rw [hi]; simp; omega)] at body
     cases body
 
 /-- Exact remaining obligation for an exhausted original walk, for each insertion length and the full state. -/
@@ -1901,7 +1901,7 @@ theorem fuelStable_of_closed_misses {rec : EvalRec} {a b : Nat} {s t : EvalState
 
 /-- E-26 breakpoint at a binder whose collection probe used every inspection without reaching a terminal. -/
 def exhaustedBinder : EvaluatorDialogue.Stop
-  | .bindSequenceBuiltinArguments b metadata args _ _, s =>
+  | .bindSequenceBuiltinArguments b metadata args _, s =>
       match collectSequenceCallableCallItems args with
       | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector &&
           (residual? evalUnbounded s.needs.size ci.need s).isSome
@@ -1921,13 +1921,13 @@ private theorem all_quiet {stop : EvaluatorDialogue.Stop} : ∀ es : List Evalua
 
 /-- The probe premise at an actual entry. A binder checks arity before probing. -/
 def EntrySettles (entry : EvaluatorDialogue.Entry) : Prop :=
-  ∀ b metadata args ctx env, entry.call = .bindSequenceBuiltinArguments b metadata args ctx env →
+  ∀ b metadata args ctx, entry.call = .bindSequenceBuiltinArguments b metadata args ctx →
     (collectSequenceCallableCallItems args).length = 1 + metadata.suffixArgs.length →
     HeapInsertionBinderExits.ProbeSettles evalUnbounded b args entry.state
 
 private theorem entrySettles_of_quiet {entry : EvaluatorDialogue.Entry}
     (quiet : exhaustedBinder entry.call entry.state = false) : EntrySettles entry := by
-  intro b metadata args ctx env hc arity
+  intro b metadata args ctx hc arity
   intro ci rest a hi hb ha
   rw [hc] at quiet
   have hlen : rest.length = metadata.suffixArgs.length := by simpa [hi, Nat.add_comm] using arity

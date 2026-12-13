@@ -29,9 +29,9 @@ function New-SectionClaim($Module, $Namespace, [string[]]$Names) {
     New-FrozenClaim $layersSection $Module $Namespace $Names -QualifiedCitationOnly
 }
 
-# The module `KatLang` is the model itself; every other module is a laws module.
+# Every claim is about a laws module: the model keeps no declaration for a frozen layer.
 function Get-LeanImport($Module) {
-    if ($Module -ceq 'KatLang') { 'KatLang' } else { "KatLangArityLaws.$Module" }
+    "KatLangArityLaws.$Module"
 }
 
 # The names here are the spellings used in the ledger. A supported import can re-export
@@ -66,7 +66,7 @@ $claims = @(
         'legacy_refusalFor_default', 'legacy_dependsBelow_note', 'legacy_answers_foldl'
         'reuseRetainedCell_corresponds', 'reuseRetainedCell_enters_channel', 'erase_cellAddresses'
         'reuseRetainedCell_soundI', 'Corresponds.derived', 'synthetic_least_without_reads'
-        'synthetic_reads_without_least', 'erase_aliasCells', 'erase_aliasCells_text', 'withLeastState_erase'
+        'synthetic_reads_without_least', 'erase_aliasCells', 'withLeastState_erase'
         'erase_withLeastState', 'consistent_state_iff_derived'
     )
     New-FrozenClaim 'E-31' 'CellInputsErasureReplay' 'KatLang.CellInputsErasure' @(
@@ -85,12 +85,7 @@ $claims = @(
         'HeapInsertion.historicalShiftBound'
     ) -QualifiedCitationOnly
 
-    # Every declaration the policy's section names: the part of the live model that only frozen layers still need,
-    # and the former form of each layer that no row above covers.
-    New-SectionClaim 'KatLang' 'KatLang' @(
-        'AliasChaseKey.raw', 'AliasBindingCellKey.raw', 'AliasChaseFields.legacyText'
-        'AliasBindingCellFields.legacyText', 'hostMarksPrefix'
-    )
+    # Every declaration the policy's section names: the former form of each layer that no row above covers.
     New-SectionClaim 'HeapInsertionCalls' 'KatLang.HeapInsertion' @(
         'historicalShiftBound'
     )
@@ -135,7 +130,7 @@ KatLang.HeapInsertionPendingCandidates.Witness.tables_differ theorem 2e423d72c87
 KatLang.StageControlCheck.check_ok theorem 00e296df6859cfe1
 KatLang.StageControlCheck.check_refused theorem 1c6cd2700fba785c
 KatLang.StageControlCheck.check_stateless theorem 77e32d0db6f390e3
-KatLang.StageControlCheck.current_refuses theorem 5fb44b7b0a84d96a
+KatLang.StageControlCheck.current_refuses theorem 5cb0bfbb1919234e
 KatLang.StageControlCheck.isCallbackControl def 1ae019753f63c207 3d21729a17c8b5e1
 KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b e706ddcc529497b4
 KatLang.StageControlCheck.stageControls? def 62ea23749dcc137a b2a04083936cfc77
@@ -144,7 +139,7 @@ KatLang.StageControlCheck.Witness.bound def 5487b7448d217c90 e1aa65e91b11af7a
 KatLang.StageControlCheck.Witness.current_fails theorem a61f17c7b62564aa
 KatLang.StageControlCheck.Witness.mapMetadata def 11c4144a975d1a2b 81abbe4cb435268c
 KatLang.StageControlCheck.Witness.noSlot def 11c4144a975d1a2b 3051a7f94565a24f
-KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 f5a9683881a1bef8
+KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 0be7b2c758873556
 '@
 }
 

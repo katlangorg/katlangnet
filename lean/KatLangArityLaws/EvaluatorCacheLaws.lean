@@ -940,9 +940,9 @@ theorem pres_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List
   | nil => unfold EvalBody.evalSequenceConstructCounted.loop; pres_tac_mid
   | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; pres_tac_mid
 
-theorem pres_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem pres_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    Preserves R (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items) := by
+    Preserves R (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
   induction descriptors generalizing items with
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pres_tac_mid)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pres_tac_mid)
@@ -1262,8 +1262,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_pres (rec : EvalRec) (hrec 
     Preserves R (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; pres_tac
 
-theorem EvalBody.evalArgumentValueCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Preserves R (EvalBody.evalArgumentValueCounted rec arg ctx env) := by
+theorem EvalBody.evalArgumentValueCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (arg : ResolvedArgumentAlgorithm) :
+    Preserves R (EvalBody.evalArgumentValueCounted rec arg) := by
   unfold EvalBody.evalArgumentValueCounted; pres_tac
 
 /-- CACHE-PUB-1: a property request's calculation — a read's demand or an invocation's fresh
@@ -1284,8 +1284,8 @@ theorem EvalBody.evalResolvedCallbackCallCounted_pres (rec : EvalRec) (hrec : �
     Preserves R (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; pres_tac
 
-theorem EvalBody.demandSequenceBuiltinCallItemValue_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    Preserves R (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) := by
+theorem EvalBody.demandSequenceBuiltinCallItemValue_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (item : CallableCallItem) (ctx : EvalCtx) :
+    Preserves R (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; pres_tac
 
 theorem EvalBody.staticReferenceTerminal_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (owner : Algorithm) (reference : Expr) (ctx : EvalCtx) :
@@ -1317,8 +1317,8 @@ theorem retainedCollectorBuiltin_pres (rec : EvalRec) (hrec : ∀ c, Preserves R
   unfold retainedCollectorBuiltin argumentViewBuiltin NeedDemand.materialize; pres_tac
 
 set_option maxHeartbeats 2000000 in
-theorem EvalBody.bindSequenceBuiltinArguments_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Preserves R (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) := by
+theorem EvalBody.bindSequenceBuiltinArguments_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    Preserves R (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; pres_tac
 
 theorem EvalBody.evalReduceCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -1504,13 +1504,13 @@ theorem evalStep_preserves
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_pres rec hrec rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_pres rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_pres rec hrec a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_pres rec hrec arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_pres rec hrec arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact hprop rec hrec accessKind owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_pres rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_pres rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_pres rec hrec callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_pres rec hrec item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_pres rec hrec b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_pres rec hrec item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_pres rec hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_pres rec hrec collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_pres rec hrec start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_pres rec hrec collection transformAlg ctx env
@@ -1595,13 +1595,13 @@ theorem evalStep_preserves_other (rec : EvalRec) (hrec : ∀ c, Preserves R (rec
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_pres rec hrec rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_pres rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_pres rec hrec a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_pres rec hrec arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_pres rec hrec arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => cases hc
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_pres rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_pres rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_pres rec hrec callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_pres rec hrec item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_pres rec hrec b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_pres rec hrec item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_pres rec hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_pres rec hrec collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_pres rec hrec start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_pres rec hrec collection transformAlg ctx env

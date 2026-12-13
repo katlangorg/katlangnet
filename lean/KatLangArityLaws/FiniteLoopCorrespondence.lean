@@ -1786,9 +1786,9 @@ def loopCapture (rec : EvalRec) (bindings : NeedEnv) : EvalM (ResolvedArgumentAl
   pure (stepArgument stepCell, initialCells)
 
 /-- The `repeat` arm's count demand. -/
-def countDemand (rec : EvalRec) (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx)
-    (env : ValEnv) : EvalM Int := do
-  expectInt (<- rec.evalArgumentValue { c with need := (<- boundCell bindings "count") } ctx env)
+def countDemand (rec : EvalRec) (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv)
+    : EvalM Int := do
+  expectInt (<- rec.evalArgumentValue { c with need := (<- boundCell bindings "count") })
 
 /-- A driver, then the loop's separate final boundary (LOOP-07): the final state's cells are
     demanded by address; a written slot plays no part in materialization. -/
@@ -1810,7 +1810,7 @@ def whileAfterSetup (rec : EvalRec) (step : ResolvedArgumentAlgorithm) (ctx : Ev
 /-- The `repeat` arm once its binding is formed. -/
 def repeatTail (rec : EvalRec) (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx)
     (env : ValEnv) : EvalM CountedResult := do
-  let ((step, initialCells), n) <- metaRepeatSetup (loopCapture rec bindings) (countDemand rec c bindings ctx env)
+  let ((step, initialCells), n) <- metaRepeatSetup (loopCapture rec bindings) (countDemand rec c bindings)
   if n < 0 then
     .error (Error.illegalInEval "Repeat count must be >= 0")
   else
@@ -2318,7 +2318,7 @@ theorem repeat_tail_capture_ok (c : ResolvedArgumentAlgorithm) (bindings : NeedE
     (env : ValEnv) (s s₃ : EvalState) (step : ResolvedArgumentAlgorithm) (cells : List NeedSupply.Sourced)
     (h : (loopCapture evalUnbounded bindings).runState s = (.ok (step, cells), s₃)) :
     (repeatTail evalUnbounded c bindings ctx env).runState s =
-      (match (countDemand evalUnbounded c bindings ctx env).runState s₃ with
+      (match (countDemand evalUnbounded c bindings).runState s₃ with
        | (.error e, t) => (.error e, t)
        | (.ok n, s₄) =>
          if n < 0 then (.error (Error.illegalInEval "Repeat count must be >= 0"), s₄)
@@ -2328,7 +2328,7 @@ theorem repeat_tail_capture_ok (c : ResolvedArgumentAlgorithm) (bindings : NeedE
   unfold repeatTail
   rw [EvalM.bind_runState, KatLang.MetaLoopLaws.repeat_setup_order, h]
   dsimp only
-  rcases (countDemand evalUnbounded c bindings ctx env).runState s₃ with ⟨_ | n, s₄⟩
+  rcases (countDemand evalUnbounded c bindings).runState s₃ with ⟨_ | n, s₄⟩
   · rfl
   · dsimp only
     by_cases hn : n < 0
@@ -2339,7 +2339,7 @@ theorem repeat_tail_capture_ok (c : ResolvedArgumentAlgorithm) (bindings : NeedE
 theorem repeat_count_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan cnt stepCell : Nat)
     (s s₂ s₃ t : EvalState) (sourced : List NeedSupply.Sourced) (e : Error) (he : e ≠ .fuelExhausted)
     (h : RepeatPrefix a c ctx env plan cnt s) (hc : CaptureRun plan (adapterRead s plan) s₂ s₃ sourced stepCell)
-    (hcount : (countDemand evalUnbounded c (repeatBindings s cnt) ctx env).runState s₃ = (.error e, t)) :
+    (hcount : (countDemand evalUnbounded c (repeatBindings s cnt)).runState s₃ = (.error e, t)) :
     (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.error e.nestMissingOutput, t) := by
   have hbody : (repeatBody evalUnbounded a c ctx env).runState s = (.error e, t) := by
     rw [repeat_body_prefix a c ctx env plan cnt s h,
@@ -2353,7 +2353,7 @@ theorem repeat_count_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (
 theorem repeat_negative_count (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan cnt stepCell : Nat)
     (s s₂ s₃ s₄ : EvalState) (sourced : List NeedSupply.Sourced) (n : Int) (hn : n < 0)
     (h : RepeatPrefix a c ctx env plan cnt s) (hc : CaptureRun plan (adapterRead s plan) s₂ s₃ sourced stepCell)
-    (hcount : (countDemand evalUnbounded c (repeatBindings s cnt) ctx env).runState s₃ = (.ok n, s₄)) :
+    (hcount : (countDemand evalUnbounded c (repeatBindings s cnt)).runState s₃ = (.ok n, s₄)) :
     (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s =
       (.error (Error.illegalInEval "Repeat count must be >= 0"), s₄) := by
   have hbody : (repeatBody evalUnbounded a c ctx env).runState s =
@@ -2369,7 +2369,7 @@ structure RepeatSetup (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : V
     (s s₂ s₃ s₄ : EvalState) (sourced : List NeedSupply.Sourced) (stepCell : Nat) (n : Int) (name : String) : Prop
     extends RepeatPrefix a c ctx env plan cnt s where
   capture : CaptureRun plan (adapterRead s plan) s₂ s₃ sourced stepCell
-  count : (countDemand evalUnbounded c (repeatBindings s cnt) ctx env).runState s₃ = (.ok n, s₄)
+  count : (countDemand evalUnbounded c (repeatBindings s cnt)).runState s₃ = (.ok n, s₄)
   nonnegative : 0 ≤ n
   stepName : (loopStepName "repeat" (stepArgument stepCell)).runState s₄ = (.ok name, s₄)
 
@@ -2612,10 +2612,9 @@ theorem repeatBindings_cells (s : EvalState) (cnt : Nat) :
   simp [repeatBindings, lookupAssoc]
 
 /-- The count demand reads the count's ORIGINAL bound cell through the ordinary argument VALUE. -/
-theorem countDemand_run (c : ResolvedArgumentAlgorithm) (s₀ s : EvalState) (cnt : Nat) (ctx : EvalCtx)
-    (env : ValEnv) :
-    (countDemand evalUnbounded c (repeatBindings s₀ cnt) ctx env).runState s =
-      (evalArgumentValue { c with need := cnt } ctx env >>= expectInt).runState s := by
+theorem countDemand_run (c : ResolvedArgumentAlgorithm) (s₀ s : EvalState) (cnt : Nat) :
+    (countDemand evalUnbounded c (repeatBindings s₀ cnt)).runState s =
+      (evalArgumentValue { c with need := cnt } >>= expectInt).runState s := by
   unfold countDemand
   rw [EvalM.bind_runState, boundCell_run _ "count" cnt s (repeatBindings_cells s₀ cnt).2]
   rfl

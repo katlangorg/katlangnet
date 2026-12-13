@@ -542,7 +542,7 @@ def ConsumerCalls (Q : EvalCall → Prop) (b : Builtin) (metadata : SequenceBuil
     (env : ValEnv) : Prop :=
   (∀ a, Q (.evalArgumentViewBuiltin b a)) ∧ (∀ a, Q (.demandNeedRecursive a)) ∧
     (b = .reduceBuiltin →
-      (∀ item, Q (.demandSequenceBuiltinCallItemValue item ctx env)) ∧
+      (∀ item, Q (.demandSequenceBuiltinCallItemValue item ctx)) ∧
       (∀ controls, Q (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0)) ∧
       ∀ collection stepAlg start, Q (.evalReduceCounted collection stepAlg start ctx env))
 
@@ -623,10 +623,9 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) (hadm : ConsumerAdmissible P)
     {D : EvalState → Prop}
     (hbind : SimOn D P ι (shiftBound ι.site)
-      (recp.bindSequenceBuiltinArguments b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env))
-      (reco.bindSequenceBuiltinArguments b metadata args ctx env)) :
-    SimOn (fun s => D s ∧ ¬ PendingAt b metadata args ctx env reco s) AnyState ι (shiftCounted ι.site)
+      (recp.bindSequenceBuiltinArguments b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
+      (reco.bindSequenceBuiltinArguments b metadata args ctx)) :
+    SimOn (fun s => D s ∧ ¬ PendingAt b metadata args ctx reco s) AnyState ι (shiftCounted ι.site)
       (EvalBody.applyBuiltinCountedSequence recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
         (shiftValEnv ι.site env))
       (EvalBody.applyBuiltinCountedSequence reco b metadata args ctx env) := by
@@ -720,14 +719,13 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
       dsimp only
       obtain ⟨hitem, hstep, hfold⟩ := hreduce rfl
       have hinit : ∀ initial, Sim P ι (shiftCounted ι.site)
-          (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site initial) (shiftCtx ι.site ctx)
-              (shiftValEnv ι.site env) >>= fun demanded =>
+          (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site initial) (shiftCtx ι.site ctx) >>= fun demanded =>
             demandedSequenceBuiltinValue .reduceBuiltin reduceInitialDescriptor demanded >>= fun value =>
               pure (value, value.valueCount))
-          (reco.demandSequenceBuiltinCallItemValue initial ctx env >>= fun demanded =>
+          (reco.demandSequenceBuiltinCallItemValue initial ctx >>= fun demanded =>
             demandedSequenceBuiltinValue .reduceBuiltin reduceInitialDescriptor demanded >>= fun value =>
               pure (value, value.valueCount)) := fun initial =>
-        (sim_demandItem ι hans initial ctx env (hitem initial)).bind (fun demanded =>
+        (sim_demandItem ι hans initial ctx (hitem initial)).bind (fun demanded =>
           (sim_demandedValue ι _ _ demanded).bind (fun value => sim_pure_eq ι (by rw [valueCount_shift]; rfl)))
       refine SimOn.bindTo htop (sim_expectDeferred ι _ _ controls 1) (fun initial => ?_)
       by_cases he : input.items.isEmpty = true
@@ -753,18 +751,17 @@ theorem sim_consumer (hans : Answers Q P ι recp reco) (b : Builtin) (metadata :
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) (hadm : ConsumerAdmissible P)
     {D : EvalState → Prop}
     (hbind : SimOn D P ι (shiftBound ι.site)
-      (recp.bindSequenceBuiltinArguments b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env))
-      (reco.bindSequenceBuiltinArguments b metadata args ctx env)) :
+      (recp.bindSequenceBuiltinArguments b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
+      (reco.bindSequenceBuiltinArguments b metadata args ctx)) :
     SimOn D AnyState ι (shiftCounted ι.site)
       (EvalBody.applyBuiltinCountedSequence recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
         (shiftValEnv ι.site env))
       (EvalBody.applyBuiltinCountedSequence reco b metadata args ctx env) := by
   refine ⟨fun s hs => ?_, fun _ _ _ => trivial⟩
-  by_cases hp : PendingAt b metadata args ctx env reco s
+  by_cases hp : PendingAt b metadata args ctx reco s
   · obtain ⟨cs, controls, t, ho⟩ := hp
-    change (reco.bindSequenceBuiltinArguments b metadata args ctx env).runState s = _ at ho
-    have hne : ((reco.bindSequenceBuiltinArguments b metadata args ctx env).runState s).1 ≠
+    change (reco.bindSequenceBuiltinArguments b metadata args ctx).runState s = _ at ho
+    have hne : ((reco.bindSequenceBuiltinArguments b metadata args ctx).runState s).1 ≠
         .error .fuelExhausted := by rw [ho]; nofun
     have ht := hbind.2 s hs hne
     obtain ⟨hr, hstate⟩ := (hbind.1 s hs).2 hne
@@ -785,9 +782,9 @@ open KatLang.HeapInsertionBinderExits (BinderCalls ProbeFuel CellInputsBlind sim
 /-- **The binder's failure**: the consumer fails with the binder's error, in the binder's final state. -/
 theorem failure_run (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {e : Error}
-    (hbind : (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s₀ = (.error e, s₁)) :
+    (hbind : (rec.bindSequenceBuiltinArguments b metadata args ctx).runState s₀ = (.error e, s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence b metadata args ctx env)).runState s₀ = (.error e, s₁) := by
-  show (rec.bindSequenceBuiltinArguments b metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments b metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
 
 /-- **THE CONSUMER'S FRAGMENT OF `BodyInserted`** (`HeapInsertionPendingStages.BodyInsertedAt`) at every call
@@ -796,7 +793,7 @@ theorem failure_run (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMet
     `P` implies the insertion frame, and `P` survives the consumer's own allocations that a request follows. -/
 theorem consumer_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx env))
+    (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
     (hcalls : ConsumerCalls Q b metadata ctx env) (hframe : ∀ s, P s → Frame base plan s)
     (hadm : ConsumerAdmissible P) :
     BodyInsertedAt Q P base count plan (.applyBuiltinCountedSequence b metadata args ctx env) (fun _ _ => True) := by
@@ -804,9 +801,9 @@ theorem consumer_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop)
   have hans := answers_of hkeep hrec
   have hplan : ι.plan < ι.base := by rw [hbase, hp]; exact (hframe s hs.1).1
   have hb : ∀ t, P t → ι.base ≤ t.needs.size := fun t ht => by rw [hbase]; exact (hframe t ht).2.1
-  by_cases hpending : PendingAt b metadata args ctx env reco s
+  by_cases hpending : PendingAt b metadata args ctx reco s
   · exact consumer_pending_bodyInsertedAt Q P base count plan b metadata args ctx env hQ hframe
-      ι hbase hcount hp recp reco hkeep hrec s ⟨hs.1, (pendingExitAt_iff b metadata args ctx env reco s).2 hpending⟩
+      ι hbase hcount hp recp reco hkeep hrec s ⟨hs.1, (pendingExitAt_iff b metadata args ctx reco s).2 hpending⟩
   · exact (sim_consumer_nonpending ι hans b metadata args ctx env hcalls hplan hb hadm (hans _ hQ)).1 s
       ⟨hs.1, hpending⟩
 
@@ -814,14 +811,14 @@ theorem consumer_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop)
     is fuel-stable, beside the consumer's, from every state. -/
 theorem collection_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx env))
-    (hbinder : BinderCalls Q b metadata args ctx env) (hcalls : ConsumerCalls Q b metadata ctx env)
+    (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
+    (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q b metadata ctx env)
     (hframe : ∀ s, P s → Frame base plan s) (hadm : ConsumerAdmissible P)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
         (fun reco s => ProbeFuel reco b args count s) ∧
       BodyInsertedAt Q P base count plan (.applyBuiltinCountedSequence b metadata args ctx env) (fun _ _ => True) :=
-  ⟨bind_bodyInsertedAt Q P base count plan b metadata args ctx env hbinder (fun s hs => (hframe s hs).2.1) hprobe,
+  ⟨bind_bodyInsertedAt Q P base count plan b metadata args ctx hbinder (fun s hs => (hframe s hs).2.1) hprobe,
     consumer_bodyInsertedAt Q P base count plan b metadata args ctx env hQ hcalls hframe hadm⟩
 
 /-- **THE CONSUMER OVER THE BINDER'S BODY.** One evaluator step more: the consumer's binder request is answered by
@@ -836,13 +833,13 @@ theorem consumer_after_bind (ι : Insertion) (Q Q' : EvalCall → Prop) (P : Eva
       (recp (shiftCall ι.site c)) (reco c))
     (hbodies : Answers Q' P ι (evalStep recp) (evalStep reco))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hbinder : BinderCalls Q b metadata args ctx env) (hcalls : ConsumerCalls Q' b metadata ctx env)
+    (env : ValEnv) (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q' b metadata ctx env)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) (hadm : ConsumerAdmissible P)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
     SimOn (fun s => P s ∧ ProbeFuel reco b args ι.cells.length s) AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
   sim_consumer ι hbodies b metadata args ctx env hcalls hplan hb hadm
-    (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx env hbinder hprobe)
+    (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hbinder hprobe)
 
 end KatLang.HeapInsertionConsumerExits

@@ -227,7 +227,7 @@ theorem evalStep_runValue (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValE
 theorem evalStep_atoms (rec : EvalRec) (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     evalStep rec (.applyBuiltinCounted .atomsBuiltin [a] ctx env) =
       withNestedMissingOutput (do
-        let r <- rec.evalArgumentValue a ctx env
+        let r <- rec.evalArgumentValue a
         if let .argView _ := r then
           .error (Error.typeMismatch (argumentViewUnsupportedMessage "atoms"))
         let r <- materializeVia rec.demandNeedRecursive r
@@ -316,7 +316,7 @@ theorem pathSim_links_nil (pe : Expr) (prev : Result) (holds : Bool) (ctx : Eval
 theorem pathSim_atoms (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     {D : List PathCell → EvalState → Prop}
     (harg : PathSim D G ι (shiftCounted ι.site)
-      (recp (shiftCall ι.site (.evalArgumentValueCounted a ctx env))) (reco (.evalArgumentValueCounted a ctx env))) :
+      (recp (shiftCall ι.site (.evalArgumentValueCounted a))) (reco (.evalArgumentValueCounted a))) :
     PathSim D G ι (shiftCounted ι.site)
       (evalStep recp (shiftCall ι.site (.applyBuiltinCounted .atomsBuiltin [a] ctx env)))
       (evalStep reco (.applyBuiltinCounted .atomsBuiltin [a] ctx env)) := by
@@ -325,8 +325,8 @@ theorem pathSim_atoms (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : Val
   rw [evalStep_atoms, evalStep_atoms]
   refine PathSim.nested ?_
   have hval : PathSim D G ι (shiftResult ι.site)
-      (recp.evalArgumentValue (shiftArgument ι.site a) (shiftCtx ι.site ctx) (shiftValEnv ι.site env))
-      (reco.evalArgumentValue a ctx env) :=
+      (recp.evalArgumentValue (shiftArgument ι.site a))
+      (reco.evalArgumentValue a) :=
     harg.bind (fun out => pathSim_pure (fun _ _ h => h) ι (shiftResult ι.site) out.1)
   refine hval.bind (fun r => ?_)
   have htail : ∀ r : Result, PathSim G G ι (shiftCounted ι.site)
@@ -401,8 +401,8 @@ theorem pathSim_consumer_materializing (b : Builtin) (hb : b = .containsBuiltin 
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     {D : List PathCell → EvalState → Prop}
     (hbind : PathSim D G ι (shiftBound ι.site)
-      (recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env)))
-      (reco (.bindSequenceBuiltinArguments b metadata args ctx env)))
+      (recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx)))
+      (reco (.bindSequenceBuiltinArguments b metadata args ctx)))
     (hview : ∀ a, PathSim G G ι (shiftCounted ι.site)
       (recp (shiftCall ι.site (.evalArgumentViewBuiltin b a))) (reco (.evalArgumentViewBuiltin b a))) :
     PathSim D G ι (shiftCounted ι.site)
@@ -541,10 +541,10 @@ def atomsStep (N : Nested ι recp reco) (a : ResolvedArgumentAlgorithm) (ctx : E
     Step ι (shiftCounted ι.site) (evalStep recp (shiftCall ι.site (.applyBuiltinCounted .atomsBuiltin [a] ctx env)))
       (evalStep reco (.applyBuiltinCounted .atomsBuiltin [a] ctx env)) := by
   have hval : Step ι (shiftResult ι.site)
-      (recp.evalArgumentValue (shiftArgument ι.site a) (shiftCtx ι.site ctx) (shiftValEnv ι.site env))
-      (reco.evalArgumentValue a ctx env) :=
-    (asStep (shiftCounted ι.site) (recp (shiftCall ι.site (.evalArgumentValueCounted a ctx env)))
-      (reco (.evalArgumentValueCounted a ctx env))).map Prod.fst Prod.fst (fun _ => rfl)
+      (recp.evalArgumentValue (shiftArgument ι.site a))
+      (reco.evalArgumentValue a) :=
+    (asStep (shiftCounted ι.site) (recp (shiftCall ι.site (.evalArgumentValueCounted a)))
+      (reco (.evalArgumentValueCounted a))).map Prod.fst Prod.fst (fun _ => rfl)
   have htail : ∀ r : Result, Step ι (shiftCounted ι.site)
       (materializeVia recp.demandNeedRecursive (shiftResult ι.site r) >>= fun r =>
         pure (makeCollectionListResult ((Result.languageAtoms r).map Result.atom)))
@@ -617,8 +617,8 @@ def containsStep (N : Nested ι recp reco) (metadata : SequenceBuiltinMetadata) 
     (shiftCtx ι.site ctx) (shiftValEnv ι.site env)) _
   unfold EvalBody.applyBuiltinCountedSequence
   refine (asStep (shiftBound ι.site)
-    (recp (shiftCall ι.site (.bindSequenceBuiltinArguments .containsBuiltin metadata args ctx env)))
-    (reco (.bindSequenceBuiltinArguments .containsBuiltin metadata args ctx env))).bind (fun r => ?_)
+    (recp (shiftCall ι.site (.bindSequenceBuiltinArguments .containsBuiltin metadata args ctx)))
+    (reco (.bindSequenceBuiltinArguments .containsBuiltin metadata args ctx))).bind (fun r => ?_)
   cases r with
   | argumentView a => exact asStep _ _ _
   | retainedSlice slice controls =>
@@ -643,8 +643,8 @@ def distinctStep (N : Nested ι recp reco) (metadata : SequenceBuiltinMetadata) 
     (shiftCtx ι.site ctx) (shiftValEnv ι.site env)) _
   unfold EvalBody.applyBuiltinCountedSequence
   refine (asStep (shiftBound ι.site)
-    (recp (shiftCall ι.site (.bindSequenceBuiltinArguments .distinctBuiltin metadata args ctx env)))
-    (reco (.bindSequenceBuiltinArguments .distinctBuiltin metadata args ctx env))).bind (fun r => ?_)
+    (recp (shiftCall ι.site (.bindSequenceBuiltinArguments .distinctBuiltin metadata args ctx)))
+    (reco (.bindSequenceBuiltinArguments .distinctBuiltin metadata args ctx))).bind (fun r => ?_)
   cases r with
   | argumentView a => exact asStep _ _ _
   | retainedSlice slice controls =>

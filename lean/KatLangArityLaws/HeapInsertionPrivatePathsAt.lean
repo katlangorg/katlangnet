@@ -225,7 +225,7 @@ def tail (recp reco : EvalRec) (vis : List Nat) (v : Result) :
     exact unchanged _ _ (by simp [shiftCounted, shiftResult, Result.valueCount])
 
 private abbrev argument (a : Nat) : EvalCall :=
-  .evalArgumentValueCounted (suppliedArg a none) EvalCtx.empty []
+  .evalArgumentValueCounted (suppliedArg a none)
 
 private abbrev application (source path : Nat) : EvalCall :=
   .applyBuiltinCounted .materializedBuiltin [suppliedArg source none, suppliedArg path none] EvalCtx.empty []
@@ -296,7 +296,7 @@ theorem materialized_production_at (ι : Insertion) (source : Nat) (r : PathCell
       (evalUnbounded (shiftCall ι.site (application source r.cell))) (evalUnbounded (application source r.cell)) := by
   apply pathSim_production
   apply materialized_body_at
-  obtain ⟨_, _, ho, hp⟩ := pathRead_production ι S s r hf.1.2.1 hf.2 hr none EvalCtx.empty []
+  obtain ⟨_, _, ho, hp⟩ := pathRead_production ι S s r hf.1.2.1 hf.2 hr none
   change (evalUnbounded (argument (ι.site.addr r.cell))).runState _ = _ at hp
   change (evalUnbounded (argument r.cell)).runState _ = _ at ho
   unfold ReplyAt

@@ -599,9 +599,9 @@ theorem disc_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List
   | nil => unfold EvalBody.evalSequenceConstructCounted.loop; disc_tac_base
   | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; disc_tac_base
 
-theorem disc_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem disc_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    Disciplined (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items) := by
+    Disciplined (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
   induction descriptors generalizing items with
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; disc_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; disc_tac_base)
@@ -967,8 +967,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_disciplined (rec : EvalRec)
     Disciplined (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; disc_tac
 
-theorem EvalBody.evalArgumentValueCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Disciplined (EvalBody.evalArgumentValueCounted rec arg ctx env) := by
+theorem EvalBody.evalArgumentValueCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (arg : ResolvedArgumentAlgorithm) :
+    Disciplined (EvalBody.evalArgumentValueCounted rec arg) := by
   unfold EvalBody.evalArgumentValueCounted; disc_tac
 
 /-- CACHE-PUB-1: a property request's calculation (a read's demand, an invocation's fresh call) is
@@ -1003,8 +1003,8 @@ theorem EvalBody.evalResolvedCallbackCallCounted_disciplined (rec : EvalRec) (hr
     Disciplined (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; disc_tac
 
-theorem EvalBody.demandSequenceBuiltinCallItemValue_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    Disciplined (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) := by
+theorem EvalBody.demandSequenceBuiltinCallItemValue_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (item : CallableCallItem) (ctx : EvalCtx) :
+    Disciplined (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; disc_tac
 
 theorem EvalBody.staticReferenceTerminal_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (owner : Algorithm) (reference : Expr) (ctx : EvalCtx) :
@@ -1036,8 +1036,8 @@ theorem retainedCollectorBuiltin_disciplined (rec : EvalRec) (hrec : ∀ c, Disc
   unfold retainedCollectorBuiltin argumentViewBuiltin NeedDemand.materialize; disc_tac
 
 set_option maxHeartbeats 2000000 in
-theorem EvalBody.bindSequenceBuiltinArguments_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Disciplined (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) := by
+theorem EvalBody.bindSequenceBuiltinArguments_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    Disciplined (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; disc_tac
 
 theorem EvalBody.evalReduceCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -1219,13 +1219,13 @@ theorem evalStep_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c))
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_disciplined rec hrec rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_disciplined rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_disciplined rec hrec a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_disciplined rec hrec arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_disciplined rec hrec arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_disciplined rec hrec accessKind owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_disciplined rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_disciplined rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_disciplined rec hrec callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_disciplined rec hrec item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_disciplined rec hrec b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_disciplined rec hrec item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_disciplined rec hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_disciplined rec hrec collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_disciplined rec hrec start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_disciplined rec hrec collection transformAlg ctx env

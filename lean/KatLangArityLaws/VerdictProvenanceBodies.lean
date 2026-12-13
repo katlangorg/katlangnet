@@ -327,10 +327,10 @@ theorem sequenceConstructLoop_spec (ctx : EvalCtx) (env : ValEnv) : ∀ (leaves 
   | nil => intro P hP items hreq; unfold EvalBody.evalSequenceConstructCounted.loop; vt_tac
   | cons e rest ih => intro P hP items hreq; unfold EvalBody.evalSequenceConstructCounted.loop; vt_tac
 
-theorem prepareControls_spec (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
+theorem prepareControls_spec (b : Builtin) (ctx : EvalCtx) :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {P : Array NeedCell → Prop} (_hP : HMono P)
-      (items : List CallableCallItem) (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ ItemLV h items),
-    SoundI P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items)
+      (items : List CallableCallItem) (_hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items),
+    SoundI P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
       (fun xs h => SuffixLV h xs) := by
   intro descriptors
   induction descriptors with
@@ -402,12 +402,12 @@ theorem sequenceConstructLoop_app {rec : EvalRec} (hrec : RecSound rec) {ctx : E
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h items) :
     SoundI P (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) (fun r h => CRV h r) :=
   fun hP => sequenceConstructLoop_spec hrec ctx env leaves hP items hreq hP
-theorem prepareControls_app {rec : EvalRec} (hrec : RecSound rec) {b : Builtin} {ctx : EvalCtx} {env : ValEnv}
+theorem prepareControls_app {rec : EvalRec} (hrec : RecSound rec) {b : Builtin} {ctx : EvalCtx}
     {descriptors : List SequenceBuiltinSuffixArgDescriptor} {P : Array NeedCell → Prop} {items : List CallableCallItem}
-    (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ ItemLV h items) :
-    SoundI P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items)
+    (hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items) :
+    SoundI P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
       (fun xs h => SuffixLV h xs) :=
-  fun hP => prepareControls_spec hrec b ctx env descriptors hP items hreq hP
+  fun hP => prepareControls_spec hrec b ctx descriptors hP items hreq hP
 theorem reduceChain_app {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv}
     {items : List CountedResult} {P : Array NeedCell → Prop} {accumulator : Nat}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ accumulator < h.size) :
@@ -765,8 +765,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_sound (rec : EvalRec) (hrec
     SoundI (CallPre (.evalZeroArgumentDemandOutputCounted a ctx env)) (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) (CallPost (.evalZeroArgumentDemandOutputCounted a ctx env)) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; vt_tac
 
-theorem EvalBody.evalArgumentValueCounted_sound (rec : EvalRec) (hrec : RecSound rec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    SoundI (CallPre (.evalArgumentValueCounted arg ctx env)) (EvalBody.evalArgumentValueCounted rec arg ctx env) (CallPost (.evalArgumentValueCounted arg ctx env)) := by
+theorem EvalBody.evalArgumentValueCounted_sound (rec : EvalRec) (hrec : RecSound rec) (arg : ResolvedArgumentAlgorithm) :
+    SoundI (CallPre (.evalArgumentValueCounted arg)) (EvalBody.evalArgumentValueCounted rec arg) (CallPost (.evalArgumentValueCounted arg)) := by
   unfold EvalBody.evalArgumentValueCounted; vt_tac
 
 theorem EvalBody.evalConditionalCallbackCallCounted_sound (rec : EvalRec) (hrec : RecSound rec) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
@@ -781,8 +781,8 @@ theorem EvalBody.evalResolvedCallbackCallCounted_sound (rec : EvalRec) (hrec : R
     SoundI (CallPre (.evalResolvedCallbackCallCounted callee args ctx env calleeName)) (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) (CallPost (.evalResolvedCallbackCallCounted callee args ctx env calleeName)) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; vt_tac
 
-theorem EvalBody.demandSequenceBuiltinCallItemValue_sound (rec : EvalRec) (hrec : RecSound rec) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    SoundI (CallPre (.demandSequenceBuiltinCallItemValue item ctx env)) (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) (CallPost (.demandSequenceBuiltinCallItemValue item ctx env)) := by
+theorem EvalBody.demandSequenceBuiltinCallItemValue_sound (rec : EvalRec) (hrec : RecSound rec) (item : CallableCallItem) (ctx : EvalCtx) :
+    SoundI (CallPre (.demandSequenceBuiltinCallItemValue item ctx)) (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) (CallPost (.demandSequenceBuiltinCallItemValue item ctx)) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; vt_tac
 
 theorem staticReferenceTerminal_spec {rec : EvalRec} (hrec : RecSound rec) (owner : Algorithm) (reference : Expr) (ctx : EvalCtx)
@@ -886,8 +886,8 @@ theorem retainedCollectorBuiltin_spec {P : Array NeedCell → Prop} {demand : Na
 attribute [vt_spec] retainedCollectorBuiltin_spec
 
 set_option maxHeartbeats 2000000 in
-theorem EvalBody.bindSequenceBuiltinArguments_sound (rec : EvalRec) (hrec : RecSound rec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    SoundI (CallPre (.bindSequenceBuiltinArguments b metadata args ctx env)) (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) (CallPost (.bindSequenceBuiltinArguments b metadata args ctx env)) := by
+theorem EvalBody.bindSequenceBuiltinArguments_sound (rec : EvalRec) (hrec : RecSound rec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    SoundI (CallPre (.bindSequenceBuiltinArguments b metadata args ctx)) (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) (CallPost (.bindSequenceBuiltinArguments b metadata args ctx)) := by
   unfold EvalBody.bindSequenceBuiltinArguments; vt_tac
 
 theorem EvalBody.evalReduceCounted_sound (rec : EvalRec) (hrec : RecSound rec) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -1223,13 +1223,13 @@ theorem evalStep_sound : BodySound := by
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_sound rec hrec rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_sound rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_sound rec hrec a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_sound rec hrec arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_sound rec hrec arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_sound rec hrec accessKind owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_sound rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_sound rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_sound rec hrec callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_sound rec hrec item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_sound rec hrec b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_sound rec hrec item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_sound rec hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_sound rec hrec collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_sound rec hrec start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_sound rec hrec collection transformAlg ctx env

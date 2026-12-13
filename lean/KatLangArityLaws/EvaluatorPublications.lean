@@ -1244,9 +1244,9 @@ theorem pub_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List 
   | nil => unfold EvalBody.evalSequenceConstructCounted.loop; pub_tac_base
   | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; pub_tac_base
 
-theorem pub_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem pub_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    PubDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items) := by
+    PubDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
   induction descriptors generalizing items with
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pub_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pub_tac_base)
@@ -1579,8 +1579,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_pubDisc (rec : EvalRec) (hr
     PubDisc (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; pub_tac
 
-theorem EvalBody.evalArgumentValueCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    PubDisc (EvalBody.evalArgumentValueCounted rec arg ctx env) := by
+theorem EvalBody.evalArgumentValueCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (arg : ResolvedArgumentAlgorithm) :
+    PubDisc (EvalBody.evalArgumentValueCounted rec arg) := by
   unfold EvalBody.evalArgumentValueCounted; pub_tac
 
 /-- CACHE-PUB-1: a property request's calculation (a read's demand, an invocation's fresh call) is
@@ -1615,8 +1615,8 @@ theorem EvalBody.evalResolvedCallbackCallCounted_pubDisc (rec : EvalRec) (hrec :
     PubDisc (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; pub_tac
 
-theorem EvalBody.demandSequenceBuiltinCallItemValue_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    PubDisc (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) := by
+theorem EvalBody.demandSequenceBuiltinCallItemValue_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (item : CallableCallItem) (ctx : EvalCtx) :
+    PubDisc (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; pub_tac
 
 theorem EvalBody.staticReferenceTerminal_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (owner : Algorithm) (reference : Expr) (ctx : EvalCtx) :
@@ -1648,8 +1648,8 @@ theorem retainedCollectorBuiltin_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc 
   unfold retainedCollectorBuiltin argumentViewBuiltin NeedDemand.materialize; pub_tac
 
 set_option maxHeartbeats 2000000 in
-theorem EvalBody.bindSequenceBuiltinArguments_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    PubDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) := by
+theorem EvalBody.bindSequenceBuiltinArguments_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    PubDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; pub_tac
 
 theorem EvalBody.evalReduceCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -1831,13 +1831,13 @@ theorem evalStep_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres :
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_pubDisc rec hrec hres rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_pubDisc rec hrec hres a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_pubDisc rec hrec hres a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_pubDisc rec hrec hres arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_pubDisc rec hrec hres arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_pubDisc rec hrec hres accessKind owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_pubDisc rec hrec hres callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_pubDisc rec hrec hres callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_pubDisc rec hrec hres callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_pubDisc rec hrec hres item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_pubDisc rec hrec hres b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_pubDisc rec hrec hres item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_pubDisc rec hrec hres b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_pubDisc rec hrec hres collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_pubDisc rec hrec hres start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_pubDisc rec hrec hres collection transformAlg ctx env

@@ -577,8 +577,8 @@ theorem materialized_arm_tail (rec : EvalRec) (source path : Nat) :
     evalStep rec (.applyBuiltinCounted .materializedBuiltin [suppliedArg source none, suppliedArg path none]
         EvalCtx.empty []) =
       withNestedMissingOutput
-        ((Prod.fst <$> rec (.evalArgumentValueCounted (suppliedArg path none) EvalCtx.empty [])) >>= fun pv =>
-          (Prod.fst <$> rec (.evalArgumentValueCounted (suppliedArg source none) EvalCtx.empty [])) >>= fun v =>
+        ((Prod.fst <$> rec (.evalArgumentValueCounted (suppliedArg path none))) >>= fun pv =>
+          (Prod.fst <$> rec (.evalArgumentValueCounted (suppliedArg source none))) >>= fun v =>
             materializedTail rec.demandNeedRecursive (materializationPath pv) v) := by
   rw [materialized_arm]
   congr 1
@@ -688,13 +688,13 @@ theorem materialized_pathSim (ι : Insertion) (recp reco : EvalRec) (source path
     (D : List PathCell → EvalState → Prop)
     (hD : ∀ S s, D S s → PathsFrame ι S s ∧ source < s.needs.size ∧ NoRecord S source)
     (hpath : PathSim D (PathsFrame ι) ι (retargetCounted ι.site)
-      (recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr path) none) EvalCtx.empty []))
-      (reco (.evalArgumentValueCounted (suppliedArg path none) EvalCtx.empty [])))
+      (recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr path) none)))
+      (reco (.evalArgumentValueCounted (suppliedArg path none))))
     (hsource : PathSim (fun S s => PathsFrame ι S s ∧ NoRecord S source) (PathsFrame ι) ι (shiftCounted ι.site)
-      (recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr source) none) EvalCtx.empty []))
-      (reco (.evalArgumentValueCounted (suppliedArg source none) EvalCtx.empty [])))
+      (recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr source) none)))
+      (reco (.evalArgumentValueCounted (suppliedArg source none))))
     (hprivate : ∀ S s, PathsFrame ι S s → NoRecord S source → ∀ v n t,
-      (reco (.evalArgumentValueCounted (suppliedArg source none) EvalCtx.empty [])).runState s = (.ok (v, n), t) →
+      (reco (.evalArgumentValueCounted (suppliedArg source none))).runState s = (.ok (v, n), t) →
       RV s.needs v ∧ ∀ r ∈ S, ¬ Mentions v r.cell)
     (hdem : DemandsUnrecorded ι recp reco) :
     PathSim D (PathsFrame ι) ι (shiftCounted ι.site)
@@ -709,8 +709,8 @@ theorem materialized_pathSim (ι : Insertion) (recp reco : EvalRec) (source path
   refine PathSim.nested ?_
   -- the path argument: the decoded plan-side path is production's, translated
   have hpv : PathSim D (PathsFrame ι) ι (retargetPath ι.site)
-      (Prod.fst <$> recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr path) none) EvalCtx.empty []))
-      (Prod.fst <$> reco (.evalArgumentValueCounted (suppliedArg path none) EvalCtx.empty [])) :=
+      (Prod.fst <$> recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr path) none)))
+      (Prod.fst <$> reco (.evalArgumentValueCounted (suppliedArg path none))) :=
     PathSim.map hpath (fun _ => rfl)
   refine PathSim.bindFrom (Q := fun _ _ _ => True) hpv (fun _ _ _ _ _ _ => trivial)
     (fun pv S₀ s₀ hs₀ _ => ?_) (fun _ _ h => h)
@@ -719,8 +719,8 @@ theorem materialized_pathSim (ι : Insertion) (recp reco : EvalRec) (source path
   -- the source argument: production's value, shifted, private to the read's entry
   have hsv : PathSim (fun S s => PathsFrame ι S s ∧ Grows s₀.needs.size S₀ S ∧ s₀.needs.size ≤ s.needs.size)
       (PathsFrame ι) ι (shiftResult ι.site)
-      (Prod.fst <$> recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr source) none) EvalCtx.empty []))
-      (Prod.fst <$> reco (.evalArgumentValueCounted (suppliedArg source none) EvalCtx.empty [])) :=
+      (Prod.fst <$> recp (.evalArgumentValueCounted (suppliedArg (ι.site.addr source) none)))
+      (Prod.fst <$> reco (.evalArgumentValueCounted (suppliedArg source none))) :=
     by
       refine PathSim.mono (D := fun S s => PathsFrame ι S s ∧ NoRecord S source)
         (PathSim.map (kp := Prod.fst) (ko := Prod.fst) (g := shiftResult ι.site) hsource (fun _ => rfl)) ?_
@@ -756,13 +756,12 @@ theorem frame_markCompleted {base plan : Nat} {s : EvalState} (h : Frame base pl
     the records stay the same. -/
 theorem pathRead_pathSim (ι : Insertion) (p : Nat) :
     PathSim (fun S s => PathsFrame ι S s ∧ ∃ r ∈ S, r.cell = p) (PathsFrame ι) ι (retargetCounted ι.site)
-      (evalUnbounded (.evalArgumentValueCounted (suppliedArg (ι.site.addr p) none) EvalCtx.empty []))
-      (evalUnbounded (.evalArgumentValueCounted (suppliedArg p none) EvalCtx.empty [])) := by
+      (evalUnbounded (.evalArgumentValueCounted (suppliedArg (ι.site.addr p) none)))
+      (evalUnbounded (.evalArgumentValueCounted (suppliedArg p none))) := by
   intro S s ⟨⟨hf, hpc⟩, r, hr, hp⟩
   subst hp
-  obtain ⟨-, -, ho, hpl⟩ := pathRead_production ι S s r hf.2.1 hpc hr none EvalCtx.empty []
-  have hpl' : (evalUnbounded (.evalArgumentValueCounted (suppliedArg (ι.site.addr r.cell) none) EvalCtx.empty
-      [])).runState (embedPaths ι S s) =
+  obtain ⟨-, -, ho, hpl⟩ := pathRead_production ι S s r hf.2.1 hpc hr none
+  have hpl' : (evalUnbounded (.evalArgumentValueCounted (suppliedArg (ι.site.addr r.cell) none))).runState (embedPaths ι S s) =
       (.ok (pathValue (r.visiting.map ι.site.addr), 1),
         embedPaths ι S (markCompleted s r.cell (.ok (pathValue r.visiting, 1)))) := hpl
   rw [ho, hpl']

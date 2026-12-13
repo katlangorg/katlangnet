@@ -51,13 +51,12 @@ open KatLang.RecursiveMapWholeRead (pathValue)
 /-- The binder's run before insertion. -/
 def bindRun (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=
-  (bindSequenceBuiltinArguments b (metadataOf b) as EvalCtx.empty []).runState st
+  (bindSequenceBuiltinArguments b (metadataOf b) as EvalCtx.empty).runState st
 
 /-- The binder's run on the shifted call from the embedding. -/
 def plannedBindRun (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=
-  (bindSequenceBuiltinArguments b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)
-    (shiftValEnv ι.site [])).runState (embed ι st)
+  (bindSequenceBuiltinArguments b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι st)
 
 /-- The binder at one base: its binding shifted, its exit related by `embed` (no record). -/
 def binderInserted (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) : Bool :=

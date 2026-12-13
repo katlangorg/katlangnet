@@ -139,13 +139,13 @@ theorem reachable_demand_value {s : EvalState} (hs : Reachable s) (a : Nat) {r :
 /-- **PROVENANCE AT THE COLLECTION BINDING.** From a reachable state, the pending candidates the binder of a lazy
     stage returns name well-formed verdict cells. -/
 theorem reachable_bound_candidates {s : EvalState} (hs : Reachable s) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPre (.bindSequenceBuiltinArguments b metadata args ctx env) s.needs)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hpre : CallPre (.bindSequenceBuiltinArguments b metadata args ctx) s.needs)
     {cs : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg} {t : EvalState}
-    (hr : (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s =
+    (hr : (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx)).runState s =
       (.ok (.pendingCandidates cs controls), t)) :
     CandV t.needs cs := by
-  have hp := production_sound_all (.bindSequenceBuiltinArguments b metadata args ctx env) s hs.inv hpre
+  have hp := production_sound_all (.bindSequenceBuiltinArguments b metadata args ctx) s hs.inv hpre
   rw [hr] at hp
   exact hp.2.2 _ rfl |>.1
 

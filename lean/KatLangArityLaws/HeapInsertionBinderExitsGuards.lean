@@ -60,7 +60,7 @@ def counterRec : EvalRec := fun c =>
       let s ← get
       set { s with nextBindingContext := s.nextBindingContext + 1 }
       pure (AliasTerminal.runtime (rowAlias (if s.nextBindingContext = 1 then "x" else "y")) false)
-  | .demandSequenceBuiltinCallItemValue item _ _ => EvalM.error (if item.source?.isSome then .fuelExhausted else .badArity)
+  | .demandSequenceBuiltinCallItemValue item _ => EvalM.error (if item.source?.isSome then .fuelExhausted else .badArity)
   | _ => EvalM.error .badArity
 
 /-- The production heap: a suspended reference at 0, a collector over `[]` at 1. -/
@@ -72,7 +72,7 @@ def ins : Insertion := { base := 2, cells := [{ suspension := .collector [7] }],
 /-- `count`'s collection argument is cell 0. -/
 def args : List ResolvedArgumentAlgorithm := [{ need := 0 }]
 
-def call : EvalCall := .bindSequenceBuiltinArguments .countBuiltin {} args EvalCtx.empty []
+def call : EvalCall := .bindSequenceBuiltinArguments .countBuiltin {} args EvalCtx.empty
 
 /-- The domain of the witness: the insertion site is within the heap. -/
 def Big (s : EvalState) : Prop := 2 ≤ s.needs.size
@@ -112,7 +112,7 @@ theorem counter_simulates (c : EvalCall) :
   case lookupLexicalValueProperty a name ctx =>
     intro s _
     exact ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨rfl, rfl⟩⟩
-  case demandSequenceBuiltinCallItemValue item ctx env =>
+  case demandSequenceBuiltinCallItemValue item ctx =>
     exact (sim_error ins _ (if item.source?.isSome then .fuelExhausted else .badArity)).1
   all_goals exact (sim_error ins _ .badArity).1
 
@@ -130,7 +130,7 @@ theorem not_bodyInsertedAt : ¬ HeapInsertionPendingStages.BodyInsertedAt (fun _
 /-- Mark the collection's demand. Only the shorter probe misses and reaches it. -/
 theorem only_production_incomplete :
     let marked : List ResolvedArgumentAlgorithm := [{ need := 0, source? := some (.resolve "r") }]
-    let c := EvalCall.bindSequenceBuiltinArguments .countBuiltin {} marked EvalCtx.empty []
+    let c := EvalCall.bindSequenceBuiltinArguments .countBuiltin {} marked EvalCtx.empty
     ((evalStep counterRec c).runState s0).1 = .error .fuelExhausted ∧
       ((evalStep counterRec (shiftCall ins.site c)).runState (embed ins s0)).1 =
         .ok (BoundSequenceBuiltinArguments.retainedSlice [] []) := by
@@ -140,7 +140,7 @@ theorem only_production_incomplete :
 theorem only_plan_incomplete :
     let supplied : List ResolvedArgumentAlgorithm := args ++ [{ need := 0, source? := some (.num 1) }]
     let c := EvalCall.bindSequenceBuiltinArguments .takeBuiltin ((sequenceBuiltinMetadata? .takeBuiltin).getD {})
-      supplied EvalCtx.empty []
+      supplied EvalCtx.empty
     ((evalStep counterRec c).runState s0).1 = .error .badArity ∧
       ((evalStep counterRec (shiftCall ins.site c)).runState (embed ins s0)).1 = .error .fuelExhausted := by
   exact ⟨rfl, rfl⟩
@@ -193,12 +193,12 @@ theorem fuelStable_y : FuelStable yRec 1 0 s0 := fuelStable_of_settles settles_y
 
 def prodBind (rec : EvalRec) (b : Builtin) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=
-  (EvalBody.bindSequenceBuiltinArguments rec b ((sequenceBuiltinMetadata? b).getD {}) as EvalCtx.empty []).runState st
+  (EvalBody.bindSequenceBuiltinArguments rec b ((sequenceBuiltinMetadata? b).getD {}) as EvalCtx.empty).runState st
 
 def planBind (rec : EvalRec) (b : Builtin) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec b ((sequenceBuiltinMetadata? b).getD {})
-    (as.map (shiftArgument ins.site)) (shiftCtx ins.site EvalCtx.empty) (shiftValEnv ins.site [])).runState
+    (as.map (shiftArgument ins.site)) (shiftCtx ins.site EvalCtx.empty)).runState
       (embed ins st)
 
 /-- The plan-side run with the plan side's oracle `recp` is production's run with `reco`: its binding shifted, its
@@ -252,7 +252,7 @@ private def pathArgs : List ResolvedArgumentAlgorithm :=
     refused. Its plan-side twin answers the shifted value. -/
 def valueRec (v : Option Result) (e : Option Error) : EvalRec := fun c =>
   match c with
-  | .demandSequenceBuiltinCallItemValue item _ _ => pure { item with value? := v, error? := e }
+  | .demandSequenceBuiltinCallItemValue item _ => pure { item with value? := v, error? := e }
   | _ => EvalM.error .badArity
 
 def valueRecP (v : Option Result) (e : Option Error) : EvalRec := valueRec (v.map (shiftResult ins.site)) e

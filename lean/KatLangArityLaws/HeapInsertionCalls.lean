@@ -151,13 +151,13 @@ def shiftCall (σ : Site) : EvalCall → EvalCall
   | .evalOutputRowsPreparedCore rows rowCtx env => .evalOutputRowsPreparedCore rows (shiftCtx σ rowCtx) (shiftValEnv σ env)
   | .evalAlgOutputCountedCore a ctx env => .evalAlgOutputCountedCore a (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalZeroArgumentDemandOutputCounted a ctx env => .evalZeroArgumentDemandOutputCounted a (shiftCtx σ ctx) (shiftValEnv σ env)
-  | .evalArgumentValueCounted arg ctx env => .evalArgumentValueCounted (shiftArgument σ arg) (shiftCtx σ ctx) (shiftValEnv σ env)
+  | .evalArgumentValueCounted arg => .evalArgumentValueCounted (shiftArgument σ arg)
   | .evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => .evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm (shiftCtx σ ctx) (shiftValEnv σ env) request
   | .evalConditionalCallbackCallCounted callee args ctx env calleeName => .evalConditionalCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env) calleeName
   | .evalUserCallbackCallCounted callee args ctx env => .evalUserCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalResolvedCallbackCallCounted callee args ctx env calleeName => .evalResolvedCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env) calleeName
-  | .demandSequenceBuiltinCallItemValue item ctx env => .demandSequenceBuiltinCallItemValue (shiftItem σ item) (shiftCtx σ ctx) (shiftValEnv σ env)
-  | .bindSequenceBuiltinArguments b metadata args ctx env => .bindSequenceBuiltinArguments b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx) (shiftValEnv σ env)
+  | .demandSequenceBuiltinCallItemValue item ctx => .demandSequenceBuiltinCallItemValue (shiftItem σ item) (shiftCtx σ ctx)
+  | .bindSequenceBuiltinArguments b metadata args ctx => .bindSequenceBuiltinArguments b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)
   | .evalReduceCounted collection stepAlg start ctx env => .evalReduceCounted (collection.map (shiftCounted σ)) stepAlg (σ.addr start.1, start.2) (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalFilterCounted start items predicateAlg ctx env => .evalFilterCounted start (items.map (shiftCounted σ)) predicateAlg (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalMapCounted collection transformAlg ctx env => .evalMapCounted (collection.map (shiftCounted σ)) transformAlg (shiftCtx σ ctx) (shiftValEnv σ env)

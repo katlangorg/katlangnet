@@ -372,14 +372,13 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
 include hans
 
 theorem sim_demandItem_body (hd : ∀ a, Q (.demandNeedRecursive a)) (hproj : ∀ a, Q (.projectNeedCallable a))
-    (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv)
+    (item : CallableCallItem) (ctx : EvalCtx)
     (halias : ∀ carrier, Q (.resolveAliasValueTarget carrier ctx)) :
-    Sim P ι (shiftItem ι.site) (evalStep recp (shiftCall ι.site (.demandSequenceBuiltinCallItemValue item ctx env)))
-      (evalStep reco (.demandSequenceBuiltinCallItemValue item ctx env)) := by
+    Sim P ι (shiftItem ι.site) (evalStep recp (shiftCall ι.site (.demandSequenceBuiltinCallItemValue item ctx)))
+      (evalStep reco (.demandSequenceBuiltinCallItemValue item ctx)) := by
   show Sim P ι (shiftItem ι.site)
-    (EvalBody.demandSequenceBuiltinCallItemValue recp (shiftItem ι.site item) (shiftCtx ι.site ctx)
-      (shiftValEnv ι.site env))
-    (EvalBody.demandSequenceBuiltinCallItemValue reco item ctx env)
+    (EvalBody.demandSequenceBuiltinCallItemValue recp (shiftItem ι.site item) (shiftCtx ι.site ctx))
+    (EvalBody.demandSequenceBuiltinCallItemValue reco item ctx)
   obtain ⟨address, value?, error?, source?, callable?⟩ := item
   unfold EvalBody.demandSequenceBuiltinCallItemValue
   simp only [shiftItem, Option.isSome_map]
@@ -1032,7 +1031,7 @@ inductive BodyReach (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : Ev
   | demand (a : Nat) : BodyReach b metadata ctx env (.demandNeedRecursive a)
   | cells (a : Nat) : BodyReach b metadata ctx env (.argumentViewCells a)
   | item (hr : b = .reduceBuiltin) (item : CallableCallItem) :
-      BodyReach b metadata ctx env (.demandSequenceBuiltinCallItemValue item ctx env)
+      BodyReach b metadata ctx env (.demandSequenceBuiltinCallItemValue item ctx)
   | expect (hr : b = .reduceBuiltin) (controls : List PreparedSequenceBuiltinSuffixArg) :
       BodyReach b metadata ctx env (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0)
   | reduce (hr : b = .reduceBuiltin) (collection : List CountedResult) (stepAlg : Algorithm)
@@ -1060,7 +1059,7 @@ theorem answers_bodies {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : In
   | demand a => exact sim_demandNeedRecursive_body ι hans hw hb hplan bc.toDemandCalls hexec a
   | cells a => exact sim_argumentViewCells_body ι hans hw hb hplan bc.spread bc.receiver bc.algorithmRoute a
   | item _ item =>
-    exact sim_demandItem_body ι hans bc.demand bc.project item ctx env (fun carrier => bc.alias carrier ctx)
+    exact sim_demandItem_body ι hans bc.demand bc.project item ctx (fun carrier => bc.alias carrier ctx)
   | expect _ controls => exact sim_expectAlgorithm_body ι hans bc.project b metadata.suffixArgs controls 0
   | reduce _ collection stepAlg start =>
     exact sim_evalReduceCounted ι hans hw hb hplan bc.demand collection stepAlg start ctx env
@@ -1090,7 +1089,7 @@ theorem consumer_after_bodies (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
       (recp (shiftCall ι.site c)) (reco c))
     (bc : BodyCalls Q) (hexec : AlgorithmExecutionReached P ι recp reco) (hw : WriteClosed P)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
+    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
     (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
@@ -1110,7 +1109,7 @@ theorem consumer_after_bodies_framed (ι : Insertion) (Q : EvalCall → Prop) (r
       (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁) (recp (shiftCall ι.site c)) (reco c))
     (bc : BodyCalls Q) (hexec : AlgorithmExecution (Framed ι.base ι.plan) ι recp reco)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
+    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) :
     SimOn (fun s => Framed ι.base ι.plan s ∧
         KatLang.HeapInsertionBinderExits.ProbeFuel reco b args ι.cells.length s)
@@ -1129,7 +1128,7 @@ theorem consumer_after_bodies_born_framed (ι : Insertion) (Q : EvalCall → Pro
     (hans : Answers Q (Framed ι.base ι.plan) ι recp reco)
     (bc : BodyCalls Q) (hexec : AlgorithmExecution (Framed ι.base ι.plan) ι recp reco)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
+    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) :
     SimOn (fun s => Framed ι.base ι.plan s ∧ KatLang.HeapInsertionProbeSettles.CellsBorn s)
       AnyState ι (shiftCounted ι.site)

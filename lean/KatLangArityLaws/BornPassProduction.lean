@@ -111,8 +111,8 @@ theorem remaining_bounds (rec : EvalRec) (hr : BoundedRec rec) (ha : addressCont
   | evalAlgOutputCountedCore a ctx env => exact absurd (Or.inl (by simp [Proven])) hn
   | evalZeroArgumentDemandOutputCounted a ctx env =>
     exact boundsPost_of_csound (EvalBody.evalZeroArgumentDemandOutputCounted_sound rec (rec_of_bounded hr) a ctx env) hp
-  | evalArgumentValueCounted arg ctx env =>
-    exact boundsPost_of_csound (EvalBody.evalArgumentValueCounted_sound rec (rec_of_bounded hr) arg ctx env) hp
+  | evalArgumentValueCounted arg =>
+    exact boundsPost_of_csound (EvalBody.evalArgumentValueCounted_sound rec (rec_of_bounded hr) arg) hp
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact absurd (Or.inr trivial) hn
   | evalConditionalCallbackCallCounted callee args ctx env calleeName =>
     exact boundsPost_of_csound (EvalBody.evalConditionalCallbackCallCounted_sound rec (rec_of_bounded hr) callee args ctx env calleeName) hp
@@ -120,8 +120,8 @@ theorem remaining_bounds (rec : EvalRec) (hr : BoundedRec rec) (ha : addressCont
     exact boundsPost_of_csound (EvalBody.evalUserCallbackCallCounted_sound rec (rec_of_bounded hr) callee args ctx env) hp
   | evalResolvedCallbackCallCounted callee args ctx env calleeName =>
     exact boundsPost_of_csound (EvalBody.evalResolvedCallbackCallCounted_sound rec (rec_of_bounded hr) callee args ctx env calleeName) hp
-  | demandSequenceBuiltinCallItemValue item ctx env => exact absurd (Or.inr trivial) hn
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact absurd (Or.inr trivial) hn
+  | demandSequenceBuiltinCallItemValue item ctx => exact absurd (Or.inr trivial) hn
+  | bindSequenceBuiltinArguments b metadata args ctx => exact absurd (Or.inr trivial) hn
   | evalReduceCounted collection stepAlg start ctx env =>
     exact boundsPost_of_csound (EvalBody.evalReduceCounted_sound rec (rec_of_bounded hr) collection stepAlg start ctx env) hp
   | evalFilterCounted start items predicateAlg ctx env =>
@@ -203,8 +203,8 @@ theorem public_entries_reached (program : Expr) (rows : RootRowInputs) :
 /-- The address a collection binder probes is a cell of its entry heap: the binder's arguments are valid there
     (E-5's `CallPre`). -/
 theorem probed_address_live {b : Builtin} {metadata : SequenceBuiltinMetadata}
-    {args : List ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv} {s : EvalState}
-    (hpre : bornContract.Pre (.bindSequenceBuiltinArguments b metadata args ctx env) s)
+    {args : List ResolvedArgumentAlgorithm} {ctx : EvalCtx} {s : EvalState}
+    (hpre : bornContract.Pre (.bindSequenceBuiltinArguments b metadata args ctx) s)
     {ci : CallableCallItem} {rest : List CallableCallItem} {a : Nat}
     (hitems : collectSequenceCallableCallItems args = ci :: rest) (hneed : ci.need = a) :
     a < s.needs.size :=
@@ -230,7 +230,7 @@ theorem public_probe_fuelStable (program : Expr) (rows : RootRowInputs) :
       (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
         (rec root >>= k).runState EvalState.empty) ∧
       ∀ n, ∀ e ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
-        ∀ b metadata args ctx env, e.call = .bindSequenceBuiltinArguments b metadata args ctx env →
+        ∀ b metadata args ctx, e.call = .bindSequenceBuiltinArguments b metadata args ctx →
           ∀ ci rest a, collectSequenceCallableCallItems args = ci :: rest → b.readsRetainedCollector = true →
             ci.need = a →
               a < e.state.needs.size ∧
@@ -238,7 +238,7 @@ theorem public_probe_fuelStable (program : Expr) (rows : RootRowInputs) :
               ∀ k, FuelStable evalUnbounded k a e.state := by
   rcases public_entries_reached program rows with h | ⟨root, k, hrun, hentries⟩
   · exact .inl h
-  · refine .inr ⟨root, k, hrun, fun n e hm b metadata args ctx env hcall ci rest a hitems _ hneed => ?_⟩
+  · refine .inr ⟨root, k, hrun, fun n e hm b metadata args ctx hcall ci rest a hitems _ hneed => ?_⟩
     have hpre := hentries n e hm
     rw [hcall] at hpre
     have hlive := probed_address_live hpre hitems hneed
@@ -256,14 +256,14 @@ theorem public_probe_fuelStable_iterates (program : Expr) (rows : RootRowInputs)
       (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
         (rec root >>= k).runState EvalState.empty) ∧
       ∀ n, ∀ e ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
-        ∀ b metadata args ctx env, e.call = .bindSequenceBuiltinArguments b metadata args ctx env →
+        ∀ b metadata args ctx, e.call = .bindSequenceBuiltinArguments b metadata args ctx →
           ∀ ci rest a, collectSequenceCallableCallItems args = ci :: rest → b.readsRetainedCollector = true →
             ci.need = a →
               ∀ d, (∃ m, m ≤ e.state.needs.size ∧ Settles (evalFuel d) m a e.state) ∧
                 ∀ k, FuelStable (evalFuel d) k a e.state := by
   rcases public_entries_reached program rows with h | ⟨root, k, hrun, hentries⟩
   · exact .inl h
-  · refine .inr ⟨root, k, hrun, fun n e hm b metadata args ctx env hcall ci rest a hitems _ hneed d => ?_⟩
+  · refine .inr ⟨root, k, hrun, fun n e hm b metadata args ctx hcall ci rest a hitems _ hneed d => ?_⟩
     have hpre := hentries n e hm
     rw [hcall] at hpre
     have hlive := probed_address_live hpre hitems hneed

@@ -65,8 +65,10 @@ Proved here, over the total definitions:
   (`aliasBindingCellKey_exported`; the inner-property lifetime rule, November 2026): one key per
   owning invocation (`aliasBindingCellKey_exported_same_invocation`), two keys for two owning
   invocations that print differently (`aliasBindingCellKey_exported_calls_differ`) and one run-scoped
-  key where no actual call entered the chain (`aliasBindingCellKey_exported_run_scoped`); the scope key
-  is typed (`AliasBindingCellFields`: host and component marks, opaque remainder; ledger E-36) and reads no
+  key where no actual call entered the chain (`aliasBindingCellKey_exported_run_scoped`); the key has
+  three typed fields (`AliasBindingCellKey`: host and component marks, opaque remainder; ledger E-36,
+  `aliasBindingCellKey_fields`), reads a state only through its activations
+  (`aliasBindingCellKey_activations`), and its scope key reads no
   activation at any depth (`aliasBindingCellScopeKey_declaration`,
   `aliasBindingCellScopeKey_withActivation`); the key is stable under every activation-prefix
   extension of a valid chain (`aliasBindingCellKey_stable`);
@@ -126,6 +128,39 @@ theorem aliasBindingCell_nonparameter (wired : Algorithm) (target : Expr) (ctx :
 theorem propertyKeyOwner_is_the_property_cache_owner (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
     (property : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat) :
     (zeroArgPropertyCacheKey k owner property ctx env obc).owner = propertyKeyOwner owner.asScopeCtx := rfl
+
+/-- The fields of a use's key: the marks of its declaring chain, and the scope's printed remainder that
+    the printed binding context closes. (This law and the three after it came from the retired comparison
+    with the former textual key on 2026-12-13.) -/
+theorem aliasBindingCellKey_fields (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) :
+    aliasBindingCellKey wired ctx state =
+      { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
+        componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
+        remainder := (aliasBindingCellScopeKey wired).remainder ++ "@"
+          ++ reprStr (aliasCellBindingContext wired ctx state) } := rfl
+
+/-- The owner-context search reads the activation array and nothing else of a state. -/
+theorem propertyOwnerBindingContext_activations : ∀ (chain : Option ScopeCtx) {s t : EvalState},
+    s.lexicalActivations = t.lexicalActivations →
+    propertyOwnerBindingContext chain s = propertyOwnerBindingContext chain t
+  | none, _, _, _ => by simp only [propertyOwnerBindingContext]
+  | some (.mk parent _ _ _ _ _ activation _), s, t, h => by
+      have ih := propertyOwnerBindingContext_activations parent h
+      simp only [propertyOwnerBindingContext, h, ih]
+
+/-- The binding-context component of a cell key reads the activation array and nothing else of a state:
+    no alias table, cache, heap or counter. -/
+theorem aliasCellBindingContext_activations (wired : Algorithm) (ctx : EvalCtx) {s t : EvalState}
+    (h : s.lexicalActivations = t.lexicalActivations) :
+    aliasCellBindingContext wired ctx s = aliasCellBindingContext wired ctx t := by
+  simp only [aliasCellBindingContext, propertyOwnerInvocation,
+    propertyOwnerBindingContext_activations wired.parent h, h]
+
+/-- So does the whole key. -/
+theorem aliasBindingCellKey_activations (wired : Algorithm) (ctx : EvalCtx) {s t : EvalState}
+    (h : s.lexicalActivations = t.lexicalActivations) :
+    aliasBindingCellKey wired ctx s = aliasBindingCellKey wired ctx t := by
+  simp only [aliasBindingCellKey, aliasCellBindingContext_activations wired ctx h]
 
 /-- The key reads the state ONLY through the two searches of the declaring chain — the owner
     context (`propertyOwnerBindingContext`) and the owning invocation (`propertyOwnerInvocation`):
@@ -212,8 +247,8 @@ theorem aliasBindingCellKey_exported_calls_differ (wired wired' : Algorithm) (ct
   rw [aliasBindingCellKey_exported wired ctx s hexp, aliasBindingCellKey_exported wired' ctx' s' hexp', hscope]
   intro h
   apply hinv
-  have hl := congrArg String.toList (congrArg AliasBindingCellFields.remainder (AliasBindingCellKey.key.inj h))
-  simp only [String.toList_append, List.append_assoc] at hl
+  have hl := congrArg String.toList (congrArg AliasBindingCellKey.remainder h)
+  simp only [AliasBindingCellKey.withContext, String.toList_append, List.append_assoc] at hl
   exact String.toList_inj.mp (List.append_cancel_left (List.append_cancel_left hl))
 
 /-- The binding-context component of an exported alias's key IS the owning invocation. -/

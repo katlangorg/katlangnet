@@ -457,8 +457,8 @@ theorem source_of_demand {a : Nat} {K : CountedResult → Domain} {S : List Path
       (evalUnbounded (argumentCall a)) K S s := by
   intro past hp
   refine replyIn_production (c := argumentCall a) (c' := argumentCall (ι.site.addr a)) ?_
-  rw [evalStep_argumentValue evalUnbounded (suppliedArg a none) a rfl EvalCtx.empty [],
-    evalStep_argumentValue evalUnbounded (suppliedArg (ι.site.addr a) none) (ι.site.addr a) rfl EvalCtx.empty []]
+  rw [evalStep_argumentValue evalUnbounded (suppliedArg a none) a rfl,
+    evalStep_argumentValue evalUnbounded (suppliedArg (ι.site.addr a) none) (ι.site.addr a) rfl]
   exact h past hp
 
 /-- **A SOURCE THAT IS A READY BARE POSITION**: its read is the shell over that position's own VALUE demand, from the
@@ -540,7 +540,7 @@ theorem consumer_after_bind_paths_of_tracked_demands (ι : Insertion) {Q : EvalC
     (hfixed : HeapInsertionPrivatePathsConsumer.FixedRecords ι S) (hPG : ∀ s, P s → G S s)
     (b : Builtin) (hb : b = .containsBuiltin ∨ b = .distinctBuiltin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hbinder : HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
+    (hbinder : HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hcells : ∀ a, Q (.argumentViewCells a)) :
     PathSim (fun R s => R = S ∧ P s) G ι (shiftCounted ι.site)
       (evalStep (evalStep evalUnbounded) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))

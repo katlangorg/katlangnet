@@ -165,7 +165,7 @@ def binderRun (b : Builtin) (input : EvalM Result) (shape : BinderShape) :
   match (binderArgs input shape).runState {} with
   | (.ok args, s) =>
     let md := shape.metadata b
-    let (_, bindState) := (bindSequenceBuiltinArguments b md args EvalCtx.empty []).runState s
+    let (_, bindState) := (bindSequenceBuiltinArguments b md args EvalCtx.empty).runState s
     let (o, after) := (applyBuiltinCountedSequence b md args EvalCtx.empty []).runState s
     some (o, reprStr bindState, reprStr after)
   | _ => none
@@ -244,7 +244,7 @@ def consumerRun (b : Builtin) (input : EvalM Result) (shape : ConsumerShape) :
     let v ← input
     let cell ← callbackCellOf (callbackFor b)
     let args := [← supply v, { need := cell }]
-    let bound ← bindSequenceBuiltinArguments b (ownMetadata b) args EvalCtx.empty []
+    let bound ← bindSequenceBuiltinArguments b (ownMetadata b) args EvalCtx.empty
     pure (args, bound, cell)
   match prepare.runState {} with
   | (.ok (args, bound, cell), s) =>

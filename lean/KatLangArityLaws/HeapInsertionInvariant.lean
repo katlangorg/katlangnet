@@ -631,7 +631,7 @@ theorem collection_dispatch_keeps (P : EvalState → Prop) (rec : EvalRec) (b : 
 /-- Both calls of a collection builtin are record-free: the binder and the consumer. -/
 theorem collection_recordFree (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    RecordFree (.bindSequenceBuiltinArguments b metadata args ctx env) ∧
+    RecordFree (.bindSequenceBuiltinArguments b metadata args ctx) ∧
       RecordFree (.applyBuiltinCountedSequence b metadata args ctx env) :=
   ⟨rfl, rfl⟩
 
@@ -639,7 +639,7 @@ theorem collection_recordFree (b : Builtin) (metadata : SequenceBuiltinMetadata)
 theorem collection_bodyKeepsAt (base plan : Nat) (rec : EvalRec) (hrec : ∀ c, Keeps (Framed base plan) (rec c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) :
-    Keeps (Framed base plan) (evalStep rec (.bindSequenceBuiltinArguments b metadata args ctx env)) ∧
+    Keeps (Framed base plan) (evalStep rec (.bindSequenceBuiltinArguments b metadata args ctx)) ∧
       Keeps (Framed base plan) (evalStep rec (.applyBuiltinCountedSequence b metadata args ctx env)) :=
   ⟨framed_bodyKeepsAt base plan rec hrec _ (collection_recordFree b metadata args ctx env).1,
     framed_bodyKeepsAt base plan rec hrec _ (collection_recordFree b metadata args ctx env).2⟩
@@ -650,9 +650,9 @@ theorem collection_bodyKeepsAt (base plan : Nat) (rec : EvalRec) (hrec : ∀ c, 
     binder, the fuel selection of its retained-collector probe. -/
 theorem collection_bodyInsertedAt_framed (Q : EvalCall → Prop) (base count plan : Nat) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx env))
-    (hbinder : BinderCalls Q b metadata args ctx env) (hcalls : ConsumerCalls Q b metadata ctx env) :
-    BodyInsertedAt Q (Framed base plan) base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
+    (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q b metadata ctx env) :
+    BodyInsertedAt Q (Framed base plan) base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
         (fun reco s => ProbeFuel reco b args count s) ∧
       BodyInsertedAt Q (Framed base plan) base count plan (.applyBuiltinCountedSequence b metadata args ctx env)
         (fun _ _ => True) :=
@@ -662,13 +662,13 @@ theorem collection_bodyInsertedAt_framed (Q : EvalCall → Prop) (base count pla
 /-- The binder's fragment at the invariant on every born state, for the evaluator's own recursive answers
     (`HeapInsertionProbeSettles.bind_bodyInsertedAt_production`): no fuel selection remains. -/
 theorem bind_bodyInsertedAt_born_framed (Q : EvalCall → Prop) (base count plan : Nat) (b : Builtin)
-    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hbinder : BinderCalls Q b metadata args ctx env) :
-    BodyInsertedAt Q (Framed base plan) base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hbinder : BinderCalls Q b metadata args ctx) :
+    BodyInsertedAt Q (Framed base plan) base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => KatLang.HeapInsertionProbeSettles.CellsBorn s ∧
         (reco = evalUnbounded ∨ ∃ n, reco = evalFuel n)) :=
   KatLang.HeapInsertionProbeSettles.bind_bodyInsertedAt_production Q (Framed base plan) base count plan b metadata
-    args ctx env hbinder (fun _ hs => hs.base_le) (fun _ => cellInputsBlind_framed base plan)
+    args ctx hbinder (fun _ hs => hs.base_le) (fun _ => cellInputsBlind_framed base plan)
 
 /-! ### The recording bodies, in relational form -/
 

@@ -464,9 +464,9 @@ def Proofs.KatLang.EvalBody.evalSequenceConstructCounted.loop (ctx : EvalCtx) (e
     Sequential (fun r => EvalBody.evalSequenceConstructCounted.loop r ctx env leaves items) := by
   induction leaves generalizing items <;> unfold _root_.KatLang.EvalBody.evalSequenceConstructCounted.loop <;> dialogue
 
-def Proofs.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+def Proofs.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    Sequential (fun r => EvalBody.bindSequenceBuiltinArguments.prepareControls r b ctx env descriptors items) := by
+    Sequential (fun r => EvalBody.bindSequenceBuiltinArguments.prepareControls r b ctx descriptors items) := by
   induction descriptors generalizing items <;> cases items <;> unfold _root_.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls <;> dialogue
 
 def Proofs.KatLang.EvalBody.evalFilterCounted.filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)

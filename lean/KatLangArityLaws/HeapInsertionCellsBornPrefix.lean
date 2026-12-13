@@ -279,7 +279,7 @@ theorem public_prefix_builtin_calls (program : Expr) (rows : RootRowInputs) :
             (∀ rec, (evalStep rec (.evalResolvedCallCounted (.builtin b) args ctx env name origin)).runState e.state =
               (rec (.evalSuppliedCallCounted origin (.builtin b) cells ctx env name)).runState t) ∧
             AddressInvariant.CallPre
-              (.bindSequenceBuiltinArguments b metadata (suppliedArguments cells) ctx env) t.needs ∧
+              (.bindSequenceBuiltinArguments b metadata (suppliedArguments cells) ctx) t.needs ∧
             ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded b (suppliedArguments cells) k t := by
   rcases public_prefix_probeFuel program rows with h | ⟨root, k, hk, entries⟩
   · exact .inl h

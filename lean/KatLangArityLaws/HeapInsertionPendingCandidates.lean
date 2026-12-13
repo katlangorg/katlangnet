@@ -181,19 +181,19 @@ theorem probing_pending_builtin {b : Builtin} (hk : b.keepsPendingList = true)
     the collection demand completes with an item whose value is a pending list the builtin keeps pending, and the
     controls prepare; then the binder binds those candidates and controls. -/
 theorem bind_pending_exit (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
     (hitems : collectSequenceCallableCallItems args = collectionItem :: controlItems)
     (harity : controlItems.length = metadata.suffixArgs.length)
     {s₀ s₁ s₂ s₃ : EvalState} {item : CallableCallItem} {value : Result} {candidates : List (Nat × Nat)}
     {controls : List PreparedSequenceBuiltinSuffixArg}
     (hprobe : ProbeMisses rec b collectionItem s₀ s₁)
-    (hdemand : (rec.demandSequenceBuiltinCallItemValue collectionItem ctx env).runState s₁ = (.ok item, s₂))
+    (hdemand : (rec.demandSequenceBuiltinCallItemValue collectionItem ctx).runState s₁ = (.ok item, s₂))
     (hvalue : item.value? = some value)
     (hpending : pendingStageCandidates? b value = some candidates)
-    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs
+    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs
         controlItems).runState s₂ = (.ok controls, s₃)) :
-    (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env).runState s₀ =
+    (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates candidates controls), s₃) := by
   have hv : ∃ cs, value = .pendingList cs := by
     cases value <;> simp [pendingStageCandidates?] at hpending
@@ -220,45 +220,41 @@ theorem bind_pending_exit (rec : EvalRec) (b : Builtin) (metadata : SequenceBuil
     the shifted item and whose controls prepare to the shifted controls (each the shift of production's answer to
     the same request) — binds the current shift (`shiftBound`) of production's binding. -/
 theorem bind_pending_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
     (hitems : collectSequenceCallableCallItems args = collectionItem :: controlItems)
     (harity : controlItems.length = metadata.suffixArgs.length)
     {s₀ s₁ s₂ s₃ t₀ t₁ t₂ t₃ : EvalState} {item : CallableCallItem} {value : Result}
     {candidates : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
     (hprobe : ProbeMisses reco b collectionItem s₀ s₁)
-    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx env).runState s₁ = (.ok item, s₂))
+    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx).runState s₁ = (.ok item, s₂))
     (hvalue : item.value? = some value)
     (hpending : pendingStageCandidates? b value = some candidates)
-    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs
+    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs
         controlItems).runState s₂ = (.ok controls, s₃))
     (hprobep : ProbeMisses recp b (shiftItem σ collectionItem) t₀ t₁)
-    (hdemandp : (recp.demandSequenceBuiltinCallItemValue (shiftItem σ collectionItem) (shiftCtx σ ctx)
-        (shiftValEnv σ env)).runState t₁ = (.ok (shiftItem σ item), t₂))
-    (hcontrolsp : (EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx σ ctx) (shiftValEnv σ env)
+    (hdemandp : (recp.demandSequenceBuiltinCallItemValue (shiftItem σ collectionItem) (shiftCtx σ ctx)).runState t₁ = (.ok (shiftItem σ item), t₂))
+    (hcontrolsp : (EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx σ ctx)
         metadata.suffixArgs (controlItems.map (shiftItem σ))).runState t₂ = (.ok (controls.map (shiftSuffix σ)), t₃)) :
-    (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx env).runState s₀ =
+    (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx).runState s₀ =
         (.ok (.pendingCandidates candidates controls), s₃) ∧
-      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)
-        (shiftValEnv σ env)).runState t₀ = (.ok (shiftBound σ (.pendingCandidates candidates controls)), t₃) := by
-  refine ⟨bind_pending_exit reco b metadata args ctx env hitems harity hprobe hdemand hvalue hpending hcontrols, ?_⟩
+      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)).runState t₀ = (.ok (shiftBound σ (.pendingCandidates candidates controls)), t₃) := by
+  refine ⟨bind_pending_exit reco b metadata args ctx hitems harity hprobe hdemand hvalue hpending hcontrols, ?_⟩
   have hp : pendingStageCandidates? b (shiftResult σ value) = some (shiftCandidates σ candidates) := by
     rw [pendingStageCandidates?_shift, hpending]; rfl
   have hv : (shiftItem σ item).value? = some (shiftResult σ value) := by
     simp only [shiftItem, hvalue, Option.map_some]
-  exact bind_pending_exit recp b metadata _ _ _ (by rw [collectSequenceCallableCallItems_shift, hitems]; rfl)
+  exact bind_pending_exit recp b metadata _ _ (by rw [collectSequenceCallableCallItems_shift, hitems]; rfl)
     (by rw [List.length_map]; exact harity) hprobep hdemandp hv hp hcontrolsp
 
 /-- **The historical table is not the plan-side binding** once a candidate moves: the plan-side run of the
     shifted call binds `shiftBound`'s candidates, so it never binds `historicalShiftBound`'s. -/
 theorem bind_pending_historical_ne (σ : Site) (recp : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {t₀ t₃ : EvalState}
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) {t₀ t₃ : EvalState}
     {candidates : List (Nat × Nat)} {controls : List PreparedSequenceBuiltinSuffixArg}
-    (hplan : (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)
-        (shiftValEnv σ env)).runState t₀ = (.ok (shiftBound σ (.pendingCandidates candidates controls)), t₃))
+    (hplan : (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)).runState t₀ = (.ok (shiftBound σ (.pendingCandidates candidates controls)), t₃))
     (hmoved : shiftCandidates σ candidates ≠ candidates) :
-    (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)
-        (shiftValEnv σ env)).runState t₀ ≠ (.ok (historicalShiftBound σ (.pendingCandidates candidates controls)), t₃) := by
+    (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)).runState t₀ ≠ (.ok (historicalShiftBound σ (.pendingCandidates candidates controls)), t₃) := by
   rw [hplan]
   intro h
   apply hmoved
@@ -385,16 +381,16 @@ theorem prepareSequenceBuiltinSuffixArgItem_stateless (b : Builtin) (d : Sequenc
     | none => simp only; split <;> exact ⟨_, fun _ => rfl⟩
 
 /-- One control step of the binder's helper, with its item step as one computation. -/
-theorem prepareControls_cons (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem prepareControls_cons (rec : EvalRec) (b : Builtin) (ctx : EvalCtx)
     (d : SequenceBuiltinSuffixArgDescriptor) (ds : List SequenceBuiltinSuffixArgDescriptor)
     (x : CallableCallItem) (xs : List CallableCallItem) :
-    EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env (d :: ds) (x :: xs) =
+    EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx (d :: ds) (x :: xs) =
       ((match d.kind with
         | .algorithm => pure x
-        | _ => if d.deferred then pure x else rec.demandSequenceBuiltinCallItemValue x ctx env) :
+        | _ => if d.deferred then pure x else rec.demandSequenceBuiltinCallItemValue x ctx) :
           EvalM CallableCallItem) >>= fun item =>
       prepareSequenceBuiltinSuffixArgItem b d item >>= fun prepared =>
-      EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env ds xs >>= fun tail =>
+      EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx ds xs >>= fun tail =>
       pure (prepared :: tail) := by
   rw [EvalBody.bindSequenceBuiltinArguments.prepareControls]
   rcases d with ⟨name, kind, deferred⟩
@@ -424,17 +420,16 @@ def CoversControlDemands (D : CallableCallItem → Prop) (ds : List SequenceBuil
     each completed demand from a state of `D` reaches a state of `D` and is answered on the plan side with the
     shifted item, from `T` of the entry state to `T` of the exit state, the prepared controls are the shifted
     controls. -/
-theorem prepareControls_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem prepareControls_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (ctx : EvalCtx)
     (D : EvalState → Prop) (T : EvalState → EvalState) :
     ∀ (ds : List SequenceBuiltinSuffixArgDescriptor) (xs : List CallableCallItem) (s s' : EvalState)
       (controls : List PreparedSequenceBuiltinSuffixArg),
       CoversControlDemands (fun item => ∀ t item' t', D t →
-        (reco.demandSequenceBuiltinCallItemValue item ctx env).runState t = (.ok item', t') →
-        D t' ∧ (recp.demandSequenceBuiltinCallItemValue (shiftItem σ item) (shiftCtx σ ctx)
-          (shiftValEnv σ env)).runState (T t) = (.ok (shiftItem σ item'), T t')) ds xs →
+        (reco.demandSequenceBuiltinCallItemValue item ctx).runState t = (.ok item', t') →
+        D t' ∧ (recp.demandSequenceBuiltinCallItemValue (shiftItem σ item) (shiftCtx σ ctx)).runState (T t) = (.ok (shiftItem σ item'), T t')) ds xs →
       D s →
-      (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env ds xs).runState s = (.ok controls, s') →
-      D s' ∧ (EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx σ ctx) (shiftValEnv σ env) ds
+      (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx ds xs).runState s = (.ok controls, s') →
+      D s' ∧ (EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx σ ctx) ds
         (xs.map (shiftItem σ))).runState (T s) = (.ok (controls.map (shiftSuffix σ)), T s')
   | [], [], s, s', controls, _, hD, h => by
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls at h ⊢
@@ -462,7 +457,7 @@ theorem prepareControls_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (c
     have hstep : D t ∧ ((match d.kind with
         | .algorithm => pure (shiftItem σ x)
         | _ => if d.deferred then pure (shiftItem σ x)
-               else recp.demandSequenceBuiltinCallItemValue (shiftItem σ x) (shiftCtx σ ctx) (shiftValEnv σ env)) :
+               else recp.demandSequenceBuiltinCallItemValue (shiftItem σ x) (shiftCtx σ ctx)) :
           EvalM CallableCallItem).runState (T s) = (.ok (shiftItem σ item), T t) := by
       cases hk : d.kind <;> simp only [hk] at hitem ⊢
       · cases hitem; exact ⟨hD, rfl⟩
@@ -471,7 +466,7 @@ theorem prepareControls_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (c
         · exact hdemand d x List.mem_cons_self (by simp [hk]) hdf s item t hD hitem
         · cases hitem; exact ⟨hD, rfl⟩
     obtain ⟨hDt, hstep⟩ := hstep
-    obtain ⟨hD'', htail'⟩ := prepareControls_shift σ recp reco b ctx env D T ds xs t t'' tail
+    obtain ⟨hD'', htail'⟩ := prepareControls_shift σ recp reco b ctx D T ds xs t t'' tail
       (fun d' x' hm => hdemand d' x' (List.mem_cons_of_mem _ hm)) hDt htail
     refine ⟨hD'', ?_⟩
     rw [EvalM.bind_runState, hstep]
@@ -582,10 +577,9 @@ theorem demand_forward (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState �
     (hkeep : ∀ c, Q c → Keeps P (reco c))
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
-    (ctx : EvalCtx) (env : ValEnv) (item : CallableCallItem) (hQ : Q (.demandSequenceBuiltinCallItemValue item ctx env)) :
-    ∀ s item' s', P s → (reco.demandSequenceBuiltinCallItemValue item ctx env).runState s = (.ok item', s') →
-      P s' ∧ (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site item) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env)).runState (embed ι s) = (.ok (shiftItem ι.site item'), embed ι s') :=
+    (ctx : EvalCtx) (item : CallableCallItem) (hQ : Q (.demandSequenceBuiltinCallItemValue item ctx)) :
+    ∀ s item' s', P s → (reco.demandSequenceBuiltinCallItemValue item ctx).runState s = (.ok item', s') →
+      P s' ∧ (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site item) (shiftCtx ι.site ctx)).runState (embed ι s) = (.ok (shiftItem ι.site item'), embed ι s') :=
   fun _ _ _ hP ho => simulates_forward (hrec _ hQ) (hkeep _ hQ) hP ho
 
 /-- **The binder's pending exit satisfies the per-body insertion equation.** From the premises
@@ -599,10 +593,9 @@ theorem bind_pending_inserted (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
-    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx env))
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env))
+    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx))
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx))
       metadata.suffixArgs controlItems)
     (hitems : collectSequenceCallableCallItems args = collectionItem :: controlItems)
     (harity : controlItems.length = metadata.suffixArgs.length)
@@ -611,20 +604,20 @@ theorem bind_pending_inserted (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
     (hP : P s₁)
     (hprobe : ProbeMisses reco b collectionItem s₀ s₁)
     (hprobep : ProbeMisses recp b (shiftItem ι.site collectionItem) (embed ι s₀) (embed ι s₁))
-    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx env).runState s₁ = (.ok item, s₂))
+    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx).runState s₁ = (.ok item, s₂))
     (hvalue : item.value? = some value)
     (hpending : pendingStageCandidates? b value = some candidates)
-    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs
+    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs
         controlItems).runState s₂ = (.ok controls, s₃)) :
-    (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s₀ =
+    (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s₀ =
         (.ok (.pendingCandidates candidates controls), s₃) ∧
-      (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env))).runState
+      (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx))).runState
         (embed ι s₀) = (.ok (shiftBound ι.site (.pendingCandidates candidates controls)), embed ι s₃) := by
-  have hd := demand_forward ι Q P recp reco hkeep hrec ctx env
+  have hd := demand_forward ι Q P recp reco hkeep hrec ctx
   obtain ⟨hP₂, hdemandp⟩ := hd collectionItem hQ s₁ item s₂ hP hdemand
-  obtain ⟨-, hcontrolsp⟩ := prepareControls_shift ι.site recp reco b ctx env P (embed ι) metadata.suffixArgs
+  obtain ⟨-, hcontrolsp⟩ := prepareControls_shift ι.site recp reco b ctx P (embed ι) metadata.suffixArgs
     controlItems s₂ s₃ controls (fun d x hm hk hf => hd x (hQc d x hm hk hf)) hP₂ hcontrols
-  exact bind_pending_shift ι.site recp reco b metadata args ctx env hitems harity hprobe hdemand hvalue hpending
+  exact bind_pending_shift ι.site recp reco b metadata args ctx hitems harity hprobe hdemand hvalue hpending
     hcontrols hprobep hdemandp hcontrolsp
 
 /-- The same in `BodySimulates`' relation: at the pending exit the plan-side step's run is production's with the
@@ -634,10 +627,9 @@ theorem bindStep_pending_simulates (ι : Insertion) (Q : EvalCall → Prop) (P :
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
-    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx env))
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env))
+    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx))
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx))
       metadata.suffixArgs controlItems)
     (hitems : collectSequenceCallableCallItems args = collectionItem :: controlItems)
     (harity : controlItems.length = metadata.suffixArgs.length)
@@ -646,17 +638,17 @@ theorem bindStep_pending_simulates (ι : Insertion) (Q : EvalCall → Prop) (P :
     (hP : P s₁)
     (hprobe : ProbeMisses reco b collectionItem s₀ s₁)
     (hprobep : ProbeMisses recp b (shiftItem ι.site collectionItem) (embed ι s₀) (embed ι s₁))
-    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx env).runState s₁ = (.ok item, s₂))
+    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx).runState s₁ = (.ok item, s₂))
     (hvalue : item.value? = some value)
     (hpending : pendingStageCandidates? b value = some candidates)
-    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs
+    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs
         controlItems).runState s₂ = (.ok controls, s₃)) :
-    (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env))).runState
+    (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx))).runState
         (embed ι s₀) =
-      (Except.map (shiftRet ι.site (.bindSequenceBuiltinArguments b metadata args ctx env))
-          ((evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s₀).1,
-        embed ι ((evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s₀).2) := by
-  obtain ⟨hprod, hplan⟩ := bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx env hQ hQc hitems
+      (Except.map (shiftRet ι.site (.bindSequenceBuiltinArguments b metadata args ctx))
+          ((evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s₀).1,
+        embed ι ((evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s₀).2) := by
+  obtain ⟨hprod, hplan⟩ := bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx hQ hQc hitems
     harity hP hprobe hprobep hdemand hvalue hpending hcontrols
   rw [hplan, hprod]
   rfl
@@ -669,10 +661,9 @@ theorem bindStep_pending_historical_ne (ι : Insertion) (Q : EvalCall → Prop) 
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
-    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx env))
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env))
+    (hQ : Q (.demandSequenceBuiltinCallItemValue collectionItem ctx))
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx))
       metadata.suffixArgs controlItems)
     (hitems : collectSequenceCallableCallItems args = collectionItem :: controlItems)
     (harity : controlItems.length = metadata.suffixArgs.length)
@@ -681,17 +672,17 @@ theorem bindStep_pending_historical_ne (ι : Insertion) (Q : EvalCall → Prop) 
     (hP : P s₁)
     (hprobe : ProbeMisses reco b collectionItem s₀ s₁)
     (hprobep : ProbeMisses recp b (shiftItem ι.site collectionItem) (embed ι s₀) (embed ι s₁))
-    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx env).runState s₁ = (.ok item, s₂))
+    (hdemand : (reco.demandSequenceBuiltinCallItemValue collectionItem ctx).runState s₁ = (.ok item, s₂))
     (hvalue : item.value? = some value)
     (hpending : pendingStageCandidates? b value = some candidates)
-    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs
+    (hcontrols : (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs
         controlItems).runState s₂ = (.ok controls, s₃))
     (hmoved : shiftCandidates ι.site candidates ≠ candidates) :
-    (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx env))).runState
+    (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx))).runState
         (embed ι s₀) ≠
       (.ok (historicalShiftBound ι.site (.pendingCandidates candidates controls)), embed ι s₃) :=
-  bind_pending_historical_ne ι.site recp b metadata args ctx env
-    (bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx env hQ hQc hitems harity hP hprobe hprobep
+  bind_pending_historical_ne ι.site recp b metadata args ctx
+    (bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx hQ hQc hitems harity hP hprobe hprobep
       hdemand hvalue hpending hcontrols).2 hmoved
 
 /-! ## 6. Witnesses

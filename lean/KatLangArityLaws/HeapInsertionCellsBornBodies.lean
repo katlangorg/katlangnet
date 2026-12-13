@@ -734,7 +734,7 @@ theorem count_consumer_keeps : bornContract.BodyAt (fun c => ∃ md args ctx env
   apply bodyAt_of_bounds
   rintro rec hr _ c s ⟨md, args, ctx, env, rfl⟩ hp
   apply bounds_from_run (s := s) _ hp
-  refine BSound.bind (call_bound hr (.bindSequenceBuiltinArguments .countBuiltin md args ctx env)
+  refine BSound.bind (call_bound hr (.bindSequenceBuiltinArguments .countBuiltin md args ctx)
     (fun _ h => h.2)) (gmono_pre _) (fun bound => ?_)
   cases bound with
   | argumentView v => exact call_bound hr (.evalArgumentViewBuiltin .countBuiltin v) (fun _ _ => trivial)
@@ -744,13 +744,13 @@ theorem count_consumer_keeps : bornContract.BodyAt (fun c => ∃ md args ctx env
 /-- Demand of a collection item keeps birth on successful reads, ordinary demand errors,
     and alias projection used to name a failed argument. -/
 theorem demandSequenceBuiltinCallItemValue_keeps : bornContract.BodyAt (fun c =>
-    ∃ item ctx env, c = .demandSequenceBuiltinCallItemValue item ctx env) := by
+    ∃ item ctx, c = .demandSequenceBuiltinCallItemValue item ctx) := by
   apply bodyAt_of_bounds
-  rintro rec hr _ c s ⟨item, ctx, env, rfl⟩ hp
+  rintro rec hr _ c s ⟨item, ctx, rfl⟩ hp
   apply bounds_from_run (s := s) _ hp
-  let c := EvalCall.demandSequenceBuiltinCallItemValue item ctx env
+  let c := EvalCall.demandSequenceBuiltinCallItemValue item ctx
   have mono := gmono_pre c
-  change BSound (Inputs c) (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env)
+  change BSound (Inputs c) (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx)
     (fun x t => bnd t.lexicalActivations.size x)
   unfold EvalBody.demandSequenceBuiltinCallItemValue
   split
@@ -1864,12 +1864,11 @@ private theorem okPost_suffixItem {top : Nat} (b : Builtin) (d : SequenceBuiltin
 
 /-- **CONTROL PREPARATION** (`prepareControls`): a strictly demanded control is the evaluator's item demand in
     the binder's context, and every prepared control is bounded with its item. -/
-private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builtin) (ctx : EvalCtx)
-    (env : ValEnv) :
+private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builtin) (ctx : EvalCtx) :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem)
       {P : EvalState → Prop}, GMono P →
       (∀ s, P s → bnd s.lexicalActivations.size items ∧ BCtx s.lexicalActivations.size ctx) →
-      BSound P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items)
+      BSound P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
         (fun controls s => bnd s.lexicalActivations.size controls)
   | [], [], _, _, _ => by
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls
@@ -1884,7 +1883,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
     rw [HeapInsertionPendingCandidates.prepareControls_cons]
     have demanded : BSound P ((match d.kind with
         | .algorithm => pure x
-        | _ => if d.deferred then pure x else rec.demandSequenceBuiltinCallItemValue x ctx env) :
+        | _ => if d.deferred then pure x else rec.demandSequenceBuiltinCallItemValue x ctx) :
           EvalM CallableCallItem) (fun item s => bnd s.lexicalActivations.size item) := by
       have kept : BSound P (pure x : EvalM CallableCallItem) (fun item s => bnd s.lexicalActivations.size item) :=
         BSound.pure x (fun s h => (hp s h).1 x List.mem_cons_self)
@@ -1893,7 +1892,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
       all_goals
         dsimp only
         cases d.deferred
-        · exact call_bound hr (.demandSequenceBuiltinCallItemValue x ctx env)
+        · exact call_bound hr (.demandSequenceBuiltinCallItemValue x ctx)
             (fun s h => ⟨(hp s h).1 x List.mem_cons_self, (hp s h).2⟩)
         · exact kept
     refine BSound.bind demanded mono (fun item => ?_)
@@ -1905,7 +1904,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
       (fun s h => okPost_suffixItem b d item h.2)) mi (fun prepared => ?_)
     have mp : GMono (fun s => (P s ∧ bnd s.lexicalActivations.size item) ∧
         bnd s.lexicalActivations.size prepared) := mi.and (fun _ _ g h => Bnd.mono g.2 prepared h)
-    refine BSound.bind (prepareControls_bsound hr b ctx env ds xs mp
+    refine BSound.bind (prepareControls_bsound hr b ctx ds xs mp
       (fun s h => ⟨fun y m => (hp s h.1.1).1 y (List.mem_cons_of_mem _ m), (hp s h.1.1).2⟩)) mp (fun tail => ?_)
     refine BSound.pure _ (fun s h y m => ?_)
     rcases List.mem_cons.mp m with rfl | later
@@ -2014,22 +2013,22 @@ private theorem prepareInput_bsound {P : EvalState → Prop} (mono : GMono P) (b
     demand, a missing value's refusal, an argument view, a pending list a stage keeps, and the ordinary
     preparation with its position reads and controls. -/
 private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builtin)
-    (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (env : ValEnv) (ci : CallableCallItem)
+    (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (ci : CallableCallItem)
     (rest : List CallableCallItem) {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → bnd s.lexicalActivations.size ci ∧ bnd s.lexicalActivations.size rest ∧
       BCtx s.lexicalActivations.size ctx) :
-    BSound P (HeapInsertionBinderExits.afterProbe rec b metadata ctx env ci rest)
+    BSound P (HeapInsertionBinderExits.afterProbe rec b metadata ctx ci rest)
       (fun bound s => bnd s.lexicalActivations.size bound) := by
-  have controls := prepareControls_bsound hr b ctx env metadata.suffixArgs rest mono
+  have controls := prepareControls_bsound hr b ctx metadata.suffixArgs rest mono
     (fun s h => ⟨(hp s h).2.1, (hp s h).2.2⟩)
   have afterValue (v : Result) : BSound P (match pendingStageCandidates? b v with
       | some candidates => do
-        let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs rest
+        let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs rest
         pure (BoundSequenceBuiltinArguments.pendingCandidates candidates suffixArgs)
       | _ => do
         let collectionValues ← collectionPositions rec.demandNeedRecursive b v
         let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
-        let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs rest
+        let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs rest
         pure (BoundSequenceBuiltinArguments.ordinary preparedInput suffixArgs))
       (fun bound s => bnd s.lexicalActivations.size bound) := by
     cases pendingStageCandidates? b v with
@@ -2039,7 +2038,7 @@ private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Bui
       refine bind_keep mono (prepareInput_bsound mono b metadata _) (fun input => ?_)
       exact BSound.bind controls mono (fun suffix => BSound.pure _ (fun _ h => h.2))
   unfold HeapInsertionBinderExits.afterProbe
-  refine bind_keep mono ((call_bound hr (.demandSequenceBuiltinCallItemValue ci ctx env)
+  refine bind_keep mono ((call_bound hr (.demandSequenceBuiltinCallItemValue ci ctx)
     (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)).post (fun _ _ _ => trivial)) (fun item => ?_)
   cases item.value? with
   | none => cases sequenceBuiltinValueDemandError? item <;> exact BSound.throw_bind _ _
@@ -2076,13 +2075,13 @@ private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Bui
     Every answer, an ordinary error included, ends in a reached state, and a bound result's controls are
     bounded by the recorded activations. -/
 theorem bindSequenceBuiltinArguments_keeps : bornContract.BodyAt (fun c =>
-    ∃ b metadata args ctx env, c = .bindSequenceBuiltinArguments b metadata args ctx env) := by
+    ∃ b metadata args ctx, c = .bindSequenceBuiltinArguments b metadata args ctx) := by
   apply bodyAt_of_bounds
-  rintro rec hr _ c s ⟨b, metadata, args, ctx, env, rfl⟩ hp
+  rintro rec hr _ c s ⟨b, metadata, args, ctx, rfl⟩ hp
   apply bounds_from_run (s := s) _ hp
-  let c := EvalCall.bindSequenceBuiltinArguments b metadata args ctx env
+  let c := EvalCall.bindSequenceBuiltinArguments b metadata args ctx
   have mono := gmono_pre c
-  change BSound (Inputs c) (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env)
+  change BSound (Inputs c) (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx)
     (fun x t => bnd t.lexicalActivations.size x)
   by_cases arity : (collectSequenceCallableCallItems args).length = 1 + metadata.suffixArgs.length
   · cases items : collectSequenceCallableCallItems args with
@@ -2097,17 +2096,17 @@ theorem bindSequenceBuiltinArguments_keeps : bornContract.BodyAt (fun c =>
         intro item member
         obtain ⟨arg, found, rfl⟩ := List.mem_map.mp member
         exact ⟨h.2.1 arg found, fun _ e => nomatch e⟩
-      rw [HeapInsertionBinderExits.body_eq rec b metadata args ctx env ci rest items rests]
+      rw [HeapInsertionBinderExits.body_eq rec b metadata args ctx ci rest items rests]
       refine bind_keep mono (probeOf_bsound hr b ci) (fun probed => ?_)
       cases probed with
       | some slice =>
-        refine BSound.bind (prepareControls_bsound hr b ctx env metadata.suffixArgs rest mono
+        refine BSound.bind (prepareControls_bsound hr b ctx metadata.suffixArgs rest mono
           (fun t h => ⟨fun y m => itemsB t h y (List.mem_cons_of_mem _ m), h.2.2⟩)) mono (fun suffix => ?_)
         exact BSound.pure _ (fun _ h => h.2)
       | none =>
-        exact afterProbe_bsound hr b metadata ctx env ci rest mono
+        exact afterProbe_bsound hr b metadata ctx ci rest mono
           (fun t h => ⟨itemsB t h ci List.mem_cons_self, fun y m => itemsB t h y (List.mem_cons_of_mem _ m), h.2.2⟩)
-  · rw [HeapInsertionBinderExits.body_arity rec b metadata args ctx env arity]
+  · rw [HeapInsertionBinderExits.body_arity rec b metadata args ctx arity]
     exact BSound.error _
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.bindSequenceBuiltinArguments_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -2670,10 +2669,10 @@ theorem covered_keeps : bornContract.BodyAt Covered := by
     case evalComparisonCounted => exact evalComparisonCounted_keeps rec hr _ s ⟨_, _, _, _, rfl⟩ hp
     case evalSuppliedAt => exact evalSuppliedAt_keeps rec hr _ s ⟨_, _, _, _, rfl⟩ hp
     case demandSequenceBuiltinCallItemValue =>
-      exact demandSequenceBuiltinCallItemValue_keeps rec hr _ s ⟨_, _, _, rfl⟩ hp
+      exact demandSequenceBuiltinCallItemValue_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case demandNeedRecursive => exact demandNeedRecursive_keeps rec hr _ s ⟨_, rfl⟩ hp
     case bindSequenceBuiltinArguments =>
-      exact bindSequenceBuiltinArguments_keeps rec hr _ s ⟨_, _, _, _, _, rfl⟩ hp
+      exact bindSequenceBuiltinArguments_keeps rec hr _ s ⟨_, _, _, _, rfl⟩ hp
     case applyBuiltinCountedSequence b md args ctx env =>
       change b = .countBuiltin at h
       subst b

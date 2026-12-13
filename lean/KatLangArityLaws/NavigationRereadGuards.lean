@@ -266,11 +266,11 @@ def keysDiffer : Prop := aliasChaseKey (selected ctx "AB") ≠ aliasChaseKey (se
 #guard aliasChaseKey (selected ctx "AB") != aliasChaseKey (selected ctx "AB2")
 -- EXECUTED: they differ in their printed remainders only. Their host and component mark lists are
 -- equal (both empty), so the two mark lists cannot decide `keysDiffer`.
-#guard (aliasChaseFields (selected ctx "AB")).hostMarks == [] &&
-  (aliasChaseFields (selected ctx "AB2")).hostMarks == [] &&
-  (aliasChaseFields (selected ctx "AB")).componentMarks == [] &&
-  (aliasChaseFields (selected ctx "AB2")).componentMarks == [] &&
-  (aliasChaseFields (selected ctx "AB")).remainder != (aliasChaseFields (selected ctx "AB2")).remainder
+#guard (aliasChaseKey (selected ctx "AB")).hostMarks == [] &&
+  (aliasChaseKey (selected ctx "AB2")).hostMarks == [] &&
+  (aliasChaseKey (selected ctx "AB")).componentMarks == [] &&
+  (aliasChaseKey (selected ctx "AB2")).componentMarks == [] &&
+  (aliasChaseKey (selected ctx "AB")).remainder != (aliasChaseKey (selected ctx "AB2")).remainder
 
 end Chain
 

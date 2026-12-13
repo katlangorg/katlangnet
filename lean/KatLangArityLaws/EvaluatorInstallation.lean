@@ -488,8 +488,8 @@ theorem sequence_builtin_installs (rec : EvalRec) (b : Builtin) (metadata : Sequ
     cardinality gate precedes every demand. -/
 theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) :
-    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env = ((do
+    (ctx : EvalCtx) :
+    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx = ((do
       let items := collectSequenceCallableCallItems args
       let expectedArgCount := 1 + metadata.suffixArgs.length
       if items.length != expectedArgCount then
@@ -497,12 +497,12 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
       match items with
       | [] => .error (Error.arityMismatch expectedArgCount 0)
       | collectionItem :: controlItems => do
-          let prepareControls := EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env
+          let prepareControls := EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx
           if b.readsRetainedCollector then
             if let some slice <- EvalBody.retainedSliceAt? rec collectionItem.need then
               let suffixArgs <- prepareControls metadata.suffixArgs controlItems
               return .retainedSlice slice suffixArgs
-          let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
+          let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx
           let collectionValue <- match collectionItem.value? with
             | some value => pure value
             | none => match sequenceBuiltinValueDemandError? collectionItem with
@@ -526,24 +526,24 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
 /-- The installed control-preparation helper transports a callback slot, retains a DEFERRED value
     control undemanded (`reduce`'s `initial`) and demands every other executed VALUE/control slot
     through the one per-slot demand, before preparing the next control. -/
-theorem sequence_builtin_control_step (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem sequence_builtin_control_step (rec : EvalRec) (b : Builtin) (ctx : EvalCtx)
     (descriptor : SequenceBuiltinSuffixArgDescriptor) (descriptors : List SequenceBuiltinSuffixArgDescriptor)
     (item : CallableCallItem) (rest : List CallableCallItem) :
-    EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env
+    EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx
         (descriptor :: descriptors) (item :: rest) = ((do
       let item <- match descriptor.kind with
         | .algorithm => pure item
-        | _ => if descriptor.deferred then pure item else rec.demandSequenceBuiltinCallItemValue item ctx env
+        | _ => if descriptor.deferred then pure item else rec.demandSequenceBuiltinCallItemValue item ctx
       let prepared <- prepareSequenceBuiltinSuffixArgItem b descriptor item
-      let tail <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors rest
+      let tail <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors rest
       pure (prepared :: tail)) : EvalM (List PreparedSequenceBuiltinSuffixArg)) := rfl
 
 /-- A collection builtin's per-slot VALUE demand installs the recursive demand and its existing
     error-report projection. Completed slots are returned unchanged; a capability failure never
     starts another VALUE demand. -/
 theorem sequence_builtin_item_demand_installs (rec : EvalRec) (item : CallableCallItem)
-    (ctx : EvalCtx) (env : ValEnv) :
-    EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env = ((do
+    (ctx : EvalCtx) :
+    EvalBody.demandSequenceBuiltinCallItemValue rec item ctx = ((do
       if item.value?.isSome || item.error?.isSome then return item
       match <- evalAttempt (rec.demandNeedRecursive item.need) with
       | .ok value => return { item with value? := some value.fst }
@@ -568,7 +568,7 @@ theorem sequence_builtin_item_demand_installs (rec : EvalRec) (item : CallableCa
 theorem first_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .firstBuiltin metadata args ctx env = ((do
-      let bound <- rec.bindSequenceBuiltinArguments .firstBuiltin metadata args ctx env
+      let bound <- rec.bindSequenceBuiltinArguments .firstBuiltin metadata args ctx
       match bound with
       | .argumentView a => rec.evalArgumentViewBuiltin .firstBuiltin a
       | .retainedSlice slice controls =>
@@ -585,7 +585,7 @@ theorem first_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
 theorem count_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .countBuiltin metadata args ctx env = ((do
-      let bound <- rec.bindSequenceBuiltinArguments .countBuiltin metadata args ctx env
+      let bound <- rec.bindSequenceBuiltinArguments .countBuiltin metadata args ctx
       match bound with
       | .argumentView a => rec.evalArgumentViewBuiltin .countBuiltin a
       | .retainedSlice slice controls =>
@@ -597,7 +597,7 @@ theorem count_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
 theorem last_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .lastBuiltin metadata args ctx env = ((do
-      let bound <- rec.bindSequenceBuiltinArguments .lastBuiltin metadata args ctx env
+      let bound <- rec.bindSequenceBuiltinArguments .lastBuiltin metadata args ctx
       match bound with
       | .argumentView a => rec.evalArgumentViewBuiltin .lastBuiltin a
       | .retainedSlice slice controls =>
@@ -718,7 +718,7 @@ theorem callback_slot_installs (rec : EvalRec) (b : Builtin)
     (issue #204: `atoms` reads the whole value; an argument view is refused first). -/
 theorem atoms_arm (rec : EvalRec) (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCounted rec .atomsBuiltin [a] ctx env = withNestedMissingOutput ((do
-      let r <- rec.evalArgumentValue a ctx env
+      let r <- rec.evalArgumentValue a
       if let .argView _ := r then
         .error (Error.typeMismatch (argumentViewUnsupportedMessage "atoms"))
       let r <- materializeVia rec.demandNeedRecursive r
@@ -729,13 +729,13 @@ theorem atoms_arm (rec : EvalRec) (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx
     boundary. -/
 theorem if_arm (rec : EvalRec) (c t e : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCounted rec .ifBuiltin [c, t, e] ctx env = withNestedMissingOutput ((do
-      let cr <- rec.evalArgumentValue c ctx env
+      let cr <- rec.evalArgumentValue c
       match Result.asBool? cr with
       | some false => do
-          let r <- rec.evalArgumentValueCounted e ctx env
+          let r <- rec.evalArgumentValueCounted e
           pure (r.fst, Result.valueCount r.fst)
       | some true => do
-          let r <- rec.evalArgumentValueCounted t ctx env
+          let r <- rec.evalArgumentValueCounted t
           pure (r.fst, Result.valueCount r.fst)
       | none => .error (Error.typeMismatch (booleanRequiredMessage "if condition" cr))) :
         EvalM CountedResult) := rfl
@@ -829,9 +829,9 @@ theorem filter_step (rec : EvalRec) (predicateAlg : Algorithm) (ctx : EvalCtx) (
     fixed controls is `arityMismatch`, before any argument is demanded and with the state unchanged.
     It reads the metadata's control count only (never `slotRole`). -/
 theorem sequence_builtin_arity_gate (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (s : EvalState)
     (h : (collectSequenceCallableCallItems args).length ≠ 1 + metadata.suffixArgs.length) :
-    (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env).runState s =
+    (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx).runState s =
       (.error (Error.arityMismatch (1 + metadata.suffixArgs.length)
         (collectSequenceCallableCallItems args).length), s) := by
   unfold EvalBody.bindSequenceBuiltinArguments
@@ -839,9 +839,9 @@ theorem sequence_builtin_arity_gate (rec : EvalRec) (b : Builtin) (metadata : Se
   rfl
 
 /-- A VALUE slot of a builtin over a supplied cell is that cell's ONE recursive VALUE demand. -/
-theorem argument_value_of_a_cell (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (address : Nat) (h : arg.need = address) :
-    EvalBody.evalArgumentValueCounted rec arg ctx env = rec.demandNeedRecursive address := by
+theorem argument_value_of_a_cell (rec : EvalRec) (arg : ResolvedArgumentAlgorithm)
+    (address : Nat) (h : arg.need = address) :
+    EvalBody.evalArgumentValueCounted rec arg = rec.demandNeedRecursive address := by
   unfold EvalBody.evalArgumentValueCounted
   simp only [h]
 

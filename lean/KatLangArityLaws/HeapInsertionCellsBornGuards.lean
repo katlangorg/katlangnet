@@ -157,7 +157,7 @@ def atBuiltinCall (fresh : Nat) : EvaluatorDialogue.Stop
 
 /-- At a probing binder: a born state, and the collection argument is a cell of the heap. -/
 def atBornBinder : EvaluatorDialogue.Stop
-  | .bindSequenceBuiltinArguments b metadata args _ _, s =>
+  | .bindSequenceBuiltinArguments b metadata args _, s =>
       match collectSequenceCallableCallItems args with
       | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector && reachedB s &&
           decide (ci.need < s.needs.size)
@@ -311,7 +311,7 @@ example (previous : Expr) (value : Result) (holds : Bool) (links : List Comparis
 -- Every collection binder and every recursive VALUE demand is covered, whatever the builtin, the supply, the
 -- address and the entry state.
 example (b : Builtin) (md : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (s : EvalState) : firstUncovered (.bindSequenceBuiltinArguments b md args ctx env) s = false := by
+    (s : EvalState) : firstUncovered (.bindSequenceBuiltinArguments b md args ctx) s = false := by
   simp [firstUncovered, Covered]
 
 example (a : Nat) (s : EvalState) : firstUncovered (.demandNeedRecursive a) s = false := by
@@ -323,7 +323,7 @@ example (a : Nat) (s : EvalState) : firstUncovered (.projectNeedCallable a) s = 
 
 -- The constructor-level test accepts both bodies and refuses what `Covered` refuses.
 example (b : Builtin) (md : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) : coveredB (.bindSequenceBuiltinArguments b md args ctx env) = true := rfl
+    : coveredB (.bindSequenceBuiltinArguments b md args ctx) = true := rfl
 example (a : Nat) : coveredB (.demandNeedRecursive a) = true := rfl
 example (a : Nat) : coveredB (.projectNeedCallable a) = true := rfl
 
@@ -387,7 +387,7 @@ def blockTake : Expr :=
 private def twoCounts : Expr := .algorithmExpr (alg [] [] [] [literalCount, callF "count" [.num 2]])
 
 private def countSlot (value : Int) : EvalCall → Bool
-  | .bindSequenceBuiltinArguments .countBuiltin md args _ _ =>
+  | .bindSequenceBuiltinArguments .countBuiltin md args _ =>
     md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
       | [ci] => match ci.source? with
         | some (.num v) => v == value
@@ -404,7 +404,7 @@ private def failingSecond : Expr :=
   .algorithmExpr (alg [] [] [] [literalCount, callF "count" [.binary .div (.num 1) (.num 0)]])
 
 private def failingSlot : EvalCall → Bool
-  | .bindSequenceBuiltinArguments .countBuiltin md args _ _ =>
+  | .bindSequenceBuiltinArguments .countBuiltin md args _ =>
     md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
       | [ci] => match ci.source? with
         | some (.binary ..) => true

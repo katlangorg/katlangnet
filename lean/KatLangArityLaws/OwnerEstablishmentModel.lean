@@ -295,13 +295,12 @@ def callContext? : EvalCall → Option EvalCtx
   | .evalOutputRowsPreparedCore _ ctx _ => some ctx
   | .evalAlgOutputCountedCore _ ctx _ => some ctx
   | .evalZeroArgumentDemandOutputCounted _ ctx _ => some ctx
-  | .evalArgumentValueCounted _ ctx _ => some ctx
   | .evalZeroArgPropertyAccessCounted _ _ _ _ ctx _ _ => some ctx
   | .evalConditionalCallbackCallCounted _ _ ctx _ _ => some ctx
   | .evalUserCallbackCallCounted _ _ ctx _ => some ctx
   | .evalResolvedCallbackCallCounted _ _ ctx _ _ => some ctx
-  | .demandSequenceBuiltinCallItemValue _ ctx _ => some ctx
-  | .bindSequenceBuiltinArguments _ _ _ ctx _ => some ctx
+  | .demandSequenceBuiltinCallItemValue _ ctx => some ctx
+  | .bindSequenceBuiltinArguments _ _ _ ctx => some ctx
   | .evalReduceCounted _ _ _ ctx _ => some ctx
   | .evalFilterCounted _ _ _ ctx _ => some ctx
   | .evalMapCounted _ _ ctx _ => some ctx

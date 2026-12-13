@@ -91,7 +91,7 @@ def zeroState : EvalState :=
 #guard
   let md := metadataOf .countBuiltin
   let as := args.take 1
-  match (bindSequenceBuiltinArguments .takeBuiltin md as EvalCtx.empty []).runState runState with
+  match (bindSequenceBuiltinArguments .takeBuiltin md as EvalCtx.empty).runState runState with
   | (.ok (.pendingCandidates [(1, 2)] []), s) =>
     match (expectPreparedSequenceBuiltinWholeNumberSuffixArg .takeBuiltin md.suffixArgs [] 0).runState s with
     | (.error e, _) =>

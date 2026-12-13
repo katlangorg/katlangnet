@@ -78,7 +78,7 @@ abbrev applicationCall (source path : Nat) : EvalCall :=
   .applyBuiltinCounted .materializedBuiltin [suppliedArg source none, suppliedArg path none] EvalCtx.empty []
 
 /-- A supplied argument's VALUE read, as the arm makes it. -/
-abbrev argumentCall (a : Nat) : EvalCall := .evalArgumentValueCounted (suppliedArg a none) EvalCtx.empty []
+abbrev argumentCall (a : Nat) : EvalCall := .evalArgumentValueCounted (suppliedArg a none)
 
 theorem shiftCall_dispatch (σ : Site) (source path : Nat) :
     shiftCall σ (dispatchCall source path) = dispatchCall (σ.addr source) (σ.addr path) := rfl
@@ -343,7 +343,7 @@ theorem readyRead_production (x : EvalState) (a : Nat) (c : NeedCell) (v : Count
   refine ⟨hdemand, ?_⟩
   rw [production_eq_step_or_entry]
   have harg : (evalStep evalUnbounded (argumentCall a)).runState x = (.ok v, markCompleted x a (.ok v)) := by
-    rw [evalStep_argumentValue evalUnbounded (suppliedArg a none) a rfl EvalCtx.empty []]
+    rw [evalStep_argumentValue evalUnbounded (suppliedArg a none) a rfl]
     exact hdemand
   rw [harg]
   rfl
@@ -393,7 +393,7 @@ theorem application_of_rest (ι : Insertion) (source : Nat) (r : PathCell) (S : 
     ReplyAt ι (shiftCounted ι.site) (evalUnbounded (applicationCall (ι.site.addr source) (ι.site.addr r.cell)))
       (evalUnbounded (applicationCall source r.cell)) K S x := by
   apply replyAt_production
-  obtain ⟨-, -, ho, hp⟩ := pathRead_production ι S x r hf.1.2.1 hf.2 hr none EvalCtx.empty []
+  obtain ⟨-, -, ho, hp⟩ := pathRead_production ι S x r hf.1.2.1 hf.2 hr none
   change (evalUnbounded (argumentCall (ι.site.addr r.cell))).runState _ = _ at hp
   change (evalUnbounded (argumentCall r.cell)).runState _ = _ at ho
   exact replyAt_congr_runs (arm_run _ _ _ _ _ _ _ ho) (arm_run _ _ _ _ _ _ _ hp)

@@ -1,5 +1,17 @@
 # Alias chase key: the whole activation chain (Lean) and the nearest activation (C#)
 
+> **13 December 2026: this kit no longer compiles against `main`.** The last commit on which it ran is `5f21ea3a`
+> (4 December 2026), with the files of `85a0e9e9`, where the kit was added. No build includes it. It stays unrepaired,
+> as the record of the experiment.
+>
+> - `ActivationKey.lean` and `instrument.py` rebuild the textual chase key, which `ad394a6f` replaced later on
+>   4 December. `ActivationKey.lean` compiles up to the commit before, `e12c01bb`.
+> - `CrossExposure.lean` was changed in `0b3f0295` (7 December) to expect a diagnostic of that commit's admission rules,
+>   so it no longer fits `5f21ea3a`. It compiles up to `f0bf90a7` (11 December); the next commit, `2d8f1734`, removed
+>   the diagnostic.
+> - The two frozen modules and the `hostKeyPrefix` that the note below names were retired on 13 December. `e03032f0` is
+>   the last commit that has them ([ledger § Retired frozen claims](../../formal-correspondence-ledger.md#retired-frozen-claims)).
+
 4 December 2026, at `5f21ea3a`. This is a follow-up to the Lean 14 research report, "Investigate typed alias keys".
 The source is shared task `8e313615dc9b4b68a679350b33ae70bc`, execution `7605e2c2bce64eef9de45bf11eafdb5b`.
 Its §7 distinguishes C3 (binding cells across exposures) from C4 (activations in chase visits).
@@ -9,10 +21,10 @@ changed. The only commit that touched `KatLang.lean` in that range is about the 
 
 > Later in December 2026 the chase key became a nominal key (`AliasChaseKey`, ledger E-35) with the same remainder,
 > equal for exactly the same aliases. `ActivationKey.lean` and `instrument.py` rebuild the former textual key, so the
-> kit builds only against a checkout from before that change, such as `5f21ea3a`. That textual key is frozen as
+> kit builds only against a checkout from before that change, such as `5f21ea3a`. That textual key was frozen as
 > `AliasChaseKeyCorrespondence.legacyAliasChaseKey`. The binding-cell key that `CrossExposure.lean` compares became a
-> nominal key the same way (`AliasBindingCellKey`, ledger E-36); its textual form is frozen as
-> `AliasBindingCellKeyCorrespondence.legacyAliasBindingCellKey`, and the two make the same comparisons.
+> nominal key the same way (`AliasBindingCellKey`, ledger E-36); its textual form was frozen as
+> `AliasBindingCellKeyCorrespondence.legacyAliasBindingCellKey`, and the two made the same comparisons.
 > The former host and component prefixes come from `hostKeyPrefix`, which later revisions define in
 > `KatLangArityLaws/HostScopeIdentity.lean` instead of `KatLang.lean`. `ActivationKey.lean` imports that module.
 > `instrument.py` patches `KatLang.lean`, which cannot import it, so the patch defines `akeyHostKeyPrefix` with the

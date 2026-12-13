@@ -77,7 +77,7 @@ abbrev writtenState (arg : Expr) : EvalState :=
   { EvalState.empty with needs := #[{ suspension := .expression arg caller [] }] }
 private abbrev cells (arg : Expr) : List NeedSupply.Sourced := [(0, some arg)]
 abbrev binderArgs (arg : Expr) := suppliedArguments (cells arg)
-abbrev binder (arg : Expr) := EvalCall.bindSequenceBuiltinArguments .countBuiltin {} (binderArgs arg) caller []
+abbrev binder (arg : Expr) := EvalCall.bindSequenceBuiltinArguments .countBuiltin {} (binderArgs arg) caller
 
 /-- The arity-checked count binder lies in the certified public prefix, and its own body is covered
     (`bindSequenceBuiltinArguments_keeps`). How far the prefix extends into its execution depends on
@@ -191,7 +191,7 @@ theorem public_consumer_binder (program : Expr) (rows : RootRowInputs) :
         (rec root >>= k).runState EvalState.empty) ∧
       ∀ n, ∀ e ∈ ((history (fun _ _ => false) n root EvalState.empty).truncate firstUncovered).entries,
         ∀ fuel b md args ctx env, e.fuel = fuel + 2 → e.call = .applyBuiltinCountedSequence b md args ctx env →
-          (⟨fuel + 1, .bindSequenceBuiltinArguments b md args ctx env, e.state⟩ : Entry) ∈
+          (⟨fuel + 1, .bindSequenceBuiltinArguments b md args ctx, e.state⟩ : Entry) ∈
             (history (fun _ _ => false) n root EvalState.empty).entries ∧
           CellsBorn e.state ∧ ∀ extra, HeapInsertionBinderExits.ProbeFuel evalUnbounded b args extra e.state := by
   rcases public_prefix_probeFuel program rows with early | ⟨root, k, run, entries⟩
@@ -207,7 +207,7 @@ theorem public_consumer_binder (program : Expr) (rows : RootRowInputs) :
     · exact firstStop_subset _ (by assumption) he
   apply history_subtrees n root EvalState.empty e ordinary
   rw [remaining, consumer]
-  let binder := EvalCall.bindSequenceBuiltinArguments b md args ctx env
+  let binder := EvalCall.bindSequenceBuiltinArguments b md args ctx
   apply child_entries (fun _ _ => false) (fuel + 1) _ binder e.state e.state rfl
   · intro bad
     obtain ⟨cont, eq⟩ := applyBuiltinCountedSequence_binder
@@ -323,7 +323,7 @@ private def forwardedSlot : Stop
   | _, _ => false
 
 private def forwardedBinder : Stop
-  | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
+  | .bindSequenceBuiltinArguments .countBuiltin md args _, s =>
     soleCollector s && md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
       | [ci] => ci.need == 0 && (match ci.source? with | some (.param x) => x == "xs" | _ => false)
       | _ => false
@@ -411,7 +411,7 @@ theorem public_count_forwarded (rows : RootRowInputs) :
         (supplyNeed (.param "xs") ctx env).runState e.state = (.ok 0, t) ∧
         e.state.needs.size = 1 ∧ t.needs.size = 1 ∧ CellsBorn t) ∧
     (∃ e ∈ (history (fun _ _ => false) 48 r EvalState.empty).entries,
-      ∃ md args ctx env ci, e.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
+      ∃ md args ctx ci, e.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧
         md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧
         CellsBorn e.state ∧ ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded .countBuiltin args k e.state) := by
   refine ⟨.evalRunValue forwardedPrepared caller [], exportRunValue, fun rec => forward_entry rec rows, ?_, ?_⟩
@@ -433,13 +433,13 @@ theorem public_count_forwarded (rows : RootRowInputs) :
   · obtain ⟨e, he, obs⟩ := forwarded_hit _ forwarded_observation.2.2
     unfold forwardedBinder at obs
     split at obs <;> try contradiction
-    rename_i md args ctx env hc
+    rename_i md args ctx hc
     simp only [Bool.and_eq_true, List.isEmpty_iff] at obs
     obtain ⟨⟨born, arity⟩, item⟩ := obs
     split at item <;> try contradiction
     rename_i ci hi
     simp only [Bool.and_eq_true, beq_iff_eq] at item
-    exact ⟨e, he, md, args, ctx, env, ci, hc, arity, hi, item.1, soleCollector_born born,
+    exact ⟨e, he, md, args, ctx, ci, hc, arity, hi, item.1, soleCollector_born born,
       fun k => probeFuel_evalUnbounded (soleCollector_born born) _ _ k⟩
 
 /-- info: 'KatLang.HeapInsertionPublicCount.public_count_written' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -496,7 +496,7 @@ private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : Ro
 
 /-- At this arity-correct count binder the freshly supplied cell is the last heap entry. -/
 def countAt (a : Nat) : Stop
-  | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
+  | .bindSequenceBuiltinArguments .countBuiltin md args _, s =>
     s.needs.size == a + 1 && md.suffixArgs.isEmpty && match collectSequenceCallableCallItems args with
       | [ci] => ci.need == a
       | _ => false
@@ -546,7 +546,7 @@ theorem public_count_pair (i j : Int) (fails : Bool) (rows : RootRowInputs) :
     (∀ a ∈ [0, 1], ∃ e ∈ (history (fun _ _ => false) 48 (pairRoot i j fails) EvalState.empty).entries,
       countAt a e.call e.state = true) ∧ pairOutcome i j fails ∧
     ∀ n, ∀ e ∈ (history (fun _ _ => false) n (pairRoot i j fails) EvalState.empty).entries,
-      ∀ b md args ctx env, e.call = .bindSequenceBuiltinArguments b md args ctx env →
+      ∀ b md args ctx, e.call = .bindSequenceBuiltinArguments b md args ctx →
         (collectSequenceCallableCallItems args).length = 1 + md.suffixArgs.length →
         ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded b args k e.state := by
   obtain ⟨quiet, completed, first, second, outcome⟩ := pair_observation i j fails
@@ -556,9 +556,9 @@ theorem public_count_pair (i j : Int) (fails : Bool) (rows : RootRowInputs) :
     rcases ha with rfl | rfl
     · exact pair_hit _ completed first
     · exact pair_hit _ completed second
-  · intro n e he b md args ctx env hc arity k
+  · intro n e he b md args ctx hc arity k
     exact HeapInsertionBinderExits.probeFuel_of_settles
-      (entrySettles_allFuel quiet n e he b md args ctx env hc arity) k
+      (entrySettles_allFuel quiet n e he b md args ctx hc arity) k
 
 /-- info: 'KatLang.HeapInsertionPublicCount.public_count_pair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms public_count_pair
@@ -567,16 +567,16 @@ theorem public_count_pair (i j : Int) (fails : Bool) (rows : RootRowInputs) :
 
 /-- An arity-correct count binder over one supplied cell, the last cell of its entry heap. -/
 theorem countAt_spec {a : Nat} {c : EvalCall} {s : EvalState} (h : countAt a c s = true) :
-    ∃ md args ctx env ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧ md.suffixArgs = [] ∧
+    ∃ md args ctx ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧ md.suffixArgs = [] ∧
       collectSequenceCallableCallItems args = [ci] ∧ ci.need = a ∧ s.needs.size = a + 1 := by
   unfold countAt at h
   split at h <;> try contradiction
-  rename_i md args ctx env
+  rename_i md args ctx
   simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨size, arity⟩, item⟩ := h
   split at item <;> try contradiction
   rename_i ci items
-  exact ⟨md, args, ctx, env, ci, rfl, arity, items, by simpa using item, size⟩
+  exact ⟨md, args, ctx, ci, rfl, arity, items, by simpa using item, size⟩
 
 /-- The public root request of the two rows is made inside the combined contract: the empty state is
     reached, and the identified program and the root caller hold no activation. -/
@@ -627,7 +627,7 @@ theorem public_count_pair_born (i j : Int) (fails : Bool) (rows : RootRowInputs)
     (∀ rec, (PublicRunBridge.runResultWith rec (countPair i j fails) rows).runState EvalState.empty =
       (rec (pairRoot i j fails) >>= exportRunValue).runState EvalState.empty) ∧
     (∀ a ∈ [0, 1], ∃ e ∈ (history (fun _ _ => false) 48 (pairRoot i j fails) EvalState.empty).entries,
-      ∃ md args ctx env ci, e.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
+      ∃ md args ctx ci, e.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧
         md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = a ∧
         e.state.needs.size = a + 1 ∧ bornContract.Pre e.call e.state ∧ CellsBorn e.state ∧
         ∀ k, HeapInsertionBinderExits.ProbeFuel evalUnbounded .countBuiltin args k e.state) ∧
@@ -652,8 +652,8 @@ theorem public_count_pair_born (i j : Int) (fails : Bool) (rows : RootRowInputs)
       split at certified
       · exact certified
       · exact firstStop_subset _ (by assumption) certified
-    obtain ⟨md, args, ctx, env, ci, call, arity, items, need, size⟩ := countAt_spec binder
-    exact ⟨e, ordinary, md, args, ctx, env, ci, call, arity, items, need, size, pre, pre.1.born,
+    obtain ⟨md, args, ctx, ci, call, arity, items, need, size⟩ := countAt_spec binder
+    exact ⟨e, ordinary, md, args, ctx, ci, call, arity, items, need, size, pre, pre.1.born,
       fun k => probeFuel_evalUnbounded pre.1.born _ _ k⟩
   · subst integer
     exact covered_run_pre firstUnchecked firstUnchecked_within root (pair_covered i j false)
@@ -732,7 +732,7 @@ private theorem property_root_pre : bornContract.Pre propertyRoot EvalState.empt
 
 /-- The first count binder: over cell zero, written `X`, on a one-cell heap, before any publication. -/
 def countOfProperty : Stop
-  | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
+  | .bindSequenceBuiltinArguments .countBuiltin md args _, s =>
     s.needs.size == 1 && s.zeroArgPropertyCache.isEmpty && md.suffixArgs.isEmpty &&
       match collectSequenceCallableCallItems args with
       | [ci] => ci.need == 0 && match ci.source? with
@@ -755,7 +755,7 @@ def readOfProperty : Stop
 /-- The second count binder: over cell one, written `1`, on a two-cell heap whose property cache holds
     one published entry. -/
 def countAfterProperty : Stop
-  | .bindSequenceBuiltinArguments .countBuiltin md args _ _, s =>
+  | .bindSequenceBuiltinArguments .countBuiltin md args _, s =>
     s.needs.size == 2 && s.zeroArgPropertyCache.length == 1 && md.suffixArgs.isEmpty &&
       match collectSequenceCallableCallItems args with
       | [ci] => ci.need == 1 && match ci.source? with
@@ -765,12 +765,12 @@ def countAfterProperty : Stop
   | _, _ => false
 
 theorem countOfProperty_spec {c : EvalCall} {s : EvalState} (h : countOfProperty c s = true) :
-    ∃ md args ctx env ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧ md.suffixArgs = [] ∧
+    ∃ md args ctx ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧ md.suffixArgs = [] ∧
       collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧ ci.source? = some (.resolve "X") ∧
       s.needs.size = 1 ∧ s.zeroArgPropertyCache = [] := by
   unfold countOfProperty at h
   split at h <;> try contradiction
-  rename_i md args ctx env
+  rename_i md args ctx
   simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨size, cache⟩, arity⟩, item⟩ := h
   split at item <;> try contradiction
@@ -781,7 +781,7 @@ theorem countOfProperty_spec {c : EvalCall} {s : EvalState} (h : countOfProperty
   rename_i x written
   rw [beq_iff_eq] at source
   subst source
-  exact ⟨md, args, ctx, env, ci, rfl, arity, items, need, written, size, cache⟩
+  exact ⟨md, args, ctx, ci, rfl, arity, items, need, written, size, cache⟩
 
 theorem readOfProperty_spec {c : EvalCall} {s : EvalState} (h : readOfProperty c s = true) :
     ∃ kind owner binding alg ctx env request,
@@ -800,12 +800,12 @@ theorem readOfProperty_spec {c : EvalCall} {s : EvalState} (h : readOfProperty c
   exact ⟨kind, owner, binding, alg, ctx, env, request, rfl, name, read, size, cache, cell, found, marked⟩
 
 theorem countAfterProperty_spec {c : EvalCall} {s : EvalState} (h : countAfterProperty c s = true) :
-    ∃ md args ctx env ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧ md.suffixArgs = [] ∧
+    ∃ md args ctx ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧ md.suffixArgs = [] ∧
       collectSequenceCallableCallItems args = [ci] ∧ ci.need = 1 ∧ ci.source? = some (.num 1) ∧
       s.needs.size = 2 ∧ s.zeroArgPropertyCache.length = 1 := by
   unfold countAfterProperty at h
   split at h <;> try contradiction
-  rename_i md args ctx env
+  rename_i md args ctx
   simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨size, cache⟩, arity⟩, item⟩ := h
   split at item <;> try contradiction
@@ -816,7 +816,7 @@ theorem countAfterProperty_spec {c : EvalCall} {s : EvalState} (h : countAfterPr
   rename_i v written
   rw [beq_iff_eq] at source
   subst source
-  exact ⟨md, args, ctx, env, ci, rfl, arity, items, need, written, size, cache⟩
+  exact ⟨md, args, ctx, ci, rfl, arity, items, need, written, size, cache⟩
 
 /-- A property read is covered and is no count binder. -/
 private theorem read_passes {c : EvalCall} {s : EvalState} (h : readOfProperty c s = true) :
@@ -827,7 +827,7 @@ private theorem read_passes {c : EvalCall} {s : EvalState} (h : readOfProperty c
 /-- The first count binder is covered and is no property read. -/
 private theorem first_passes {c : EvalCall} {s : EvalState} (h : countOfProperty c s = true) :
     (firstUnchecked c s || readOfProperty c s) = false := by
-  obtain ⟨_, _, _, _, _, rfl, _⟩ := countOfProperty_spec h
+  obtain ⟨_, _, _, _, rfl, _⟩ := countOfProperty_spec h
   rfl
 
 /-- The entries through the first match: those before it are quiet, and it matches. -/
@@ -954,7 +954,7 @@ theorem public_count_after_property (rows : RootRowInputs) :
     (∃ before₁ first between₁ read between₂ second later,
       (history (fun _ _ => false) 48 propertyRoot EvalState.empty).entries =
         before₁ ++ first :: between₁ ++ read :: between₂ ++ second :: later ∧
-      (∃ md args ctx env ci, first.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
+      (∃ md args ctx ci, first.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧
         md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧
         ci.source? = some (.resolve "X") ∧ first.state.needs.size = 1 ∧ first.state.zeroArgPropertyCache = [] ∧
         bornContract.Pre first.call first.state) ∧
@@ -964,7 +964,7 @@ theorem public_count_after_property (rows : RootRowInputs) :
         read.state.zeroArgPropertyCache = [] ∧
         (∃ cell, read.state.needs[0]? = some cell ∧ cell.state = .evaluating) ∧
         bornContract.Pre read.call read.state) ∧
-      (∃ md args ctx env ci, second.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx env ∧
+      (∃ md args ctx ci, second.call = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧
         md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 1 ∧
         ci.source? = some (.num 1) ∧ second.state.needs.size = 2 ∧
         second.state.zeroArgPropertyCache.length = 1 ∧
@@ -1043,17 +1043,17 @@ theorem public_count_after_property (rows : RootRowInputs) :
   obtain ⟨between₂, shape₂⟩ := nested
   obtain ⟨before₁, between₁, shape₁⟩ := List.append_of_mem firstBefore
   refine ⟨before₁, first, between₁, read, between₂, second, later, by rw [split₂, shape₂, shape₁], ?_, ?_, ?_⟩
-  · obtain ⟨md, args, ctx, env, ci, call, arity, items, need, source, size, cache⟩ := countOfProperty_spec firstHit
-    exact ⟨md, args, ctx, env, ci, call, arity, items, need, source, size, cache,
+  · obtain ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache⟩ := countOfProperty_spec firstHit
+    exact ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache,
       pre first (by rw [split₁]; exact List.mem_append_left _ firstBefore)⟩
   · obtain ⟨kind, owner, binding, alg, ctx, env, request, call, name, isRead, size, cache, evaluating⟩ :=
       readOfProperty_spec readFirst
     exact ⟨kind, owner, binding, alg, ctx, env, request, call, name, isRead, size, cache, evaluating,
       pre read readEntry⟩
-  · obtain ⟨md, args, ctx, env, ci, call, arity, items, need, source, size, cache⟩ :=
+  · obtain ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache⟩ :=
       countAfterProperty_spec secondHit
     have contract := pre second secondMember
-    refine ⟨md, args, ctx, env, ci, call, arity, items, need, source, size, cache, fun e m => ?_, contract,
+    refine ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache, fun e m => ?_, contract,
       contract.1.born, fun k => probeFuel_evalUnbounded contract.1.born _ _ k⟩
     have silent := quiet₂ e (by rw [shape₂, shape₁]; exact m)
     rw [Bool.or_eq_false_iff] at silent

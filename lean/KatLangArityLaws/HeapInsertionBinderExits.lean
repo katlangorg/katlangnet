@@ -822,10 +822,9 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
 include hans
 
 /-- The collection demand of a call item. -/
-theorem sim_demandItem (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv)
-    (hQ : Q (.demandSequenceBuiltinCallItemValue item ctx env)) :
-    Sim P ι (shiftItem ι.site) (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site item) (shiftCtx ι.site ctx)
-      (shiftValEnv ι.site env)) (reco.demandSequenceBuiltinCallItemValue item ctx env) :=
+theorem sim_demandItem (item : CallableCallItem) (ctx : EvalCtx)
+    (hQ : Q (.demandSequenceBuiltinCallItemValue item ctx)) :
+    Sim P ι (shiftItem ι.site) (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site item) (shiftCtx ι.site ctx)) (reco.demandSequenceBuiltinCallItemValue item ctx) :=
   hans _ hQ
 
 omit hans in
@@ -846,13 +845,13 @@ theorem sim_stateless {α β : Type} (f : α → β) (m : EvalM α) (h : ∃ o, 
 /-- **Control preparation** (`prepareControls`) on the shifted call items: the shifted controls, each demanded
     control's demand answered on the plan side. Its mismatch refusal and every control failure are the same on both
     sides, and an incomplete demand is incomplete on both. -/
-theorem sim_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
+theorem sim_prepareControls (b : Builtin) (ctx : EvalCtx) :
     ∀ (ds : List SequenceBuiltinSuffixArgDescriptor) (xs : List CallableCallItem),
-      CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env)) ds xs →
+      CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) ds xs →
       Sim P ι (List.map (shiftSuffix ι.site))
-        (EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx) (shiftValEnv ι.site env) ds
+        (EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx) ds
           (xs.map (shiftItem ι.site)))
-        (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env ds xs)
+        (EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx ds xs)
   | [], [], _ => by
     rw [List.map_nil]
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls
@@ -871,25 +870,24 @@ theorem sim_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
         ((match d.kind with
           | .algorithm => pure (shiftItem ι.site x)
           | _ => if d.deferred then pure (shiftItem ι.site x)
-                 else recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site x) (shiftCtx ι.site ctx)
-                   (shiftValEnv ι.site env)) : EvalM CallableCallItem)
+                 else recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site x) (shiftCtx ι.site ctx)) : EvalM CallableCallItem)
         ((match d.kind with
           | .algorithm => pure x
-          | _ => if d.deferred then pure x else reco.demandSequenceBuiltinCallItemValue x ctx env) :
+          | _ => if d.deferred then pure x else reco.demandSequenceBuiltinCallItemValue x ctx) :
             EvalM CallableCallItem) := by
       cases hk : d.kind
       · exact sim_pure ι _ x
       all_goals
         dsimp only
         cases hdf : d.deferred
-        · exact sim_demandItem ι hans x ctx env
+        · exact sim_demandItem ι hans x ctx
             (hcov d x List.mem_cons_self (by rw [hk]; nofun) hdf)
         · exact sim_pure ι _ x
     refine hstep.bind (fun item => ?_)
     rw [prepareSequenceBuiltinSuffixArgItem_shift]
     refine (sim_stateless ι (shiftSuffix ι.site) _ (prepareSequenceBuiltinSuffixArgItem_stateless b d item)).bind
       (fun p => ?_)
-    refine (sim_prepareControls b ctx env ds xs (fun d' x' hm => hcov d' x' (List.mem_cons_of_mem _ hm))).bind
+    refine (sim_prepareControls b ctx ds xs (fun d' x' hm => hcov d' x' (List.mem_cons_of_mem _ hm))).bind
       (fun tail => ?_)
     exact sim_pure ι _ (p :: tail)
 
@@ -1142,9 +1140,9 @@ on a miss by the collection demand and the three other exits (`afterProbe`, its 
 closed by unfolding the model. -/
 
 /-- The binder after the probe missed (its source text from the collection demand on). -/
-def afterProbe (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (env : ValEnv)
+def afterProbe (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx)
     (collectionItem : CallableCallItem) (controlItems : List CallableCallItem) : EvalM BoundSequenceBuiltinArguments := do
-  let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
+  let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx
   let collectionValue <-
     match collectionItem.value? with
     | some value => pure value
@@ -1158,12 +1156,12 @@ def afterProbe (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata
     else
       .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
   if let some candidates := pendingStageCandidates? b collectionValue then
-    let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs controlItems
+    let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs controlItems
     return .pendingCandidates candidates suffixArgs
   let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
   let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
   let preparedInput <- prepareSequenceBuiltinInput b metadata collected
-  let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs controlItems
+  let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs controlItems
   pure (.ordinary preparedInput suffixArgs)
 
 /-- The binder's retained-collector probe: only a builtin that observes a retained collector probes. -/
@@ -1173,15 +1171,15 @@ def probeOf (rec : EvalRec) (b : Builtin) (collectionItem : CallableCallItem) : 
 
 /-- **The binder, restated** once the arity gate passes: the probe, then the retained slice or the rest. -/
 theorem body_eq (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (ci : CallableCallItem)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (ci : CallableCallItem)
     (rest : List CallableCallItem) (hitems : collectSequenceCallableCallItems args = ci :: rest)
     (harity : rest.length = metadata.suffixArgs.length) :
-    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env =
+    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx =
       (probeOf rec b ci >>= fun o => match o with
         | some slice =>
-          EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs rest >>=
+          EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs rest >>=
             fun suffixArgs => pure (.retainedSlice slice suffixArgs)
-        | none => afterProbe rec b metadata ctx env ci rest) := by
+        | none => afterProbe rec b metadata ctx ci rest) := by
   have hlen : ((ci :: rest).length != 1 + metadata.suffixArgs.length) = false := by
     simp [harity, Nat.add_comm]
   unfold EvalBody.bindSequenceBuiltinArguments probeOf
@@ -1194,9 +1192,9 @@ theorem body_eq (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadat
 
 /-- **The arity refusal**: a supply of the wrong cardinality is refused before anything is read or demanded. -/
 theorem body_arity (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (h : (collectSequenceCallableCallItems args).length ≠ 1 + metadata.suffixArgs.length) :
-    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env =
+    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx =
       EvalM.error (Error.arityMismatch (1 + metadata.suffixArgs.length) (collectSequenceCallableCallItems args).length) := by
   have hne : ((collectSequenceCallableCallItems args).length != 1 + metadata.suffixArgs.length) = true := by
     simp [h]
@@ -1204,14 +1202,14 @@ theorem body_arity (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMeta
   simp only [hne, ↓reduceIte]
   exact error_bind _ _
 
-/-- The requests the binder can make for the call `bindSequenceBuiltinArguments b metadata args ctx env`: the
+/-- The requests the binder can make for the call `bindSequenceBuiltinArguments b metadata args ctx`: the
     collection demand and each strictly demanded control, every cell read of the ordinary preparation, and — for a
     builtin that probes for a retained collector — the probe's static reference reads from every context. -/
 def BinderCalls (Q : EvalCall → Prop) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : Prop :=
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) : Prop :=
   (∀ ci rest, collectSequenceCallableCallItems args = ci :: rest →
-    Q (.demandSequenceBuiltinCallItemValue ci ctx env) ∧
-      CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env)) metadata.suffixArgs rest) ∧
+    Q (.demandSequenceBuiltinCallItemValue ci ctx) ∧
+      CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest) ∧
   (∀ a, Q (.demandNeedRecursive a)) ∧
   (b.readsRetainedCollector = true → ∀ caller, ProbeCalls Q caller)
 
@@ -1230,54 +1228,52 @@ include hans
 /-- The binder after a value is in hand, for a value that is no argument view: a pending list a stage keeps, or the
     ordinary preparation. -/
 theorem sim_afterValue (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (ctx : EvalCtx) (env : ValEnv) (rest : List CallableCallItem)
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env)) metadata.suffixArgs rest)
+    (ctx : EvalCtx) (rest : List CallableCallItem)
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest)
     (v : Result) :
     Sim P ι (shiftBound ι.site)
       (match pendingStageCandidates? b (shiftResult ι.site v) with
         | some candidates => do
-          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx)
-            (shiftValEnv ι.site env) metadata.suffixArgs (rest.map (shiftItem ι.site))
+          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx) metadata.suffixArgs (rest.map (shiftItem ι.site))
           pure (BoundSequenceBuiltinArguments.pendingCandidates candidates suffixArgs)
         | _ => do
           let collectionValues ← collectionPositions recp.demandNeedRecursive b (shiftResult ι.site v)
           let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
-          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx)
-            (shiftValEnv ι.site env) metadata.suffixArgs (rest.map (shiftItem ι.site))
+          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx) metadata.suffixArgs (rest.map (shiftItem ι.site))
           pure (BoundSequenceBuiltinArguments.ordinary preparedInput suffixArgs))
       (match pendingStageCandidates? b v with
         | some candidates => do
-          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs rest
+          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs rest
           pure (BoundSequenceBuiltinArguments.pendingCandidates candidates suffixArgs)
         | _ => do
           let collectionValues ← collectionPositions reco.demandNeedRecursive b v
           let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
-          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx env metadata.suffixArgs rest
+          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs rest
           pure (BoundSequenceBuiltinArguments.ordinary preparedInput suffixArgs)) := by
   rw [pendingStageCandidates?_shift]
   cases pendingStageCandidates? b v with
   | some cs =>
-    exact (sim_prepareControls ι hans b ctx env _ _ hQc).bind
+    exact (sim_prepareControls ι hans b ctx _ _ hQc).bind
       (fun controls => sim_pure ι (shiftBound ι.site) (.pendingCandidates cs controls))
   | none =>
     exact (sim_collectionPositions ι hans hd b v).bind (fun items =>
       (sim_prepareInput ι b metadata items).bind (fun input =>
-        (sim_prepareControls ι hans b ctx env _ _ hQc).bind (fun controls =>
+        (sim_prepareControls ι hans b ctx _ _ hQc).bind (fun controls =>
           sim_pure ι (shiftBound ι.site) (.ordinary input controls))))
 
 /-- **The binder after a probe miss** (`afterProbe`), every exit: the collection demand (its failure or incomplete
     run on both sides), a missing value's refusal, an argument view (bound, or refused by a builtin that reads none),
     a pending list a stage keeps, and the ordinary preparation. -/
 theorem sim_afterProbe (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (ctx : EvalCtx) (env : ValEnv) (ci : CallableCallItem) (rest : List CallableCallItem)
-    (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx env))
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env)) metadata.suffixArgs rest) :
+    (ctx : EvalCtx) (ci : CallableCallItem) (rest : List CallableCallItem)
+    (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx))
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest) :
     Sim P ι (shiftBound ι.site)
-      (afterProbe recp b metadata (shiftCtx ι.site ctx) (shiftValEnv ι.site env) (shiftItem ι.site ci)
+      (afterProbe recp b metadata (shiftCtx ι.site ctx) (shiftItem ι.site ci)
         (rest.map (shiftItem ι.site)))
-      (afterProbe reco b metadata ctx env ci rest) := by
+      (afterProbe reco b metadata ctx ci rest) := by
   unfold afterProbe
-  refine (sim_demandItem ι hans ci ctx env hQ).bind (fun item => ?_)
+  refine (sim_demandItem ι hans ci ctx hQ).bind (fun item => ?_)
   have hv : (shiftItem ι.site item).value? = item.value?.map (shiftResult ι.site) := rfl
   rw [hv, sequenceBuiltinValueDemandError?_shift]
   cases item.value? with
@@ -1289,7 +1285,7 @@ theorem sim_afterProbe (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
   | some v =>
     dsimp only [Option.map]
     simp only [EvalM.pure_bind]
-    have hafter := sim_afterValue ι hans hd b metadata ctx env rest hQc
+    have hafter := sim_afterValue ι hans hd b metadata ctx rest hQc
     cases v with
     | argView a =>
       rw [show shiftResult ι.site (.argView a) = .argView (ι.site.addr a) from rfl]
@@ -1339,20 +1335,20 @@ theorem probeWith_zero (rec : EvalRec) (b : Builtin) (ci : CallableCallItem) : p
   rfl
 
 /-- The binder after its probe: a hit binds the retained slice after the controls, a miss runs `afterProbe`. -/
-def binderTail (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (env : ValEnv)
+def binderTail (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx)
     (ci : CallableCallItem) (rest : List CallableCallItem) : Option (List Nat) → EvalM BoundSequenceBuiltinArguments
   | some slice =>
-    EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs rest >>=
+    EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs rest >>=
       fun suffixArgs => pure (.retainedSlice slice suffixArgs)
-  | none => afterProbe rec b metadata ctx env ci rest
+  | none => afterProbe rec b metadata ctx ci rest
 
 theorem body_eq_tail (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (ci : CallableCallItem)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (ci : CallableCallItem)
     (rest : List CallableCallItem) (hitems : collectSequenceCallableCallItems args = ci :: rest)
     (harity : rest.length = metadata.suffixArgs.length) :
-    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env =
-      (probeOf rec b ci >>= binderTail rec b metadata ctx env ci rest) := by
-  rw [body_eq rec b metadata args ctx env ci rest hitems harity]
+    EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx =
+      (probeOf rec b ci >>= binderTail rec b metadata ctx ci rest) := by
+  rw [body_eq rec b metadata args ctx ci rest hitems harity]
   congr 1
 
 /-- A simulation transfers along production runs that agree on the domain. -/
@@ -1383,23 +1379,22 @@ theorem sim_retainedSliceWith (hci : CellInputsBlind P)
     slice, the argument view, the pending list, the ordinary preparation and every failure, with an incomplete run
     on exactly one side never. -/
 theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (ci : CallableCallItem)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (ci : CallableCallItem)
     (rest : List CallableCallItem) (hitems : collectSequenceCallableCallItems args = ci :: rest)
     (harity : rest.length = metadata.suffixArgs.length)
-    (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx env))
-    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx env)) metadata.suffixArgs rest)
+    (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx))
+    (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest)
     (hprobe : b.readsRetainedCollector = true →
       CellInputsBlind P ∧ ∀ caller, ProbeCalls Q caller) :
     Sim P ι (shiftBound ι.site)
-      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env))
-      (probeWith reco ι.cells.length b ci >>= binderTail reco b metadata ctx env ci rest) := by
+      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
+      (probeWith reco ι.cells.length b ci >>= binderTail reco b metadata ctx ci rest) := by
   have hitems' : collectSequenceCallableCallItems (args.map (shiftArgument ι.site)) =
       shiftItem ι.site ci :: rest.map (shiftItem ι.site) := by
     rw [collectSequenceCallableCallItems_shift, hitems]; rfl
   have harity' : (rest.map (shiftItem ι.site)).length = metadata.suffixArgs.length := by
     rw [List.length_map]; exact harity
-  rw [body_eq_tail recp b metadata _ _ _ _ _ hitems' harity']
+  rw [body_eq_tail recp b metadata _ _ _ _ hitems' harity']
   refine SimOn.bind (f := Option.map (List.map ι.site.addr)) ?_ (fun o => ?_)
   · unfold probeOf probeWith
     cases hr : b.readsRetainedCollector
@@ -1407,9 +1402,9 @@ theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
     · obtain ⟨hci, hQp⟩ := hprobe hr
       exact sim_retainedSliceWith ι hans hb hci hQp ci.need
   · cases o with
-    | none => exact sim_afterProbe ι hans hd b metadata ctx env ci rest hQ hQc
+    | none => exact sim_afterProbe ι hans hd b metadata ctx ci rest hQ hQc
     | some slice =>
-      exact (sim_prepareControls ι hans b ctx env _ _ hQc).bind
+      exact (sim_prepareControls ι hans b ctx _ _ hQc).bind
         (fun controls => sim_pure ι (shiftBound ι.site) (.retainedSlice slice controls))
 
 end Exact
@@ -1426,16 +1421,15 @@ theorem probeWith_run (rec : EvalRec) (k : Nat) (b : Builtin) (args : List Resol
 
 /-- **The arity refusal on both sides**: the shifted call supplies as many items. -/
 theorem sim_body_arity {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec} (b : Builtin)
-    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (h : (collectSequenceCallableCallItems args).length ≠ 1 + metadata.suffixArgs.length) :
     Sim P ι (shiftBound ι.site)
-      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env))
-      (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx env) := by
+      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
+      (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx) := by
   have hlen : (collectSequenceCallableCallItems (args.map (shiftArgument ι.site))).length =
       (collectSequenceCallableCallItems args).length := by
     rw [collectSequenceCallableCallItems_shift, List.length_map]
-  rw [body_arity reco b metadata args ctx env h, body_arity recp b metadata _ _ _ (by rw [hlen]; exact h), hlen]
+  rw [body_arity reco b metadata args ctx h, body_arity recp b metadata _ _ (by rw [hlen]; exact h), hlen]
   exact sim_error ι _ _
 
 section Premised
@@ -1448,12 +1442,11 @@ include hans hb
     builtin that does not probe): the plan side's binder on the shifted call is production's binder with its
     binding shifted, completion agreeing in both directions. -/
 theorem sim_body (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (env : ValEnv) (hcalls : BinderCalls Q b metadata args ctx env)
+    (ctx : EvalCtx) (hcalls : BinderCalls Q b metadata args ctx)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
     SimOn (fun s => P s ∧ ProbeFuel reco b args ι.cells.length s) P ι (shiftBound ι.site)
-      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env))
-      (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx env) := by
+      (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
+      (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx) := by
   obtain ⟨hdem, hd, hpc⟩ := hcalls
   by_cases harity : (collectSequenceCallableCallItems args).length = 1 + metadata.suffixArgs.length
   · cases hitems : collectSequenceCallableCallItems args with
@@ -1462,12 +1455,12 @@ theorem sim_body (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List
       rw [hitems, List.length_cons] at harity
       have harity' : rest.length = metadata.suffixArgs.length := by omega
       obtain ⟨hQ, hQc⟩ := hdem ci rest hitems
-      have hexact := sim_body_exact ι hans hb hd b metadata args ctx env ci rest hitems harity' hQ hQc
+      have hexact := sim_body_exact ι hans hb hd b metadata args ctx ci rest hitems harity' hQ hQc
         (fun hr => ⟨hprobe hr, hpc hr⟩)
       refine (hexact.mono (fun s hs => hs.1)).run_congr (fun s hs => ?_)
-      rw [body_eq_tail reco b metadata args ctx env ci rest hitems harity', EvalM.bind_runState,
+      rw [body_eq_tail reco b metadata args ctx ci rest hitems harity', EvalM.bind_runState,
         EvalM.bind_runState, probeWith_run reco _ b args ci rest hitems s hs.2]
-  · exact (sim_body_arity ι b metadata args ctx env harity).mono (fun s hs => hs.1)
+  · exact (sim_body_arity ι b metadata args ctx harity).mono (fun s hs => hs.1)
 
 end Premised
 
@@ -1477,34 +1470,34 @@ end Premised
     fuel, insertion-base or preservation premise on the entry domain. -/
 theorem bind_bodyInsertedAt_badArity (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (h : (collectSequenceCallableCallItems args).length ≠ 1 + metadata.suffixArgs.length) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env) (fun _ _ => True) := by
+    (h : (collectSequenceCallableCallItems args).length ≠ 1 + metadata.suffixArgs.length) :
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx) (fun _ _ => True) := by
   intro ι _ _ _ recp reco _ _ s hs
-  exact (sim_body_arity ι (recp := recp) (reco := reco) b metadata args ctx env h (P := P)).1 s hs.1
+  exact (sim_body_arity ι (recp := recp) (reco := reco) b metadata args ctx h (P := P)).1 s hs.1
 
 /-- **THE BINDER'S FRAGMENT OF `BodyInserted`** (`HeapInsertionPendingStages.BodyInsertedAt`) at every call
-    `bindSequenceBuiltinArguments b metadata args ctx env`: from the states of `P` where production's probe is
+    `bindSequenceBuiltinArguments b metadata args ctx`: from the states of `P` where production's probe is
     fuel-stable for the inserted cells' count. The premises: the call's requests lie in the domain
     (`BinderCalls`), `P` places the insertion site within the heap, and — only for a builtin that probes — `P` does
     not constrain the input records. -/
 theorem bind_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat) (b : Builtin)
-    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hcalls : BinderCalls Q b metadata args ctx env) (hb : ∀ s, P s → base ≤ s.needs.size)
+    (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => ProbeFuel reco b args count s) := by
   intro ι hbase hc _ recp reco hkeep hrec
   subst hbase hc
-  exact (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx env hcalls hprobe).1
+  exact (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hcalls hprobe).1
 
 /-- **A builtin that does not probe**: the binder's fragment holds from EVERY state of `P`. -/
 theorem bind_bodyInsertedAt_noProbe (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hcalls : BinderCalls Q b metadata args ctx env) (hb : ∀ s, P s → base ≤ s.needs.size)
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
     (hr : b.readsRetainedCollector = false) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env) (fun _ _ => True) := by
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx) (fun _ _ => True) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx env hcalls hb
+  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb
     (fun h => absurd (h.symm.trans hr) Bool.noConfusion) ι hbase hc hp recp reco hkeep hrec s
     ⟨hs.1, fun _ _ _ _ h => absurd (h.symm.trans hr) Bool.noConfusion⟩
 
@@ -1521,12 +1514,12 @@ theorem probeFuel_of_settles {rec : EvalRec} {b : Builtin} {args : List Resolved
 /-- **The sufficient form**: the binder's fragment from the states where every probing walk settles. -/
 theorem bind_bodyInsertedAt_settles (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hcalls : BinderCalls Q b metadata args ctx env) (hb : ∀ s, P s → base ≤ s.needs.size)
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
     (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
-    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx env)
+    BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => ProbeSettles reco b args s) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx env hcalls hb hprobe ι hbase hc hp recp reco
+  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb hprobe ι hbase hc hp recp reco
     hkeep hrec s ⟨hs.1, probeFuel_of_settles hs.2 count⟩
 
 end KatLang.HeapInsertionBinderExits

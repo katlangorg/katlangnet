@@ -791,9 +791,9 @@ theorem materialized_arm (rec : EvalRec) (source path : Nat) :
         EvalCtx.empty []) =
       withNestedMissingOutput (do
         let visiting := materializationPath
-          (← rec.evalArgumentValue (KatLang.RecursiveMapWholeRead.suppliedArg path none) EvalCtx.empty [])
+          (← rec.evalArgumentValue (KatLang.RecursiveMapWholeRead.suppliedArg path none))
         let position := materializePosition rec.demandNeedRecursive visiting
-        match ← rec.evalArgumentValue (KatLang.RecursiveMapWholeRead.suppliedArg source none) EvalCtx.empty [] with
+        match ← rec.evalArgumentValue (KatLang.RecursiveMapWholeRead.suppliedArg source none) with
         | .listValue items => do
             pure (Result.listValue (← items.mapM position), 1)
         | .pendingList candidates => do
@@ -812,9 +812,8 @@ theorem evalStep_demandNeedRecursive (rec : EvalRec) (a : Nat) :
   rfl
 
 /-- The evaluator body of a supplied argument's VALUE read is its cell's VALUE demand. -/
-theorem evalStep_argumentValue (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (p : Nat) (harg : arg.need = p)
-    (ctx : EvalCtx) (env : ValEnv) :
-    evalStep rec (.evalArgumentValueCounted arg ctx env) = rec.demandNeedRecursive p := by
+theorem evalStep_argumentValue (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (p : Nat) (harg : arg.need = p) :
+    evalStep rec (.evalArgumentValueCounted arg) = rec.demandNeedRecursive p := by
   subst harg
   rfl
 
@@ -857,17 +856,16 @@ theorem production_of_fuel' {c : EvalCall} {s : EvalState} (m : Nat) {r : Except
     related with the same records. These are the call-specific replies a per-body pass over the relation with private
     paths takes for the two calls. -/
 theorem pathRead_production (ι : Insertion) (S : List PathCell) (s : EvalState) (r : PathCell)
-    (hb : ι.base ≤ s.needs.size) (hS : PathCells S s) (hr : r ∈ S) (src? : Option Expr) (ctx : EvalCtx)
-    (env : ValEnv) :
+    (hb : ι.base ≤ s.needs.size) (hS : PathCells S s) (hr : r ∈ S) (src? : Option Expr) :
     (evalUnbounded (.demandNeedRecursive r.cell)).runState s =
         (.ok (pathValue r.visiting, 1), markCompleted s r.cell (.ok (pathValue r.visiting, 1))) ∧
       (evalUnbounded (shiftCall ι.site (.demandNeedRecursive r.cell))).runState (embedPaths ι S s) =
         (.ok (pathValue (r.visiting.map ι.site.addr), 1),
           embedPaths ι S (markCompleted s r.cell (.ok (pathValue r.visiting, 1)))) ∧
-      (evalUnbounded (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg r.cell src?) ctx env)).runState s =
+      (evalUnbounded (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg r.cell src?))).runState s =
         (.ok (pathValue r.visiting, 1), markCompleted s r.cell (.ok (pathValue r.visiting, 1))) ∧
       (evalUnbounded (shiftCall ι.site
-          (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg r.cell src?) ctx env))).runState
+          (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg r.cell src?)))).runState
           (embedPaths ι S s) =
         (.ok (pathValue (r.visiting.map ι.site.addr), 1),
           embedPaths ι S (markCompleted s r.cell (.ok (pathValue r.visiting, 1)))) := by
@@ -884,13 +882,11 @@ theorem pathRead_production (ι : Insertion) (S : List PathCell) (s : EvalState)
     rw [evalFuel_succ, normalize_of_complete _ _ (by rw [hb']; nofun), hb']
   have harg : ∀ (q : Nat) (u : EvalState) (o : Except Error CountedResult × EvalState),
       (∀ k, (evalFuel (k + 1) (.demandNeedRecursive q)).runState u = o) → o.1 ≠ .error .fuelExhausted →
-      ∀ k, (evalFuel (k + 2) (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg q src?)
-        (shiftCtx ι.site ctx) (shiftValEnv ι.site env))).runState u = o ∧
-        (evalFuel (k + 2) (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg q src?) ctx env)).runState u = o := by
+      ∀ k, (evalFuel (k + 2) (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg q src?))).runState u = o ∧
+        (evalFuel (k + 2) (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg q src?))).runState u = o := by
     intro q u o hq ho k
     have e1 := evalStep_argumentValue (evalFuel (k + 1)) (KatLang.RecursiveMapWholeRead.suppliedArg q src?) q rfl
-      (shiftCtx ι.site ctx) (shiftValEnv ι.site env)
-    have e2 := evalStep_argumentValue (evalFuel (k + 1)) (KatLang.RecursiveMapWholeRead.suppliedArg q src?) q rfl ctx env
+    have e2 := evalStep_argumentValue (evalFuel (k + 1)) (KatLang.RecursiveMapWholeRead.suppliedArg q src?) q rfl
     have hd : ((evalFuel (k + 1)).demandNeedRecursive q).runState u = o := hq k
     refine ⟨?_, ?_⟩
     · rw [evalFuel_succ, e1, normalize_of_complete _ _ (by rw [hd]; exact ho), hd]
@@ -898,8 +894,7 @@ theorem pathRead_production (ι : Insertion) (S : List PathCell) (s : EvalState)
   refine ⟨production_of_fuel' 1 (h1 0) nofun, production_of_fuel' 1 (h2 0) nofun, ?_, ?_⟩
   · exact production_of_fuel' 2 (harg r.cell s _ h1 nofun 0).2 nofun
   · show (evalUnbounded (.evalArgumentValueCounted
-        (KatLang.RecursiveMapWholeRead.suppliedArg (ι.site.addr r.cell) src?) (shiftCtx ι.site ctx)
-        (shiftValEnv ι.site env))).runState (embedPaths ι S s) = _
+        (KatLang.RecursiveMapWholeRead.suppliedArg (ι.site.addr r.cell) src?))).runState (embedPaths ι S s) = _
     exact production_of_fuel' 2 (harg (ι.site.addr r.cell) (embedPaths ι S s) _ h2 nofun 0).1 nofun
 
 /-! ## 5. The recursion: the cycle check and the nested path -/
@@ -1199,13 +1194,13 @@ theorem PrivateInsertion.enter {ι entry events S sp so r} (h : PrivateInsertion
 theorem PrivateInsertion.readArgument {ι entry events S sp so r}
     (h : PrivateInsertion ι entry (.enterApplication r.cell :: events) S sp so)
     (member : r ∈ S) (app : OwnApplication so r .evaluating) :
-    let c := EvalCall.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg r.cell none) EvalCtx.empty []
+    let c := EvalCall.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg r.cell none)
     let o := (evalUnbounded c).runState so
     let p := (evalUnbounded (shiftCall ι.site c)).runState sp
     o.1 = .ok (pathValue r.visiting, 1) ∧ p.1 = .ok (pathValue (r.visiting.map ι.site.addr), 1) ∧
       PrivateInsertion ι entry (.readArgument r.cell :: .enterApplication r.cell :: events) S p.2 o.2 := by
   obtain ⟨history, frame, cells, rfl⟩ := h
-  obtain ⟨-, -, ho, hp⟩ := pathRead_production ι S so r frame.2.1 cells member none EvalCtx.empty []
+  obtain ⟨-, -, ho, hp⟩ := pathRead_production ι S so r frame.2.1 cells member none
   dsimp only
   rw [ho, hp]
   exact ⟨rfl, rfl, history.read member app, frame_write_state frame _ _,

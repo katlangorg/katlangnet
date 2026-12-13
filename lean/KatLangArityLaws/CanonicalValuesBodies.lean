@@ -187,9 +187,9 @@ theorem sequenceConstructLoop_canon {ctx : EvalCtx} {env : ValEnv} (he : canon e
   | nil => intro items hitems; unfold EvalBody.evalSequenceConstructCounted.loop; cs_tac
   | cons e rest ih => intro items hitems; unfold EvalBody.evalSequenceConstructCounted.loop; cs_tac
 
-theorem prepareControls_canon {b : Builtin} {ctx : EvalCtx} {env : ValEnv} (he : canon env) :
+theorem prepareControls_canon {b : Builtin} {ctx : EvalCtx} :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {items : List CallableCallItem}, canon items →
-      CSound (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items)
+      CSound (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
         (fun xs => canon xs) := by
   intro descriptors
   induction descriptors with
@@ -478,9 +478,9 @@ theorem evalZeroArgumentDemandOutputCounted_canon (a : Algorithm) (ctx : EvalCtx
     CSound (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) (CallPostC (.evalZeroArgumentDemandOutputCounted a ctx env)) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; cs_tac
 
-theorem evalArgumentValueCounted_canon (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (_hpre : CallPreC (.evalArgumentValueCounted arg ctx env)) :
-    CSound (EvalBody.evalArgumentValueCounted rec arg ctx env) (CallPostC (.evalArgumentValueCounted arg ctx env)) := by
+theorem evalArgumentValueCounted_canon (arg : ResolvedArgumentAlgorithm)
+    (_hpre : CallPreC (.evalArgumentValueCounted arg)) :
+    CSound (EvalBody.evalArgumentValueCounted rec arg) (CallPostC (.evalArgumentValueCounted arg)) := by
   unfold EvalBody.evalArgumentValueCounted; cs_tac
 
 set_option maxHeartbeats 4000000 in
@@ -504,14 +504,14 @@ theorem evalResolvedCallbackCallCounted_canon (callee : Algorithm) (args : List 
     CSound (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) (CallPostC (.evalResolvedCallbackCallCounted callee args ctx env calleeName)) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; cs_tac
 
-theorem demandSequenceBuiltinCallItemValue_canon (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.demandSequenceBuiltinCallItemValue item ctx env)) :
-    CSound (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) (CallPostC (.demandSequenceBuiltinCallItemValue item ctx env)) := by
+theorem demandSequenceBuiltinCallItemValue_canon (item : CallableCallItem) (ctx : EvalCtx)
+    (hpre : CallPreC (.demandSequenceBuiltinCallItemValue item ctx)) :
+    CSound (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) (CallPostC (.demandSequenceBuiltinCallItemValue item ctx)) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; cs_tac
 
-theorem bindSequenceBuiltinArguments_canon (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.bindSequenceBuiltinArguments b metadata args ctx env)) :
-    CSound (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) (CallPostC (.bindSequenceBuiltinArguments b metadata args ctx env)) := by
+theorem bindSequenceBuiltinArguments_canon (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
+    (_hpre : CallPreC (.bindSequenceBuiltinArguments b metadata args ctx)) :
+    CSound (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) (CallPostC (.bindSequenceBuiltinArguments b metadata args ctx)) := by
   unfold EvalBody.bindSequenceBuiltinArguments; cs_tac
 
 theorem evalReduceCounted_canon (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv)
@@ -723,13 +723,13 @@ theorem evalStep_canon : BodyCanon := by
   | evalOutputRowsPreparedCore rows rowCtx env => exact evalOutputRowsPreparedCore_canon hrec rows rowCtx env hpre
   | evalAlgOutputCountedCore a ctx env => exact evalAlgOutputCountedCore_canon hrec a ctx env hpre
   | evalZeroArgumentDemandOutputCounted a ctx env => exact evalZeroArgumentDemandOutputCounted_canon hrec a ctx env hpre
-  | evalArgumentValueCounted arg ctx env => exact evalArgumentValueCounted_canon hrec arg ctx env hpre
+  | evalArgumentValueCounted arg => exact evalArgumentValueCounted_canon hrec arg hpre
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact evalZeroArgPropertyAccessCounted_canon hrec accessKind owner binding resolvedAlgorithm ctx env request hpre
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact evalConditionalCallbackCallCounted_canon hrec callee args ctx env calleeName hpre
   | evalUserCallbackCallCounted callee args ctx env => exact evalUserCallbackCallCounted_canon hrec callee args ctx env hpre
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact evalResolvedCallbackCallCounted_canon hrec callee args ctx env calleeName hpre
-  | demandSequenceBuiltinCallItemValue item ctx env => exact demandSequenceBuiltinCallItemValue_canon hrec item ctx env hpre
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact bindSequenceBuiltinArguments_canon hrec b metadata args ctx env hpre
+  | demandSequenceBuiltinCallItemValue item ctx => exact demandSequenceBuiltinCallItemValue_canon hrec item ctx hpre
+  | bindSequenceBuiltinArguments b metadata args ctx => exact bindSequenceBuiltinArguments_canon hrec b metadata args ctx hpre
   | evalReduceCounted collection stepAlg start ctx env => exact evalReduceCounted_canon hrec collection stepAlg start ctx env hpre
   | evalFilterCounted start items predicateAlg ctx env => exact evalFilterCounted_canon hrec start items predicateAlg ctx env hpre
   | evalMapCounted collection transformAlg ctx env => exact evalMapCounted_canon hrec collection transformAlg ctx env hpre

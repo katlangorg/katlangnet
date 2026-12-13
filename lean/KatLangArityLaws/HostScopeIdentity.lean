@@ -25,11 +25,10 @@ corpus `CoreTests/HostParentDifferential.lean`, not proved here. The identificat
 (`identifyPropertyScope` keeps every identity slot verbatim: `identifyPropertyScope_slots`,
 `CallableIdentityProvenance`) and the partial pre-evaluation consistency check
 (`hostTokenViolation?`) are executable (`CoreTests/HostScopeIdentity.lean`); their per-node
-identity decisions are proved below. The chase keys `aliasCellKey` / `aliasChaseKey` carry the host
-and component marks in `AliasChaseFields`, and the binding-cell key `aliasBindingCellKey` carries them
-in `AliasBindingCellFields` (ledger E-36), so their separation is a field projection. The prefix code
-`hostMarksKeyChars` of their former text is proved injective here — no property of `reprStr` is
-assumed.
+identity decisions are proved below. The chase keys `aliasCellKey` / `aliasChaseKey` and the
+binding-cell key `aliasBindingCellKey` carry the host and component marks as fields (`AliasChaseKey`,
+`AliasBindingCellKey`; ledger E-35, E-36), so their separation is a field projection — no property of
+`reprStr` is assumed.
 
 RESULTS.
 1. Kind disjointness: `hostToken_eq_some_iff`, `host_ne_*`.
@@ -38,8 +37,10 @@ RESULTS.
    `derived_owner_host_identity` (the owner rebuilt from a host level carries its token and chain).
 3/4. Reuse and separation: `cacheKey_hostOwners`, `cacheKey_eq_of_owner_components`,
    `cacheKey_separates_hostMarks`, `cacheKey_separates_ancestor` (a changed host token at ANY depth
-   separates); `hostKeyPrefix_append_inj`, `aliasCellKey_separates`, `aliasChaseKey_separates`,
-   `aliasCellKey_separates_ancestor`, `aliasCellKey_eq_of_components`; and, for the BINDING CELL's own
+   separates); `aliasCellKey_separates`, `aliasChaseKey_separates`,
+   `aliasCellKey_separates_ancestor`, `aliasCellKey_eq_of_components`, and what a chase visit adds to
+   the binding identity (`aliasChaseKey_of_declaration`, `aliasChaseKey_anonymous`, which came from
+   the retired comparison with the former textual key on 2026-12-13); and, for the BINDING CELL's own
    key since ALIAS-CELL-LIFETIME (November 2026: `aliasBindingCellKey`, which carries the same host
    and component marks and the property-lifetime binding context instead of activations),
    `aliasBindingCellKey_separates`, `aliasBindingCellKey_separates_ancestor`,
@@ -61,26 +62,7 @@ RESULTS.
     `aliasCellKey_separates_components`, `aliasChaseKey_separates_components`,
     `cacheKey_componentFree`, `empty_component_token`. A level that declares nothing (read from its own
     lists) contributes no component; any other level's component is its declaration.
-
-THE FORMER TEXTUAL HOST COMPONENT. `KatLang.hostKeyPrefix` is defined here, not in `KatLang.lean`: both
-alias keys carry their marks as fields, so no production definition reads it, and the correspondence
-layers write former keys with it (ledger E-35, E-36). `import KatLang` alone does not provide it; import
-this module. The frozen key builders call it as their source revisions did, and
-`AliasChaseKeyCorrespondence.hostKeyPrefix_legacy` relates it to the unfactored encoder by `rfl`.
 -/
-
-namespace KatLang
-
-/-- THE TEXTUAL HOST COMPONENT of a former string identity key: the host marks of the chain, then `@`
-    (`hostMarksPrefix`). Neither `h`, `u` nor `z` is `@`, so the prefix ends at its first `@` and two
-    keys with different marks differ whatever follows (`HostScopeIdentity.hostKeyPrefix_append_inj`); a
-    chain with no host level contributes the constant `"@"`. Both alias keys now carry the marks as
-    fields (`AliasChaseFields`, `AliasBindingCellFields`); this encoder writes their former text in
-    the correspondence layers (ledger E-35, E-36). -/
-def hostKeyPrefix (chain : List (Option Nat)) : String :=
-  hostMarksPrefix (hostMarks 0 chain)
-
-end KatLang
 
 namespace KatLang.HostScopeIdentity
 
@@ -308,41 +290,7 @@ theorem cacheKey_separates_ancestor (k k' : ZeroArgPropertyAccessKind) (o o' : A
       simp only [ha, Option.map_some, Option.some.injEq] at hc
       exact hl' l' ha ((hostToken_eq_some_iff _ t).mp hc)
 
-/-! ## 3/4. The runtime-alias keys: typed marks and a prefix code, no `reprStr` assumption -/
-
-theorem unaryKeyChars_append_inj : ∀ (a b : Nat) (x y : List Char),
-    unaryKeyChars a ++ x = unaryKeyChars b ++ y → a = b ∧ x = y
-  | 0, 0, x, y, h => by simpa [unaryKeyChars] using h
-  | 0, Nat.succ _, _, _, h => by simp [unaryKeyChars] at h
-  | Nat.succ _, 0, _, _, h => by simp [unaryKeyChars] at h
-  | Nat.succ a, Nat.succ b, x, y, h => by
-      simp only [unaryKeyChars, List.cons_append, List.cons.injEq, true_and] at h
-      have := unaryKeyChars_append_inj a b x y h
-      exact ⟨by omega, this.2⟩
-
-theorem hostMarksKeyChars_append_inj : ∀ (m m' : List (Nat × Nat)) (x y : List Char),
-    hostMarksKeyChars m ++ '@' :: x = hostMarksKeyChars m' ++ '@' :: y → m = m' ∧ x = y
-  | [], [], x, y, h => by simpa [hostMarksKeyChars] using h
-  | [], (_, _) :: _, _, _, h => by simp [hostMarksKeyChars] at h
-  | (_, _) :: _, [], _, _, h => by simp [hostMarksKeyChars] at h
-  | (d, t) :: rest, (d', t') :: rest', x, y, h => by
-      simp only [hostMarksKeyChars, List.cons_append, List.cons.injEq, true_and, List.append_assoc] at h
-      obtain ⟨hd, h⟩ := unaryKeyChars_append_inj d d' _ _ h
-      obtain ⟨ht, h⟩ := unaryKeyChars_append_inj t t' _ _ h
-      obtain ⟨hr, hxy⟩ := hostMarksKeyChars_append_inj rest rest' x y h
-      exact ⟨by rw [hd, ht, hr], hxy⟩
-
-/-- THE PREFIX CODE: two keys opening with host prefixes are equal only if their host marks and
-    their remainders are. -/
-theorem hostKeyPrefix_append_inj (c c' : List (Option Nat)) (s s' : String)
-    (h : hostKeyPrefix c ++ s = hostKeyPrefix c' ++ s') : hostMarks 0 c = hostMarks 0 c' ∧ s = s' := by
-  have hl := congrArg String.toList h
-  simp only [hostKeyPrefix, String.toList_append, String.toList_ofList, List.append_assoc] at hl
-  have hat : "@".toList = ['@'] := rfl
-  rw [hat] at hl
-  simp only [List.singleton_append] at hl
-  obtain ⟨hm, hs⟩ := hostMarksKeyChars_append_inj _ _ _ _ hl
-  exact ⟨hm, String.toList_inj.mp hs⟩
+/-! ## 3/4. The runtime-alias keys: typed marks, no `reprStr` assumption -/
 
 /-- DISTINCT-OBJECT SEPARATION of alias bindings: different host marks of the declaring chains are
     different activation-qualified binding identities (and so different resolved targets and chase
@@ -350,13 +298,30 @@ theorem hostKeyPrefix_append_inj (c c' : List (Option Nat)) (s s' : String)
 theorem aliasCellKey_separates (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.hostChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.hostChainOf b.parent)) :
     aliasCellKey a ≠ aliasCellKey b :=
-  fun heq => h (congrArg AliasChaseFields.hostMarks heq)
+  fun heq => h (congrArg AliasChaseKey.hostMarks heq)
 
 /-- … and different chase-visit keys, so two hosts' aliases are never a false cycle. -/
 theorem aliasChaseKey_separates (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.hostChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.hostChainOf b.parent)) :
     aliasChaseKey a ≠ aliasChaseKey b :=
-  fun heq => h (congrArg AliasChaseFields.hostMarks (AliasChaseKey.key.inj heq))
+  fun heq => h (congrArg AliasChaseKey.hostMarks heq)
+
+/-- An alias WITH a declaration identity is keyed by its binding identity alone. -/
+theorem aliasChaseKey_of_declaration (a : Algorithm) (d : PropertyIdentity) (h : a.declarationId = some d) :
+    aliasChaseKey a = aliasCellKey a := by
+  unfold aliasChaseKey
+  rw [h]
+  simp only [String.append_empty]
+
+/-- A declaration-less (host-built) alias keeps its printed shape after `#`. -/
+theorem aliasChaseKey_anonymous (a : Algorithm) (h : a.declarationId = none) :
+    aliasChaseKey a =
+      { hostMarks := (aliasCellKey a).hostMarks
+        componentMarks := (aliasCellKey a).componentMarks
+        remainder := aliasCellShapeKey a ++ ("#" ++ reprStr (cacheAlgorithmShape a)) } := by
+  unfold aliasChaseKey
+  rw [h]
+  rfl
 
 theorem hostChainOf_get_ancestor (p : Option ScopeCtx) (i : Nat) :
     (ScopeCtx.hostChainOf p)[i]? =
@@ -400,7 +365,7 @@ two keys are read in. -/
 theorem aliasBindingCellKey_separates (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (h : hostMarks 0 (ScopeCtx.hostChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.hostChainOf b.parent)) :
     aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' :=
-  fun heq => h (congrArg AliasBindingCellFields.hostMarks (AliasBindingCellKey.key.inj heq))
+  fun heq => h (congrArg AliasBindingCellKey.hostMarks heq)
 
 /-- A host ancestor at any depth of the declaring chain separates binding cells. -/
 theorem aliasBindingCellKey_separates_ancestor (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
@@ -423,7 +388,7 @@ theorem aliasBindingCellKey_separates_ancestor (a b : Algorithm) (ctx ctx' : Eva
 theorem aliasBindingCellKey_separates_components (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (h : hostMarks 0 (ScopeCtx.componentChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.componentChainOf b.parent)) :
     aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' :=
-  fun eq => h (congrArg AliasBindingCellFields.componentMarks (AliasBindingCellKey.key.inj eq))
+  fun eq => h (congrArg AliasBindingCellKey.componentMarks eq)
 
 /-- SAME-OBJECT REUSE of binding cells: equal host marks, component marks, declaration, scope shape
     and binding-context component are one cell key. -/
@@ -544,8 +509,7 @@ theorem cacheKey_tokenFree (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (
 
 /-- The host marks are constant (`[]`) on a host-token-free chain; component provenance is
     independent. With neither annotation, `aliasCellKey_eq_iff_of_tokenFree` gives legacy equality
-    decisions. (The former textual key's form, the constant prefix `"@"`, is
-    `AliasChaseKeyCorrespondence.legacyAliasCellKey_tokenFree`.) -/
+    decisions. -/
 theorem aliasCellKey_tokenFree (a : Algorithm) (h : ∀ x ∈ ScopeCtx.hostChainOf a.parent, x = none) :
     aliasCellKey a =
       { hostMarks := []
@@ -563,7 +527,7 @@ theorem aliasCellKey_eq_iff_of_tokenFree (a b : Algorithm) (ha : ∀ x ∈ Scope
   rw [aliasCellKey_tokenFree a ha, aliasCellKey_tokenFree b hb, hostMarks_tokenFree 0 _ hca,
     hostMarks_tokenFree 0 _ hcb]
   constructor
-  · intro h; exact congrArg AliasChaseFields.remainder h
+  · intro h; exact congrArg AliasChaseKey.remainder h
   · intro h; rw [h]
 
 /-- Component marks are a typed field of the actual production cache key, not a printer fact. -/
@@ -583,12 +547,12 @@ theorem cacheKey_separates_components (k : ZeroArgPropertyAccessKind) (a b : Alg
 theorem aliasCellKey_separates_components (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.componentChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.componentChainOf b.parent)) :
     aliasCellKey a ≠ aliasCellKey b :=
-  fun eq => h (congrArg AliasChaseFields.componentMarks eq)
+  fun eq => h (congrArg AliasChaseKey.componentMarks eq)
 
 theorem aliasChaseKey_separates_components (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.componentChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.componentChainOf b.parent)) :
     aliasChaseKey a ≠ aliasChaseKey b :=
-  fun eq => h (congrArg AliasChaseFields.componentMarks (AliasChaseKey.key.inj eq))
+  fun eq => h (congrArg AliasChaseKey.componentMarks eq)
 
 theorem cacheKey_componentFree (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (b : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat)

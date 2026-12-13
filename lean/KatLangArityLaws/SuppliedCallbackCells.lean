@@ -162,9 +162,9 @@ theorem prepareItem_value (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor)
 
 /-- THE BINDER'S CONTROLS: for every oracle and every descriptor list, each success prepares one control per
     descriptor and argument, a callback descriptor's control being its argument's `callbackSlot`. -/
-theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
+theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) :
     ∀ (ds : List SequenceBuiltinSuffixArgDescriptor) (args : List ResolvedArgumentAlgorithm),
-      OkPost (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env ds (args.map callItem))
+      OkPost (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx ds (args.map callItem))
         (PreparedFrom ds args)
   | [], [] => by
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls
@@ -176,7 +176,7 @@ theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) (en
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls
     exact OkPost.error _
   | d :: ds, arg :: args => by
-    have ih := prepareControls_okPost rec b ctx env ds args
+    have ih := prepareControls_okPost rec b ctx ds args
     rw [List.map_cons]
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls
     obtain ⟨name, kind, deferred⟩ := d
@@ -206,8 +206,8 @@ theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) (en
     `LazyList.callbackSlot`: the supplied cell is carried as that same cell (`.needAlgorithm`). Every other
     descriptor's control is no callback. -/
 theorem bind_controlsFrom (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx)
       (ControlsFrom metadata.suffixArgs args.tail) := by
   unfold EvalBody.bindSequenceBuiltinArguments
   rw [collectSequenceCallableCallItems_eq]
@@ -216,7 +216,7 @@ theorem bind_controlsFrom (rec : EvalRec) (b : Builtin) (metadata : SequenceBuil
     dsimp only
     repeat' (first | exact OkPost.error _ | exact OkPost.error_bind _ _ | split)
   | cons arg rest =>
-    have hpc := prepareControls_okPost rec b ctx env metadata.suffixArgs rest
+    have hpc := prepareControls_okPost rec b ctx metadata.suffixArgs rest
     simp only [List.map_cons, List.tail_cons]
     repeat' (first
       | exact OkPost.error _
@@ -274,13 +274,13 @@ theorem PreparedFrom.cell : ∀ {ds : List SequenceBuiltinSuffixArgDescriptor} {
     from every entry state: in every successful binding answer that carries controls, the control at a callback
     descriptor is the cell of its control argument (`args.tail`). -/
 theorem bind_suppliedCell (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) fun bound =>
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) fun bound =>
       ∀ cs, controls? bound = some cs →
         ∀ (i : Nat) (d : SequenceBuiltinSuffixArgDescriptor) (arg : ResolvedArgumentAlgorithm) (a : Nat),
           metadata.suffixArgs[i]? = some d → d.kind = .algorithm → args.tail[i]? = some arg →
           arg.need = a → cs[i]? = some (.needAlgorithm a) :=
-  (bind_controlsFrom rec b metadata args ctx env).weaken fun _ h cs hc =>
+  (bind_controlsFrom rec b metadata args ctx).weaken fun _ h cs hc =>
     PreparedFrom.cell (controlsFrom_controls h cs hc)
 
 /-! ## 4. The domain -/
@@ -368,50 +368,50 @@ theorem checkedCallback_of_controlsFrom {b : Builtin} {metadata : SequenceBuilti
 /-- The binder's every success on a request in the domain passes the stage control check, for every oracle and from
     every entry state. -/
 theorem bind_checkedCallback (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (hd : suppliedCallback b metadata = true) :
-    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (hd : suppliedCallback b metadata = true) :
+    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx)
       (StageControlCheck.CheckedCallback b metadata) :=
-  (bind_controlsFrom rec b metadata args ctx env).weaken fun _ h => checkedCallback_of_controlsFrom hd h
+  (bind_controlsFrom rec b metadata args ctx).weaken fun _ h => checkedCallback_of_controlsFrom hd h
 
 /-! ## 5. Oracles whose binding answers are the binder's -/
 
 /-- An oracle whose every binding answer, from every entry state, carries the controls binding prepares. -/
 def BinderControls (rec : EvalRec) : Prop :=
-  ∀ b metadata args ctx env,
-    OkPost (rec.bindSequenceBuiltinArguments b metadata args ctx env) (ControlsFrom metadata.suffixArgs args.tail)
+  ∀ b metadata args ctx,
+    OkPost (rec.bindSequenceBuiltinArguments b metadata args ctx) (ControlsFrom metadata.suffixArgs args.tail)
 
 /-- Every evaluator step answers the binding request with the binder, over EVERY oracle. -/
 theorem binderControls_evalStep (rec : EvalRec) : BinderControls (evalStep rec) :=
-  fun b metadata args ctx env => bind_controlsFrom rec b metadata args ctx env
+  fun b metadata args ctx => bind_controlsFrom rec b metadata args ctx
 
 theorem binderControls_evalFuel : ∀ n, BinderControls (evalFuel n)
-  | 0 => fun _ _ _ _ _ => OkPost.incomplete
-  | Nat.succ n => fun b metadata args ctx env =>
-    OkPost.normalizeIncomplete (binderControls_evalStep (evalFuel n) b metadata args ctx env)
+  | 0 => fun _ _ _ _ => OkPost.incomplete
+  | Nat.succ n => fun b metadata args ctx =>
+    OkPost.normalizeIncomplete (binderControls_evalStep (evalFuel n) b metadata args ctx)
 
 theorem binderControls_openBreakAt (stop : EvalCall → EvalState → Bool) : ∀ n, BinderControls (openBreakAt stop n)
-  | 0 => fun _ _ _ _ _ => OkPost.incomplete
-  | Nat.succ n => fun b metadata args ctx env s bound s' hr => by
-    change (openBreakAt stop (n + 1) (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s =
+  | 0 => fun _ _ _ _ => OkPost.incomplete
+  | Nat.succ n => fun b metadata args ctx s bound s' hr => by
+    change (openBreakAt stop (n + 1) (.bindSequenceBuiltinArguments b metadata args ctx)).runState s =
       (.ok bound, s') at hr
     rw [openBreakAt_succ_runState] at hr
     split at hr
     · cases hr
-    · exact OkPost.normalizeIncomplete (binderControls_evalStep (openBreakAt stop n) b metadata args ctx env)
+    · exact OkPost.normalizeIncomplete (binderControls_evalStep (openBreakAt stop n) b metadata args ctx)
         s bound s' hr
 
 /-- Production's every completed binding answer is a fuel iterate's (`production_completes_iff`), so production too
     answers the binding request with the binder. -/
 theorem binderControls_evalUnbounded : BinderControls evalUnbounded := by
-  intro b metadata args ctx env s bound s' hr
-  change (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx env)).runState s = (.ok bound, s') at hr
-  have hc : ProductionCompletes (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx env)) s := by
+  intro b metadata args ctx s bound s' hr
+  change (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx)).runState s = (.ok bound, s') at hr
+  have hc : ProductionCompletes (evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx)) s := by
     unfold ProductionCompletes
     rw [hr]
     intro h
     cases h
   obtain ⟨m, hm, _⟩ := (production_completes_iff _ s _).1 ⟨rfl, hc⟩
-  exact binderControls_evalFuel m b metadata args ctx env s bound s' (hm.trans hr)
+  exact binderControls_evalFuel m b metadata args ctx s bound s' (hm.trans hr)
 
 /-! ## 6. A completed replay answer and more fuel -/
 
@@ -455,7 +455,7 @@ The induction over fuel therefore covers exhaustion as well as terminating succe
 /-- The source domain: the sequence consumer's and the binder's requests carry the callback metadata of the
     builtins' own. Public roots enter through other requests. -/
 def callbackSupplyDomain : EvalCall → Bool
-  | .applyBuiltinCountedSequence b metadata _ _ _ | .bindSequenceBuiltinArguments b metadata _ _ _ =>
+  | .applyBuiltinCountedSequence b metadata _ _ _ | .bindSequenceBuiltinArguments b metadata _ _ =>
     suppliedCallback b metadata
   | _ => true
 
@@ -499,7 +499,7 @@ private theorem sequenceRestrict (rec : EvalRec) :
 private theorem controlRestrict (rec : EvalRec) :
     EvalBody.bindSequenceBuiltinArguments.prepareControls (restrictCalls rec) =
       EvalBody.bindSequenceBuiltinArguments.prepareControls rec := by
-  funext b ctx env ds items
+  funext b ctx ds items
   induction ds generalizing items <;> cases items <;> unfold EvalBody.bindSequenceBuiltinArguments.prepareControls <;>
     first | rfl | (simp only [*]; rfl)
 
@@ -543,8 +543,8 @@ private theorem evalStep_restrict (rec : EvalRec) (c : EvalCall) (hc : callbackS
       simp only [evalStep, EvalBody.applyBuiltinCounted, hm, EvalRec.applyBuiltinCountedSequence, restrictCalls, hs, ite_true]
     | none => simp only [evalStep, EvalBody.applyBuiltinCounted, hm, repeatRestrict]; rfl
   case applyBuiltinCountedSequence b metadata args ctx env =>
-    have hb : (restrictCalls rec).bindSequenceBuiltinArguments b metadata args ctx env =
-        rec.bindSequenceBuiltinArguments b metadata args ctx env := ite_eq_left hc
+    have hb : (restrictCalls rec).bindSequenceBuiltinArguments b metadata args ctx =
+        rec.bindSequenceBuiltinArguments b metadata args ctx := ite_eq_left hc
     simp only [evalStep, EvalBody.applyBuiltinCountedSequence, hb]
     rfl
   case evalOutputRowsPreparedCore => simp only [evalStep, EvalBody.evalOutputRowsPreparedCore, rowsRestrict]
@@ -713,7 +713,7 @@ theorem source_mapFilter_entry (n : Nat) (c : EvalCall) (s : EvalState) (hc : ca
     (hb : b = .mapBuiltin ∨ b = .filterBuiltin) {metadata : SequenceBuiltinMetadata}
     {args : List ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv}
     (hcall : e.call = .applyBuiltinCountedSequence b metadata args ctx env ∨
-      e.call = .bindSequenceBuiltinArguments b metadata args ctx env) :
+      e.call = .bindSequenceBuiltinArguments b metadata args ctx) :
     metadata.suffixArgs.map (·.kind) = [.algorithm] := by
   have h := source_entries n c s hc e he
   have hs : suppliedCallback b metadata = true := by
@@ -873,11 +873,11 @@ def sourceCell : NeedCell := { suspension := .ready (.pendingList [], 1) }
 theorem map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
-    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates [] [.needAlgorithm a]), s₁)) :
     (EvalBody.applyBuiltinCountedSequence rec .mapBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingList [], 1), s₁) := by
-  show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
   simp only [StageControlCheck.stageCallback_needAlgorithm .mapBuiltin metadata d hmd hd a]
   rfl
@@ -885,11 +885,11 @@ theorem map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : S
 theorem filter_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
-    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
+    (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx).runState s₀ =
       (.ok (.pendingCandidates [] [.needAlgorithm a]), s₁)) :
     (EvalBody.applyBuiltinCountedSequence rec .filterBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingList [], 1), { s₁ with needs := s₁.needs.push sourceCell }) := by
-  show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env >>= _).runState s₀ = _
+  show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
   simp only [StageControlCheck.stageCallback_needAlgorithm .filterBuiltin metadata d hmd hd a]
   rfl

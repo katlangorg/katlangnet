@@ -69,7 +69,7 @@ def bindRow (b : Builtin) (source : EvalM Result) (controls : List (EvalM Resolv
   let run : EvalM (BoundSequenceBuiltinArguments × List ResolvedArgumentAlgorithm) := do
     let coll ← supply (← source)
     let cs ← controls.mapM id
-    pure (← bindSequenceBuiltinArguments b (own b) (coll :: cs) EvalCtx.empty [], coll :: cs)
+    pure (← bindSequenceBuiltinArguments b (own b) (coll :: cs) EvalCtx.empty, coll :: cs)
   match run.runState {} with
   | (.ok r, _) => some r
   | (.error _, _) => none
@@ -93,7 +93,7 @@ def sameCell (c : PreparedSequenceBuiltinSuffixArg) (arg : ResolvedArgumentAlgor
   [(pure ordinary, isOrdinary), (pendingSource, isPending)].all fun (source, alternative) =>
     match bindRow b source [supplyCallback reciprocal] with
     | some (bound, args) =>
-      alternative bound && callbackSupplyDomain (.bindSequenceBuiltinArguments b (own b) args EvalCtx.empty []) &&
+      alternative bound && callbackSupplyDomain (.bindSequenceBuiltinArguments b (own b) args EvalCtx.empty) &&
         match controls? bound, args with
         | some [c], [_, callback] => sameCell c callback
         | _, _ => false
@@ -103,7 +103,7 @@ def sameCell (c : PreparedSequenceBuiltinSuffixArg) (arg : ResolvedArgumentAlgor
 #guard
   match bindRow .reduceBuiltin (pure ordinary) [supplyCallback add, supply (.atom 0)] with
   | some (bound, [coll, step, start]) =>
-    callbackSupplyDomain (.bindSequenceBuiltinArguments .reduceBuiltin (own .reduceBuiltin) [coll, step, start] EvalCtx.empty []) &&
+    callbackSupplyDomain (.bindSequenceBuiltinArguments .reduceBuiltin (own .reduceBuiltin) [coll, step, start] EvalCtx.empty) &&
       match controls? bound with
       | some [c, .deferred item] => sameCell c step && item.need == start.need
       | _ => false
@@ -113,7 +113,7 @@ def sameCell (c : PreparedSequenceBuiltinSuffixArg) (arg : ResolvedArgumentAlgor
 #guard
   match bindRow .takeBuiltin (pure ordinary) [supply (.atom 1)] with
   | some (bound, args) =>
-    callbackSupplyDomain (.bindSequenceBuiltinArguments .takeBuiltin (own .takeBuiltin) args EvalCtx.empty []) &&
+    callbackSupplyDomain (.bindSequenceBuiltinArguments .takeBuiltin (own .takeBuiltin) args EvalCtx.empty) &&
       match controls? bound with
       | some [.wholeNumber 1] => true
       | _ => false

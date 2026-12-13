@@ -1191,9 +1191,9 @@ theorem link_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List
   | nil => unfold EvalBody.evalSequenceConstructCounted.loop; link_tac_base
   | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; link_tac_base
 
-theorem link_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem link_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    LinkDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items) := by
+    LinkDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
   induction descriptors generalizing items with
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; link_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; link_tac_base)
@@ -1525,8 +1525,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_linkDisc (rec : EvalRec) (h
     LinkDisc (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; link_tac
 
-theorem EvalBody.evalArgumentValueCounted_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    LinkDisc (EvalBody.evalArgumentValueCounted rec arg ctx env) := by
+theorem EvalBody.evalArgumentValueCounted_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (arg : ResolvedArgumentAlgorithm) :
+    LinkDisc (EvalBody.evalArgumentValueCounted rec arg) := by
   unfold EvalBody.evalArgumentValueCounted; link_tac
 
 /-- CACHE-PUB-1: a property request's calculation (a read's demand, an invocation's fresh call) is
@@ -1561,8 +1561,8 @@ theorem EvalBody.evalResolvedCallbackCallCounted_linkDisc (rec : EvalRec) (hrec 
     LinkDisc (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; link_tac
 
-theorem EvalBody.demandSequenceBuiltinCallItemValue_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    LinkDisc (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) := by
+theorem EvalBody.demandSequenceBuiltinCallItemValue_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (item : CallableCallItem) (ctx : EvalCtx) :
+    LinkDisc (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; link_tac
 
 theorem EvalBody.staticReferenceTerminal_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (owner : Algorithm) (reference : Expr) (ctx : EvalCtx) :
@@ -1594,8 +1594,8 @@ theorem retainedCollectorBuiltin_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDis
   unfold retainedCollectorBuiltin argumentViewBuiltin NeedDemand.materialize; link_tac
 
 set_option maxHeartbeats 2000000 in
-theorem EvalBody.bindSequenceBuiltinArguments_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    LinkDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) := by
+theorem EvalBody.bindSequenceBuiltinArguments_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    LinkDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; link_tac
 
 theorem EvalBody.evalReduceCounted_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -1777,13 +1777,13 @@ theorem evalStep_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) :
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_linkDisc rec hrec rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_linkDisc rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_linkDisc rec hrec a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_linkDisc rec hrec arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_linkDisc rec hrec arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_linkDisc rec hrec accessKind owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_linkDisc rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_linkDisc rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_linkDisc rec hrec callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_linkDisc rec hrec item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_linkDisc rec hrec b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_linkDisc rec hrec item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_linkDisc rec hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_linkDisc rec hrec collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_linkDisc rec hrec start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_linkDisc rec hrec collection transformAlg ctx env

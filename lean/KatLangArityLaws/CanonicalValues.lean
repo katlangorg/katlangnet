@@ -792,13 +792,13 @@ def CallPreC : EvalCall → Prop
   | .evalOutputRowsPreparedCore _ _ env => canon env
   | .evalAlgOutputCountedCore _ _ env => canon env
   | .evalZeroArgumentDemandOutputCounted _ _ env => canon env
-  | .evalArgumentValueCounted _ _ env => canon env
+  | .evalArgumentValueCounted _ => True
   | .evalZeroArgPropertyAccessCounted _ _ _ _ _ env _ => canon env
   | .evalConditionalCallbackCallCounted _ args _ env _ => canon args ∧ canon env
   | .evalUserCallbackCallCounted _ args _ env => canon args ∧ canon env
   | .evalResolvedCallbackCallCounted _ args _ env _ => canon args ∧ canon env
-  | .demandSequenceBuiltinCallItemValue item _ env => canon item ∧ canon env
-  | .bindSequenceBuiltinArguments _ _ _ _ env => canon env
+  | .demandSequenceBuiltinCallItemValue item _ => canon item
+  | .bindSequenceBuiltinArguments _ _ _ _ => True
   | .evalReduceCounted collection _ _ _ env => canon collection ∧ canon env
   | .evalFilterCounted _ items _ _ env => canon items ∧ canon env
   | .evalMapCounted collection _ _ env => canon collection ∧ canon env

@@ -287,7 +287,7 @@ def invokeEntersSuspended (plan : Expr) : Option Bool :=
 #guard_msgs (whitespace := lax) in
 #print axioms receiverRead_unrecorded
 
-/-- info: 'KatLang.UnrecordedSites.unsuspended_of_active' depends on axioms: [propext] -/
+/-- info: 'KatLang.UnrecordedSites.unsuspended_of_active' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms unsuspended_of_active
 

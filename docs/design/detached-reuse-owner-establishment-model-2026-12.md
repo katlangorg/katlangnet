@@ -413,7 +413,7 @@ What an implementation of C1-c2 removes or changes, measured over `main` @ `f0bf
   - `EvaluatorCacheLaws`: 96 references;
   - `HeapInsertionBinderExits`: 60;
   - `DetachedEvaluation`: 41;
-  - `AliasBindingCellStateTransport`: 38;
+  - `AliasBindingCellStateTransport`: 38 (retired on 2026-12-13, [ledger § Retired frozen claims](formal-correspondence-ledger.md#retired-frozen-claims));
   - `ActivationChainMinting`, the E-37 module, which names `reuseRetainedCell`;
   - about 50 modules whose state frames carry `EvalState.cellInputs`.
 
@@ -460,7 +460,7 @@ These are proposals for when an implementation lands. The ledger is not edited b
   - (iv) extends to alias cells and to the required owners.
 - **E-23 (INNER-PROPERTY LIFETIME).** Keys and owning invocations are unchanged. (iv), "an entry held for a chain's owning invocation is what every later cacheable READ through that chain returns", still holds, except for reads refused by clause 6(c), which return nothing.
 - **E-31 (read records and the watermark observer).** The historical watermark statement remains about R-1. A separate current-policy statement would describe the entry invariant: an activation's entry detachment is fixed when the activation is entered and contains every activation detached in the entering context or served by the evaluation that entered it.
-- **E-36 (nominal `AliasBindingCellKey`).** Unchanged. `aliasBindingCellRecorded` goes, and with it the R-1 layer's erasure, which factored through the key.
+- **E-36 (nominal `AliasBindingCellKey`).** Unchanged. `aliasBindingCellRecorded` goes, and with it the R-1 layer's erasure, which factored through the key (since 2026-12-13 it keeps the alias table as it is).
 - **E-37 (activation chains at alias-chase visits).** `reuseRetainedCell` leaves the definitions list. The conditional public-run statement must be re-checked for the changed runtime step, where the cell is established in its owner's context.
 
 ## 8 Open questions

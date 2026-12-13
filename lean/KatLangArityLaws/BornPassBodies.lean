@@ -501,8 +501,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_sound (rec : EvalRec) (hrec
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; bp_tac
 
 set_option maxHeartbeats 4000000 in
-theorem EvalBody.evalArgumentValueCounted_sound (rec : EvalRec) (hrec : RecOK rec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    CSound (CallPre (.evalArgumentValueCounted arg ctx env)) (EvalBody.evalArgumentValueCounted rec arg ctx env) (CallPost (.evalArgumentValueCounted arg ctx env)) := by
+theorem EvalBody.evalArgumentValueCounted_sound (rec : EvalRec) (hrec : RecOK rec) (arg : ResolvedArgumentAlgorithm) :
+    CSound (CallPre (.evalArgumentValueCounted arg)) (EvalBody.evalArgumentValueCounted rec arg) (CallPost (.evalArgumentValueCounted arg)) := by
   unfold EvalBody.evalArgumentValueCounted; bp_tac
 
 set_option maxHeartbeats 4000000 in

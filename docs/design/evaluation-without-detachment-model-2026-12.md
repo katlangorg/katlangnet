@@ -490,7 +490,7 @@ cache semantics" keeps its key law and loses "the context and values are … the
   (598 lines, 51 theorems). The frozen layer E-31 (`CellInputsErasure.lean` 1,608 lines and `CellInputsErasureReplay.lean`,
   with `CellInputsErasureGuards.lean`) is retired by the change that breaks it (ledger § Frozen proof layers); 77 Lean files
   name the machinery (with `KatLang.lean`, the five files above, the two models and the generated host-parent corpus) (`EvaluatorCacheLaws` 49 references,
-  `HeapInsertionBinderExits` 34, `AliasBindingCellStateTransport` 30, `NavigationReread` 25, `ActivationChainMinting` (E-37)
+  `HeapInsertionBinderExits` 34, `AliasBindingCellStateTransport` 30 (retired on 2026-12-13), `NavigationReread` 25, `ActivationChainMinting` (E-37)
   among them) and are restated where they unfold a changed definition.
 - **Hand-written guards to review**: `CoreTests/PropertyCachePublication.lean`, `CoreTests/HostScopePropertyCache.lean`,
   `CoreTests/HostScopeIdentity.lean`, `NavigationContractGuards.lean` (`MisExposed.mis_exposed_is_refused`).

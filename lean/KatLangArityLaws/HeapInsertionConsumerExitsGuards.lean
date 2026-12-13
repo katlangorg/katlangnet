@@ -53,12 +53,11 @@ open KatLang.HeapInsertionPendingStagesGuards (producedStep plannedStep inserted
 /-- The binder's answer before insertion. -/
 def producedBind (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
     Except Error BoundSequenceBuiltinArguments :=
-  ((bindSequenceBuiltinArguments b (metadataOf b) as EvalCtx.empty []).runState st).1
+  ((bindSequenceBuiltinArguments b (metadataOf b) as EvalCtx.empty).runState st).1
 
 def plannedBind (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
     Except Error BoundSequenceBuiltinArguments :=
-  ((bindSequenceBuiltinArguments b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)
-    (shiftValEnv ι.site [])).runState (embed ι st)).1
+  ((bindSequenceBuiltinArguments b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι st)).1
 
 def cellArgs (cells : List Nat) : List ResolvedArgumentAlgorithm :=
   cells.map fun c => { need := c }
@@ -276,7 +275,7 @@ theorem w_simulates (c : EvalCall) :
     Simulates W (embed ι₁) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι₁.site c) o₁) (recP (shiftCall ι₁.site c))
       (recO c) := by
   cases c
-  case bindSequenceBuiltinArguments b md args ctx env =>
+  case bindSequenceBuiltinArguments b md args ctx =>
     intro s _
     exact ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨rfl, rfl⟩⟩
   case demandNeedRecursive a =>

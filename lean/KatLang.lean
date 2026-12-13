@@ -807,7 +807,7 @@ structure SequenceBuiltinSuffixArgDescriptor where
       The builtin retains the supplied computation and demands it itself, at most once, when its
       execution needs the value (`reduce`'s `initial`: demanded when the fold reaches its start).
       The slot's ROLE is unchanged — it is still the `kind` it declares, for formula lifting and
-      the zero-argument value-demand law alike. C#: `SuffixArgDescriptor.Deferred`. -/
+      the zero-argument value-demand law alike. C#: `SequenceBuiltinSuffixArgDescriptor.Deferred`. -/
   deferred : Bool := false
   deriving Repr, BEq
 
@@ -2390,7 +2390,7 @@ namespace Result
   mutual
     /-- Whether a value holds a LAZY form at any depth (issue #204): a deferred list item or a
         pending list. A value without one is CONCRETE: materializing it is the identity and
-        allocates nothing (`materializeVia`). C#: `Evaluator.IsConcreteValue` (negated). -/
+        allocates nothing (`materializeVia`). C#: `Evaluator.ContainsLazyList`. -/
     def isLazy : Result -> Bool
       | deferred _ => true
       | pendingList _ => true
@@ -2782,32 +2782,13 @@ structure CellRecords where
   serving : List Nat := []
   deriving Repr
 
-/-- A unary numeral, `u…uz`: a prefix code (no numeral is a proper prefix of another) whose
-    injectivity is kernel-checked rather than assumed of a printer. -/
-def unaryKeyChars : Nat -> List Char
-  | 0 => ['z']
-  | n + 1 => 'u' :: unaryKeyChars n
-
-/-- The characters of host marks: `h`, the depth and the token per mark. -/
-def hostMarksKeyChars : List (Nat × Nat) -> List Char
-  | [] => []
-  | (depth, token) :: rest => 'h' :: (unaryKeyChars depth ++ unaryKeyChars token ++ hostMarksKeyChars rest)
-
-/-- The legacy text of one ordered mark list, terminated by `@`. It writes the former texts
-    (`AliasChaseFields.legacyText`, `AliasBindingCellFields.legacyText`) over which the `raw` keys'
-    invariants quantify. Its former chain-level form `hostKeyPrefix`, which no production definition
-    reads, is defined with its laws in the proof library (`KatLangArityLaws/HostScopeIdentity.lean`;
-    ledger E-36). -/
-abbrev hostMarksPrefix (marks : List (Nat × Nat)) : String :=
-  String.ofList (hostMarksKeyChars marks) ++ "@"
-
-/-- The fields of a runtime-target alias's BINDING-CELL key (`aliasBindingCellKey`): the ordered HOST
-    MARKS of the alias's declaring chain (`hostMarks` over `ScopeCtx.hostChainOf`), its ordered owned
-    COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and the rest of the key as OPAQUE printed text
-    (`remainder`): the printed declaration, `@`, the printed declaring owner, `@` and the printed
-    binding-context component. Two keys name one cell exactly when the three fields are equal.
-    C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
-structure AliasBindingCellFields where
+/-- The key of a runtime-target alias's BINDING CELL (`EvalState.aliasCells`, built by
+    `aliasBindingCellKey`): the ordered HOST MARKS of the alias's declaring chain (`hostMarks` over
+    `ScopeCtx.hostChainOf`), its ordered owned COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and
+    the rest of the key as OPAQUE printed text (`remainder`): the printed declaration, `@`, the printed
+    declaring owner, `@` and the printed binding-context component. Two keys name one cell exactly when
+    the three fields are equal (ledger E-36). C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
+structure AliasBindingCellKey where
   /-- The host marks of the declaring chain, innermost first: C#'s by-reference identity of every
       ownerless host level on the chain (HOST-LEAN-O6). -/
   hostMarks : List (Nat × Nat)
@@ -2815,20 +2796,6 @@ structure AliasBindingCellFields where
   componentMarks : List (Nat × Nat)
   /-- The rest of the key, printed by `reprStr` and compared as opaque text. -/
   remainder : String
-  deriving DecidableEq, Repr
-
-/-- The former text of a structured cell key, using the prefix code of a chase visit
-    (`AliasChaseFields.legacyText`). -/
-def AliasBindingCellFields.legacyText (k : AliasBindingCellFields) : String :=
-  hostMarksPrefix k.hostMarks ++ (hostMarksPrefix k.componentMarks ++ k.remainder)
-
-/-- The key of a binding-cell record (`EvalState.aliasCells`). A production use builds a structured
-    key (`aliasBindingCellKey`). A former table could hold any text. Keeping only unencodable strings
-    in the raw case gives each former row exactly one representation and preserves its text and
-    position (ledger E-36). -/
-inductive AliasBindingCellKey where
-  | key (fields : AliasBindingCellFields)
-  | raw (text : String) (outside : ∀ fields : AliasBindingCellFields, fields.legacyText ≠ text)
   deriving DecidableEq, Repr
 
 /-- The FIRST record of a binding-cell table under `key`: `lookupAssoc` over typed keys. -/
@@ -3804,7 +3771,7 @@ inductive InternalOperation where
     the input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies
     by object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check.
     The internal operation case, `internalOperation`, refuses a tree that holds an internal pipeline
-    step (`internalOperationViolation?`, `Expr.holdsBuiltin`). The applications of those steps are the
+    step (`internalOperationViolation?`). The applications of those steps are the
     evaluator's own (`materializeVia`, `LazyList`), and no C# tree can name one: C# materializes a
     value in `Evaluator.MaterializeValue` and computes a lazy position in its lazy-list stages
     (`Evaluator.LazyList`), not through a builtin.
@@ -4537,71 +4504,6 @@ def internalFilterVerdictMessage : String :=
 def internalTakeVerdictMessage : String :=
   "a program may not hold the internal take verdict step: only the evaluator applies it, when it decides whether a lazy take result keeps one candidate"
 
-/- A BUILTIN IN A TREE: whether a tree holds one builtin `b` anywhere. The scan matches the builtin
-   itself, never a name: a host binding such as `M = materializedBuiltin` holds it, an ordinary
-   declaration named `M` or `map` does not. It reads every part of the tree the host provenance scan
-   reads — expressions, algorithm bodies, opens, properties, clause-family branches, alias targets and
-   host-built parent scopes with their output rows and branches — so a builtin held as an uncalled
-   member counts as much as a called one. The internal operation rule reads the same parts for all four
-   internal pipeline steps in one pass (`Expr.heldInternalOperations`); this scan answers for one
-   builtin, which is how the laws state that a tree holds none. -/
-mutual
-  /-- Whether an algorithm holds the builtin `b`: it is that builtin, or a part holds it. -/
-  def Algorithm.holdsBuiltin (b : Builtin) : Algorithm -> Bool
-    | .mk p _ op pr out _ =>
-        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
-          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
-          || (out.map (Expr.holdsBuiltin b)).any id
-    | .builtin held => held == b
-    | .conditional p op branches _ =>
-        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
-          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
-    | .alias p op pr target _ _ =>
-        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
-          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
-          || target.holdsBuiltin b
-  termination_by a => sizeOf a
-  decreasing_by validation_decreasing
-
-  /-- Whether a parent scope chain holds the builtin `b`: in a level's opens, properties, output rows
-      or branches, or in an outer level. -/
-  def ScopeCtx.parentHoldsBuiltin (b : Builtin) : Option ScopeCtx -> Bool
-    | none => false
-    | some (.mk parent? _ op pr out branches _ _) =>
-        ScopeCtx.parentHoldsBuiltin b parent? || (op.map (Expr.holdsBuiltin b)).any id
-          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
-          || (out.map (Expr.holdsBuiltin b)).any id
-          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
-  termination_by p => sizeOf p
-  decreasing_by validation_decreasing
-
-  /-- Whether an expression holds the builtin `b` in one of its blocks. -/
-  def Expr.holdsBuiltin (b : Builtin) : Expr -> Bool
-    | .algorithmExpr alg => alg.holdsBuiltin b
-    | .unary _ operand => operand.holdsBuiltin b
-    | .binary _ left right => left.holdsBuiltin b || right.holdsBuiltin b
-    | .comparison first links =>
-        first.holdsBuiltin b || (links.map (fun link => link.operand.holdsBuiltin b)).any id
-    | .index target selectors =>
-        target.holdsBuiltin b || (selectors.map (Expr.holdsBuiltin b)).any id
-    | .sequenceConstruct left right => left.holdsBuiltin b || right.holdsBuiltin b
-    | .sequenceSpread operand => operand.holdsBuiltin b
-    | .listLiteral items => (items.map (Expr.holdsBuiltin b)).any id
-    | .capture rows => (rows.map (Expr.holdsBuiltin b)).any id
-    | .call fn args => fn.holdsBuiltin b || (args.map (Expr.holdsBuiltin b)).any id
-    | .dotMember target _ fallback args? =>
-        target.holdsBuiltin b || fallback.holdsBuiltin b || (match args? with
-          | none => false
-          | some args => (args.map (Expr.holdsBuiltin b)).any id)
-    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
-  termination_by e => sizeOf e
-  decreasing_by validation_decreasing
-end
-
-/-- Whether an expression holds the internal materializer (`Builtin.materializedBuiltin`) anywhere. -/
-def Expr.holdsInternalMaterializer (e : Expr) : Bool :=
-  e.holdsBuiltin .materializedBuiltin
-
 /-- The builtin an internal operation is held as. -/
 def InternalOperation.builtin : InternalOperation → Builtin
   | .materializer => .materializedBuiltin
@@ -4646,9 +4548,13 @@ def HeldInternalOperations.ofBuiltin (b : Builtin) : HeldInternalOperations :=
   ⟨b == .materializedBuiltin, b == .mappedBuiltin, b == .keptBuiltin, b == .takenBuiltin⟩
 
 /- THE INTERNAL OPERATION SCAN: the internal pipeline steps a tree holds anywhere, all four in one
-   pass. It reads exactly the parts the builtin scan reads (`Expr.holdsBuiltin`), in the same shape,
-   so each flag is that scan at its step (`KatLangArityLaws/AdmittedSet`:
-   `Expr.heldInternalOperations_has`). -/
+   pass. It matches the builtin itself, never a name: a host binding such as `M = materializedBuiltin`
+   holds it, an ordinary declaration named `M` or `map` does not. It reads every part of the tree the
+   host provenance scan reads — expressions, algorithm bodies, opens, properties, clause-family
+   branches, alias targets and host-built parent scopes with their output rows and branches — so a step
+   held as an uncalled member counts as much as a called one. Each flag is the scan for that one
+   builtin, which the proof library defines and compares with it (`KatLangArityLaws/AdmittedSet`:
+   `Expr.holdsBuiltin`, `Expr.heldInternalOperations_has`). -/
 mutual
   /-- The internal operations an algorithm holds: it is one, or a part holds one. -/
   def Algorithm.heldInternalOperations : Algorithm -> HeldInternalOperations
@@ -5775,7 +5681,7 @@ def operandDescription : Result -> String
   -- A pending list's length is not known without discovery, which a diagnostic never runs.
   | .pendingList _ => "a list value whose elements are not yet evaluated"
 
-/-! CallReference S1 diagnostics (October 2026). C#: `CallReferenceMessages`. -/
+/-! CallReference S1 diagnostics (October 2026). C#: `Evaluator.CallPlans.cs`. -/
 
 /-- `R.Invoke` without an argument list: the intrinsic is never a property read. -/
 def invokeRequiresArgumentListMessage : String :=
@@ -6263,8 +6169,7 @@ def makeCollectionListResult (items : List Result) : CountedResult :=
     collector's own cells, unforced (FWD-01, NEED-07/08) — with no hidden
     raw-supply metadata. A collecting value is one visible value, so its emitted count is
     always 1 (including `[]`). C#: the collector cell `Evaluator.CollectorCell`,
-    materializing through `MakeCollectionListResult` (`CollectSegment` and
-    `CreateCollectingCapture` were deleted by Model C). -/
+    materializing through `MakeCollectionListResult`. -/
 def collectSegment (items : List Result) : Result :=
   Result.listValue items
 
@@ -6543,7 +6448,7 @@ def PreparedSequenceBuiltinInput.iterationItems (input : PreparedSequenceBuiltin
     result needs: `count` the cardinality, `first` / `last` one position, `take` a prefix of
     positions, `map` / `filter` one deferred step per position. Every other collection builtin
     is STRICT: binding reads every position of its collection, in order (`forceLevel`).
-    C#: `Evaluator.ReadsCollectionPositions`. -/
+    C#: `Evaluator.ReadsPositions`. -/
 def Builtin.readsPositions : Builtin -> Bool
   | .countBuiltin | .firstBuiltin | .lastBuiltin | .takeBuiltin | .mapBuiltin | .filterBuiltin => true
   | _ => false
@@ -7167,7 +7072,7 @@ def AliasTerminal.readNameOr : AliasTerminal → Ident → Ident
     (audit finding A-2, owner decision November 2026): the runtime-target alias and its parameter
     row, when the chase crossed no carrier and the terminal is itself a reference. A carrier, a
     static terminal binding, or a `.Algorithm` / member row has none. This reads the alias
-    classification, never a result. C#: the test in `Evaluator.TransparentCollectorSlice`. -/
+    classification, never a result. C#: the test in `Evaluator.TransparentReferenceCell`. -/
 def AliasTerminal.transparentParameterRow? : AliasTerminal → Option (Algorithm × Expr)
   | .runtime alias false =>
       match alias with
@@ -8797,7 +8702,7 @@ def staticPathSelectWith (structureOf : Algorithm → EvalCtx → EvalM (Option 
     evaluated (`staticPathSelectWith`). A target that is not a static path, or a path step whose
     receiver has no static structure or declares no such member, has no callable: `illegalInEval` —
     only a host-built tree has either, since the surface pass forms an alias over a statically known
-    member only. C#: `Evaluator.ResolveAliasStep`. -/
+    member only. C#: the static step of `Evaluator.AliasChaseMachine.TakeStep`. -/
 def resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (step : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM ResolvedProperty :=
   staticPathSelectWith structureOf step target (ctx.push step)
@@ -8827,12 +8732,12 @@ def aliasCellShapeKey (wired : Algorithm) : String :=
   reprStr wired.declarationId ++ "@" ++ reprStr (wired.parent.map cacheScopeShape)
     ++ "@" ++ reprStr (ScopeCtx.activationChain wired.parent)
 
-/-- The fields produced for each alias in a chase (`resolveAliasChase`): the
+/-- The key of one visit of an alias chase (`resolveAliasChase`, built by `aliasChaseKey`): the
     ordered HOST MARKS of the alias's declaring chain (`hostMarks` over `ScopeCtx.hostChainOf`), its
     ordered owned COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and the rest of the binding
     identity as OPAQUE printed text (`remainder`). Two visits are one step exactly when the three
-    fields are equal. C#: `Evaluator.AliasChaseVisit`. -/
-structure AliasChaseFields where
+    fields are equal (ledger E-35). C#: `Evaluator.AliasChaseVisit`. -/
+structure AliasChaseKey where
   /-- The host marks of the declaring chain (`hostMarks 0 (ScopeCtx.hostChainOf …)`), innermost first:
       C#'s by-reference identity of every ownerless host level on the chain (HOST-LEAN-O6). -/
   hostMarks : List (Nat × Nat)
@@ -8841,18 +8746,6 @@ structure AliasChaseFields where
   componentMarks : List (Nat × Nat)
   /-- The rest of the binding identity, printed by `reprStr` and compared as opaque text. -/
   remainder : String
-  deriving DecidableEq, Repr
-
-/-- The former text of a structured visit, using the same prefix code as a binding cell. -/
-def AliasChaseFields.legacyText (k : AliasChaseFields) : String :=
-  hostMarksPrefix k.hostMarks ++ (hostMarksPrefix k.componentMarks ++ k.remainder)
-
-/-- A production chase builds a structured key. A former visited list can also contain arbitrary
-    text. Keeping only unencodable strings in the raw case gives each former entry one representation
-    and preserves its position for recursive oracles (ledger E-35). -/
-inductive AliasChaseKey where
-  | key (fields : AliasChaseFields)
-  | raw (text : String) (outside : ∀ fields : AliasChaseFields, fields.legacyText ≠ text)
   deriving DecidableEq, Repr
 
 /-- The ACTIVATION-QUALIFIED identity of an alias BINDING: the alias's declaration, resolving scope
@@ -8871,26 +8764,23 @@ inductive AliasChaseKey where
     retain owned component marks (`ScopeCtx.componentChainOf`), even in a parent with no binding
     property. Its remainder is the structural part (`aliasCellShapeKey`). A chain with neither host
     nor component annotations has two empty mark lists. -/
-def aliasCellKey (wired : Algorithm) : AliasChaseFields :=
+def aliasCellKey (wired : Algorithm) : AliasChaseKey :=
   { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
     componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
     remainder := aliasCellShapeKey wired }
 
-/-- The fields of a chase visit (`resolveAliasChase`, ALIAS-UNIFY-1 review): the alias's BINDING
+/-- The key recorded at a chase step (`resolveAliasChase`, ALIAS-UNIFY-1 review): the alias's BINDING
     identity — its declaration, resolving scope shape and the activations of its declaring scope chain
     (`aliasCellKey`) — so two distinct declarations of one shape, and one declaration under two
     activations (a carrier passed from one call into the next), are two steps, never a cycle; an alias
     without a declaration identity (host-built) is keyed by its shape as well, appended to the
     remainder. C#: `Evaluator.AliasChaseVisit`. -/
-def aliasChaseFields (a : Algorithm) : AliasChaseFields :=
+def aliasChaseKey (a : Algorithm) : AliasChaseKey :=
   let base := aliasCellKey a
   { base with
     remainder := base.remainder ++ (match a.declarationId with
       | some _ => ""
       | none => "#" ++ reprStr (cacheAlgorithmShape a)) }
-
-/-- The nominal key recorded at a chase step. -/
-def aliasChaseKey (a : Algorithm) : AliasChaseKey := .key (aliasChaseFields a)
 
 /-- THE ALIAS'S OWN PROPERTY (ALIAS-CELL-LIFETIME): the property of the alias's declaring scope that
     carries the alias's declaration — the first one in declaration order, compared by declaration
@@ -8937,16 +8827,16 @@ def aliasBindingCellScopeOwnerKey (wired : Algorithm) : Option String :=
     It reads no activation: `ScopeCtx.hostChain`, `ScopeCtx.componentChain` and `propertyKeyOwner` all
     ignore them. The owner's declaration remains part of a PROPERTY alias's key even when two owners
     share their property lists. A property-less literal keeps its existing structural wiring identity. -/
-def aliasBindingCellScopeKey (wired : Algorithm) : AliasBindingCellFields :=
+def aliasBindingCellScopeKey (wired : Algorithm) : AliasBindingCellKey :=
   { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
     componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
     remainder := reprStr wired.declarationId ++ "@" ++ reprStr (aliasBindingCellScopeOwnerKey wired) }
 
 /-- The cell key of the structural scope `scope` under the binding-context component `context`: the
     printed component closes the remainder after `@`. -/
-def AliasBindingCellFields.withContext (scope : AliasBindingCellFields) (context : Option Nat) :
+def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Option Nat) :
     AliasBindingCellKey :=
-  .key { scope with remainder := scope.remainder ++ "@" ++ reprStr context }
+  { scope with remainder := scope.remainder ++ "@" ++ reprStr context }
 
 /-- THE KEY OF A RUNTIME-TARGET ALIAS'S BINDING CELL (ALIAS-CELL-LIFETIME, owner decision
     2026-11-15: PROPERTY LIFETIME). The cell lives exactly as long as the zero-argument property
@@ -8965,9 +8855,8 @@ def AliasBindingCellFields.withContext (scope : AliasBindingCellFields) (context
     one an unrelated local-only sibling forces can split or merge cells. The structural part is
     `aliasBindingCellScopeKey` (host and component marks included: HOST-ALIAS-R14, HOST-NESTED-1,
     HOST-LEAN-O6); the binding-context part is `aliasCellBindingContext`, the property key's own
-    component, printed into the remainder (`AliasBindingCellFields.withContext`). The key is nominal:
-    its marks are typed fields, and its former text is `AliasBindingCellFields.legacyText` (ledger
-    E-36). C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
+    component, printed into the remainder (`AliasBindingCellKey.withContext`). The key is nominal:
+    its marks are typed fields (ledger E-36). C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
 def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
   (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
@@ -9143,7 +9032,8 @@ def judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) : EvalM Unit :=
     The channel's outcome is the use's outcome otherwise: the same cell, so the same value and the
     same identity. At the default watermark outside every cell's computation the reuse is the channel
     itself (`reuseRetainedCell_default`), and a cell with no record — a parameter row's own cell — is
-    never judged. C#: `Evaluator.RetainedCellReuse`. -/
+    never judged. C#: `Evaluator.RetainedCellValue` for the VALUE channel, and the runtime step of
+    `Evaluator.AliasChaseMachine.TakeStep` for the CALLABLE channel. -/
 def reuseRetainedCell {α : Type} (cell : Nat) (ctx : EvalCtx) (channel : EvalM α) : EvalM α :=
   judgeRetainedCellReuse cell ctx >>= fun _ =>
   servingDetached ctx.servingOwners channel
@@ -9563,7 +9453,7 @@ def verdict (value : Result) : EvalM Bool :=
     before the next candidate is looked at. It stops after `limit` accepted positions (`none`:
     at exhaustion) and at the first failure, which its verdict cell keeps: every later
     discovery that reaches that candidate re-raises it, while the positions accepted before it
-    stay readable. Structural recursion over the candidates. C#: `LazyListScan.Discover`. -/
+    stay readable. Structural recursion over the candidates. C#: `Evaluator.LazyList.Discover`. -/
 def discover (demand : Nat → EvalM CountedResult) (visit : Nat → EvalM Result) :
     Option Nat → List (Nat × Nat) → EvalM (List Result)
   | _, [] => pure []
@@ -10641,7 +10531,8 @@ def dispatchName (a : Nat) (eff : CallShape) (r : PlanRoute) : EvalM String := d
     zero-supply invocation's property binding by. Every route's callee is its effective WRITTEN
     callee in the plan's caller context, except the `.Algorithm` route, whose callee is the CAPTURED
     plan's canonical callee cell (the one the link's CALLABLE projected, `linkedPlanIn?`); were it
-    unreadable, the dispatch has no origin. C#: `Evaluator.PlanCalleeOrigin`. -/
+    unreadable, the dispatch has no origin. C#: the `CalleeOrigin` each route passes to
+    `Evaluator.DispatchPlannedCounted`. -/
 def dispatchOriginIn (needs : Array NeedCell) (a : Nat) (eff : CallShape) : PlanRoute → CalleeOrigin
   | .algorithm =>
     match ((needs[a]?).bind NeedCell.callee).bind (linkedPlanIn? needs)
@@ -11428,13 +11319,13 @@ inductive EvalCall : Type where
   | evalOutputRowsPreparedCore (rows : OutputBundle) (rowCtx : EvalCtx) (env : ValEnv)
   | evalAlgOutputCountedCore (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
   | evalZeroArgumentDemandOutputCounted (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-  | evalArgumentValueCounted (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+  | evalArgumentValueCounted (arg : ResolvedArgumentAlgorithm)
   | evalZeroArgPropertyAccessCounted (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
   | evalConditionalCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
   | evalUserCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv)
   | evalResolvedCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
-  | demandSequenceBuiltinCallItemValue (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv)
-  | bindSequenceBuiltinArguments (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+  | demandSequenceBuiltinCallItemValue (item : CallableCallItem) (ctx : EvalCtx)
+  | bindSequenceBuiltinArguments (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
   | evalReduceCounted (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv)
   | evalFilterCounted (start : Nat) (items : List CountedResult) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
   | evalMapCounted (collection : List CountedResult) (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -11638,8 +11529,8 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   rec (.evalAlgOutputCountedCore a ctx env)
 @[inline] def EvalRec.evalZeroArgumentDemandOutputCounted (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   rec (.evalZeroArgumentDemandOutputCounted a ctx env)
-@[inline] def EvalRec.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
-  rec (.evalArgumentValueCounted arg ctx env)
+@[inline] def EvalRec.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM CountedResult :=
+  rec (.evalArgumentValueCounted arg)
 @[inline] def EvalRec.evalZeroArgPropertyAccessCounted (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest := .read) : EvalM CountedResult :=
   rec (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)
 @[inline] def EvalRec.evalConditionalCallbackCallCounted (rec : EvalRec) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String := "conditional") : EvalM CountedResult :=
@@ -11648,10 +11539,10 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   rec (.evalUserCallbackCallCounted callee args ctx env)
 @[inline] def EvalRec.evalResolvedCallbackCallCounted (rec : EvalRec) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String := "conditional") : EvalM CountedResult :=
   rec (.evalResolvedCallbackCallCounted callee args ctx env calleeName)
-@[inline] def EvalRec.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) : EvalM CallableCallItem :=
-  rec (.demandSequenceBuiltinCallItemValue item ctx env)
-@[inline] def EvalRec.bindSequenceBuiltinArguments (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM BoundSequenceBuiltinArguments :=
-  rec (.bindSequenceBuiltinArguments b metadata args ctx env)
+@[inline] def EvalRec.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) : EvalM CallableCallItem :=
+  rec (.demandSequenceBuiltinCallItemValue item ctx)
+@[inline] def EvalRec.bindSequenceBuiltinArguments (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) : EvalM BoundSequenceBuiltinArguments :=
+  rec (.bindSequenceBuiltinArguments b metadata args ctx)
 @[inline] def EvalRec.evalReduceCounted (rec : EvalRec) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   rec (.evalReduceCounted collection stepAlg start ctx env)
 @[inline] def EvalRec.evalFilterCounted (rec : EvalRec) (start : Nat) (items : List CountedResult) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
@@ -11801,8 +11692,8 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   rec.evalZeroArgumentDemandOutput a ctx env
 
 /-- Value projection of `evalArgumentValueCounted`. C#: `EvalResolvedArgument`. -/
-@[inline] def EvalRec.evalArgumentValue (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
-  let out <- rec.evalArgumentValueCounted arg ctx env
+@[inline] def EvalRec.evalArgumentValue (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM Result := do
+  let out <- rec.evalArgumentValueCounted arg
   pure out.fst
 
 /-- Value projection of `evalZeroArgPropertyAccessCounted` at its default `.read` request. -/
@@ -12017,7 +11908,7 @@ def Expr.aliasFailureIsRuntime : Expr → Bool
     runtime-target alias is that chase's runtime failure (`aliasRuntimeReceiverMessage`), never a
     projection. The head is the ownership-first lexical lookup, RAW (or a block wired to the caller),
     each step a DECLARED member wired to its receiver (`aliasStepNavigateWith`); a value receiver
-    (`none`) misses. C#: `NavigateRoute` over `ChaseAlias`'s `structureContext`. -/
+    (`none`) misses. C#: `AliasChaseMachine.NavigateRoute` shares `AliasChaseMachine.Structure`. -/
 def aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (receiver : Expr) (member : Ident) (ctx : EvalCtx) : EvalM Bool := do
   let notStatic : Error := Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName receiver))
@@ -12331,8 +12222,8 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).evalZeroArgumentDemandOutputCounted a ctx env) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.evalArgumentValueCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).evalArgumentValueCounted arg ctx env) :=
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (arg : ResolvedArgumentAlgorithm) :
+    Lean.Order.monotone (fun ρ => (recOf ρ).evalArgumentValueCounted arg) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.evalZeroArgPropertyAccessCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
@@ -12351,12 +12242,12 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).evalResolvedCallbackCallCounted callee args ctx env calleeName) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.demandSequenceBuiltinCallItemValue_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).demandSequenceBuiltinCallItemValue item ctx env) :=
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (item : CallableCallItem) (ctx : EvalCtx) :
+    Lean.Order.monotone (fun ρ => (recOf ρ).demandSequenceBuiltinCallItemValue item ctx) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.bindSequenceBuiltinArguments_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).bindSequenceBuiltinArguments b metadata args ctx env) :=
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    Lean.Order.monotone (fun ρ => (recOf ρ).bindSequenceBuiltinArguments b metadata args ctx) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.evalReduceCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -12519,9 +12410,9 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).evalProgramOutput a ctx env) :=
   EvalRec.evalZeroArgumentDemandOutput_mono recOf hrec a ctx env
 @[partial_fixpoint_monotone] theorem EvalRec.evalArgumentValue_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).evalArgumentValue arg ctx env) :=
-  fun _ _ h => Lean.Order.MonoBind.bind_mono_left (EvalRec.evalArgumentValueCounted_mono recOf hrec arg ctx env _ _ h)
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (arg : ResolvedArgumentAlgorithm) :
+    Lean.Order.monotone (fun ρ => (recOf ρ).evalArgumentValue arg) :=
+  fun _ _ h => Lean.Order.MonoBind.bind_mono_left (EvalRec.evalArgumentValueCounted_mono recOf hrec arg _ _ h)
 @[partial_fixpoint_monotone] theorem EvalRec.evalZeroArgPropertyAccess_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     Lean.Order.monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccess accessKind owner binding resolvedAlgorithm ctx env) :=
@@ -12635,7 +12526,7 @@ def EvalBody.aliasValue (rec : EvalRec) (wired : Algorithm) (ctx : EvalCtx) (env
 /-- The STRUCTURE context the structure computations nested in one step of `resolveAliasChase` inherit
     (ALIAS-UNIFY-1 review): a structure chase's own steps, this one included (`followCarriers = false`);
     none for an invocation or VALUE chase, which is never itself nested in a structure computation. C#:
-    the `structureContext` of `Evaluator.ChaseAlias`. -/
+    the shared `AliasChaseMachine.Structure` set and each `ChaseFrame.Visited`. -/
 def aliasStructureContext (followCarriers : Bool) (key : AliasChaseKey) (visited : List AliasChaseKey) : List AliasChaseKey :=
   if followCarriers then [] else key :: visited
 
@@ -13208,7 +13099,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       supplied cell's binding; an argumentless member path is the declared member; a captured callee
       is its canonical callee cell's binding; a selected member is itself — and a binding that is an
       ALIAS is its target's origin (`aliasOriginBinding?`, OD-E/R-6, M4★), since no alias owns a
-      zero-argument entry. Nothing is evaluated, invoked or demanded. C#: `Evaluator.OriginBinding`. -/
+      zero-argument entry. Nothing is evaluated, invoked or demanded. C#: `Evaluator.CalleeOrigin.Binding`. -/
   def EvalBody.originBinding? (rec : EvalRec) (origin : CalleeOrigin) (ctx : EvalCtx) :
       EvalM (Option (Algorithm × PropDef)) := do
     match origin with
@@ -13229,7 +13120,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       supply. The alias arm is the dispatch safety net (a normalized callee is never an
       alias). A zero-supply invocation whose ORIGIN names a property binding is that
       property's qualifying invocation (CACHE-PUB-1). C#: the arms of
-      `EvalResolvedCallCounted` / `DispatchPlanned` and `EvalPublishedZeroSupplyInvocation`. -/
+      `EvalResolvedCallCounted` / `DispatchPlannedCounted` and `EvalPublishedZeroSupplyInvocation`. -/
   def EvalBody.evalSuppliedCallCounted (rec : EvalRec) (origin : CalleeOrigin) (callee : Algorithm) (cells : List NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) : EvalM CountedResult := do
     match callee with
     | .builtin b =>
@@ -13307,7 +13198,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       context and the body's own counted output (or a value view's binding-cell demand). The
       ordinary call re-counts it (`evalNeedUserSupply`); a qualifying zero-supply invocation
       publishes exactly this property-level counted result (CACHE-PUB-1, the `invoke` calculation
-      of `zeroArgPropertyCalculation`). C#: `EvalNeedUserSupplyOutputCounted`. -/
+      of `zeroArgPropertyCalculation`). C#: `EvalNeedUserSupplyCounted` with `valueBoundary: false`. -/
   def EvalBody.evalNeedUserSupplyOutput (rec : EvalRec) (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let patterns := (Algorithm.parameterPatterns callee).map NeedPattern.ofParameter
     -- An argument the binder inspects is a SUBORDINATE computation of the call (Q-36).
@@ -13520,7 +13411,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       property access under its key, owner and activation, so no alias owns a zero-argument entry and a
       reference, a carrier and the target share ONE entry; a plain algorithm is its own zero-argument
       demand. A caller applies the zero-argument value-demand law to `t.alg` first, reporting as its
-      written reference. C#: `Evaluator.ReadAliasTerminal`. -/
+      written reference. C#: `Evaluator.ReadAliasTerminalCounted`. -/
   def EvalBody.terminalAccess (rec : EvalRec) (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
     -- A read that crosses a structural carrier is nested (Q-36 with M4★): one wrapper, one read.
     -- A terminal binding's missing output is reported as THAT property's (M4★: the alias is its target).
@@ -13579,7 +13470,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       is rejected exactly like value-position access does (`if(true, Inc, 0)` with `Inc(x)` is the
       property arity error, never `unknownName x` from inside `Inc`). Laziness is untouched: a
       slot is demanded only when the builtin selects it. C#: `EvalResolvedArgumentCounted`. -/
-  def EvalBody.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (_ctx : EvalCtx) (_env : ValEnv) : EvalM CountedResult :=
+  def EvalBody.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM CountedResult :=
     rec.demandNeedRecursive arg.need
 
   /-- A property-style READ's zero-argument demand (CACHE-OWNER-D1, owner decision October 23
@@ -13812,7 +13703,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       the written source, and `reduce`'s dedicated initial-accumulator report,
       `reduceInitialRejection`). A projection that fails names no callable.
       C#: `DemandSequenceBuiltinCallItemValue` and `FinishNeedCallItemDemand`. -/
-  def EvalBody.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) (_env : ValEnv) : EvalM CallableCallItem := do
+  def EvalBody.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) : EvalM CallableCallItem := do
     if item.value?.isSome || item.error?.isSome then return item
     match <- evalAttempt (rec.demandNeedRecursive item.need) with
     | .ok value => return { item with value? := some value.fst }
@@ -13917,7 +13808,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     | some address => EvalBody.retainedSliceAt? rec address
     | none => pure none
 
-    def EvalBody.bindSequenceBuiltinArguments (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM BoundSequenceBuiltinArguments := do
+    def EvalBody.bindSequenceBuiltinArguments (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) : EvalM BoundSequenceBuiltinArguments := do
     let items := collectSequenceCallableCallItems args
     -- A collection builtin is an ordinary fixed-arity callable: exactly one
     -- collection argument followed by its fixed control arguments
@@ -13948,7 +13839,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
               let item <-
                 match descriptor.kind with
                 | .algorithm => pure item
-                | _ => if descriptor.deferred then pure item else rec.demandSequenceBuiltinCallItemValue item ctx env
+                | _ => if descriptor.deferred then pure item else rec.demandSequenceBuiltinCallItemValue item ctx
               let prepared <- prepareSequenceBuiltinSuffixArgItem b descriptor item
               let tail <- prepareControls descriptors rest
               pure (prepared :: tail)
@@ -13963,7 +13854,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             return .retainedSlice slice suffixArgs
         -- The `collection` parameter is a VALUE position, so demand the bound item
         -- through the ONE zero-argument value-demand law before reading its value.
-        let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
+        let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx
         let collectionValue <-
           match collectionItem.value? with
           | some value => pure value
@@ -14118,7 +14009,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       -- ONE match over the binding's alternative (ledger E-33): an argument view and a retained
       -- collector are read by their own selective readers, a pending list by its lazy stage, and only
       -- the ordinary alternative has prepared items.
-      let bound <- rec.bindSequenceBuiltinArguments b metadata args ctx env
+      let bound <- rec.bindSequenceBuiltinArguments b metadata args ctx
       match bound with
       | .argumentView a => rec.evalArgumentViewBuiltin b a
       | .retainedSlice slice controls => retainedCollectorBuiltin rec.demandNeedRecursive b metadata controls slice
@@ -14237,7 +14128,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
               let initial <-
                 expectPreparedSequenceBuiltinDeferredSuffixArg b metadata.suffixArgs preparedSuffixArgs 1
               let demandInitial : EvalM CountedResult := do
-                let demanded <- rec.demandSequenceBuiltinCallItemValue initial ctx env
+                let demanded <- rec.demandSequenceBuiltinCallItemValue initial ctx
                 let value <- demandedSequenceBuiltinValue b reduceInitialDescriptor demanded
                 pure (value, Result.valueCount value)
               -- AN EMPTY COLLECTION demands the start once and returns its value; the fold
@@ -14320,7 +14211,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             -- VALUE argument, demanded and validated once -- so a captured spread's failure or
             -- effect precedes the count's, as LOOP-01/05 ordered it before META-S3-3.
             let ((step, initialCells), n) <- metaRepeatSetup capture (do
-              expectInt (<- rec.evalArgumentValue { countAlg with need := (<- bound "count") } ctx env))
+              expectInt (<- rec.evalArgumentValue { countAlg with need := (<- bound "count") }))
             if n < 0 then
               .error (Error.illegalInEval "Repeat count must be >= 0")
             else
@@ -14349,7 +14240,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- first use (its cell keeps the projection); then the ordinary callback invocation, whose
         -- whole result is the position's value.
         | .mappedBuiltin, [item, mapper] => do
-            let value <- rec.evalArgumentValueCounted item ctx env
+            let value <- rec.evalArgumentValueCounted item
             let transformAlg <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin
               [{ name := "mapper" }] [LazyList.callbackSlot mapper] 0
             match (<- rec.evalMapCounted [value] transformAlg ctx env).fst with
@@ -14362,18 +14253,18 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- VALUE is read, the predicate projected on first use and invoked on it.
         | .keptBuiltin, [predicate, item, marker, source, offset] => do
             let index? <-
-              match <- rec.evalArgumentValue marker ctx env with
+              match <- rec.evalArgumentValue marker with
               | .atom index => pure (some index.toNat)
               | admitted => do
                   if <- LazyList.verdict admitted then
                     let before <- LazyList.earlierPositions rec.demandNeedRecursive none
-                      (<- rec.evalArgumentValue source ctx env) (<- expectInt (<- rec.evalArgumentValue offset ctx env))
+                      (<- rec.evalArgumentValue source) (<- expectInt (<- rec.evalArgumentValue offset))
                     pure (some before.length)
                   else pure none
             match index? with
             | none => pure (Result.bool false, 1)
             | some index => do
-                let value <- rec.evalArgumentValueCounted item ctx env
+                let value <- rec.evalArgumentValueCounted item
                 let predicateAlg <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg .filterBuiltin
                   [{ name := "predicate" }] [LazyList.callbackSlot predicate] 0
                 match (<- rec.evalFilterCounted index [value] predicateAlg ctx env).fst with
@@ -14382,21 +14273,21 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- ONE `take` VERDICT over a pending list: rejected, reading no source verdict, once
         -- `limit` earlier candidates were accepted; otherwise the candidate's own source verdict.
         | .takenBuiltin, [limit, own, source, offset] => do
-            let quota := (<- expectInt (<- rec.evalArgumentValue limit ctx env)).toNat
+            let quota := (<- expectInt (<- rec.evalArgumentValue limit)).toNat
             let taken <- LazyList.earlierPositions rec.demandNeedRecursive (some quota)
-              (<- rec.evalArgumentValue source ctx env) (<- expectInt (<- rec.evalArgumentValue offset ctx env))
+              (<- rec.evalArgumentValue source) (<- expectInt (<- rec.evalArgumentValue offset))
             if taken.length >= quota then pure (Result.bool false, 1)
             else do
-              let accepted <- LazyList.verdict (<- rec.evalArgumentValue own ctx env)
+              let accepted <- LazyList.verdict (<- rec.evalArgumentValue own)
               pure (Result.bool accepted, 1)
         -- THE MATERIALIZED FORM of one value: a list's positions read in order, a pending list's
         -- discovered and read one by one, and every item materialized (`materializePosition`: the
         -- nested demand, on the path of positions this materialization is inside) before the
         -- next position is looked at — left to right, depth first.
         | .materializedBuiltin, [slot, path] => do
-            let visiting := materializationPath (<- rec.evalArgumentValue path ctx env)
+            let visiting := materializationPath (<- rec.evalArgumentValue path)
             let position := materializePosition rec.demandNeedRecursive visiting
-            match <- rec.evalArgumentValue slot ctx env with
+            match <- rec.evalArgumentValue slot with
             | .listValue items => do
                 pure (Result.listValue (<- items.mapM position), 1)
             | .pendingList candidates => do
@@ -14408,7 +14299,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                 pure (concrete, Result.valueCount concrete)
             | value => pure (value, Result.valueCount value)
         | .ifBuiltin, [c,t,e] => do
-            let cr <- rec.evalArgumentValue c ctx env
+            let cr <- rec.evalArgumentValue c
             -- The selected branch is one argument expression, so `if` observes it
             -- as a single value boundary -- exactly like value-position property
             -- access. A multi-output branch property such as `X = 1, 2, 3`
@@ -14421,15 +14312,15 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             -- value-kind error, not a truth test.
             match Result.asBool? cr with
             | some false => do
-                let r <- rec.evalArgumentValueCounted e ctx env
+                let r <- rec.evalArgumentValueCounted e
                 pure (r.fst, Result.valueCount r.fst)
             | some true => do
-                let r <- rec.evalArgumentValueCounted t ctx env
+                let r <- rec.evalArgumentValueCounted t
                 pure (r.fst, Result.valueCount r.fst)
             | none => .error (Error.typeMismatch (booleanRequiredMessage "if condition" cr))
 
         | .atomsBuiltin, [a] => do
-            let r <- rec.evalArgumentValue a ctx env
+            let r <- rec.evalArgumentValue a
             -- An argument view has no atoms to collect without materializing it (S2).
             if let .argView _ := r then
               .error (Error.typeMismatch (argumentViewUnsupportedMessage "atoms"))
@@ -14441,8 +14332,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             pure (makeCollectionListResult ((Result.languageAtoms r).map Result.atom))
 
         | .rangeBuiltin, [startAlg, stopAlg] => do
-            let start <- expectInt (<- rec.evalArgumentValue startAlg ctx env)
-            let stop <- expectInt (<- rec.evalArgumentValue stopAlg ctx env)
+            let start <- expectInt (<- rec.evalArgumentValue startAlg)
+            let stop <- expectInt (<- rec.evalArgumentValue stopAlg)
             let xs := inclusiveRange start stop
             -- `range` materializes a collection: one list value.
             pure (makeCollectionListResult (xs.map Result.atom))
@@ -15399,7 +15290,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     computation runs while the output is assembled, and an element of a list the output holds
     runs afterwards (`L = [tick()]` with the rows `L, tick()` is `[2], 1`). ONE evaluator call,
     so a public run is one root call (`KatLangArityLaws/PublicRunBridge.lean`).
-    C#: `Evaluator.MaterializeRunValue`. -/
+    C#: `Evaluator.MaterializeRunOutput`. -/
 def EvalBody.evalRunValue (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
   let value <-
     match e with
@@ -15467,13 +15358,13 @@ def evalStep (rec : EvalRec) : EvalRec := fun c =>
   | .evalOutputRowsPreparedCore rows rowCtx env => EvalBody.evalOutputRowsPreparedCore rec rows rowCtx env
   | .evalAlgOutputCountedCore a ctx env => EvalBody.evalAlgOutputCountedCore rec a ctx env
   | .evalZeroArgumentDemandOutputCounted a ctx env => EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env
-  | .evalArgumentValueCounted arg ctx env => EvalBody.evalArgumentValueCounted rec arg ctx env
+  | .evalArgumentValueCounted arg => EvalBody.evalArgumentValueCounted rec arg
   | .evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request
   | .evalConditionalCallbackCallCounted callee args ctx env calleeName => EvalBody.evalConditionalCallbackCallCounted rec callee args ctx env calleeName
   | .evalUserCallbackCallCounted callee args ctx env => EvalBody.evalUserCallbackCallCounted rec callee args ctx env
   | .evalResolvedCallbackCallCounted callee args ctx env calleeName => EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName
-  | .demandSequenceBuiltinCallItemValue item ctx env => EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env
-  | .bindSequenceBuiltinArguments b metadata args ctx env => EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env
+  | .demandSequenceBuiltinCallItemValue item ctx => EvalBody.demandSequenceBuiltinCallItemValue rec item ctx
+  | .bindSequenceBuiltinArguments b metadata args ctx => EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx
   | .evalReduceCounted collection stepAlg start ctx env => EvalBody.evalReduceCounted rec collection stepAlg start ctx env
   | .evalFilterCounted start items predicateAlg ctx env => EvalBody.evalFilterCounted rec start items predicateAlg ctx env
   | .evalMapCounted collection transformAlg ctx env => EvalBody.evalMapCounted rec collection transformAlg ctx env
@@ -15661,8 +15552,8 @@ def evalAlgOutputCountedCore (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : Ev
 def evalZeroArgumentDemandOutputCounted (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   evalUnbounded (.evalZeroArgumentDemandOutputCounted a ctx env)
 
-def evalArgumentValueCounted (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
-  evalUnbounded (.evalArgumentValueCounted arg ctx env)
+def evalArgumentValueCounted (arg : ResolvedArgumentAlgorithm) : EvalM CountedResult :=
+  evalUnbounded (.evalArgumentValueCounted arg)
 
 def evalZeroArgPropertyAccessCounted (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest := .read) : EvalM CountedResult :=
   evalUnbounded (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)
@@ -15677,11 +15568,11 @@ def evalResolvedCallbackCallCounted (callee : Algorithm) (args : List CountedRes
   evalUnbounded (.evalResolvedCallbackCallCounted callee args ctx env calleeName)
 
 
-def demandSequenceBuiltinCallItemValue (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) : EvalM CallableCallItem :=
-  evalUnbounded (.demandSequenceBuiltinCallItemValue item ctx env)
+def demandSequenceBuiltinCallItemValue (item : CallableCallItem) (ctx : EvalCtx) : EvalM CallableCallItem :=
+  evalUnbounded (.demandSequenceBuiltinCallItemValue item ctx)
 
-def bindSequenceBuiltinArguments (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM BoundSequenceBuiltinArguments :=
-  evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx env)
+def bindSequenceBuiltinArguments (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) : EvalM BoundSequenceBuiltinArguments :=
+  evalUnbounded (.bindSequenceBuiltinArguments b metadata args ctx)
 
 def evalReduceCounted (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   evalUnbounded (.evalReduceCounted collection stepAlg start ctx env)
@@ -15812,8 +15703,8 @@ def evalZeroArgumentDemandOutput (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) 
 def evalProgramOutput (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result :=
   evalZeroArgumentDemandOutput a ctx env
 
-def evalArgumentValue (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
-  let out <- evalArgumentValueCounted arg ctx env
+def evalArgumentValue (arg : ResolvedArgumentAlgorithm) : EvalM Result := do
+  let out <- evalArgumentValueCounted arg
   pure out.fst
 
 def evalZeroArgPropertyAccess (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
@@ -18665,7 +18556,7 @@ def dotRequirements (outer inner : Stack) (e : Expr) (receiverAndFallback : Reqs
     walk `openedAt` makes of a consulted level). A bare name (`open Lib`, `open L` through a
     reference), a block head and every other target shape charge nothing here. It over-charges an
     algorithm whose lookups never reach its opens (`A = { open Lib.Sub ⏎ 1 }` requires what `Sub`
-    requires); C#: `PropertyDependencyGraph.CollectOpenTargetSeeds`. -/
+    requires); C#: `PropertyDependencyGraphBuilder.CollectOpenTargetSeeds`. -/
 def eagerOpenRequirements (outer inner : Stack) (levelKey : List String) (opens : List Expr) : Reqs :=
   let R := inner ++ outer
   (indexed 0 opens).foldr (fun (e, j) acc =>

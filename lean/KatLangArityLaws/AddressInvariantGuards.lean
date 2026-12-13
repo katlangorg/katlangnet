@@ -736,7 +736,7 @@ inductive Place where
 def addrAt (fault : Option Place) (p : Place) (ok bad : Nat) : Nat :=
   if fault = some p then bad else ok
 
-def aliasKey : AliasBindingCellKey := .key { hostMarks := [], componentMarks := [], remainder := "A" }
+def aliasKey : AliasBindingCellKey := { hostMarks := [], componentMarks := [], remainder := "A" }
 
 /-- Four cells (0 Ready, 1 expression, 2 collector, 3 deferred application). -/
 def fullState (fault : Option Place) : EvalState :=

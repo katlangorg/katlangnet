@@ -210,7 +210,7 @@ def witnessEntries : Bool :=
           | .demandNeedRecursive a => a == r.cell + 1 && matchesAt s .suspended
           | _ => false) &&
         stops (fun c s => match c with
-          | .evalArgumentValueCounted arg _ _ => arg.need == r.cell && matchesAt s .evaluating
+          | .evalArgumentValueCounted arg => arg.need == r.cell && matchesAt s .evaluating
           | _ => false)
   | none => false
 
@@ -764,7 +764,7 @@ example :
     let s := pushCell EvalState.empty (.ready (.atom 0, 1))
     let v := Result.pendingList []
     let r : PathCell := ⟨2, [999]⟩
-    let c := EvalCall.evalArgumentValueCounted (suppliedArg 2 none) EvalCtx.empty []
+    let c := EvalCall.evalArgumentValueCounted (suppliedArg 2 none)
     let o := (evalUnbounded c).runState (markEvaluating (matAlloc s v [999]) 3)
     let p := (evalUnbounded (shiftCall ins.site c)).runState
       (markEvaluating (matAlloc (embed ins s) (shiftResult ins.site v) [1001]) (ins.site.addr 3))

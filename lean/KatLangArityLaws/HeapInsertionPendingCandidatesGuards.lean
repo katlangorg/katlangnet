@@ -37,11 +37,10 @@ def args : List ResolvedArgumentAlgorithm :=
 def metadataOf (b : Builtin) : SequenceBuiltinMetadata := (sequenceBuiltinMetadata? b).getD {}
 
 def produced (b : Builtin) : Except Error BoundSequenceBuiltinArguments × EvalState :=
-  (bindSequenceBuiltinArguments b (metadataOf b) args EvalCtx.empty []).runState runState
+  (bindSequenceBuiltinArguments b (metadataOf b) args EvalCtx.empty).runState runState
 
 def planned (ι : Insertion) (b : Builtin) : Except Error BoundSequenceBuiltinArguments × EvalState :=
-  (bindSequenceBuiltinArguments b (metadataOf b) (args.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)
-    (shiftValEnv ι.site [])).runState (embed ι runState)
+  (bindSequenceBuiltinArguments b (metadataOf b) (args.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι runState)
 
 /-- The per-body insertion equation of the binder's call on `runState` under `table`, and the relation at the final
     states. -/

@@ -710,7 +710,7 @@ theorem application_of_restIn (X : Domain) (ι : Insertion) (source : Nat) (r : 
     ReplyIn X ι (shiftCounted ι.site) (evalUnbounded (applicationCall (ι.site.addr source) (ι.site.addr r.cell)))
       (evalUnbounded (applicationCall source r.cell)) K S x := by
   apply replyIn_production
-  obtain ⟨-, -, ho, hp⟩ := pathRead_production ι S x r hf.1.2.1 hf.2 hr none EvalCtx.empty []
+  obtain ⟨-, -, ho, hp⟩ := pathRead_production ι S x r hf.1.2.1 hf.2 hr none
   change (evalUnbounded (argumentCall (ι.site.addr r.cell))).runState _ = _ at hp
   change (evalUnbounded (argumentCall r.cell)).runState _ = _ at ho
   exact replyIn_congr_runs (arm_run _ _ _ _ _ _ _ ho) (arm_run _ _ _ _ _ _ _ hp)
@@ -969,9 +969,7 @@ theorem sourceReq_tracked (a : Nat) {K : CountedResult → Domain} {S : List Pat
     ReplyIn (Tracked entry prior) ι (shiftCounted ι.site)
       (evalUnbounded (argumentCall (ι.site.addr a))) (evalUnbounded (argumentCall a))
       (fun v R t => VerdictProvenance.Inv t ∧ RV t.needs v.1 ∧ ValuePrivate R v.1 ∧ K v R t) S s :=
-  replyIn_tracked_of_sound (VerdictProvenance.production_sound_all (argumentCall a)) hinv
-    ⟨hlive, fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil⟩
-    htr h
+  replyIn_tracked_of_sound (VerdictProvenance.production_sound_all (argumentCall a)) hinv hlive htr h
 
 end Foreign
 

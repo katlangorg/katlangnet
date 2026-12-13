@@ -1064,14 +1064,14 @@ def CallPreM (w : MintWorld) : EvalCall → Prop
   | .evalOutputRowsPreparedCore rows rowCtx _ => minted w rows ∧ minted w rowCtx
   | .evalAlgOutputCountedCore a ctx _ => minted w a ∧ minted w ctx
   | .evalZeroArgumentDemandOutputCounted a ctx _ => minted w a ∧ minted w ctx
-  | .evalArgumentValueCounted arg ctx _ => minted w arg ∧ minted w ctx
+  | .evalArgumentValueCounted arg => minted w arg
   | .evalZeroArgPropertyAccessCounted _ owner binding resolvedAlgorithm ctx _ _ =>
       minted w owner ∧ minted w binding ∧ minted w resolvedAlgorithm ∧ minted w ctx
   | .evalConditionalCallbackCallCounted callee _ ctx _ _ => minted w callee ∧ minted w ctx
   | .evalUserCallbackCallCounted callee _ ctx _ => minted w callee ∧ minted w ctx
   | .evalResolvedCallbackCallCounted callee _ ctx _ _ => minted w callee ∧ minted w ctx
-  | .demandSequenceBuiltinCallItemValue item ctx _ => minted w item ∧ minted w ctx
-  | .bindSequenceBuiltinArguments _ _ args ctx _ => minted w args ∧ minted w ctx
+  | .demandSequenceBuiltinCallItemValue item ctx => minted w item ∧ minted w ctx
+  | .bindSequenceBuiltinArguments _ _ args ctx => minted w args ∧ minted w ctx
   | .evalReduceCounted _ stepAlg start ctx _ => minted w stepAlg ∧ minted w start ∧ minted w ctx
   | .evalFilterCounted _ _ predicateAlg ctx _ => minted w predicateAlg ∧ minted w ctx
   | .evalMapCounted _ transformAlg ctx _ => minted w transformAlg ∧ minted w ctx
@@ -1733,8 +1733,8 @@ def restComponent (a : Algorithm) : List (Nat × Nat) × List (Nat × Nat) × St
 /-- Lean's nominal chase key is a function of the non-activation part and `chainComponent`. -/
 def keyOf (rest : List (Nat × Nat) × List (Nat × Nat) × String)
     (comp : Option PropertyIdentity × Option ScopeCtx × List (Option Nat)) : AliasChaseKey :=
-  .key { hostMarks := rest.1, componentMarks := rest.2.1,
-         remainder := reprStr comp.1 ++ "@" ++ reprStr comp.2.1 ++ "@" ++ reprStr comp.2.2 ++ rest.2.2 }
+  { hostMarks := rest.1, componentMarks := rest.2.1,
+    remainder := reprStr comp.1 ++ "@" ++ reprStr comp.2.1 ++ "@" ++ reprStr comp.2.2 ++ rest.2.2 }
 
 theorem aliasChaseKey_eq_keyOf (a : Algorithm) : aliasChaseKey a = keyOf (restComponent a) (chainComponent a) := rfl
 

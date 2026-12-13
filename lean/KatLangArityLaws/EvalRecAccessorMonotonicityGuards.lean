@@ -311,8 +311,8 @@ theorem evalZeroArgumentDemandOutputCounted {γ : Type} [PartialOrder γ]
 theorem evalZeroArgumentDemandOutputCounted_rule : type_of% @evalZeroArgumentDemandOutputCounted := @EvalRec.evalZeroArgumentDemandOutputCounted_mono
 
 theorem evalArgumentValueCounted {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).evalArgumentValueCounted arg ctx env) := by
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (arg : ResolvedArgumentAlgorithm) :
+    monotone (fun ρ => (recOf ρ).evalArgumentValueCounted arg) := by
   monotonicity_crosses EvalRec.evalArgumentValueCounted
 theorem evalArgumentValueCounted_rule : type_of% @evalArgumentValueCounted := @EvalRec.evalArgumentValueCounted_mono
 
@@ -341,14 +341,14 @@ theorem evalResolvedCallbackCallCounted {γ : Type} [PartialOrder γ]
 theorem evalResolvedCallbackCallCounted_rule : type_of% @evalResolvedCallbackCallCounted := @EvalRec.evalResolvedCallbackCallCounted_mono
 
 theorem demandSequenceBuiltinCallItemValue {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).demandSequenceBuiltinCallItemValue item ctx env) := by
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (item : CallableCallItem) (ctx : EvalCtx) :
+    monotone (fun ρ => (recOf ρ).demandSequenceBuiltinCallItemValue item ctx) := by
   monotonicity_crosses EvalRec.demandSequenceBuiltinCallItemValue
 theorem demandSequenceBuiltinCallItemValue_rule : type_of% @demandSequenceBuiltinCallItemValue := @EvalRec.demandSequenceBuiltinCallItemValue_mono
 
 theorem bindSequenceBuiltinArguments {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).bindSequenceBuiltinArguments b metadata args ctx env) := by
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    monotone (fun ρ => (recOf ρ).bindSequenceBuiltinArguments b metadata args ctx) := by
   monotonicity_crosses EvalRec.bindSequenceBuiltinArguments
 theorem bindSequenceBuiltinArguments_rule : type_of% @bindSequenceBuiltinArguments := @EvalRec.bindSequenceBuiltinArguments_mono
 
@@ -595,8 +595,8 @@ theorem evalProgramOutput {γ : Type} [PartialOrder γ]
 theorem evalProgramOutput_rule : type_of% @evalProgramOutput := @EvalRec.evalProgramOutput_mono
 
 theorem evalArgumentValue {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).evalArgumentValue arg ctx env) := by
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (arg : ResolvedArgumentAlgorithm) :
+    monotone (fun ρ => (recOf ρ).evalArgumentValue arg) := by
   monotonicity_crosses EvalRec.evalArgumentValue
 theorem evalArgumentValue_rule : type_of% @evalArgumentValue := @EvalRec.evalArgumentValue_mono
 

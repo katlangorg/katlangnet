@@ -1139,9 +1139,9 @@ theorem act_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List 
   | nil => unfold EvalBody.evalSequenceConstructCounted.loop; act_tac_base
   | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; act_tac_base
 
-theorem act_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
+theorem act_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    ActDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env descriptors items) := by
+    ActDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
   induction descriptors generalizing items with
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; act_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; act_tac_base)
@@ -1472,8 +1472,8 @@ theorem EvalBody.evalZeroArgumentDemandOutputCounted_actDisc (rec : EvalRec) (hr
     ActDisc (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; act_tac
 
-theorem EvalBody.evalArgumentValueCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ActDisc (EvalBody.evalArgumentValueCounted rec arg ctx env) := by
+theorem EvalBody.evalArgumentValueCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (arg : ResolvedArgumentAlgorithm) :
+    ActDisc (EvalBody.evalArgumentValueCounted rec arg) := by
   unfold EvalBody.evalArgumentValueCounted; act_tac
 
 /-- CACHE-PUB-1: a property request's calculation (a read's demand, an invocation's fresh call) is
@@ -1508,8 +1508,8 @@ theorem EvalBody.evalResolvedCallbackCallCounted_actDisc (rec : EvalRec) (hrec :
     ActDisc (EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) := by
   unfold EvalBody.evalResolvedCallbackCallCounted; act_tac
 
-theorem EvalBody.demandSequenceBuiltinCallItemValue_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    ActDisc (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) := by
+theorem EvalBody.demandSequenceBuiltinCallItemValue_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (item : CallableCallItem) (ctx : EvalCtx) :
+    ActDisc (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; act_tac
 
 theorem EvalBody.staticReferenceTerminal_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (owner : Algorithm) (reference : Expr) (ctx : EvalCtx) :
@@ -1541,8 +1541,8 @@ theorem retainedCollectorBuiltin_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc 
   unfold retainedCollectorBuiltin argumentViewBuiltin NeedDemand.materialize; act_tac
 
 set_option maxHeartbeats 2000000 in
-theorem EvalBody.bindSequenceBuiltinArguments_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ActDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) := by
+theorem EvalBody.bindSequenceBuiltinArguments_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
+    ActDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; act_tac
 
 theorem EvalBody.evalReduceCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
@@ -1724,13 +1724,13 @@ theorem evalStep_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) :
   | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_actDisc rec hrec rows rowCtx env
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_actDisc rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_actDisc rec hrec a ctx env
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_actDisc rec hrec arg ctx env
+  | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_actDisc rec hrec arg
   | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_actDisc rec hrec accessKind owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_actDisc rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_actDisc rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_actDisc rec hrec callee args ctx env calleeName
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_actDisc rec hrec item ctx env
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_actDisc rec hrec b metadata args ctx env
+  | demandSequenceBuiltinCallItemValue item ctx => exact EvalBody.demandSequenceBuiltinCallItemValue_actDisc rec hrec item ctx
+  | bindSequenceBuiltinArguments b metadata args ctx => exact EvalBody.bindSequenceBuiltinArguments_actDisc rec hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_actDisc rec hrec collection stepAlg start ctx env
   | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_actDisc rec hrec start items predicateAlg ctx env
   | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_actDisc rec hrec collection transformAlg ctx env

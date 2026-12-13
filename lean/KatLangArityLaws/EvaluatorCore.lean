@@ -1225,9 +1225,8 @@ theorem evalZeroArgumentDemandOutput_is_counted_projection (a : Algorithm) (ctx 
       evalZeroArgumentDemandOutputCounted a ctx env >>= fun out => pure out.fst :=
   rfl
 
-theorem evalArgumentValue_is_counted_projection (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) :
-    evalArgumentValue arg ctx env = evalArgumentValueCounted arg ctx env >>= fun out => pure out.fst :=
+theorem evalArgumentValue_is_counted_projection (arg : ResolvedArgumentAlgorithm) :
+    evalArgumentValue arg = evalArgumentValueCounted arg >>= fun out => pure out.fst :=
   rfl
 
 theorem evalCaptureValue_is_counted_projection (rows : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :

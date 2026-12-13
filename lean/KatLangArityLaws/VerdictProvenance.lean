@@ -1028,13 +1028,13 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .evalOutputRowsPreparedCore _ rowCtx env => fun h => ValidCtx h rowCtx ∧ VEV h env
   | .evalAlgOutputCountedCore _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalZeroArgumentDemandOutputCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
-  | .evalArgumentValueCounted arg ctx env => fun h => RAV h arg ∧ ValidCtx h ctx ∧ VEV h env
+  | .evalArgumentValueCounted arg => fun h => RAV h arg
   | .evalZeroArgPropertyAccessCounted _ _ _ _ ctx env _ => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalConditionalCallbackCallCounted _ args ctx env _ => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
   | .evalUserCallbackCallCounted _ args ctx env => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
   | .evalResolvedCallbackCallCounted _ args ctx env _ => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
-  | .demandSequenceBuiltinCallItemValue item ctx env => fun h => ItemV h item ∧ ValidCtx h ctx ∧ VEV h env
-  | .bindSequenceBuiltinArguments _ _ args ctx env => fun h => RALV h args ∧ ValidCtx h ctx ∧ VEV h env
+  | .demandSequenceBuiltinCallItemValue item ctx => fun h => ItemV h item ∧ ValidCtx h ctx
+  | .bindSequenceBuiltinArguments _ _ args ctx => fun h => RALV h args ∧ ValidCtx h ctx
   | .evalReduceCounted collection _ start ctx env => fun h =>
       CRLV h collection ∧ start.1 < h.size ∧ ValidCtx h ctx ∧ VEV h env
   | .evalFilterCounted _ items _ ctx env => fun h => CRLV h items ∧ ValidCtx h ctx ∧ VEV h env

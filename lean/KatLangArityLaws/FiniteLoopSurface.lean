@@ -994,7 +994,7 @@ theorem resolved_builtin_eq (b : Builtin) (args : List ResolvedArgumentAlgorithm
     record whose `view?`, `slice?` and `pending?` are all `none`. -/
 theorem count_application_value (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (s t : EvalState) (input : PreparedSequenceBuiltinInput) (controls : List PreparedSequenceBuiltinSuffixArg)
-    (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} args ctx env)).runState s =
+    (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} args ctx)).runState s =
       (.ok (.ordinary input controls), t)) :
     (applyBuiltinCountedResolved .countBuiltin args ctx env).runState s =
       (.ok (.atom (Int.ofNat input.items.length), 1), t) := by
@@ -1016,7 +1016,7 @@ theorem count_one_count_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (name : String) (cells : List NeedSupply.Sourced) (s s₁ t : EvalState)
     (input : PreparedSequenceBuiltinInput) (controls : List PreparedSequenceBuiltinSuffixArg)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin .countBuiltin)), s₁))
-    (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} (stepArguments cells) ctx env)).runState s₁ =
+    (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} (stepArguments cells) ctx)).runState s₁ =
       (.ok (.ordinary input controls), t)) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       (.ok (.atom (Int.ofNat input.items.length), 1),
@@ -1034,30 +1034,30 @@ theorem count_one_count_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     about the unselected branch; it is never evaluated by this equation. -/
 theorem if_application_value (cond yes no : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (s s₁ t : EvalState) (flag : Bool) (out : CountedResult)
-    (hc : (evalArgumentValue cond ctx env).runState s = (.ok (.bool flag), s₁))
-    (hb : (evalUnbounded (.evalArgumentValueCounted (if flag then yes else no) ctx env)).runState s₁ = (.ok out, t)) :
+    (hc : (evalArgumentValue cond).runState s = (.ok (.bool flag), s₁))
+    (hb : (evalUnbounded (.evalArgumentValueCounted (if flag then yes else no))).runState s₁ = (.ok out, t)) :
     (applyBuiltinCountedResolved .ifBuiltin [cond, yes, no] ctx env).runState s =
       (.ok (reCountValueBoundary out), t) := by
-  let B := fun rec : EvalRec => withNestedMissingOutput (rec.evalArgumentValue cond ctx env >>= fun r =>
+  let B := fun rec : EvalRec => withNestedMissingOutput (rec.evalArgumentValue cond >>= fun r =>
     match r.asBool? with
-    | some false => rec (.evalArgumentValueCounted no ctx env) >>= fun out => pure (reCountValueBoundary out)
-    | some true => rec (.evalArgumentValueCounted yes ctx env) >>= fun out => pure (reCountValueBoundary out)
+    | some false => rec (.evalArgumentValueCounted no) >>= fun out => pure (reCountValueBoundary out)
+    | some true => rec (.evalArgumentValueCounted yes) >>= fun out => pure (reCountValueBoundary out)
     | none => EvalM.error (.typeMismatch (booleanRequiredMessage "if condition" r)))
   rw [resolved_builtin_eq]
   exact production_ok_of_step (.applyBuiltinCounted .ifBuiltin [cond, yes, no] ctx env) B
     (fun _ => rfl) s t _ (by
-      have hc' : (EvalRec.evalArgumentValue evalUnbounded cond ctx env).runState s = (.ok (.bool flag), s₁) := hc
+      have hc' : (EvalRec.evalArgumentValue evalUnbounded cond).runState s = (.ok (.bool flag), s₁) := hc
       change (withNestedMissingOutput _).runState s = _
       rw [nested_run, EvalM.bind_runState, hc']
       cases flag with
       | false =>
-        have hno : (evalUnbounded (.evalArgumentValueCounted no ctx env)).runState s₁ = (.ok out, t) := by
+        have hno : (evalUnbounded (.evalArgumentValueCounted no)).runState s₁ = (.ok out, t) := by
           simpa using hb
         dsimp only [Result.asBool?]
         rw [EvalM.bind_runState, hno]
         rfl
       | true =>
-        have hyes : (evalUnbounded (.evalArgumentValueCounted yes ctx env)).runState s₁ = (.ok out, t) := by
+        have hyes : (evalUnbounded (.evalArgumentValueCounted yes)).runState s₁ = (.ok out, t) := by
           simpa using hb
         dsimp only [Result.asBool?]
         rw [EvalM.bind_runState, hyes]
@@ -1074,8 +1074,8 @@ def stepCellArgument (c : NeedSupply.Sourced) : ResolvedArgumentAlgorithm :=
 theorem count_one_if_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (name : String) (c y n : NeedSupply.Sourced) (s s₁ s₂ t : EvalState) (flag : Bool) (out : CountedResult)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin .ifBuiltin)), s₁))
-    (hc : (evalArgumentValue (stepCellArgument c) ctx env).runState s₁ = (.ok (.bool flag), s₂))
-    (hb : (evalUnbounded (.evalArgumentValueCounted (stepCellArgument (if flag then y else n)) ctx env)).runState s₂ = (.ok out, t))
+    (hc : (evalArgumentValue (stepCellArgument c)).runState s₁ = (.ok (.bool flag), s₂))
+    (hb : (evalUnbounded (.evalArgumentValueCounted (stepCellArgument (if flag then y else n)))).runState s₂ = (.ok out, t))
     (hcan : out.fst.normalize = out.fst) (hplain : PlainSlot out.fst) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 [c, y, n]).runState s =
       (.ok (reCountValueBoundary out), pushCompleted t [out.fst]) := by

@@ -792,7 +792,7 @@ theorem consumer_after_bodies_demanded (ι : Insertion) (Q : EvalCall → Prop) 
       RecHeapKept (fun _ => True) s.needs ((reco c).runState s).2.needs)
     (hsafe : ∀ a, a ≠ ι.plan → ReceiverAt P ι reco a) (horigin : ∀ a, a ≠ ι.plan → OriginAt P ι reco a)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
+    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
     (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P) :
     SimOn (fun s => P s ∧ KatLang.HeapInsertionBinderExits.ProbeFuel reco b args ι.cells.length s)
@@ -813,7 +813,7 @@ theorem consumer_after_bodies_born_demanded (ι : Insertion) (Q : EvalCall → P
     (hw : WriteClosed P) (hrc : RecordClosed P ι.plan) (hdem : Demanded ι.plan P)
     (hsafe : ∀ a, a ≠ ι.plan → ReceiverAt P ι reco a) (horigin : ∀ a, a ≠ ι.plan → OriginAt P ι reco a)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
+    (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
     (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P) :
     SimOn (fun s => P s ∧ KatLang.HeapInsertionProbeSettles.CellsBorn s)

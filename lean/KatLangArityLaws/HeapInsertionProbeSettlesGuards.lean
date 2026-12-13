@@ -161,7 +161,7 @@ def memberPath : Expr :=
 
 /-- Pin the number of reference hops at a binder the program really reaches, including zero on a terminal miss. -/
 def atProbe (hops : Nat) : EvaluatorDialogue.Stop
-  | .bindSequenceBuiltinArguments b metadata args _ _, s =>
+  | .bindSequenceBuiltinArguments b metadata args _, s =>
     match collectSequenceCallableCallItems args with
     | ci :: rest => rest.length == metadata.suffixArgs.length && b.readsRetainedCollector &&
       (residual? evalUnbounded hops ci.need s).isSome && (residual? evalUnbounded (hops + 1) ci.need s).isNone
@@ -203,12 +203,12 @@ def countArgs (a : Nat) : List ResolvedArgumentAlgorithm := [{ need := a }]
 def prodBind (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec .countBuiltin ((sequenceBuiltinMetadata? .countBuiltin).getD {}) as
-    EvalCtx.empty []).runState st
+    EvalCtx.empty).runState st
 
 def planBind (ι : Insertion) (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
     Except Error BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec .countBuiltin ((sequenceBuiltinMetadata? .countBuiltin).getD {})
-    (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty) (shiftValEnv ι.site [])).runState (embed ι st)
+    (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι st)
 
 /-- The plan side's binder is production's, its binding shifted and its final state embedded. -/
 def insertedAt (ι : Insertion) (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) : Bool :=
@@ -270,9 +270,9 @@ def selfLoop : EvalState := witness 0 #[]
     reprStr (Except.ok none : Except Error (Option (List Nat)))
 
 -- A cycle reaches the limit, including when its ordinary and extended walks happen to agree.
-#guard exhaustedBinder (.bindSequenceBuiltinArguments .countBuiltin {} (countArgs 0) EvalCtx.empty []) selfLoop
+#guard exhaustedBinder (.bindSequenceBuiltinArguments .countBuiltin {} (countArgs 0) EvalCtx.empty) selfLoop
 -- The same heap behind the binder's arity refusal: it never looks at cell 0.
-#guard !exhaustedBinder (.bindSequenceBuiltinArguments .countBuiltin {} (countArgs 0 ++ countArgs 0) EvalCtx.empty []) selfLoop
+#guard !exhaustedBinder (.bindSequenceBuiltinArguments .countBuiltin {} (countArgs 0 ++ countArgs 0) EvalCtx.empty) selfLoop
 
 -- The unrestricted counter oracle takes both available hops. One more inspection at cell 1 finds its collector.
 open _root_.KatLang.HeapInsertionBinderExitsGuards (counterRec s0) in

@@ -99,12 +99,12 @@ theorem recordFree_keeps_under_selfRec (base plan : Nat) (c : EvalCall) (hc : Re
 /-- The binder's arity refusal has no recursive request. The singleton domain therefore satisfies the
     original `BodyKeeps` obligation for any state predicate. -/
 theorem bodyKeeps_refusedBinder (P : EvalState → Prop) (b : Builtin) (m : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (h : (collectSequenceCallableCallItems args).length ≠ 1 + m.suffixArgs.length) :
-    BodyKeeps (fun c => c = .bindSequenceBuiltinArguments b m args ctx env) P := by
+    BodyKeeps (fun c => c = .bindSequenceBuiltinArguments b m args ctx) P := by
   rintro rec _ _ rfl s hs _
-  change P ((EvalBody.bindSequenceBuiltinArguments rec b m args ctx env).runState s).2
-  rw [KatLang.HeapInsertionBinderExits.body_arity rec b m args ctx env h]
+  change P ((EvalBody.bindSequenceBuiltinArguments rec b m args ctx).runState s).2
+  rw [KatLang.HeapInsertionBinderExits.body_arity rec b m args ctx h]
   exact hs
 
 /-- A suspended written invocation with an established algorithm route and an unrecorded callee. -/

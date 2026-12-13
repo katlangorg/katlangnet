@@ -148,7 +148,7 @@ def CheckedCallback (b : Builtin) (metadata : SequenceBuiltinMetadata) (bound : 
 theorem current_refuses (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s s' : EvalState}
     {bound : BoundSequenceBuiltinArguments} {controls : List PreparedSequenceBuiltinSuffixArg}
-    (hbind : (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s'))
+    (hbind : (rec.bindSequenceBuiltinArguments b metadata args ctx).runState s = (.ok bound, s'))
     (hb : b = .mapBuiltin ∨ b = .filterBuiltin) (hcs : stageControls? bound = some controls)
     (hmal : ¬ StageControls metadata.suffixArgs controls) :
     ∃ e, LazyList.checkStageCallback b metadata controls = EvalM.error e ∧
