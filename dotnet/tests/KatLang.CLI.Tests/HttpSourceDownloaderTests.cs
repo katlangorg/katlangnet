@@ -29,6 +29,11 @@ public sealed class HttpSourceDownloaderTests
     /// <summary>A deadline no passing test approaches; deadline tests set their own.</summary>
     private static readonly TimeSpan LongDeadline = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// For tests in which the deadline's expiry is the expected outcome. In any other test it is
+    /// a claim that a loopback round trip finishes within 1.5 seconds, which a busy machine does
+    /// not keep: the download then fails with the deadline instead of the outcome under test.
+    /// </summary>
     private static readonly TimeSpan ShortDeadline = TimeSpan.FromMilliseconds(1500);
 
     private const string ModuleUrl = "https://katlang.org/demo/cli-transport-lib.kat";
@@ -569,7 +574,9 @@ public sealed class HttpSourceDownloaderTests
     public async Task Download_AfterARefusalAndATimeout_TheNextDownloadStillSucceeds()
     {
         // One instance, one client, three servers: a size refusal and a deadline expiry leave
-        // nothing behind that a following ordinary download could trip over.
+        // nothing behind that a following ordinary download could trip over. The instance has
+        // one deadline, which must expire in the middle step, so the two ordinary downloads
+        // run under it too.
         using var transport = Transport(64, ShortDeadline);
 
         await using (var oversized = new LoopbackHttpServer(() => LoopbackHttpServer.Ok(new string('x', 65))))
@@ -778,7 +785,7 @@ public sealed class HttpSourceDownloaderTests
         await using var destination = new LoopbackHttpServer(() => LoopbackHttpServer.Ok("public Value = 42"));
         await using var origin = new LoopbackHttpServer(() =>
             $"HTTP/1.1 {status} Redirect\r\nLocation: {destination.Url("localhost")}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        using var transport = Transport(64 * 1024, ShortDeadline);
+        using var transport = Transport(64 * 1024);
 
         var exception = await Assert.ThrowsAsync<DownloadException>(
             () => Guarded(transport.DownloadAsync(origin.Url("127.0.0.1"), CancellationToken.None).AsTask()));
@@ -845,7 +852,7 @@ public sealed class HttpSourceDownloaderTests
         const string planted = "PLANTED-REASON-PHRASE";
         await using var server = new LoopbackHttpServer(
             () => $"HTTP/1.1 {status} {planted}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        using var transport = Transport(64 * 1024, ShortDeadline);
+        using var transport = Transport(64 * 1024);
 
         var error = await Assert.ThrowsAsync<DownloadException>(
             () => Guarded(transport.DownloadAsync(server.Url("127.0.0.1"), CancellationToken.None).AsTask()));
@@ -864,7 +871,7 @@ public sealed class HttpSourceDownloaderTests
             () => "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
                 + "Set-Cookie: katlang-probe=planted; Path=/\r\nContent-Length: 12\r\nConnection: close\r\n\r\npublic V = 1");
         await using var second = new LoopbackHttpServer(() => LoopbackHttpServer.Ok("public V = 2"));
-        using var transport = Transport(64 * 1024, ShortDeadline);
+        using var transport = Transport(64 * 1024);
 
         Assert.Equal("public V = 1", await Guarded(transport.DownloadAsync(first.Url("127.0.0.1"), CancellationToken.None).AsTask()));
         Assert.Equal("public V = 2", await Guarded(transport.DownloadAsync(second.Url("127.0.0.1"), CancellationToken.None).AsTask()));
@@ -881,7 +888,7 @@ public sealed class HttpSourceDownloaderTests
         // independently, the transport refuses it for every download, so no request is made
         // and no credential can become an Authorization header.
         await using var server = new LoopbackHttpServer(() => LoopbackHttpServer.Ok("public V = 1"));
-        using var transport = Transport(64 * 1024, ShortDeadline);
+        using var transport = Transport(64 * 1024);
         var url = server.Url("127.0.0.1").Replace("http://", "http://alice:s3cret@", StringComparison.Ordinal);
 
         var error = await Assert.ThrowsAsync<DownloadException>(
@@ -896,7 +903,7 @@ public sealed class HttpSourceDownloaderTests
     public async Task Download_SendsTheFixedUserAgent_AndNoOtherAmbientHeader_OverRealTransport()
     {
         await using var server = new LoopbackHttpServer(() => LoopbackHttpServer.Ok("public V = 1"));
-        using var transport = Transport(64 * 1024, ShortDeadline);
+        using var transport = Transport(64 * 1024);
 
         Assert.Equal("public V = 1", await Guarded(transport.DownloadAsync(server.Url("127.0.0.1"), CancellationToken.None).AsTask()));
 
