@@ -3,6 +3,8 @@ namespace KatLang;
 /// <summary>
 /// THE JUDGMENT BEFORE SELECTION (owner decision of 2026-12-11, question 2 (c); MOD-10, RES-08): the reads of a clause
 /// that loads a module which no module of the clause can change, judged over its written text before the program runs.
+/// It is the never-passing case of the general rule of 2026-12-12, option (b), under which every pass reports the verdicts
+/// of that text no module can change (<see cref="FixedVerdicts"/>); it keeps its own proof over the classified text.
 /// </summary>
 internal sealed partial class NeverPassingReadValidator
 {
@@ -13,8 +15,10 @@ internal sealed partial class NeverPassingReadValidator
     /// Judges the clause whose provisional body <paramref name="placeholder"/> is, before it is selected: its written text
     /// is walked like any body, under the chain the walk holds at its branch, and a read is reported only when no module of
     /// the clause can change its verdict. Its head is found by the owner walk, which consults no <c>open</c>; no step goes
-    /// through an opened name or a load value; and every declaration whose access it checks is written outside the clause,
-    /// where the program classified it, or is one the clause writes whose requirements its written text fixes
+    /// through an opened name or through a load value whose module the program has not loaded (one the clause writes, or a
+    /// directive the program has not resolved); and every declaration whose access it checks is written outside the clause,
+    /// where the program classified it (a body of a module the program has loaded included: its text is already there),
+    /// or is one the clause writes whose requirements its written text fixes
     /// (<see cref="ClauseText"/>). Everything else waits for selection. Nothing is fetched, parsed or elaborated here.
     /// <para>The walk only collects the clause's paths and <c>open</c> lists, each with its site; they are judged here, in
     /// the order the walk met them, so what the clause's declarations require is worked out at the clause's own stack
@@ -151,7 +155,9 @@ internal sealed partial class NeverPassingReadValidator
             ElaboratedPropertyScope declaring, bool provider = false)
         {
             var local = Declares(declaring) || Writes(value);
-            if (IsLoadValue(value) || local && (_sharesBodies ??= SharedBodyCensus.Of(placeholder, judge.CancellationToken) is not null)) return null;
+            // A load value the clause writes is a module it has not loaded; one written outside it, the program has.
+            if ((local ? IsLoadValue(value) : ModuleLoader.IsModuleHolderDefinition(value))
+                || local && (_sharesBodies ??= SharedBodyCensus.Of(placeholder, judge.CancellationToken) is not null)) return null;
             // A completed reference can hide a lookup through an open, even when the clause writes only its name.
             if (value is Algorithm.Alias { IsReference: true } reference) return TargetOf(reference, declaring, provider);
             if (!local) return Outside(judge.ProgramStructure(value, declaring));
@@ -162,20 +168,13 @@ internal sealed partial class NeverPassingReadValidator
         }
 
         /// <summary>
-        /// <paramref name="known"/>, the structure of a declaration written outside the clause, unless a load value holds it:
-        /// a module, or a body declared in one, other than the module the clause itself is written in.
+        /// <paramref name="known"/>, the structure of a declaration written outside the clause. A module the program loaded,
+        /// and every body declared in one, is there before the clause is selected: its text is already available (owner
+        /// decision of 2026-12-12, option (b), item 8). Only a load directive the program has not resolved is not.
         /// </summary>
         public (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? Outside(
             (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? known)
-        {
-            if (known is not { } at || IsLoadValue(at.Structure)) return null;
-            for (var level = at.Scope.Level; level is not null; level = level.Parent)
-            {
-                if (level.IsModuleLevel) return OnChain(level, branchLevel) ? known : null;
-            }
-
-            return known;
-        }
+            => known is not { } at || ModuleLoader.IsModuleHolderDefinition(at.Structure) ? null : known;
 
         /// <summary>The structure of a reference's target, following only owned names in its declaring scope.</summary>
         private (Algorithm Structure, ElaboratedScopeLookup.StaticStructureScope Scope)? TargetOf(Algorithm.Alias reference,

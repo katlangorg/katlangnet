@@ -97,7 +97,7 @@ internal static partial class ImplicitArgumentResolver
     /// THE PROVISIONAL RESOLUTION OF A DEFERRED BRANCH (owner decision 2026-11-16: resolve the provisional body, classify
     /// from it, refuse exactly the uncharged). A branch that loads a module on demand is elaborated eagerly only
     /// PROVISIONALLY (B2c): detection already made its binder and ancestor-parameter references parameter reads, with its
-    /// diagnostics withheld. This is the same step for implicit arguments: the provisional body is analyzed, selected and
+    /// diagnostics withheld except the verdicts no module of the branch can change (MOD-10). This is the same step for implicit arguments: the provisional body is analyzed, selected and
     /// rewritten exactly as any other branch body, AS IF THE MODULES IT LOADS ON DEMAND WERE EMPTY. Nothing here decides
     /// what such a module would supply: its load directives are the opaque source constructs they are in every unelaborated
     /// tree (MOD-07; the whole-document form of this state is a missing module, FrontEndPipeline.FinalizeElaboration), so
@@ -107,7 +107,7 @@ internal static partial class ImplicitArgumentResolver
     /// (<c>PropertyExposureResolver.ProvisionalFamilyContribution</c>), so a materialized body can require an enclosing
     /// binding the classification did not charge only where the module changed what a reference denotes or needs.
     /// <para>A BODY A1 HAS NOT ADMITTED. The provisional body may hold an inference A1 refuses (a statically self-dependent
-    /// one, PAR-03). Its refusal is withheld with the branch's other diagnostics, so a static fact here can be UNDECIDED,
+    /// one, PAR-03). Its refusal waits with the branch's other diagnostics a module may change, so a static fact here can be UNDECIDED,
     /// which no fact of an admitted unit is (<c>StaticStructureOperation.UndecidedIsAnAnswer</c> states the rule). A
     /// reference whose target or structure is undecided has no static callable identity: it stays exactly as detection left
     /// it, like a name only the module could bind, nothing is lifted, forwarded or charged for it, and the rest of the body
@@ -121,8 +121,10 @@ internal static partial class ImplicitArgumentResolver
     /// admit a wrong one. The region placed in the tree RECORDS that its provisional body was left unresolved, with the
     /// names of the refused bodies (<see cref="LeftUnresolved"/>), so that such a refusal is not worded as a module's
     /// doing. THE REACH INVARIANT and THE SELECTION INVARIANT hold of this selection as of any other.</para>
-    /// <para>NOTHING IS REPORTED. The rewrite runs with no diagnostics sink, as provisional detection does: every
-    /// diagnostic of the body is the materialization's, made against the real module members. The region memo keys
+    /// <para>ONLY FIXED VERDICTS ARE REPORTED. The rewrite runs with no diagnostics sink, as provisional detection does,
+    /// and a forwarding verdict no module of the branch can change goes through <see cref="ResolutionRun.FixedVerdicts"/>
+    /// into the run's own bag (MOD-10, <see cref="KatLang.FixedVerdicts"/>); every other diagnostic of the body is the
+    /// materialization's, made against the real module members. The region memo keys
     /// the provisional mode (<see cref="AlgorithmRegionKey"/>), so no body processed here is ever served to a reach
     /// outside a provisional resolution, and no branch report is replayed from here.</para>
     /// <para>PUBLICATION. PROVISIONAL FACTS ARE NOT COMPLETED FACTS (B3-2★). The resolved body lives in the TREE: it is
@@ -176,6 +178,11 @@ internal static partial class ImplicitArgumentResolver
             return LeftUnresolved(body, region, selected, placeholder, run);
 
         run.Selected = selected;
+        // The forwarding verdicts no module of the clause can change are reported all the same (MOD-10): the outermost
+        // loading clause is the one judged, and a clause nested in its text is part of it.
+        var enclosingVerdicts = run.FixedVerdicts;
+        if (run.ProvisionalResolutions == 0 && run.Diagnostics is { } diagnostics && region.Structure?.WrittenClause is { } written)
+            run.FixedVerdicts = new FixedVerdicts(diagnostics, operation.LookupLevel(declaring), written);
         run.ProvisionalResolutions++;
         // The body is elaborated again when it materializes, so a block this view changes holds an elaboration identity
         // (FrontEndElaborations).
@@ -192,6 +199,7 @@ internal static partial class ImplicitArgumentResolver
         {
             run.ProvisionalResolutions--;
             run.Selected = enclosing;
+            run.FixedVerdicts = enclosingVerdicts;
         }
     }
 

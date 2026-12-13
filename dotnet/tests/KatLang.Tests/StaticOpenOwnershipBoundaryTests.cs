@@ -136,8 +136,19 @@ public class StaticOpenOwnershipBoundaryTests
                 return new Result.Atom(1);
             })),
         };
+        if (deferred)
+        {
+            // A parameter-owned open head is a verdict no module of the clause can change (MOD-10): the clause that opens the
+            // module beside its binder `Lib` is refused before it is selected, with nothing fetched.
+            var owned = "Lib = { public X = 7 }\nF(0) = 0\nF(Lib) = {\nopen 'https://katlang.org/review.kat', Lib\nTouch()\n}\nF(3)";
+            Assert.Equal(KatLangErrorCode.OpenTargetIsParameter,
+                Assert.Single(Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(owned, options)).Errors).Code);
+            Assert.Equal(0, downloads);
+        }
+
+        // The gated runs: the deferred clause's verdict is one its module decides (the module may supply Missing).
         var source = deferred
-            ? "Lib = { public X = 7 }\nF(0) = 0\nF(Lib) = {\nopen 'https://katlang.org/review.kat', Lib\nTouch()\n}\nF(3)"
+            ? "Lib = { public X = 7 }\nF(0) = 0\nF(Lib) = {\nopen 'https://katlang.org/review.kat'\nTouch() + Missing\n}\nF(3)"
             : "M = load('https://katlang.org/review.kat')\nF(M) = {\nopen M.Sub.Leaf\n1\n}\nTouch()";
         if (deferred)
         {
@@ -162,8 +173,8 @@ public class StaticOpenOwnershipBoundaryTests
         // elaboration that withholds its pass diagnostics (the parameter-owned open head included)
         // until the module is available — exactly as a failed deferred materialization runs no
         // pass at all — so the fetch failure is the outcome in both timings.
-        Assert.Contains(errors, e => e.Code == (fetchFails
-            ? KatLangErrorCode.LoadFetchFailed : KatLangErrorCode.OpenTargetIsParameter));
+        Assert.Contains(errors, e => e.Code == (fetchFails ? KatLangErrorCode.LoadFetchFailed
+            : deferred ? KatLangErrorCode.UndeclaredIdentifier : KatLangErrorCode.OpenTargetIsParameter));
         Assert.Equal(0, calls);
         Assert.Equal(1, downloads);
     }

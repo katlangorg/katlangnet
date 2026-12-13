@@ -282,12 +282,16 @@ public class DeferredAttemptCacheRetentionTests
             Forwarding(DotOriginRows("    ") +
                        "    X + A(Q)"),
             ["G", "F"], DiagnosticCode.DeferredBranchForwardsEnclosingParameter),
+        // An inferred parameter's collision: a written one (`v = 5` beside the binder `v`) is a verdict no module of the
+        // unit can change, reported before selection (MOD-10), so it never reaches an attempt.
         new("a parameter collision",
             "F(0) = 42\n" +
             "F(v) = { open '" + Url("b") + "'\n" +
             "  A = { open { public X = 1 }\n" +
             "    X }\n" +
-            "  v = 5\n" +
+            "  C = { D = { iz = 1\n" +
+            "      iz }\n" +
+            "    iz + D }\n" +
             "  A }\n" +
             "F(7)\n",
             ["F"], DiagnosticCode.ParameterPropertyCollision),

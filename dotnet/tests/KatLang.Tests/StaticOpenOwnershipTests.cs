@@ -374,12 +374,13 @@ public class StaticOpenOwnershipTests
     }
 
     /// <summary>
-    /// B2c: a branch body owning a module open is elaborated provisionally (diagnostics
-    /// withheld) and for real only when the branch is selected. The rejection then surfaces
-    /// through materialization, with the same code, and the farther candidate is never opened.
+    /// B2c: a branch body owning a module open is elaborated provisionally and in full when the
+    /// branch is selected. An open head the owner walk finds as the clause's binder is a written parameter whatever the
+    /// module holds, so the rejection is a verdict no module of the clause can change (MOD-10): it is reported before the
+    /// branch is selected, with the same code, and nothing is fetched or opened.
     /// </summary>
     [Fact]
-    public async Task DeferredBranch_ReportsTheRejectionWhenTheBranchIsSelected()
+    public async Task DeferredBranch_ReportsTheRejectionBeforeTheBranchIsSelected()
     {
         var downloads = 0;
         var options = new RunOptions
@@ -393,14 +394,15 @@ public class StaticOpenOwnershipTests
         const string source = LibSeven + "F(0) = 0\nF(Lib) = {\n    open 'https://katlang.org/lib.kat', Lib\n    Loaded\n}\nF(5)";
 
         var parsed = await Parser.ParseAsync(source, options);
-        Assert.Empty(parsed.Diagnostics);
+        Assert.Equal(DiagnosticCode.OpenTargetIsParameter, Assert.Single(parsed.Diagnostics).Code);
         Assert.Equal(0, downloads);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, options));
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, options));
         var error = Assert.Single(failure.Errors);
         Assert.Equal(KatLangErrorCode.OpenTargetIsParameter, error.Code);
-        Assert.Contains("Cannot open 'Lib': 'Lib' refers to a parameter", error.Message);
-        Assert.Equal(1, downloads);
+        Assert.StartsWith("Cannot open 'Lib': 'Lib' refers to a parameter", error.Message, StringComparison.Ordinal);
+        Assert.Equal(parsed.Diagnostics[0].Span, error.Span);
+        Assert.Equal(0, downloads);
     }
 
     /// <summary>

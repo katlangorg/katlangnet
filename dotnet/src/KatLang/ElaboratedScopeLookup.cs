@@ -1381,7 +1381,13 @@ internal static class ElaboratedScopeLookup
     /// block, and the shapes the parser rejects as <see cref="DiagnosticCode.BadOpenForm"/>.
     /// </summary>
     internal static string? DescribeUnresolvedOpenTarget(ElaboratedPropertyScope scope, Expr target)
+        => DescribeUnresolvedOpenTarget(scope, target, out _);
+
+    // Keep the evidence for MOD-10 beside the ordinary diagnosis. Only private and branch-only steps
+    // have a written declaration at the failing step. Neither a missing head nor an absent member does.
+    internal static string? DescribeUnresolvedOpenTarget(ElaboratedPropertyScope scope, Expr target, out bool declaredStep)
     {
+        declaredStep = false;
         var headExpr = target.OpenTargetHead(out var steps);
         var description = Evaluator.OpenExprName(target);
         OpenStructureStep provider;
@@ -1426,9 +1432,13 @@ internal static class ElaboratedScopeLookup
             }
 
             if (TryLookupProperty(receiver.Target, step) is not null)
+            {
+                declaredStep = true;
                 return $"'{description}' cannot be opened because property '{step}' of '{receiverDescription}' is not public; an open path selects public members only.";
+            }
 
-            return receiver.Target.DefinesConditionalBranchProperty(step)
+            declaredStep = receiver.Target.DefinesConditionalBranchProperty(step);
+            return declaredStep
                 ? $"'{description}' cannot be opened because '{step}' is declared only inside a conditional branch of '{receiverDescription}', and a clause family exposes no members."
                 : $"'{description}' cannot be opened because '{receiverDescription}' has no property named '{step}'.";
         }

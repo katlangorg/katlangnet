@@ -489,31 +489,30 @@ public class UnboundLoadReferenceTests
     }
 
     [Fact]
-    public async Task DeferredUnit_IsValidatedOnlyWhenSelected()
+    public async Task DeferredUnit_ReportsItsUnreadBareLoadBeforeSelection()
     {
         var branch = $"F(0) = 42\nF(n) = {{\n  open '{ModuleA}'\n  Unread = load\n  A\n}}\n";
 
-        // Never selected: no acquisition and no early diagnostic for its unresolved source.
-        var modules = new CountingModules();
-        Assert.Equal("42", Display(Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(branch + "F(0)", modules.Options))));
-        Assert.Equal(0, modules.Total);
-
-        // Selected: the unread invalid sibling rejects the materialized unit at its written span,
-        // through the existing deferred EvalFailure provenance (the selecting call's context).
-        modules = new CountingModules();
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(branch + "F(1)", modules.Options));
-        var error = Assert.Single(failure.Errors);
-        Assert.Equal(KatLangErrorCode.UnboundLoadReference, error.Code);
-        Assert.Equal("while evaluating call to F: " + ParameterDetector.UnboundLoadReferenceMessage, error.Message);
-        var span = Assert.NotNull(error.Span);
-        Assert.Equal((4, 12), (span.Start.Line, span.Start.Column));
-        Assert.Equal(1, modules[ModuleA]);
+        // No source declares `load`, so no module of the unit can supply it: the unread invalid sibling is a verdict no
+        // module can change (MOD-10), reported at its written span before the unit is selected, whichever clause the
+        // program selects, with nothing fetched.
+        foreach (var call in new[] { "F(0)", "F(1)" })
+        {
+            var modules = new CountingModules();
+            var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(branch + call, modules.Options));
+            var error = Assert.Single(failure.Errors);
+            Assert.Equal(KatLangErrorCode.UnboundLoadReference, error.Code);
+            Assert.Equal(ParameterDetector.UnboundLoadReferenceMessage, error.Message);
+            var span = Assert.NotNull(error.Span);
+            Assert.Equal((4, 12), (span.Start.Line, span.Start.Column));
+            Assert.Equal(0, modules.Total);
+        }
     }
 
     [Fact]
     public async Task DeferredUnit_WithAnImportedDeclaration_IsJudgedOnlyWhenSelected()
     {
-        var branch = $"F(0) = 42\nF(n) = {{\n  open '{LoadProvider}'\n  load + n\n}}\n";
+        var branch = $"F(0) = 42\nF(n) = {{\n  open '{LoadProvider}'\n  n\n}}\n";
 
         // Never selected: the module is never fetched, so its declarations are never inspected.
         var modules = new CountingModules();
@@ -531,6 +530,16 @@ public class UnboundLoadReferenceTests
         var span = Assert.NotNull(error.Span);
         Assert.Equal((3, 8), (span.Start.Line, span.Start.Column));
         Assert.Equal(1, modules[LoadProvider]);
+
+        // A bare `load` in the unit is reported before selection, with nothing fetched (MOD-10): a module that declares
+        // `load` is refused when it is loaded, so it supplies nothing (selected, the unit used to report that refusal).
+        modules = new CountingModules();
+        var bare = $"F(0) = 42\nF(n) = {{\n  open '{LoadProvider}'\n  load + n\n}}\nF(1)";
+        var early = Assert.Single(Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(bare, modules.Options)).Errors);
+        Assert.Equal(KatLangErrorCode.UnboundLoadReference, early.Code);
+        var earlySpan = Assert.NotNull(early.Span);
+        Assert.Equal((4, 3), (earlySpan.Start.Line, earlySpan.Start.Column));
+        Assert.Equal(0, modules.Total);
     }
 
     // ── The low-level evaluator keeps its defensive runtime behavior ────────

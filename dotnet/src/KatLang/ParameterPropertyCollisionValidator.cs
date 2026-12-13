@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using BindingSource = KatLang.FixedVerdicts.BindingSource;
 
 namespace KatLang;
 
@@ -94,10 +95,10 @@ internal sealed class ParameterPropertyCollisionValidator(
         internal const int TemplateLayerMinimum = 8;
 
         internal static readonly ParameterBindings Empty = new(
-            ImmutableDictionary.Create<string, SourceSpan?>(StringComparer.Ordinal), below: null, template: null);
+            ImmutableDictionary.Create<string, (SourceSpan? Span, BindingSource Source)>(StringComparer.Ordinal), below: null, template: null);
 
         private ParameterBindings(
-            ImmutableDictionary<string, SourceSpan?> entries,
+            ImmutableDictionary<string, (SourceSpan? Span, BindingSource Source)> entries,
             ParameterBindings? below,
             ImplicitSignatureTemplate? template)
         {
@@ -107,7 +108,7 @@ internal sealed class ParameterPropertyCollisionValidator(
         }
 
         /// <summary>The entries written since the nearest template layer beneath (empty for a layer).</summary>
-        internal ImmutableDictionary<string, SourceSpan?> Entries { get; }
+        internal ImmutableDictionary<string, (SourceSpan? Span, BindingSource Source)> Entries { get; }
 
         /// <summary>The nearest template layer beneath these entries (for a layer: what it extended).</summary>
         internal ParameterBindings? Below { get; }
@@ -145,8 +146,11 @@ internal sealed class ParameterPropertyCollisionValidator(
         }
 
         /// <summary>The nearest visible declaration of <paramref name="name"/>, with its span.</summary>
-        internal bool TryGetDeclaration(string name, out SourceSpan? span)
+        internal bool TryGetDeclaration(string name, out SourceSpan? span) => TryGetDeclaration(name, out span, out _);
+
+        internal bool TryGetDeclaration(string name, out SourceSpan? span, out BindingSource source)
         {
+            source = BindingSource.Inferred;
             for (var node = this; node is not null; node = node.Below)
             {
                 if (node.Template is { } template)
@@ -157,8 +161,9 @@ internal sealed class ParameterPropertyCollisionValidator(
                         return true;
                     }
                 }
-                else if (node.Entries.TryGetValue(name, out span))
+                else if (node.Entries.TryGetValue(name, out var declaration))
                 {
+                    (span, source) = declaration;
                     return true;
                 }
             }
@@ -186,11 +191,11 @@ internal sealed class ParameterPropertyCollisionValidator(
         }
 
         /// <summary>These bindings with <paramref name="entries"/> written over them (a new entry segment above a layer).</summary>
-        internal ParameterBindings WithEntries(ImmutableDictionary<string, SourceSpan?> entries)
+        internal ParameterBindings WithEntries(ImmutableDictionary<string, (SourceSpan? Span, BindingSource Source)> entries)
             => new(entries, Template is null ? Below : this, template: null);
 
         /// <summary>A builder over the entry segment an extension of these bindings writes into.</summary>
-        internal ImmutableDictionary<string, SourceSpan?>.Builder EntryBuilder()
+        internal ImmutableDictionary<string, (SourceSpan? Span, BindingSource Source)>.Builder EntryBuilder()
             => Template is null ? Entries.ToBuilder() : Empty.Entries.ToBuilder();
 
         /// <summary>These bindings with every name of <paramref name="template"/> added as one layer.</summary>
@@ -268,10 +273,21 @@ internal sealed class ParameterPropertyCollisionValidator(
         // Record completed ancestors and branch binders on the region the placeholder
         // carries; validate after materialization. (This walk rewrites nothing, so the
         // recording is the one in-place update a region ever receives from the front end.)
-        if (algorithm.DeferredRegion is { } region)
+        if (algorithm.DeferredRegion is { } region && !_beforeSelection)
         {
             if (completedSignatures)
+            {
                 region.RecordValidation(_parameters);
+                // Keep the nearest parameter declarations, but isolate provisional visits from completed
+                // ones. A shared node visited here must still be validated in a non-deferred occurrence.
+                if (region.Structure?.WrittenClause is not null)
+                    new ParameterPropertyCollisionValidator(diagnostics, _parameters, programRoot: null, _importSite)
+                    {
+                        TraversalObservations = TraversalObservations,
+                        CancellationToken = CancellationToken,
+                        _beforeSelection = true,
+                    }.VisitAlgorithm(algorithm);
+            }
         }
         else
             base.VisitAlgorithm(algorithm);
@@ -323,7 +339,7 @@ internal sealed class ParameterPropertyCollisionValidator(
     protected override void VisitUserAlgorithm(Algorithm.User algorithm)
     {
         var saved = _parameters;
-        _parameters = Extend(algorithm.ParameterPatterns);
+        _parameters = Extend(algorithm.ParameterPatterns, FixedVerdicts.ParametersOf(algorithm));
         try
         {
             if (!_parameters.IsEmpty)
@@ -391,7 +407,7 @@ internal sealed class ParameterPropertyCollisionValidator(
         finally { _parameters = saved; }
     }
 
-    private ParameterBindings Extend(IReadOnlyList<ParameterPattern> parameterPatterns)
+    private ParameterBindings Extend(IReadOnlyList<ParameterPattern> parameterPatterns, BindingSource source)
     {
         if (parameterPatterns.Count == 0)
             return _parameters;
@@ -405,18 +421,18 @@ internal sealed class ParameterPropertyCollisionValidator(
         {
             var layered = ExtendByLayer(_parameters, template.Tail ?? template);
             return template.IsComposed
-                ? Extend(layered, template, static composed => ParameterPattern.CapturesExpandingSharedNodesOnce(composed.Head))
+                ? Extend(layered, template, source, static composed => ParameterPattern.CapturesExpandingSharedNodesOnce(composed.Head))
                 : layered;
         }
 
         // First declaration wins (Extend), so a name list in first-occurrence order is all that is
         // read: shared host pattern nodes are expanded once (SHARED-DAG RULE), for a tree exactly
         // the flatten.
-        return Extend(_parameters, parameterPatterns, static patterns => ParameterPattern.CapturesExpandingSharedNodesOnce(patterns));
+        return Extend(_parameters, parameterPatterns, source, static patterns => ParameterPattern.CapturesExpandingSharedNodesOnce(patterns));
     }
 
     private ParameterBindings Extend(IReadOnlyList<ParameterDeclaration> parameters)
-        => parameters.Count == 0 ? _parameters : Extend(_parameters, parameters, static declarations => declarations);
+        => parameters.Count == 0 ? _parameters : Extend(_parameters, parameters, BindingSource.BranchPattern, static declarations => declarations);
 
     // Keyed by the STORED list instance: a user algorithm's pattern list (the one parameter
     // channel; its flat Parameters view is a fresh projection per read, so it can never be the
@@ -426,6 +442,7 @@ internal sealed class ParameterPropertyCollisionValidator(
     private ParameterBindings Extend<TList>(
         ParameterBindings context,
         TList signature,
+        BindingSource source,
         Func<TList, IReadOnlyList<ParameterDeclaration>> declarationsOf)
         where TList : class
     {
@@ -441,7 +458,7 @@ internal sealed class ParameterPropertyCollisionValidator(
         var parameters = declarationsOf(signature);
         for (var i = parameters.Count - 1; i >= 0; i--)
         {
-            declarations[parameters[i].Name] = parameters[i].Span;
+            declarations[parameters[i].Name] = (parameters[i].Span, source);
             TraversalObservations?.RecordContextEntryWritten();
         }
         extended = context.WithEntries(declarations.ToImmutable());
@@ -472,11 +489,15 @@ internal sealed class ParameterPropertyCollisionValidator(
 
     private readonly Dictionary<ImplicitSignatureTemplate, CanonicalNameSet> _templateNames = new(ReferenceEqualityComparer.Instance);
 
+    // True only while walking a loading clause in the initial reporting walk.
+    private bool _beforeSelection;
+
     private void ReportOwner(Algorithm owner)
     {
         foreach (var property in owner.Properties)
         {
-            if (!_parameters.TryGetDeclaration(property.Name, out var parameterSpan))
+            if (!_parameters.TryGetDeclaration(property.Name, out var parameterSpan, out var source)
+                || _beforeSelection && !FixedVerdicts.Fixes(source))
                 continue;
             if (!_reported.Add(property))
                 continue;

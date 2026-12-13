@@ -1072,30 +1072,42 @@ public class DeferredBranchForwardingRefusalTests
     }
 
     [Fact]
-    public async Task ProvisionalResolution_ReportsNothing_AndTheBodyIsJudgedOnlyWhenItLoads()
+    public async Task ProvisionalResolution_ReportsOnlyTheFixedForwardingRefusal_BeforeTheBodyLoads()
     {
-        // K(a) = W2 is bare forwarding that cannot be supplied: a front-end error of the branch, which belongs to
-        // its materialization (the module might have bound zz). The parse reports nothing.
-        static string Program(string selected)
-            => "W2 = zz + 1\n" +
+        // K(a) = W2 is bare forwarding that cannot be supplied. W2 is written outside the branch, so its parameter list is the
+        // program's, and forwarding never passes on a name the module opens (Q-04): no module of the branch can change the
+        // refusal, which is reported before the branch is selected, with nothing fetched (MOD-10).
+        static string Program(string declaration, string written, string selected)
+            => declaration +
                "G(y) = {\n" +
                "  F(0) = 0\n" +
                "  F(n) = { " + OpenS + "\n" +
+               written +
                "    K(a) = W2\n" +
                "    K(1) + Z }\n" +
                "  " + selected + "\n" +
                "}\n" +
                "G(1)\n";
+        foreach (var selected in new[] { "F(0)", "F(1)" })
+        {
+            var earlyHost = new RunHost();
+            var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(Program("W2 = zz + 1\n", "", selected), earlyHost.Options));
+            Assert.Equal(KatLangErrorCode.UnforwardableParameter, Assert.Single(refused.Errors).Code);
+            Assert.Equal(0, earlyHost.TotalFetches);
+        }
+
+        // A W2 the branch writes infers its list in the branch's provisional text, which a module may change: the refusal is
+        // a front-end error of the branch that belongs to its materialization, and the parse reports nothing.
         var host = new RunHost();
-        var parsed = await SourceProvenance.ParseValidAsync(Program("F(1)"), host.Options);
+        var parsed = await SourceProvenance.ParseValidAsync(Program("", "    W2 = zz + 1\n", "F(1)"), host.Options);
         Assert.Empty(parsed.Diagnostics);
 
-        var (unselected, unselectedHost) = await Run(Program("F(0)"));
+        var (unselected, unselectedHost) = await Run(Program("", "    W2 = zz + 1\n", "F(0)"));
         AssertValue(unselected, 0);
         Assert.Equal(0, unselectedHost.TotalFetches);
 
-        var (selected, _) = await Run(Program("F(1)"));
-        var failure = Assert.IsType<RunResult.EvalFailure>(selected);
+        var (selectedRun, _) = await Run(Program("", "    W2 = zz + 1\n", "F(1)"));
+        var failure = Assert.IsType<RunResult.EvalFailure>(selectedRun);
         Assert.Equal(KatLangErrorCode.UnforwardableParameter, Assert.Single(failure.Errors).Code);
     }
 

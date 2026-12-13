@@ -534,10 +534,12 @@ public sealed class NeverPassingReadTests
     /// BEFORE SELECTION (owner decision of 2026-12-11, question 2 (c)): the written text of a clause body that loads a
     /// module is judged, as the program is parsed, for the reads that can never pass and that no module of the clause
     /// can change. The owner walk finds the head without consulting any <c>open</c>, no step goes through an opened name
-    /// or a load value, and every check is on a declaration whose requirements the written text fixes: one written outside
-    /// the clause, or one the clause writes that reads nothing a module may change. A branch-only step (owner decision of
-    /// 2026-12-11, question 1 (a)) qualifies the same way. Each such read is refused before the program runs, at its
-    /// written span with its message; the clause is never selected (<c>H(0)</c>, which gave 42), and nothing is fetched.
+    /// or a load value the clause writes (a module the program itself loads is text it already has: owner decision of
+    /// 2026-12-12, option (b)), and every check is on a declaration whose requirements the written text fixes: one
+    /// written outside the clause, or one the clause writes that reads nothing a module may change. A branch-only step
+    /// (owner decision of 2026-12-11, question 1 (a)) qualifies the same way. Each such read is refused before the program
+    /// runs, at its written span with its message; the clause is never selected (<c>H(0)</c>, which gave 42), and nothing
+    /// is fetched.
     /// </summary>
     public static TheoryData<string, string, int, int, int, int, string> RefusedBeforeSelection => new()
     {
@@ -825,7 +827,9 @@ public sealed class NeverPassingReadTests
 
     /// <summary>
     /// A clause body infers no parameters, also when it loads a module (what the judgment before selection rests on): a name
-    /// neither the text nor the module declares gives the clause no parameter and is undeclared when it materializes.
+    /// neither the text nor the module declares gives the clause no parameter and is undeclared — when the clause
+    /// materializes if its module may supply the name, and before the clause is selected when the module is loaded only as
+    /// a value, which supplies no bare name (MOD-10, the owner decision of 2026-12-12: its own example).
     /// </summary>
     [Theory]
     [InlineData("$OPEN")]
@@ -834,17 +838,33 @@ public sealed class NeverPassingReadTests
     {
         var (deferred, _) = DeferredAndEager("H(0) = 42\nH(n) = {\n    " + load + "\n    n + q\n}\n");
         var fetches = new StrongBox<int>();
+        const string undeclared = "Identifier 'q' is used in conditional branch 'H', but it is not declared in the branch pattern.";
 
         var parsed = await Parser.ParseAsync(deferred + "H(0)", CountingOptions(fetches));
-        Assert.Empty(parsed.Diagnostics);
         Assert.Empty(SecondBranchBody(parsed.Root, "H").ParameterPatterns);
+        if (load != "$OPEN")
+        {
+            var early = Assert.Single(parsed.Diagnostics);
+            Assert.Equal((DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, 9, 4, 10)), (early.Code, early.Span));
+            Assert.StartsWith(undeclared, early.Message, StringComparison.Ordinal);
+            foreach (var call in new[] { "H(0)", "H(1)" })
+            {
+                var refused = Assert.Single(Assert.IsType<RunResult.ParseFailure>(
+                    await KatLangEngine.RunAsync(deferred + call, CountingOptions(fetches))).Errors);
+                Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, new SourceSpan(4, 9, 4, 10)), (refused.Code, refused.Span));
+            }
+
+            Assert.Equal(0, fetches.Value);
+            return;
+        }
+
+        Assert.Empty(parsed.Diagnostics);
         Assert.Equal("42", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(deferred + "H(0)", CountingOptions(fetches))).ToDisplayString());
         Assert.Equal(0, fetches.Value);
 
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(deferred + "H(1)", CountingOptions(fetches))).Errors);
         Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, new SourceSpan(4, 9, 4, 10)), (error.Code, error.Span));
-        Assert.StartsWith("while evaluating call to H: Identifier 'q' is used in conditional branch 'H', but it is not declared in the branch pattern.",
-            error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("while evaluating call to H: " + undeclared, error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -914,13 +934,16 @@ public sealed class NeverPassingReadTests
     }
 
     /// <summary>
-    /// A MODULE THE PROGRAM LOADS is a load value too. A path of a deferred clause through a module held outside the clause
-    /// waits for selection, directly and through a reference, although that module is loaded with the program. A clause a
-    /// loaded module itself writes is judged before selection like any other, and refused at the module's import site
-    /// (module content has no positions). In each case the clause's own module is fetched only when it is selected.
+    /// A MODULE THE PROGRAM LOADS is text no module of a deferred clause can change (owner decision of 2026-12-12, option
+    /// (b), kind 8; MOD-10): it is fetched with the program, before anything is selected, so a never-passing path of the
+    /// clause through it, directly or through a reference held outside the clause, is refused before selection at the
+    /// written read, selected or not. Until then (owner decision of 2026-12-11, question 2 (c)) it was a load value and
+    /// waited. A clause a loaded module itself writes is judged before selection like any other, and refused at the
+    /// module's import site (module content has no positions). The clause's own module is never fetched; the program's
+    /// is fetched once per run.
     /// </summary>
     [Fact]
-    public async Task ModuleTheProgramLoads_IsALoadValueForADeferredClause()
+    public async Task ModuleTheProgramLoads_IsJudgedBeforeSelection()
     {
         const string held = "E = load('" + SuppliedHeadModule + "')\nR = E.G\nH(0) = 42\nH(n) = {\n    open '" + DeferredModule + "'\n    $READ\n}\n";
         var fetched = new List<string>();
@@ -936,16 +959,20 @@ public sealed class NeverPassingReadTests
         foreach (var (read, receiver) in new[] { ("E.G.F(n)", "E.G"), ("R.F(n)", "R") })
         {
             var program = held.Replace("$READ", read, StringComparison.Ordinal);
-            fetched.Clear();
-            var dead = await KatLangEngine.RunAsync(program + "H(0)", Serving("public " + Owner));
-            Assert.Equal("42", Assert.IsType<RunResult.Success>(dead).ToDisplayString());
-            Assert.Equal([SuppliedHeadModule], fetched);
+            foreach (var call in new[] { "H(0)", "H(1)" })
+            {
+                fetched.Clear();
+                var refused = await KatLangEngine.RunAsync(program + call, Serving("public " + Owner));
+                AssertReport(Assert.Single(Assert.IsType<RunResult.ParseFailure>(refused).Errors), new SourceSpan(6, 5, 6, 5 + read.Length),
+                    Message("F", receiver, "G", "x"));
+                Assert.Equal([SuppliedHeadModule], fetched);
+            }
 
             fetched.Clear();
-            var selected = await KatLangEngine.RunAsync(program + "H(1)", Serving("public " + Owner));
-            AssertReport(Assert.Single(Assert.IsType<RunResult.EvalFailure>(selected).Errors), new SourceSpan(6, 5, 6, 5 + read.Length),
-                "while evaluating call to H: " + Message("F", receiver, "G", "x"));
-            Assert.Equal([SuppliedHeadModule, DeferredModule], fetched);
+            var parsed = await Parser.ParseAsync(program + "H(0)", Serving("public " + Owner));
+            AssertReport(KatLangError.FromDiagnostic(Assert.Single(parsed.Diagnostics)), new SourceSpan(6, 5, 6, 5 + read.Length),
+                Message("F", receiver, "G", "x"));
+            Assert.Equal([SuppliedHeadModule], fetched);
         }
 
         fetched.Clear();

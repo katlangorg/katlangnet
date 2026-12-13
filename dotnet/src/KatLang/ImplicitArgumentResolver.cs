@@ -242,6 +242,13 @@ internal static partial class ImplicitArgumentResolver
         public DiagnosticBag? Diagnostics;
 
         /// <summary>
+        /// Set while the provisional text of the outermost clause that loads a module is resolved, its diagnostics withheld:
+        /// the forwarding verdicts no module of the clause can change are reported anyway, through it (MOD-10,
+        /// <see cref="KatLang.FixedVerdicts"/>).
+        /// </summary>
+        public FixedVerdicts? FixedVerdicts;
+
+        /// <summary>
         /// The operation's loaded module units (Q-32 I-U): every detected module declaration (one
         /// per canonical URL) to its one resolved declaration (<see cref="ProcessModuleRoot"/>).
         /// </summary>
@@ -2549,7 +2556,8 @@ internal static partial class ImplicitArgumentResolver
                     if (region.Structure is not { } structural)
                         throw new ArgumentException("Deferred resolution requires detection's shared structural context.", nameof(conditional));
                     // B2c: a deferred module region. Its provisional body is resolved here like any other branch body,
-                    // as if the modules it loads on demand were empty and with nothing reported, on its own selection
+                    // as if the modules it loads on demand were empty, reporting only the verdicts no module of the
+                    // branch can change (MOD-10, FixedVerdicts), on its own selection
                     // (ResolveProvisionalBranch): the enclosing classification is made from a body that holds every
                     // forwarding the modules do not decide. The view carries the region forked with the bindings the
                     // demand-time run forwards from, once per family context.
@@ -3515,7 +3523,8 @@ internal static partial class ImplicitArgumentResolver
         // forwards; a target with none names nothing to forward by.
         if (target.Signature.Signature is not { } contract)
         {
-            ReportUnforwardableCallable(row, writtenName, target, memos);
+            if ((memos.Diagnostics ?? FixedForwardingVerdicts(row, memos, readsBindings: false)) is { } refusals)
+                ReportUnforwardableCallable(row, writtenName, target, memos, refusals);
             return LeftAsWritten(alg, row, paramMap, memos);
         }
 
@@ -3526,6 +3535,7 @@ internal static partial class ImplicitArgumentResolver
         List<Expr>? forwarded = null;
         Dictionary<ParameterPattern, Expr>? sourceArguments = null;
         List<ParameterPattern>? unforwardable = null;
+        var diagnostics = memos.Diagnostics;
         // After the first refusal the row stays as written. Further work serves only the diagnostic list.
         foreach (var parameter in calleePatterns)
         {
@@ -3533,13 +3543,15 @@ internal static partial class ImplicitArgumentResolver
             var verdict = BareForwardingArgument(parameter, sources, ownForwarding, buildArgument: unforwardable is null, ref sourceArguments);
             if (verdict.Unforwardable)
             {
-                if (memos.Diagnostics is null)
+                // A loading clause's provisional text reports the refusal only when no module of the clause can change it.
+                diagnostics ??= FixedForwardingVerdicts(row, memos, readsBindings: true);
+                if (diagnostics is null)
                     return LeftAsWritten(alg, row, paramMap, memos);
-                if (unforwardable is null && !memos.Diagnostics.StoresNext
+                if (unforwardable is null && !diagnostics.StoresNext
                     && (long)sources.TopLevelCaptureKinds.Count + ownForwarding.Count < calleePatterns.Count
                     && memos.Run.CountMissingOrdinaryParameters(calleePatterns, sources, ownForwarding) is int missing)
                 {
-                    ReportDroppedUnforwardableParameters(missing, memos);
+                    ReportDroppedUnforwardableParameters(missing, memos, diagnostics);
                     return LeftAsWritten(alg, row, paramMap, memos);
                 }
                 (unforwardable ??= []).Add(parameter);
@@ -3553,7 +3565,7 @@ internal static partial class ImplicitArgumentResolver
 
         if (unforwardable is not null)
         {
-            ReportUnforwardableParameters(row, writtenName, unforwardable, sources, ownForwarding, branchContext?.BranchName, memos);
+            ReportUnforwardableParameters(row, writtenName, unforwardable, sources, ownForwarding, branchContext?.BranchName, memos, diagnostics!);
             return LeftAsWritten(alg, row, paramMap, memos);
         }
 
@@ -3583,7 +3595,8 @@ internal static partial class ImplicitArgumentResolver
     /// <para>The verdict is a reported front-end error in every reporting resolution, where the unprocessed head used to
     /// fail the reach invariant instead of leaving the report standing. A deferred branch's provisional body reaches it
     /// with nothing reported (<see cref="ResolveProvisionalBranch"/>: the callee's missing parameter can be a name only
-    /// the branch's module binds), and so does a document elaborated without its modules.</para>
+    /// the branch's module binds) unless no module of the branch can change the verdict, which is then reported as here
+    /// (<see cref="FixedForwardingVerdicts"/>, MOD-10), and a document elaborated without its modules reports nothing.</para>
     /// </summary>
     private static Algorithm.User LeftAsWritten(Algorithm.User alg, Expr row, SignatureMap paramMap, ResolverWalkMemos memos)
     {
@@ -3892,11 +3905,9 @@ internal static partial class ImplicitArgumentResolver
         BareForwardingSources sources,
         ForwardableParameters enclosing,
         string? branchName,
-        ResolverWalkMemos memos)
+        ResolverWalkMemos memos,
+        DiagnosticBag diagnostics)
     {
-        if (memos.Diagnostics is not { } diagnostics)
-            return;
-
         var span = row.Span ?? memos.Run.ImportSite;
         // One report per contract: a repeated callee parameter (`P(x, x)`) is reported once.
         var reported = unforwardable.Count > 1 ? new HashSet<ParameterPattern>(ParameterPattern.ContractComparer) : null;
@@ -3920,20 +3931,22 @@ internal static partial class ImplicitArgumentResolver
                 IsBoundInAnotherForm(parameter, sources.BoundNames, enclosing, memos.Observations), memos.Observations);
             diagnostics.Report(DiagnosticCode.UnforwardableParameter, span, (Wording: wording, Family: branchName),
                 static state => state.Wording.Format(state.Family));
-            memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(DiagnosticCode.UnforwardableParameter, wording.Format, span));
+            if (memos.Diagnostics is not null)
+                memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(DiagnosticCode.UnforwardableParameter, wording.Format, span));
         }
         if (dropped > 0)
-            ReportDroppedUnforwardableParameters(dropped, memos);
+            ReportDroppedUnforwardableParameters(dropped, memos, diagnostics);
     }
 
-    private static void ReportDroppedUnforwardableParameters(int count, ResolverWalkMemos memos)
+    private static void ReportDroppedUnforwardableParameters(int count, ResolverWalkMemos memos, DiagnosticBag diagnostics)
     {
         const DiagnosticCode code = DiagnosticCode.UnforwardableParameter;
-        memos.Diagnostics!.ReportDroppedErrors(code, count);
+        diagnostics.ReportDroppedErrors(code, count);
         memos.Observations?.RecordDiagnosticReport(code, count);
         // No later family can store reports already past this run's cap. One count preserves their
         // multiplicity without retaining a pattern, its wording context and a delegate per report.
-        memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(code, null, null, count));
+        if (memos.Diagnostics is not null)
+            memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(code, null, null, count));
     }
 
     /// <summary>
@@ -3996,21 +4009,35 @@ internal static partial class ImplicitArgumentResolver
     }
 
     /// <summary>
+    /// The bag a forwarding refusal of a loading clause's provisional text is reported into when no module of the clause can
+    /// change it (MOD-10, <see cref="FixedVerdicts"/>): the callee <paramref name="callee"/> names is found by the owner walk,
+    /// and is written outside the clause. When
+    /// <paramref name="readsBindings"/> (a parameter forwarding cannot supply), every level of the clause from the site up
+    /// writes its parameters. Null otherwise, and everywhere but such a text: the refusal waits for the clause's selection.
+    /// </summary>
+    private static DiagnosticBag? FixedForwardingVerdicts(Expr callee, ResolverWalkMemos memos, bool readsBindings)
+    {
+        if (memos.Run.FixedVerdicts is not { } fixedVerdicts || memos.Run.Level?.StaticContext is not { } context)
+            return null;
+        var site = context.Operation.LookupLevel(context.Key);
+        return fixedVerdicts.FixesDeclaration(site, callee, readsBindings) ? fixedVerdicts.Diagnostics : null;
+    }
+
+    /// <summary>
     /// Reports a bare-forwarding row whose callable — directly or through an alias — has no forwarding
     /// contract at all (Q-77, decided October 1 2026): an unnameable clause family names no parameter,
     /// so nothing can be forwarded by name. Reported once at the bare reference (a row inside imported
     /// content at the import site); a conditional branch body's region keeps the report re-issuable
     /// for further families sharing the body (M4).
     /// </summary>
-    private static void ReportUnforwardableCallable(Expr row, string writtenName, AliasTarget target, ResolverWalkMemos memos)
+    private static void ReportUnforwardableCallable(Expr row, string writtenName, AliasTarget target, ResolverWalkMemos memos,
+        DiagnosticBag diagnostics)
     {
-        if (memos.Diagnostics is not { } diagnostics)
-            return;
-
         var span = row.Span ?? memos.Run.ImportSite;
         var message = FormatUnforwardableCallable(writtenName, target);
         diagnostics.Add(new Diagnostic(message, DiagnosticSeverity.Error, span) { Code = DiagnosticCode.UnforwardableCallable });
-        memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(DiagnosticCode.UnforwardableCallable, _ => message, span));
+        if (memos.Diagnostics is not null)
+            memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(DiagnosticCode.UnforwardableCallable, _ => message, span));
     }
 
     private static DiagnosticMessage FormatUnforwardableCallable(string writtenName, AliasTarget target)
@@ -5105,7 +5132,7 @@ internal static partial class ImplicitArgumentResolver
     /// </summary>
     private static void ReportUnliftableClauseFamily(Expr reference, string displayName, string? aliasedFamily, UnnameableFamily unnameable, ResolverWalkMemos memos)
     {
-        if (memos.Diagnostics is not { } diagnostics)
+        if ((memos.Diagnostics ?? FixedForwardingVerdicts(reference, memos, readsBindings: false)) is not { } diagnostics)
             return;
         memos.UnliftableFamilyDiagnosticVisits ??= new(ReferenceEqualityComparer.Instance);
         if (!memos.UnliftableFamilyDiagnosticVisits.Add(reference))
@@ -5116,7 +5143,8 @@ internal static partial class ImplicitArgumentResolver
         // A shared family may be exposed by several bindings in the same resolution run.
         var message = FormatUnliftableClauseFamily(displayName, aliasedFamily, unnameable);
         diagnostics.Add(new Diagnostic(message, DiagnosticSeverity.Error, span) { Code = DiagnosticCode.UnliftableClauseFamily });
-        memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(DiagnosticCode.UnliftableClauseFamily, _ => message, span));
+        if (memos.Diagnostics is not null)
+            memos.BranchDiagnosticTemplates?.Add(new BranchDiagnosticTemplate(DiagnosticCode.UnliftableClauseFamily, _ => message, span));
     }
 
     private static DiagnosticMessage FormatUnliftableClauseFamily(string displayName, string? aliasedFamily, UnnameableFamily unnameable)

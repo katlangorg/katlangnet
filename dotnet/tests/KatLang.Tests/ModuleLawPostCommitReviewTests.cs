@@ -262,11 +262,14 @@ public class ModuleLawPostCommitReviewTests
         Assert.Equal(1, Assert.Single(server.Fetches).Value);
     }
 
+    // Each refusal is one a module of the clause can change, so it waits for the region's materialization (MOD-10): a
+    // fallback on the load value, a callee whose list a body infers, a step through the load value, and an inferred
+    // parameter's collision. The written forms of the same codes are reported before selection (FixedVerdictTests).
     [Theory]
-    [InlineData("Bad(x) = missing", DiagnosticCode.UndeclaredIdentifier)]
-    [InlineData("A(y) = y\nBad(x) = A", DiagnosticCode.UnforwardableParameter)]
-    [InlineData("open Missing", DiagnosticCode.UnresolvedOpenTarget)]
-    [InlineData("Bad(x) = { x = 1\nx }", DiagnosticCode.ParameterPropertyCollision)]
+    [InlineData("Bad(x) = M.missing", DiagnosticCode.UndeclaredIdentifier)]
+    [InlineData("A = y * 2\nBad(x) = A", DiagnosticCode.UnforwardableParameter)]
+    [InlineData("open M.Missing", DiagnosticCode.UnresolvedOpenTarget)]
+    [InlineData("Bad = { Inner = { iz = 1\niz }\niz + Inner }", DiagnosticCode.ParameterPropertyCollision)]
     public async Task FailedOperation_CannotPublishOrReplaceASuccessfulModuleChain(string bad, DiagnosticCode code)
     {
         var server = new Modules((Url, "public X = 5"));

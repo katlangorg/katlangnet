@@ -48,6 +48,9 @@ internal sealed class OpenProviderValidator : AstWalker
     private SourceSpan? _importSite;
     // The module units earlier operations of the program completed (a materialized deferred unit only): see VisitAlgorithm.
     private ModuleUnitRegistry? _completedModules;
+    // Set while a loading clause's provisional text is judged: a target is reported only when no module of the clause can
+    // change its verdict (MOD-10, FixedVerdicts).
+    private FixedVerdicts? _fixedVerdicts;
 
     private OpenProviderValidator(
         DiagnosticBag diagnostics,
@@ -141,8 +144,24 @@ internal sealed class OpenProviderValidator : AstWalker
     public override void VisitAlgorithm(Algorithm algorithm)
     {
         // A deferred region's provisional body is validated when it materializes, under the
-        // chain recorded at its branch.
-        if (algorithm.DeferredRegion is not null || !_openPresence.Contains(algorithm))
+        // chain recorded at its branch. Before that, the targets no module of the clause can change are judged, by a walk
+        // of their own over the clause's provisional text (MOD-10): a clause nested in it is part of it.
+        if (algorithm.DeferredRegion is not null && _fixedVerdicts is null)
+        {
+            if (_openPresence.Contains(algorithm) && algorithm.DeferredRegion.Structure?.WrittenClause is { } written)
+            {
+                new OpenProviderValidator(_diagnostics, _scope, _importSite, TraversalObservations, _openPresence, CancellationToken)
+                {
+                    _fixedVerdicts = new FixedVerdicts(_diagnostics, _scope, written),
+                    _completedModules = _completedModules,
+                    _branchPattern = _branchPattern,
+                }.VisitAlgorithm(algorithm);
+            }
+
+            return;
+        }
+
+        if (!_openPresence.Contains(algorithm))
             return;
 
         // ONE MODULE DECLARATION, VALIDATED ONCE PER PROGRAM (Q-32 I-U). A materialized deferred unit RECEIVES every
@@ -173,6 +192,9 @@ internal sealed class OpenProviderValidator : AstWalker
         // A body several clauses of this level hold is one region, whatever context each reach of it has.
         if (pattern is not null && !_branchBodies.Enter(_scope, algorithm, pattern)) return;
         var completed = CompletedStructureContext.For(algorithm, _scope, pattern);
+        // A body of a loading clause's provisional text that holds no completed facts (host-built content that places one
+        // body at several places of the clause) has no level to judge a target at: its targets wait for the selection.
+        if (completed is null && _fixedVerdicts is not null) return;
         if (completed is not null)
         {
             if (!_completedVisited.TryGetValue(completed.Key, out var nodes))
@@ -389,6 +411,7 @@ internal sealed class OpenProviderValidator : AstWalker
             // (the evaluators refuse the same head by kind at open resolution).
             if (DottedHead(target) is { } head
                 && ElaboratedScopeLookup.ResolveOpenTarget(_scope, head) is Algorithm.Builtin
+                && (_fixedVerdicts is null || _fixedVerdicts.FixesDeclaration(_scope, head))
                 && _reported.Add(target))
             {
                 _diagnostics.Add(new Diagnostic(
@@ -407,7 +430,9 @@ internal sealed class OpenProviderValidator : AstWalker
                 // lookup ever consults this level's opens. Left alone, the front end dropped
                 // it (its names became implicit parameters) while the evaluator failed as
                 // soon as a lookup reached the level (Lean `resolveAllOpens`).
-                if (DescribeUnresolvedTarget(target) is { } reason && _reported.Add(target))
+                if (ElaboratedScopeLookup.DescribeUnresolvedOpenTarget(_scope, target, out var declaredStep) is { } reason
+                    && (_fixedVerdicts is null || declaredStep && _fixedVerdicts.FixesDeclaration(_scope, target))
+                    && _reported.Add(target))
                 {
                     _diagnostics.Add(new Diagnostic(reason, DiagnosticSeverity.Error, span)
                     {
@@ -428,7 +453,9 @@ internal sealed class OpenProviderValidator : AstWalker
                 : Evaluator.RequiresArguments(provider)
                     ? Evaluator.FormatOpenTargetRequiresArguments(Evaluator.OpenExprName(target), provider, sourceBacked: true)
                     : null;
-            if (message is null || !_reported.Add(target))
+            if (message is null
+                || _fixedVerdicts is not null && !_fixedVerdicts.FixesDeclaration(_scope, target)
+                || !_reported.Add(target))
                 continue;
 
             _diagnostics.Add(new Diagnostic(message, DiagnosticSeverity.Error, span)
@@ -437,23 +464,6 @@ internal sealed class OpenProviderValidator : AstWalker
             });
         }
     }
-
-    /// <summary>
-    /// Why a written open target provides no algorithm — the step at which the static
-    /// resolution (<see cref="ElaboratedScopeLookup.ResolveOpenTarget"/>) fails, walked over
-    /// the SAME decomposition (<see cref="AstHelpers.OpenTargetHead(Expr, out IReadOnlyList{string})"/>)
-    /// and named the way the evaluator's open resolution fails there: a name head no enclosing
-    /// declaration or prelude member provides (an open head never resolves through another
-    /// open), or a dotted step — from a name head or an inline block head alike (a written
-    /// <c>{ … }</c> or a loaded module) — that names a member its receiver lacks, declares
-    /// privately (open paths select public members), or declares only inside a conditional
-    /// branch (a family exposes no members). Null for every target this rule does not own: a
-    /// parameter-owned head (parameter detection reported
-    /// <see cref="DiagnosticCode.OpenTargetIsParameter"/>), a bare inline block (it is its own
-    /// provider), and the shapes the parser rejects as <see cref="DiagnosticCode.BadOpenForm"/>.
-    /// </summary>
-    private string? DescribeUnresolvedTarget(Expr target)
-        => ElaboratedScopeLookup.DescribeUnresolvedOpenTarget(_scope, target);
 
     /// <summary>The bare name head of a dotted core open form (`open A.B.C` → `A`), or null for any other target.</summary>
     private static Expr? DottedHead(Expr target)

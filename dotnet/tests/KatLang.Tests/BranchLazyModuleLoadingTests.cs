@@ -1078,6 +1078,23 @@ public class BranchLazyModuleLoadingTests
             ? "Need(v) = v\nOuter = { v = 5\nNeed + Touch() }\nOuter(7)"
             : "v = 5\nTouch()";
         var prefix = $"F(0) = 42\nF(v) = {{ open '{ModuleB}'\n{body}\n}}\n";
+        if (!lifted)
+        {
+            // A written property beside the clause's binder is a verdict no module of the clause can change (MOD-10): it is
+            // reported before the clause is selected, whichever clause runs, with nothing fetched or evaluated.
+            foreach (var call in new[] { "F(0)", "F(7)" })
+            {
+                var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(prefix + call, options));
+                Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(refused.Errors).Code);
+            }
+
+            Assert.Equal(0, modules[ModuleB]);
+            Assert.Equal(0, calls);
+            return;
+        }
+
+        // Lifted: Outer's parameter v is one its inference adds, and the collision waits for the selection with the
+        // clause's inference.
         Assert.Equal("42", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(prefix + "F(0)", options)).ToDisplayString());
         Assert.Equal(0, modules[ModuleB]);
         var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(prefix + "F(7)", options));
@@ -1105,11 +1122,25 @@ public class BranchLazyModuleLoadingTests
         var outer = lifted ? "Need(v) = v\nOuter" : "Outer(v)";
         var source = outer + $" = {{\nF(0) = 42\nF(n) = {{ open '{ModuleB}'\nv = 5\nTouch()\n}}\nF(SELECT)"
             + (lifted ? " + Need" : "") + "\n}\nOuter(7)";
-        Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source.Replace("SELECT", "0"), options));
+        // Only a written binding is evidence for a collision before selection (MOD-10).
+        if (lifted)
+        {
+            Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source.Replace("SELECT", "0"), options));
+            Assert.Empty(modules.Fetches);
+            var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source.Replace("SELECT", "1"), options));
+            Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(failure.Errors).Code);
+            Assert.Equal(1, modules[ModuleB]);
+            Assert.Equal(0, calls);
+            return;
+        }
+
+        foreach (var select in new[] { "0", "1" })
+        {
+            var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source.Replace("SELECT", select), options));
+            Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(refused.Errors).Code);
+        }
+
         Assert.Empty(modules.Fetches);
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source.Replace("SELECT", "1"), options));
-        Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(failure.Errors).Code);
-        Assert.Equal(1, modules[ModuleB]);
         Assert.Equal(0, calls);
     }
 
@@ -1138,24 +1169,26 @@ public class BranchLazyModuleLoadingTests
     [Fact]
     public async Task CollectorOnlyOpenProviderInsideADeferredBranch_KeepsTheTruthfulReason()
     {
-        // X-27's refusal on the deferred route: a dead branch reports nothing, a selected branch
-        // reports IllegalInOpen at its open target with the empty-effective-parameter-list reason
-        // (the collector-only `Only` accepts an empty supply, so it does not "require arguments").
+        // X-27's refusal on the deferred route: IllegalInOpen at the open target with the empty-effective-parameter-list
+        // reason (the collector-only `Only` accepts an empty supply, so it does not "require arguments"). `Only` is written
+        // outside the clause, so no module of the clause can change the verdict (MOD-10): it is reported before the clause
+        // is selected, whichever clause the program selects, and nothing is fetched.
         var modules = Modules();
         var branch = $"Only(*xs) = {{\n    public V = 3\n    xs.count\n}}\nF(0) = 42\nF(1) = {{\n    open '{ModuleB}', Only\n    V + B\n}}\n";
 
-        Assert.Equal("42", Display(Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(branch + "F(0)", modules.Options))));
+        foreach (var call in new[] { "F(0)", "F(1)" })
+        {
+            var refused = await KatLangEngine.RunAsync(branch + call, modules.Options);
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(refused).Errors);
+            Assert.Equal(KatLangErrorCode.IllegalInOpen, error.Code);
+            Assert.Equal(
+                "'Only' cannot be opened because open providers must have an empty effective parameter list (found: xs).",
+                error.Message);
+            Assert.DoesNotContain("requires arguments", error.Message, StringComparison.Ordinal);
+            Assert.Equal(LineOf(branch, "open '"), Assert.NotNull(error.Span).Start.Line);
+        }
+
         Assert.Equal(0, modules[ModuleB]);
-
-        var selected = await KatLangEngine.RunAsync(branch + "F(1)", modules.Options);
-
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(selected).Errors);
-        Assert.Equal(KatLangErrorCode.IllegalInOpen, error.Code);
-        Assert.Contains(
-            "'Only' cannot be opened because open providers must have an empty effective parameter list (found: xs).",
-            error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("requires arguments", error.Message, StringComparison.Ordinal);
-        Assert.Equal(LineOf(branch, "open '"), Assert.NotNull(error.Span).Start.Line);
     }
 
     [Fact]

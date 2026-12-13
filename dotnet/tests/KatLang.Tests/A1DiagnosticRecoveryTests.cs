@@ -280,7 +280,17 @@ public sealed class A1DiagnosticRecoveryTests
             AllowedHosts = ["mods.test"],
             DownloadCode = (_, _) => { downloads++; return ValueTask.FromResult(A32); },
         };
-        var source = "F(0)=0\nF(n)={M=load('https://mods.test/a.kat')\n" + WrittenCollision + "\n42}\nF(1)";
+        // A written parameter beside a same-named written property is a verdict no module of the clause can change
+        // (MOD-10): it is reported before the clause is selected, and nothing is fetched for it.
+        var written = "F(0)=0\nF(n)={M=load('https://mods.test/a.kat')\n" + WrittenCollision + "\n42}\nF(1)";
+        var refused = await FrontEndPipeline.ProcessAsync(written, options);
+        Assert.Equal(DiagnosticCode.ParameterPropertyCollision, Assert.Single(refused.Diagnostics).Code);
+        Assert.Equal(PositionOf(written, "    cy = 1"), Start(refused.Diagnostics[0]));
+        Assert.Equal(0, downloads);
+
+        // An inferred parameter's collision waits for the selection with the clause's inference: the materialization
+        // reports it after the module's A1, and publishes nothing.
+        var source = "F(0)=0\nF(n)={M=load('https://mods.test/a.kat')\n" + InferredCollision + "\n42}\nF(1)";
         var compiled = await FrontEndPipeline.ProcessAsync(source, options);
         Assert.False(compiled.HasErrors, string.Join('\n', compiled.Diagnostics.Select(d => d.Message)));
         Assert.Equal(0, downloads);
@@ -305,7 +315,7 @@ public sealed class A1DiagnosticRecoveryTests
             collision =>
             {
                 Assert.Equal(DiagnosticCode.ParameterPropertyCollision, collision.Code);
-                Assert.Equal(PositionOf(source, "    cy = 1"), Start(collision));
+                Assert.Equal(PositionOf(source, "        iz = 1"), Start(collision));
             });
         Assert.False(region.IsMaterialized);
         Assert.Same(before, region.Structure.Registry.StructuralContinuation);

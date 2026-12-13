@@ -8,6 +8,10 @@ internal sealed record StaticStructureDeferredContext(
     string BranchName,
     ParameterOwnership CapturedParameters)
 {
+    /// <summary>Facts about the written clause shared by the provisional passes. Null when this is not its first
+    /// examination or a host has placed a body at several sites in it.</summary>
+    internal FixedVerdicts.Clause? WrittenClause { get; init; }
+
     internal ImplicitArgumentResolver.ForwardableParameters? Forwardable { get; init; }
 
     /// <summary>

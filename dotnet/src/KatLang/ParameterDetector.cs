@@ -303,7 +303,10 @@ internal static class ParameterDetector
         if (!run.Modules.TryGet(ModuleUnitPass.Detection, module, out var elaborated))
         {
             using var identified = run.Elaborations?.EnterModule();
-            elaborated = ProcessUserAlgorithm(module, parentScope.Root, ParameterOwnership.Empty, run.Diagnostics, observations, run);
+            var importing = run.Importing;
+            run.Importing = true;
+            try { elaborated = ProcessUserAlgorithm(module, parentScope.Root, ParameterOwnership.Empty, run.Diagnostics, observations, run); }
+            finally { run.Importing = importing; }
             run.Modules.Add(ModuleUnitPass.Detection, module, elaborated);
         }
 
@@ -604,21 +607,35 @@ internal static class ParameterDetector
                 var structural = branchParentScope.StaticContext
                     ?? throw new InvalidOperationException("Deferred detection requires the admitted structural operation.");
                 run.Modules.AttachRegistry(region.Loader.ModuleUnits);
+                // A nested clause was already examined with its outer clause. At materialization only newly
+                // imported source is being seen for the first time. Do not move a waiting verdict to an intervening
+                // selection just because its enclosing module or inferred bindings are known by then.
+                var written = diagnostics is not null && (run.ProgramRoot is not null || run.Importing)
+                    ? FixedVerdicts.Inspect(region.RawBody, run.CancellationToken) : null;
                 var detectedRegion = region.WithStructure(new StaticStructureDeferredContext(
-                    run.Modules.Registry!, structural.Key, branch.Pattern, propertyName, capturedParameters));
+                    run.Modules.Registry!, structural.Key, branch.Pattern, propertyName, capturedParameters)
+                    { WrittenClause = written });
                 Algorithm provisionalBody;
-                using (run.Elaborations?.EnterDeferredBranch(detectedRegion))
+                // The verdicts no module of the clause can change are reported all the same (MOD-10): the outermost
+                // loading clause of a reporting walk is the one judged, and a clause nested in its text is part of it.
+                var enclosingVerdicts = run.FixedVerdicts;
+                if (written is { } clause) run.FixedVerdicts = new FixedVerdicts(diagnostics!, branchParentScope, clause);
+                try
                 {
-                    provisionalBody = ProcessConditionalBranchBody(
-                        branch.Body,
-                        branchParentScope,
-                        binderNames,
-                        propertyName,
-                        capturedParameters,
-                        diagnostics: null,
-                        observations,
-                        run, branch.Pattern);
+                    using (run.Elaborations?.EnterDeferredBranch(detectedRegion))
+                    {
+                        provisionalBody = ProcessConditionalBranchBody(
+                            branch.Body,
+                            branchParentScope,
+                            binderNames,
+                            propertyName,
+                            capturedParameters,
+                            diagnostics: null,
+                            observations,
+                            run, branch.Pattern);
+                    }
                 }
+                finally { run.FixedVerdicts = enclosingVerdicts; }
                 processedBranches!.Add(branch with
                 {
                     Body = provisionalBody with
@@ -878,6 +895,7 @@ internal static class ParameterDetector
         /// callable-binding decisions — the static open-target head classification — never do.
         /// </summary>
         public Algorithm? ProgramRoot;
+        public bool Importing;
 
         /// <summary>
         /// The structural operation's source-processing token (a deferred compile's operation owns the
@@ -903,6 +921,12 @@ internal static class ParameterDetector
 
         /// <summary>A1 refused a body of this run: reported, or withheld with the diagnostics of a provisional walk.</summary>
         public bool RefusedInference;
+
+        /// <summary>
+        /// Set while the provisional text of the outermost clause that loads a module is walked, its diagnostics withheld: the
+        /// verdicts no module of the clause can change are reported anyway, through it (MOD-10, <see cref="KatLang.FixedVerdicts"/>).
+        /// </summary>
+        public FixedVerdicts? FixedVerdicts;
 
         /// <summary>
         /// A body of this run has decided inputs in an undecided order (<see cref="CollectStructuralInputs"/>), which only
@@ -1212,6 +1236,12 @@ internal static class ParameterDetector
         /// </summary>
         public bool DirectiveCalleeSuppressed;
 
+        /// <summary>
+        /// The receiver of the dot edge whose stored fallback name is being rewritten: a verdict on that name in a loading
+        /// clause's provisional text also reads the receiver's structure, which decides whether the edge falls back (MOD-10).
+        /// </summary>
+        public Expr? FallbackReceiver;
+
         public readonly DetectionRun Run = run;
 
         public readonly FrontEndTraversalObservations? Observations = observations;
@@ -1410,9 +1440,10 @@ internal static class ParameterDetector
             {
                 // The membership test is a pure fast path of this walk: it can only select a
                 // parameter for a name some level binds.
-                var parameterOwned = parameters.Contains(headName)
-                    && ElaboratedScopeLookup.SelectOwnedDeclaration(scope, headName, callableBindings).Kind
-                        == OwnedDeclarationKind.Parameter;
+                var owner = parameters.Contains(headName)
+                    ? ElaboratedScopeLookup.SelectOwnedDeclaration(scope, headName, callableBindings)
+                    : OwnedDeclaration.None;
+                var parameterOwned = owner.Kind == OwnedDeclarationKind.Parameter;
 
                 if (parameterOwned)
                 {
@@ -1421,7 +1452,13 @@ internal static class ParameterDetector
                         if (head is Expr.Resolve)
                             rewritten = ReplaceOpenTargetHead(open, new Expr.Param(headName) { Span = head.Span });
 
-                        diagnostics?.Add(CreateOpenTargetIsParameterDiagnostic(open, headName, head.Span ?? open.Span ?? run.ImportSite));
+                        if (diagnostics is not null)
+                            diagnostics.Add(CreateOpenTargetIsParameterDiagnostic(open, headName, head.Span ?? open.Span ?? run.ImportSite));
+                        // A loading clause's provisional text: a head its written binders own stays theirs whatever the modules
+                        // hold (MOD-10).
+                        else if (run.FixedVerdicts is { } fixedVerdicts && fixedVerdicts.Fixes(scope, headName,
+                                     FixedVerdicts.NameRead.Binding, owned: owner))
+                            fixedVerdicts.Diagnostics.Add(CreateOpenTargetIsParameterDiagnostic(open, headName, head.Span ?? open.Span ?? run.ImportSite));
                         if (opens.Count > 1)
                             (rewrites ??= new(ReferenceEqualityComparer.Instance))[open] = rewritten;
                     }
@@ -1787,6 +1824,8 @@ internal static class ParameterDetector
             foreach (var undeclared in undeclaredNames)
                 ReportUndeclaredName(diagnostics, undeclared, branchName);
         }
+        else if (run.FixedVerdicts is { } fixedVerdicts)
+            ReportFixedUndeclaredNames(fixedVerdicts, writtenRows, bodyScope, bodyParameters, run, observations, branchName);
 
         // Process nested properties normally. As in ProcessAlgorithm's property loop,
         // non-conditional values share one constant context across this branch body
@@ -1926,7 +1965,8 @@ internal static class ParameterDetector
         DetectionRun run,
         FrontEndTraversalObservations? observations,
         out List<Expr.DotCall>? deferred,
-        IReadOnlySet<Expr.DotCall>? certainMisses = null)
+        IReadOnlySet<Expr.DotCall>? certainMisses = null,
+        List<Expr.DotCall>? checkedFallbacks = null)
     {
         deferred = null;
         var freeNames = new HashSet<string>();
@@ -1937,6 +1977,8 @@ internal static class ParameterDetector
             FreeNameCollection.DeclaredNameCheck,
             recorder: null,
             memo);
+        if (checkedFallbacks is not null && memo.CheckedFallbacks is { } checkedEdges)
+            checkedFallbacks.AddRange(checkedEdges.Keys);
         if (memo.ProvisionalFallbacks is { } provisional && HasCheckableFallbackName(provisional, scope, boundParameters, observations))
         {
             deferred = provisional;
@@ -2145,7 +2187,11 @@ internal static class ParameterDetector
         FrontEndTraversalObservations? observations = null)
     {
         if (diagnostics is null)
+        {
+            if (run.FixedVerdicts is { } fixedVerdicts)
+                ReportFixedUndeclaredNames(fixedVerdicts, output, scope, boundParameters, run, observations, branchName: null);
             return;
+        }
 
         // An occurrence the document wrote is reported at its span (every name's first one found
         // in one walk); one inside imported content at the import site. A check that waits for
@@ -2155,6 +2201,68 @@ internal static class ParameterDetector
             new DeferredUndeclaredNames(output, scope, boundParameters, run, observations, provisional).AddTarget(diagnostics, branchName: null);
         foreach (var undeclared in undeclaredNames)
             ReportUndeclaredName(diagnostics, undeclared, branchName: null);
+    }
+
+    /// <summary>
+    /// The closed-body check of a loading clause's provisional text (MOD-10, <see cref="FixedVerdicts"/>): a free name is
+    /// reported before the clause is selected when its verdict is fixed — no level its lookup consults holds an <c>open</c>
+    /// that may be a module's, and the receiver of an edge whose certain fallback it is has a structure the written text
+    /// fixes.
+    /// <para>A check that waits for implicit-argument resolution to decide misses (<see cref="DeferredUndeclaredNames"/>)
+    /// is not made here: that resolution is provisional for this text, and its decision would be read after the
+    /// provisional resolution ended, where an undecided fact is a defect. A miss decided certain adds the edge's fallback
+    /// name and nothing else, so the check made with NO such miss certain gives every other name at the place, in the
+    /// order and with the wording any decision gives it: those names are reported, and a name some waiting edge falls
+    /// back to waits for the selection with the edge.</para>
+    /// <para>A name whose occurrence the rows do not show (imported content, reported at the import site) carries no edge,
+    /// although it may be the certain fallback of one whose receiver a module decides: it is fixed only when every edge
+    /// it is the checked fallback of has a receiver the written text fixes.</para>
+    /// </summary>
+    private static void ReportFixedUndeclaredNames(FixedVerdicts fixedVerdicts, IReadOnlyList<Expr> rows,
+        ElaboratedPropertyScope scope, ParameterOwnership boundParameters, DetectionRun run,
+        FrontEndTraversalObservations? observations, string? branchName)
+    {
+        var checkedFallbacks = new List<Expr.DotCall>();
+        var undeclaredNames = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out var provisional,
+            checkedFallbacks: checkedFallbacks);
+        HashSet<string>? waiting = null;
+        if (provisional is not null)
+        {
+            waiting = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var edge in provisional)
+            {
+                if (FallbackName(edge) is { } name)
+                    waiting.Add(name);
+            }
+
+            checkedFallbacks.Clear();
+            undeclaredNames = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out _,
+                certainMisses: new HashSet<Expr.DotCall>(ReferenceEqualityComparer.Instance), checkedFallbacks: checkedFallbacks);
+        }
+
+        foreach (var undeclared in undeclaredNames)
+        {
+            if (waiting?.Contains(undeclared.Name) == true
+                || !fixedVerdicts.Fixes(scope, undeclared.Name, FixedVerdicts.NameRead.Unbound, path: undeclared.MemberOf?.Target)
+                || undeclared.MemberOf is null && Equals(undeclared.Span, run.ImportSite) && !FallbackReceiversFixed(undeclared.Name))
+                continue;
+            ReportUndeclaredName(fixedVerdicts.Diagnostics, undeclared, branchName);
+        }
+
+        bool FallbackReceiversFixed(string name)
+        {
+            foreach (var edge in checkedFallbacks)
+            {
+                if (FallbackName(edge) == name
+                    && !fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Unbound, path: edge.Target))
+                    return false;
+            }
+
+            return true;
+        }
+
+        static string? FallbackName(Expr.DotCall edge)
+            => edge.EffectiveLexicalFallback.UnwrapGraceOperand() is Expr.Resolve fallback ? fallback.Name : null;
     }
 
     /// <summary>
@@ -2894,16 +3002,23 @@ internal static class ParameterDetector
     /// providers are counted by identity (Q-19 D-I). A dot edge's fallback name is a written use only
     /// when the edge certainly selects it (<see cref="RewriteDotCall"/>). Once per occurrence per
     /// region: written leaves are memoized by <see cref="RewriteParams(Expr, ElaboratedPropertyScope, ParameterOwnership, RewriteWalkMemo)"/>.
-    /// A provisional walk (a deferred region's eager elaboration) reports nothing.
+    /// A provisional walk (a deferred region's eager elaboration) reports only an ambiguity no module of the clause can
+    /// change: written providers at the deciding level, with no open of a module at or before it (MOD-10, FixedVerdicts).
     /// </summary>
     private static Expr.Resolve ReportAmbiguousOpenUse(Expr.Resolve resolve, ElaboratedPropertyScope scope, RewriteWalkMemo memo)
     {
-        if (memo.Diagnostics is null
+        if ((memo.Diagnostics ?? memo.Run.FixedVerdicts?.Diagnostics) is not { } diagnostics
             || memo.AmbiguousOpenUseSuppressed
             || ElaboratedScopeLookup.FindAmbiguousOpenProviders(scope, resolve.Name) is not { } providers)
             return resolve;
 
-        memo.Diagnostics.Add(new Diagnostic(
+        // A loading clause's provisional text: the ambiguity is fixed when every open its lookup reads, up to the level that
+        // decides it, is one the written text fixes (MOD-10).
+        if (memo.Diagnostics is null && !memo.Run.FixedVerdicts!.Fixes(scope, resolve.Name, FixedVerdicts.NameRead.Opened,
+                deciding: ElaboratedScopeLookup.SelectFirstOpenLevel(scope, resolve.Name).Level, path: memo.FallbackReceiver))
+            return resolve;
+
+        diagnostics.Add(new Diagnostic(
             FormatAmbiguousOpenUse(resolve.Name, providers),
             DiagnosticSeverity.Error,
             resolve.Span ?? memo.Run.ImportSite)
@@ -2931,20 +3046,27 @@ internal static class ParameterDetector
     /// <c>load(...)</c> is module syntax, not a value reference (<see cref="RewriteCall"/> suppresses
     /// it), and a dot edge's fallback name is a written use only when the edge certainly selects it,
     /// exactly as for <see cref="ReportAmbiguousOpenUse"/>. Once per occurrence per region (written
-    /// leaves are deduplicated even on a rewrite memo hit); a provisional walk reports nothing.
+    /// leaves are deduplicated even on a rewrite memo hit); a provisional walk reports it too, since no module declares
+    /// the reserved name (MOD-10, <see cref="FixedVerdicts"/>).
     /// </summary>
     private static void ReportUnboundLoadReference(Expr.Resolve resolve, ElaboratedPropertyScope scope, RewriteWalkMemo memo)
     {
-        if (memo.Diagnostics is null
+        if ((memo.Diagnostics ?? memo.Run.FixedVerdicts?.Diagnostics) is not { } diagnostics
             || memo.AmbiguousOpenUseSuppressed
             || memo.DirectiveCalleeSuppressed
             || !HasNoRuntimeLoadBinding(resolve, scope))
             return;
 
+        // A loading clause's provisional text: no module declares the reserved name, so only the receiver of an edge that
+        // certainly falls back to it is read (MOD-10).
+        if (memo.Diagnostics is null && !memo.Run.FixedVerdicts!.Fixes(scope, resolve.Name, FixedVerdicts.NameRead.Reserved,
+                path: memo.FallbackReceiver))
+            return;
+
         if (!(memo.ReportedUnboundLoads ??= new(ReferenceEqualityComparer.Instance)).Add(resolve))
             return;
 
-        memo.Diagnostics.Report(DiagnosticCode.UnboundLoadReference, UnboundLoadReferenceMessage, resolve.Span ?? memo.Run.ImportSite);
+        diagnostics.Report(DiagnosticCode.UnboundLoadReference, UnboundLoadReferenceMessage, resolve.Span ?? memo.Run.ImportSite);
     }
 
     private static bool HasNoRuntimeLoadBinding(Expr.Resolve resolve, ElaboratedPropertyScope scope)
@@ -3095,8 +3217,9 @@ internal static class ParameterDetector
         // structural hit is no lookup of the name at all, and a fallback the runtime receiver
         // decides stays a run-time question (its ambiguity is the evaluator's AmbiguousOpen).
         var fallbackSelection = dotCall.LexicalFallbackSelectionOf(missSelection);
-        var suppressed = memo.AmbiguousOpenUseSuppressed;
+        var (suppressed, receiver) = (memo.AmbiguousOpenUseSuppressed, memo.FallbackReceiver);
         memo.AmbiguousOpenUseSuppressed = fallbackSelection != LexicalFallbackSelection.Always;
+        memo.FallbackReceiver = dotCall.Target;
         Expr rewrittenFallback;
         try
         {
@@ -3104,7 +3227,7 @@ internal static class ParameterDetector
         }
         finally
         {
-            memo.AmbiguousOpenUseSuppressed = suppressed;
+            (memo.AmbiguousOpenUseSuppressed, memo.FallbackReceiver) = (suppressed, receiver);
         }
 
         // A fallback the runtime receiver decides (MAY) may be certain after all once implicit-argument resolution knows

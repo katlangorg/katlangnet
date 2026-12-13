@@ -80,6 +80,11 @@ internal sealed class SharedBodyCensus
         => Of(root, observations: null, cancellationToken);
 
     private static SharedBodyCensus? Of(object root, FrontEndTraversalObservations? observations, CancellationToken cancellationToken)
+        => Of(root, observations, visit: null, cancellationToken);
+
+    // Let a provisional pass inspect each written body in the same distinct-node walk that checks its sharing.
+    internal static SharedBodyCensus? Of(object root, FrontEndTraversalObservations? observations,
+        Action<Algorithm>? visit, CancellationToken cancellationToken)
     {
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance) { root };
         var pending = new Stack<object>();
@@ -89,6 +94,7 @@ internal sealed class SharedBodyCensus
         {
             cancellationToken.ThrowIfCancellationRequested();
             observations?.RecordDeferredCensusExpansion();
+            if (visit is not null && node is Algorithm body) visit(body);
             for (var index = 0; AstStructuralPreflight.TryGetChild(node, index, out var child); index++)
             {
                 if (seen.Add(child)) pending.Push(child);
