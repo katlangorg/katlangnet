@@ -50,6 +50,15 @@ internal sealed partial class StaticStructureOperation
     private Dictionary<StaticScopeKey, StaticScopeKey>? _detectedProcessing;
     private int _detectedProcessingCharged;
 
+    // PROVISIONAL REACHES. Detection processes a branch body that several clauses of one level hold once there, and serves every
+    // later clause from its region memo: that clause's context publishes the same detected view, and nothing below it is
+    // published. For a completed body resolution aliases such a context itself (_regionAliases). A PROVISIONAL FRAME, a body
+    // below a deferred branch's placeholder, keeps nothing of resolution (RetractProvisionalResolutions), so the reach is kept
+    // here with the context detection processed, for the completed facts alone: they make every context below it a projection of
+    // its counterpart (CompleteLookups), so such a body is no more without facts, or worked out once per path, than it is
+    // when its branch materializes.
+    private Dictionary<StaticScopeKey, StaticScopeKey>? _provisionalReaches;
+
     // PROVISIONAL RESOLUTIONS (B2c; owner decision 2026-11-16). Implicit-argument resolution resolves a deferred branch's
     // provisional body in this operation, so that the tree holds its forwardings and the enclosing declarations are
     // classified from them (ImplicitArgumentResolver.ResolveProvisionalBranch). The resolved views that resolution
@@ -94,7 +103,7 @@ internal sealed partial class StaticStructureOperation
     internal ProvisionalResolutionScope EnterProvisionalResolution()
     {
         Queries.EnsureUsable();
-        _provisionalResolutions++;
+        if (_provisionalResolutions++ == 0) MetUndecidedFact = false;
         return new(this);
     }
 
@@ -102,6 +111,34 @@ internal sealed partial class StaticStructureOperation
     {
         public void Dispose() => operation._provisionalResolutions--;
     }
+
+    /// <summary>
+    /// Whether an UNDECIDED static fact, which the caller has just read, is an answer now, rather than a defect: only while a
+    /// provisional resolution runs, which then notes it (<see cref="MetUndecidedFact"/>).
+    /// <para>WHAT A1 GUARANTEES. A structural fact (a target, an invocation endpoint, a member, an input order) stays
+    /// undecided exactly where its derivation passes a body whose own inputs are undecided, because its
+    /// implicit-parameter inference is statically self-dependent. A1 refuses every such body, so in an ADMITTED unit every
+    /// fact is conclusive, and a consumer that meets an undecided one fails loudly.</para>
+    /// <para>WHAT IT DOES NOT COVER. The provisional body of a deferred branch is resolved without being admitted: A1's
+    /// refusal of it is withheld with every other verdict of the branch (MOD-10), because the branch may never be selected
+    /// and the module it loads may supply the very name that decides the inference. There an undecided fact is the answer an
+    /// unresolved name gives: nothing static is known, so the reference stays as detection left it and nothing is lifted,
+    /// forwarded or recorded for it (a callee whose selection never settled has no static identity, R1). The branch's
+    /// materialization reads the fact again, in an operation of its own, once A1 has judged the loaded body.</para>
+    /// </summary>
+    private bool UndecidedIsAnAnswer()
+    {
+        if (_provisionalResolutions == 0) return false;
+        MetUndecidedFact = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the provisional resolution in progress met an undecided fact, and so left a reference as written that its
+    /// branch's module may decide. Read by <c>ImplicitArgumentResolver.ResolveProvisionalBranch</c>, which records the
+    /// undecided bodies on the branch's region.
+    /// </summary>
+    internal bool MetUndecidedFact { get; private set; }
 
     /// <summary>
     /// Takes back what the provisional resolutions of the run that is ending published (see the field comment): each
@@ -487,6 +524,18 @@ internal sealed partial class StaticStructureOperation
     }
 
     /// <summary>
+    /// Records that a provisional walk served the body at <paramref name="reach"/> from its processing in
+    /// <paramref name="processed"/>, another clause of the same level (see the field comment).
+    /// </summary>
+    internal void RecordProvisionalReach(StaticScopeKey reach, StaticScopeKey processed)
+    {
+        Queries.EnsureUsable();
+        if (ReferenceEquals(reach, processed)) return;
+        _provisionalReaches ??= new(ReferenceEqualityComparer.Instance);
+        if (_provisionalReaches.TryAdd(reach, processed)) Queries.Resources.Metadata(2);
+    }
+
+    /// <summary>
     /// The context whose processing produced what <paramref name="scope"/> holds: the same path below the alias of its nearest
     /// aliased ancestor (or itself), followed to a context no alias applies to. <paramref name="scope"/> itself when none does.
     /// </summary>
@@ -681,10 +730,15 @@ internal sealed partial class StaticStructureOperation
     /// <summary>
     /// One publication cell per selected terminal context, shared by transparent references. A carrier keeps its own
     /// cell. The raw body in a pending cell is a recipe only; readers must check IsPending before treating it as final.
+    /// Null for a scope with no static structure, an undecided one included where that is an answer
+    /// (<see cref="UndecidedIsAnAnswer"/>). A reference whose callable target is decided can still have an undecided
+    /// structure: where its name is declared twice, the resolver's names keep the last declaration and the structural
+    /// members the first.
     /// </summary>
     internal AliasStructureCell? StructureCell(StaticScopeKey scope)
     {
         var structure = Read(StaticQueryKey.TargetWalk(scope, StaticCycleCheck.Formation));
+        if (structure.IsUnknown && UndecidedIsAnAnswer()) return null;
         if (structure.IsUnknown) throw new InvalidOperationException("An unresolved structural selection cannot publish a cell.");
         if (structure.Kind != StaticFactKind.Structure) return null;
         if (structure.Scope is not { } terminal) return null;

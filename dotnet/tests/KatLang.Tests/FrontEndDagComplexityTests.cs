@@ -1539,8 +1539,9 @@ public class FrontEndDagComplexityTests
             Assert.Equal([ofTheClause, outsideIt], (await Elaborate(EmptyAlgorithm(new Expr.Num(1)), "S.W", "G.F")).Refusals);
             Assert.Equal([outsideIt], (await Elaborate(ClauseFamilyDiamond(depth, load: false), "S.W", "G.F")).Refusals);
 
-            // The read that waited is refused when the clause is selected (a small diamond: this is the materialization's work).
-            var (waiting, refusals) = await Elaborate(ClauseFamilyDiamond(2, load: false), "S.W");
+            // The read that waited is refused when the clause is selected, whose materialization does not expand the paths
+            // either (LoadingClauseSharedBodyTests counts its work).
+            var (waiting, refusals) = await Elaborate(ClauseFamilyDiamond(depth, load: false), "S.W");
             Assert.Empty(refusals);
             var result = await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(waiting));
             Assert.True(result.IsError);

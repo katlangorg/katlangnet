@@ -1776,6 +1776,29 @@ internal sealed class FrontEndTraversalObservations
     internal void RecordLoaderMarkerExpansion()
         => LoaderMarkerExpansions = checked(LoaderMarkerExpansions + 1);
 
+    // ── The validation walks that judge a read by the levels around it ────────
+
+    /// <summary>
+    /// Bodies whose <c>open</c> lists the open-provider walk judged (<c>OpenProviderValidator.VisitAlgorithm</c> past every
+    /// visit memo), over a whole program and over each materialized loading clause. One count is one body in one region: a
+    /// body held by several clauses of one level is one region when their heads bind the same names
+    /// (<see cref="BranchBodyVisits"/>), so the count follows the distinct bodies and regions, never the paths to them.
+    /// </summary>
+    public long OpenProviderBodyVisits { get; private set; }
+
+    internal void RecordOpenProviderBodyVisit()
+        => OpenProviderBodyVisits = checked(OpenProviderBodyVisits + 1);
+
+    /// <summary>
+    /// Bodies the never-passing-read walk entered (<c>NeverPassingReadValidator.VisitAlgorithm</c> past every visit memo),
+    /// counted like <see cref="OpenProviderBodyVisits"/>, the written text of a loading clause judged before its selection
+    /// included.
+    /// </summary>
+    public long NeverPassingBodyVisits { get; private set; }
+
+    internal void RecordNeverPassingBodyVisit()
+        => NeverPassingBodyVisits = checked(NeverPassingBodyVisits + 1);
+
     // ── Shared AstWalker base traversal (walker-class passes) ─────────────────
     // These record what the BASE AstWalker examines during ONE observed walk of a
     // walker carrying the observer (AstWalker.TraversalObservations — today the

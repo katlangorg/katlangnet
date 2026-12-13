@@ -58,17 +58,7 @@ internal sealed partial class StaticStructureOperation
         // counterpart definition (the processing context's region never named it) stays unavailable.
         graph.SuspendProjection();
         if (_regionAliases is not null)
-        {
-            foreach (var (reach, processed) in _regionAliases)
-            {
-                Queries.EnsureUsable();
-                // Both declaring chains are built here and retained with the reach: charged by their length first (a key's
-                // chain holds its declaration and one per enclosing level).
-                var chain = 2L + reach.Depth + processed.Depth;
-                Queries.Resources.Metadata((chain + 7) / 8, chain);
-                graph.AddReach(reach, processed, DeclaredIdentityOf(reach), DeclaredIdentityOf(processed));
-            }
-        }
+            foreach (var (reach, processed) in _regionAliases) AddReach(reach, processed);
         // Include registers query contexts, not publications; do not copy the whole key set.
         foreach (var key in _publications.Keys) { Queries.EnsureUsable(); Queries.Resources.Metadata(0); Include(key); }
         var built = new List<StaticScopeKey>();
@@ -88,7 +78,8 @@ internal sealed partial class StaticStructureOperation
             {
                 Queries.Resources.Metadata(2);
                 belowReach.Add(key);
-                if ((counterparts.TryGetValue(owner, out var counterpartOwner) || TryGetRegionAlias(owner, out counterpartOwner))
+                if ((counterparts.TryGetValue(owner, out var counterpartOwner) || TryGetRegionAlias(owner, out counterpartOwner)
+                        || _provisionalReaches is not null && _provisionalReaches.TryGetValue(owner, out counterpartOwner))
                     && Queries.Keys.KnownDefinitionIn(counterpartOwner, source, key.BindingRegion) is { } counterpart)
                 {
                     counterparts.Add(key, counterpart);
@@ -100,6 +91,11 @@ internal sealed partial class StaticStructureOperation
             var detected = DetectedView(key);
             var provisional = view is null && detected is Algorithm.User or Algorithm.Conditional
                 && (source.DeferredRegion is not null || key.Parent is { } parent && graph.Facts(parent)?.IsProvisional == true);
+            // Include queues parents before their children. Register a provisional reach here, before any child can
+            // ask about its parent, using the same classification as the facts themselves. This avoids walking the
+            // enclosing chain again for each reach and excludes blocks rooted at the prelude by an inline open.
+            if (provisional && _provisionalReaches is not null && _provisionalReaches.TryGetValue(key, out var processed))
+                AddReach(key, processed);
             var lexicalView = view ?? (provisional ? detected : null);
             // Prelude/host registry objects can outlive a compilation. Never give them a back-reference to its tree.
             if (view is not null && !prelude.Contains(key) && view is not Algorithm.Builtin)
@@ -237,6 +233,16 @@ internal sealed partial class StaticStructureOperation
         CompletedStaticStructures.Attach(root, new(graph, Root));
         if (graph.Facts(Root)?.Body is not null) graph.Retarget(Root, root);
         _completed = graph;
+
+        void AddReach(StaticScopeKey reach, StaticScopeKey processed)
+        {
+            Queries.EnsureUsable();
+            // Both declaring chains are built here and retained with the reach: charged by their length first (a key's
+            // chain holds its declaration and one per enclosing level).
+            var chain = 2L + reach.Depth + processed.Depth;
+            Queries.Resources.Metadata((chain + 7) / 8, chain);
+            graph.AddReach(reach, processed, DeclaredIdentityOf(reach), DeclaredIdentityOf(processed));
+        }
 
         // The Q8 COMPLETION of a Q3 source answer (B3-5★): Q3 reads an `.Algorithm` link as the runtime recipe it is before
         // Q8 decides its class, and keeps reading it so (its definitions are never overwritten); a link the selection made

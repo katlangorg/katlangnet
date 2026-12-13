@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace KatLang.TestInfrastructure;
 
 /// <summary>
-/// The secondary completion safeguard for FrontEndDagComplexityTests. Each row invokes its ACTUAL
+/// The secondary completion safeguard for FrontEndDagComplexityTests and LoadingClauseSharedBodyTests. Each row invokes its ACTUAL
 /// test method in an owned child, using the test assembly's dependencies and runtime settings.
 /// Both the initial worker and async continuations use pool threads with an explicit 1 MiB stack.
 /// Exact expansion counts and sharing assertions remain the primary complexity oracle.

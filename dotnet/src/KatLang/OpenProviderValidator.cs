@@ -38,6 +38,9 @@ internal sealed class OpenProviderValidator : AstWalker
     private SharedBodyCensus? _sharedBodies;
     private RegionFreeNames? _regionNames;
     private HashSet<CompletedBodyRegion>? _cleanRegions;
+    private readonly BranchBodyVisits _branchBodies = new();
+    // Counts the bodies entered (FrontEndTraversalObservations.OpenProviderBodyVisits) and nothing else.
+    private FrontEndTraversalObservations? _bodyVisits;
     private readonly Dictionary<StaticScopeKey, HashSet<object>> _completedVisited = new(ReferenceEqualityComparer.Instance);
     // The import site of the module content the walk is inside (see ImportSite): where a
     // refused imported open target — which has no span of its own — is reported. Starts at
@@ -98,7 +101,11 @@ internal sealed class OpenProviderValidator : AstWalker
             ElaboratedScopeLookup.CreateScope(prelude, memberIndexes: new OpenMemberIndexCache(observations),
                 completedContext: completed?.Context(completed.PreludeKey)),
             importSite: null,
-            observations, presence, cancellationToken) { _sharedBodies = SharedBodyCensus.Of(root, cancellationToken) }.VisitAlgorithm(root);
+            observations, presence, cancellationToken)
+        {
+            _sharedBodies = SharedBodyCensus.Of(root, cancellationToken),
+            _bodyVisits = observations,
+        }.VisitAlgorithm(root);
     }
 
     /// <summary>
@@ -106,6 +113,8 @@ internal sealed class OpenProviderValidator : AstWalker
     /// starting from the import site the region recorded for the body.
     /// <paramref name="completedModules"/> is the program's module-unit registry: a module an earlier
     /// operation completed is not validated again (see <see cref="VisitAlgorithm"/>).
+    /// <paramref name="bodyVisits"/> receives the count of the bodies entered alone; <paramref name="observations"/>
+    /// receives every counter of the walk.
     /// </summary>
     internal static void Validate(
         Algorithm root,
@@ -114,6 +123,7 @@ internal sealed class OpenProviderValidator : AstWalker
         SourceSpan? importSite = null,
         FrontEndTraversalObservations? observations = null,
         ModuleUnitRegistry? completedModules = null,
+        FrontEndTraversalObservations? bodyVisits = null,
         CancellationToken cancellationToken = default)
         => new OpenProviderValidator(diagnostics, parentScope, importSite, observations,
             new OpenPresence
@@ -125,6 +135,7 @@ internal sealed class OpenProviderValidator : AstWalker
             }, cancellationToken)
         {
             _completedModules = completedModules,
+            _bodyVisits = bodyVisits ?? observations,
         }.VisitAlgorithm(root);
 
     public override void VisitAlgorithm(Algorithm algorithm)
@@ -159,6 +170,8 @@ internal sealed class OpenProviderValidator : AstWalker
 
         var pattern = _branchPattern;
         _branchPattern = null;
+        // A body several clauses of this level hold is one region, whatever context each reach of it has.
+        if (pattern is not null && !_branchBodies.Enter(_scope, algorithm, pattern)) return;
         var completed = CompletedStructureContext.For(algorithm, _scope, pattern);
         if (completed is not null)
         {
@@ -172,6 +185,7 @@ internal sealed class OpenProviderValidator : AstWalker
         var region = completed is not null && _sharedBodies?.Holds(algorithm) == true && !algorithm.IsModuleRoot
             ? CompletedBodyRegion.Of(completed.Facts, completed.Key, algorithm, _regionNames ??= new(new NameSetInterner())) : null;
         if (region is not null && _cleanRegions?.Contains(region) == true) return;
+        _bodyVisits?.RecordOpenProviderBodyVisit();
         var reported = _diagnostics.ReportedCount;
         var savedCompleted = _enteringCompleted;
         _enteringCompleted = completed;

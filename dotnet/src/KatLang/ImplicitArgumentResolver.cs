@@ -4492,7 +4492,8 @@ internal static partial class ImplicitArgumentResolver
     /// pass's input with nothing processed: the fallback name by the owner walk and the prelude, then the levels' written
     /// opens (<see cref="DirectDeclaration"/>, <see cref="StaticOpenedDeclaration"/>), a body that may become a callable alias
     /// followed to what it invokes (<see cref="StaticInvocationTarget"/>) — an alias's kind is its target's, so the roles
-    /// read here are the roles the rewrite reads once it is processed. A parameter is known only at run time.
+    /// read here are the roles the rewrite reads once it is processed. A parameter is known only at run time, and a target
+    /// that a deferred branch's provisional body leaves undecided is known only once its module is loaded.
     /// </summary>
     private static LiftingCallee StaticFallbackCalleeKind(Expr fallback, SignatureMap map, ResolutionRun run)
     {
@@ -4503,7 +4504,9 @@ internal static partial class ImplicitArgumentResolver
             return LiftingCallee.Dynamic;
         }
 
-        var target = StaticInvocationTarget(declared, run).End.Target;
+        if (StaticInvocationTarget(declared, run) is not { } invocation)
+            return LiftingCallee.Dynamic;
+        var target = invocation.End.Target;
         return LiftingCallee.OfAlgorithm(target, run.Prelude.IsStrictValue(target));
     }
 
@@ -4703,11 +4706,16 @@ internal static partial class ImplicitArgumentResolver
         return new StaticDeclaration(entry.Value, OpenProviderIdentity.DeclaredIn(entry.Value, owners), owners, entry.Level) { Raw = raw };
     }
 
-    /// <summary>Q3's invocation projection, preserving the written final hop for diagnostics.</summary>
-    private static (StaticDeclaration End, string? Through) StaticInvocationTarget(StaticDeclaration start, ResolutionRun run)
+    /// <summary>
+    /// Q3's invocation projection, preserving the written final hop for diagnostics. Null for a target that a deferred
+    /// branch's provisional body leaves undecided (<see cref="StaticStructureOperation.InvocationTarget"/>).
+    /// </summary>
+    private static (StaticDeclaration End, string? Through)? StaticInvocationTarget(StaticDeclaration start, ResolutionRun run)
     {
         if (!start.Raw) return (start, null);
-        var (end, row) = run.StructuralOperation.InvocationTarget(start);
+        if (run.StructuralOperation.InvocationTarget(start) is not { } invocation)
+            return null;
+        var (end, row) = invocation;
         return (end, row is Expr.DotCall dotted ? DottedDisplayName(dotted) : (row as Expr.Resolve)?.Name);
     }
 

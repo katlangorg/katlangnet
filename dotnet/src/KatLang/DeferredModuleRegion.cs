@@ -870,7 +870,7 @@ internal sealed class DeferredModuleRegion
             if (diagnostics.HasReportedErrors) return null;
             ValidateParameterPropertyCollisions(resolved, diagnostics, cancellationToken);
             OpenProviderValidator.Validate(resolved, diagnostics, Exposure!.Scope.PropertyScope, ImportSite,
-                completedModules: Loader.ModuleUnits, cancellationToken: cancellationToken);
+                completedModules: Loader.ModuleUnits, bodyVisits: observations, cancellationToken: cancellationToken);
             InferredParameterOutputValidator.ValidateDeferredBody(resolved, diagnostics, ImportSite, Loader.ModuleUnits, cancellationToken);
             if (diagnostics.HasReportedErrors) return null;
             var exposed = PropertyExposureResolver.ElaborateDeferredBranch(
@@ -893,7 +893,7 @@ internal sealed class DeferredModuleRegion
             // of its own (module content, or host content the raw body holds) is reported at the nearest enclosing
             // position within the body, its enclosing written clause, or the import site for a family declared in a module.
             NeverPassingReadValidator.Validate(exposed, diagnostics, Exposure!.Scope.PropertyScope, ImportSite ?? _neverPassingReadPosition,
-                completedModules: Loader.ModuleUnits, cancellationToken);
+                completedModules: Loader.ModuleUnits, observations, cancellationToken);
             if (diagnostics.HasReportedErrors) return null;
             // The passes that look names up under the recorded chain have all run (exposure was the last), and
             // the freeze below is where a materialization's live memory peaks. The attempt's entries in that
@@ -956,8 +956,10 @@ internal sealed class DeferredModuleRegion
     /// says so. A region whose provisional body was LEFT UNRESOLVED (its own signature selection was refused:
     /// <see cref="StaticStructureDeferredContext.UnresolvedProvisionalBodies"/>) charged none of its forwardings, so the
     /// binding may be one the program's OWN callable receives: the report then says why the forwarding was not decided
-    /// before the load and names the refused bodies, and never that a module provides the reference. Outcome, code,
-    /// position and repair are the same in both.</para>
+    /// before the load and names the refused bodies, and never that a module provides the reference. So does a region whose
+    /// provisional body left a reference as written because A1 refuses the inference it rests on
+    /// (<see cref="StaticStructureDeferredContext.UndecidedProvisionalBodies"/>). Outcome, code, position and repair are
+    /// the same in all.</para>
     /// </summary>
     private void ReportUnchargedEnclosingParameters(Algorithm resolved, Pattern pattern,
         IReadOnlyList<PropertyExposureResolver.Requirement> uncharged, DiagnosticBag diagnostics)
@@ -967,7 +969,7 @@ internal sealed class DeferredModuleRegion
             names.Add(requirement.Name);
         var forwards = ImplicitArgumentResolver.FindEnclosingForwards(resolved, pattern, names);
         LoadElaborationGuard.TryFindFirstUnresolvedLoad(RawBody, out var loadSite);
-        var unresolvedBodies = Structure?.UnresolvedProvisionalBodies;
+        var unresolvedBodies = Structure?.UnresolvedProvisionalBodies ?? Structure?.UndecidedProvisionalBodies;
         // One report per binding: a reference reads the nearest binding of a name, so one name is one binding here.
         foreach (var requirement in uncharged)
         {
@@ -1013,7 +1015,8 @@ internal sealed class DeferredModuleRegion
     /// <summary>
     /// The wording of <see cref="DiagnosticCode.DeferredBranchForwardsEnclosingParameter"/> at a reference of a branch
     /// whose PROVISIONAL BODY WAS LEFT UNRESOLVED (<paramref name="unresolvedBodies"/>:
-    /// <see cref="StaticStructureDeferredContext.UnresolvedProvisionalBodies"/>). No forwarding of such a branch was
+    /// <see cref="StaticStructureDeferredContext.UnresolvedProvisionalBodies"/>) or left a reference undecided
+    /// (<see cref="StaticStructureDeferredContext.UndecidedProvisionalBodies"/>). What the branch forwards was not all
     /// charged before its module loaded, so <paramref name="callee"/> may be a callable the program declares itself: the
     /// text says nothing about who provides it. It names the reference as written, the enclosing parameter, why the
     /// forwarding was not decided earlier (the refused bodies, in the bounded list form of the selection's own report),

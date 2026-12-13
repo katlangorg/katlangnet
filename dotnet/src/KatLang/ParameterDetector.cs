@@ -108,18 +108,20 @@ internal static class ParameterDetector
         structuralOperation ??= StaticStructureAdmission.Create(root, hostOperations).Operation;
         modules ??= new();
         var preludeScope = structuralOperation.CreatePreludeScope(observations);
+        var run = new DetectionRun
+        {
+            ProgramRoot = root, Diagnostics = diagnostics, Modules = modules, SharedBodies = structuralOperation.SharedBodies,
+            Elaborations = structuralOperation.NewElaborations(ModuleUnitPass.Detection),
+            CancellationToken = structuralOperation.Queries.OperationToken,
+        };
         var processed = ProcessAlgorithm(
             root,
             preludeScope,
             capturedParameters: ParameterOwnership.Empty,
             diagnostics,
             observations,
-            new DetectionRun
-            {
-                ProgramRoot = root, Diagnostics = diagnostics, Modules = modules, SharedBodies = structuralOperation.SharedBodies,
-                Elaborations = structuralOperation.NewElaborations(ModuleUnitPass.Detection),
-                CancellationToken = structuralOperation.Queries.OperationToken,
-            });
+            run);
+        RequireRefusalBehindUndecidedOrder(run);
         // Leaf roots (notably builtins) have no recursive body publication, but still complete this stage.
         if (structuralOperation.Published(structuralOperation.Root, StaticPublicationStage.Detected) is null)
             structuralOperation.Publish(structuralOperation.Root, StaticPublicationStage.Detected, processed);
@@ -258,7 +260,17 @@ internal static class ParameterDetector
         {
             var undecided = context.Operation.UndecidedInputs(context.Key);
             if (undecided.Length == 0)
-                throw new InvalidOperationException("Q7 has unresolved occurrence ordering without an unresolved input classification.");
+            {
+                // ANOTHER BODY'S SELF-DEPENDENCE. Which names this body infers is decided; only their order waits, for the
+                // selection of a dot edge whose receiver some other body's inference leaves open. A1 refuses that body, once
+                // and naming its undecided names (PAR-03), so this one, which has none, reports nothing. It keeps its names
+                // in the order the collection pass met them, and no run ever sees it: the unit is refused, or, in a deferred
+                // branch's provisional body, elaborated again when the branch is selected.
+                run.UndecidedOrder = true;
+                return recorder;
+            }
+
+            run.RefusedInference = true;
             var definition = context.Operation.DefinitionOf(context.Key);
             diagnosticSink?.Add(new Diagnostic(
                 $"Cannot infer parameters for '{definition.Name}' because their classification is circular ({ExprNameRenderer.BoundedJoin(undecided, ", ")}). Declare the parameters explicitly or remove the circular dependency.",
@@ -672,7 +684,18 @@ internal static class ParameterDetector
         SourceSpan? importSite = null,
         ModuleUnits? modules = null,
         Pattern? branchPattern = null)
-        => ProcessConditionalBranchBody(
+    {
+        var run = new DetectionRun
+        {
+            ImportSite = importSite, Diagnostics = diagnostics, Modules = modules ?? new(),
+            // The deferred operation owns the materialization's linked token.
+            CancellationToken = context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default,
+            // The program's materializations identify their elaborations as one admission run would, against the
+            // program's provisional views among others (MaterializedElaborations).
+            Elaborations = modules?.MaterializationElaborations(ModuleUnitPass.Detection,
+                context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default),
+        };
+        var detected = ProcessConditionalBranchBody(
             loadedBody,
             context.ParentScope,
             context.BinderNames,
@@ -680,16 +703,22 @@ internal static class ParameterDetector
             context.CapturedParameters,
             diagnostics,
             observations,
-            new DetectionRun
-            {
-                ImportSite = importSite, Diagnostics = diagnostics, Modules = modules ?? new(),
-                // The deferred operation owns the materialization's linked token.
-                CancellationToken = context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default,
-                // The program's materializations identify their elaborations as one admission run would, against the
-                // program's provisional views among others (MaterializedElaborations).
-                Elaborations = modules?.MaterializationElaborations(ModuleUnitPass.Detection,
-                    context.ParentScope.StaticContext?.Operation.Queries.OperationToken ?? default),
-            }, branchPattern);
+            run, branchPattern);
+        RequireRefusalBehindUndecidedOrder(run);
+        return detected;
+    }
+
+    /// <summary>
+    /// What an undecided ORDER of a body's inferred names rests on (<see cref="CollectStructuralInputs"/>): another body
+    /// whose inference is self-dependent, which the same walk met and A1 refused, reported or, in a provisional walk,
+    /// withheld. An order left open in a run that refused nothing is a defect of the resolver, never a program's error, so
+    /// it fails loudly instead of admitting a signature in an order nothing decided.
+    /// </summary>
+    private static void RequireRefusalBehindUndecidedOrder(DetectionRun run)
+    {
+        if (run.UndecidedOrder && !run.RefusedInference)
+            throw new InvalidOperationException("Q7 has unresolved occurrence ordering without an unresolved input classification.");
+    }
 
     /// <summary>
     /// Records the diagnostic-only origin of each implicit parameter at the
@@ -871,6 +900,15 @@ internal static class ParameterDetector
         /// every other shared node within one diagnostic context.
         /// </summary>
         public Dictionary<BranchBodyRegionKey, BranchBodyRegion>? BranchBodyRegions;
+
+        /// <summary>A1 refused a body of this run: reported, or withheld with the diagnostics of a provisional walk.</summary>
+        public bool RefusedInference;
+
+        /// <summary>
+        /// A body of this run has decided inputs in an undecided order (<see cref="CollectStructuralInputs"/>), which only
+        /// a refused body leaves (<see cref="RequireRefusalBehindUndecidedOrder"/>).
+        /// </summary>
+        public bool UndecidedOrder;
 
         /// <summary>Open-target algorithms this run elaborated with its diagnostics, by node.</summary>
         public readonly Dictionary<Algorithm, Algorithm> OpenBlocks = new(ReferenceEqualityComparer.Instance);
@@ -1073,6 +1111,9 @@ internal static class ParameterDetector
     {
         /// <summary>The region's check when it waits for implicit-argument resolution (<see cref="DeferredUndeclaredNames"/>).</summary>
         public DeferredUndeclaredNames? DeferredNames { get; init; }
+
+        /// <summary>The context the body was processed in; null for a body below which detection processes nothing (a family, an alias).</summary>
+        public StaticScopeKey? Context { get; init; }
     }
 
     /// <summary>
@@ -1666,6 +1707,9 @@ internal static class ParameterDetector
             {
                 var key = shared.Operation.ContextOf(shared.Key, branchBody, branchPattern);
                 shared.Operation.Publish(key, StaticPublicationStage.Detected, completedRegion.Rewritten);
+                // A provisional walk: what resolution will alias here is retracted with the rest of a provisional frame.
+                if (diagnostics is null && completedRegion.Context is { } processed)
+                    shared.Operation.RecordProvisionalReach(key, processed);
             }
             return completedRegion.Rewritten;
         }
@@ -1831,7 +1875,7 @@ internal static class ParameterDetector
             context.Operation.Publish(context.Key, StaticPublicationStage.Detected, rewritten);
         // Admitted only after the whole body completed (the structural preflight guarantees
         // acyclic inputs, so the body can never be reached again while in flight).
-        regions[regionKey] = new BranchBodyRegion(rewritten, undeclaredNames) { DeferredNames = deferredNames };
+        regions[regionKey] = new BranchBodyRegion(rewritten, undeclaredNames) { DeferredNames = deferredNames, Context = bodyScope.StaticContext?.Key };
         return rewritten;
     }
 

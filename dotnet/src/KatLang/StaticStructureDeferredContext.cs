@@ -24,4 +24,16 @@ internal sealed record StaticStructureDeferredContext(
     /// by reference: nothing reads this record's equality.</para>
     /// </summary>
     internal IReadOnlyList<string>? UnresolvedProvisionalBodies { get; init; }
+
+    /// <summary>
+    /// Set, beside <see cref="Forwardable"/>, when implicit-argument resolution resolved the branch's provisional body but LEFT
+    /// A REFERENCE OF IT AS WRITTEN, because what the reference denotes rests on an inference that A1 refuses there
+    /// (<see cref="StaticStructureOperation.MetUndecidedFact"/>): the names of the bodies A1 refuses in the provisional body,
+    /// distinct, in first-occurrence order; never empty. Null otherwise.
+    /// <para>Read to WORD a refused materialization and for nothing else: nothing was charged for such a reference, and it may
+    /// denote the program's own callable. The judgment before selection, which reads <see cref="UnresolvedProvisionalBodies"/>
+    /// too, does not need this list: an inference a module can decide reads a name that module can supply, so whatever reads
+    /// it waits for that name (<c>NeverPassingReadValidator.ClauseText</c>).</para>
+    /// </summary>
+    internal IReadOnlyList<string>? UndecidedProvisionalBodies { get; init; }
 }

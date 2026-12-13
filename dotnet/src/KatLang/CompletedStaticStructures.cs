@@ -44,7 +44,8 @@ internal sealed class CompletedStaticStructures : StaticLookupFacts
     private StaticQueryResourceBudget? _resources;
 
     // B3-5★ REGION REACHES. A reach is a context the resolver served from another context's processing of the same region
-    // (`StaticStructureOperation.AliasResolvedRegion`): it has facts of its own, and every context BELOW it is a PROJECTION
+    // (`StaticStructureOperation.AliasResolvedRegion`), or, in a deferred branch's provisional frame, one detection served
+    // so (`RecordProvisionalReach`): it has facts of its own, and every context BELOW it is a PROJECTION
     // of its counterpart below the processing context — created only when a consumer reaches it, its facts the
     // counterpart's with every selection inside the region re-based onto the reach and re-declared there, and its body the
     // view the exposed tree holds at that occurrence (exposure may copy one occurrence's subtree; see RetargetTree). So a

@@ -427,7 +427,7 @@ internal static class FrontEndPipeline
             // access check where the evaluator makes it is refused here, before anything runs. It reads the
             // classification exposure resolution just published, and judges a tree the earlier passes accepted.
             if (!passDiagnostics.HasReportedErrors)
-                ValidateNeverPassingReads(input, passDiagnostics, hostOperations, cancellationToken);
+                ValidateNeverPassingReads(input, passDiagnostics, hostOperations, traversalObservations, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             // The program's later operations (deferred materializations) receive these module units —
@@ -675,8 +675,8 @@ internal static class FrontEndPipeline
     }
 
     private static void ValidateNeverPassingReads(ElaborationInput input, DiagnosticBag passDiagnostics, HostOperations? hostOperations,
-        CancellationToken cancellationToken)
-        => NeverPassingReadValidator.Validate(input.Current, passDiagnostics, hostOperations, cancellationToken);
+        FrontEndTraversalObservations? observations, CancellationToken cancellationToken)
+        => NeverPassingReadValidator.Validate(input.Current, passDiagnostics, hostOperations, observations, cancellationToken);
 
     private static void ResolveExposure(ElaborationInput input, HostOperations? hostOperations, ModuleUnits modules,
         FrontEndTraversalObservations? observations, CancellationToken cancellationToken)

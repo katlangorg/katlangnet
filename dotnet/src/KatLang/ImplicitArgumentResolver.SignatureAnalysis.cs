@@ -22,7 +22,9 @@ internal static partial class ImplicitArgumentResolver
     /// an <c>.Algorithm</c> link body, a runtime row's body). It reads only the resolution's INPUT — never a processed
     /// body, never a demand — so the analysis phase and the rewrite phase resolve every reference to the SAME callee by
     /// construction, whatever order bodies are processed in. Null for a reference with no static identity: a parameter,
-    /// an unresolved or ambiguous name, a member only a runtime receiver provides.
+    /// an unresolved or ambiguous name, a member only a runtime receiver provides, and, in the provisional body of a
+    /// deferred branch, a declaration whose target that body leaves undecided
+    /// (<see cref="StaticStructureOperation.InvocationTarget"/>).
     /// </summary>
     private static StaticCallable? ResolveStaticCallable(Expr reference, SignatureMap paramMap, ResolverWalkMemos memos, out string writtenName)
     {
@@ -58,10 +60,15 @@ internal static partial class ImplicitArgumentResolver
         return InvocationCallable(start, writtenName, run);
     }
 
-    /// <summary>The common Q3 endpoint and signature identity for either way of locating a declaration.</summary>
-    private static StaticCallable InvocationCallable(StaticDeclaration start, string writtenName, ResolutionRun run)
+    /// <summary>
+    /// The common Q3 endpoint and signature identity for either way of locating a declaration; null where the endpoint is
+    /// undecided (<see cref="StaticStructureOperation.InvocationTarget"/>).
+    /// </summary>
+    private static StaticCallable? InvocationCallable(StaticDeclaration start, string writtenName, ResolutionRun run)
     {
-        var (end, through) = StaticInvocationTarget(start, run);
+        if (StaticInvocationTarget(start, run) is not { } invocation)
+            return null;
+        var (end, through) = invocation;
         var display = through ?? writtenName;
         if (run.Prelude.IsFinalRegistryAlgorithm(end.Target) || end.Target is Algorithm.Builtin)
             return new StaticCallable(null, end.Target, display, IsRegistry: true);

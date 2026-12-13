@@ -83,11 +83,18 @@ internal sealed partial class StaticStructureOperation
             || check == StaticCycleCheck.Formation && Read(StaticQueryKey.Project(StaticQueryKind.TargetWalk, scope,
                 StaticQueryProjection.TargetCycle, stratum: StaticCycleCheck.Lower)).Kind == StaticFactKind.Refused;
 
-    internal (ImplicitArgumentResolver.StaticDeclaration End, Expr? Through) InvocationTarget(
+    /// <summary>
+    /// The body a call of <paramref name="start"/> invokes (Q3's invocation endpoint), with the last written hop that
+    /// reached it. Null for an undecided endpoint where that is an answer (<see cref="UndecidedIsAnAnswer"/>): the
+    /// reference then has no static callable identity.
+    /// </summary>
+    internal (ImplicitArgumentResolver.StaticDeclaration End, Expr? Through)? InvocationTarget(
         ImplicitArgumentResolver.StaticDeclaration start)
     {
         var key = ContextOf(start.Level?.StaticContext?.Key ?? Queries.Keys.Root, start.Target);
         var end = Read(StaticQueryKey.Project(StaticQueryKind.TargetWalk, key, StaticQueryProjection.InvocationTarget));
+        if (end.IsUnknown && UndecidedIsAnAnswer())
+            return null;
         if (end.Kind != StaticFactKind.Structure || end.Scope is null)
             throw new InvalidOperationException("An invocation target must be conclusive after A1 admission.");
         return (Declaration(end.Scope), end.Data as Expr);

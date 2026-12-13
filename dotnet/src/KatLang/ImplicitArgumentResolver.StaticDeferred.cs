@@ -106,6 +106,13 @@ internal static partial class ImplicitArgumentResolver
     /// enclosing declarations' exposure is then classified from a body that holds those forwardings
     /// (<c>PropertyExposureResolver.ProvisionalFamilyContribution</c>), so a materialized body can require an enclosing
     /// binding the classification did not charge only where the module changed what a reference denotes or needs.
+    /// <para>A BODY A1 HAS NOT ADMITTED. The provisional body may hold an inference A1 refuses (a statically self-dependent
+    /// one, PAR-03). Its refusal is withheld with the branch's other diagnostics, so a static fact here can be UNDECIDED,
+    /// which no fact of an admitted unit is (<c>StaticStructureOperation.UndecidedIsAnAnswer</c> states the rule). A
+    /// reference whose target or structure is undecided has no static callable identity: it stays exactly as detection left
+    /// it, like a name only the module could bind, nothing is lifted, forwarded or charged for it, and the rest of the body
+    /// is resolved as usual. The region placed in the tree then records the undecided bodies (<see cref="LeftUndecided"/>),
+    /// for the wording of a later refusal alone.</para>
     /// <para>ITS OWN SELECTION (B3-5★). The body is selected on its own, after the selection of the resolution around it
     /// (<see cref="SelectedSignatures.Enclosing"/>): a branch body is closed, so no signature outside it depends on a
     /// body inside it, and a group the selector refuses here is the provisional body's alone. Such a refusal is not a
@@ -179,7 +186,7 @@ internal static partial class ImplicitArgumentResolver
             RequireEveryAnalyzedBodyRewritten(run);
             if (!ReferenceEquals(resolved.DeferredRegion, region))
                 throw new InvalidOperationException("Internal error: a deferred branch's resolved provisional body lost its region.");
-            return resolved;
+            return operation.MetUndecidedFact ? LeftUndecided(resolved, region, selected, placeholder, run) : resolved;
         }
         finally
         {
@@ -232,6 +239,31 @@ internal static partial class ImplicitArgumentResolver
         };
         operation.RegisterView(placeholder, unresolved);
         return unresolved;
+    }
+
+    /// <summary>
+    /// The resolved placeholder body of a deferred branch that LEFT A REFERENCE AS WRITTEN because what it denotes rests on an
+    /// inference A1 refuses in this body (<see cref="StaticStructureOperation.MetUndecidedFact"/>): a copy that carries a fork
+    /// of <paramref name="region"/> recording the names of the undecided bodies
+    /// (<see cref="StaticStructureDeferredContext.UndecidedProvisionalBodies"/>). Nothing is charged for such a reference, and
+    /// it may denote the program's own callable, so a refusal of the materialization is worded from this record as it is from
+    /// <see cref="LeftUnresolved"/>'s. Everything around the placeholder is admitted, so the bodies are its own.
+    /// </summary>
+    private static Algorithm LeftUndecided(
+        Algorithm resolved, DeferredModuleRegion region, SelectedSignatures selected, StaticScopeKey placeholder, ResolutionRun run)
+    {
+        var operation = run.StructuralOperation;
+        var names = selected.Analyzed.Where(body => operation.UndecidedInputs(body.Key).Length != 0)
+            .Select(static body => body.Name).Distinct(StringComparer.Ordinal).ToArray();
+        if (names.Length == 0 || region.Structure is not { } structural) return resolved;
+        // Charged like LeftUnresolved's record; the reads above charge themselves.
+        operation.Queries.Resources.Metadata(1 + (names.Length + 7L) / 8, work: selected.Analyzed.Count, cancellationToken: run.CancellationToken);
+        var recorded = resolved with
+        {
+            DeferredRegion = region.WithStructure(structural with { UndecidedProvisionalBodies = names }),
+        };
+        operation.RegisterView(placeholder, recorded);
+        return recorded;
     }
 
     /// <summary>

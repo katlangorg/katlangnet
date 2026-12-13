@@ -66,6 +66,52 @@ internal sealed class BranchContextInterner
 }
 
 /// <summary>
+/// The clause bodies ONE VALIDATION WALK has entered, one entry per semantic region (M4): the body and its declaring level
+/// by reference, and by content the names the clause's head binds. It is the region parameter detection elaborates a
+/// branch body once for (<c>ParameterDetector.BranchBodyRegionKey</c>; what the body captures is its declaring level's).
+/// <para>WHY NOTHING ELSE OF THE HEAD. Those names are all a head adds to the levels its body is read under. Two clauses
+/// whose heads bind the same names, whatever values or groups they match, give every read of a body they share the same
+/// declarations on the same chain. A walk that judges a read by that chain and reports it once per node (the open-provider
+/// walk, the never-passing-read walk) therefore finds nothing at a later reach that it did not find at the first.</para>
+/// <para>WHY A WALK NEEDS IT. Every reach has a completed context of its own (<see cref="CompletedStaticStructures"/>
+/// projects one per path below a body it served from another context) and a level created under it, so a visit memo keyed by
+/// either admits a shared body once per PATH: a host-built body whose every level holds two families over one body is
+/// 2^depth paths through a few bodies per level. A parsed clause writes its body once.</para>
+/// </summary>
+internal sealed class BranchBodyVisits
+{
+    // The head a body was first reached through at a level; once it is reached again, also the name sets it was entered with.
+    private readonly Dictionary<(ElaboratedPropertyScope Declaring, Algorithm Body), (Pattern Head, HashSet<int>? NameSets)> _entered =
+        new(BodyAtLevelComparer.Instance);
+    private BranchContextInterner? _names;
+
+    /// <summary>
+    /// Whether <paramref name="body"/>, held by a clause with the head <paramref name="head"/> at <paramref name="declaring"/>,
+    /// is met in this region for the first time.
+    /// </summary>
+    internal bool Enter(ElaboratedPropertyScope declaring, Algorithm body, Pattern head)
+    {
+        if (_entered.TryAdd((declaring, body), (head, null))) return true;
+        var names = _names ??= new();
+        var (first, nameSets) = _entered[(declaring, body)];
+        if (nameSets is null) _entered[(declaring, body)] = (first, nameSets = [names.NamesOf(first).Id]);
+        return nameSets.Add(names.NamesOf(head).Id);
+    }
+
+    private sealed class BodyAtLevelComparer : IEqualityComparer<(ElaboratedPropertyScope Declaring, Algorithm Body)>
+    {
+        internal static readonly BodyAtLevelComparer Instance = new();
+
+        public bool Equals((ElaboratedPropertyScope Declaring, Algorithm Body) x, (ElaboratedPropertyScope Declaring, Algorithm Body) y)
+            => ReferenceEquals(x.Declaring, y.Declaring) && ReferenceEquals(x.Body, y.Body);
+
+        public int GetHashCode((ElaboratedPropertyScope Declaring, Algorithm Body) key)
+            => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Declaring),
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Body));
+    }
+}
+
+/// <summary>
 /// Canonical key fragments for the front-end passes' SEMANTIC-REGION memos (M4). A shared
 /// acyclic host AST is processed once per distinct node and semantic region: a node reached
 /// again through another path — a second family sharing one branch body, a second parent of

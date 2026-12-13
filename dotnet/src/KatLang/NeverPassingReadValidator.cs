@@ -63,14 +63,17 @@ namespace KatLang;
 /// <para>The walk runs after exposure resolution, over the classified tree, with the scope regions of
 /// <see cref="OpenProviderValidator"/>: a user algorithm's or alias's body is one level, a clause family's own open
 /// list one level above its branch bodies, an inline open-target block a region at the prelude, a loaded module
-/// rooted at the prelude, a hoisted deconstruction source the rows of its written owner. It is DAG-safe (one visit per
-/// node per level) and records no traversal observation.</para>
+/// rooted at the prelude, a hoisted deconstruction source the rows of its written owner. It is DAG-safe: one visit per
+/// node per level, and one per region for a body that several clauses of a level hold (<see cref="BranchBodyVisits"/>). Of
+/// its work it records the bodies it enters (<see cref="FrontEndTraversalObservations.NeverPassingBodyVisits"/>).</para>
 /// </summary>
 internal sealed partial class NeverPassingReadValidator : AstWalker
 {
     private readonly DiagnosticBag _diagnostics;
     private readonly Dictionary<ElaboratedPropertyScope, HashSet<object>> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<StaticScopeKey, HashSet<object>> _completedVisited = new(ReferenceEqualityComparer.Instance);
+    private readonly BranchBodyVisits _branchBodies = new();
+    private readonly FrontEndTraversalObservations? _bodyVisits;
     private readonly HashSet<(SourceSpan, string)> _reported = [];
     // A read without a span of its own (module or host content) is reported once per node, at the nearest enclosing
     // position, which several such reads may share.
@@ -94,11 +97,12 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
     private readonly record struct Failure(string Parameter, ElaboratedPropertyScope Owner, bool OwnerIsBranchBody);
 
     private NeverPassingReadValidator(DiagnosticBag diagnostics, ElaboratedPropertyScope parentScope, SourceSpan? position,
-        CancellationToken cancellationToken)
+        FrontEndTraversalObservations? bodyVisits, CancellationToken cancellationToken)
     {
         _diagnostics = diagnostics;
         _scope = parentScope;
         _position = position;
+        _bodyVisits = bodyVisits;
         CancellationToken = cancellationToken;
     }
 
@@ -112,7 +116,7 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
     /// enclosing positions of deferred branches, whose loaded bodies may later introduce local-only members.
     /// </summary>
     internal static void Validate(Algorithm root, DiagnosticBag diagnostics, HostOperations? hostOperations,
-        CancellationToken cancellationToken = default)
+        FrontEndTraversalObservations? observations = null, CancellationToken cancellationToken = default)
     {
         if (!RequiresWalk.Holds(root, cancellationToken)) return;
         var completed = AnalyzedStaticStructures.ForBoundAst(root, hostOperations, cancellationToken: cancellationToken).Facts;
@@ -120,7 +124,7 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
         var validator = new NeverPassingReadValidator(diagnostics,
             ElaboratedScopeLookup.CreateScope(prelude, memberIndexes: new OpenMemberIndexCache(observations: null),
                 completedContext: completed?.Context(completed.PreludeKey)),
-            position: null, cancellationToken);
+            position: null, observations, cancellationToken);
         validator.VisitAlgorithm(root);
     }
 
@@ -132,9 +136,9 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
     /// </summary>
     internal static void Validate(Algorithm root, DiagnosticBag diagnostics, ElaboratedPropertyScope parentScope,
         SourceSpan? enclosingPosition, ModuleUnitRegistry? completedModules,
-        CancellationToken cancellationToken = default)
+        FrontEndTraversalObservations? observations = null, CancellationToken cancellationToken = default)
     {
-        var validator = new NeverPassingReadValidator(diagnostics, parentScope, enclosingPosition, cancellationToken)
+        var validator = new NeverPassingReadValidator(diagnostics, parentScope, enclosingPosition, observations, cancellationToken)
         {
             _completedModules = completedModules,
             _inRegion = true,
@@ -180,6 +184,8 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
 
         var pattern = _branchPattern;
         _branchPattern = null;
+        // A body several clauses of this level hold is one region, whatever context each reach of it has.
+        if (pattern is not null && !_branchBodies.Enter(_scope, algorithm, pattern)) return;
         var completed = CompletedStructureContext.For(algorithm, _scope, pattern);
         if (completed is not null)
         {
@@ -189,6 +195,7 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
         }
         else if (!FirstVisit(algorithm)) return;
 
+        _bodyVisits?.RecordNeverPassingBodyVisit();
         var savedCompleted = _enteringCompleted;
         var savedPattern = _enteringPattern;
         _enteringCompleted = completed;
