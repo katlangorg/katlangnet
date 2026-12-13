@@ -27,13 +27,14 @@ detachment there is:
 
 | Arm | Live body | Model body |
 | --- | --- | --- |
-| `evalZeroArgPropertyAccessCounted` | an exported request over `ctx.detach`, no values, `servingDetached`; a local-only read refused when keyed on a detached activation (`localOnlyReadRefused`) and noted (`noteLocalOnlyRead`) | the publication law (`zeroArgPropertyPublication`, unchanged) over the READER's context and values (`Variant.none`) or the reader's context with empty tiers (`Variant.tiersOnly`); no refusal, no note |
+| `evalZeroArgPropertyAccessCounted` | an exported request over `ctx.detach`, no values, `servingDetached`; a local-only read refused when keyed on a detached activation (`localOnlyReadRefused`) and noted (`noteLocalOnlyRead`) | the publication law (`zeroArgPropertyPublication`, unchanged) over the READER's context and values (`Variant.none`), the reader's context with empty tiers (`Variant.tiersOnly`), or that context in a fresh binding context (`Variant.freshContext`); no refusal, no note |
 | `aliasValue` | `reuseRetainedCell` over `aliasBindingCell` | the VALUE demand of `modelAliasBindingCell` |
 | `resolveAliasChase` | the runtime step `runtimeAliasStepWith` (a judged reuse) | the same chase over `modelRuntimeAliasStep`: the cell's CALLABLE projection, unjudged |
 | `aliasOriginBinding?` | `aliasBindingCell` | `modelAliasBindingCell` |
 
 `modelAliasBindingCell` is `aliasBindingCell` with the row of an exported alias supplied in the USING context
-(`Variant.none`; the tiers cleared under `Variant.tiersOnly`) instead of the detached one, a local-only alias's row in
+(`Variant.none`; the tiers cleared under `Variant.tiersOnly`, and the binding context fresh as well under
+`Variant.freshContext`) instead of the detached one, a local-only alias's row in
 the using context (`EvalCtx.reattach` is the identity when nothing is detached), and NO input record
 (`recordCellInputs`, `EvalCtx.inputRecord`): the key (`aliasBindingCellKey`) and the first-wins table are unchanged.
 Because the model never detaches a context, `EvalCtx.isDetached` is false everywhere, so the live read sites that
@@ -42,7 +43,7 @@ it never opens an input record, every live R-1 note (`noteCellInput`, `noteMembe
 `noteOpenAccess`) writes nothing and every live reuse judgment (`reuseRetainedCell`, kept in the delegated value-view
 demand of `evalNeedUserSupplyOutput`) admits the reader and runs the channel itself.
 
-## The two variants
+## The three variants
 
 * `Variant.none` — THE CANDIDATE RULE as the C# test seam runs it (`DetachedEvaluationTestSeam` with detachment and the
   retained-cell judgment off): an exported calculation runs in its reader's context with the reader's values, exactly
@@ -51,30 +52,50 @@ demand of `evalNeedUserSupplyOutput`) admits the reader and runs the channel its
   no inherited need cell and no value (the `needEnv := []` half of `EvalCtx.detach`, and the empty value environment
   beside it), and nothing else of detachment. Its binding context is the reader's, as under `EvalCtx.detach`, so the
   keys it computes are unchanged.
+* `Variant.freshContext` — owner decision B1 (ii) of 2026-12-12, measured on 2026-12-13: an exported calculation
+  INHERITS NOTHING FROM ITS READER — no need cell, no value and no binding context. It is `tiersOnly` whose entry is
+  also a binding boundary that binds nothing (`needBindingContext` over the empty tier and no binding, which mints the
+  next `EvalState.nextBindingContext` exactly as `EvalCtx.bindParameters` does at every call). The identity it replaces
+  is `EvalCtx.bindingContext`, the one component of a context a key can read from the reader: the access-context
+  fallback of a local-only key on a declaring chain with no activated level (`propertyKeyBindingContext`, so both
+  `zeroArgPropertyCacheKey` and `aliasCellBindingContext`), the context a property-style read of a parameterless or
+  collecting-only owner inherits on such a chain (`EvalBody.evalPropertyDemandCounted`), and the context an activation
+  recorded below the entry carries (`recordParameterActivation`). A key computed inside the entry can therefore never
+  name the reader's context. C#: the scratch seam's `fresh` mode, where `Evaluator.DetachedEvaluation` returns the
+  context whose need tier is a freshly minted empty one (`MintNeedBindingContext` over no binding and no inherited
+  tier, a `BoundNeedEnv`, which IS the binding-context identity even when empty: `Evaluator.BindingContextIdentity`).
 -/
 
 namespace KatLang.WithoutDetachmentModel
 
-/-- Which part of detachment an exported calculation keeps: nothing (`none`), or its empty inherited tiers
-    (`tiersOnly`). -/
+/-- Which part of detachment an exported calculation keeps: nothing (`none`), its empty inherited tiers
+    (`tiersOnly`), or its empty inherited tiers in a fresh binding context (`freshContext`, B1 (ii)). -/
 inductive Variant where
   | none
   | tiersOnly
+  | freshContext
   deriving Repr, BEq, DecidableEq, Inhabited
 
-/-- The context and values an EXPORTED calculation runs in, from its reader's: the reader's own (`none`), or the
-    reader's context with no inherited need cell and no value (`tiersOnly`). Never a watermark, never an owner. -/
-def exportedEntry (variant : Variant) (ctx : EvalCtx) (env : ValEnv) : EvalCtx × ValEnv :=
+/-- The context and values an EXPORTED calculation runs in, from its reader's: the reader's own (`none`), the
+    reader's context with no inherited need cell and no value (`tiersOnly`), or that context entered as a binding
+    boundary that binds nothing, so its binding context is a fresh one (`freshContext`: `needBindingContext` over the
+    empty tier, which is `EvalCtx.bindParameters []` there). Never a watermark, never an owner. Only `freshContext`
+    changes the state (the minted `nextBindingContext`). -/
+def exportedEntry (variant : Variant) (ctx : EvalCtx) (env : ValEnv) : EvalM (EvalCtx × ValEnv) :=
   match variant with
-  | .none => (ctx, env)
-  | .tiersOnly => ({ ctx with needEnv := [] }, [])
+  | .none => pure (ctx, env)
+  | .tiersOnly => pure ({ ctx with needEnv := [] }, [])
+  | .freshContext => do
+      let fresh <- needBindingContext { ctx with needEnv := [] } []
+      pure (fresh, [])
 
 /-! ## Alias cells -/
 
 /-- THE MODEL'S BINDING CELL (`aliasBindingCell` without detachment and without R-1): a parameter row is the
-    parameter's own cell; any other row is looked up under the unchanged key (`aliasBindingCellKey`) and, on a miss,
-    supplied in the alias's entered body context — the using context, its tiers cleared for an exported alias under
-    `Variant.tiersOnly` — with no values and no input record. -/
+    parameter's own cell; any other row is looked up under the unchanged key (`aliasBindingCellKey`, read in the
+    using context before any entry) and, on a miss, supplied in the alias's entered body context — the using
+    context, entered as `exportedEntry` for an exported alias (its tiers cleared under `Variant.tiersOnly`, and in a
+    fresh binding context under `Variant.freshContext`) — with no values and no input record. -/
 def modelAliasBindingCell (variant : Variant) (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat :=
   match target with
   | .param _ => supplyNeed target (ctx.push wired) []
@@ -84,7 +105,7 @@ def modelAliasBindingCell (variant : Variant) (wired : Algorithm) (target : Expr
     match lookupAliasCell key state.aliasCells with
     | some address => pure address
     | none =>
-      let rowCtx := if aliasCellIsExported wired then (exportedEntry variant ctx []).1 else ctx
+      let rowCtx ← if aliasCellIsExported wired then (·.1) <$> exportedEntry variant ctx [] else pure ctx
       let declaringCtx ← enterAlgorithmBody wired rowCtx []
       let address ← supplyNeed target declaringCtx []
       modify fun s => { s with aliasCells := (key, address) :: s.aliasCells }
@@ -167,8 +188,8 @@ def modelAliasOriginBinding? (variant : Variant) (rec : EvalRec) (a : Algorithm)
 def modelPropertyAccess (variant : Variant) (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm)
     (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest) : EvalM CountedResult :=
-  if binding.exposure.isExported then
-    let entry := exportedEntry variant ctx env
+  if binding.exposure.isExported then do
+    let entry ← exportedEntry variant ctx env
     EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm entry.1 entry.2 request
   else
     EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request

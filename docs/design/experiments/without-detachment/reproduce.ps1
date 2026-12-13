@@ -1,5 +1,6 @@
 # Replays the witnesses and corpora of the without-detachment comparison (December 2026) through today's C#, the C#
-# experiment switches, today's Lean, the Lean model without detachment and the C1-c2 model with required owners.
+# experiment switches (none, tiers and, since 2026-12-13, fresh: owner decision B1 (ii)), today's Lean, the Lean model
+# without detachment in its three variants and the C1-c2 model with required owners.
 #   pwsh -NoProfile -File ./reproduce.ps1 -Repository D:\Projects\katlangnet -Scratch C:\Temp\wd
 # The default Counterexample phase verifies the two failing host shapes and their controls, then stops.
 # Nothing in the repository changes. -Phase CSharp exports the working tree (tracked and untracked, ignored files
@@ -7,8 +8,10 @@
 # out/*.jsonl: the explicit witnesses (oe, rh, cf, hp, c1, c5), every program DetachedExportedEvaluationTests and
 # DetachedPlannedLoopModeTests evaluate (capture.jsonl), and the maintained corpora (conformance, tutorial, generator,
 # explorer, generated, reentry and the test literals extracted by extract_literals.py). -Phase Pins runs the two test
-# classes in the export with every run forced into the candidate rule and into the narrower variant
-# (KATLANG_EXPERIMENT_DETACHMENT), writing TRX files; -FullPins also runs the whole fast tier of KatLang.Tests that way.
+# classes in the export today and with every run forced into each rule (KATLANG_EXPERIMENT_DETACHMENT none, tiers,
+# fresh), writing TRX files; -FullPins also runs the whole fast tier of KatLang.Tests forced into tiers and into fresh,
+# then re-runs every method either run failed in today's mode, so that a failure the export or the machine causes is
+# set apart (pins-fast.txt).
 # -Phase Lean builds the Lean modules the drivers import IN THE REPOSITORY (build output only) and runs the generated
 # drivers from its lean directory (replay.py lean). -Phase Summarize writes out/summary.md and out/table.tsv.
 param([Parameter(Mandatory)][string]$Repository, [ValidateSet('Counterexample', 'All', 'CSharp', 'Pins', 'Lean', 'Summarize')][string]$Phase = 'Counterexample',
@@ -83,10 +86,11 @@ if ($Phase -in 'All', 'CSharp') {
 
 if ($Phase -in 'All', 'Pins') {
     $classes = 'FullyQualifiedName~KatLang.Tests.DetachedExportedEvaluationTests|FullyQualifiedName~KatLang.Tests.DetachedPlannedLoopModeTests'
-    $runs = @(@{ Name = 'today'; Mode = '' }, @{ Name = 'none'; Mode = 'none' }, @{ Name = 'tiers'; Mode = 'tiers' })
+    $runs = @(@{ Name = 'today'; Mode = '' }, @{ Name = 'none'; Mode = 'none' }, @{ Name = 'tiers'; Mode = 'tiers' }, @{ Name = 'fresh'; Mode = 'fresh' })
     foreach ($run in $runs) {
         foreach ($scope in @(@{ Name = 'classes'; Filter = $classes }) + @(if ($FullPins) { @{ Name = 'fast'; Filter = 'Tier!=Slow' } })) {
-            if ($run.Name -eq 'today' -and $scope.Name -eq 'fast') { continue }
+            # The whole fast tier runs forced into the two narrower rules; the candidate's run is in the earlier survey.
+            if ($scope.Name -eq 'fast' -and $run.Name -notin 'tiers', 'fresh') { continue }
             $env:KATLANG_EXPERIMENT_DETACHMENT = $run.Mode
             try {
                 $trx = "pins-$($scope.Name)-$($run.Name).trx"
@@ -102,9 +106,24 @@ if ($Phase -in 'All', 'Pins') {
             finally { Remove-Item Env:KATLANG_EXPERIMENT_DETACHMENT -ErrorAction SilentlyContinue }
         }
     }
+    if ($FullPins) {
+        # Attribution: every method the forced fast-tier runs failed, re-run whole in today's mode in the same build.
+        $settings = Join-Path $dest 'pins-fast-rerun.runsettings'
+        python -I (Join-Path $PSScriptRoot 'rerun_filter.py') (Join-Path $out 'pins-fast-tiers.trx') (Join-Path $out 'pins-fast-fresh.trx') $settings
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        dotnet test $project --no-build @pwshArguments -c Debug -nologo --settings $settings --logger "trx;LogFileName=pins-fast-today-rerun.trx" --results-directory $out *> (Join-Path $dest 'pins-fast-today-rerun.log')
+        $code = $LASTEXITCODE
+        $result = [xml](Get-Content -LiteralPath (Join-Path $out 'pins-fast-today-rerun.trx') -Raw)
+        if ([int]$result.TestRun.ResultSummary.Counters.executed -lt 1) { throw "No tests executed by the attribution re-run (exit $code)" }
+        Write-Output "pins fast today re-run: exit $code, $($result.TestRun.ResultSummary.Counters.failed) failures (the export's or the machine's)"
+    }
     foreach ($scope in @('classes') + @(if ($FullPins) { 'fast' })) {
-        $today = if ($scope -eq 'classes') { Join-Path $out 'pins-classes-today.trx' } else { '-' }
-        python -I (Join-Path $PSScriptRoot 'pins.py') $today (Join-Path $out "pins-$scope-none.trx") (Join-Path $out "pins-$scope-tiers.trx") > (Join-Path $dest "pins-$scope.txt")
+        if ($scope -eq 'classes') {
+            python -I (Join-Path $PSScriptRoot 'pins.py') (Join-Path $out 'pins-classes-today.trx') (Join-Path $out 'pins-classes-none.trx') (Join-Path $out 'pins-classes-tiers.trx') (Join-Path $out 'pins-classes-fresh.trx') > (Join-Path $dest "pins-$scope.txt")
+        }
+        else {
+            python -I (Join-Path $PSScriptRoot 'pins.py') (Join-Path $out 'pins-fast-today-rerun.trx') (Join-Path $out 'pins-fast-tiers.trx') (Join-Path $out 'pins-fast-fresh.trx') --partial-baseline > (Join-Path $dest "pins-$scope.txt")
+        }
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Write-Output "pins $scope listed in $(Join-Path $dest "pins-$scope.txt")"
     }

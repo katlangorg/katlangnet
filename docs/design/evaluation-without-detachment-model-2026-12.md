@@ -7,7 +7,10 @@ decided.** EXPORTED-DETACHED, the returned-callables rule of 2026-11-27, Option 
 no production code, law, public behavior or existing pin changed. Measured over `main` @ `1fd5dd4d` (triage baseline
 `3e9d8b4f`; C2-1 "`Algorithm` is an ordinary member name" and the two never-passing-read gap fixes had landed). The
 candidate was then carried onto `661f7f83`, one front-end commit later, where the counterexample replay gave the same
-table (§8); the survey was not repeated there.
+table (§8); the survey was not repeated there. *(2026-12-13: on 2026-12-12 the owner decided option B with B1 (ii) and B2.
+§9 measures B1 (ii) over `a9710c6e`. As written, condition 4 fails on one host-built tree, which starts no exported
+calculation. On 2026-12-13 the owner read the condition as a test of the rule, so B1 (ii) holds and task 2 can start.
+The rules named above stay in force until the decision is implemented.)*
 
 - The Lean model: [`lean/KatLangArityLaws/WithoutDetachmentModel.lean`](../../lean/KatLangArityLaws/WithoutDetachmentModel.lean)
   (a leaf module of the `KatLangArityLaws` target; it imports `KatLang` only and states no theorem).
@@ -15,6 +18,8 @@ table (§8); the survey was not repeated there.
   The earlier [survey tables](experiments/without-detachment/results-2026-12-12.md) cover the sample described in §2.3.
   They omit the reverse orders of the host counterexamples. The reviewed results immediately below supersede the
   survey's order verdict.
+- The [survey of B1 (ii)](experiments/without-detachment/results-2026-12-13.md) (2026-12-13) covers §9's inputs, the reversed
+  host-built, forced and captured trees included.
 
 ## Stop condition reached on C1 and C4
 
@@ -679,3 +684,370 @@ Assumptions and limits:
   mode in the same scratch build (§6.4.1).
 - **HP-ids "DE"**: the brief's "HP and DE cases of `HostParentDifferentialCorpus`" are read as the corpus's HP cases (it has no
   other prefix) together with the C1-c2 replay's DE group, the programs of `DetachedExportedEvaluationTests`.
+
+## 9 B1 (ii), measured: an exported calculation inherits nothing from its reader (2026-12-13)
+
+**Status.** On 2026-12-12 the owner decided option B with B1 (ii) and B2. Static exposure determines who may read a
+member and how long its value lives. An exported calculation inherits no need cell, value or binding context from
+its reader. The decision removes the watermark, the detached owner set, the read records, R-1's reuse judgment
+and the refusals they alone give. B2 removes `NamedAliasReuse` and `UnnamedAliasReuse` from the public enum. B3 re-pins
+surviving rules and retires tests of deleted machinery alone. The decision awaits implementation
+(`decision-lineages.md` § R-1, item 5, and the review log). B1 (ii) is option (ii) of question 1 in
+§7, which §1–§8 did not measure. This section is the first of the decision's three tasks: a measurement over `main` @
+`a9710c6e` that changes no production code, law or pin. The second task starts only if the rule holds.
+
+**Verdict: B1 (ii) holds.**
+
+Conditions 1, 2, 3 and 5 hold as written. Condition 4 holds as the owner read it on 2026-12-13: it tests the rule, so
+it covers the families that start an exported calculation (§9.6). As written, over every family, it fails on one
+host-built control. The measurement stopped there, as its brief required, until the owner answered. The control is
+recorded as a limit of the host contract, and task 2 can start.
+
+**The control that fails condition 4 as written.** The smallest failing witness
+is `C5-host-free-local`, built by [`FreeParameterTree`](experiments/without-detachment/Witnesses.cs) with
+`PropertyExposure.LocalOnlyCapturedAncestorParameters` and `invoke: false`. Its root has no parameters. It declares
+private local-only `P` whose only row is `Expr.Param("x")` and whose required ancestor names are `["x"]`.
+The sibling `G(x)` reads `P`. These are host-supplied nodes. Ordinary source does not supply that exposure and free
+parameter combination.
+
+| Root rows | C# generic, optimized and async | Lean | Ticks / C# draws |
+| --- | --- | --- | --- |
+| `G(7), G(9)` | `(7, 7)` | `(7, 7)` | 0 / 0 |
+| `G(9), G(7)` | `(9, 9)` | `(9, 9)` | 0 / 0 |
+
+With no lexical owner for `x`, the first read takes the reader's input. Both reads use the same root binding for
+`P`, so the second reuses the first value. Reordering the results back cannot remove the difference. This happens
+under `today`, `none`, `tiers` and `fresh`. Lean records one property entry in each run, and C# counts zero detachment
+points. The new entry rule fixes the forced `RunScopedReader` but never runs on this tree. Only the separate
+C1-c2 model with required owners gives `UnknownName(x)` in both orders. §9.6 gives the question this raised and the
+owner's answer.
+
+### 9.1 The rule, and the identity each engine replaces
+
+The rule as measured: *an exported calculation (a property-style read's calculation, a re-entrant calculation, a
+qualifying zero-supply invocation, the row of an exported runtime-alias binding cell) starts with no inherited need cell,
+no value and a fresh binding context.* It is the narrower change of §1.2 with a fresh binding context.
+
+Each engine replaces the binding identity inherited by the calculation.
+
+- **Lean** replaces `EvalCtx.bindingContext`. `EvalCtx.bindParameters` mints a fresh identity from the counter
+  `EvalState.nextBindingContext`, at every binding boundary. The model's `Variant.freshContext` enters an exported
+  calculation with `needBindingContext { ctx with needEnv := [] } []` and the empty value environment. Today's
+  `EvalCtx.detach` and `Variant.tiersOnly` keep the reader's binding context.
+- **C#** replaces the context's binding-context identity, `Evaluator.BindingContextIdentity`. That identity is the need
+  tier a binding boundary minted, even an empty one (CACHE-OWNER-D2), and otherwise the value environment's identity. The
+  scratch switch `fresh` makes `Evaluator.DetachedEvaluation` return the reader's context with
+  `NeedEnv = MintNeedBindingContext([], [], [])`, a new empty `BoundNeedEnv`. Its value environment is a
+  `DetachedValueEnvironment` over that tier: empty, with the tier as its identity. Today and `tiers` keep the reader's
+  identity in that value environment.
+
+The two are the same rule. Each engine mints the identity with the function its own binding boundaries use (C#'s
+`MintNeedBindingContext` is the counterpart of Lean's `needBindingContext`), applied to no binding over no inherited
+tier. In both, the entry is a binding boundary that binds nothing, and its identity equals no other context's. The same
+four readers see it in both engines:
+
+| Reader | Lean | C# |
+| --- | --- | --- |
+| the key of a local-only property on a declaring chain with no activated level | `propertyKeyBindingContext` | `ZeroArgPropertyCacheKey.EnvironmentIdentity`, given the access identity |
+| the key of a local-only alias cell on such a chain | `aliasCellBindingContext` | `AliasBindingCellKey` |
+| the identity a property-style read gives a parameterless or collecting-only owner on such a chain (CACHE-OWNER-D1) | `EvalBody.evalPropertyDemandCounted` | `DeclaringBindingIdentity(…) ?? BindingContextIdentity(…)` in `Evaluator.Builtins.cs` |
+| an activation recorded inside the calculation | `recordParameterActivation` | `ParameterActivation.Capture` |
+
+An exported key reads none of them. It is keyed by its owning invocation, or by the run where no call owns the chain:
+Lean's `propertyKeyBindingContext` returns the owning invocation, and C#'s `EnvironmentIdentity` ignores the access
+identity. Under `tiers` the engines differ at the second reader. Lean keeps the reader's context, and C#'s alias key reads
+the identity of the shared empty environment `NoBindingCellValues` (§4.1 (b)). Under `fresh` both read the entry's own
+identity.
+
+### 9.2 Method
+
+The kit gained the mode on both sides, and nothing else changed in it except what the measurement needs.
+
+- **Lean**: the third variant `Variant.freshContext` of the model. `exportedEntry` is now a state action, because minting a
+  binding context advances `EvalState.nextBindingContext`. The other two variants are unchanged.
+- **C#**: the third switch of the scratch seam (`instrument.py`): `EmptyTiersInFreshBindingContext`, and
+  `KATLANG_EXPERIMENT_DETACHMENT=fresh` for a forced run. The probe runs every program in all four modes on the three
+  routes, and `replay.py` runs Lean five times per program: today, the three variants and C1-c2 with required owners.
+- **Orders.** The kit reverses multiple reader rows at the root or, when the root's only row names a parameterless
+  `Run` body, in that body. The tree builder adds an `@rev` member. The source splitter also supplies reverse orders
+  for forced and host trees built from permuted text.
+- **Records**: each record names its kind (`source`, `classified`, `host`, `forced`, `captured`), and the summary opens
+  with the five conditions of B1 (ii) and their verdicts (`replay.py summarize`). Condition 4 counts effects observed
+  in the engine and mode being compared. For a family with multiple orders and zero detachment points, the kit checks
+  each order across the four modes in C# and, where available, Lean. A mode that changes an outcome fails the
+  condition even if the change makes the orders agree. The summary records any effect-free order dependence that
+  persists across modes as a failure under the original wording.
+- **Pins**: the two detached classes run today and forced into each rule. The whole fast tier runs forced into `tiers`
+  and into `fresh`, and every method either run failed is re-run in today's mode in the same build.
+
+The inputs are the kit's: the witnesses, the corpora and the captures of the December 12 survey, recorded again over
+`a9710c6e`. The earlier scratch records were all still present (`C:\Temp\wd2`, `C:\Temp\wd\v2`,
+`C:\Temp\wd-review-f163` and `artifacts\validation\without-detachment-review2-20261212`), so none had to be
+regenerated. The December 12 records supply the reference for condition 5.
+
+### 9.3 Results: the five conditions
+
+The C# survey recorded 8,777 full records and 35,185 compressed corpus records (the December 12 survey: 8,553 and 35,120
+over `1fd5dd4d`). Of the full records, 7,773 are source programs: 7,674 elaborated from source and 99 host-parent cases
+the front end classified. The other 1,004 are trees: 494 host-built, 217 forced and 293 captured, 222 of them reversed
+copies. Lean ran 8,613 programs five times each (43,065 observations). Of the other 164, 97 have no Lean text and 67 are
+decided by a host limit or charged more than 100,000 steps or materialized items in C#, as in §2.3. The test literal
+`RuntimeAliasCellLifetimeTests.cs:443`, which the December 12 run stopped, ran to completion and gave `20000` in all five
+runs, as in C#.
+
+1. **Source observations match `tiers` where comparable.** The recorder attempted all three C# routes for 7,773 full
+   source records. Only the async route evaluates the 26 deferred programs. Lean outcomes and ticks agree between
+   `tiers` and `fresh` for the comparable source records. Two test literals differ in C# only in which route reaches the
+   probe's 120-second cancellation first: `EvaluationCancellationTests.cs:412` and `LoopNestingLimitTests.cs:989`, two
+   deliberately long loops. They are host-limit outcomes and are excluded, as in §2.3. The 35,185 compressed programs
+   reached no detachment point, so all four modes run them identically by construction. In C#, no record of any kind
+   differs between `tiers` and `fresh` in outcome, diagnostic, ticks, draws, steps, checkpoints, depth or materialized
+   items on any route, apart from those two literals.
+
+   §4.1 (3) argued informally that elaborated source never reads a key that falls back to the access context. The one
+   reader of §9.1 whose reach that argument does not cover directly is the CACHE-OWNER-D1 identity of an owner with no
+   activated declaring level, such as a collecting-only owner at the root. Twelve targeted programs, outside the kit's
+   inputs, read such an owner's members inside an exported property and outside it (`C:\Temp\wd3\probes.tsv`). The front
+   end refuses the eleven that read a member depending on the owner's parameter from outside the owner, before the run
+   (the never-passing read of RES-08: "Property 'V' on `Only` is local-only because it depends on parameter 'xs' of
+   `Only`, and no call of `Only` can be active where this read is written."). The twelfth, `P = Only + 0` beside `Only`,
+   reads the owner's run-scoped value. It gives `S[2, 2]` with one tick and the same charges in all four C# modes, and
+   `S[2, 2]` with one tick in all five Lean runs.
+2. **`RunScopedReader` with `F.P` forced exported is `UnknownName(y)` in both row orders and both engines: holds.** The
+   counterexample phase runs both orders explicitly. The survey adds the mutation guard's tree, captured from
+   `DetachedExportedEvaluationTests` as `WithoutDetachment_TheSameTreesAreNotRefused#5`, and its reversed copy. C# refuses
+   all four with `UnknownName(y)` under `tiers` and under `fresh`. Lean refuses them under `fresh`; under `tiers` it gives
+   `S[S[6, 6], S[10, 6]]` as written and `S[S[10, 10], S[6, 10]]` reversed.
+3. **The free-name trees and HP-18a stay refused, as under `tiers`: holds.** `Free` and `Free@2.1`,
+   `C5-host-free-exported` and `C5-host-free-invoked`, HP-18a and HP-18b, each in both orders, are `UnknownName(x)` under
+   `tiers` and `fresh` in both engines.
+4. **No family that starts an exported calculation is order-dependent without an effect, in either engine: holds, as
+   the owner read the condition. As written, over every family, it fails on one family in both engines.** Of 6,929
+   families, 394 have multiple recorded orders. Of those, 222 contain an `@rev` tree and 392 have Lean observations.
+   A family is order-dependent when its members' outcomes differ after restoring the written order of the rows.
+   Failures are compared by kind and payload.
+
+   | Rule | Order-dependent (C# / Lean) | Of which without an effect (C# / Lean) |
+   | --- | --- | --- |
+   | today | 111 / 112 | 68 / 69 |
+   | none | 48 / 48 | 5 / 5: `C5-host-free-local`, `C5-host-free-exported`, `RunScopedReader`, HP-18a, HP-18b |
+   | tiers | 44 / 45 | 1 / 2: `C5-host-free-local`; Lean also `RunScopedReader` |
+   | fresh | 44 / 44 | 1 / 1: `C5-host-free-local` |
+   | c2+req (Lean) | — / 43 | — / 3: D1, WarmPosition, InvokePublishes (§4.4) |
+
+   Under `fresh` the 43 families with an effect are the same in both engines. Each reads `tick()`, and the rows that differ
+   are those whose value is a tick count or depends on which row's calculation ran first (§4.4). The reversed trees add
+   29 to the 14 of §4.4: the host roots `C5-host-sharing-local` and `C5-host-sharing-exported`, 17 host-built host-parent
+   cases, and ten captured or forced trees of `DetachedExportedEvaluationTests` (two
+   `ReturnedCallable_EveryCallHasItsOwnActivation_SharedWithinTheCall`, three `NeutralityPin_ChargesWhatAnAttachedRunCharges`
+   and five `R1_IndependentAndFreshlyOwnedCells_AreShared`). The 44th family, `C5-host-free-local`, has no effect.
+   The table at the start of §9 gives both outcomes. It reaches no detachment point in any mode on any route, and each
+   of its two members has one outcome in all four modes in both engines.
+5. **C# and Lean agree on every program outside the engines' known boundary: holds.** Under `fresh`, 184 programs differ
+   between the engines, each identically in every mode: the boundary of §3 (Lean has no `Math` member, `random`, `abs`,
+   `sqrt` or `pi`, and uses `Int` numerics). They match December 12's 184 by group, ID (file for test literals), source,
+   outcomes and ticks. Four test literals moved within their files. No other comparable program differs under `fresh`.
+   Two programs differ between the engines in some
+   modes only, the forced `RunScopedReader` and its reversed copy. Under `today` and `tiers` Lean gives the values of
+   condition 2 and C# refuses. Under `fresh` the engines agree.
+
+### 9.4 Inventory for task 2
+
+**Host-built, forced and captured trees whose outcome differs from `tiers`.** In C#, none. In Lean, two: the forced
+`RunScopedReader` and its reversed copy, which `tiers` gives the values of condition 2 and `fresh` refuses with
+`UnknownName(y)`, as C# does under both. The reason is §9.1's second reader. `F.P` reaches the local-only alias `A`
+through `F` with no activation, so `A`'s key takes the calculation's binding context. Under `tiers` that is the first
+reader's context in Lean, so `A` finds the cell that `F(1)`'s own row established (§4.1 (b)). Under `fresh` it is the
+entry's own context, so the row runs again and is refused at `y`.
+
+**Sharing and cost.** `fresh` changes a key only where §9.1's readers fall back to the access context. That happens on a
+declaring chain with no activated level inside an exported calculation. There, `tiers` shares an entry or cell with the
+reader (in Lean, and in C# for property keys) or with every other exported calculation of the run (C#'s alias keys),
+and `fresh` separates that key from the reader's. In C#, no comparable record costs more or less under `fresh` than
+under `tiers` on any route. Steps, checkpoints, depth and materialized items are equal, apart from the two
+timeout-bound literals of condition 1. Lean has no charges, and its
+retention (alias cells and property entries at the end of a run) is the same under `tiers` and `fresh` for every program
+with the same outcome; the forced `RunScopedReader` keeps two alias cells and no property entry under `fresh`, against
+two cells and two entries under `tiers`. Both orders of that tree lose reuse of the reader's alias cell in Lean and
+stop before publishing the two values. The C# charge comparison shows no extra work. It does not count cache hits.
+
+**Pins whose expected outcome changes under `fresh`**, compared with today, by kind, as §6.4 lists them for `tiers`:
+
+- **The two detached test classes**: 155 of 355 fail forced into `fresh`, exactly the 155 that fail under `tiers`. The
+  one test that fails only under `none` is still the mutation guard's `RunScopedReader` row.
+- **The whole fast tier**: forced into `fresh`, the scratch `KatLang.Tests` (67,953 test cases, 41 minutes) has 356
+  failures in 157 methods, the same 356 as forced into `tiers` (44 minutes). Re-running the 157 methods in today's mode in
+  the same build (3,293 cases) fails 4: `SemanticCampaignTests` (2), `SemanticExhaustiveCampaignTests` (1) and
+  `ContinuousIntegrationPolicyTests` (1) need the Git repository the export lacks. The remaining 352 failures are §6.4.1's
+  `tiers` column exactly: 152 in `DetachedExportedEvaluationTests`, 62 `HostParentDifferentialTests`, 46
+  `DetachedInputDiagnosticContextTests`, 21 `SuccessfulTransportPublicationTests`, 19 `RetainedCellReuseMessageTests`, 16
+  `HeldPlanEventTraceTests`, 9 `PropertyKeyDepthTests`, 8 `HeldMemberCallExecutionTests`, 8 `LanguageSpecRunnerTests`, 3
+  `DetachedPlannedLoopModeTests`, 2 `AlgorithmMemberAliasRouteTests` and one each in the six classes §6.4.1 lists. The twelve
+  `AliasUnify*ReviewRegressionTests` failures of December 12 no longer occur on this base. The other test projects were
+  not run forced.
+- **Conformance**: the same three cases and two probes as under `tiers`. `exported-property-refused-through-callable-of-its-own-call`
+  gives `1`, `algorithm-route-value-use-refuses-binding-reuse` and `algorithm-route-dot-form-refuses-binding-reuse` give
+  values, and so do probes 2 and 3 of `loop-step-algorithm-member-admission-waits-for-the-first-iteration`.
+  The three main cases have outcome, error and cache guards in `LanguageSpecCases.lean`. Each now publishes one
+  `P`. The two probes are checked by the surface runners. Their parent case keeps its Lean guard and outcome.
+  No other conformance case or probe changes, nor any tutorial, generator-prompt,
+  explorer, SEM-2B or re-entry program.
+- **The host-parent corpus**: 82 of its 470 cases change, the same 82 as under `tiers`: HP-18 (9), HP-19 (15), HP-20 (7),
+  HP-21 (1), HP-22 (13), HP-23 (3), HP-24 (3), HP-25 (19), HP-26 (3), HP-27, HP-28 (one each), HP-29 (2), HP-32 (3), HP-35
+  and HP-39 (one each). Of the 82, 80 turn refusals into values. HP-22o changes from
+  `LocalOnlyProperty(Sub, captured)` to `AmbiguousOpen(G)`. HP-18g keeps `LocalOnlyProperty(Q, captured)`
+  with a different C# diagnostic frame. Its Lean cache changes from empty to one `P` and one `Q`. HP-18a and HP-18b
+  keep their refusals. The 82 count outcomes and diagnostic changes. The model omits R-1 records, so these counts
+  do not inventory the trace assertions on deleted machinery.
+- **The receiver-head replay**: 23 of its 30 sources change from a refusal to a value, in C# and in Lean alike, and so do
+  384 of its 646 recorded orders, the same as under `tiers`: W, WI, WO, WC1, WC4, WOC1, S01 to S05, M1, M2, M2C1, M2C3,
+  M2INV, M3, M4, M5, M9, M10, M11 and F1. Seven Lean guards emitted by
+  [the replay](experiments/receiver-head/Program.cs) change. W and WC4 each change the outcome, error and cache
+  checks. They now publish one `P` and one `Q` each. WC1 no longer matches W (its fourth item is `[6]` where W
+  gives `1`). Both WC2 checks still hold.
+
+**The host contract.** The owner accepted one limit on 2026-12-13 (§9.6). A host-built local-only property that
+requires a name no enclosing level declares is outside the contract. `C5-host-free-local` gives `(7, 7)` or `(9, 9)` by
+reader order, today and under the rule. `evaluator-and-hosting.md` § Detached evaluation of exported properties defines
+only the falsely `Exported` twin. Task 2 rewrites that section and should state the limit there.
+
+### 9.5 Runs and logs
+
+The original recording runs used `main` @ `a9710c6e` on 2026-12-13. Three summaries read those records. The original
+one under `C:\Temp\wd3` exempted the local-only control before the owner had decided the reading. The review's,
+`C:\Temp\wd-review-16899\survey\out\summary.md`, applies condition 4 as written and fails it. The one made after the
+owner's answer, `artifacts\validation\b1-ii-recheck-20261213\owner-reading\summary.md`, applies the owner's reading and
+states the as-written failure beside the verdict. The two recorders, the model and the inputs are unchanged.
+
+| Run | Time | Result | Logs |
+| --- | --- | --- | --- |
+| Counterexample phase (scratch `C:\Temp\wd3\cx`) | 07:47–07:50 | All 8 programs and 40 Lean observations met their expectations. This phase excludes the local-only survey control. | `C:\Temp\wd3\cx.log`, `C:\Temp\wd3\cx-summarize.log`, `cx\out\summary.md` |
+| C# survey (`-Phase CSharp`, scratch `C:\Temp\wd3\sv`) | 07:50–08:36 | 8,777 full and 35,185 compressed records; the capture of the two detached classes passed 355 of 355 | `C:\Temp\wd3\sv-csharp.log`, `sv\out\record.log`, `sv\out\capture.trx` |
+| Targeted probes (condition 1) | 08:36 | 12 inputs, 11 front-end refusals, one program evaluated in C# and Lean | `C:\Temp\wd3\probes.tsv`, `C:\Temp\wd3\probe\` |
+| Pins (`-Phase Pins -FullPins`) | 08:37–10:04 | §9.4 | `C:\Temp\wd3\sv-pins.log`, `sv\pins-classes.txt`, `sv\pins-fast.txt`, `sv\out\pins-*.trx` |
+| Lean (`-Phase Lean -Workers 2`) | 10:05–11:14 | 43,065 observations over 8,613 programs; 431 drivers, none failed. The driver holding `RuntimeAliasCellLifetimeTests.cs:443` took 43 minutes | `C:\Temp\wd3\sv-lean.log`, `sv\out\lean.tsv`, `sv\out\lean\` |
+| Summarize | 11:15, 11:24, during review and after the owner's answer | Condition 4 fails as written and holds as the owner read it. [The dated tables](experiments/without-detachment/results-2026-12-13.md) include both orders of the witness. | Review: `C:\Temp\wd-review-16899\survey\out\summary.md`, `table.tsv`, `results.md`. After the answer: `artifacts\validation\b1-ii-recheck-20261213\owner-reading\summary.md`, `summarize.log` |
+
+**Pre-review repository validation, level V2** (recorded at 10:15, before it ran; logs in `C:\Temp\wd3\validation`). The candidate
+changes no production code, test code, law or generated artifact. It changes a leaf Lean module of the `KatLangArityLaws`
+glob, the experiment kit under `docs/design/experiments/` and design and Constitution records, which only the scanning tests
+read. The scope is December 12's: build `KatLang.Tests`; run the four scanning classes and the two detached test classes;
+build the `KatLangArityLaws` target; `git diff --check`. Results over `main` @ `a9710c6e` with this candidate, 11:25 to
+11:28: the build passed (`build.log`). 624 of 624 tests passed (`test.log`, `tests.trx`): `MaintainedDocumentationConsistencyTests`
+174, `LeanLocalOnlyReasonPatternTests` 32, `ReleaseVersionSourceTests` 37, `ArtifactRegenerationPolicyTests` 26,
+`DetachedExportedEvaluationTests` 333 and `DetachedPlannedLoopModeTests` 22. `lake build KatLangArityLaws` completed with
+277 jobs (`lake.log`; its warnings are the existing lints of untouched modules). `git diff --check` reported nothing, and the
+checkout's HEAD and status were the same before and after. After this paragraph was written, the four scanning classes
+ran again on the final text and passed 269 of 269 (`rerun\test.log`), and `git diff --check` again reported nothing. Not
+run: the fast and slow tiers, the other six Lean targets and `check-frozen-layer-citations.ps1` (no frozen layer is touched).
+
+**Independent review.** Logs are under `C:\Temp\wd-review-16899`. The counterexample replay (`cx`) and C5 replay
+(`c5`) reproduced all 50 C# records and all 240 comparable Lean observations exactly (`audit.log`). The survey
+analysis (`survey.log`) uses the original observations and checks condition 5 against the December 12 records in
+`C:\Temp\wd2\out`. Recounting the original forced-test TRX files gave the same inventory (`pins-classes.log`,
+`pins-fast.log`). A separate Lean driver checked the named publications in §9.4 (`pins.lean`, `pins-lean.log`).
+The V2 project build, 624 tests, 277-job Lean build and whitespace checks passed (`validation\steps.log`,
+`validation\tests.trx`, `validation\lake.log`). The last text corrections concern this inventory and the review
+record. Final check logs are under `final`.
+
+**Second check of the records.** The 14 files of the candidate had the SHA-256 values of the review's final snapshot
+(`final\paths-after.txt`), so its validation covers them. A separate script, which imports nothing from the kit,
+recounted condition 4 from the original observations in `C:\Temp\wd3\sv\out`. It gave the table of §9.3, both outcomes of
+the witness in every mode, on every route and in both engines, and the counts of §9.6
+(`artifacts\validation\b1-ii-recheck-20261213\recount.py`, `recount.log`). The check added two parts of §9.6, what
+the witness means for the rule and the question for the owner, and this paragraph. It ran no build and no test: the
+added text is in this document alone, which no test reads.
+
+**After the owner's answer.** `replay.py` now applies the owner's reading to condition 4, the kit's README describes
+it, and no other file of the kit changed. Its summary was made again from the original observations (logs in
+`artifacts\validation\b1-ii-recheck-20261213\owner-reading`: `summarize.log`, `summary.md`). The five conditions hold,
+and condition 4 names the as-written failure. The summary differs from the review's in four places and nowhere else:
+the heading of condition 4, a new sentence below it that states the as-written failure, the verdict line of
+condition 4 and the stop line, which is gone. The regenerated tables are byte-identical to the dated
+ones, and `table.tsv` to the review's. The counterexample phase's summary still gives "holds" five times
+(`cx-summarize.log`). Four changed copies of the records show that the condition still fails on a family that starts
+an exported calculation, and on one that starts none when a mode changes an outcome of it in either engine
+(`negative_check.py`, `negative_check.log`). Repository validation is level V0. The changes made after the review are
+in this document, the kit's README and `replay.py`, and the two Constitution records. No test, build or script of the
+solution reads any of them. `git diff --check` reported nothing. The Lean model, the dated tables and the other seven
+files of the kit keep the hashes the review validated.
+
+**Review of the later edits (2026-12-13).** The five files changed after the review were compared with its snapshot,
+rebuilt from `final\worktree-after.patch`; the other nine kept its hashes. Run again over copies of the original
+observations, `replay.py summarize` and `tables.py` gave the dated tables byte for byte, the review's `table.tsv` and
+the summary made after the answer, and the counterexample phase's summary gave "holds" five times. A check with the
+kit's own definitions gave every number added after the review. Condition 4 still fails on each of the 67 families
+that start an exported calculation when `fresh` takes today's outcomes there, in C# and in Lean separately, on the
+forced `RunScopedReader` when Lean's `fresh` takes the values of `tiers`, and on the control when one route of one
+mode changes its outcome. The statement on the host contract matches `Ast.cs` and the public API baseline:
+`Property`, `PropertyExposure`, `Property.RequiredAncestorParameters` and `Expr.Param` are public, and the summary of
+`PropertyExposure` requires a publicly constructed tree to supply accurate exposure. The review corrected three
+passages of this section (the parts of §9.6 the second check added, the kit files the answer changed, and the
+comparison of the summaries), one sentence of §9.6 (the C1-c2 model ran in Lean only) and the result sentence of
+item 5 in `decision-lineages.md` § R-1. Its logs, and those of the repository validation of the whole candidate, are
+in `artifacts\validation\b1-ii-review-20261213`.
+
+**Check for a changed outcome that removes order dependence (2026-12-13).** In a copy of the observations, changing
+the reversed control's `fresh` result from `(9, 9)` to `(7, 7)` made the two orders agree. The summary then skipped
+the comparison across modes in that engine. Condition 4 now checks each order independently of whether the orders
+still differ. The modified records fail the check in C# alone, Lean alone and both together. In the original survey
+all 91 families with multiple orders and no detachment point keep each order's outcome across the four modes
+where measured. The verdict stands.
+
+Assumptions and limits:
+
+- **No C# implementation.** The C# side is a third switch of the mutation-guard seam in a scratch copy; the inert R-1
+  bookkeeping still runs there (records are made, never judged). The Lean side is a model beside the live evaluator.
+- **The witnesses are a sample.** The argument of §4.1 (3) is informal; the targeted probes cover the one reader it does
+  not reach directly.
+- **Orders.** The kit reverses recognized multi-row host trees. Source keeps the survey's permutations, up to 24 per
+  recognized source. A single recorded order gives no evidence about reordering.
+- **Pins.** The slow tier, `KatLang.Formatting.PublicApi.Tests` and `KatLang.CLI.Tests` were not run forced into `fresh`.
+- **Lean coverage.** 8,613 of the 8,777 full records. Lean has no deferred-module form, so the 26 deferred programs
+  are C#-only. Already resolved module trees such as `C1-module` run in both engines.
+- **Host-limit outcomes** (56 recorded programs) are excluded from the comparisons, as in §8.
+
+### 9.6 After the stop: the recommendation, the question and the owner's answer
+
+**Prefer B1 (iii) over B1 (i) for the exported case.** Under §7's option (i), accepting the unactivated chain as a
+host-contract limit leaves the forced `RunScopedReader` with different answers in Lean and C#. Option (iii) would
+refuse a local-only binding reached through an unactivated chain inside an exported calculation. That gives both
+engines a common refusal point, at the cost of potentially rejecting reads that need no missing input. The exact
+diagnostic and the effects on other trees are unmeasured.
+
+Neither alternative as written addresses the failing witness. Its property is local-only from the start and its
+free `x` has no lexical owner. Task 2 waited for the owner's answer below. The recommendation left the decision,
+the measured rule and the laws unchanged.
+
+**What the witness means for the rule** (second check of the records, 2026-12-13, before the owner's answer).
+
+- **The witness is outside the rule's reach.** The rule changes how an exported calculation starts, and the control
+  starts none. Option (i) is `tiers`, which gives the same two outcomes. Option (iii) refuses only inside an exported
+  calculation, so by its statement it leaves them too; it was not measured. On the families that do start an exported
+  calculation, the records hold nothing against (ii). Under today's rule 68 families are order-dependent without an
+  effect in C#. The control is one of them, and the other 67 each reach a detachment point. None of the 67 is
+  order-dependent without an effect under `tiers` or `fresh`, in either engine. Lean's 69th family under today's rule is
+  the forced `RunScopedReader`. Of the three variants, only `fresh` removes it.
+- **A host can build the tree, against the documented contract.** `Property`, `PropertyExposure`,
+  `Property.RequiredAncestorParameters` and `Expr.Param` are public, so the tree can reach `Evaluator.Run*`. Its
+  classification is inaccurate. `LocalOnlyCapturedAncestorParameters` with `["x"]` states that the call of an enclosing
+  owner binds `x`, and no enclosing level declares `x`. The documentation of `PropertyExposure` requires a publicly
+  constructed tree to supply accurate exposure, and `Evaluator.Run*` does not reclassify it. The rules define the
+  outcome of the falsely `Exported` twin: `UnknownName`, in `evaluator-and-hosting.md` § Detached evaluation of exported
+  properties ("What changed for hosts"). No rule defines the outcome of the falsely local-only one.
+
+**The question for the owner.** Task 2 waited for one of two answers.
+
+1. *Condition 4 tests the rule.* It covers the families that start an exported calculation. The control is then a limit
+   of the host contract, the same as today, and is recorded as one. On this reading the five conditions hold, and task
+   2 can start.
+2. *Condition 4 is meant as written.* A rule for a host-built local-only property that requires a name no enclosing
+   level declares comes first, with its own measurement. C1-c2 with required owners refuses the control with
+   `UnknownName(x)`. That model ran in Lean only, as a rule of its own that keeps detachment, not combined with
+   `fresh`. It keeps three families of its own order-dependent without an effect (§9.3, condition 4).
+
+**The owner's answer (2026-12-13): the first.** Condition 4 tests the rule. B1 (ii) holds, and task 2 can start from
+the inventory of §9.4. The control is a limit of the host contract. A host-built local-only property that requires a
+name no enclosing level declares keeps the outcomes measured here, under today's rule and under the decided one
+alike, and this task adds no rule for it. The recommendation between options (i) and (iii) at the start of this
+section answered the stop and is no longer needed.

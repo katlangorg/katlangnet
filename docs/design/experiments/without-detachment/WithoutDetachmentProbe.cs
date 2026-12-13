@@ -15,15 +15,20 @@ namespace KatLang.Tests;
 
 /// <summary>
 /// THE WITHOUT-DETACHMENT REPLAY'S C# SIDE (December 2026). Copied into a scratch copy of <c>KatLang.Tests</c> by
-/// <c>reproduce.ps1</c>, never built in the repository. Every program is run in three MODES on three ROUTES:
+/// <c>reproduce.ps1</c>, never built in the repository. Every program is run in four MODES on three ROUTES:
 /// <list type="bullet">
 ///   <item><c>today</c>: production semantics (detachment and the retained-cell judgment on);</item>
 ///   <item><c>none</c>: the candidate rule — detachment and the retained-cell judgment off
 ///   (<c>DetachedEvaluationTestSeam.DisableDetachmentAndRetainedCellJudgment</c>, added to the scratch copy by
 ///   <c>instrument.py</c>): an exported calculation runs in its reader's context with the reader's values;</item>
 ///   <item><c>tiers</c>: the narrower variant — the same, except that an exported calculation starts with empty
-///   inherited tiers (<c>DetachedEvaluationTestSeam.KeepOnlyEmptyTiers</c>).</item>
+///   inherited tiers (<c>DetachedEvaluationTestSeam.KeepOnlyEmptyTiers</c>);</item>
+///   <item><c>fresh</c>: owner decision B1 (ii) (2026-12-12) — <c>tiers</c>, and the exported calculation also starts in a
+///   fresh binding context (<c>DetachedEvaluationTestSeam.EmptyTiersInFreshBindingContext</c>): it inherits nothing from
+///   its reader.</item>
 /// </list>
+/// A host-built or forced tree with at least two root rows is also run with its root rows reversed
+/// (<see cref="WithoutDetachment.Reversed"/>), so that the order check covers host trees as well as source rows.
 /// The routes are the generic and the optimized synchronous observed runs and the forced asynchronous twin. Each route
 /// records the outcome (value or error category), the shared error payload, the formatted diagnostic, the
 /// <c>tick()</c> count, the random draws (raw 64-bit draws of the run's seeded stream), the charges (steps, expression
@@ -33,7 +38,7 @@ namespace KatLang.Tests;
 internal static class WithoutDetachment
 {
     internal const long Seed = 20261212;
-    internal static readonly string[] ModeNames = ["today", "none", "tiers"];
+    internal static readonly string[] ModeNames = ["today", "none", "tiers", "fresh"];
     // Only the arbitrary test-literal corpus includes intentionally nonterminating programs.
     internal static readonly AsyncLocal<bool> LimitLiteral = new();
     private static readonly object WriteGate = new();
@@ -47,11 +52,12 @@ internal static class WithoutDetachment
 
     internal sealed record ModeRecord(RouteRecord Generic, RouteRecord Optimized, RouteRecord Async);
 
-    internal sealed record ProgramRecord(ModeRecord Today, ModeRecord None, ModeRecord Tiers, ModeRecord? TodayAgain)
+    internal sealed record ProgramRecord(ModeRecord Today, ModeRecord None, ModeRecord Tiers, ModeRecord Fresh, ModeRecord? TodayAgain)
     {
         internal bool Interesting =>
             Today.Generic.Detach + Today.Optimized.Detach + Today.Async.Detach != 0
-            || !Same(Today, None) || !Same(None, Tiers) || !RoutesAgree(Today) || !RoutesAgree(None) || !RoutesAgree(Tiers)
+            || !Same(Today, None) || !Same(None, Tiers) || !Same(Tiers, Fresh)
+            || !RoutesAgree(Today) || !RoutesAgree(None) || !RoutesAgree(Tiers) || !RoutesAgree(Fresh)
             || (TodayAgain is { } again && !Same(Today, again));
     }
 
@@ -73,9 +79,64 @@ internal static class WithoutDetachment
         var today = await ObserveMode(program, "today", rows);
         var none = await ObserveMode(program, "none", rows);
         var tiers = await ObserveMode(program, "tiers", rows);
+        var fresh = await ObserveMode(program, "fresh", rows);
         var todayAgain = again ? await ObserveMode(program, "today", rows) : null;
-        return new(today, none, tiers, todayAgain);
+        return new(today, none, tiers, fresh, todayAgain);
     }
+
+    /// <summary>
+    /// <paramref name="program"/> with its READER ROWS in reverse order (B1 (ii) measurement, 2026-12-13: host and forced
+    /// trees are reversed as well as source rows), or null. The reader rows are the root's rows when it has at least two;
+    /// when its one row reads a property (<c>Run</c>) that the root or a block it opens declares as a parameterless body of
+    /// at least two rows — the host-parent corpus's <c>OpenedThrough</c> shape — they are that body's rows, and the root's
+    /// one value is their sequence. Null for any other shape, and for an elaborated root holding row-input facts (Q-42),
+    /// which are tied to the written row list. Every declaration keeps its identity, parent, opens and properties (each
+    /// changed body occurs once, so the one declaration rule is unaffected).
+    /// </summary>
+    internal static Expr? Reversed(Expr program) => ReversedWithWidth(program)?.Tree;
+
+    /// <summary>The order list of <see cref="Reversed"/>: position <c>p</c> holds the original reader row <c>n - 1 - p</c>.</summary>
+    internal static int[] ReversedOrder(Expr program)
+        => Enumerable.Range(0, ReversedWithWidth(program)?.Width ?? 0).Reverse().ToArray();
+
+    private static (Expr Tree, int Width)? ReversedWithWidth(Expr program)
+    {
+        if (program is not Expr.AlgorithmExpr { Algorithm: Algorithm.User { RootRowInputs: null } root })
+            return null;
+        if (root.Output.Count >= 2)
+            return (new Expr.AlgorithmExpr(root with { Output = Flip(root.Output) }), root.Output.Count);
+        if (root.Output.Count != 1 || root.Output[0] is not Expr.Resolve { Name: var name })
+            return null;
+        if (FlipBody(root.Properties, name) is { } own)
+            return (new Expr.AlgorithmExpr(root with { Properties = own.Properties }), own.Width);
+        for (var i = 0; i < root.Opens.Count; i++)
+            if (root.Opens[i] is Expr.AlgorithmExpr { Algorithm: Algorithm.User block } && FlipBody(block.Properties, name) is { } opened)
+            {
+                var opens = root.Opens.ToArray();
+                opens[i] = new Expr.AlgorithmExpr(block with { Properties = opened.Properties });
+                return (new Expr.AlgorithmExpr(root with { Opens = opens }), opened.Width);
+            }
+        return null;
+    }
+
+    private static (IReadOnlyList<Property> Properties, int Width)? FlipBody(IReadOnlyList<Property> properties, string name)
+    {
+        var index = -1;
+        for (var i = 0; i < properties.Count; i++)
+            if (properties[i].Name == name)
+            {
+                if (index >= 0)
+                    return null;
+                index = i;
+            }
+        if (index < 0 || properties[index].Value is not Algorithm.User { ParameterPatterns.Count: 0, Output.Count: >= 2 } body)
+            return null;
+        var flipped = properties.ToArray();
+        flipped[index] = properties[index] with { Value = body with { Output = Flip(body.Output) } };
+        return (flipped, body.Output.Count);
+    }
+
+    private static OutputBundle Flip(OutputBundle rows) => OutputBundle.From(rows.Reverse().ToArray());
 
     /// <summary>Observes <paramref name="program"/> outside the caller's execution context (no ambient seam flows in).</summary>
     internal static ProgramRecord ObserveIsolated(Expr program, bool again)
@@ -95,6 +156,7 @@ internal static class WithoutDetachment
         {
             "none" => DetachedEvaluationTestSeam.DisableDetachmentAndRetainedCellJudgment(),
             "tiers" => DetachedEvaluationTestSeam.KeepOnlyEmptyTiers(),
+            "fresh" => DetachedEvaluationTestSeam.EmptyTiersInFreshBindingContext(),
             _ => DetachedEvaluationTestSeam.Production(),
         };
         var generic = Sync(program, optimized: false, rows);
@@ -344,7 +406,7 @@ internal static class WithoutDetachment
     /// <summary>One full record: the program's identity, its Lean text when encodable, and every mode's routes.</summary>
     internal static Dictionary<string, object?> FullRecord(
         string group, string id, string family, int[]? order, string note, string? source, Expr program, string? leanName,
-        ProgramRecord observed, bool encode = true)
+        ProgramRecord observed, bool encode = true, string kind = "source")
     {
         string? lean = null, leanError = null, rootRows = null;
         if (leanName is null && encode && !SmallEnoughToEncode(program))
@@ -377,9 +439,10 @@ internal static class WithoutDetachment
         return new Dictionary<string, object?>
         {
             ["g"] = group, ["id"] = id, ["fam"] = family, ["ord"] = order, ["note"] = note, ["src"] = source,
-            ["lean"] = lean, ["leanName"] = leanName, ["rr"] = rootRows, ["le"] = leanError,
+            ["kind"] = kind, ["lean"] = lean, ["leanName"] = leanName, ["rr"] = rootRows, ["le"] = leanError,
             ["rows"] = RowCount(program),
             ["today"] = Compact(observed.Today), ["none"] = Compact(observed.None), ["tiers"] = Compact(observed.Tiers),
+            ["fresh"] = Compact(observed.Fresh),
             ["today2"] = observed.TodayAgain is { } again ? Compact(again) : null,
         };
     }
@@ -581,13 +644,20 @@ internal static class WithoutDetachmentCapture
             // which a correct classification refuses before the run; the tree a host would hand the evaluator).
             var correct = new Expr.AlgorithmExpr(DetachedExportedEvaluationTests.HostTree(source));
             twin = WithoutDetachment.FullRecord(group, id + "/twin", id, null, "correctly classified twin", source, correct, null,
-                WithoutDetachment.ObserveIsolated(correct, again: false), encode: false);
+                WithoutDetachment.ObserveIsolated(correct, again: false), encode: false, kind: "classified");
         }
 
-        var record = WithoutDetachment.FullRecord(group, id, id, null, forced is null ? "" : "forced exported: " + forced, source,
-            program, null, observed);
+        // A captured tree carries no record of how the test built it unless it is a registered forced tree.
+        var kind = forced is null ? "captured" : "forced";
+        var note = forced is null ? "" : "forced exported: " + forced;
+        var record = WithoutDetachment.FullRecord(group, id, id, null, note, source, program, null, observed, kind: kind);
         record["twin"] = twin;
         WithoutDetachment.Write("capture.jsonl", record);
+        // The same tree with its root rows reversed (B1 (ii) measurement: host and forced trees are reversed too).
+        if (WithoutDetachment.Reversed(program) is { } reversed)
+            WithoutDetachment.Write("capture.jsonl", WithoutDetachment.FullRecord(group, id + "@rev", id,
+                WithoutDetachment.ReversedOrder(program), note + (note.Length == 0 ? "" : "; ") + "root rows reversed", source,
+                reversed, null, WithoutDetachment.ObserveIsolated(reversed, again: true), kind: kind));
         WithoutDetachment.FlushAll();
     }
 
@@ -622,7 +692,7 @@ internal static class WithoutDetachmentCapture
 public sealed class WithoutDetachmentReplay
 {
     private sealed record Item(string Group, string Id, string Family, int[]? Order, string Note, string? Source,
-        Func<Task<Expr>> Build, string? LeanName, bool Full, bool Again);
+        Func<Task<Expr>> Build, string? LeanName, bool Full, bool Again, string Kind = "source");
 
     [Fact]
     public async Task Record()
@@ -677,7 +747,8 @@ public sealed class WithoutDetachmentReplay
                     {
                         Interlocked.Increment(ref interesting);
                         WithoutDetachment.Write(part + ".jsonl", WithoutDetachment.FullRecord(
-                            item.Group, item.Id, item.Family, item.Order, item.Note, item.Source, program, item.LeanName, observed));
+                            item.Group, item.Id, item.Family, item.Order, item.Note, item.Source, program, item.LeanName, observed,
+                            kind: item.Kind));
                     }
                     else
                     {
@@ -701,17 +772,29 @@ public sealed class WithoutDetachmentReplay
     }
 
     private static Item Witness(string group, string id, string note, string source, Func<string, Task<Expr>>? build = null,
-        string family = "", int[]? order = null, bool full = true, bool again = true)
+        string family = "", int[]? order = null, bool full = true, bool again = true, string kind = "source")
     {
         build ??= static s => Task.FromResult<Expr>(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(s).Root));
-        return new(group, id, family.Length == 0 ? id : family, order, note, source, () => build(source), null, full, again);
+        return new(group, id, family.Length == 0 ? id : family, order, note, source, () => build(source), null, full, again, kind);
+    }
+
+    /// <summary>A host-built tree and, when it has at least two root rows, the same tree with its root rows reversed.</summary>
+    private static IEnumerable<Item> TreeWithReversal(string group, string id, string note, string? source, Func<Expr> tree,
+        string? leanName, string kind = "host")
+    {
+        yield return new(group, id, id, null, note, source, () => Task.FromResult(tree()), leanName, true, true, kind);
+        var program = tree();
+        if (WithoutDetachment.Reversed(program) is not null)
+            yield return new(group, id + "@rev", id, WithoutDetachment.ReversedOrder(program), note + "; root rows reversed", source,
+                () => Task.FromResult(WithoutDetachment.Reversed(tree())!), null, true, true, kind);
     }
 
     /// <summary>The witness and, when its last line lists every root row, each other row order of it.</summary>
-    private static async Task<List<Item>> WithOrders(string group, string id, string note, string source, Func<string, Task<Expr>>? build = null)
+    private static async Task<List<Item>> WithOrders(string group, string id, string note, string source, Func<string, Task<Expr>>? build = null,
+        string kind = "source")
     {
         build ??= static s => Task.FromResult<Expr>(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(s).Root));
-        var items = new List<Item> { Witness(group, id, note, source, build) };
+        var items = new List<Item> { Witness(group, id, note, source, build, kind: kind) };
         int rootRows;
         try
         {
@@ -722,7 +805,8 @@ public sealed class WithoutDetachmentReplay
             return items;
         }
         foreach (var (order, permuted) in WithoutDetachment.RowOrders(source, rootRows))
-            items.Add(Witness(group, id + "@" + string.Join(".", order.Select(i => i + 1)), note, permuted, build, family: id, order: order));
+            items.Add(Witness(group, id + "@" + string.Join(".", order.Select(i => i + 1)), note, permuted, build, family: id, order: order,
+                kind: kind));
         return items;
     }
 
@@ -734,10 +818,11 @@ public sealed class WithoutDetachmentReplay
         // Every written witness is listed under its own id first; then the other orders of each, except a source already
         // listed in the group under the same builder (the owner establishment replay's families list every order
         // themselves, so their order variants are those witnesses).
-        var bases = new List<(string Group, string Id, string Note, string Source, Func<string, Task<Expr>>? Build)>();
-        Task AddWithOrders(string group, string id, string note, string source, Func<string, Task<Expr>>? build = null)
+        var bases = new List<(string Group, string Id, string Note, string Source, Func<string, Task<Expr>>? Build, string Kind)>();
+        Task AddWithOrders(string group, string id, string note, string source, Func<string, Task<Expr>>? build = null,
+            string kind = "source")
         {
-            bases.Add((group, id, note, source, build));
+            bases.Add((group, id, note, source, build, kind));
             return Task.CompletedTask;
         }
 
@@ -751,16 +836,15 @@ public sealed class WithoutDetachmentReplay
                     list.Add(new("C5", reverse ? "Free@2.1" : "Free", "Free", reverse ? [1, 0] : null,
                         "Exported P = Expr.Param(x), no lexical owner", reverse ? "G(9), G(7)" : "G(7), G(9)",
                         () => Task.FromResult(WithoutDetachmentWitnesses.FreeParameterTree(
-                            PropertyExposure.Exported, invoke: false, reverse: reverse)), null, true, true));
+                            PropertyExposure.Exported, invoke: false, reverse: reverse)), null, true, true, "host"));
                 var guard = DetachedExportedEvaluationTests.AttachedOutcomes()
                     .Single(row => ((string)row[0]).Contains("B = F.P + 0", StringComparison.Ordinal));
                 await AddWithOrders("DE", "RunScopedReader", "forced exported: F.P", (string)guard[0],
-                    s => Task.FromResult(DetachedExportedEvaluationTests.MisExposed(s, (string)guard[1])));
+                    s => Task.FromResult(DetachedExportedEvaluationTests.MisExposed(s, (string)guard[1])), kind: "forced");
                 foreach (var w in OwnerEstablishmentWitnessList.All().Where(w => w.Id is "D2.1" or "D2.2"))
                     list.Add(Witness(w.Group, w.Id, w.Note, w.Source));
                 var hp = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-18a");
-                list.Add(new("HP", hp.Id, hp.Id, null, hp.Description, null, () => Task.FromResult(hp.Program),
-                    hp.LeanName, true, true));
+                list.AddRange(TreeWithReversal("HP", hp.Id, hp.Description, null, () => hp.Program, hp.LeanName));
                 break;
             }
             case "oe":
@@ -803,25 +887,31 @@ public sealed class WithoutDetachmentReplay
                 foreach (var hostCase in HostParentDifferentialCorpus.AllCases())
                 {
                     var program = hostCase.Program;
-                    list.Add(new("HP", hostCase.Id, hostCase.Id, null, hostCase.Description, null, () => Task.FromResult(program),
-                        hostCase.Divergence is null ? hostCase.LeanName : null, true, true));
+                    var leanName = hostCase.Divergence is null ? hostCase.LeanName : null;
                     if (HostParentDifferentialCorpus.ClassifiedSourceOf(program) is { } classified)
+                    {
+                        // The front end's own classification of ordinary source: its other orders are that source permuted.
+                        list.Add(new("HP", hostCase.Id, hostCase.Id, null, hostCase.Description, null, () => Task.FromResult(program),
+                            leanName, true, true, "classified"));
                         foreach (var (order, permuted) in WithoutDetachment.RowOrders(classified, WithoutDetachment.RowCount(program)))
                             list.Add(Witness("HP", hostCase.Id + "@" + string.Join(".", order.Select(i => i + 1)), hostCase.Description,
                                 permuted, family: hostCase.Id, order: order));
+                    }
+                    else
+                        list.AddRange(TreeWithReversal("HP", hostCase.Id, hostCase.Description, null, () => program, leanName));
                 }
                 break;
             case "c1":
                 foreach (var witness in WithoutDetachmentWitnesses.KeySoundness())
-                    await AddWithOrders(witness.Group, witness.Id, witness.Note, witness.Source, witness.Build);
+                    await AddWithOrders(witness.Group, witness.Id, witness.Note, witness.Source, witness.Build, witness.Kind);
                 break;
             case "c5":
                 foreach (var witness in WithoutDetachmentWitnesses.Misclassification())
                 {
                     if (witness.Tree is { } tree)
-                        list.Add(new(witness.Group, witness.Id, witness.Id, null, witness.Note, witness.Source, () => Task.FromResult(tree()), null, true, true));
+                        list.AddRange(TreeWithReversal(witness.Group, witness.Id, witness.Note, witness.Source, tree, null, witness.Kind));
                     else
-                        await AddWithOrders(witness.Group, witness.Id, witness.Note, witness.Source, witness.Build);
+                        await AddWithOrders(witness.Group, witness.Id, witness.Note, witness.Source, witness.Build, witness.Kind);
                 }
                 break;
             case "conformance":
@@ -903,8 +993,8 @@ public sealed class WithoutDetachmentReplay
         }
 
         var expanded = new List<List<Item>>();
-        foreach (var (group, id, note, source, build) in bases)
-            expanded.Add(await WithOrders(group, id, note, source, build));
+        foreach (var (group, id, note, source, build, kind) in bases)
+            expanded.Add(await WithOrders(group, id, note, source, build, kind));
         string Key(Item item, Func<string, Task<Expr>>? build)
             => item.Group + "\u0001" + (build is null ? "parse" : RuntimeHelpers.GetHashCode(build).ToString(CultureInfo.InvariantCulture))
                 + "\u0001" + item.Source;

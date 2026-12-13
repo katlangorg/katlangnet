@@ -5,15 +5,23 @@
 Nothing in the repository is touched. Every edit must apply exactly once, or the script stops.
 
 Production code of the scratch copy (dotnet/src/KatLang), all of it inert unless a seam or the environment selects it:
-- `DetachedEvaluationTestSeam`: two experiment switches beside the mutation guards' own —
-  `DisableDetachmentAndRetainedCellJudgment()` (the candidate rule: detachment and the retained-cell judgment off) and
+- `DetachedEvaluationTestSeam`: three experiment switches beside the mutation guards' own —
+  `DisableDetachmentAndRetainedCellJudgment()` (the candidate rule: detachment and the retained-cell judgment off),
   `KeepOnlyEmptyTiers()` (the narrower variant: the same, but an exported calculation starts with empty inherited
-  tiers) — `Production()` (a seam that changes nothing, so an ambient forcing cannot reach the probe's own baseline),
-  and the forcing of a whole test run through `KATLANG_EXPERIMENT_DETACHMENT` (`none` or `tiers`).
-- `EvaluationBudget`: the flag of the narrower variant, read once like the seam's other flags, and a count of the
+  tiers) and `EmptyTiersInFreshBindingContext()` (owner decision B1 (ii), 2026-12-12: the narrower variant whose
+  exported calculation also starts in a fresh binding context) — `Production()` (a seam that changes nothing, so an
+  ambient forcing cannot reach the probe's own baseline), and the forcing of a whole test run through
+  `KATLANG_EXPERIMENT_DETACHMENT` (`none`, `tiers` or `fresh`).
+- `EvaluationBudget`: the flags of the two narrower variants, read once like the seam's other flags, and a count of the
   detachment points a run reaches (`Evaluator.DetachedEvaluation` calls, in every mode).
 - `Evaluator.DetachedEvaluation`: counts the point; under the narrower variant returns the reader's context with no
-  inherited need cell and an empty value environment keeping the reader's binding identity, and nothing else.
+  inherited need cell and an empty value environment keeping the reader's binding identity, and nothing else; under
+  B1 (ii) returns the reader's context whose need tier is a freshly minted EMPTY tier (`MintNeedBindingContext` over no
+  binding, no inherited tier and no name: a `BoundNeedEnv`, which is the binding-context identity even when empty,
+  `Evaluator.BindingContextIdentity`) and an empty value environment under that same identity. Every key that reads the
+  context's binding identity — a local-only property key or alias cell key on a chain with no activated level, the
+  context CACHE-OWNER-D1 inherits there, an activation recorded below the entry — then reads the fresh one, never the
+  reader's (Lean: `WithoutDetachmentModel.Variant.freshContext`, `needBindingContext` over the empty tier).
 - `Evaluator.PrepareAdmittedRun`: calls the capture hook `ExperimentCapture.Observe` (a new file), which does nothing
   unless the probe installs a hook (`WITHOUT_DETACHMENT_CAPTURE`).
 
@@ -54,11 +62,13 @@ edit("dotnet/src/KatLang/Evaluation/DetachedEvaluationTestSeam.cs", [
     /// <summary>The seam a budget created in the current flow captures, if any.</summary>
     internal static DetachedEvaluationTestSeam? Current => Ambient.Value;
 """,
-     """    private DetachedEvaluationTestSeam(bool disablesDetachment, bool disablesRetainedCellJudgment, bool clearsExportedTiersOnly = false)
+     """    private DetachedEvaluationTestSeam(bool disablesDetachment, bool disablesRetainedCellJudgment, bool clearsExportedTiersOnly = false,
+        bool mintsExportedBindingContext = false)
     {
         DisablesDetachment = disablesDetachment;
         DisablesRetainedCellJudgment = disablesRetainedCellJudgment;
         ClearsExportedTiersOnly = clearsExportedTiersOnly;
+        MintsExportedBindingContext = mintsExportedBindingContext;
     }
 
     // EXPERIMENT (without-detachment replay, scratch only): a whole run forced into one mode by the environment.
@@ -66,6 +76,7 @@ edit("dotnet/src/KatLang/Evaluation/DetachedEvaluationTestSeam.cs", [
     {
         "none" => new DetachedEvaluationTestSeam(true, true),
         "tiers" => new DetachedEvaluationTestSeam(true, true, clearsExportedTiersOnly: true),
+        "fresh" => new DetachedEvaluationTestSeam(true, true, clearsExportedTiersOnly: true, mintsExportedBindingContext: true),
         _ => null,
     };
 
@@ -75,11 +86,18 @@ edit("dotnet/src/KatLang/Evaluation/DetachedEvaluationTestSeam.cs", [
     /// <summary>EXPERIMENT: whether an exported calculation keeps only the empty inherited tiers of detachment.</summary>
     internal bool ClearsExportedTiersOnly { get; }
 
+    /// <summary>EXPERIMENT (B1 (ii)): whether an exported calculation also starts in a fresh binding context.</summary>
+    internal bool MintsExportedBindingContext { get; }
+
     /// <summary>EXPERIMENT: the candidate rule — detachment and the retained-cell judgment off.</summary>
     internal static IDisposable DisableDetachmentAndRetainedCellJudgment() => Install(new DetachedEvaluationTestSeam(true, true));
 
     /// <summary>EXPERIMENT: the narrower variant — no watermark, no owners, no judgment; empty tiers for an exported calculation.</summary>
     internal static IDisposable KeepOnlyEmptyTiers() => Install(new DetachedEvaluationTestSeam(true, true, clearsExportedTiersOnly: true));
+
+    /// <summary>EXPERIMENT (B1 (ii)): the narrower variant whose exported calculation inherits no binding context either.</summary>
+    internal static IDisposable EmptyTiersInFreshBindingContext()
+        => Install(new DetachedEvaluationTestSeam(true, true, clearsExportedTiersOnly: true, mintsExportedBindingContext: true));
 
     /// <summary>EXPERIMENT: production semantics, installed explicitly so that no forcing reaches the run.</summary>
     internal static IDisposable Production() => Install(new DetachedEvaluationTestSeam(false, false));
@@ -93,6 +111,9 @@ edit("dotnet/src/KatLang/Evaluation/EvaluationBudget.cs", [
 
     /// <summary>EXPERIMENT (scratch only): an exported calculation keeps only the empty inherited tiers of detachment.</summary>
     internal bool ClearsExportedTiersOnly { get; } = DetachedEvaluationTestSeam.Current is { ClearsExportedTiersOnly: true };
+
+    /// <summary>EXPERIMENT (scratch only, B1 (ii)): an exported calculation also starts in a fresh binding context.</summary>
+    internal bool MintsExportedBindingContext { get; } = DetachedEvaluationTestSeam.Current is { MintsExportedBindingContext: true };
 
     private long _experimentDetachmentPoints;
 
@@ -116,6 +137,15 @@ edit("dotnet/src/KatLang/Evaluator.cs", [
      """        ctx.Budget.NoteExperimentDetachmentPoint();
         if (!ctx.Budget.DetachesExportedEvaluations)
         {
+            if (ctx.Budget.MintsExportedBindingContext)
+            {
+                // B1 (ii): the entry is a binding boundary that binds nothing over no inherited tier. The minted empty
+                // tier is a fresh binding-context identity (BindingContextIdentity), read by every key computed below it.
+                var fresh = MintNeedBindingContext([], [], []);
+                values = new DetachedValueEnvironment(fresh);
+                return ctx with { NeedEnv = fresh };
+            }
+
             if (ctx.Budget.ClearsExportedTiersOnly)
             {
                 values = new DetachedValueEnvironment(BindingContextIdentity(ctx, readerValues));

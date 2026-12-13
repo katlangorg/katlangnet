@@ -65,24 +65,26 @@ def main():
         lines.append(f"Replayed over `main` @ `{commit[:8]}` (the export's `BASE_COMMIT.txt`).")
         lines.append("")
     lines.append("**today** uses production C#. **none** disables detachment and the retained-cell judgment. "
-                 "**tiers** clears inherited tiers only. **c2+req** uses the Lean owner establishment model with required owners. "
+                 "**tiers** clears inherited tiers only. **fresh** (owner decision B1 (ii)) clears them and starts the exported "
+                 "calculation in a fresh binding context. **c2+req** uses the Lean owner establishment model with required owners. "
                  "Deferred regions run asynchronously. See summary.md for route, effect and charge checks. "
                  "Order counts cover the permutations recorded for each family.")
     lines.append("")
     lines.append("## Counts per group")
     lines.append("")
-    lines.append("| Group | Programs | today → none | today → tiers | none → c2+req (Lean) | C# = Lean (today / none / tiers) |")
-    lines.append("| --- | --- | --- | --- | --- | --- |")
+    lines.append("| Group | Programs | today → none | today → tiers | tiers → fresh | none → c2+req (Lean) | C# = Lean (today / none / tiers / fresh) |")
+    lines.append("| --- | --- | --- | --- | --- | --- | --- |")
     for group, members in groups.items():
-        kn, kt, kc, agree = Counter(), Counter(), Counter(), Counter()
+        kn, kt, kf, kc, agree = Counter(), Counter(), Counter(), Counter(), Counter()
         for r in members:
             kn[replay.classify(replay.full_outcome(r, "today"), replay.full_outcome(r, "none"))] += 1
             kt[replay.classify(replay.full_outcome(r, "today"), replay.full_outcome(r, "tiers"))] += 1
+            kf[replay.classify(replay.full_outcome(r, "tiers"), replay.full_outcome(r, "fresh"))] += 1
             lnone = lean_outcome(r, "none")
             c2r = lean_outcome(r, "c2r")
             if c2r != "-":
                 kc[replay.classify(lnone, c2r)] += 1
-            for mode, lk in (("today", "live"), ("none", "none"), ("tiers", "tiers")):
+            for mode, lk in replay.LEAN_OF.items():
                 lo = lean_outcome(r, lk)
                 matches = lo != "-" and lo == outcome(r, mode) and lean[replay.lean_id(r), lk][1] == str(replay.rep(r, mode)["t"])
                 agree[(mode, "n/a" if lo == "-" else ("yes" if matches else "no"))] += 1
@@ -90,8 +92,8 @@ def main():
         def fmt(counter):
             return "; ".join(f"{k} {n}" for k, n in sorted(counter.items(), key=lambda kv: -kv[1]))
 
-        agree_text = " / ".join(f"{agree[(m, 'yes')]} of {agree[(m, 'yes')] + agree[(m, 'no')]}" for m in ("today", "none", "tiers"))
-        lines.append(f"| {group} | {len(members)} | {fmt(kn)} | {fmt(kt)} | {fmt(kc) or '—'} | {agree_text} |")
+        agree_text = " / ".join(f"{agree[(m, 'yes')]} of {agree[(m, 'yes')] + agree[(m, 'no')]}" for m in replay.MODES)
+        lines.append(f"| {group} | {len(members)} | {fmt(kn)} | {fmt(kt)} | {fmt(kf)} | {fmt(kc) or '—'} | {agree_text} |")
     lines.append("")
     lines.append("Programs the corpora evaluated that reached no detachment point and are identical in every mode and route "
                  "(not listed below): " + ", ".join(f"{k} {n}" for k, n in sorted(plain.items())) + ".")
@@ -100,12 +102,13 @@ def main():
     # Family tables for the witness groups.
     lines.append("## Families of the witness groups")
     lines.append("")
-    lines.append("The first three outcome columns use the generic C# route or the async route for deferred regions. "
+    lines.append("The four C# outcome columns (today, none, tiers, fresh) use the generic route or the async route for deferred regions. "
                  "The last column reports row-order differences separately for C# and Lean. Lean c2r means c2+req.")
     lines.append("")
-    lines.append("| Group | Family | Programs | today | none | tiers | c2+req (Lean) | order-dependent under |")
-    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    lines.append("| Group | Family | Programs | today | none | tiers | fresh | c2+req (Lean) | order-dependent under |")
+    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     families = OrderedDict()
+    effect_free = set()
     unchanged = Counter()
     for r in records:
         if r["g"] in CORPORA:
@@ -117,34 +120,37 @@ def main():
             return ", ".join(f"{k} {n}" for k, n in sorted(c.items()))
         c2 = Counter(kind(lean_outcome(m, "c2r")) for m in members)
         dependent = list(replay.order_dependencies(members, lean))
+        if any(p in dependent and not replay.effect_bearing(members, p, lean) for p in ("C# fresh", "Lean fresh")):
+            effect_free.update(replay.lean_id(r) for r in members)
         c2_text = ", ".join(f"{k} {n}" for k, n in sorted(c2.items()))
-        same_everywhere = all(replay.full_outcome(m, "today") == replay.full_outcome(m, "none") == replay.full_outcome(m, "tiers")
+        same_everywhere = all(len({replay.full_outcome(m, mode) for mode in replay.MODES}) == 1
                               and lean_outcome(m, "c2r") != "-" and lean_outcome(m, "c2r") == lean_outcome(m, "none") for m in members)
         if same_everywhere and not dependent:
             unchanged[group] += 1
             continue
         lines.append(f"| {group} | {cell(family)} | {len(members)} | {kinds('today')} | {kinds('none')} | {kinds('tiers')} | "
-                     f"{c2_text} | {', '.join(dependent) or '—'} |")
+                     f"{kinds('fresh')} | {c2_text} | {', '.join(dependent) or '—'} |")
     lines.append("")
     lines.append("Families with the same outcome under every rule and in every order (not listed above): "
                  + ", ".join(f"{g} {n}" for g, n in unchanged.items()) + ".")
     lines.append("")
 
-    lines.append("## Every program whose outcome differs between today, none and tiers, or whose engines disagree in one mode")
+    lines.append("## Programs with changed outcomes, mode-dependent disagreements or effect-free order dependence under fresh")
     lines.append("")
     lines.append("Outcomes are shortened to 70 characters. Differences that are the same in every mode (Lean has no Math or host "
                  "surface and uses Int numerics) and differences of c2+req alone are not rows here: the family table counts them.")
     lines.append("")
-    lines.append("| Group | Id | today | none | tiers | Lean live | Lean none | Lean tiers | Lean c2+req |")
-    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    lines.append("| Group | Id | kind | today | none | tiers | fresh | Lean live | Lean none | Lean tiers | Lean fresh | Lean c2+req |")
+    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for r in records:
-        today, none, tiers = outcome(r, "today"), outcome(r, "none"), outcome(r, "tiers")
-        live, lnone, ltiers, c2r = (lean_outcome(r, k) for k in ("live", "none", "tiers", "c2r"))
-        changed = len({replay.full_outcome(r, m) for m in ("today", "none", "tiers")}) > 1
-        flags = [lo not in ("-", co) for lo, co in ((live, today), (lnone, none), (ltiers, tiers))]
-        mode_dependent = any(flags) and not (all(flags) and today == none == tiers and live == lnone == ltiers)
-        if changed or mode_dependent:
-            lines.append("| " + " | ".join(cell(x, 70) for x in (r["g"], r["id"], today, none, tiers, live, lnone, ltiers, c2r)) + " |")
+        today, none, tiers, fresh = (outcome(r, m) for m in replay.MODES)
+        live, lnone, ltiers, lfresh, c2r = (lean_outcome(r, k) for k in replay.KINDS)
+        changed = len({replay.full_outcome(r, m) for m in replay.MODES}) > 1
+        flags = [lo not in ("-", co) for lo, co in ((live, today), (lnone, none), (ltiers, tiers), (lfresh, fresh))]
+        mode_dependent = any(flags) and not (all(flags) and today == none == tiers == fresh and live == lnone == ltiers == lfresh)
+        if changed or mode_dependent or replay.lean_id(r) in effect_free:
+            lines.append("| " + " | ".join(cell(x, 70) for x in (r["g"], r["id"], r.get("kind", "source"), today, none, tiers, fresh,
+                                                                  live, lnone, ltiers, lfresh, c2r)) + " |")
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
     print(f"wrote {target}: {len(records)} records, {len(families)} witness families")

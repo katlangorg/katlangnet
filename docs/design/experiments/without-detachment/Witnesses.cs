@@ -8,9 +8,13 @@ namespace KatLang.Tests;
 /// </summary>
 internal static class WithoutDetachmentWitnesses
 {
-    /// <summary>One witness: a source and how its tree is built (default: the clean front end), or a host-built tree.</summary>
+    /// <summary>
+    /// One witness: a source and how its tree is built (default: the clean front end), or a host-built tree. <c>Kind</c>
+    /// says what the tree is (B1 (ii) measurement, 2026-12-13): <c>source</c> (the front end's tree of the source, modules
+    /// included), <c>forced</c> (that tree with an exposure flag forced) or <c>host</c> (a tree no front end produced).
+    /// </summary>
     internal sealed record Witness(string Group, string Id, string Note, string Source,
-        Func<string, Task<Expr>>? Build = null, Func<Expr>? Tree = null);
+        Func<string, Task<Expr>>? Build = null, Func<Expr>? Tree = null, string Kind = "source");
 
     private const string Mods = "https://mods.test/";
 
@@ -281,29 +285,29 @@ internal static class WithoutDetachmentWitnesses
 
     internal static IEnumerable<Witness> Misclassification()
     {
-        yield return new("C5", "C5-inline-head", "A forced exported, two invocations", InlineBlockHead + "F(1), F(2)\n", Forced("F.A"));
-        yield return new("C5", "C5-inline-head-outside", "A forced exported, read from outside", InlineBlockHead + "F(1), F.A\n", Forced("F.A"));
+        yield return new("C5", "C5-inline-head", "A forced exported, two invocations", InlineBlockHead + "F(1), F(2)\n", Forced("F.A"), Kind: "forced");
+        yield return new("C5", "C5-inline-head-outside", "A forced exported, read from outside", InlineBlockHead + "F(1), F.A\n", Forced("F.A"), Kind: "forced");
         yield return new("C5", "C5-inline-head-correct", "control: the front end's classification", InlineBlockHead + "F(1), F(2)\n");
-        yield return new("C5", "C5-reference-path", "A forced exported, two invocations", ReferenceTargetPath + "F(1), F(2)\n", Forced("F.A"));
-        yield return new("C5", "C5-reference-path-outside", "A forced exported, read from outside", ReferenceTargetPath + "F(1), F.A\n", Forced("F.A"));
+        yield return new("C5", "C5-reference-path", "A forced exported, two invocations", ReferenceTargetPath + "F(1), F(2)\n", Forced("F.A"), Kind: "forced");
+        yield return new("C5", "C5-reference-path-outside", "A forced exported, read from outside", ReferenceTargetPath + "F(1), F.A\n", Forced("F.A"), Kind: "forced");
         yield return new("C5", "C5-reference-path-correct", "control: the front end's classification", ReferenceTargetPath + "F(1), F(2)\n");
-        yield return new("C5", "C5-forwarding-eager", "R forced exported, two invocations", ForwardingEagerTwin + "G(1), G(2)\n", Forced("G.R"));
-        yield return new("C5", "C5-forwarding-eager-outside", "R forced exported, read from outside", ForwardingEagerTwin + "G(1), G.R\n", Forced("G.R"));
+        yield return new("C5", "C5-forwarding-eager", "R forced exported, two invocations", ForwardingEagerTwin + "G(1), G(2)\n", Forced("G.R"), Kind: "forced");
+        yield return new("C5", "C5-forwarding-eager-outside", "R forced exported, read from outside", ForwardingEagerTwin + "G(1), G.R\n", Forced("G.R"), Kind: "forced");
         yield return new("C5", "C5-forwarding-eager-correct", "control: the front end's classification", ForwardingEagerTwin + "G(1), G(2)\n");
         yield return new("C5", "C5-forwarding-deferred", "the deferred route as the front end handles it today", ForwardingDeferred,
             WithModules((Mods + "x10.kat", "public X = y * 10\n")));
-        yield return new("C5", "C5-sharing-forced", "P forced exported: one run-scoped entry", SharingOnUnactivatedChain + "G(1), G(2), tick()\n", Forced("F.P"));
-        yield return new("C5", "C5-sharing-local", "P local-only (host tree): access refused before evaluation", SharingOnUnactivatedChain + "G(1), G(2), tick()\n", Host);
+        yield return new("C5", "C5-sharing-forced", "P forced exported: one run-scoped entry", SharingOnUnactivatedChain + "G(1), G(2), tick()\n", Forced("F.P"), Kind: "forced");
+        yield return new("C5", "C5-sharing-local", "P local-only (host tree): access refused before evaluation", SharingOnUnactivatedChain + "G(1), G(2), tick()\n", Host, Kind: "host");
         yield return new("C5", "C5-host-free-exported", "host-built: a free x read by an Exported P", "G(7), G(9) over P = x (Exported)",
-            Tree: () => FreeParameterTree(PropertyExposure.Exported, invoke: false));
+            Tree: () => FreeParameterTree(PropertyExposure.Exported, invoke: false), Kind: "host");
         yield return new("C5", "C5-host-free-local", "control: the same P local-only on x (DetachedExportedEvaluationTests)",
-            "G(7), G(9) over P = x (LocalOnly, requires x)", Tree: () => FreeParameterTree(PropertyExposure.LocalOnlyCapturedAncestorParameters, invoke: false));
+            "G(7), G(9) over P = x (LocalOnly, requires x)", Tree: () => FreeParameterTree(PropertyExposure.LocalOnlyCapturedAncestorParameters, invoke: false), Kind: "host");
         yield return new("C5", "C5-host-free-invoked", "host-built: the Exported P invoked as P()", "G(7), G(9) over G(x) = P()",
-            Tree: () => FreeParameterTree(PropertyExposure.Exported, invoke: true));
+            Tree: () => FreeParameterTree(PropertyExposure.Exported, invoke: true), Kind: "host");
         yield return new("C5", "C5-host-sharing-exported", "host-built: a ticking root T Exported, read by G(7), G(9)",
-            "G(7), G(9), tick() over T = tick() (Exported)", Tree: () => TickingRootTree(PropertyExposure.Exported));
+            "G(7), G(9), tick() over T = tick() (Exported)", Tree: () => TickingRootTree(PropertyExposure.Exported), Kind: "host");
         yield return new("C5", "C5-host-sharing-local", "host-built: the same T local-only", "G(7), G(9), tick() over T = tick() (LocalOnly)",
-            Tree: () => TickingRootTree(PropertyExposure.LocalOnlyCapturedAncestorParameters));
+            Tree: () => TickingRootTree(PropertyExposure.LocalOnlyCapturedAncestorParameters), Kind: "host");
     }
 
     /// <summary>
