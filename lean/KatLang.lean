@@ -659,6 +659,8 @@ inductive MissingOutputOrigin where
     Every refusal but the two alias reuse refusals below has it, and so has a refusal written with
     the three earlier fields alone: nothing assigns another reason from a refusal's names or
     exposure.
+    Since the owner decision of 2026-12-12 (option B) no reuse is judged, so neither alias reason is
+    given; both stay until they are removed.
     `unnamedAliasReuse`: a detached reader's reuse of the retained binding cell of an alias with
     no property of its own (an inline alias block) is refused because the cell read an input of an
     enclosing call (ledger R-1; `aliasReuseRefusal`). Its name `alias` and its `.localConditional`
@@ -2464,8 +2466,8 @@ inductive ZeroArgPropertyAccessKind where
     intrinsic's receiver, a callback body — receives the value that access
     produced (`supplyNeed`, `evalDotStringReceiverValue`). STORAGE FOLLOWS THE
     RESOLVED DECLARING BINDING AND ITS OWNING INVOCATION; the exposure
-    classification decides accessibility and detachment, and which component
-    names the invocation:
+    classification decides accessibility and which component names the
+    invocation (EXPOSURE IS STATIC, owner decision 2026-12-12):
 
     * an EXPORTED binding is self-contained — its value depends on no input that
       an enclosing owner's call binds — so the binding context at the access is
@@ -2545,7 +2547,10 @@ structure EvalCtx where
   needEnv : Assoc Ident Nat := []
   bindingContext : Nat := 0
   headScope : Option ScopeCtx := none
-  /-- THE ACTIVATION WATERMARK (EXPORTED-DETACHED, November 2026): the number of lexical activations
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: nothing calls `EvalCtx.detach`, so this is zero in every context and no activation
+      is detached. Kept until the bookkeeping is removed. As it was defined:
+      THE ACTIVATION WATERMARK (EXPORTED-DETACHED, November 2026): the number of lexical activations
       (ids are indexes in `EvalState.lexicalActivations`) recorded when the innermost exported
       evaluation this context is inside started. An activation below it that is also one of the
       context's DETACHED OWNERS (`EvalCtx.detachedOwners`: an activation of a level enclosing a
@@ -2563,14 +2568,18 @@ structure EvalCtx where
       under (`EvalCtx.reattach`, ledger R-1), whichever reader reaches the row first.
       C#: the watermark carried by the call-stack node (`Evaluator.EvalCtx.DetachedBefore`). -/
   detachedBefore : Nat := 0
-  /-- THE OUTER WATERMARKS (ledger R-1, November 2026): the watermarks this context was under before
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: nothing writes it (`EvalCtx.detach` and `EvalCtx.reattach` have no caller). As it was
+      defined: THE OUTER WATERMARKS (ledger R-1, November 2026): the watermarks this context was under before
       each exported evaluation it is inside raised `detachedBefore`, innermost first — so the
       watermark in force when an activation was recorded can be recovered (`EvalCtx.reattach`: the
       first of `detachedBefore` and these that does not detach it). Written only by `EvalCtx.detach`
       and `EvalCtx.reattach`; nothing else reads it. C#: the watermarks of the call-stack nodes below
       the context's own (`Evaluator.EvalCtx.Reattach`). -/
   outerDetached : List Nat := []
-  /-- THE DETACHED OWNERS (RETURNED CALLABLES ACROSS DETACHED READS, November 2026): the lexical
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: nothing writes it, so it is empty in every context. As it was defined:
+      THE DETACHED OWNERS (RETURNED CALLABLES ACROSS DETACHED READS, November 2026): the lexical
       activations of the levels that enclose a binding whose detached evaluation this context is
       inside — that binding's declaring chain as it was wired when its evaluation started
       (`chainActivations`), innermost evaluation first. These are the evaluation's ENCLOSING CALLS,
@@ -2598,7 +2607,9 @@ structure EvalCtx where
       itself), a block evaluated in value position, the zero-argument demand funnel, a row
       supply, the alias cell's row. C#: the `ownsInvocation` argument of `Evaluator.EnterAlgorithmBody`. -/
   enteringInvocation : Bool := false
-  /-- THE INPUT RECORD of this context (ledger R-1, DETACHED REUSE OF RETAINED CELLS, November 2026):
+  /-- Since the owner decision of 2026-12-12 (option B) the input records are INERT bookkeeping, kept
+      as C# keeps them until they are removed: no reader is judged against a record and no note
+      refuses. THE INPUT RECORD of this context (ledger R-1, DETACHED REUSE OF RETAINED CELLS, November 2026):
       the address of the retained runtime-alias binding cell whose computation this context belongs
       to, or none. Set only where a cell's row is supplied (`aliasBindingCellRecorded`, which marks
       the row's context with the new cell) and inherited by every context derived from it — a
@@ -2739,7 +2750,9 @@ structure ParameterActivation where
   ownsInvocation : Bool := false
   deriving Repr
 
-/-- THE INPUT RECORD of a retained binding cell (ledger R-1, November 2026). `watermark` is the number
+/-- INERT since the owner decision of 2026-12-12 (option B): records are still written, and nothing
+    judges a reader against them (`judgeRetainedCellReuse` has no caller). As it was defined:
+    THE INPUT RECORD of a retained binding cell (ledger R-1, November 2026). `watermark` is the number
     of lexical activations recorded when the cell was established: a read through a LATER activation
     is the cell's own work, never an input of a binding that existed before it. `reads` are the
     activations below the watermark that the cell's computation has read an input through so far,
@@ -2769,7 +2782,9 @@ structure CellInputs where
   reads : List Nat := []
   deriving Repr
 
-/-- THE INPUT RECORDS OF A RUN (ledger R-1, November 2026): the record of each retained runtime-alias
+/-- INERT since the owner decision of 2026-12-12 (option B): `serving` stays empty, since nothing calls
+    `servingDetached`, so no late refusal occurs. As it was defined:
+    THE INPUT RECORDS OF A RUN (ledger R-1, November 2026): the record of each retained runtime-alias
     binding cell, by cell address, and `serving` — the activation serials detached by evaluations the run is
     serving at this moment, empty while it serves none. They come from the exported
     evaluations in progress (`servingDetached` in `EvalBody.evalZeroArgPropertyAccessCounted`) and the
@@ -2830,7 +2845,8 @@ structure EvalState where
       and never rolled back. Genuine language state (it decides `tick()`'s value), not an
       observation trace. C#: `EvaluationBudget`'s tick counter. -/
   tickCounter : Nat := 0
-  /-- THE INPUT RECORDS of the retained runtime-alias binding cells and the detached activation serials being served
+  /-- INERT since the owner decision of 2026-12-12 (option B): written, never judged, never served.
+      THE INPUT RECORDS of the retained runtime-alias binding cells and the detached activation serials being served
       (ledger R-1, November 2026; `CellRecords`): a record is created with its cell
       (`aliasBindingCellRecorded`), extended by `noteCellInput` and by the admission of a reader
       (`judgeRetainedCellReuse`), and read where a cell's channel is reused (`reuseRetainedCell`)
@@ -2958,7 +2974,9 @@ namespace EvalCtx
     { ctx with callStack := a :: ctx.callStack, headScope := none, enteringInvocation := false }
   def head? (ctx : EvalCtx) : Option Algorithm := ctx.callStack.head?
 
-  /-- Whether the lexical activation `id` is DETACHED in `ctx`: recorded before the context's
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: the watermark is zero in every context, so this is false everywhere.
+      Whether the lexical activation `id` is DETACHED in `ctx`: recorded before the context's
       watermark (`EvalCtx.detachedBefore`) AND an activation of a level enclosing a binding whose
       detached evaluation the context is inside (`EvalCtx.detachedOwners`). Nothing is detached at
       the default watermark `0`, and an activation that is no detached owner — one a returned
@@ -2981,7 +2999,9 @@ namespace EvalCtx
     | some id => !ctx.isDetached id
     | none => false
 
-  /-- THE DETACHED CONTEXT of an exported evaluation that starts when `activations` lexical
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: it has no caller (an exported calculation enters `EvalCtx.enterExportedCalculation`).
+      As it was defined: THE DETACHED CONTEXT of an exported evaluation that starts when `activations` lexical
       activations have been recorded, of a binding whose declaring chain holds the activations
       `owners` (EXPORTED-DETACHED, "exported means detached"; `chainActivations` of the binding's
       wired parent): the inherited need tier is empty, the watermark rises to `activations` and the
@@ -3001,7 +3021,7 @@ namespace EvalCtx
       outerDetached :=
         if ctx.detachedBefore < activations then ctx.detachedBefore :: ctx.outerDetached else ctx.outerDetached,
       -- The owners not already detached join them (only membership is ever read), so a request made
-      -- inside the evaluation whose context it is detaches nothing new (`detach_self`).
+      -- inside the evaluation whose context it is detaches nothing new.
       detachedOwners := owners.filter (fun id => !ctx.detachedOwners.contains id) ++ ctx.detachedOwners }
 
   /-- The first watermark of `level :: outer` that does not detach `activation`, with the watermarks
@@ -3011,7 +3031,9 @@ namespace EvalCtx
     | level, next :: rest =>
         if level ≤ activation then (level, next :: rest) else attachedLevel activation next rest
 
-  /-- THE CONTEXT AT AN ACTIVATION'S OWN WATERMARK (ledger R-1, November 2026): `ctx` under the
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: it has no caller. As it was defined:
+      THE CONTEXT AT AN ACTIVATION'S OWN WATERMARK (ledger R-1, November 2026): `ctx` under the
       watermark that was in force when the lexical activation `activation` was recorded — the first
       of its watermarks, innermost first, that does not detach it (`EvalCtx.outerDetached`). Every
       exported evaluation entered since raised the watermark above the activation, so this undoes
@@ -3027,7 +3049,9 @@ namespace EvalCtx
     let level := attachedLevel activation ctx.detachedBefore ctx.outerDetached
     { ctx with detachedBefore := level.fst, outerDetached := level.snd }
 
-  /-- The context a zero-argument calculation of a binding with the given exposure runs in, with its
+  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+      evaluation: it has no caller. As it was defined:
+      The context a zero-argument calculation of a binding with the given exposure runs in, with its
       value environment: the DETACHED context and no values for an `exported` binding, the reader's
       own for a local-only one. `activations` is the number of activations recorded when the
       calculation starts, `owners` the activations of the binding's declaring chain. -/
@@ -3052,12 +3076,28 @@ namespace EvalCtx
     -- Equal values in separate calls are still distinct bindings. Allocate at
     -- every binding boundary, including an explicit zero-argument call, just
     -- as C# creates fresh environment lists there. A property read only pushes
-    -- its algorithm and preserves this identity.
+    -- its algorithm and preserves this identity; an exported binding's calculation
+    -- enters `enterExportedCalculation`, a boundary that binds nothing, and so has a
+    -- fresh one (owner decision 2026-12-12, option B with B1 (ii)).
     let state <- get
     set { state with nextBindingContext := state.nextBindingContext + 1 }
     pure { ctx with
       bindingContext := state.nextBindingContext,
       needEnv := ctx.needEnv.filter (fun entry => !names.contains entry.fst) }
+
+  /-- THE ENTRY OF AN EXPORTED CALCULATION (owner decision 2026-12-12, option B with B1 (ii)): an
+      exported calculation INHERITS NOTHING FROM ITS READER — no need cell, no value and no binding
+      context. It is the reader's context with no inherited need cell, entered as a binding boundary
+      that binds nothing (`bindParameters []`, which mints the next binding context exactly as every
+      call does), so a key computed inside it can never name the reader's binding context; the
+      caller supplies the empty value environment beside it. The call stack, the head scope and the
+      lexical activations are the reader's: a captured parameter is read through its lexical owner's
+      activation, and a member through the one accessibility check. Its callers are the exported
+      branch of `EvalBody.evalZeroArgPropertyAccessCounted` (a property-style read's calculation, a
+      re-entrant calculation and a qualifying zero-supply invocation) and the row of an exported
+      runtime alias's binding cell (`aliasBindingCellRecorded`). C#: `Evaluator.DetachedEvaluation`. -/
+  def enterExportedCalculation (ctx : EvalCtx) : EvalM EvalCtx :=
+    bindParameters [] { ctx with needEnv := [] }
 end EvalCtx
 
 /-- Append a fresh cell with its invocation role (META-S3-4 D-3). A planned `.Algorithm`
@@ -5011,28 +5051,30 @@ def CellInputs.note (record : CellInputs) (activation : Nat) : CellInputs :=
       reads := if record.reads.contains activation then record.reads else record.reads ++ [activation] }
   else record
 
-/-- THE WATERMARK OBSERVER of the recorded reads (ledger R-1): some activation the cell's computation
-    read an input through lies below `detachedBefore`. Asked of the reads themselves (ledger E-31).
-    False at the default watermark (`RetainedCellReuse.dependsBelow_default`) and for a cell that has
-    read no input; implied by the judgment (`RetainedCellReuse.dependsFor_dependsBelow`). -/
+/-- INERT since the owner decision of 2026-12-12 (option B), which deleted the reuse judgment: nothing
+    asks it, and its laws were retired with the rule. As it was defined:
+    THE WATERMARK OBSERVER of the recorded reads: some activation the cell's computation read an input
+    through lies below `detachedBefore`. False at the default watermark and for a cell that has read no
+    input; implied by the judgment. -/
 def CellInputs.dependsBelow (record : CellInputs) (detachedBefore : Nat) : Bool :=
   record.reads.any (fun read => decide (read < detachedBefore))
 
-/-- Whether a reader whose watermark is `detachedBefore` and whose detached owners are `owners`
-    (`EvalCtx.detachedOwners`) DETACHES an input the cell's computation is known to have read (ledger
-    R-1; RETURNED CALLABLES ACROSS DETACHED READS, November 2026): one of the recorded reads lies below
-    the reader's watermark and is one of its enclosing calls (`EvalCtx.isDetached`). A read through the
-    level of a callable another computation returned detaches no reader it does not enclose, and such
-    a reader is admitted. EXACT for the trace of notes (`RetainedCellReuse.trace_dependsFor`); for
-    every record it implies `dependsBelow` (`RetainedCellReuse.dependsFor_dependsBelow`). False at the
-    default watermark and for a cell that has read no input. C#: `Evaluator.AliasCellInputs.Admit`. -/
+/-- INERT since the owner decision of 2026-12-12 (option B): `judgeRetainedCellReuse`, its one reader,
+    has no caller, and its laws were retired with the rule. As it was defined:
+    Whether a reader whose watermark is `detachedBefore` and whose detached owners are `owners`
+    (`EvalCtx.detachedOwners`) DETACHES an input the cell's computation is known to have read: one of
+    the recorded reads lies below the reader's watermark and is one of its enclosing calls
+    (`EvalCtx.isDetached`). Exact for the trace of notes; for every record it implies `dependsBelow`.
+    False at the default watermark and for a cell that has read no input.
+    C#: `Evaluator.AliasCellInputs.Admit`. -/
 def CellInputs.dependsFor (record : CellInputs) (detachedBefore : Nat) (owners : List Nat) : Bool :=
   record.reads.any (fun read => decide (read < detachedBefore) && owners.contains read)
 
-/-- The watermark observer's refusal, used by the trace laws (ledger R-1): the cell's own refusal
-    (`CellInputs.refusal`, the alias's `localOnlyProperty`) when some recorded read lies below
-    `detachedBefore` (`dependsBelow`), or none. The production judgment refuses by `dependsFor`
-    instead. None at the default watermark (`RetainedCellReuse.refusalFor_default`). -/
+/-- INERT since the owner decision of 2026-12-12 (option B): the trace laws that used it were retired
+    with the rule. As it was defined:
+    The watermark observer's refusal: the cell's own refusal (`CellInputs.refusal`, the alias's
+    `localOnlyProperty`) when some recorded read lies below `detachedBefore` (`dependsBelow`), or none.
+    The judgment refused by `dependsFor` instead. None at the default watermark. -/
 def CellInputs.refusalFor (record : CellInputs) (detachedBefore : Nat) : Option Error :=
   if record.dependsBelow detachedBefore then some record.refusal else none
 
@@ -5250,7 +5292,9 @@ theorem EvalState.noteInput_eq (s : EvalState) (ctx : EvalCtx) (activation : Nat
 @[simp] theorem EvalState.noteInput_serving (s : EvalState) (ctx : EvalCtx) (a : Nat) :
     (s.noteInput ctx a).cellInputs.serving = s.cellInputs.serving := by unfold EvalState.noteInput; split <;> rfl
 
-/-- SERVING A DETACHED EVALUATION (ledger R-1; owner decision November 24 2026): `evaluation` run
+/-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+    evaluation: it has no caller, so the served owner set stays empty. As it was defined:
+    SERVING A DETACHED EVALUATION (ledger R-1; owner decision November 24 2026): `evaluation` run
     while the input records serve the additional detached `owners` (`CellRecords.serving`) — added
     for the evaluation and restored when it completes, whatever its outcome — so an input read the
     evaluation DEMANDS in a retained cell's computation, however deferred, is judged against it
@@ -5313,19 +5357,18 @@ def enterPropertyOwnerBody (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (bindi
   let entered <- enterAlgorithmBody a { ctx with bindingContext := bindingContext, enteringInvocation := false } env
   pure { entered with bindingContext := ctx.bindingContext }
 
-/-- HOW A PARAMETER READ FINDS ITS BINDING (EXPORTED-DETACHED, November 2026: captured reads are
-    LEXICAL-ONLY). Three ways, decided by the context alone:
+/-- HOW A PARAMETER READ FINDS ITS BINDING (November 2026: captured reads are LEXICAL-ONLY; detached
+    activations no longer exist since the owner decision of 2026-12-12, option B, so `unavailable` now
+    means a level with no activation). Three ways, decided by the context alone:
     * `own` — the head binds the name itself, or NO level of its lexical chain binds it (a
       builtin wrapper's argument, a host-built free parameter): the read uses the context's own
       tiers;
-    * `activation id` — the nearest enclosing level binding the name is activated and not
-      detached: the read uses that activation's snapshot;
+    * `activation id` — the nearest enclosing level binding the name is activated: the read uses
+      that activation's snapshot, from any reader, so `B(1)` with `B = Build(5).Algorithm` reads
+      `Build`'s `z`;
     * `unavailable` — that level is found, but it has no activation (a static owner, reached by
-      navigation from outside its call) or its activation is DETACHED (`EvalCtx.isDetached`: it
-      encloses a binding whose detached evaluation the context is inside, and existed when that
-      evaluation started; the activation behind a callable another computation returned is not
-      detached, so `B(1)` with `B = Build(5).Algorithm` reads `Build`'s `z` from any reader): the
-      name is lexically OWNED and UNAVAILABLE at this site. Every operation on the written
+      navigation from outside its call; until the owner decision of 2026-12-12 also an activation
+      an exported evaluation DETACHED): the name is lexically OWNED and UNAVAILABLE at this site. Every operation on the written
       occurrence is refused with `unknownName` (`capturedParameterActivation?`), and none falls
       back to the context's inherited tiers, which hold whatever a dynamically live caller bound
       under the same name (formerly the read did: `H(y) = G.F(1)` read `H`'s `y` from inside `G`).
@@ -5469,8 +5512,10 @@ def spreadCollectorSlice? (operand : Expr) (caller : EvalCtx) : EvalM (Option (L
     reach (one above an activated level of the container's chain) refuses the access. So an
     accepted member's reads use its owner's snapshot, never a shadowing dynamic binding. An absent
     owner refuses the access.
-    A DETACHED owner activation refuses it too (EXPORTED-DETACHED, November 2026,
-    `EvalCtx.usableActivation`): inside an exported evaluation the activations of its enclosing
+    A DETACHED owner activation refused it too until the owner decision of 2026-12-12 (option B),
+    which deleted detached evaluation: since then every activation is usable (`EvalCtx.usableActivation`
+    is `Option.isSome` in every context), and what follows describes the former rule
+    (EXPORTED-DETACHED, November 2026): inside an exported evaluation the activations of its enclosing
     calls that existed when it started are identities, never inputs, so a local-only member one of
     them owns is inaccessible — the same `localOnlyProperty` report (`EvalCtx.isDetached`; the
     level of a returned callable still supplies its members' required activations when those
@@ -7633,7 +7678,8 @@ def nearestActivation? : Option ScopeCtx → Option Nat
 /-- THE ENCLOSING CALLS of a declaring chain (RETURNED CALLABLES ACROSS DETACHED READS, November
     2026): the activation of every activated level of the chain, innermost first — the activations a
     binding declared under it is evaluated INSIDE. The detached evaluation of an exported binding
-    detaches exactly these (`EvalCtx.detach`'s `owners`, read off the binding's wired parent).
+    detached exactly these (`EvalCtx.detach`'s `owners`, read off the binding's wired parent) until the
+    owner decision of 2026-12-12 (option B) deleted it.
     Structural over the finite parent chain. C#: the detached scope walked by `Evaluator.IsDetached`. -/
 def chainActivations : Option ScopeCtx → List Nat
   | none => []
@@ -7642,7 +7688,9 @@ def chainActivations : Option ScopeCtx → List Nat
       | some id => id :: chainActivations parent
       | none => chainActivations parent
 
-/-- THE LOCAL-ONLY READ REFUSAL (EXPORTED-DETACHED, November 2026): whether a property-style read
+/-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+    evaluation: it has no caller, and no activation is detached. As it was defined:
+    THE LOCAL-ONLY READ REFUSAL (EXPORTED-DETACHED, November 2026): whether a property-style read
     of the local-only `binding`, wired as `resolvedAlgorithm`, is keyed on a DETACHED activation
     in `ctx` — the nearest activated level of its declaring chain encloses a binding whose detached
     evaluation the context is inside and was recorded before that evaluation started
@@ -8860,7 +8908,10 @@ def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Opt
 def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
   (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
-/-- THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (EXPORTED-DETACHED, November 2026; ledger R-1).
+/-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
+    evaluation: it has no caller (`aliasBindingCellRecorded` supplies an exported alias's row in
+    `EvalCtx.enterExportedCalculation` and a local-only one's in the using context). As it was defined:
+    THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (EXPORTED-DETACHED, November 2026; ledger R-1).
     For an alias whose own property is `exported` (`aliasCellIsExported`) it is the DETACHED context:
     its cell is (`aliasBindingCellKey_exported`) the alias's counterpart of an exported property
     entry, so its row is supplied where an exported property is evaluated — every activation
@@ -8884,7 +8935,9 @@ def aliasCellContext (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : E
     | some activation => ctx.reattach activation
     | none => ctx
 
-/-- WHAT A DETACHED REUSE OF THE ALIAS'S BINDING CELL REPORTS (ledger R-1, `CellInputs.refusal`): the
+/-- Since the owner decision of 2026-12-12 (option B) no reuse is refused: this refusal is still stored
+    in each record (`recordCellInputs`), and nothing reports it. As it was defined:
+    WHAT A DETACHED REUSE OF THE ALIAS'S BINDING CELL REPORTS (ledger R-1, `CellInputs.refusal`): the
     alias's own name and declared exposure in `localOnlyProperty`, exported or local-only, with the
     refusal's own reason `.namedAliasReuse` (owner decision of 2026-12-07): the exposure names the
     declaration and does not explain the refusal. The description refers to the enclosing input on
@@ -8906,21 +8959,25 @@ def recordCellInputs (address watermark : Nat) (refusal : Error) : EvalM Unit :=
     { inputs with records := (address, { watermark := watermark, refusal := refusal }) :: inputs.records }))
 
 /-- The RECORDED binding cell of a non-parameter row (`aliasBindingCell`): the recorded address, or
-    the row supplied in the alias's entered body context (`aliasCellContext`: detached for an
-    exported alias, the declaring level's own watermark for a local-only one) and recorded under
-    `aliasBindingCellKey`, read in the state the use starts from (before the alias's own body
-    entry). The row's context is MARKED with the new cell (`EvalCtx.inputRecord`; the cell is the
-    next address, `supplyNeed` allocating it) and the cell's input record opens under the
-    activations recorded when the use started, so every input read of its computation through a
-    usable activation that existed then is recorded on it (ledger R-1). Even an exported alias can
-    reach such an activation through a returned callable (`receiver-head` replay, WC4). -/
+    the row supplied in the alias's entered body context and recorded under `aliasBindingCellKey`,
+    read in the state the use starts from (before the alias's own body entry). The row of an alias
+    whose own property is exported is an exported calculation: it is supplied in
+    `EvalCtx.enterExportedCalculation` (no inherited need cell, a fresh binding context; owner
+    decision 2026-12-12, option B with B1 (ii)); a local-only alias's row is supplied in the using
+    context. The key decides reuse: no reader is judged. The row's context is still MARKED with the
+    new cell (`EvalCtx.inputRecord`; the cell is the next address, `supplyNeed` allocating it) and
+    the cell's input record still opens under the activations recorded when the use started
+    (`recordCellInputs`): INERT bookkeeping since that decision, kept as C# keeps it, which no
+    reader is judged against (`judgeRetainedCellReuse` has no caller) and no note refuses (no
+    detached evaluation is served). -/
 def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
   let state ← get
   let key := aliasBindingCellKey wired ctx state
   match lookupAliasCell key state.aliasCells with
   | some address => pure address
   | none =>
-    let declaringCtx ← enterAlgorithmBody wired (aliasCellContext wired ctx state) []
+    let rowCtx ← if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx
+    let declaringCtx ← enterAlgorithmBody wired rowCtx []
     let entered ← get
     let address ← supplyNeed target { declaringCtx with inputRecord := some entered.needs.size } []
     recordCellInputs address state.lexicalActivations.size (aliasReuseRefusal wired)
@@ -9008,7 +9065,9 @@ def CellRecords.admit (inputs : CellRecords) (cell detachedBefore : Nat) (owners
               return ((), { noted with records := admitReaderAt cell (owners.filter (· < detachedBefore)) reader noted.records })
         | none => .ok ((), { inputs with records := admitReaderAt cell (owners.filter (· < detachedBefore)) reader inputs.records })
 
-/-- THE JUDGMENT of a reuse of the retained cell at `cell` by the reader `ctx` (ledger R-1), BEFORE the
+/-- DELETED RULE, INERT DEFINITION (owner decision of 2026-12-12, option B): no reader is judged — the
+    key decides reuse — so this has no caller. As it was defined:
+    THE JUDGMENT of a reuse of the retained cell at `cell` by the reader `ctx` (ledger R-1), BEFORE the
     channel runs (`CellRecords.admit` over the reader's watermark, detached owners and input record):
     the refusal of a reader that detaches an input the cell is known to have read, in the state it
     started from — nothing of the cell runs for it — or the admission of the reader. A step of the
@@ -9016,7 +9075,10 @@ def CellRecords.admit (inputs : CellRecords) (cell detachedBefore : Nat) (owners
 def judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) : EvalM Unit :=
   cellInputsStep (fun inputs => inputs.admit cell ctx.detachedBefore ctx.detachedOwners ctx.inputRecord)
 
-/-- THE REUSE OF A RETAINED BINDING CELL (ledger R-1, DETACHED REUSE, November 2026): a reader's use of
+/-- DELETED RULE, INERT DEFINITION (owner decision of 2026-12-12, option B): every use of a retained
+    cell's channel is that channel itself (`aliasValue`, the runtime alias step, the value view's demand),
+    so this has no caller. As it was defined:
+    THE REUSE OF A RETAINED BINDING CELL (ledger R-1, DETACHED REUSE, November 2026): a reader's use of
     the VALUE or CALLABLE channel `channel` of the cell at `cell`.
     1. THE READER IS JUDGED FIRST (`judgeRetainedCellReuse`). When the cell's computation is known to
        have read an input of an activation DETACHED in `ctx`, the use is the cell's own refusal
@@ -9049,14 +9111,13 @@ inductive RuntimeAliasStep where
     runtime-target alias `owner`'s binding cell (`aliasBindingCell`), projected. Absence of an
     identity is `terminal` (`runtimeAliasStep_absence_is_terminal`); a supplied identity continues
     the chase — at ANY arity (L-RUN, M4★: no eligibility gate); a projection FAILURE propagates
-    unchanged — it is never absence (`runtimeAliasStep_failure_propagates`). The projection is a
-    REUSE of the cell (`reuseRetainedCell`, ledger R-1): a reader that detaches an activation the
-    cell's computation read through is refused. Production: `resolveAliasChase` installs
+    unchanged — it is never absence (`runtimeAliasStep_failure_propagates`). The key decides reuse: no
+    reader is judged (owner decision 2026-12-12, option B). Production: `resolveAliasChase` installs
     `projectNeedCallable`. C#: the runtime arm of `Evaluator.ResolveAliasTarget`. -/
 def runtimeAliasStepWith (project : Nat → EvalM (Option Algorithm)) (owner : Algorithm) (target : Expr)
     (ctx : EvalCtx) : EvalM RuntimeAliasStep := do
   let cell ← aliasBindingCell owner target ctx
-  match ← reuseRetainedCell cell ctx (project cell) with
+  match ← project cell with
   | none => pure .terminal
   | some identity => pure (.continue identity)
 
@@ -12511,7 +12572,7 @@ def EvalBody.aliasStepIsRuntime (rec : EvalRec) (step : Algorithm) (target : Exp
     property-lifetime key (`aliasBindingCellKey`), so a computed receiver (`A = Mk(5).Algorithm`) is
     evaluated once whatever observes it first, and no alias owns a cache entry of its own. A parameter row is its property
     body's ordinary parameter read, which demands that parameter's own cell. Never a CALLABLE
-    projection. The demand is a REUSE of the cell (`reuseRetainedCell`, ledger R-1).
+    projection. The key decides reuse: no reader is judged (owner decision 2026-12-12, option B).
     C#: `Evaluator.EvalRuntimeAliasValueCounted`. -/
 def EvalBody.aliasValue (rec : EvalRec) (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
   match wired with
@@ -12520,7 +12581,7 @@ def EvalBody.aliasValue (rec : EvalRec) (wired : Algorithm) (ctx : EvalCtx) (env
       | .param _ => rec.evalCounted target (ctx.push wired) env
       | _ => do
           let cell <- aliasBindingCell wired target ctx
-          reuseRetainedCell cell ctx (rec.demandNeedRecursive cell)
+          rec.demandNeedRecursive cell
   | other => rec.evalZeroArgumentDemandOutputCounted other ctx env
 
 /-- The STRUCTURE context the structure computations nested in one step of `resolveAliasChase` inherit
@@ -13206,8 +13267,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     if (Algorithm.output callee).isEmpty then throw (Error.missingOutput .own)
     let next <- needBindingContext ctx bindings
     if let some address ← valueViewCell? callee ctx then
-      -- A value view's demand is a REUSE of its binding cell (ledger R-1).
-      return (← reuseRetainedCell address ctx (rec.demandNeedRecursive address))
+      -- A value view's demand is its binding cell's VALUE: the key decides reuse, and no reader is
+      -- judged (owner decision 2026-12-12, option B). C#: `RetainedCellValue`, whose judgment answers null.
+      return (← rec.demandNeedRecursive address)
     -- THE CALL: its body entry is an invocation (`EvalCtx.enteringInvocation`).
     rec.evalAlgOutputCounted callee { next with enteringInvocation := true } (ValEnv.shadow env (Algorithm.params callee))
 
@@ -13557,8 +13619,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       an invocation never does — it always executes freshly and leaves the entry unchanged. The
       result is the property-level counted result; an invocation's caller applies the call's
       value boundary. The context and values are the ones the calculation runs in: the accessing
-      context's own for a local-only binding, the DETACHED context for an exported one
-      (`evalZeroArgPropertyAccessCounted`, which is the one caller).
+      context's own for a local-only binding, the entry of an exported calculation for an exported
+      one (`EvalCtx.enterExportedCalculation`; `evalZeroArgPropertyAccessCounted`, which is the one
+      caller).
       C#: `ZeroArgPropertyPublications` (`EvaluateMiss` / `Invoke`). -/
   def EvalBody.zeroArgPropertyPublication (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
     if isCacheableZeroArgPropertyAlgorithm resolvedAlgorithm then
@@ -13596,44 +13659,27 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env
 
   /-- THE ZERO-ARGUMENT PROPERTY ACCESS: the publication law (`zeroArgPropertyPublication`) entered
-      the way the binding's EXPOSURE requires (EXPORTED-DETACHED, November 2026: the evaluator
-      ENFORCES the classification it formerly trusted).
+      the way the binding's EXPOSURE requires. EXPOSURE IS STATIC (owner decision 2026-12-12, option B
+      with B1 (ii), replacing EXPORTED-DETACHED): it decides who may read a member (accessibility, checked
+      where the member is selected) and how long its value lives (the key, `zeroArgPropertyCacheKey`).
 
-      EXPORTED MEANS DETACHED. Every request of an `exported` binding — a property-style read and
-      a qualifying zero-supply invocation alike, so the miss, a re-entrant calculation and a fresh
-      invocation of an established entry — runs over the DETACHED context (`EvalCtx.detach` at the
-      number of activations recorded when the request starts, over the activations of the binding's
-      declaring chain, `chainActivations`) and NO inherited values. The activations that exist at
-      that moment stay identities, and those of the levels enclosing the binding — its enclosing
-      calls — supply no input: a captured parameter read through one finds nothing
-      (`capturedParameter`, `unknownName`), a local-only member one of them owns is inaccessible
-      (`memberAccessible?`, `localOnlyProperty`) and a local-only property keyed on one is refused
-      (below). An activation that encloses no binding being evaluated detached — the one behind a
-      callable a retained cell or another exported evaluation returned — supplies that callable's
-      own inputs to its body as always. An input an earlier attached read
-      retained in a runtime-alias binding cell is refused where the cell is reused
-      (`reuseRetainedCell`, ledger R-1). The reader's declaring chain still supplies its owning
-      invocation to `zeroArgPropertyCacheKey`.
-
-      A LOCAL-ONLY binding is requested in the accessing context, as before, except that a READ
-      keyed on a detached activation is refused before the cache is consulted
-      (`localOnlyReadRefused`): a hit would hand an enclosing call's value to the exported
-      evaluation, and no evaluation would expose it. An admitted read is an input read through that
-      activation, recorded when it happens inside a retained cell's computation
-      (`noteLocalOnlyRead`). An explicit invocation is its own fresh calculation, which the two read
-      rules above already confine.
-      C#: `Evaluator.GetOrEvaluateZeroArgPropertyResultCore` and the zero-supply invocation
-      builders (`DetachedEvaluation`). -/
+      An EXPORTED binding's calculation — a property-style read's miss, a re-entrant calculation and a
+      qualifying zero-supply invocation alike — INHERITS NOTHING FROM ITS READER: it runs in
+      `EvalCtx.enterExportedCalculation` (no inherited need cell, a fresh binding context) with no
+      values. Everything it reads it reaches lexically: a captured parameter through its lexical
+      owner's activation (`capturedParameter`; `unknownName` when the owner has none), a member
+      through the one accessibility check, a callable or value through the chain it carries. A key it
+      computes on a declaring chain with no activated level therefore names its own binding context,
+      never the reader's. A LOCAL-ONLY binding is requested in the accessing context and values. No
+      read is refused here: there is no detached evaluation and no reuse judgment of a retained
+      cell. An admitted local-only READ is still noted on the input record of the retained cell
+      whose computation makes it (`noteLocalOnlyRead`): inert bookkeeping that no reader is judged
+      against, kept as C# keeps it. C#: `Evaluator.GetOrEvaluateZeroArgPropertyResultCore` and the
+      zero-supply invocation builders (`DetachedEvaluation`). -/
   def EvalBody.evalZeroArgPropertyAccessCounted (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
     if binding.exposure.isExported then
-      let state <- get
-      -- The exported evaluation is SERVED while it runs (ledger R-1): an input read it demands in a
-      -- retained cell's computation, however deferred, is judged against the owners it detaches.
-      servingDetached (ctx.detach state.lexicalActivations.size (chainActivations resolvedAlgorithm.parent)).servingOwners
-        (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm
-          (ctx.detach state.lexicalActivations.size (chainActivations resolvedAlgorithm.parent)) [] request)
-    else if request.isRead && localOnlyReadRefused binding resolvedAlgorithm ctx then
-      throw (Error.localOnlyProperty detachedReadDescription binding.name binding.exposure)
+      let entered <- ctx.enterExportedCalculation
+      EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm entered [] request
     else do
       if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
       EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request
@@ -15864,7 +15910,7 @@ def formNeedSupply (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) : EvalM 
     not whether the selected binding is callable: an alias is a declared name
     whatever its target, so the probe must not chase it. (Until November 2026 it
     read the callable projection `lookupLexical`. Since a captured parameter
-    operation is lexical-only — EXPORTED-DETACHED — chasing a parameter-row alias
+    operation is lexical-only, chasing a parameter-row alias
     at a static site is the `unknownName` refusal of the ROW's parameter, which
     this probe would have misread as "the probed name does not resolve".) The
     selection's own "nothing provides it" is the one bare `unknownName` the
@@ -18819,7 +18865,7 @@ evidence missing, never "requires nothing".
 The derivation reads the program only through `eraseExposure`: the exposure fields a tree carries
 for transport — the members' own and their dependencies' alike — take no part in it
 (`deriveExposure_eq_of_erase_eq`). Both evaluators still ENFORCE the metadata they receive
-(`memberAccessible?`, `localOnlyReadRefused`; C# `Evaluator.IsAccessibleFrom`), and a host-built,
+(`memberAccessible?` in Lean and `Evaluator.IsAccessibleFrom` in C#), and a host-built,
 explicitly annotated tree is evaluated as supplied; `exposureAgrees` compares the classification a
 tree carries with the derived one, declaration by declaration, by name AND owner depth.
 
@@ -18829,7 +18875,7 @@ uses the prelude as the scope of every inline open target and loaded root. In a 
 publication, `deriveUnitExposure` derives the enclosing unit before locating the selected branch.
 The C# exposure-only bridge keeps Decimal128 and UTF-16 literal payloads as opaque data; the
 evaluator bridge retains its numerical domain. A META clause binder is illegal in source.
-Exposure governs accessibility and detachment; binding and invocation identity govern storage
+Exposure governs accessibility and cache scope; binding and invocation identity govern storage
 lifetime (PROP-08). -/
 
 namespace KatLang.NavigationSourceDomain
@@ -19388,7 +19434,7 @@ depends on the read and its lexical chain only.
 Out of the judgment, and refused by the evaluator when they run: a receiver known only at run time (a parameter,
 a call result, a value `.Algorithm` or another operation produces; a selection that ends `runtime`), a dot edge
 that selects no declared member and that no branch of its receiver declares (its miss route; the edge's fallback is
-never judged), host-built and host-wired trees, a detached exported evaluation and a retained alias cell. An
+never judged), host-built and host-wired trees. An
 undecided selection (`stuck`) refuses nothing. C#: `NeverPassingReadValidator`, after exposure resolution,
 `DiagnosticCode.LocalOnlyProperty`; it also judges, before selection, the written text of a clause that loads a module
 (MOD-10), which Lean, with no modules, does not model. -/

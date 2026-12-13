@@ -241,7 +241,8 @@ public static partial class Evaluator
     /// dot-edge decision (<see cref="SelectDotEdge"/>), exactly as <see cref="EvalDotCallCounted"/> decides. Each access the
     /// two admit — the head's lookup with the target steps of an <c>open</c> that provides it, an argumentless edge's
     /// member, the selected member — is noted as an input read of the retained cell whose computation makes it, and is
-    /// refused there while a detached evaluation being served detaches its owner (ledger R-1). Lean: <c>selectDotEdge</c>
+    /// refused there while a detached evaluation being served detaches its owner (ledger R-1; inert since the owner
+    /// decision of 2026-12-12, option B: no detached evaluation is served, so none is refused). Lean: <c>selectDotEdge</c>
     /// over <c>resolveDotReceiver?</c> in <c>classifyPlanRouteWith</c>. In a run that observes its consumed <c>open</c>
     /// selections, the head's lookup is attributed to the classification's site, or with <paramref name="execution"/> to
     /// the execution's (<see cref="ResolvePlanReceiverObserved"/>). A run that observes its plans' selections
@@ -273,14 +274,11 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// THE CALLEE PHASE OF A MEMBER ROUTE (ledger R-1, the held member call; owner decision 2026-12-05; Lean
+    /// THE CALLEE PHASE OF A MEMBER ROUTE (the held member call, owner decision 2026-12-05, Lean
     /// <c>NeedPlan.calleeAlong</c>, whose member route runs the ordinary callee law <c>resolveCalleeAlg</c> over the
     /// argumentless path <c>t.N</c>): EVERY execution of a plan on the member route — its VALUE and each <c>Invoke()</c> —
-    /// resolves the member path again in the plan's captured caller context, under the access state in effect at that
-    /// execution: the enclosing activations and the detached evaluations the run is serving now. It is the selection the
-    /// route's classification made (<see cref="SelectPlanDotEdge"/>), with every access it admits noted again, so a read the
-    /// cell's record now refuses — an owner a reader admitted since detaches, while that reader's evaluation is served — ends
-    /// the execution here, before the plan's supply is prepared or the member dispatched. A classification made earlier
+    /// resolves the member path again in the plan's captured caller context before the plan's supply is prepared or
+    /// the member dispatched. The same lexical activations are available on every execution. A classification made earlier
     /// (<c>.Arguments</c> or a fresh callee read) grants no lasting right to run: the route stays recorded
     /// (<see cref="PlanRouteOf"/>), and only its member is selected again. Identity resolution is otherwise state-free, so
     /// the selection repeats the route's member; a path that selected none would carry no callable identity, the computed
@@ -603,7 +601,7 @@ public static partial class Evaluator
         /// only when its CALLABLE is demanded. A racing establishment may construct a candidate that is
         /// discarded unused. Only a SUCCESSFULLY obtained transport is published (owner decision of 2026-12-06; Lean
         /// records the callee only after <c>supplyCallee</c> succeeds): a REFUSED transport — an
-        /// UNAVAILABLE parameter callee (EXPORTED-DETACHED, <see cref="NeedCell.Refusal"/>) — goes back to
+        /// UNAVAILABLE parameter callee (<see cref="NeedCell.Refusal"/>) — goes back to
         /// this caller alone and is never installed (nor does it create the observation holder), so a later
         /// establishment supplies again and transports the parameter's original cell once it is available.
         /// The first published cell wins and is never replaced; a racing refusal neither occupies the slot

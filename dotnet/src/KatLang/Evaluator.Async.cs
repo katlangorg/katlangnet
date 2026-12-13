@@ -2027,8 +2027,8 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // The exported evaluation is SERVED while it runs (ledger R-1; Lean `servingDetached`): an input
-        // read it demands in a retained cell's computation, however deferred, is judged against its watermark.
+        // INERT since the owner decision of 2026-12-12 (option B): the context detaches nothing, so the serving
+        // bracket serves no owner and no note is refused (Lean keeps no `servingDetached` here).
         var detached = DetachedEvaluation(ctx, valEnv, resolvedAlgorithm.Parent, out var values);
         detached.Budget.EnterServing(detached.ServingOwners);
         try

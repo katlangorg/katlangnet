@@ -1,6 +1,5 @@
 import KatLangArityLaws.MemberSettled
 import KatLangArityLaws.RuntimeAlias
-import KatLangArityLaws.RetainedCellReuse
 
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.PlanRouteBridge KatLang.MemberStability
 open KatLang.MemberSettled KatLang.EvaluatorCacheLaws
@@ -662,10 +661,9 @@ theorem rron_body_chase_alias (fc pr : Bool) (parent : Option ScopeCtx) (opens :
     (target : Expr) (id : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (last : Option (Algorithm × PropDef))
     (hcell : RRon P (aliasBindingCell (.alias parent opens props target id reference) target ctx))
-    (hw : ctx.detachedBefore = 0) (hu : ctx.inputRecord = none) :
+    (_hw : ctx.detachedBefore = 0) (hu : ctx.inputRecord = none) :
     RRon P (EvalBody.resolveAliasChase rec fc pr (.alias parent opens props target id reference) ctx visited last) := by
   unfold EvalBody.resolveAliasChase runtimeAliasStepWith
-  simp only [KatLang.RetainedCellReuse.reuseRetainedCell_quiet _ ctx _ hw hu]
   rr_nav
 
 omit hP hrec in
@@ -740,11 +738,11 @@ theorem cellKeyAdmits_mono {a : Algorithm} {s u : EvalState}
   | builtin b => rfl
   | conditional p op bs id => rfl
 
-/-- An alias chase may take a RUNTIME step, which reuses the alias's retained binding cell
-    (`reuseRetainedCell`, ledger R-1): judged against the reading context, whose answer follows the
-    cell's input record as the cell's computation grows. The navigation core answers such a chase where
-    that judgment is the channel itself — at the default watermark, outside every retained cell's
-    computation (`RetainedCellReuse.reuseRetainedCell_quiet`). A non-alias takes no runtime step. -/
+/-- An alias chase may take a RUNTIME step, which reuses the alias's retained binding cell. Since the owner
+    decision of 2026-12-12 (option B) the key decides that reuse and no reader is judged, so the step is the
+    cell's channel in every context. The navigation core still answers such a chase only at the default
+    watermark, outside every retained cell's computation, as it did when the reuse was judged: the premise is
+    kept as it was stated. A non-alias takes no runtime step. -/
 def chaseQuiet (a : Algorithm) (ctx : EvalCtx) : Bool :=
   match a with
   | .alias .. => ctx.detachedBefore == 0 && ctx.inputRecord.isNone

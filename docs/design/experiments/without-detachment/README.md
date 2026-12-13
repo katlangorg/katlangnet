@@ -1,6 +1,8 @@
 # The without-detachment replay (December 2026)
 
-This replay compares today's detached evaluation of exported properties with three other rules. The first is the
+This historical replay requires the evaluator and test seams from before the rule change. Commit `8483ed50` contains the kit and those inputs together. In these instructions `today` means that earlier evaluator. The current evaluator implements `fresh`.
+
+The replay compares detached evaluation of exported properties with three other rules. The first is the
 candidate rule the owner asked to model on 2026-12-11: exposure is static, a computation reads what it lexically reaches,
 and there is no detached evaluation and no retained-cell judgment. The second is the narrower change its counterexample
 suggested: an exported calculation starts with empty inherited tiers, nothing else. The third, added on 2026-12-13, is the

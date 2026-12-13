@@ -196,8 +196,10 @@ theorem protected_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Acti
             exact fun p hp => ⟨hp, (hk p hp).2⟩
   · exact hcalc s
 
-/-- EXPORTED-DETACHED: the access is the publication law in the context its binding's exposure
-    requires (the detached context for an exported binding), or a refusal that writes nothing. -/
+/-- The access is the publication law in the context its binding's exposure requires: the entry of an exported
+    calculation for an exported binding (owner decision 2026-12-12, option B with B1 (ii)), whose minted binding
+    context keeps every key and entry; for a local-only one its own context, after a read's note (inert
+    bookkeeping), or the note's refusal, which writes nothing. -/
 theorem protected_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
@@ -206,22 +208,25 @@ theorem protected_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveP
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · simp only [EvalM.bind_runState, get_runState]
-    exact pres_servingDetached_field _
-      (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request) s
-  · split
-    · exact ActiveProtected.refl s
-    · -- An admitted read first notes its input (ledger R-1), which keeps every key and entry.
-      rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
-        resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
-      · -- The read refused below an admitted reader (ledger R-1, deferred reads): the starting state.
-        rw [heq]
-        exact ActiveProtected.refl s
+  · -- The entry of an exported calculation mints a binding context, which keeps every key and entry.
+    have hentry : (ctx.enterExportedCalculation).runState s =
+        (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
+          { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
+    simp only [EvalM.bind_runState, hentry]
+    have hst : ActiveProtected s { s with nextBindingContext := s.nextBindingContext + 1 } :=
+      fun key hk => ⟨hk, rfl⟩
+    exact hst.trans (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
+  · -- A read first notes its input (inert bookkeeping), which keeps every key and entry.
+    rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
+      resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
+    · -- The note's refusal (none since 2026-12-12: no reader is admitted): the starting state.
       rw [heq]
-      have hst : ActiveProtected s t := fun key hk => by
-        rw [hframe]
-        exact ⟨hk, rfl⟩
-      exact hst.trans (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
+      exact ActiveProtected.refl s
+    rw [heq]
+    have hst : ActiveProtected s t := fun key hk => by
+      rw [hframe]
+      exact ⟨hk, rfl⟩
+    exact hst.trans (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
 
 /-- One evaluator step over a preserving answer, for every `EvalCall` constructor. -/
 theorem protected_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c)) :
@@ -279,17 +284,14 @@ theorem request_unfolds (hc : ProductionCompletes (evalUnbounded (requestCall k 
       (evalUnbounded (requestCall k owner binding a ctx env request)).runState s :=
   production_unfolds _ s hc
 
-/-- THE REQUEST RUNS THE PUBLICATION LAW IN ITS OWN CONTEXT (EXPORTED-DETACHED, November 2026). The
-    access is the publication law (`EvalBody.zeroArgPropertyPublication`) entered the way the
-    binding's exposure requires, so the request laws below speak of the context `ctx`, `env` only
-    for a request whose law runs THERE:
-    * every LOCAL-ONLY request that is not a refused detached read (`local_only_runs_in_own_context`);
-    * an EXPORTED request issued from a context that is already detached at the entry state, while
-      the input records serve its watermark (`detached_exported_runs_in_own_context`: a request made
-      inside the exported evaluation whose context it is). Any other exported request runs the same
-      law, served, over `ctx.detach s.lexicalActivations.size (chainActivations a.parent)` and no values
-      (`DetachedEvaluation.exported_access_is_detached`), under the SAME key
-      (`WhileRoundProduction.cacheKey_exported_context_free`): apply the laws at that context. -/
+/-- THE REQUEST RUNS THE PUBLICATION LAW IN ITS OWN CONTEXT. The access is the publication law
+    (`EvalBody.zeroArgPropertyPublication`) entered the way the binding's exposure requires, so the request laws
+    below speak of the context `ctx`, `env` only for a request whose law runs THERE: every LOCAL-ONLY request
+    outside every retained cell's computation (`local_only_runs_in_own_context`). An EXPORTED request runs the same
+    law over the entry of its calculation (`EvalCtx.enterExportedCalculation`, which mints a binding context) and no
+    values (owner decision 2026-12-12, option B with B1 (ii)), under the SAME key
+    (`WhileRoundProduction.cacheKey_exported_context_free`): apply the laws at that context and the state it
+    leaves. -/
 def RunsInOwnContext (request : ZeroArgPropertyRequest) : Prop :=
   (EvalBody.evalZeroArgPropertyAccessCounted evalUnbounded k owner binding a ctx env request).runState s =
     (EvalBody.zeroArgPropertyPublication evalUnbounded k owner binding a ctx env request).runState s
@@ -301,14 +303,6 @@ theorem local_only_runs_in_own_context (hlocal : binding.exposure.isExported = f
   unfold RunsInOwnContext
   rw [KatLang.DetachedEvaluation.local_only_access_is_attached_unmarked evalUnbounded k owner binding a ctx env request
     hlocal hadmitted hunmarked]
-
-theorem detached_exported_runs_in_own_context (hexported : binding.exposure.isExported = true)
-    (hctx : ctx.detach s.lexicalActivations.size (chainActivations a.parent) = ctx) (henv : env = [])
-    (hserved : ctx.servingOwners.all s.cellInputs.serving.contains = true) :
-    RunsInOwnContext k owner binding a ctx env s request := by
-  unfold RunsInOwnContext
-  rw [KatLang.DetachedEvaluation.exported_access_is_detached_served evalUnbounded k owner binding a ctx env request s
-    hexported (by rw [hctx]; exact hserved), hctx, henv]
 
 /-- **Reentrant requests keep the key absent**: a read or an invocation of an active, absent key
     leaves that key absent. It says nothing of the rest of the state: other keys may publish. -/
@@ -459,8 +453,9 @@ theorem established_entry_stays (calleeName : String) (v : CountedResult)
     exact invocation_with_entry_is_fresh evalUnbounded k owner binding a ctx env s calleeName v hc hhit⟩
 
 /-- **…and later bare reads reuse it**: after ANY production operation, a read whose computed key
-    is the established key returns the entry and changes nothing. That the read computes that key
-    is its premise (`hsame`): owner-context stability is `OwnerContextStability`, not this module. -/
+    is the established key returns the entry and changes nothing but, for an exported binding, the binding
+    context its entry mints (`WhileRoundProduction.hitState`, owner decision 2026-12-12). That the read computes
+    that key is its premise (`hsame`): owner-context stability is `OwnerContextStability`, not this module. -/
 theorem established_entry_read_after (c : EvalCall) (key : ZeroArgPropertyCacheKey) (v : CountedResult)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
     (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache key = some v)
@@ -468,7 +463,7 @@ theorem established_entry_read_after (c : EvalCall) (key : ZeroArgPropertyCacheK
     (hadmitted : localOnlyReadRefused binding a ctx = false)
     (hquiet : binding.exposure.isExported = false → ctx.inputRecord = none) :
     (evalZeroArgPropertyAccessCounted k owner binding a ctx env).runState ((evalUnbounded c).runState s).2 =
-      (.ok v, ((evalUnbounded c).runState s).2) := by
+      (.ok v, WhileRoundProduction.hitState binding ((evalUnbounded c).runState s).2) := by
   refine WhileRoundProduction.property_cache_hit_production k owner binding a ctx env _ v hc ?_ hadmitted hquiet
   rw [show zeroArgPropertyCacheKey k owner binding ctx env
       (propertyOwnerBindingContext a.parent ((evalUnbounded c).runState s).2)

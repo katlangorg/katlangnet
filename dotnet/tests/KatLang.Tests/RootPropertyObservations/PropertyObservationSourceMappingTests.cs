@@ -238,13 +238,13 @@ public class PropertyObservationSourceMappingTests
     }
 
     [Fact]
-    public void HostBuilt_ExportedPropertyReadingLocalOnlyRootMetadata_IsRefused()
+    public void HostBuilt_ExportedPropertyReadingLocalOnlyRootMetadata_ReadsIt_AndOnlyTheExportedOneIsObserved()
     {
-        // EXPORTED-DETACHED: an exported property is evaluated detached from the activations that
-        // exist when it starts, and a local-only property is keyed on one of them — the root's
-        // here. A host tree that declares `B = A` exported over a local-only `A` is mis-exposed
-        // (the front end would classify `B` with `A`), and the read is refused before the cache
-        // is consulted instead of publishing a run-wide value computed from an activation.
+        // A host tree that declares `B = A` exported over a local-only `A` is mis-exposed (the front
+        // end would classify `B` with `A`). An exported calculation inherits nothing from its reader
+        // (owner decision 2026-12-12, option B), and `A` requires no call, so `B`'s calculation reads
+        // it: the run's value is `A`'s, and only the exported `B` is a root observation. (Under
+        // EXPORTED-DETACHED the read was refused before the cache was consulted.)
         var localOnly = new Property("A", Body(new Expr.Num(1)), Exposure: PropertyExposure.LocalOnlyConditionalAlgorithm)
         {
             DeclarationSpans = [SpanA],
@@ -252,9 +252,8 @@ public class PropertyObservationSourceMappingTests
         var exported = new Property("B", Body(new Expr.Resolve("A"))) { DeclarationSpans = [SpanB] };
         var (result, snapshot, _) = RunHostBuilt(Root([localOnly, exported], new Expr.Resolve("B")));
 
-        Assert.True(result.IsError);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, KatLangError.FromEvalError(result.Error).Code);
-        Assert.Empty(snapshot);
+        Assert.False(result.IsError, result.ToString());
+        Assert.Equal(["B"], snapshot.Select(o => o.Name));
     }
 
     [Fact]

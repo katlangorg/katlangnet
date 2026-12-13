@@ -388,7 +388,6 @@ public class LeanLocalOnlyReasonPatternTests
             "dotnet/tests/KatLang.Tests/HostParentDifferential/HeldPlanEventTrace.cs",
             "dotnet/tests/KatLang.Tests/ExposureCensus/CensusLean.cs", "lean/SemanticExplorerCases.lean",
             "lean/CoreTests/PlannedLoopTempFamily.lean", "lean/CoreTests/SemanticGeneratedCases.lean",
-            "lean/KatLangArityLaws/HeapInsertionCellsBornGuards.lean",
             "lean/CoreTests/FrontEndDecisionCases.lean", "lean/KatLangArityLaws/InvocationRouteGuards.lean",
             "dotnet/tests/KatLang.Tests/FrontEndDecisionLeanArtifactTests.cs",
         })

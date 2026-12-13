@@ -582,24 +582,13 @@ theorem SoundI.modify_tickCounter {P : Array NeedCell → Prop} :
 
 attribute [vt_spec] SoundI.modify_tickCounter
 
-/-- The context a binding cell's row is supplied in (`aliasCellContext`, EXPORTED-DETACHED; ledger R-1)
-    is valid wherever the using context is: it is that context, its detached form, whose need tier is
-    empty, or the context reattached at its declaring level's watermark, whose need tier is the using
-    context's. -/
-theorem validCtx_aliasCellContext {h : Array NeedCell} {wired : Algorithm} {ctx : EvalCtx} {s : EvalState}
-    (vc : ValidCtx h ctx) : ValidCtx h (aliasCellContext wired ctx s) := by
-  unfold aliasCellContext
-  split
-  · show ValidNeedEnv h []
-    exact fun _ hm => (by cases hm)
-  · split <;> exact vc
-
 /-- **The `aliasCells` write point.** -/
 theorem aliasBindingCellRecorded_spec {P : Array NeedCell → Prop} {wired : Algorithm} {target : Expr}
     {ctx : EvalCtx} (hreq : ∀ h, P h → ValidCtx h ctx) :
     SoundI P (aliasBindingCellRecorded wired target ctx) (fun a h => a < h.size) := by
   unfold aliasBindingCellRecorded; vt_tac
-  exact fun h hp => ⟨validCtx_aliasCellContext (hreq h hp.1), VEV.nil⟩
+  -- The row of an exported alias enters its calculation (owner decision 2026-12-12): no inherited need cell.
+  exact fun h _ => show ValidNeedEnv h [] from fun _ hm => by cases hm
 
 theorem aliasBindingCell_spec {P : Array NeedCell → Prop} {wired : Algorithm} {target : Expr}
     {ctx : EvalCtx} (hreq : ∀ h, P h → ValidCtx h ctx) :

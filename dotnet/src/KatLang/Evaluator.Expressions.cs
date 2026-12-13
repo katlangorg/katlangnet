@@ -890,7 +890,8 @@ public static partial class Evaluator
     /// 2. Otherwise the name is unbound: <see cref="EvalError.UnknownName"/> at the read
     ///    (<see cref="UnboundParameter"/>). A captured parameter whose lexical owner has no usable
     ///    activation is unbound by construction (<see cref="CapturedParameterActivation"/>): the read
-    ///    never falls back to a caller's tiers (EXPORTED-DETACHED: captured reads are lexical-only).
+    ///    never falls back to a caller's tiers (captured reads are lexical-only; the rule of EXPORTED-DETACHED,
+    ///    November 2026, that the owner decision of 2026-12-12 kept when it replaced detached evaluation).
     /// (The legacy counted and algorithm-channel tiers that sat between them had no
     /// production writer and were retired on 2026-10-13 with their Lean counterparts.)
     /// </summary>

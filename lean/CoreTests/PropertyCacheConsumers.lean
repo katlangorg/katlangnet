@@ -24,8 +24,10 @@ open KatLang (resolve param num)
 -- Evidence without host operations: `A`'s body is the call `Id([1, 2])` and
 -- `N`'s is `Id(7)` (`.string` converts a NUMERIC receiver), and every call opens
 -- exactly ONE binding context (`EvalState.nextBindingContext`, allocated by
--- `EvalCtx.bindParameters`), so the contexts a run opens count how often a
--- property's body ran plus the calls the consumer itself makes. Before the
+-- `EvalCtx.bindParameters`), as does every read of an exported property — every
+-- property here — the entry of its calculation, a hit as well as a miss
+-- (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`), so the contexts a run opens count how often a property's body
+-- ran, plus one per read, plus the calls the consumer itself makes. Before the
 -- consumer-transparency rule, every builtin VALUE slot and the `.string`
 -- receiver re-ran the property's body and opened one context more than these
 -- guards allow.
@@ -84,20 +86,22 @@ def entriesNamed (name : String) (out : List KatLang.Expr) : Option Nat :=
   | .error _ => none
 
 /-- Reading `name` and then consuming it through `consumer` opens exactly the
-    contexts of the single read plus the consumer's `ownCalls`: the property's
-    body ran ONCE and the consumer received its cached value. -/
-def consumerReusesTheReadOf (name : String) (consumer : KatLang.Expr) (ownCalls : Nat) : Bool :=
-  contextsOpened [resolve name, consumer] == (contextsOpened [resolve name]).map (· + ownCalls)
+    contexts of the single read plus the consumer's `ownCalls` and one entry for
+    each of the consumer's `reads` of `name` (the entry of the exported
+    calculation, which a hit opens too): the property's body ran ONCE and the
+    consumer received its cached value. -/
+def consumerReusesTheReadOf (name : String) (consumer : KatLang.Expr) (ownCalls : Nat) (reads : Nat := 1) : Bool :=
+  contextsOpened [resolve name, consumer] == (contextsOpened [resolve name]).map (· + ownCalls + reads)
     && entriesNamed name [resolve name, consumer] == some 1
 
-def consumerReusesTheRead (consumer : KatLang.Expr) (ownCalls : Nat) : Bool :=
-  consumerReusesTheReadOf "A" consumer ownCalls
+def consumerReusesTheRead (consumer : KatLang.Expr) (ownCalls : Nat) (reads : Nat := 1) : Bool :=
+  consumerReusesTheReadOf "A" consumer ownCalls reads
 
--- The single read itself runs A's body once and stores one entry.
-#guard contextsOpened [resolve "A"] == some 1
+-- The single read itself runs A's body once and stores one entry (its entry and A's `Id`).
+#guard contextsOpened [resolve "A"] == some 2
 #guard entriesNamed "A" [resolve "A"] == some 1
--- Repeated value access: still once.
-#guard contextsOpened [resolve "A", resolve "A", resolve "A"] == some 1
+-- Repeated value access: still once (one entry per read, one `Id`).
+#guard contextsOpened [resolve "A", resolve "A", resolve "A"] == some 4
 
 -- An ALIAS receiver of the `.string` intrinsic reads its VALUE terminal's cached entry (OD-E, M4★):
 -- a reference `RN = N`, a carrier `CN = { N }` and an inline carrier `{ N }` alike reuse N's one read,
@@ -138,8 +142,8 @@ def consumerReusesTheRead (consumer : KatLang.Expr) (ownCalls : Nat) : Bool :=
 #guard consumerReusesTheRead (.call (resolve "reduce") [resolve "A", resolve "Add", num 0]) 2
 -- The `.string` intrinsic, and the numeric consumers.
 #guard consumerReusesTheReadOf "N" (.dotCall (resolve "N") "string" none) 0
-#guard consumerReusesTheReadOf "N" (.call (resolve "if") [.compare .gt (resolve "N") (num 5), resolve "N", num 0]) 0
-#guard consumerReusesTheReadOf "N" (.binary .add (resolve "N") (resolve "N")) 0
+#guard consumerReusesTheReadOf "N" (.call (resolve "if") [.compare .gt (resolve "N") (num 5), resolve "N", num 0]) 0 2
+#guard consumerReusesTheReadOf "N" (.binary .add (resolve "N") (resolve "N")) 0 2
 #guard consumerReusesTheReadOf "N" (.call (resolve "sum") [resolve "N"]) 0
 -- User algorithms: one context for the call itself, none for A.
 #guard consumerReusesTheRead (.call (resolve "Stats") [resolve "A"]) 1
@@ -149,52 +153,53 @@ def consumerReusesTheRead (consumer : KatLang.Expr) (ownCalls : Nat) : Bool :=
 #guard consumerReusesTheReadOf "N" (.dotCall (resolve "N") "Show" none) 1
 -- Value positions that always read the cache.
 #guard consumerReusesTheRead (.index (resolve "A") [num 0]) 0
-#guard consumerReusesTheRead (.listLiteral [resolve "A", resolve "A"]) 0
-#guard consumerReusesTheRead (.capture [resolve "A", resolve "A"]) 0
-#guard consumerReusesTheRead (.compare .eq (resolve "A") (resolve "A")) 0
+#guard consumerReusesTheRead (.listLiteral [resolve "A", resolve "A"]) 0 2
+#guard consumerReusesTheRead (.capture [resolve "A", resolve "A"]) 0 2
+#guard consumerReusesTheRead (.compare .eq (resolve "A") (resolve "A")) 0 2
 
 -- The consumer ORDER does not matter: a builtin slot that reads first stores the
 -- entry every later read reuses.
-#guard contextsOpened [.call (resolve "sum") [resolve "A"], resolve "A", .dotCall (resolve "A") "max" none] == some 1
-#guard contextsOpened [.dotCall (resolve "N") "string" none, resolve "N", .call (resolve "Show") [resolve "N"]] == some 2
+#guard contextsOpened [.call (resolve "sum") [resolve "A"], resolve "A", .dotCall (resolve "A") "max" none] == some 4
+#guard contextsOpened [.dotCall (resolve "N") "string" none, resolve "N", .call (resolve "Show") [resolve "N"]] == some 5
 #guard contextsOpened [.call (resolve "if") [.boolLiteral true, resolve "A", num 0],
-                       .call (resolve "Stats") [resolve "A"], .dotCall (resolve "A") "max" none] == some 2
+                       .call (resolve "Stats") [resolve "A"], .dotCall (resolve "A") "max" none] == some 5
 
 -- A structurally navigated member: every consumer shares the member's one entry.
-#guard contextsOpened [.dotCall (resolve "Box") "V" none] == some 1
+#guard contextsOpened [.dotCall (resolve "Box") "V" none] == some 2
 #guard contextsOpened [.dotCall (resolve "Box") "V" none,
                        .dotCall (.dotCall (resolve "Box") "V" none) "string" none,
                        .call (resolve "sum") [.dotCall (resolve "Box") "V" none],
                        .call (resolve "if") [.boolLiteral true, .dotCall (resolve "Box") "V" none, num 0],
-                       .dotCall (.dotCall (resolve "Box") "V" none) "sum" none] == some 1
+                       .dotCall (.dotCall (resolve "Box") "V" none) "sum" none] == some 6
 -- ... whichever spelling reads it first.
 #guard contextsOpened [.dotCall (.dotCall (resolve "Box") "V" none) "string" none,
-                       .dotCall (resolve "Box") "V" none] == some 1
+                       .dotCall (resolve "Box") "V" none] == some 3
 
 --------------------------------------------------------------------------------
 -- Explicit invocation is fresh; it may establish, but never replaces, the entry
 --------------------------------------------------------------------------------
--- `A()` is one call context plus A's body's own `Id` call. CACHE-PUB-1 (October 22
+-- `A()` is its entry, one call context and A's body's own `Id` call; a read is its entry, plus
+-- the `Id` call on a miss (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`). CACHE-PUB-1 (October 22
 -- 2026): an explicit zero-supply invocation never READS the entry, but the owning one
 -- of an EMPTY entry establishes it.
 
 -- `A, A(), A`: the ordinary read stores; the explicit call runs afresh; the last
 -- read reuses the FIRST entry.
-#guard contextsOpened [resolve "A", .call (resolve "A") [], resolve "A"] == some 3
+#guard contextsOpened [resolve "A", .call (resolve "A") [], resolve "A"] == some 6
 #guard entriesNamed "A" [resolve "A", .call (resolve "A") [], resolve "A"] == some 1
 -- `A(), A, A`: the explicit call establishes the entry; both reads reuse it (formerly
--- the call stored nothing and the first read evaluated again: 3 contexts).
-#guard contextsOpened [.call (resolve "A") [], resolve "A", resolve "A"] == some 2
+-- the call stored nothing and the first read evaluated again).
+#guard contextsOpened [.call (resolve "A") [], resolve "A", resolve "A"] == some 5
 #guard entriesNamed "A" [.call (resolve "A") [], resolve "A", resolve "A"] == some 1
 -- `A(), A()`: two fresh evaluations; the first establishes the one entry (formerly none).
-#guard contextsOpened [.call (resolve "A") [], .call (resolve "A") []] == some 4
+#guard contextsOpened [.call (resolve "A") [], .call (resolve "A") []] == some 6
 #guard entriesNamed "A" [.call (resolve "A") [], .call (resolve "A") []] == some 1
 -- An explicit call inside a builtin slot is still an explicit call.
-#guard contextsOpened [resolve "A", .call (resolve "sum") [.call (resolve "A") []]] == some 3
+#guard contextsOpened [resolve "A", .call (resolve "sum") [.call (resolve "A") []]] == some 5
 -- Explicitly invoking a FORWARDED callable is an explicit call too: passing A to
 -- `Call0` demands no VALUE (Model C, NEED-06), and `f()` runs A's body afresh;
 -- the root read of A is the one cached read.
-#guard contextsOpened [resolve "A", .call (resolve "Call0") [resolve "A"]] == some 4
+#guard contextsOpened [resolve "A", .call (resolve "Call0") [resolve "A"]] == some 6
 
 --------------------------------------------------------------------------------
 -- Cache identity follows the resolved binding, never the spelling
@@ -220,8 +225,9 @@ def shadowedBindingsStaySeparate : Bool :=
         Result.sequenceValue [Result.atom 3, Result.atom 3, Result.str "3"],
         Result.atom 3,
         Result.sequenceValue [Result.atom 3, Result.atom 3, Result.str "3"] ], state) =>
-      -- root A once, Inner's A once; Inner itself is a cached zero-parameter read
-      state.nextBindingContext - 1 == 2
+      -- root A once, Inner's A once (one `Id` each); Inner itself is a cached zero-parameter read,
+      -- and each of the eight reads opens its entry
+      state.nextBindingContext - 1 == 10
         && (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == "A")).length == 2
         && (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == "Inner")).length == 1
   | _ => false
@@ -355,18 +361,19 @@ def q03Run (out : List KatLang.Expr) : Option (Result × Nat × Nat) :=
 -- unlifted, and the zero-argument demand law sends them through the cache.
 #guard liftsBareValueReference (Algorithm.parameterPatterns q03OnlyAlg) == false
 #guard isCacheableZeroArgPropertyAlgorithm q03OnlyAlg
--- The Q-03 tree: 14 from ONE evaluation of Only (its binder and Id), one entry.
-#guard q03Run [resolve "Twice"] == some (.atom 14, 2, 1)
+-- The Q-03 tree: 14 from ONE evaluation of Only (its binder and Id), one entry; each of the three
+-- reads (Twice, and Only twice) opens its entry.
+#guard q03Run [resolve "Twice"] == some (.atom 14, 5, 1)
 -- The superseded tree: the same 14, but TwiceLifted's binder plus TWO fresh
 -- evaluations of Only (binder and Id each). Each `Only(xs*)` spreads the EMPTY
 -- collected list, so its effective supply is zero: the first is Only's owning
 -- zero-supply invocation and establishes ONE entry (CACHE-PUB-1; formerly none).
-#guard q03Run [resolve "TwiceLifted"] == some (.atom 14, 5, 1)
+#guard q03Run [resolve "TwiceLifted"] == some (.atom 14, 8, 1)
 -- A bare read beside the formula shares that one evaluation.
-#guard q03Run [resolve "Only", resolve "Twice"] == some (.sequenceValue [.atom 7, .atom 14], 2, 1)
+#guard q03Run [resolve "Only", resolve "Twice"] == some (.sequenceValue [.atom 7, .atom 14], 6, 1)
 -- The explicit call stays fresh and leaves the established entry unchanged: `Only, Only(), Only`.
 #guard q03Run [resolve "Only", .call (resolve "Only") [], resolve "Only"]
-  == some (.sequenceValue [.atom 7, .atom 7, .atom 7], 4, 1)
+  == some (.sequenceValue [.atom 7, .atom 7, .atom 7], 7, 1)
 
 --------------------------------------------------------------------------------
 -- CACHE-OWNER-D2: every call boundary is a fresh binding context (October 2026)
@@ -500,20 +507,23 @@ def d4Observe (extra : List PropDef) (aliasName : Ident) (rows : List Expr) : Op
 def d4Calls (name : Ident) (n : Nat) : List Expr := List.replicate n (.call (.resolve name) [])
 
 /-- The observation fields a transparent alias shares with its direct spelling: everything but
-    the alias's own binding cell (one alias cell and its need cells). -/
-def d4Visible (observation : Option D4Observation) : Option (Result × Nat × Nat × Nat × List Bool) :=
-  observation.map fun o => (o.value, o.v, o.b, o.contexts, o.calleesCompleted)
+    the alias's own binding cell (one alias cell and its need cells) and the binding contexts. Every
+    read of an exported property opens the entry of its calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`), so the alias — whose cell's row reads `R1` once, in its own exported
+    calculation — and the direct spelling, which reads `R1` at every use, open different numbers of
+    contexts; each `d4Observe` guard pins its own count. -/
+def d4Visible (observation : Option D4Observation) : Option (Result × Nat × Nat × List Bool) :=
+  observation.map fun o => (o.value, o.v, o.b, o.calleesCompleted)
 
 -- Every `A1()` is the fresh zero-supply call `B()` of R1's plan callee: one new binding
 -- context and one new local-only `V` entry per call; `B`'s own entry is established by the
 -- first call (CACHE-PUB-1) and never replaced; the callee cell's VALUE is never demanded, and
 -- the alias owns no entry.
 #guard d4Observe [d4A1] "A1" (d4Calls "A1" 1)
-  == some { value := .atom 3, v := 1, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 4, calleesCompleted := [false] }
+  == some { value := .atom 3, v := 1, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 6, calleesCompleted := [false] }
 #guard d4Observe [d4A1] "A1" (d4Calls "A1" 2)
-  == some { value := .sequenceValue [.atom 3, .atom 3], v := 2, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 5, calleesCompleted := [false] }
+  == some { value := .sequenceValue [.atom 3, .atom 3], v := 2, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 7, calleesCompleted := [false] }
 #guard d4Observe [d4A1] "A1" (d4Calls "A1" 3)
-  == some { value := .sequenceValue [.atom 3, .atom 3, .atom 3], v := 3, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 6, calleesCompleted := [false] }
+  == some { value := .sequenceValue [.atom 3, .atom 3, .atom 3], v := 3, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 8, calleesCompleted := [false] }
 -- ... exactly the visible state of the direct spelling `R1.Algorithm()`, call for call.
 #guard d4Visible (d4Observe [d4A1] "A1" (d4Calls "A1" 1)) == d4Visible (d4Observe [] "A1" [d2Call "R1"])
 #guard d4Visible (d4Observe [d4A1] "A1" (d4Calls "A1" 2)) == d4Visible (d4Observe [] "A1" [d2Call "R1", d2Call "R1"])
@@ -522,7 +532,7 @@ def d4Visible (observation : Option D4Observation) : Option (Result × Nat × Na
 -- The bare `A1` is the binding cell's VALUE, read once: it completes the callee cell and
 -- reads `B` through its property entry, like the bare `R1.Algorithm`.
 #guard d4Observe [d4A1] "A1" [.resolve "A1", .resolve "A1"]
-  == some { value := .sequenceValue [.atom 3, .atom 3], v := 1, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 3, calleesCompleted := [true] }
+  == some { value := .sequenceValue [.atom 3, .atom 3], v := 1, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 5, calleesCompleted := [true] }
 #guard d4Visible (d4Observe [d4A1] "A1" [.resolve "A1", .resolve "A1"])
   == d4Visible (d4Observe [] "A1" [.dotCall (.resolve "R1") "Algorithm" none, .dotCall (.resolve "R1") "Algorithm" none])
 -- M06: three `H` activations make three alias cells (one per declaring activation, L-RUN) and
@@ -530,7 +540,7 @@ def d4Visible (observation : Option D4Observation) : Option (Result × Nat × Na
 -- follows the PLAN: two callee cells (R1's, R2's), two `B` entries — the visible state of
 -- `H(r) = r.Algorithm() * 100 + r.Algorithm()`.
 #guard d4Observe [d4H] "A" [.call (.resolve "H") [.resolve "R1"], .call (.resolve "H") [.resolve "R1"], .call (.resolve "H") [.resolve "R2"]]
-  == some { value := .sequenceValue [.atom 303, .atom 303, .atom 404], v := 6, b := 2, aliasEntries := 0, needs := 14, aliasCells := 3, contexts := 14, calleesCompleted := [false, false] }
+  == some { value := .sequenceValue [.atom 303, .atom 303, .atom 404], v := 6, b := 2, aliasEntries := 0, needs := 14, aliasCells := 3, contexts := 17, calleesCompleted := [false, false] }
 /-- `H(r) = r.Algorithm() * 100 + r.Algorithm()`: `d4H` with its alias written out. -/
 def d4HDirect : PropDef := privateProp "H" (alg ["r"] [] []
   [.binary .add (.binary .mul (.dotCall (.param "r") "Algorithm" (some [])) (.num 100)) (.dotCall (.param "r") "Algorithm" (some []))])
@@ -542,7 +552,7 @@ def d4HDirect : PropDef := privateProp "H" (alg ["r"] [] []
 -- reading `B`'s established entry — the visible state of the property-held receiver
 -- `R1 = F(3)` / `R1.Algorithm(), R1.Algorithm(), R1.Algorithm`, never that of re-running `F(3)`.
 #guard d4Observe [d4AM] "AM" [.call (.resolve "AM") [], .call (.resolve "AM") [], .resolve "AM"]
-  == some { value := .sequenceValue [.atom 3, .atom 3, .atom 3], v := 2, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 5, calleesCompleted := [true] }
+  == some { value := .sequenceValue [.atom 3, .atom 3, .atom 3], v := 2, b := 1, aliasEntries := 0, needs := 6, aliasCells := 1, contexts := 6, calleesCompleted := [true] }
 #guard d4Visible (d4Observe [d4AM] "AM" [.call (.resolve "AM") [], .call (.resolve "AM") [], .resolve "AM"])
   == d4Visible (d4Observe [] "AM" [d2Call "R1", d2Call "R1", .dotCall (.resolve "R1") "Algorithm" none])
 #guard d4Visible (d4Observe [d4AM] "AM" [.call (.resolve "AM") [], .call (.resolve "AM") [], .resolve "AM"])
@@ -676,7 +686,7 @@ def d1CALLS : Expr :=
 -- D1-PUB: `B.V()` establishes the entry (CACHE-PUB-1); the callback's B reuses it.
 #guard d1Run d1PUB "V" == some (.atom 7, 1, 3)
 -- D1-ROOT (control): no enclosing activation; V is exported.
-#guard d1Run d1ROOT "V" == some (.atom 16, 1, 1)
+#guard d1Run d1ROOT "V" == some (.atom 16, 1, 4)
 -- Two activations of F with EQUAL arguments stay two entries.
 #guard d1Run d1TWO "V" == some (.sequenceValue [.atom 6, .atom 6], 2, 4)
 -- Explicit calls stay fresh: `B(), B()` are two contexts of their own, F's reads a third entry.
@@ -850,7 +860,7 @@ def ccBCTRL : Expr :=
 #guard d1Run ccCPUB "V" == some (.atom 15, 3, 3)
 #guard d1Run ccCPUB "Only" == some (.atom 15, 1, 3)
 -- CROOT (control): no enclosing activation; V is exported.
-#guard d1Run ccCROOT "V" == some (.atom 16, 1, 2)
+#guard d1Run ccCROOT "V" == some (.atom 16, 1, 5)
 
 /-! The VALUE witnesses of the D1 section, with the owner `Only(*xs)` collecting: V reads an unowned
     `d` dynamically from its consumer (a hand-built evaluator witness, not a surface example). -/

@@ -16,7 +16,7 @@ the printed remainders are compared by running the printer, which no kernel proo
    reports when its visited list holds the alias's key.
 2. THE BINDING CELL KEY (§ 2): the uses it identifies and the uses it separates, the key of a value view,
    and the marks as fields.
-3. THE TABLE (§ 3): the first row of a key wins, and a detached reader is judged on that row's cell.
+3. THE TABLE (§ 3): the first row of a key wins.
 4. WHOLE PROGRAMS (§ 4): a run records no key twice. The fuelled and public runs agree on the result
    and state, including on failure. Admission precedes evaluation.
 
@@ -219,27 +219,6 @@ def observeView (r : Except Error (Option Nat) × EvalState) : Option (Option Na
 #guard match (aliasBindingCell sampleUse.1 (.param "p") sampleUse.2.1).runState hitState with
   | (.error (.unknownName "p"), t) => t.needs.size == 3 && t.aliasCells == hitState.aliasCells
   | _ => false
-
-/-- The cell at address 0 read the activation 3 under watermark 4; the table holds the sample key there,
-    behind another row, and a later duplicate. -/
-def readState : EvalState :=
-  { needs := #[anyCell],
-    aliasCells := [(otherKey, 9), (keyOf sampleUse, 0), (keyOf sampleUse, 5)],
-    cellInputs := { records := [(0, { watermark := 4, refusal := aliasReuseRefusal sampleUse.1, reads := [3] })] } }
-
-def reader (owners : List Nat) : EvalCtx := { accessCtx 1 with detachedBefore := 4, detachedOwners := owners }
-
-/-- What a reader that detaches the given owners gets from the sample alias's recorded cell. -/
-def readAs (owners : List Nat) : String :=
-  match ((aliasBindingCell sampleUse.1 target (reader owners) >>= fun a =>
-    reuseRetainedCell a (reader owners) (pure 7 : EvalM Nat)).runState readState).1 with
-  | .ok a => toString a
-  | .error e => reprStr e
-
--- A reader that detaches the read input is refused with the alias's refusal, the channel never runs …
-#guard [[3], [2, 3]].all fun owners => readAs owners == reprStr (aliasReuseRefusal sampleUse.1)
--- … another reader is admitted and reads the channel.
-#guard [[], [2]].all fun owners => readAs owners == "7"
 
 /-! ## 4. Whole programs -/
 

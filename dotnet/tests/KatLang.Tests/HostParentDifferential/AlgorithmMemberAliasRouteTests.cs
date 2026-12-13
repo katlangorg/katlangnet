@@ -88,7 +88,7 @@ public class AlgorithmMemberAliasRouteTests
         { "HP-35e", "static", "ok raw=7 n=1" },
         { "HP-35f", "static", "ok raw=6 n=1" },
         { "HP-35g", "", "ok raw=1 n=1" },
-        { "HP-35h", "", "err localOnlyProperty" },
+        { "HP-35h", "", "ok raw=1 n=1" },
         { "HP-35i", "static", "err localOnlyProperty" },
         { "HP-35j", "runtime", "err type" },
         { "HP-35k", "", "ok raw=6 n=1" },
@@ -116,20 +116,15 @@ public class AlgorithmMemberAliasRouteTests
     }
 
     /// <summary>
-    /// The rejections name the selected MEMBER, never the intrinsic: HP-35h's member is local-only and detached by
-    /// the exported <c>P = A</c> (captured ancestor parameter <c>y</c>), HP-35i's is declared only in a clause
+    /// The rejections name the selected MEMBER, never the intrinsic: HP-35i's member is declared only in a clause
     /// family's branch; HP-35j's receiver declares no <c>Algorithm</c>, so the intrinsic's own type check refuses
-    /// Box's numeric value.
+    /// Box's numeric value. (HP-35h's local-only member, read by the exported <c>P = A</c> inside <c>F(1)</c>, was
+    /// refused under EXPORTED-DETACHED; an exported calculation now inherits nothing from its reader and reaches the
+    /// member inside the call, <c>1</c>.)
     /// </summary>
     [Fact]
     public void Rejections_NameTheSelectedMemberOrTheIntrinsicTypeCheck()
     {
-        var detached = Evaluator.RunCountedObserved(CaseOf("HP-35h").Program, enableOptimizations: false).Result;
-        var captured = Assert.IsType<EvalError.LocalOnlyProperty>(Unwrap(detached.Error));
-        Assert.Equal(("Box", "Algorithm", PropertyExposure.LocalOnlyCapturedAncestorParameters),
-            (captured.ObjectDesc, captured.PropertyName, captured.Exposure));
-        Assert.Equal(["y"], captured.RequiredParameters!);
-
         var branch = Evaluator.RunCountedObserved(CaseOf("HP-35i").Program, enableOptimizations: false).Result;
         var conditional = Assert.IsType<EvalError.LocalOnlyProperty>(Unwrap(branch.Error));
         Assert.Equal(("Box", "Algorithm", PropertyExposure.LocalOnlyConditionalAlgorithm),

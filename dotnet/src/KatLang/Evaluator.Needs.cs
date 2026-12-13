@@ -338,8 +338,9 @@ public static partial class Evaluator
     /// its value re-counted at the argument boundary. A cell supplied under an ALIAS head — a
     /// runtime-target alias's binding cell and the cells it establishes (FWD-02, META-S3-2) — is that
     /// alias's PROPERTY BODY: its outcome is the body's own, with property-style provenance and no
-    /// argument slot; the binding cell of an EXPORTED alias, whose row is a detached evaluation, names the
-    /// alias on a refusal of an input of its own enclosing calls (<see cref="FrameExportedAliasRowRefusal"/>).
+    /// argument slot; the binding cell of an EXPORTED alias, whose row is an exported calculation, named the
+    /// alias on a refusal of an input of its own enclosing calls until the owner decision of 2026-12-12 (option B)
+    /// deleted those refusals (<see cref="FrameExportedAliasRowRefusal"/>, inert since).
     /// </summary>
     // Keep finishing out of the recursive VALUE frame. Passing EvalCtx by value here made
     // Debug reserve its copies while the child was still evaluating (+704 B per level).

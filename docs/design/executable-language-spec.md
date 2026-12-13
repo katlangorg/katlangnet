@@ -120,10 +120,13 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   entries their run published — a success with entries, a success with an
   empty cache, a failure after a publication and a failure before any.
   The language specification also guards `algorithm-route-argument-count-permits-binding-reuse`
-  (HP-32a), a second success with entries, and three more failures before any
-  publication: its controls `algorithm-route-value-use-refuses-binding-reuse`
-  (HP-32f) and `algorithm-route-dot-form-refuses-binding-reuse` (HP-32g), and
-  `exported-property-refused-through-callable-of-its-own-call` (Option K).
+  (HP-32a), a second success with entries, and three more successes with entries:
+  its controls `algorithm-route-value-use-reuses-the-binding` (HP-32f) and
+  `algorithm-route-dot-form-reuses-the-binding` (HP-32g), and
+  `exported-property-reads-through-callable-of-its-own-call` (Option K), which were
+  failures before any publication, under the names `…-refuses-binding-reuse` and
+  `exported-property-refused-through-callable-of-its-own-call`, until the owner
+  decision of 2026-12-12.
   It also guards four Option S sites (2026-12-08): three more successes with
   entries (`runtime-alias-map-callback-projects-when-applied`,
   `runtime-alias-forwarded-callable-projects-when-called` and
@@ -168,11 +171,12 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   those three routes to end with one count on every case, reviewed or not
   (`HostParentDifferentialHarness.RequireTickAgreement`). HP-18
   (EXPORTED-DETACHED, November 2026) holds MIS-EXPOSED trees, a property declared
-  exported that reads an input of the call around it: both evaluators refuse them
-  (`unknownName` at the parameter's value read, where it is invoked and where it is
-  transported, from a detached and from a static owner; `localOnlyProperty`) and
-  publish nothing under the false key, and six correctly classified controls keep
-  their values. Every host level is encoded
+  exported that reads an input of the call around it. Since the owner decision of
+  2026-12-12 both evaluators answer where the read runs inside the owner's call,
+  which supplies the input, and refuse it from a static owner (`unknownName` at the
+  parameter's value read, where it is invoked and where it is transported;
+  `localOnlyProperty`); until that decision they refused a detached owner's read
+  too. Six correctly classified controls keep their values. Every host level is encoded
   with its OBJECT's host-scope token (`PropertyIdentity.host`, one per
   original `ScopeCtx` by reference, HOST-LEAN-O6). An evaluator-owned level is
   encoded with its declaration's number, which scope comparison, callable identity
@@ -202,8 +206,8 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   the owner brief's `Example(y)`, each also judged by `exposureAgrees`.
   The eleven host-built duplicate-name cases HP-33 brought the total to 295 cases, 287 comparable (131 with pre-wired parents).
   The 26 alias declaration cases HP-34 brought the total to 321 cases, 313 comparable (132 with pre-wired parents).
-  Since the owner decision of 2026-12-05 on held member calls (ledger R-1), HP-25a…h require both engines to
-  refuse their late executions. The ordinary-source witnesses HP-25o…t add W, WC1, WC2 and a repeated invocation
+  Since the owner decision of 2026-12-05 on held member calls, HP-25a…h require both engines to agree on their
+  late executions, which both refused until the owner decision of 2026-12-12 and answer since. The ordinary-source witnesses HP-25o…t add W, WC1, WC2 and a repeated invocation
   with its controls, each judged by `exposureAgrees`. The host-built collision control HP-29c (the owner decision of
   2026-12-04 on the reason of the unnamed alias's reuse refusal) is a conditional member whose refusal has the same
   description, name and exposure as HP-29a's and the default reason. All 328 cases were comparable, including 132 with
@@ -255,8 +259,11 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   its source before it runs (owner decision of 2026-12-09, Option B). The 92 of the 99 that carry a local-only member
   also guard the control, and the 872 named cache guards are 475 on the 225 successful cases and 397 on the 245 failing
   cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  Since the owner decision of 2026-12-12 (option B with B1 (ii), implemented 2026-12-13 over `8483ed50`), 80 of
+  the failing cases answer, HP-22o reaches another refusal and HP-18g publishes `P` and `Q` before its refusal: the
+  884 named cache guards are 603 on the 305 successful cases and 281 on the 165 failing cases.
   The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (470),
-  `MinimumComparableCasesWithPreWiredParents` (142) and `MinimumSuccessCacheGuards` (475).
+  `MinimumComparableCasesWithPreWiredParents` (142) and `MinimumSuccessCacheGuards` (603).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   The module's genuine Lean-only observations sit under `LEAN ONLY` comments and are not compared with C#:

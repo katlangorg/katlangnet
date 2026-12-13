@@ -345,28 +345,29 @@ def afRejectedWith (rejection : BareForwardingRejection) : Except BareForwarding
 --    `zero_arg_cache_key_carries_the_binding_name` — the binding is the TARGET's): a bare read of
 --    the alias `OnlyA` IS Only's read — Only's zero-supply demand under Only's ONE entry — so
 --    `OnlyA, Only, OnlyA` evaluates Only's body ONCE (Only binds its empty supply and calls `Id`:
---    two contexts; formerly twice, one entry per binding). An explicit `OnlyA()` is Only's fresh
+--    two contexts; formerly twice, one entry per binding), and each of the three reads opens the
+--    entry of the exported calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`). An explicit `OnlyA()` is Only's fresh
 --    call; under CACHE-PUB-1 a qualifying zero-supply call that finds the TARGET's entry empty
 --    establishes it (the publication origin is the target, never the alias): `OnlyA(), OnlyA` and
 --    `OnlyA(), Only` each evaluate once, while `OnlyA, OnlyA()` still evaluates twice.
 #guard afSucceedsWith [resolve "OnlyA", resolve "Only", resolve "OnlyA"] (.sequenceValue [.atom 0, .atom 0, .atom 0])
-#guard (afRun [resolve "OnlyA", resolve "Only", resolve "OnlyA"]).snd == 2
-#guard (afRun [resolve "OnlyA", resolve "Only", resolve "OnlyA"]).snd == (afRun [resolve "Only"]).snd
-#guard (afRun [afCall "OnlyA" [], resolve "OnlyA"]).snd == 2
-#guard (afRun [resolve "OnlyA", afCall "OnlyA" []]).snd == 4
-#guard (afRun [afCall "OnlyA" [], resolve "Only"]).snd == 2
+#guard (afRun [resolve "OnlyA", resolve "Only", resolve "OnlyA"]).snd == 5
+#guard (afRun [resolve "OnlyA", resolve "Only", resolve "OnlyA"]).snd == (afRun [resolve "Only"]).snd + 2
+#guard (afRun [afCall "OnlyA" [], resolve "OnlyA"]).snd == 4
+#guard (afRun [resolve "OnlyA", afCall "OnlyA" []]).snd == 6
+#guard (afRun [afCall "OnlyA" [], resolve "Only"]).snd == 4
 -- A ZERO-PARAMETER target is aliased too since M4★ (`ZA = Z` is a transparent reference; only a
 -- CLOSED body still reads `declaresParameterizedStructure`,
 -- `zero_parameter_user_algorithm_is_not_an_alias_target`): `ZA, Z, ZA` reads Z's ONE entry and
--- evaluates Z's body once.
+-- evaluates Z's body once (its `Id` call), each read opening its entry.
 #guard afSucceedsWith [resolve "ZA", resolve "Z", resolve "ZA"] (.sequenceValue [.atom 3, .atom 3, .atom 3])
-#guard (afRun [resolve "ZA", resolve "Z", resolve "ZA"]).snd == 1
-#guard (afRun [resolve "ZA", resolve "ZA"]).snd == (afRun [resolve "Z"]).snd
--- A call through it is Z's own fresh call (its own binding context plus `Id`'s), which on an
+#guard (afRun [resolve "ZA", resolve "Z", resolve "ZA"]).snd == 4
+#guard (afRun [resolve "ZA", resolve "ZA"]).snd == (afRun [resolve "Z"]).snd + 1
+-- A call through it is Z's own fresh call (its entry, its own binding context and `Id`'s), which on an
 -- empty entry establishes Z's entry (CACHE-PUB-1, target origin): the later bare `Z` reads it,
 -- exactly as after the direct `Z()`; the target's arity contract stands (`ZA(1)` is Z's rejection).
-#guard (afRun [afCall "ZA" [], resolve "Z"]).snd == 2
-#guard (afRun [afCall "ZA" [], resolve "Z"]).snd == (afRun [afCall "ZA" []]).snd
+#guard (afRun [afCall "ZA" [], resolve "Z"]).snd == 4
+#guard (afRun [afCall "ZA" [], resolve "Z"]).snd == (afRun [afCall "ZA" []]).snd + 1
 #guard (afRun [afCall "ZA" [], resolve "Z"]).snd == (afRun [afCall "Z" [], resolve "Z"]).snd
 #guard afFailsWith (innermostIsArityMismatch 0 1) [afCall "ZA" [num 1]]
 

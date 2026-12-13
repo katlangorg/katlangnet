@@ -927,8 +927,10 @@ theorem navKept_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKep
             exact hk'.trans (NavKept.of_fields rfl rfl)
   · exact hcalc s
 
-/-- EXPORTED-DETACHED: the access is the publication law in the context its binding's exposure
-    requires (the detached context for an exported binding), or a refusal that writes nothing. -/
+/-- The access is the publication law in the context its binding's exposure requires: the exported
+    calculation it enters for an exported binding (owner decision of 2026-12-12), whose entry mints a
+    binding context and keeps the alias table and the counter, and the reader's own context after a
+    local-only read's note otherwise. -/
 theorem navKept_property_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKept (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
@@ -937,22 +939,23 @@ theorem navKept_property_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKept (
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · simp only [EvalM.bind_runState, KatLang.EvaluatorCacheLaws.get_runState]
-    exact KatLang.EvaluatorCacheLaws.pres_servingDetached _
-      (navKept_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request) s
-  · split
-    · exact NavKept.refl s
-    · -- An admitted read first notes its input (ledger R-1): a kept write.
-      rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
-        resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
-      · -- The read refused below an admitted reader (ledger R-1, deferred reads): the starting state.
-        rw [heq]
-        exact NavKept.refl s
+  · have hentry : (ctx.enterExportedCalculation).runState s =
+        (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
+          { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
+    simp only [EvalM.bind_runState, hentry]
+    exact NavKept.trans (t := { s with nextBindingContext := s.nextBindingContext + 1 }) (NavKept.of_fields rfl rfl)
+      (navKept_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
+  · -- A read first notes its input (inert bookkeeping): a kept write.
+    rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
+      resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
+    · -- The note's refusal (none since 2026-12-12: no reader is admitted): the starting state.
       rw [heq]
-      have hst : NavKept s t := by
-        rw [hframe]
-        exact KatLang.EvaluatorCacheLaws.WriteFrame.keep s _ rfl rfl rfl rfl rfl
-      exact NavKept.trans hst (navKept_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
+      exact NavKept.refl s
+    rw [heq]
+    have hst : NavKept s t := by
+      rw [hframe]
+      exact KatLang.EvaluatorCacheLaws.WriteFrame.keep s _ rfl rfl rfl rfl rfl
+    exact NavKept.trans hst (navKept_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
 
 /-- **WHOLE RUN (production).** Every production operation, from every state, whatever its outcome,
     keeps every recorded alias binding cell and never moves the runtime-declaration counter back. -/

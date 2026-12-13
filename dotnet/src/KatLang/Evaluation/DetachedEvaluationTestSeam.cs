@@ -1,58 +1,51 @@
 namespace KatLang.Evaluation;
 
 /// <summary>
-/// INTERNAL TEST SEAM for the MUTATION GUARDS of detached exported evaluation (EXPORTED-DETACHED,
-/// November 2026). Under <see cref="DisableDetachment"/> a run whose budget is created while the seam is
-/// active evaluates an exported zero-argument property in its READER's context, as the evaluator did
-/// before it enforced the exposure classification (<c>Evaluator.DetachedEvaluation</c> returns its input
-/// unchanged): the refusal tests run their mis-exposed trees under it to prove that detachment, and nothing
-/// else, produces their refusals. It disables detachment only: captured reads stay lexical-only. Under
-/// <see cref="DisableRetainedCellJudgment"/> detachment stays on and the OLD REUSE PATH of a retained
-/// runtime-alias cell is restored (ledger R-1, <c>Evaluator.RetainedCellAdmission</c>): no reuse is judged
-/// — so a detached evaluation takes a cell an attached read established, and, since no reader is then
-/// admitted, no later read of the cell's computation is refused either — and a local-only alias's row is
-/// supplied in the using context, as before the judgment existed (<c>Evaluator.AliasCellContext</c>), so the
-/// R-1 refusal tests can prove that the judgment produces their refusals. Ambient per asynchronous flow (like
-/// <see cref="TickCounterTestSeam"/>) and read ONCE, when a budget is created. No production entry point
-/// activates it.
+/// INTERNAL TEST SEAM for the MUTATION GUARD of the exported calculation's entry (owner decision 2026-12-12,
+/// option B with B1 (ii)): an exported calculation inherits nothing from its reader — no need cell, no value and
+/// no binding context (<c>Evaluator.DetachedEvaluation</c>; Lean <c>EvalCtx.enterExportedCalculation</c>). A run
+/// whose budget is created while the seam is active restores ONE of the three inheritances to every exported
+/// calculation (<see cref="Inheritance"/>), so the guard can show that each one changes a pinned outcome. Ambient per
+/// asynchronous flow (like <see cref="TickCounterTestSeam"/>) and read ONCE, when a budget is created. No production
+/// entry point activates it.
 /// </summary>
 internal sealed class DetachedEvaluationTestSeam
 {
     private static readonly AsyncLocal<DetachedEvaluationTestSeam?> Ambient = new();
 
-    private DetachedEvaluationTestSeam(bool disablesDetachment, bool disablesRetainedCellJudgment)
+    /// <summary>The part of the reader's context a mutated exported calculation inherits.</summary>
+    internal enum Inheritance
     {
-        DisablesDetachment = disablesDetachment;
-        DisablesRetainedCellJudgment = disablesRetainedCellJudgment;
+        /// <summary>The reader's need cells, in a fresh binding context, with no values.</summary>
+        NeedCells,
+
+        /// <summary>The reader's values, in a fresh binding context, with no need cell.</summary>
+        Values,
+
+        /// <summary>The reader's binding-context identity, with no need cell and no value.</summary>
+        BindingContext,
     }
+
+    private DetachedEvaluationTestSeam(Inheritance restores)
+        => Restores = restores;
 
     /// <summary>The seam a budget created in the current flow captures, if any.</summary>
     internal static DetachedEvaluationTestSeam? Current => Ambient.Value;
 
-    /// <summary>Whether a run under this seam evaluates exported properties attached.</summary>
-    internal bool DisablesDetachment { get; }
+    /// <summary>The inheritance a run under this seam restores to every exported calculation.</summary>
+    internal Inheritance Restores { get; }
 
-    /// <summary>Whether a run under this seam reuses retained alias cells without judging the reader.</summary>
-    internal bool DisablesRetainedCellJudgment { get; }
-
-    /// <summary>Makes every run created in this flow evaluate exported properties attached, until disposed.</summary>
-    internal static IDisposable DisableDetachment() => Install(new DetachedEvaluationTestSeam(true, false));
-
-    /// <summary>
-    /// Makes every run created in this flow reuse retained runtime-alias cells without judging the reader,
-    /// and supply a local-only alias's row in the using context (the reuse path before ledger R-1 was
-    /// closed), until disposed. Detachment stays on.
-    /// </summary>
-    internal static IDisposable DisableRetainedCellJudgment() => Install(new DetachedEvaluationTestSeam(false, true));
+    /// <summary>Makes every run created in this flow restore <paramref name="inheritance"/>, until disposed.</summary>
+    internal static IDisposable Restore(Inheritance inheritance) => Install(new DetachedEvaluationTestSeam(inheritance));
 
     private static IDisposable Install(DetachedEvaluationTestSeam seam)
     {
         var previous = Ambient.Value;
         Ambient.Value = seam;
-        return new Restore(previous);
+        return new Uninstall(previous);
     }
 
-    private sealed class Restore(DetachedEvaluationTestSeam? previous) : IDisposable
+    private sealed class Uninstall(DetachedEvaluationTestSeam? previous) : IDisposable
     {
         public void Dispose() => Ambient.Value = previous;
     }

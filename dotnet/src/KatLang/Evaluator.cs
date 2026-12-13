@@ -148,7 +148,9 @@ public static partial class Evaluator
         /// (<see cref="AnnotatedReadOnlyList{T}"/>), so this struct keeps its size and every derived
         /// context — a pushed head, a bound callee, a suspended cell's caller — carries it: a closure or
         /// plan created inside an exported evaluation stays detached wherever it is demanded later.
-        /// Lean: <c>EvalCtx.detachedBefore</c>.
+        /// Lean: <c>EvalCtx.detachedBefore</c>. INERT since the owner decision of 2026-12-12 (option B with
+        /// B1 (ii)): no entry detaches (<see cref="DetachedEvaluation"/> mints a fresh binding context instead),
+        /// so the watermark is zero in every context; the bookkeeping stays until a later task removes it.
         /// </summary>
         internal long DetachedBefore
             => CallStack is AnnotatedReadOnlyList<Algorithm> annotated ? annotated.DetachedBefore : 0;
@@ -189,6 +191,7 @@ public static partial class Evaluator
         /// (a nested detachment never lowers it) and the chain's activations added to the detached owners
         /// (<see cref="DetachedOwners"/>). The caller supplies the empty value environment beside it
         /// (<see cref="DetachedEvaluation"/>). Lean: <c>EvalCtx.detach</c> over <c>chainActivations</c>.
+        /// No caller since the owner decision of 2026-12-12 (option B); kept until a later task removes it.
         /// </summary>
         internal EvalCtx Detach(long watermark, ScopeCtx? declaringChain)
             => this with { CallStack = AnnotatedReadOnlyList<Algorithm>.Mark(CallStack, watermark, declaringChain), NeedEnv = [] };
@@ -200,9 +203,10 @@ public static partial class Evaluator
         /// <paramref name="activationSerial"/> was recorded — the first watermark, from this context's own
         /// outwards, that does not detach it (the call-stack nodes below keep the watermarks the context was
         /// under before each exported evaluation it is inside raised it). A context that does not detach the
-        /// activation is unchanged. It is the context a local-only runtime alias's row is supplied in
+        /// activation is unchanged. It was the context a local-only runtime alias's row is supplied in
         /// (<see cref="AliasCellContext"/>): the row belongs to its declaring level, whichever reader reaches
-        /// it first.
+        /// it first. INERT since the owner decision of 2026-12-12 (option B): no context detaches an activation,
+        /// so the row is supplied in the using context, and this has no caller.
         /// </summary>
         internal EvalCtx Reattach(long activationSerial)
             => CallStack is AnnotatedReadOnlyList<Algorithm> annotated && annotated.DetachedBefore > activationSerial
@@ -633,10 +637,9 @@ public static partial class Evaluator
     /// activation on the site chain, and each must be ACTIVATED there: a static owner anchoring
     /// cannot reach (one above an activated level of the container's chain) refuses the access. So
     /// an accepted member reads its owner's bindings.
-    /// A DETACHED owner activation refuses the access too (EXPORTED-DETACHED, November 2026,
-    /// <see cref="IsDetached"/>): inside an exported evaluation the enclosing calls it detaches
-    /// supply no inputs, so a local-only member one of them owns is inaccessible
-    /// — the same <see cref="EvalError.LocalOnlyProperty"/>. <see cref="LexicalChainContains"/> needs
+    /// A DETACHED owner activation refused the access too until the owner decision of 2026-12-12 (option B),
+    /// which deleted detached evaluation; since then no activation is detached (<see cref="IsDetached"/> is
+    /// false in every context), and the check below is inert. <see cref="LexicalChainContains"/> needs
     /// no watermark of its own: the level it accepts carries the owner's own activation
     /// (<see cref="CompatibleActivations"/>), which this test has already found usable.
     /// Direct lexical hits already select on that chain. An admitted access is noted as an input read
@@ -649,7 +652,8 @@ public static partial class Evaluator
     /// (<see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission"/>; ledger R-1, the <c>open</c>-target rule).
     /// Lean: <c>admitMember?</c> (verdict <c>memberAccessible?</c>; <c>noteMemberAccess</c> of its evidence at the noting callers).
     /// <para>A REFUSED access reports the detached activation that refused it (<paramref name="detachedOwner"/>,
-    /// or 0 — also for every admitted access): the first required owner activation the site detaches
+    /// or 0 — also for every admitted access, and for every access since the owner decision of 2026-12-12, option B,
+    /// deleted detached evaluation): the first required owner activation the site detaches
     /// (<see cref="AccessOwnersUsable"/>), or the owner a served detached evaluation refuses to a retained cell
     /// (<see cref="AliasCellInputs.AdmitMemberAccess"/>). Every site that builds the access refusal records it
     /// (<see cref="LocalOnlyPropertyError"/>), so the exported property whose evaluation detached that activation
@@ -2278,7 +2282,8 @@ public static partial class Evaluator
 
         /// <summary>
         /// Whether these providers answer a reader whose activation watermark is <paramref name="reader"/>
-        /// (EXPORTED-DETACHED, November 2026; <see cref="EvalCtx.DetachedBefore"/>). Resolving a level's
+        /// (EXPORTED-DETACHED, November 2026; <see cref="EvalCtx.DetachedBefore"/>, zero in every context since
+        /// the owner decision of 2026-12-12, option B, so every reader is answered). Resolving a level's
         /// opens passes access checks that read the activations of the level's chain, and a watermark
         /// only ever REMOVES usable activations (<see cref="IsDetached"/>: at most those below it). The
         /// known bound starts at the watermark the resolution ran under, lowered below every activation of
@@ -3217,7 +3222,8 @@ public static partial class Evaluator
     /// computation it is an input read through each of them (<see cref="AliasCellInputs.AdmitMemberAccess"/>, reached
     /// through the same law in the same context, which admits again), refused, with the open route's own
     /// <see cref="EvalError.LocalOnlyProperty"/> naming the provider, when an owner it uses is detached by a reader admitted to
-    /// the cell while a detached evaluation that detaches the owner is served. Outside every retained cell's
+    /// the cell while a detached evaluation that detaches the owner is served (never since the owner decision of
+    /// 2026-12-12, option B: no detached evaluation is served). Outside every retained cell's
     /// computation it notes nothing and returns the selection.
     /// <para>THE TARGET ADMISSIONS COME FIRST (the <c>open</c>-target rule, owner decision November 2026, Option C):
     /// the selection was possible only because every target of every level the lookup consulted resolved, so each
@@ -4088,11 +4094,12 @@ public static partial class Evaluator
     /// exposure metadata. Hosts that need authoritative source elaboration use
     /// <see cref="Parser.Parse(string)"/> / <see cref="Parser.ParseAsync"/> or
     /// <see cref="KatLangEngine"/>; a host that constructs an AST owns the correctness
-    /// of its elaboration metadata. Exposure metadata is ENFORCED, not trusted
-    /// (EXPORTED-DETACHED): a property left <see cref="PropertyExposure.Exported"/> that
-    /// reads an input of an enclosing call is refused where it reads it
-    /// (<c>UnknownName</c>, <c>LocalOnlyProperty</c>), never given a value shared across
-    /// calls.</para>
+    /// of its elaboration metadata. Exposure metadata decides accessibility and cache scope
+    /// (owner decision 2026-12-12, option B): an exported calculation inherits nothing from
+    /// its reader, so a property left <see cref="PropertyExposure.Exported"/> that reads an
+    /// input of an enclosing call reads it through its lexical owner's activation — a value
+    /// inside the owner's call, <c>UnknownName</c> where no activation exists — and a
+    /// falsely exported tree is unsafe (<c>evaluator-and-hosting.md</c>).</para>
     /// <para><b>Host-AST contract:</b> the expression may be a preconstructed
     /// (host-built) AST. Every entry point first runs a non-recursive structural safety
     /// preflight: a tree whose weighted structural depth exceeds
@@ -5619,6 +5626,8 @@ public static partial class Evaluator
     }
 
     /// <summary>
+    /// Since the owner decision of 2026-12-12 (option B) only the INPUT RECORD annotation is built (inert
+    /// bookkeeping); no context carries a watermark. As it was defined:
     /// A call stack that carries an ACTIVATION WATERMARK (EXPORTED-DETACHED, November 2026;
     /// <see cref="EvalCtx.DetachedBefore"/>) — the stack of a context inside an exported evaluation —
     /// and/or an INPUT RECORD (ledger R-1, November 2026; <see cref="EvalCtx.InputRecord"/>) — the stack
@@ -5792,14 +5801,10 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The value environment of a DETACHED evaluation: no binding at all, under the READER's
-    /// binding-context identity (<see cref="BindingContextIdentity"/>). The empty need tier beside it
-    /// is no binding boundary, so the detached context's identity is this environment's — the one the
-    /// reader had. Detachment therefore removes the reader's INPUTS and nothing else: a key computed
-    /// below the boundary before any call binds (a local-only property on a chain with no activated
-    /// level, the identity a parameterless or collecting-only owner inherits when its declaring chain
-    /// has none — CACHE-OWNER-D1) is the key the reader's own context computes. Lean:
-    /// <c>EvalCtx.detach</c> keeps <c>bindingContext</c>.
+    /// The value environment of an EXPORTED calculation (<see cref="DetachedEvaluation"/>): no binding at
+    /// all, under the binding-context identity <paramref name="cacheIdentity"/> of the need tier the entry
+    /// minted (<see cref="BindingContextIdentity"/>), so the context and the values name the same fresh
+    /// binding context. Lean: the empty value environment beside <c>EvalCtx.enterExportedCalculation</c>.
     /// </summary>
     private sealed class DetachedValueEnvironment(object cacheIdentity)
         : ValEnv, IValueEnvironmentCacheIdentityProvider
@@ -5818,40 +5823,66 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// EXPORTED MEANS DETACHED (EXPORTED-DETACHED, November 2026): the context and the value
-    /// environment every evaluation that can create or own an <see cref="PropertyExposure.Exported"/>
-    /// zero-argument key runs in — the read's miss and re-entrant calculation
+    /// THE ENTRY OF AN EXPORTED CALCULATION (owner decision 2026-12-12, option B with B1 (ii), replacing
+    /// EXPORTED-DETACHED): the context and the value environment every calculation of an
+    /// <see cref="PropertyExposure.Exported"/> binding runs in — the read's miss and re-entrant calculation
     /// (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>), the qualifying zero-supply invocation
-    /// (CACHE-PUB-1), their async twins, and the row of an exported runtime alias's binding cell.
-    /// The reader's context under the run's current watermark, over the binding's declaring chain
-    /// <paramref name="declaringChain"/> (its wired parent; <see cref="EvalCtx.Detach"/>,
-    /// <see cref="EvaluationBudget.ActivationWatermark"/>), and an empty value environment that keeps
-    /// the reader's binding identity (<see cref="DetachedValueEnvironment"/>). Every activation that
-    /// exists now stays an IDENTITY — cache keys, alias memos, anchoring and CACHE-OWNER-D1
-    /// inheritance are unchanged — and one of the chain's — an ENCLOSING CALL of the binding —, on the
-    /// checked paths, supplies no INPUT: every executed operation on a captured parameter through one is
-    /// refused (<see cref="CapturedParameterActivation"/>, <see cref="UnboundParameter"/>), a local-only
-    /// member one of them owns is inaccessible (<see cref="IsAccessibleFrom"/>) and a local-only property
-    /// keyed on one is refused (<see cref="DetachedLocalOnlyRead"/>). So on those paths a wrong
-    /// <c>Exported</c> flag is a refusal instead of a value shared across calls, and so is the reuse of a
-    /// retained runtime-alias binding cell whose computation read an input of a detached activation
-    /// (<see cref="RetainedCellAdmission"/>, ledger R-1). An activation that encloses no binding being
-    /// evaluated detached — the level of a callable a retained cell or another exported evaluation
-    /// returned — keeps supplying that callable's inputs (<see cref="EvalCtx.DetachedOwners"/>). One
-    /// helper, never inlined: its locals stay out of the property and call seams' calibrated frames.
-    /// Lean: <c>EvalCtx.detach</c> in <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
+    /// (CACHE-PUB-1), their async twins, and the row of an exported runtime alias's binding cell. It
+    /// INHERITS NOTHING FROM ITS READER: the reader's context whose need tier is a freshly minted EMPTY tier
+    /// (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no name — a binding
+    /// boundary that binds nothing, whose tier IS a fresh binding-context identity,
+    /// <see cref="BindingContextIdentity"/>), and an empty value environment under that same identity
+    /// (<see cref="DetachedValueEnvironment"/>). So no inherited need cell or value reaches the calculation,
+    /// and every key it computes that reads the context's binding identity — a local-only property or alias
+    /// cell key on a declaring chain with no activated level, the identity CACHE-OWNER-D1 inherits there, an
+    /// activation recorded below the entry — reads the fresh one, never the reader's. The call stack and the
+    /// lexical activations are the reader's: a captured parameter is read through its lexical owner's
+    /// activation (<see cref="CapturedParameterActivation"/>), a member through the one accessibility check.
+    /// Nothing is detached and no reuse is judged. <paramref name="readerValues"/> and
+    /// <paramref name="declaringChain"/> are not read; the mutation guard's seam
+    /// (<see cref="DetachedEvaluationTestSeam"/>) uses them to restore an inheritance. One helper, never
+    /// inlined: its locals stay out of the property and call seams' calibrated frames. Lean:
+    /// <c>EvalCtx.enterExportedCalculation</c>.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static EvalCtx DetachedEvaluation(EvalCtx ctx, ValEnv readerValues, ScopeCtx? declaringChain, out ValEnv values)
     {
-        if (!ctx.Budget.DetachesExportedEvaluations)
-        {
-            values = readerValues;
-            return ctx;
-        }
+        if (ctx.Budget.ExportedCalculationMutation is { } mutation)
+            return MutatedExportedEntry(ctx, readerValues, mutation, out values);
 
-        values = new DetachedValueEnvironment(BindingContextIdentity(ctx, readerValues));
-        return ctx.Detach(ctx.Budget.ActivationWatermark, declaringChain);
+        var fresh = MintNeedBindingContext([], [], []);
+        values = new DetachedValueEnvironment(fresh);
+        return ctx with { NeedEnv = fresh };
+    }
+
+    /// <summary>
+    /// The entry of an exported calculation under the MUTATION GUARD's seam (<see cref="DetachedEvaluationTestSeam"/>):
+    /// the decided entry with one inheritance restored — the reader's need cells, the reader's values, or the reader's
+    /// binding-context identity. Never reached in production: no production entry point activates the seam.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalCtx MutatedExportedEntry(EvalCtx ctx, ValEnv readerValues, DetachedEvaluationTestSeam.Inheritance mutation, out ValEnv values)
+    {
+        switch (mutation)
+        {
+            case DetachedEvaluationTestSeam.Inheritance.NeedCells:
+            {
+                var fresh = MintNeedBindingContext([], ctx.NeedEnv, []);
+                values = new DetachedValueEnvironment(fresh);
+                return ctx with { NeedEnv = fresh };
+            }
+            case DetachedEvaluationTestSeam.Inheritance.Values:
+            {
+                var fresh = MintNeedBindingContext([], [], []);
+                values = readerValues;
+                return ctx with { NeedEnv = fresh };
+            }
+            default:
+            {
+                values = new DetachedValueEnvironment(BindingContextIdentity(ctx, readerValues));
+                return ctx with { NeedEnv = [] };
+            }
+        }
     }
 
     /// <summary>

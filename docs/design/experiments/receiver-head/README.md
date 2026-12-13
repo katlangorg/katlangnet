@@ -1,5 +1,17 @@
 # A held member call can distinguish Lean and C# in ordinary source
 
+> **Status (2026-12-12).** The owner decision of 2026-12-12 (option B with
+> B1 (ii)) replaces detached evaluation: an exported calculation inherits
+> nothing from its reader — no need cell, no value and no binding context — and
+> no retained cell's reuse is judged. Every source of this replay now returns a
+> value in both engines; 23 of the 30 sources changed (W, WI, WO, WC1, WC4, WOC1,
+> S01–S05, M1, M2, M2C1, M2C3, M2INV, M3, M4, M5, M9, M10, M11 and F1). W and
+> WC4 publish one P and one Q: W is `S[7, L[6], L[6], 1, 6]`, WC1
+> `S[7, L[6], L[6], L[6], 6]` and WC4 `S[7, L[6], 1, L[6], 6]`, each emitting
+> five values; WC2 is unchanged. `Program.cs` pins these in its Lean guards. The
+> portable case is now `exported-property-reads-through-callable-of-its-own-call`,
+> which returns `1`. The sections below record the earlier states.
+>
 > **Status (2026-12-06).** The owner also settled the static question (Option K):
 > exposure is classified from what a declaration statically selects, and
 > following a call result or a returned `.Algorithm` value adds no requirement,

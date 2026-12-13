@@ -687,9 +687,10 @@ public sealed class KatLangError
 
     // The tailored local-only message replaces the one frame directly around the refusal: a call, dot-call or
     // text frame there describes the very access the message names. A PROPERTY frame (structured, or its legacy
-    // prose) is kept: it names the exported property whose detached evaluation the read was refused in
-    // (Evaluator.FrameDetachedInputRefusal), which the message does not, so the chain renders as
-    // "while evaluating property P: Property 'L' on ... is local-only ...".
+    // prose) is kept: it names a property the message does not, so the chain renders as
+    // "while evaluating property P: Property 'L' on ... is local-only ...". (Until the owner decision of 2026-12-12,
+    // option B, Evaluator.FrameDetachedInputRefusal added that frame for the exported property whose detached
+    // evaluation the read was refused in.)
     private static bool TryFormatLocalOnlyProperty(EvalError error, out string message)
     {
         message = string.Empty;
@@ -1251,6 +1252,8 @@ public sealed class KatLangError
             : $"parameters {string.Join(", ", names.Select(static name => $"'{name}'"))}";
 
     /// <summary>
+    /// Since the owner decision of 2026-12-12 (option B) the evaluator judges no retained cell's reuse and gives
+    /// neither alias reason; an error a host builds with one still renders as follows.
     /// A retained alias reuse refusal states the failed reuse. <c>Evaluator.AliasCellInputs.Refusal</c>
     /// describes the source of the recorded input as <c>an enclosing call</c>; the payload does not identify
     /// a particular call or parameter. The refusal of an alias with a property of its own has the reason

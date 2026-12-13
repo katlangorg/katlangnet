@@ -175,7 +175,9 @@ set_option maxHeartbeats 2000000 in
 /-- STRUCTURAL: the alias chase, at an alias (the other arm is `pure`). VCs: the preconditions of its
     recursive calls, and two relational HELPER contracts — the binding cell's allocation
     (`aliasBindingCell`, a state writer) and the static step over the two answers' structure
-    callbacks (`resolveAliasStepWith`, a higher-order helper). -/
+    callbacks (`resolveAliasStepWith`, a higher-order helper). Since the owner decision of 2026-12-12
+    (option B) the runtime step reads the cell's callable with no reuse judgment, so the cell's
+    projection is a recursive call whose precondition is a VC (`vcProject`). -/
 theorem pilot_resolveAliasChase (fc pr : Bool) (parent : Option ScopeCtx) (opens : List Expr)
     (props : List PropDef) (target : Expr) (id : Option PropertyIdentity) (reference : Bool)
     (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s : EvalState)
@@ -185,8 +187,7 @@ theorem pilot_resolveAliasChase (fc pr : Bool) (parent : Option ScopeCtx) (opens
     (vcNext : ∀ (b : Algorithm) vis' last' t, K.inv t → K.pre (.resolveAliasChase fc pr b ctx vis' last') t)
     (vcStep : ∀ (w : Algorithm) key t, Agree K t (resolveAliasStepWith (chaseStructure rec fc key visited) w target ctx)
       (resolveAliasStepWith (chaseStructure (K.guard rec) fc key visited) w target ctx) (fun _ _ => True))
-    (vcReuse : ∀ (cell : Nat) t, Agree K t (reuseRetainedCell cell ctx (rec.projectNeedCallable cell))
-      (reuseRetainedCell cell ctx ((K.guard rec).projectNeedCallable cell)) (fun _ _ => True)) :
+    (vcProject : ∀ (cell : Nat) t, K.inv t → K.pre (.projectNeedCallable cell) t) :
     Agree K s (evalStep rec (.resolveAliasChase fc pr (.alias parent opens props target id reference) ctx visited last))
       (evalStep (K.guard rec) (.resolveAliasChase fc pr (.alias parent opens props target id reference) ctx visited last))
       (fun _ _ => True) := by
@@ -194,7 +195,7 @@ theorem pilot_resolveAliasChase (fc pr : Bool) (parent : Option ScopeCtx) (opens
     (EvalBody.resolveAliasChase (K.guard rec) fc pr (.alias parent opens props target id reference) ctx visited last) _
   unfold EvalBody.resolveAliasChase runtimeAliasStepWith
   agree_tac
-  all_goals first | assumption | solve_by_elim | exact vcStep _ _ _ | exact vcReuse _ _
+  all_goals first | assumption | solve_by_elim | exact vcStep _ _ _
 
 /-- BINDER ENTRY: a user algorithm over a formed cell supply. VCs: the relational contract of the
     binder over the two answers' binding channels (`bindNeedPatterns`, higher-order), one-run
@@ -209,8 +210,7 @@ theorem pilot_evalNeedUserSupply (callee : Algorithm) (cells : List Nat) (ctx : 
     (vcContext : ∀ bindings t, Agree K t (needBindingContext ctx bindings) (needBindingContext ctx bindings)
       (fun _ _ => True))
     (vcView : ∀ t, Agree K t (valueViewCell? callee ctx) (valueViewCell? callee ctx) (fun _ _ => True))
-    (vcReuse : ∀ (address : Nat) t, Agree K t (reuseRetainedCell address ctx (rec.demandNeedRecursive address))
-      (reuseRetainedCell address ctx ((K.guard rec).demandNeedRecursive address)) (fun _ _ => True))
+    (vcDemand : ∀ (address : Nat) t, K.inv t → K.pre (.demandNeedRecursive address) t)
     (vcOutput : ∀ next values t, K.inv t → K.pre (.evalAlgOutputCountedCore callee next values) t) :
     Agree K s (EvalBody.evalNeedUserSupply rec callee cells ctx env)
       (EvalBody.evalNeedUserSupply (K.guard rec) callee cells ctx env) (fun _ _ => True) := by

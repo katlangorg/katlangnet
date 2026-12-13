@@ -459,13 +459,13 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// <see cref="EvaluateZeroArgPropertyResult"/> of an EXPORTED binding: the same calculation over the
-    /// DETACHED context (<see cref="DetachedEvaluation"/>, "exported means detached"). It serves the
-    /// miss and a re-entrant calculation alike, since both run the read's one calculation. A failure
-    /// that refuses an input of one of the binding's own enclosing calls leaves it framed with the
-    /// property's name (<see cref="FrameDetachedInputRefusal"/>, diagnostic only). Inlined into the
-    /// calculation's delegate, so an exported miss adds no frame. Lean: the exported arm of
-    /// <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
+    /// <see cref="EvaluateZeroArgPropertyResult"/> of an EXPORTED binding: the same calculation in the entry of
+    /// an exported calculation (<see cref="DetachedEvaluation"/>, which inherits nothing from the reader; owner
+    /// decision 2026-12-12, option B with B1 (ii)). It serves the miss and a re-entrant calculation alike, since
+    /// both run the read's one calculation. The serving bracket and <see cref="FrameDetachedInputRefusal"/> are
+    /// INERT since that decision (no owner is served and no refusal records a detached activation), kept until
+    /// the bookkeeping is removed. Inlined into the calculation's delegate, so an exported miss adds no frame.
+    /// Lean: the exported arm of <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static EvalResult<ZeroArgPropertyResult> EvaluateDetachedZeroArgPropertyResult(
@@ -474,8 +474,8 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // The exported evaluation is SERVED while it runs (ledger R-1; Lean `servingDetached`): an input
-        // read it demands in a retained cell's computation, however deferred, is judged against its watermark.
+        // INERT since the owner decision of 2026-12-12 (option B): the context detaches nothing, so the serving
+        // bracket serves no owner and no note is refused (Lean keeps no `servingDetached` here).
         var detached = DetachedEvaluation(ctx, valEnv, resolvedAlgorithm.Parent, out var values);
         detached.Budget.EnterServing(detached.ServingOwners);
         try
@@ -487,6 +487,9 @@ public static partial class Evaluator
     }
 
     /// <summary>
+    /// INERT since the owner decision of 2026-12-12 (option B with B1 (ii)): no activation is detached, so no
+    /// refusal records one and nothing is framed — the "while evaluating property" frame of those refusals is gone.
+    /// As it was defined:
     /// THE EXPORTED PROPERTY OF A DETACHED-INPUT REFUSAL (diagnostic only; no Lean counterpart, whose error
     /// carries no such context): <paramref name="error"/>, the failure of a detached evaluation of the
     /// exported binding wired as <paramref name="resolvedAlgorithm"/> — the property-style read of an exported
@@ -536,6 +539,8 @@ public static partial class Evaluator
     };
 
     /// <summary>
+    /// INERT since the owner decision of 2026-12-12 (option B), which deleted detached evaluation: only a context
+    /// with a nonzero watermark reaches it, and none has one. As it was defined:
     /// THE LOCAL-ONLY READ REFUSAL (EXPORTED-DETACHED, November 2026): a property-style read of a
     /// local-only <paramref name="binding"/> whose key names a DETACHED activation — the nearest
     /// activated level of its declaring chain was recorded before the exported evaluation this
@@ -568,8 +573,10 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// A property-style read at an ANNOTATED reader (inside an exported evaluation or a retained cell's
-    /// computation): refused when it is keyed on a detached activation (<see cref="DetachedLocalOnlyRead"/>);
+    /// A property-style read at an ANNOTATED reader (inside a retained cell's computation; since the owner decision
+    /// of 2026-12-12, option B, no exported calculation is annotated and the refusals below never occur — the note is
+    /// inert bookkeeping, as Lean's <c>noteLocalOnlyRead</c>): refused when it is keyed on a detached activation
+    /// (<see cref="DetachedLocalOnlyRead"/>);
     /// otherwise, inside a retained runtime-alias cell's computation, an admitted LOCAL-only read is that
     /// cell's INPUT READ through the activation its key names, with the refusal a reader detaching it reports
     /// (ledger R-1; Lean <c>noteLocalOnlyRead</c>) — and that refusal when the read lands below a reader
@@ -728,14 +735,15 @@ public static partial class Evaluator
     /// Every zero-argument property read consults the cache, whoever declares the binding: an
     /// ownerless host-built level is its own declaring owner (CACHE-OWNER-D3; formerly such reads
     /// bypassed the cache and re-evaluated on every read, a C#-only divergence from Lean).
-    /// <para>THE EVALUATOR ENFORCES THE EXPOSURE CLASSIFICATION HERE (EXPORTED-DETACHED, November
-    /// 2026). An <see cref="PropertyExposure.Exported"/> binding's calculation runs DETACHED
-    /// (<see cref="EvaluateDetachedZeroArgPropertyResult"/>), so the run-wide entry it publishes cannot
-    /// depend on the call that read it first; its KEY is still computed from the reader's context
-    /// (<see cref="ZeroArgPropertyReadExecution"/>) and is the key it always was. A local-only
-    /// binding is read in the reader's context, except that a read keyed on a detached activation is
-    /// refused before the cache is consulted (<see cref="DetachedLocalOnlyRead"/>). Lean:
-    /// <c>EvalBody.evalZeroArgPropertyAccessCounted</c> over <c>zeroArgPropertyPublication</c>.</para>
+    /// <para>EXPOSURE IS STATIC (owner decision 2026-12-12, option B with B1 (ii), replacing EXPORTED-DETACHED): it
+    /// decides who may read a member and how long its value lives. An <see cref="PropertyExposure.Exported"/>
+    /// binding's calculation INHERITS NOTHING FROM ITS READER (<see cref="EvaluateDetachedZeroArgPropertyResult"/>
+    /// over <see cref="DetachedEvaluation"/>): no need cell, no value and no binding context; it reads a captured
+    /// parameter through its lexical owner's activation. Its KEY is computed from the reader's context
+    /// (<see cref="ZeroArgPropertyReadExecution"/>) and is the key it always was. A local-only binding is read in
+    /// the reader's context; the annotated-reader check (<see cref="AnnotatedLocalOnlyRead"/>) refuses nothing
+    /// since that decision. Lean: <c>EvalBody.evalZeroArgPropertyAccessCounted</c> over
+    /// <c>zeroArgPropertyPublication</c>.</para>
     /// </summary>
     private static EvalResult<ZeroArgPropertyResult> GetOrEvaluateZeroArgPropertyResultCore(
         PropertyDeclaringOwner owner,

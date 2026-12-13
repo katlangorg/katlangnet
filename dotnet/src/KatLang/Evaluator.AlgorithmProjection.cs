@@ -78,7 +78,7 @@ public static partial class Evaluator
         /// channel that obtains it and compare-and-set retained. Only a SUCCESSFULLY obtained transport is
         /// published (owner decision of 2026-12-06; Lean records the receiver only after
         /// <c>supplyReceiver</c> succeeds): a REFUSED transport — an UNAVAILABLE parameter receiver
-        /// (EXPORTED-DETACHED, <see cref="NeedCell.Refusal"/>) — goes back to this caller alone and is never
+        /// (<see cref="NeedCell.Refusal"/>) — goes back to this caller alone and is never
         /// installed, so a later establishment on the same link supplies again and transports the
         /// parameter's original cell once it is available. The first published cell wins and is never
         /// replaced; a racing refusal neither occupies the slot nor displaces it.

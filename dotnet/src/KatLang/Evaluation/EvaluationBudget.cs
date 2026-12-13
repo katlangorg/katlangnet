@@ -425,20 +425,12 @@ internal sealed class EvaluationBudget
     internal long ActivationWatermark => Interlocked.Read(ref _activationSerial) + 1;
 
     /// <summary>
-    /// Whether this run evaluates exported zero-argument properties DETACHED
-    /// (<c>Evaluator.DetachedEvaluation</c>): true for every production run. False only for a run
-    /// created under the mutation-guard seam (<see cref="DetachedEvaluationTestSeam"/>), read once here.
+    /// The inheritance the MUTATION GUARD restores to every exported calculation of this run
+    /// (<c>Evaluator.DetachedEvaluation</c>), or null — every production run: an exported calculation inherits
+    /// nothing from its reader (owner decision 2026-12-12, option B with B1 (ii)). Set only for a run created
+    /// under the mutation-guard seam (<see cref="DetachedEvaluationTestSeam"/>), read once here.
     /// </summary>
-    internal bool DetachesExportedEvaluations { get; } = DetachedEvaluationTestSeam.Current is not { DisablesDetachment: true };
-
-    /// <summary>
-    /// Whether this run JUDGES the reuse of a retained runtime-alias binding cell against its reader, and
-    /// supplies a local-only alias's row at its declaring level's watermark
-    /// (ledger R-1, <c>Evaluator.RetainedCellAdmission</c>): true for every production run. False only for a
-    /// run created under the mutation-guard seam's
-    /// <see cref="DetachedEvaluationTestSeam.DisableRetainedCellJudgment"/>, read once here.
-    /// </summary>
-    internal bool JudgesRetainedCellReuse { get; } = DetachedEvaluationTestSeam.Current is not { DisablesRetainedCellJudgment: true };
+    internal DetachedEvaluationTestSeam.Inheritance? ExportedCalculationMutation { get; } = DetachedEvaluationTestSeam.Current?.Restores;
 
     /// <summary>
     /// The run's ONE gate over the input records of its retained runtime-alias cells (ledger R-1,
@@ -454,6 +446,8 @@ internal sealed class EvaluationBudget
     private int _servingDepth;
 
     /// <summary>
+    /// INERT since the owner decision of 2026-12-12 (option B): no exported evaluation detaches an owner and no
+    /// reuse is judged, so this stays null. As it was defined:
     /// THE DETACHED OWNERS THE RUN IS SERVING (ledger R-1; owner decision November 24
     /// 2026; Lean <c>CellRecords.serving</c>): the union of the owners detached by exported evaluations in
     /// progress (<c>Evaluator.EvaluateDetachedZeroArgPropertyResult</c> and the zero-supply invocation's

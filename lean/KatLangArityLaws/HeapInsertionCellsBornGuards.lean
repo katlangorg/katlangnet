@@ -557,32 +557,20 @@ private def localProperty : Expr :=
 #guard finishesAvoiding localProperty firstUncovered
 
 /-- `F(a) = { Q = { a }; P = { Q }; count(P) }`, `F(1)`, with `P` marked exported and `Q` local-only: the
-    detached evaluation of `P` reads `Q`, which is keyed on the activation it detaches. -/
-private def refusedRead : Expr :=
+    exported calculation of `P` reads `Q` through the lexical activation of `F(1)`, the call of its declaring
+    owner, and the run answers. Until the owner decision of 2026-12-12 this fixture (`refusedRead`) was the
+    refused local-only read of `P`'s detached evaluation; its refusal guards are retired in the formal
+    correspondence ledger (§ Retired frozen claims, 2026-12-13). -/
+private def exportedReadsLocal : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] []
       [privateLocalProp "Q" (.localCapturedAncestorParams []) (alg [] [] [] [.param "a"]),
        privateProp "P" (alg [] [] [] [.resolve "Q"])]
       [callF "count" [.resolve "P"]])]
     [callF "F" [.num 1]])
 
-private def refusal : EvaluatorDialogue.Stop
-  | .evalZeroArgPropertyAccessCounted _ _ binding a ctx _ request, _ =>
-    request.isRead && localOnlyReadRefused binding a ctx
-  | _, _ => false
-
-private def refusesLocalOnly : Except Error Result → Bool
-  | .error e =>
-    match KatLang.CallReferenceGuards.innermost e with
-    | .localOnlyProperty .. => true
-    | _ => false
-  | .ok _ => false
-
--- The refused read occurs in the certified prefix, and the run that reports it is covered to its end.
-#guard refusesLocalOnly (runResult refusedRead)
-#guard stops refusedRead refusal
-#guard taggedHit firstUncovered refusal refusedRead [] initialFuel
-#guard !stops propertyThenCount refusal
-#guard finishesAvoiding refusedRead firstUncovered
+-- The exported calculation's read answers, and the run is covered to its end.
+#guard valueIs (runResult exportedReadsLocal) (.atom 1)
+#guard finishesAvoiding exportedReadsLocal firstUncovered
 
 /-- `X = { 1 / 0 }`, `count(X)`, `count(1)`: the owning request fails, publishes nothing and releases its key. -/
 private def failingProperty : Expr :=

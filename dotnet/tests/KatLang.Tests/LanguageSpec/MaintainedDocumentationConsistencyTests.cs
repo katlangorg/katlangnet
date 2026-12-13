@@ -798,6 +798,14 @@ public class MaintainedDocumentationConsistencyTests
             @"`?\.Algorithm`?[-\s]link\s+chains?\s+on\s+a\s+1\s+MiB\s+stack\b|\b10,000-link\s+`?\.Algorithm`?\s+chain\b",
             "a chain of `.Algorithm` links guaranteed on a 1 MiB stack at any length (superseded by the owner decision of 2026-12-11, option (c): a runtime link's projection is an evaluation nested in the previous link's, so such a chain needs host stack in proportion to its length)"
         },
+        // EXPOSURE IS STATIC (owner decision of 2026-12-12, option B with B1 (ii)): exposure decides who may read a member
+        // and how long its value lives, and an exported calculation inherits nothing from its reader (no need cell, no
+        // value and no binding context). Detached evaluation, the read records and the reuse judgment of retained cells
+        // (former ledger row R-1) are deleted. So no current text says that exposure governs or decides detachment.
+        {
+            @"\bexposure\s+(?:governs|decides|determines)\s+(?:only\s+)?accessibility\s+and\s+detachment\b|\baccessibility\s+and\s+detachment\s+only\b",
+            "exposure deciding accessibility and detachment (superseded by the owner decision of 2026-12-12, option B with B1 (ii): exposure decides accessibility and cache scope, and an exported calculation inherits nothing from its reader)"
+        },
     };
 
     [Theory]

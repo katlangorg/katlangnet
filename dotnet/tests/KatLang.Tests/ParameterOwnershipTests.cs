@@ -216,17 +216,17 @@ public class ParameterOwnershipTests
             // and Nearer's Read resolve their own v. Each elaboration that changes the written body
             // holds a declaration identity of its own, linked to the one written declaration (owner
             // decision of 2026-12-09, option 2), so even a Detect-only tree holds the algorithm body rule. It leaves every
-            // property at the default Exported, and the evaluator enforces exposure (EXPORTED-DETACHED):
-            // Left and Right read Outer's v, so as exported properties they are evaluated detached from
-            // Outer's call and that read is refused.
+            // property at the default Exported. An exported calculation inherits nothing from its reader and reads
+            // Outer's v through Outer's activation (owner decision 2026-12-12, option B), so the Detect-only tree
+            // gives the completed elaboration's values. (Under EXPORTED-DETACHED Left's and Right's reads of
+            // Outer's v were refused.)
             var elaborated = PropertyExposureResolver.Resolve(ImplicitArgumentResolver.Resolve(detectedInput));
             var result = Evaluator.Run(new Expr.AlgorithmExpr(elaborated));
             Assert.False(result.IsError);
             Assert.Equal<System.Numerics.Decimal128>(parameter == "v" ? [7, 7, 5, 99] : [99, 99, 5, 99], result.Value.ToAtoms());
             var partial = Evaluator.Run(new Expr.AlgorithmExpr(detected));
-            Assert.Equal(parameter == "v", partial.IsError);
-            if (parameter == "v")
-                Assert.Equal(KatLangErrorCode.UnknownName, KatLangError.FromEvalError(partial.Error).Code);
+            Assert.False(partial.IsError);
+            Assert.Equal<System.Numerics.Decimal128>(parameter == "v" ? [7, 7, 5, 99] : [99, 99, 5, 99], partial.Value.ToAtoms());
         }
         Assert.IsType<Expr.Resolve>(shared.Output.Single());
     }

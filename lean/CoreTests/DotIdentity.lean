@@ -171,8 +171,9 @@ def suppliedProjectionIsTheCalleeProjection : Bool :=
 #guard suppliedProjectionIsTheCalleeProjection
 
 /-- `Id(x) = x` and `Cached = { public V = Id(5) }`: every evaluation of V's body opens one
-    binding context (`EvalState.nextBindingContext`), so the contexts a run opens count how
-    often V's body ran (the property-cache evidence idiom of `PropertyCacheConsumers`). -/
+    binding context (`EvalState.nextBindingContext`), and every read or zero-supply invocation of
+    the exported `V` (or `Cached`) the entry of its calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`), so the contexts a run opens count how often V's body ran besides the
+    reads (the property-cache evidence idiom of `PropertyCacheConsumers`). -/
 def dotIdCacheProps : List (KatLang.Ident × Algorithm) :=
   [ ("Id", alg ["x"] [] [] [param "x"]),
     ("Cached", alg [] [] [publicProp "V" (alg [] [] [] [.call (resolve "Id") [num 5]])] []) ]
@@ -192,10 +193,10 @@ def dotIdMemberCall : KatLang.Expr := .dotCall (resolve "Cached") "V" (some [])
 def dotIdGroupedMemberCall : KatLang.Expr := .call (.dotCall (resolve "Cached") "V" none) []
 
 -- `(Cached.V)()` is the explicit FRESH call `Cached.V()`: after a read it runs V's body again
--- exactly like `Cached.V()` (a second read is the cached value and runs nothing).
+-- exactly like `Cached.V()` (a second read is the cached value and runs nothing but its entry).
 def groupedZeroArgMemberCallIsFresh : Bool :=
   dotIdContexts [dotIdMemberRead, dotIdGroupedMemberCall] == dotIdContexts [dotIdMemberRead, dotIdMemberCall]
-    && dotIdContexts [dotIdMemberRead, dotIdMemberRead] == dotIdContexts [dotIdMemberRead]
+    && dotIdContexts [dotIdMemberRead, dotIdMemberRead] == (dotIdContexts [dotIdMemberRead]).map (· + 1)
     && (dotIdContexts [dotIdMemberRead, dotIdGroupedMemberCall]).getD 0 > (dotIdContexts [dotIdMemberRead]).getD 0
 
 #guard groupedZeroArgMemberCallIsFresh
@@ -203,14 +204,14 @@ def groupedZeroArgMemberCallIsFresh : Bool :=
 -- The grouped call never READS the property cache, but as the member's owning zero-supply
 -- invocation it ESTABLISHES the very entry the structural read uses (CACHE-PUB-1, superseding
 -- "neither reads nor populates"): alone it stores one entry, the same ONE entry the member call
--- and the read store, and a later read reuses it and runs nothing.
+-- and the read store, and a later read reuses it and runs nothing but its entry.
 def groupedZeroArgMemberCallEstablishesTheReadEntry : Bool :=
   dotIdCacheEntries [dotIdGroupedMemberCall] == some 1
     && dotIdCacheEntries [dotIdMemberCall] == some 1
     && dotIdCacheEntries [dotIdMemberRead] == some 1
     && dotIdCacheEntries [dotIdGroupedMemberCall, dotIdMemberRead, dotIdMemberCall] == some 1
-    && dotIdContexts [dotIdGroupedMemberCall, dotIdMemberRead] == dotIdContexts [dotIdGroupedMemberCall]
-    && dotIdContexts [dotIdMemberCall, dotIdMemberRead] == dotIdContexts [dotIdMemberCall]
+    && dotIdContexts [dotIdGroupedMemberCall, dotIdMemberRead] == (dotIdContexts [dotIdGroupedMemberCall]).map (· + 1)
+    && dotIdContexts [dotIdMemberCall, dotIdMemberRead] == (dotIdContexts [dotIdMemberCall]).map (· + 1)
 
 #guard groupedZeroArgMemberCallEstablishesTheReadEntry
 

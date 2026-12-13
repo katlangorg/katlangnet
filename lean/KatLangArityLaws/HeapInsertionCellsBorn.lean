@@ -1817,17 +1817,31 @@ theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {ta
     | none =>
       obtain ⟨c, u, he, hneeds, _, hprefix, hrun⟩ := RuntimeAliasLaws.aliasBindingCell_establishes _ _ _ _ hnp hl
       rw [hrun] at hspec ⊢
-      have henter := AddressInvariant.enterAlgorithmBody_spec
-        (P := fun h => ValidCtx h (aliasCellContext wired ctx s)) (a := wired) (env := [])
-        (fun _ h => ⟨h, AddressInvariant.VEV.nil⟩) (AddressInvariant.hmono_ctx _) s hs.inv
-        (AddressInvariant.validCtx_aliasCellContext hv)
-      rw [he] at henter
-      have hcb : BCtx s.lexicalActivations.size (aliasCellContext wired ctx s) := by
-        unfold aliasCellContext
+      -- The row entry (owner decision of 2026-12-12) changes only the binding-context counter, and its
+      -- context's need tier is the using context's or empty.
+      obtain ⟨hrn, hra, _, _⟩ := RuntimeAliasLaws.aliasRowState_fields wired s
+      have hrinv : AddressInvariant.Inv (RuntimeAliasLaws.aliasRowState wired s) := by
+        unfold RuntimeAliasLaws.aliasRowState
         split
-        · exact hc
-        · split <;> exact hc
-      have hbc : BCtx u.lexicalActivations.size c := enter_bnd ha hcb he
+        · exact ⟨hs.inv.collectors, hs.inv.cells, hs.inv.activations, hs.inv.cache, hs.inv.aliasCells⟩
+        · exact hs.inv
+      have hrv : ValidCtx (RuntimeAliasLaws.aliasRowState wired s).needs (RuntimeAliasLaws.aliasRowContext wired ctx s) := by
+        rw [hrn]
+        unfold RuntimeAliasLaws.aliasRowContext
+        split
+        · show ValidNeedEnv s.needs []
+          exact fun _ hm => (by cases hm)
+        · exact hv
+      have henter := AddressInvariant.enterAlgorithmBody_spec
+        (P := fun h => ValidCtx h (RuntimeAliasLaws.aliasRowContext wired ctx s)) (a := wired) (env := [])
+        (fun _ h => ⟨h, AddressInvariant.VEV.nil⟩) (AddressInvariant.hmono_ctx _) _ hrinv hrv
+      rw [he] at henter
+      have hcb : BCtx (RuntimeAliasLaws.aliasRowState wired s).lexicalActivations.size
+          (RuntimeAliasLaws.aliasRowContext wired ctx s) := by
+        rw [hra]
+        unfold RuntimeAliasLaws.aliasRowContext
+        split <;> exact hc
+      have hbc : BCtx u.lexicalActivations.size c := enter_bnd (by rw [hra]; exact ha) hcb he
       have hle : s.lexicalActivations.size ≤ u.lexicalActivations.size := hprefix.size_le
       have hu : CellsBorn u := fun a cell h =>
         BornSusp.mono hprefix (hs.born a cell (by rw [← hneeds]; exact h))

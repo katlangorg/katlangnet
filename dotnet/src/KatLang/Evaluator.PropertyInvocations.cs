@@ -222,15 +222,16 @@ public static partial class Evaluator
 
     /// <summary>
     /// The context and value environment the BODY of a qualifying zero-supply invocation runs in
-    /// (CACHE-PUB-1 under EXPORTED-DETACHED, November 2026): the DETACHED ones for an
-    /// <see cref="PropertyExposure.Exported"/> binding (<see cref="DetachedEvaluation"/>) — an owning
+    /// (CACHE-PUB-1; owner decision 2026-12-12, option B with B1 (ii)): the entry of an exported calculation for an
+    /// <see cref="PropertyExposure.Exported"/> binding (<see cref="DetachedEvaluation"/>, which inherits nothing from
+    /// the invoking context) — an owning
     /// invocation publishes the entry a later read reuses, and a fresh invocation of an established
     /// entry is the same calculation, so every one of them runs where the read's calculation runs —
     /// and the invoking context's own for a local-only binding. The invocation's KEY, its call frame
     /// and its charges are the invoking context's, unchanged
     /// (<see cref="ZeroSupplyInvocationExecution"/>); the supply is empty, so nothing the caller
     /// supplied is lost. <paramref name="invoked"/> is the callee as dispatched: its wired parent is the
-    /// binding's declaring chain, whose activations the detached context detaches. Lean: the
+    /// binding's declaring chain (read only by the mutation guard's seam). Lean: the
     /// <c>.invoke</c> request of <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
     /// </summary>
     private static EvalCtx InvocationBodyContext(in PropertyCallBinding binding, Algorithm invoked, EvalCtx ctx, ValEnv valEnv, out ValEnv values)
@@ -257,8 +258,8 @@ public static partial class Evaluator
     private static EvalResult<CountedResult> EvalPublishedZeroSupplyInvocation(
         PropertyCallBinding binding, Algorithm property, EvalCtx ctx, ValEnv valEnv, DetachedOwnerSet? owners, Func<EvalResult<ZeroArgPropertyResult>> invocation)
     {
-        // An EXPORTED binding's invocation is served while it runs, like its read (ledger R-1; Lean
-        // `servingDetached` in `EvalBody.evalZeroArgPropertyAccessCounted`).
+        // INERT since the owner decision of 2026-12-12 (option B): the entry detaches nothing, so no owner
+        // is served (Lean keeps no `servingDetached` here).
         ctx.Budget.EnterServing(IsExported(binding.Binding) ? owners : null);
         EvalResult<ZeroArgPropertyResult> published;
         try
@@ -285,8 +286,8 @@ public static partial class Evaluator
                 "Async evaluation requires an async-capable zero-argument property result cache on the run context.");
         }
 
-        // An EXPORTED binding's invocation is served while it runs, like its read (ledger R-1; Lean
-        // `servingDetached` in `EvalBody.evalZeroArgPropertyAccessCounted`).
+        // INERT since the owner decision of 2026-12-12 (option B): the entry detaches nothing, so no owner
+        // is served (Lean keeps no `servingDetached` here).
         ctx.Budget.EnterServing(IsExported(binding.Binding) ? owners : null);
         EvalResult<ZeroArgPropertyResult> published;
         try

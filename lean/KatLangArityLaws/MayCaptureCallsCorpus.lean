@@ -716,9 +716,9 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_meta_invoke_body_fresh_arguments_sticky == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_meta_algorithm_call_takes_fresh_supply == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_algorithm_route_argument_count_permits_binding_reuse == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_algorithm_route_value_use_refuses_binding_reuse == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_algorithm_route_dot_form_refuses_binding_reuse == true
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_exported_property_refused_through_callable_of_its_own_call == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_algorithm_route_value_use_reuses_the_binding == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_algorithm_route_dot_form_reuses_the_binding == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_exported_property_reads_through_callable_of_its_own_call == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_lifting_cycle_settles_as_one_signature == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_lifting_cycle_declaration_order_unobservable == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_lifting_mutual_recursion_settles == false
@@ -1495,9 +1495,9 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_hunt_meta_invoke_body_fresh_arguments_sticky,
   LanguageSpecCases.case_hunt_meta_algorithm_call_takes_fresh_supply,
   LanguageSpecCases.case_algorithm_route_argument_count_permits_binding_reuse,
-  LanguageSpecCases.case_algorithm_route_value_use_refuses_binding_reuse,
-  LanguageSpecCases.case_algorithm_route_dot_form_refuses_binding_reuse,
-  LanguageSpecCases.case_exported_property_refused_through_callable_of_its_own_call,
+  LanguageSpecCases.case_algorithm_route_value_use_reuses_the_binding,
+  LanguageSpecCases.case_algorithm_route_dot_form_reuses_the_binding,
+  LanguageSpecCases.case_exported_property_reads_through_callable_of_its_own_call,
   LanguageSpecCases.case_hunt_lifting_cycle_settles_as_one_signature,
   LanguageSpecCases.case_hunt_lifting_cycle_declaration_order_unobservable,
   LanguageSpecCases.case_hunt_lifting_mutual_recursion_settles,

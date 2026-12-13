@@ -802,12 +802,13 @@ public static partial class Evaluator
     ///   <item><c>null</c> — the head binds <paramref name="name"/> itself, or NO level of its
     ///   lexical chain binds it (a builtin wrapper's argument, a host-built free parameter): the
     ///   read uses the context's own tiers;</item>
-    ///   <item>an activation — the nearest enclosing level binding the name is activated and not
-    ///   detached: the read uses that activation's snapshot;</item>
+    ///   <item>an activation — the nearest enclosing level binding the name is activated (and, until the
+    ///   owner decision of 2026-12-12, option B, deleted detached evaluation, not detached): the read uses
+    ///   that activation's snapshot;</item>
     ///   <item><see cref="ParameterActivation.Unbound"/> / <see cref="ParameterActivation.UnboundDetached"/>
     ///   (<see cref="ParameterActivation.IsUnavailable"/>) — that level is found, but it has no
-    ///   activation (a static owner, reached by navigation from outside its call) or its activation
-    ///   is DETACHED (<see cref="IsDetached"/>): the name is lexically OWNED and UNAVAILABLE at this
+    ///   activation (a static owner, reached by navigation from outside its call) or — until 2026-12-12 —
+    ///   its activation was DETACHED (<see cref="IsDetached"/>): the name is lexically OWNED and UNAVAILABLE at this
     ///   site. Every executed operation on the written occurrence is REFUSED with
     ///   <see cref="EvalError.UnknownName"/> (<see cref="UnboundParameter"/>): the VALUE read
     ///   (<c>EvalParamCounted</c> and its twin), the CALLABLE projection and callee resolution
@@ -847,6 +848,8 @@ public static partial class Evaluator
             // Inside a retained cell's computation the read is the cell's INPUT READ (ledger R-1; Lean:
             // the `noteCellInput` of `capturedParameterActivation?`) — REFUSED instead when it lands below a
             // reader admitted to the cell while a detached evaluation that detaches the owner is served.
+            // Both refusals are INERT since the owner decision of 2026-12-12 (option B): no context carries a
+            // watermark and no detached evaluation is served.
             if (annotated.InputRecord is { } record && record.Note(activation.Serial))
                 return ParameterActivation.UnboundDetached;
         }

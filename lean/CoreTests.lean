@@ -64,6 +64,7 @@ import CoreTests.DeclarationIdentityCoherence
 import CoreTests.DeclarationStructure
 import CoreTests.StructuralIdentity
 import CoreTests.HostParentDifferential
+import CoreTests.ExportedCalculations
 import CoreTests.ModuleDifferential
 import CoreTests.SpreadFailureOrigin
 import CoreTests.SemanticGeneratedCases

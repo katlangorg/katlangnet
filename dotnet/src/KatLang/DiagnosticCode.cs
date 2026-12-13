@@ -613,8 +613,8 @@ public enum DiagnosticCode
     /// step — at the written path's span (an <c>open</c> target's, or the name's), naming the member, the
     /// parameter and the owner, as <see cref="KatLangErrorCode.LocalOnlyProperty"/>, the code the evaluator's
     /// refusal of the same access carries. A receiver known only at run time (a parameter, a call result, a value
-    /// <c>.Algorithm</c> or a builtin produces), a host-built tree, a detached exported evaluation and a retained
-    /// alias cell stay with the evaluator's refusal. A transparent reference's own row is judged where it is
+    /// <c>.Algorithm</c> or a builtin produces) and a host-built tree stay with the evaluator's refusal. A
+    /// transparent reference's own row is judged where it is
     /// written, whatever reads the reference (owner decision of 2026-12-10), and an <c>open</c> walk through the
     /// reference where the <c>open</c> is written; neither judgment rescues the other.
     /// </summary>

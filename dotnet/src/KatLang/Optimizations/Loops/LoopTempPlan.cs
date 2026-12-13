@@ -64,9 +64,11 @@ internal static partial class LoopOptimizer
 
             var tempIndex = plans.Count;
             var tempR = TryBuildLoopTempPlan(property, plans, stateNames, ctx, parentValEnv, argumentMemo);
-            // EXPORTED MEANS DETACHED: a planned temp is evaluated straight from the frame's slots,
+            // An exported temp's calculation inherits nothing from its reader (owner decision of
+            // 2026-12-12, option B), while a planned temp is evaluated straight from the frame's slots,
             // so an exported one whose plan reads the loop's state or an enclosing input is not
-            // planned. The generic route then evaluates it detached and refuses that read.
+            // planned. The generic route then evaluates it as an exported calculation, which reads that
+            // input through its lexical owner's activation.
             if (tempR.Plan is not null)
             {
                 var readsInput = ExportedTempReadsLoopOrEnclosingInput(property, tempR.Plan, plans, out var visited);
@@ -115,12 +117,13 @@ internal static partial class LoopOptimizer
 
     /// <summary>
     /// Whether the plan of a ZERO-parameter <see cref="PropertyExposure.Exported"/> temp reads an input of
-    /// the loop or of an enclosing call (EXPORTED-DETACHED, November 2026): a state slot, a captured
-    /// slot, an enclosing parameter's cell, or — transitively — a temp that is not itself such an
-    /// exported temp (a local-only temp, or a forwarding call, whose arguments are state names). The
-    /// planned strategy would evaluate that plan from the frame and read the input, where the
-    /// generic strategy evaluates the property DETACHED and refuses the read; so the temp is left
-    /// to the generic strategy, and the two agree. A correctly
+    /// the loop or of an enclosing call (November 2026): a state slot, a captured slot, an enclosing
+    /// parameter's cell, or — transitively — a temp that is not itself such an exported temp (a local-only
+    /// temp, or a forwarding call, whose arguments are state names). The planned strategy would evaluate
+    /// that plan from the frame's slots, where the generic strategy evaluates an exported calculation,
+    /// which inherits nothing from its reader and reads such an input through its lexical owner's
+    /// activation (owner decision 2026-12-12, option B; until then it refused the read); so the temp is
+    /// left to the generic strategy, and the two agree. A correctly
     /// exported temp reads none of these (it is self-contained by classification), so this never
     /// changes how a correctly classified step is planned. A temp with parameters is no
     /// zero-argument entry and is not judged here. Iterative: a plan is as deep as its expression.

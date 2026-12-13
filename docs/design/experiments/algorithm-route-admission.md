@@ -1,5 +1,12 @@
 # A successful route lookup changes whether an exported reader can reuse a binding
 
+> **Since 2026-12-12.** The owner decision of 2026-12-12 (option B with B1 (ii)) deleted the reuse judgment of
+> retained cells: an exported reader reuses a binding by its key, whoever reads it, and an exported calculation
+> inherits nothing from its reader. The controls C1 and D1 (HP-32f and HP-32g) now answer in both engines,
+> `S[7, L[6], 6, L[6]]` and `S[7, L[6], 1, L[6]]` (`algorithm-route-value-use-reuses-the-binding` and
+> `algorithm-route-dot-form-reuses-the-binding`, formerly `…-refuses-binding-reuse`). The notes below record the
+> earlier states.
+>
 > **Decided and aligned.** The owner decided on 2026-12-04 that Lean's behavior is the rule: deciding whether an
 > argumentless `.Algorithm` edge names a declared member or the intrinsic performs the existing lookup, access
 > check and route selection and records nothing; the member is recorded where evaluation consumes it. C# was
@@ -7,7 +14,7 @@
 > `noteAdmission: false`). R1 and R2 below, the argument index, the zero-round loop setup and the second exported
 > reader are now the host-parent cases HP-32a…e, with the controls C1, D1 and the brief's `Example(y)` as HP-32f…i;
 > both engines observe the Lean column of the table below for each
-> ([`evaluator-and-hosting.md` § Detached evaluation of exported properties](../language-rules/evaluator-and-hosting.md#detached-evaluation-of-exported-properties),
+> ([`evaluator-and-hosting.md` § Exported calculations](../language-rules/evaluator-and-hosting.md#exported-calculations),
 > [differential observations](../differential-observations.md#algorithm-route-classification-witnesses-hp-32-2026-12-05)).
 > The rest of this note records the comparison as it stood before the decision; W keeps its separate difference.
 

@@ -281,14 +281,14 @@ theorem alias_chase_installs (rec : EvalRec) (followCarriers projectRuntime : Bo
             (some (next.owner, next.binding)) : EvalM AliasChaseEnd) := rfl
 
 /-- THE BARE READ of a runtime-target alias whose row is no parameter is the VALUE demand of its ONE
-    binding cell (`aliasBindingCell`) — the cell its CALLABLE projects — judged as a REUSE of that cell
-    against the reader (`reuseRetainedCell`, ledger R-1). -/
+    binding cell (`aliasBindingCell`) — the cell its CALLABLE projects. The key decides reuse: no reader
+    is judged (owner decision of 2026-12-12, option B). -/
 theorem alias_value_installs (rec : EvalRec) (p : Option ScopeCtx) (o : List Expr) (pr : List PropDef)
     (target : Expr) (d : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (env : ValEnv)
     (h : ∀ x, target ≠ .param x) :
     EvalBody.aliasValue rec (.alias p o pr target d reference) ctx env = ((do
       let cell <- aliasBindingCell (.alias p o pr target d reference) target ctx
-      reuseRetainedCell cell ctx (rec.demandNeedRecursive cell)) :
+      rec.demandNeedRecursive cell) :
         EvalM CountedResult) := by
   cases target with
   | param x => exact absurd rfl (h x)
@@ -378,7 +378,7 @@ theorem user_supply_binds (rec : EvalRec) (callee : Algorithm) (cells : List Nat
       if (Algorithm.output callee).isEmpty then throw (Error.missingOutput .own)
       let next <- needBindingContext ctx bindings
       if let some address ← valueViewCell? callee ctx then
-        return (← reuseRetainedCell address ctx (rec.demandNeedRecursive address))
+        return (← rec.demandNeedRecursive address)
       rec.evalAlgOutputCounted callee { next with enteringInvocation := true }
         (ValEnv.shadow env (Algorithm.params callee))) :
         EvalM CountedResult) := rfl

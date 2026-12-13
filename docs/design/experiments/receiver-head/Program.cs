@@ -37,15 +37,15 @@ foreach (var (id, source) in Sources.Variants(Read("witness.kat")))
 lean.AppendLine("""
     example : treeForced = hp_25a := rfl
     example : treeOriginal = hp_25i := rfl
-    #guard obs runW == "err localOnlyProperty"
-    #guard errorObs runW == .matched (some { kind := "localOnlyProperty", names := ["Mk", "captured"] })
-    #guard cacheEntries runW "P" == some 1 && cacheEntries runW "Q" == some 0
-    #guard obs runWC1 == obs runW && errorObs runWC1 == errorObs runW
+    #guard obs runW == "ok raw=S[7, L[6], L[6], 1, 6] n=5"
+    #guard cacheEntries runW "P" == some 1 && cacheEntries runW "Q" == some 1
+    #guard obs runWC1 == "ok raw=S[7, L[6], L[6], L[6], 6] n=5"
+    #guard cacheEntries runWC1 "P" == some 1 && cacheEntries runWC1 "Q" == some 1
     #guard obs runWC2 == "ok raw=S[7, L[6], L[6], 1, 6] n=5"
     #guard cacheEntries runWC2 "P" == some 1 && cacheEntries runWC2 "Q" == some 0
-    #guard obs runWC4 == "err localOnlyProperty"
-    #guard errorObs runWC4 == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"] })
-    #guard cacheTotal runWC4 == some 0
+    #guard obs runWC4 == "ok raw=S[7, L[6], 1, L[6], 6] n=5"
+    #guard cacheEntries runWC4 "P" == some 1 && cacheEntries runWC4 "Q" == some 1
+    #guard cacheTotal runWC4 == some 2
     #eval match runResult treeW with | .error e => reprStr e | .ok _ => "success"
     #eval repr (memberExposures treeOriginal)
     #eval repr (memberExposures treeW)

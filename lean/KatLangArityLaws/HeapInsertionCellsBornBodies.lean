@@ -1711,8 +1711,7 @@ private theorem runtimeStep_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Al
       (fun r t => ∀ identity, r = .continue identity → BAlg t.lexicalActivations.size identity) := by
   unfold runtimeAliasStepWith
   refine bind_keep mono ((aliasBindingCell_bsound hp).post (fun _ _ _ => trivial)) (fun addr => ?_)
-  refine BSound.bind (reuse_bsound addr ctx mono (fun x _ _ g h => Bnd.mono g.2 x h)
-    (call_bound hr (.projectNeedCallable addr) (fun _ _ => trivial))) mono (fun projected => ?_)
+  refine BSound.bind (call_bound hr (.projectNeedCallable addr) (fun _ _ => trivial)) mono (fun projected => ?_)
   cases projected with
   | none => exact BSound.pure _ (fun _ _ _ he => nomatch he)
   | some alg => exact BSound.pure _ (fun _ h _ he => by cases he; exact h.2 _ rfl)
@@ -2455,8 +2454,7 @@ private theorem zeroSupplyOutput_bsound {rec : EvalRec} (hr : BoundedRec rec) (a
       cases view with
       | some address =>
         dsimp only
-        exact reuse_bsound address ctx mn (fun _ _ _ _ h => h)
-          ((call_bound hr (.demandNeedRecursive address) (fun _ _ => trivial)).post (fun _ _ _ => trivial))
+        exact (call_bound hr (.demandNeedRecursive address) (fun _ _ => trivial)).post (fun _ _ _ => trivial)
       | none =>
         exact (call_bound hr (.evalAlgOutputCountedCore a { next with enteringInvocation := true } _)
           (fun _ h => ⟨h.1.2.1, h.2⟩)).post (fun _ _ _ => trivial)
@@ -2558,11 +2556,12 @@ private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgProperty
 /-- **THE ZERO-ARGUMENT PROPERTY ACCESS KEEPS THE COMBINED CONTRACT**
     (`EvalBody.evalZeroArgPropertyAccessCounted`), for every access kind, owner, binding, resolved
     algorithm, context, value environment and request:
-    * an EXPORTED binding runs the publication law in the detached context while serving the owners it
-      detaches. That context keeps the reader's call stack and head scope, so it is bounded with the
-      reader's, and its need tier and values are empty. The two serving writes change input records only;
-    * a refused LOCAL-ONLY read stops in the entry state;
-    * an admitted local-only request runs the law in the reader's own context. A read first notes its input;
+    * an EXPORTED binding runs the publication law in the context of an exported calculation
+      (`EvalCtx.enterExportedCalculation`, owner decision of 2026-12-12). That context keeps the reader's
+      call stack and head scope, so it is bounded with the reader's, and its need tier and values are
+      empty. Entering it advances only the binding-context counter;
+    * a LOCAL-ONLY request runs the law in the reader's own context. A read first notes its input on an
+      input record, which changes input records only;
     * in the law (`publication_bsound`), a cache hit returns to a read, and a miss, a re-entrant request
       and an invocation run the calculation (`calculation_bsound`): the property-style demand of a
       parameterless or patterned owner, the ordinary zero-argument demand, or a fresh zero-supply
@@ -2587,31 +2586,35 @@ theorem evalZeroArgPropertyAccessCounted_keeps : bornContract.BodyAt (fun c =>
     (fun _ _ => True ∧ True)
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · refine BSound.get_bind (fun st hst ps => ?_)
-    refine (serving_bsound _ (calcIn_mono a _ []) (fun _ _ _ _ h => h) (law _ [])).at hst ?_
-    exact ⟨⟨(fun _ m => nomatch m), VEV.nil⟩, ps.2.2.2.1, detach_bnd ps.2.2.2.2 _ _⟩
-  · split
-    · exact BSound.throw _
-    · have noted : BSound (Inputs c) (if request.isRead then noteLocalOnlyRead binding a ctx else pure ())
-          (fun _ _ => True) := by
+  · have entry : BSound (Inputs c) ctx.enterExportedCalculation (fun entered t => CalcIn a entered [] t) := by
+      intro s hs ps
+      have hrun : ctx.enterExportedCalculation.runState s =
+          (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
+            { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
+      rw [hrun]
+      exact ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored⟩, Grows.refl _, fun _ eq => by
+        cases eq; exact ⟨⟨(fun _ m => nomatch m), VEV.nil⟩, ps.2.2.2.1, ps.2.2.2.2⟩⟩
+    exact BSound.bind entry mono (fun entered => (law entered []).weaken (fun _ h => h.2))
+  · have noted : BSound (Inputs c) (if request.isRead then noteLocalOnlyRead binding a ctx else pure ())
+        (fun _ _ => True) := by
+      split
+      · unfold noteLocalOnlyRead
         split
-        · unfold noteLocalOnlyRead
+        · unfold noteCellInput
           split
-          · unfold noteCellInput
-            split
-            · exact BSound.pure _ (fun _ _ => trivial)
-            · exact cellInputsStep_bsound
           · exact BSound.pure _ (fun _ _ => trivial)
+          · exact cellInputsStep_bsound
         · exact BSound.pure _ (fun _ _ => trivial)
-      have hsplit : ((do
-          if request.isRead then noteLocalOnlyRead binding a ctx
-          EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) :
-            EvalM CountedResult)
-          = ((if request.isRead then noteLocalOnlyRead binding a ctx else pure ()) >>= fun _ =>
-              EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) := by
-        split <;> rfl
-      rw [hsplit]
-      exact bind_keep mono noted (fun _ => (law ctx env).weaken (fun _ h => ⟨h.1, h.2.2.2.1, h.2.2.2.2⟩))
+      · exact BSound.pure _ (fun _ _ => trivial)
+    have hsplit : ((do
+        if request.isRead then noteLocalOnlyRead binding a ctx
+        EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) :
+          EvalM CountedResult)
+        = ((if request.isRead then noteLocalOnlyRead binding a ctx else pure ()) >>= fun _ =>
+            EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) := by
+      split <;> rfl
+    rw [hsplit]
+    exact bind_keep mono noted (fun _ => (law ctx env).weaken (fun _ h => ⟨h.1, h.2.2.2.1, h.2.2.2.2⟩))
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.evalZeroArgPropertyAccessCounted_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms evalZeroArgPropertyAccessCounted_keeps

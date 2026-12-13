@@ -381,9 +381,9 @@ theorem local_only_key_unchanged (k : ZeroArgPropertyAccessKind) (owner : Algori
     EXPORTED binding under that chain's owning invocation. After ANY production operation from `s`
     — its actual exit state, whatever its outcome, whatever nested calls, activations and
     publications it made — a cacheable READ of that binding through the same declaring chain, in
-    ANY consumer context and environment, returns `v` and leaves the state unchanged: no callback,
-    helper, open or referring caller evaluates it again. Reads only: an explicit invocation stays
-    fresh. -/
+    ANY consumer context and environment, returns `v` and changes the state only by the binding context
+    its entry mints (owner decision 2026-12-12, option B with B1 (ii)): no callback, helper, open or
+    referring caller evaluates it again. Reads only: an explicit invocation stays fresh. -/
 theorem exported_entry_reused_after_production (c : EvalCall) (k k' : ZeroArgPropertyAccessKind)
     (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
@@ -395,7 +395,8 @@ theorem exported_entry_reused_after_production (c : EvalCall) (k k' : ZeroArgPro
     (ctx : EvalCtx) (env : ValEnv) :
     (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState
         ((evalUnbounded c).runState s).2 =
-      (.ok v, ((evalUnbounded c).runState s).2) :=
+      (.ok v, { ((evalUnbounded c).runState s).2 with
+        nextBindingContext := ((evalUnbounded c).runState s).2.nextBindingContext + 1 }) :=
   exported_publication_reused k k' owner binding hexp resolved hcache ctx₀ env₀ oc _ s _ v hentry
     (production_retained c s).2 ctx env (ownerInvocation_stable (production_retained c s).1 hvalid)
 

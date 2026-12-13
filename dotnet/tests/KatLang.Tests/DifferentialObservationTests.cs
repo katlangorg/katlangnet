@@ -116,17 +116,15 @@ public class DifferentialObservationTests
     {
         var cases = LanguageSpecCorpus.AllCases().Where(c => c.ExpectedErrorPayload is not null).ToArray();
         Assert.Equal(new[] {
-            // HP-32a's controls HP-32f and HP-32g, promoted to portable conformance beside it (2026-12-07): A's reuse is
-            // refused with [A, exported].
-            "algorithm-route-dot-form-refuses-binding-reuse", "algorithm-route-value-use-refuses-binding-reuse",
+            // HP-32a's controls HP-32f and HP-32g, promoted to portable conformance beside it (2026-12-07), were refused
+            // with [A, exported] until the owner decision of 2026-12-12 (option B) and now return values, as does the
+            // Option K case (recorded 2026-12-06); none of the three has an error payload.
             "binding-failure-outranks-repeated-name-conflict", "decon-argument-view-wrong-count-precedes-arguments",
             // Issue #207 / Q-84 (2026-11-28): the line above, a deconstructed argument view's wrong target count.
             "decon-arity-over", "decon-arity-under",
             // Q-46 (2026-11-28): an argument to a declaration with an empty parameter list, and the run-time demand a
             // closed empty list keeps for a reference it cannot supply.
             "empty-parameter-list-accepts-no-argument", "empty-parameter-list-never-gains-a-lifted-parameter",
-            // Option K (owner decision recorded 2026-12-06): the exported `P` refused at `y` of the `F(1)` it detached.
-            "exported-property-refused-through-callable-of-its-own-call",
             "fixed-call-preserves-boundaries", "fixed-empty-spread-zero-items", "grouped-runtime-member-value-arity", "need-closed-core-demand-is-runtime",
             "need-container-call-checks-cardinality-first", "need-selected-signature-payload", "need-variadic-minimum-payload",
             "need-wrong-arity-precedes-cell-demand", "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
@@ -191,6 +189,8 @@ public class DifferentialObservationTests
         // Missing root inputs in output-row order (Q-42, 2026-11-28): 18 -> 30, its twelve error-payload cases.
         // Static exposure and returned callables (Option K, owner decision recorded 2026-12-06): 30 -> 31, its error-payload case.
         // The portable `.Algorithm` route controls HP-32f and HP-32g (2026-12-07): 31 -> 33.
-        Assert.Equal(33, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // Evaluation without detachment (owner decision of 2026-12-12, option B): 33 -> 30. Option K's case and the
+        // two controls return values, so their error-payload guards left; their value and cache guards replace them.
+        Assert.Equal(30, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
     }
 }

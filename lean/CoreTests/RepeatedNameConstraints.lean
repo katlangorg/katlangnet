@@ -189,8 +189,9 @@ def rnIncFailure : Error -> Bool := innermostIsArityMismatch 1 0
 def rnIdentityFailure : Error -> Bool :=
   innermostIsTypeMismatch "Repeated bind equality requires the same callable identity"
 
--- The references: each property body opens exactly one context.
-#guard rnContexts [resolve "Bad"] == 1
+-- The references: each property body opens exactly one context, and each read of the exported
+-- property the entry of its calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`).
+#guard rnContexts [resolve "Bad"] == 2
 #guard rnFailsWith innermostIsDivByZero [resolve "Bad"]
 #guard rnFailsWith innermostIsBadIndex [resolve "Missing"]
 #guard rnSucceedsWith [resolve "A"] (.atom 5)
@@ -209,11 +210,12 @@ def rnIdentityFailure : Error -> Bool :=
 
 -- 3. A failed argument's failure propagates; the other occurrence's value never
 --    stands in for it (formerly `ok 7`). Bad's body ran exactly ONCE (its one Id
---    context) and P never bound (no context of its own) — matching adds no evaluation.
+--    context, beside its read's entry) and P never bound (no context of its own) — matching adds
+--    no evaluation.
 #guard rnFailsWith innermostIsDivByZero [rnCall "P" [resolve "Bad", num 7]]
 #guard rnFailsWith innermostIsDivByZero [rnCall "P" [num 7, resolve "Bad"]]
-#guard rnContexts [rnCall "P" [resolve "Bad", num 7]] == 1
-#guard rnContexts [rnCall "P" [num 7, resolve "Bad"]] == 1
+#guard rnContexts [rnCall "P" [resolve "Bad", num 7]] == 2
+#guard rnContexts [rnCall "P" [num 7, resolve "Bad"]] == 2
 
 -- 4. Two REFERENCES: their identities are compared before any VALUE (NEED-04, group-aware):
 --    two different properties are the identity mismatch and neither body runs (no context);
@@ -253,7 +255,7 @@ def rnIdentityFailure : Error -> Bool :=
 -- the binding before the suffix is visited.
 #guard rnFailsWith innermostIsBadIndex [rnCall "Suffix" [resolve "Bad", resolve "Missing", num 7]]
 #guard rnFailsWith innermostIsDivByZero [rnCall "Suffix" [resolve "Missing", resolve "Bad", num 7]]
-#guard rnContexts [rnCall "Suffix" [resolve "Bad", resolve "Missing", num 7]] == 1
+#guard rnContexts [rnCall "Suffix" [resolve "Bad", resolve "Missing", num 7]] == 2
 #guard rnFailsWith innermostIsBadArity [rnCall "Prefix" [num 1, num 2, resolve "Bad", num 7]]
 #guard rnContexts [rnCall "Prefix" [num 1, num 2, resolve "Bad", num 7]] == 0
 
@@ -282,11 +284,12 @@ def rnIdentityFailure : Error -> Bool :=
 
 -- 10. Forwarding transports each parameter's supplied cell into the repeated name
 --     (NEED-08): it never reconstructs a combined binding. Bad ran once (when P's binder
---     demanded it), Fwd bound (one context), and P never bound.
+--     demanded it: its read's entry and its body's call), Fwd bound (one context), and P never
+--     bound.
 #guard rnFailsWith rnIncFailure [rnCall "Fwd" [resolve "Inc", num 1]]
 #guard rnFailsWith rnIncFailure [rnCall "Fwd" [num 1, resolve "Inc"]]
 #guard rnFailsWith innermostIsDivByZero [rnCall "Fwd" [resolve "Bad", num 7]]
-#guard rnContexts [rnCall "Fwd" [resolve "Bad", num 7]] == 2
+#guard rnContexts [rnCall "Fwd" [resolve "Bad", num 7]] == 3
 #guard rnSucceedsWith [rnCall "Fwd" [num 7, num 7]] (.atom 7)
 
 -- 11. Dot-call is the ordinary call with the receiver as the leading argument.

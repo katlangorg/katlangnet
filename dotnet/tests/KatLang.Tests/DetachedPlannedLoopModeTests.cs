@@ -23,12 +23,14 @@ namespace KatLang.Tests;
 /// <para>Each test below PROVES its mode from the planner's own observations
 /// (<see cref="LoopOptimizationDiagnostics"/>: the loop was entered as a planned loop, and how many
 /// rows ran as plans or as generic fallbacks), then checks, in that mode: an ordinary read gets the
-/// CURRENT iteration's input; an EXECUTED detached read is refused with the structured outcome the
-/// generic strategy gives; and the planner selected the intended plan or fallback. Values, effects
-/// (the run's tick count) and raw checkpoints (steps, peak depth, materialized items) are compared
-/// with the generic route, and the forced async twin's outcome is compared too. A refusal obtained
-/// by running the WHOLE loop generically would prove nothing about the planned head: every refusal
-/// here is asserted from a run whose loop was entered planned.</para>
+/// CURRENT iteration's input; an EXECUTED exported calculation of a falsely exported member gives the
+/// outcome the generic strategy gives (since the owner decision of 2026-12-12, option B, it inherits
+/// nothing from its reader and reads the round's input through the round's activation; under
+/// EXPORTED-DETACHED it was refused); and the planner selected the intended plan or fallback. Values,
+/// effects (the run's tick count) and raw checkpoints (steps, peak depth, materialized items) are
+/// compared with the generic route, and the forced async twin's outcome is compared too. An outcome
+/// obtained by running the WHOLE loop generically would prove nothing about the planned head: every
+/// outcome here is asserted from a run whose loop was entered planned.</para>
 /// <para>The second half pins the planner's exported-temp dependency walk
 /// (<c>LoopOptimizer.ExportedTempReadsLoopOrEnclosingInput</c>): each distinct plan node is expanded
 /// once, by reference identity, however many paths share it.</para>
@@ -95,14 +97,14 @@ public class DetachedPlannedLoopModeTests
     }
 
     /// <summary>
-    /// A detached read EXECUTED inside a fully planned round. <c>P</c> is falsely exported, so its
-    /// loop runs in the detached context; the loop's initial state <c>y + 0</c> is a suspended
-    /// computation of that context, demanded by the first planned state read. The plan stays fully
-    /// planned — no row falls back, the loop is entered planned — and the read is the refusal the
-    /// generic strategy gives where its step demands the same cell.
+    /// An exported calculation EXECUTED inside a fully planned round. <c>P</c> is falsely exported, so its
+    /// loop runs in <c>P</c>'s own calculation; the loop's initial state <c>y + 0</c> is a suspended
+    /// computation of that calculation, demanded by the first planned state read, and reads <c>y</c> through
+    /// <c>F(1)</c>'s activation. The plan stays fully planned — no row falls back, the loop is entered planned —
+    /// and the value is the generic strategy's. (Under EXPORTED-DETACHED the read was refused.)
     /// </summary>
     [Fact]
-    public async Task FullyPlanned_ExecutedDetachedRead_IsRefused_LikeGeneric()
+    public async Task FullyPlanned_ExecutedExportedCalculation_ReadsTheCallsInput_LikeGeneric()
     {
         const string source = """
             F(y) = {
@@ -121,11 +123,8 @@ public class DetachedPlannedLoopModeTests
         var program = MisExposed(source, "F.P");
         var planned = RunPlanned(program);
 
-        var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(planned.Result.Error));
-        Assert.Equal("y", unknown.Name);
-        Assert.Contains(Contexts(planned.Result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y", "F"));
-        // The loop was entered PLANNED and no row ran generically: the refusal is the planned round's.
+        Assert.Equal("ok raw=S[8, 3] n=1", AsyncEvaluationHarness.NeutralOf(planned.Result));
+        // The loop was entered PLANNED and no row ran generically: the value is the planned round's.
         Assert.Equal(1, planned.Diagnostics.OptimizedLoopHits);
         Assert.Equal(0, planned.Diagnostics.OptimizedLoopFallbacks);
         Assert.Equal(0, planned.Diagnostics.PlannedExpressionFallbacks);
@@ -177,14 +176,14 @@ public class DetachedPlannedLoopModeTests
     }
 
     /// <summary>
-    /// A detached read EXECUTED inside a partially planned round. The falsely exported temp
-    /// <c>T = s + 1</c> reads the loop state, so the planner does not plan it (the recorded reason)
-    /// and the row reading it is a generic fallback INSIDE the planned loop: the round's activation
-    /// is real, the property is evaluated detached, and the read is refused exactly as the generic
-    /// strategy refuses it.
+    /// An exported calculation EXECUTED inside a partially planned round. The falsely exported temp
+    /// <c>T = s + 1</c> reads the loop state, so the planner does not plan it (the recorded reason) and
+    /// the row reading it is a generic fallback INSIDE the planned loop: the round's activation is real,
+    /// the temp's calculation reads <c>s</c> through it, and every round gives the generic strategy's
+    /// value. (Under EXPORTED-DETACHED the first round's read was refused.)
     /// </summary>
     [Fact]
-    public async Task PartiallyPlanned_ExecutedDetachedRead_IsRefused_LikeGeneric()
+    public async Task PartiallyPlanned_ExecutedExportedCalculation_ReadsTheRoundsState_LikeGeneric()
     {
         const string source = """
             Step(s) = {
@@ -202,17 +201,14 @@ public class DetachedPlannedLoopModeTests
         var program = MisExposed(source, "Step.T");
         var planned = RunPlanned(program);
 
-        var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(planned.Result.Error));
-        Assert.Equal("s", unknown.Name);
-        Assert.Contains(Contexts(planned.Result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("s", "Step"));
+        Assert.Equal("ok raw=3 n=1", AsyncEvaluationHarness.NeutralOf(planned.Result));
         // The intended fallback: the temp is left unplanned for the stated reason, the loop is STILL
-        // entered planned, and the refusing row is the one generic evaluation inside it.
+        // entered planned, and the row reading the temp is the one generic evaluation of each round.
         Assert.Equal(1, planned.Diagnostics.FallbackReasons[LoopOptimizer.ExportedTempInputFallbackReason]);
         Assert.Equal(1, planned.Diagnostics.OptimizedLoopHits);
         Assert.Equal(0, planned.Diagnostics.OptimizedLoopFallbacks);
-        Assert.Equal(1, planned.Diagnostics.GenericExpressionEvaluationsInsideOptimizedLoops);
-        Assert.Equal(1, planned.Diagnostics.PlannedExpressionFallbacks);
+        Assert.Equal(3, planned.Diagnostics.GenericExpressionEvaluationsInsideOptimizedLoops);
+        Assert.Equal(3, planned.Diagnostics.PlannedExpressionFallbacks);
         var plan = Assert.Single(planned.Diagnostics.GetSnapshot().LoopPlans);
         Assert.True(plan.Optimized);
         Assert.False(Assert.Single(plan.Temps).Planned);
@@ -221,11 +217,11 @@ public class DetachedPlannedLoopModeTests
     }
 
     /// <summary>
-    /// The same refusal when the falsely exported member is read through a NESTED block of the row:
-    /// the block is the fallback, and the member it reads is evaluated detached.
+    /// The same value when the falsely exported member is read through a NESTED block of the row:
+    /// the block is the fallback, and the member it reads is an exported calculation of each round.
     /// </summary>
     [Fact]
-    public async Task PartiallyPlanned_ExecutedDetachedRead_ThroughANestedBlock_IsRefused_LikeGeneric()
+    public async Task PartiallyPlanned_ExecutedExportedCalculation_ThroughANestedBlock_LikeGeneric()
     {
         const string source = """
             Step(s, n) = {
@@ -243,11 +239,10 @@ public class DetachedPlannedLoopModeTests
         var program = MisExposed(source, "Step.T");
         var planned = RunPlanned(program);
 
-        var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(planned.Result.Error));
-        Assert.Equal("s", unknown.Name);
+        Assert.Equal("ok raw=S[14, 3] n=1", AsyncEvaluationHarness.NeutralOf(planned.Result));
         Assert.Equal(1, planned.Diagnostics.OptimizedLoopHits);
         Assert.Equal(0, planned.Diagnostics.OptimizedLoopFallbacks);
-        Assert.Equal(1, planned.Diagnostics.GenericExpressionEvaluationsInsideOptimizedLoops);
+        Assert.Equal(3, planned.Diagnostics.GenericExpressionEvaluationsInsideOptimizedLoops);
         await AssertAgreesWithGenericAndAsync(program, planned);
     }
 
@@ -486,11 +481,5 @@ public class DetachedPlannedLoopModeTests
         }
 
         return owner with { Properties = properties };
-    }
-
-    private static IEnumerable<ErrorContext> Contexts(EvalError error)
-    {
-        for (var current = error; current is EvalError.WithContext wrapped; current = wrapped.Inner)
-            yield return wrapped.ErrorContext;
     }
 }

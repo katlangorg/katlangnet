@@ -21,7 +21,7 @@ identifies the separate endpoint and intermediate-request obligations for the ot
   minted level of a world are instances. The bound instance of the site-scope contract supplies
   navigation's recorded-chain premise for parameter reads in a minted context.
 * § 3 uses `HeapInsertionProbeSettles.Inert` for operations that preserve both the
-  activations and need cells, including retained-cell admission and access notes.
+  activations and need cells, including access notes.
 * § 4 proves static member navigation (`aliasStepNavigateWith`) for every structure oracle whose
   dialogue satisfies its contract.
 * § 5 proves `resolveAliasChase` in every mode and the route probe `aliasStepIsRuntime`.
@@ -1199,8 +1199,8 @@ theorem nav_dialogue_minted (resolve : EvalRec → Algorithm → EvalCtx → Eva
 itself with the incoming binding. A reference-free carrier outside the carrier-following modes does
 the same. A revisit is the cycle error. Otherwise the route probe (`aliasStepIsRuntime`) is asked
 in the entry world with the structure context of this step. A runtime step outside projection
-answers the alias. A projected runtime step (`runtimeAliasStepWith`) establishes the binding cell,
-judges its retained reuse, and attempts the cell's callable projection. That projection is the
+answers the alias. A projected runtime step (`runtimeAliasStepWith`) establishes the binding cell
+and attempts the cell's callable projection; no reader is judged (owner decision of 2026-12-12). That projection is the
 single request of this step, issued from the cell's world. A static step (`staticPathSelectWith`)
 reads the lexical or open lookup and navigates member paths through nested structure chases. The
 recursive chase then runs in the world the step returned, with the extended visited list. -/
@@ -1227,8 +1227,8 @@ set_option maxHeartbeats 4000000 in
     probe (`aliasStepIsRuntime`), the projection a runtime step attempts on its binding cell
     (`projectNeedCallable`), each nested structure chase of a static path, and the recursive chase
     with the extended visited list. The binding cell's establishment may enter the alias body and
-    extend the world; the retained-cell judgment, input-record reads and member-access notes keep
-    it. Every completed answer is accepted in the world its contract returns, and the result is
+    extend the world; member-access notes keep it, and no reader is judged (owner decision of
+    2026-12-12). Every completed answer is accepted in the world its contract returns, and the result is
     minted where the dialogue ends. -/
 theorem chase_alias_dialogue_minted (fc pr : Bool) (p : Option ScopeCtx) (o : List Expr) (ps : List PropDef) (t : Expr)
     (id : Option PropertyIdentity) (ref : Bool) (ctx : EvalCtx) (vis : List AliasChaseKey)
@@ -1270,35 +1270,7 @@ theorem chase_alias_dialogue_minted (fc pr : Bool) (p : Option ScopeCtx) (o : Li
                 dm_norm
                 apply dm_bind (R := fun v o => ∀ x, o = some x → MAlg v x)
                 · dm_norm
-                  apply dm_bind (R := fun u _ => v2 = u)
-                  · dm_norm
-                    exact dm_const hs2 (inert_msound (inert_cellInputsStep _) v2)
-                  · rintro u _ s3 _ hs3 rfl
-                    dm_norm
-                    apply dm_bind (R := fun u _ => v2 = u)
-                    · dm_norm
-                      exact dm_const hs3 (inert_msound (fun _ => ⟨rfl, rfl⟩) v2)
-                    · rintro u entered s4 _ hs4 rfl
-                      dm_norm
-                      apply dm_bind (R := fun u _ => v2 = u)
-                      · dm_norm
-                        exact dm_const hs4 (inert_msound (inert_cellInputsStep _) v2)
-                      · rintro u _ s5 _ hs5 rfl
-                        dm_norm
-                        apply dm_bind (R := fun v o => ∀ x, o = .ok x → ∀ y, x = some y → MAlg v y)
-                        · dm_norm
-                          apply dm_attempt (R := fun v x => CallPostM v (.projectNeedCallable cell) x)
-                          · dm_norm
-                            exact dm_ask hs5 trivial (fun _ _ _ h => h)
-                          · intro v o _ h x hx
-                            exact h x hx
-                        · intro v6 outcome s6 hle6 hs6 hout
-                          dm_norm
-                          refine dm_const hs6 (MSound.bind (inert_msound (inert_cellInputsStep _) v6) ?_)
-                          rintro u _ - rfl
-                          cases outcome with
-                          | ok value => exact MSound.pure _ (hout value rfl)
-                          | error e => exact MSound.error _
+                  exact dm_ask hs2 trivial (fun _ _ _ h => h)
                 · intro v8 o s8 hle8 hs8 ho
                   dm_norm
                   refine dm_const hs8 ?_
@@ -2098,8 +2070,8 @@ theorem cell_callee_minted (addr : Nat) {v : MintWorld} {t : EvalState} (ht : MI
                   all_goals exact dm_const ht5 (MSound.pure _ (fun x hx => by cases hx; exact ⟨hcontainer, deepProp_of_alg hprop⟩))
 
 /-- **THE BARE ALIAS READ.** A parameter row asks for its parameter in the context with the alias
-    pushed on the caller. Any other runtime target establishes the binding cell, notes the
-    retained-cell admission and demands the cell. A non-alias algorithm issues one zero-argument
+    pushed on the caller. Any other runtime target establishes the binding cell and demands the
+    cell; no reader is judged (owner decision of 2026-12-12). A non-alias algorithm issues one zero-argument
     demand in the entry world and state. Family dispatch behind that request stays in
     `DialogueBodyMintedRest`. -/
 theorem alias_value_dialogue_minted (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) {w : MintWorld}
@@ -2120,34 +2092,7 @@ theorem alias_value_dialogue_minted (wired : Algorithm) (ctx : EvalCtx) (env : V
         exact dm_const hs (aliasBindingCell_msound ha ha.2.2.2 hctx)
       · intro v cell s1 hle hs1 _
         dm_norm
-        apply dm_bind (R := fun u _ => v = u)
-        · dm_norm
-          exact dm_const hs1 (inert_msound (inert_cellInputsStep _) v)
-        · rintro u _ s2 _ hs2 rfl
-          dm_norm
-          apply dm_bind (R := fun u _ => v = u)
-          · dm_norm
-            exact dm_const hs2 (inert_msound (fun _ => ⟨rfl, rfl⟩) v)
-          · rintro u entered s3 _ hs3 rfl
-            dm_norm
-            apply dm_bind (R := fun u _ => v = u)
-            · dm_norm
-              exact dm_const hs3 (inert_msound (inert_cellInputsStep _) v)
-            · rintro u _ s4 _ hs4 rfl
-              dm_norm
-              apply dm_bind (R := fun _ _ => True)
-              · dm_norm
-                apply dm_attempt (R := fun _ _ => True)
-                · dm_norm
-                  exact dm_ask hs4 trivial (fun _ _ _ _ => trivial)
-                · intros; trivial
-              · intro v5 outcome s5 _ hs5 _
-                dm_norm
-                refine dm_const hs5 (MSound.bind (inert_msound (inert_cellInputsStep _) v5) ?_)
-                rintro u _ - rfl
-                cases outcome with
-                | ok value => exact MSound.pure _ ⟨trivial, trivial⟩
-                | error e => exact MSound.error _
+        exact dm_ask hs1 trivial (fun _ _ _ _ => ⟨trivial, trivial⟩)
   all_goals (dm_norm; exact dm_ask hs ⟨ha, hctx⟩ (fun _ _ _ _ => ⟨trivial, trivial⟩))
 
 set_option maxHeartbeats 4000000 in

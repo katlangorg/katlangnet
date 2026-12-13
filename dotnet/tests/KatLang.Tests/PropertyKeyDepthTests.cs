@@ -23,8 +23,8 @@ namespace KatLang.Tests;
 /// and <c>with</c> copies; (2) the work of a read does not grow with lexical depth or repeat count (level
 /// computations independent of the repeat count, allocation per read independent of the depth); (3) the
 /// cache law is unchanged at depth — per owning call, per activation, distinct owners, aliases, runtime
-/// alias cells, deconstruction, failed publication, cancellation, Result identity, detached evaluation and the
-/// alias memos' detachment test — on every route; and (4) retention: no key or memo keeps an activation, a finished call or a finished run
+/// alias cells, deconstruction, failed publication, cancellation, Result identity and alias selection inside
+/// an exported calculation — on every route; and (4) retention: no key or memo keeps an activation, a finished call or a finished run
 /// alive, and no host-built level (a shared blueprint) carries a memo.</para>
 /// </summary>
 public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
@@ -428,27 +428,28 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task AMisExposedDeepProperty_IsRefusedItsLocalRead(int route)
+    public async Task AMisExposedDeepProperty_ReadsItsCallsLocalProperty(int route)
     {
-        // P reads the call's L at the deepest level; forced exported, its detached evaluation must refuse it.
+        // P reads the call's L at the deepest level. Forced exported, its calculation inherits nothing from its reader
+        // and reaches L through the one accessibility check inside F(1)'s call (owner decision 2026-12-12, option B):
+        // the correctly classified value. (Under EXPORTED-DETACHED its detached evaluation refused L.)
         string[] parts = ["F", .. Enumerable.Range(1, Depth).Select(static k => "L" + k), "P"];
         var path = string.Join('.', parts);
-        var program = MisExposed("F(y) = {\n" + Indent(Nested(Depth, "L = y * 10\nP = L + 1\nP + 0")) + "\n}\nF(1)\n", path);
+        var source = "F(y) = {\n" + Indent(Nested(Depth, "L = y * 10\nP = L + 1\nP + 0")) + "\n}\nF(1)\n";
 
-        var result = await RunOnRoute(program, route);
+        var result = await RunOnRoute(MisExposed(source, path), route);
+        var classified = await RunOnRoute(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root), route);
 
-        Assert.True(result.IsError);
-        var refused = Assert.IsType<EvalError.LocalOnlyProperty>(EvaluatorTestSupport.Innermost(result.Error));
-        Assert.Equal("L", refused.PropertyName);
+        Assert.Equal("ok raw=11 n=1", AsyncEvaluationHarness.NeutralOf(classified));
+        Assert.Equal(AsyncEvaluationHarness.NeutralOf(classified), AsyncEvaluationHarness.NeutralOf(result));
     }
 
     /// <summary>
-    /// The alias memos' detachment test reads the chain's facts (<c>AliasMemoDetached</c>: the chain's oldest
-    /// activation against the watermark). <c>A(1)</c> first runs attached and memoizes A's chase through the
-    /// local-only member <c>B.G</c>; <c>P</c>, forced exported, calls <c>A(1)</c> again inside its detached
-    /// evaluation, where <c>B.G</c> is not accessible. The memo is out of reach there, so the chase runs again and
-    /// refuses the selection (<see cref="EvalError.LocalOnlyProperty"/>). Reusing it would skip that check and reach
-    /// the call, which then fails on the captured <c>y</c> instead (<see cref="EvalError.UnknownName"/>).
+    /// <c>A(1)</c> first runs in the row and memoizes A's chase through the local-only member <c>B.G</c>; <c>P</c>,
+    /// forced exported, calls <c>A(1)</c> again in its own calculation inside the same call of <c>F</c>, where
+    /// <c>B.G</c> is accessible and <c>y</c> is that call's: the selection and the value are the correctly classified
+    /// program's, <c>12</c>. (Under EXPORTED-DETACHED the memo was out of reach of the detached evaluation, whose chase
+    /// refused the selection, <see cref="EvalError.LocalOnlyProperty"/>.)
     /// </summary>
     [Theory]
     [InlineData(0, 0)]
@@ -457,18 +458,17 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
     [InlineData(Depth, 0)]
     [InlineData(Depth, 1)]
     [InlineData(Depth, 2)]
-    public async Task AnAliasChasedOutsideAnExportedEvaluation_IsChasedAgainInsideIt(int depth, int route)
+    public async Task AnAliasChasedOutsideAnExportedCalculation_SelectsTheSameMemberInsideIt(int depth, int route)
     {
         const string inner = "B = {\n  G(z) = z + y\n  G(0)\n}\nA = B.G\nP = A(1) + 0\nA(1) + P";
         string[] parts = ["F", .. Enumerable.Range(1, depth).Select(static k => "L" + k), "P"];
-        var program = MisExposed("F(y) = {\n" + Indent(depth == 0 ? inner : Nested(depth, inner)) + "\n}\nF(5)\n", string.Join('.', parts));
+        var source = "F(y) = {\n" + Indent(depth == 0 ? inner : Nested(depth, inner)) + "\n}\nF(5)\n";
 
-        var result = await RunOnRoute(program, route);
+        var result = await RunOnRoute(MisExposed(source, string.Join('.', parts)), route);
+        var classified = await RunOnRoute(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root), route);
 
-        Assert.True(result.IsError);
-        var refused = Assert.IsType<EvalError.LocalOnlyProperty>(EvaluatorTestSupport.Innermost(result.Error));
-        Assert.Equal("G", refused.PropertyName);
-        Assert.Equal("B", refused.ObjectDesc);
+        Assert.Equal("ok raw=12 n=1", AsyncEvaluationHarness.NeutralOf(classified));
+        Assert.Equal(AsyncEvaluationHarness.NeutralOf(classified), AsyncEvaluationHarness.NeutralOf(result));
     }
 
     private static async Task<EvalResult<Evaluator.CountedResult>> RunOnRoute(Expr program, int route)

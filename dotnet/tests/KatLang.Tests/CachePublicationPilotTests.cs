@@ -71,19 +71,21 @@ public class CachePublicationPilotTests
             0,
             id => (SourceProvenance.ParseValid(LanguageSpecCorpus.AllCases().Single(c => c.Id == id).Source).Root, []),
             "Language-spec",
-            // The AR-R1 witness HP-32a promoted to portable conformance (2026-12-05): P reuses A and is published once.
-            // The Option K witness (2026-12-06): the exported P reaches the input of the F(1) it detached and is refused
-            // before it publishes.
+            // The AR-R1 witness HP-32a promoted to portable conformance (2026-12-05): P is published once.
+            // The Option K witness (2026-12-06): until the owner decision of 2026-12-12 (option B) the exported P reached
+            // the input of the F(1) it detached and was refused before it published; its calculation now inherits nothing
+            // from its reader, reads y through F(1)'s activation and publishes once.
             // HP-32a's controls HP-32f (`v + 0`) and HP-32g (the dot form `Box.Algorithm(5)`), promoted beside it
-            // (2026-12-07): A's reuse is refused with [A, exported] before P or Q publishes.
+            // (2026-12-07): A's reuse was refused with [A, exported] before P or Q published; since 2026-12-12 no
+            // retained cell's reuse is judged and P is published once.
             // The Option S sites (2026-12-08): a map callback, a forwarded callable and an extension step through the
             // runtime alias A = R.Algorithm publish Ref once, when A is first used, and never R or A. The inline
             // `(R.Algorithm)(1)` step (owner decision 2026-12-09) leaves its route to the first iteration: unused, it
             // publishes nothing; running, its first iteration publishes Ref once, as the alias does.
             [("algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries),
-             ("algorithm-route-value-use-refuses-binding-reuse", CachePilotCase.FailureBeforePublication),
-             ("algorithm-route-dot-form-refuses-binding-reuse", CachePilotCase.FailureBeforePublication),
-             ("exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication),
+             ("algorithm-route-value-use-reuses-the-binding", CachePilotCase.SuccessWithEntries),
+             ("algorithm-route-dot-form-reuses-the-binding", CachePilotCase.SuccessWithEntries),
+             ("exported-property-reads-through-callable-of-its-own-call", CachePilotCase.SuccessWithEntries),
              ("runtime-alias-map-callback-projects-when-applied", CachePilotCase.SuccessWithEntries),
              ("runtime-alias-forwarded-callable-projects-when-called", CachePilotCase.SuccessWithEntries),
              ("loop-step-extension-runtime-alias-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries),
@@ -151,16 +153,16 @@ public class CachePublicationPilotTests
     [InlineData(Spec, "if-spread-builds-values-before-branch-selection", CachePilotCase.FailureBeforePublication, "err div0",
         "#guard cacheEntries case_if_spread_builds_values_before_branch_selection \"Risky\" == some 0|#guard cacheTotal case_if_spread_builds_values_before_branch_selection == some 0")]
     // ... and its reviewed additional cases: the AR-R1 witness HP-32a (P published once, the unread Q watched at zero),
-    // its controls HP-32f and HP-32g (A's reuse refused, P and Q watched at zero) and the Option K witness (the refused
-    // P watched at zero).
+    // its controls HP-32f and HP-32g (the same since the owner decision of 2026-12-12, option B; until then A's reuse was
+    // refused with P and Q at zero) and the Option K witness (P published once; refused with P at zero until 2026-12-12).
     [InlineData(Spec, "algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries, "ok raw=S[7, L[6], 1, L[6]] n=4",
         "#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse \"P\" == some 1|#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_argument_count_permits_binding_reuse == some 1")]
-    [InlineData(Spec, "algorithm-route-value-use-refuses-binding-reuse", CachePilotCase.FailureBeforePublication, "err localOnlyProperty",
-        "#guard cacheEntries case_algorithm_route_value_use_refuses_binding_reuse \"P\" == some 0|#guard cacheEntries case_algorithm_route_value_use_refuses_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_value_use_refuses_binding_reuse == some 0")]
-    [InlineData(Spec, "algorithm-route-dot-form-refuses-binding-reuse", CachePilotCase.FailureBeforePublication, "err localOnlyProperty",
-        "#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse \"P\" == some 0|#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_dot_form_refuses_binding_reuse == some 0")]
-    [InlineData(Spec, "exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication, "err unknownName",
-        "#guard cacheEntries case_exported_property_refused_through_callable_of_its_own_call \"P\" == some 0|#guard cacheTotal case_exported_property_refused_through_callable_of_its_own_call == some 0")]
+    [InlineData(Spec, "algorithm-route-value-use-reuses-the-binding", CachePilotCase.SuccessWithEntries, "ok raw=S[7, L[6], 6, L[6]] n=4",
+        "#guard cacheEntries case_algorithm_route_value_use_reuses_the_binding \"P\" == some 1|#guard cacheEntries case_algorithm_route_value_use_reuses_the_binding \"Q\" == some 0|#guard cacheTotal case_algorithm_route_value_use_reuses_the_binding == some 1")]
+    [InlineData(Spec, "algorithm-route-dot-form-reuses-the-binding", CachePilotCase.SuccessWithEntries, "ok raw=S[7, L[6], 1, L[6]] n=4",
+        "#guard cacheEntries case_algorithm_route_dot_form_reuses_the_binding \"P\" == some 1|#guard cacheEntries case_algorithm_route_dot_form_reuses_the_binding \"Q\" == some 0|#guard cacheTotal case_algorithm_route_dot_form_reuses_the_binding == some 1")]
+    [InlineData(Spec, "exported-property-reads-through-callable-of-its-own-call", CachePilotCase.SuccessWithEntries, "ok raw=1 n=1",
+        "#guard cacheEntries case_exported_property_reads_through_callable_of_its_own_call \"P\" == some 1|#guard cacheTotal case_exported_property_reads_through_callable_of_its_own_call == some 1")]
     // The Option S sites (2026-12-08): the receiver's callee Ref published once when the runtime alias A is first used,
     // the aliases R and A watched at zero; the unused inline (R.Algorithm)(1) step publishes nothing, Ref watched at
     // zero, and the running one publishes Ref once at its first iteration (owner decision 2026-12-09).

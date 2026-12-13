@@ -130,11 +130,12 @@ def aoSucceedsWith (out : List KatLang.Expr) (expected : Result) : Bool :=
 def callOf (callee : String) (args : List KatLang.Expr) : KatLang.Expr :=
   .call (resolve callee) args
 
--- The reference counts: the body of `Bad` (and of `A`) opens exactly one context.
+-- The reference counts: the body of `Bad` (and of `A`) opens exactly one context, and every read
+-- of the exported property the entry of its calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`).
 #guard aoFailsWithDivByZero [resolve "Bad"]
-#guard aoContexts [resolve "Bad"] == 1
+#guard aoContexts [resolve "Bad"] == 2
 #guard aoSucceedsWith [resolve "A"] (.atom 5)
-#guard aoContexts [resolve "A"] == 1
+#guard aoContexts [resolve "A"] == 2
 
 -- 1. A FAILED argument is evaluated once and its failure is reused: `One(Bad)`
 --    fails with the slot's own `divByZero` after exactly one evaluation of Bad's

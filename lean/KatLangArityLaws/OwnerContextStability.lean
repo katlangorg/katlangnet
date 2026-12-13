@@ -148,8 +148,9 @@ theorem activation_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Act
             exact hk'.trans (ActivationPrefix.of_eq rfl)
   · exact hcalc s
 
-/-- EXPORTED-DETACHED: the access is the publication law in the context its binding's exposure
-    requires (the detached context for an exported binding), or a refusal that writes nothing. -/
+/-- The access is the publication law in the context its binding's exposure requires: the exported
+    calculation it enters for an exported binding (owner decision of 2026-12-12), whose entry keeps the
+    activation array, and the reader's own context after a local-only read's note otherwise. -/
 theorem activation_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActivationPrefix (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
@@ -158,20 +159,21 @@ theorem activation_property_step (rec : EvalRec) (hrec : ∀ c, Preserves Activa
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · simp only [EvalM.bind_runState, get_runState]
-    exact pres_servingDetached _
-      (activation_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request) s
-  · split
-    · exact ActivationPrefix.refl s
-    · -- An admitted read first notes its input (ledger R-1), which keeps the activation array.
-      rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
-        resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
-      · -- The read refused below an admitted reader (ledger R-1, deferred reads): the starting state.
-        rw [heq]
-        exact ActivationPrefix.refl s
+  · have hentry : (ctx.enterExportedCalculation).runState s =
+        (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
+          { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
+    simp only [EvalM.bind_runState, hentry]
+    exact (ActivationPrefix.of_eq rfl).trans
+      (activation_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
+  · -- A read first notes its input (inert bookkeeping), which keeps the activation array.
+    rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
+      resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
+    · -- The note's refusal (none since 2026-12-12: no reader is admitted): the starting state.
       rw [heq]
-      have hst : ActivationPrefix s t := ⟨[], by rw [hframe]; simp⟩
-      exact hst.trans (activation_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
+      exact ActivationPrefix.refl s
+    rw [heq]
+    have hst : ActivationPrefix s t := ⟨[], by rw [hframe]; simp⟩
+    exact hst.trans (activation_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
 
 /-- **Whole run (core):** every completed run of the total core, at every fuel, from every state —
     success and ordinary failure alike — keeps the activation array as a prefix. An INCOMPLETE core
@@ -634,7 +636,8 @@ theorem fallback_publication_reused_after_production (c : EvalCall) (k k' : Zero
         ((evalUnbounded c).runState s).2 =
       (.ok v, ((evalUnbounded c).runState s).2) := by
   have hr := production_retained c s
-  refine property_cache_hit_production k' owner binding resolved ctx env _ v hcache ?_ hadmitted (fun _ => hunmarked)
+  refine (property_cache_hit_production k' owner binding resolved ctx env _ v hcache ?_ hadmitted
+    (fun _ => hunmarked)).trans (by rw [hitState_local hlocal])
   rw [owner_context_stable hr.1 hvalid, hnone,
     cacheKey_local_invocation_free k' owner binding hlocal ctx env none _ none,
     cacheKey_same_inputs k' k owner binding ctx ctx₀ env hctx none]
@@ -854,10 +857,10 @@ theorem false_continuation_keeps_local_entry (ha : NotBuiltin a) (hp : Passes a)
   have hk := conditionFirst_retained (enteredCtx a ctx s) env a.output (enteredState a ctx env s)
   rw [show (WhileRound.conditionFirst (formOutputRow (enteredCtx a ctx s) env) a.output).runState
     (enteredState a ctx env s) = (.ok none, s₂) from h] at hk
-  exact property_cache_hit_production k' owner binding resolved readCtx readEnv s₂ v hcache (by
+  exact (property_cache_hit_production k' owner binding resolved readCtx readEnv s₂ v hcache (by
     rw [(hret.mono hk.1).context, cacheKey_local_invocation_free k' owner binding hlocal readCtx readEnv (some n) _ none,
       cacheKey_retained_owner_context k' k owner binding readCtx ctx₀ readEnv env₀ n none]
-    exact hpub) hadmitted (fun _ => hunmarked)
+    exact hpub) hadmitted (fun _ => hunmarked)).trans (by rw [hitState_local hlocal])
 
 end Rows
 

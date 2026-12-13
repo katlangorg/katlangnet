@@ -124,8 +124,10 @@ def errorsTerminateTheChain : Bool :=
 #guard errorsTerminateTheChain
 
 -- EXACTLY-ONCE evaluation at the semantic layer: every explicit call `A()`
--- allocates one binding context (`EvalCtx.bindParameters`), so the evaluation
--- state's binding-context counter observes how many times a written call ran.
+-- allocates two binding contexts (`EvalCtx.bindParameters`: the entry of the
+-- exported property's calculation, owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`,
+-- and the call's own), so the evaluation state's binding-context counter
+-- observes how many times a written call ran.
 -- A middle operand `A()` written ONCE runs once — the chain reuses its VALUE
 -- for the second link — exactly like a lone call, while a chain with two
 -- written calls runs two.
@@ -140,7 +142,7 @@ def middleOperandIsEvaluatedOnce : Bool :=
         contextsAfter (chain (.num 1) [(.lt, .call (resolve "A") []), (.lt, .num 3)]),
         contextsAfter (chain (.num 1) [(.lt, .call (resolve "A") []), (.lt, .call (resolve "A") [])]) with
   | some (.bool true, once), some (.bool true, middle), some (.bool false, twice) =>
-      middle = once && twice = once + 1
+      middle = once && twice = once + 2
   | _, _, _ => false
 
 #guard middleOperandIsEvaluatedOnce

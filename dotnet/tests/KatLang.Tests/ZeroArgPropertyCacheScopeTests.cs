@@ -948,14 +948,15 @@ public class ZeroArgPropertyCacheScopeTests
     }
 
     [Fact]
-    public void HostBuiltTree_IsHeldToTheExposureItDeclares()
+    public void HostBuiltTree_WithAFalseExportedFlag_KeepsOneValuePerCall()
     {
-        // The evaluator ENFORCES a host-built tree's exposure (EXPORTED-DETACHED): a
-        // parameter-reading property left at the default Exported is evaluated detached
-        // from the call that reads it, so its read of `x` finds no binding and the run is
-        // refused. It used to publish the first call's value for the whole run (2, 2). The
-        // honest classification gets one value per activation. Pipeline-elaborated trees
-        // always carry the honest classification.
+        // A host-built tree's exposure decides who may read a member and how long its value lives
+        // (owner decision 2026-12-12, option B). A parameter-reading property left at the default
+        // Exported is keyed per owning invocation, and its calculation inherits nothing from its
+        // reader: it reads `x` through the call's activation, one value per call, the values of the
+        // honest classification. (Under EXPORTED-DETACHED the run was refused; before that the first
+        // call's value served the whole run, (2, 2).) Pipeline-elaborated trees always carry the
+        // honest classification.
         static Expr Tree(PropertyExposure exposure)
         {
             var outer = new Algorithm.User(
@@ -983,9 +984,7 @@ public class ZeroArgPropertyCacheScopeTests
             return new Expr.AlgorithmExpr(root);
         }
 
-        var misExposed = Evaluator.Run(Tree(PropertyExposure.Exported), new CountingCache());
-        Assert.True(misExposed.IsError);
-        Assert.Equal("x", Assert.IsType<EvalError.UnknownName>(Innermost(misExposed.Error)).Name);
+        Assert.Equal([2m, 10m], Atoms(Evaluator.Run(Tree(PropertyExposure.Exported), new CountingCache())));
         Assert.Equal([2m, 10m], Atoms(Evaluator.Run(Tree(PropertyExposure.LocalOnlyCapturedAncestorParameters), new CountingCache())));
     }
 

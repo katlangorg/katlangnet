@@ -69,7 +69,10 @@ def root (out : List Expr) : Expr :=
     , ("Pairs", pairsAlg), ("Grid", gridAlg), ("Add", addAlg), ("Pick", pickAlg), ("K", kAlg) ]
     out)
 
-/-- The outcome of a run AND the binding contexts it opened (kept for a failed run). -/
+/-- The outcome of a run AND the binding contexts it opened (kept for a failed run). Every read or
+    zero-supply invocation of an exported property — here every property of the root — also opens the
+    entry of its calculation, a hit as well as a miss (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`), so each read
+    counts one context and each body its own calls besides. -/
 def runWithContexts (out : List Expr) : Except Error Result × Nat :=
   let (result, state) := (runResultM (root out)).runState EvalState.empty
   (result, state.nextBindingContext - 1)
@@ -160,10 +163,10 @@ def indexes (items : List Int) : Expr := list items
 
 -- Receiver failure wins before any selector spread runs (distinct kinds; only Bad's call ran).
 #guard fails innermostIsDivByZero [sel (resolve "Bad") [.sequenceSpread (resolve "Kind")]]
-#guard contexts [sel (resolve "Bad") [.sequenceSpread (resolve "Kind")]] == 1
+#guard contexts [sel (resolve "Bad") [.sequenceSpread (resolve "Kind")]] == 2
 -- The receiver also precedes an ORDINARY selector (distinct kinds; only Bad's call ran).
 #guard fails innermostIsDivByZero [sel (resolve "Bad") [resolve "Kind"]]
-#guard contexts [sel (resolve "Bad") [resolve "Kind"]] == 1
+#guard contexts [sel (resolve "Bad") [resolve "Kind"]] == 2
 -- ... and an empty selection still demands the receiver.
 #guard fails innermostIsDivByZero [sel (resolve "Bad") []]
 #guard fails innermostIsDivByZero [sel (.call (resolve "Bad") []) []]
@@ -176,32 +179,33 @@ def indexes (items : List Int) : Expr := list items
 -- Ordinary selectors are demanded left to right; the first failure wins.
 #guard fails innermostIsAnyTypeMismatch [sel data [resolve "Kind", resolve "Bad"]]
 #guard fails innermostIsDivByZero [sel data [resolve "Bad", resolve "Kind"]]
--- A later ordinary selector is never demanded after a failure: only Data's call ran.
+-- A later ordinary selector is never demanded after a failure: only Data's read and call ran.
 #guard fails innermostIsBadIndex [sel data [num 99, .call (resolve "Id") [num 0]]]
-#guard contexts [sel data [num 99, .call (resolve "Id") [num 0]]] == 1
--- A successful run demands each selector once: Data's call plus one Id per selector.
-#guard contexts [sel data [.call (resolve "Id") [num 0], .call (resolve "Id") [num 1]]] == 3
+#guard contexts [sel data [num 99, .call (resolve "Id") [num 0]]] == 2
+-- A successful run demands each selector once: Data's read and call plus one Id per selector.
+#guard contexts [sel data [.call (resolve "Id") [num 0], .call (resolve "Id") [num 1]]] == 4
 
 /-! ## 1. The receiver: once, through its ordinary value path -/
 
--- A cached property read evaluates the body once across selections (ONE context: the body's
--- `Id` call). An explicit `Data()` is a fresh call each time: TWO contexts per call (the call
--- itself and the body's `Id` call).
-#guard contexts [data] == 1
-#guard contexts [dataFresh] == 2
-#guard contexts [sel data [num 0], sel data [num 1]] == 1
-#guard contexts [sel dataFresh [num 0], sel dataFresh [num 1]] == 4
+-- A cached property read evaluates the body once across selections (ONE context for the body's
+-- `Id` call, and one for each read's entry). An explicit `Data()` is a fresh call each time:
+-- THREE contexts per call (its entry, the call itself and the body's `Id` call).
+#guard contexts [data] == 2
+#guard contexts [dataFresh] == 3
+#guard contexts [sel data [num 0], sel data [num 1]] == 3
+#guard contexts [sel dataFresh [num 0], sel dataFresh [num 1]] == 6
 -- Several selectors (repetitions included) select from ONE receiver value: one fresh call.
-#guard contexts [sel dataFresh [num 2, num 0, num 2]] == 2
+#guard contexts [sel dataFresh [num 2, num 0, num 2]] == 3
 #guard value [sel dataFresh [num 2, num 0, num 2]] == some (seqv (atoms [30, 10, 30]))
-#guard contexts [sel dataFresh []] == 2
+#guard contexts [sel dataFresh []] == 3
 #guard value [sel dataFresh []] == some (seqv [])
 -- `Data()` never reads the ordinary entry, but as the owning zero-supply invocation of an empty
--- entry it ESTABLISHES it (CACHE-PUB-1, superseding "neither reads nor populates", which gave 2 + 1
--- contexts): the later bare reads reuse its value and evaluate nothing (2 contexts) …
-#guard contexts [sel dataFresh [num 0], sel data [num 0], sel data [num 1]] == 2
--- … while a bare read first still leaves every later explicit call fresh (1 + 2 contexts).
-#guard contexts [sel data [num 0], sel dataFresh [num 0], sel data [num 1]] == 3
+-- entry it ESTABLISHES it (CACHE-PUB-1, superseding "neither reads nor populates", under which the
+-- first bare read ran the body again): the later bare reads reuse its value and evaluate nothing but
+-- their entries (3 + 1 + 1 contexts) …
+#guard contexts [sel dataFresh [num 0], sel data [num 0], sel data [num 1]] == 5
+-- … while a bare read first still leaves every later explicit call fresh (2 + 3 + 1 contexts).
+#guard contexts [sel data [num 0], sel dataFresh [num 0], sel data [num 1]] == 6
 -- An otherwise unused selection stays undemanded.
 #guard value [.call (resolve "K") [sel (resolve "Bad") [num 0]]] == some (.atom 7)
 #guard contexts [.call (resolve "K") [sel (resolve "Bad") [num 0]]] == 1
@@ -211,10 +215,10 @@ def indexes (items : List Int) : Expr := list items
 -- A host-built capture of the bare `Data` read is ordinary capture (the parser erases `(Data)`):
 -- singleton capture yields Data's list value, read through the cache like any bare `Data`.
 #guard value [sel (.capture [data]) [num 0]] == some (.atom 10)
-#guard contexts [sel (.capture [data]) [num 0], sel data [num 1]] == 1
+#guard contexts [sel (.capture [data]) [num 0], sel data [num 1]] == 3
 -- A fresh `Data()` after a published entry neither reads it nor replaces it: one body for the
 -- cached read, one fresh call, and the later bare read reuses the first entry.
-#guard contexts [sel data [num 0], sel dataFresh [num 0], sel data [num 1]] == 3
+#guard contexts [sel data [num 0], sel dataFresh [num 0], sel data [num 1]] == 6
 
 /-! ## The shared positional view: scalars and strings -/
 

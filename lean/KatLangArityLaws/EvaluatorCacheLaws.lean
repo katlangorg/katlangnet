@@ -524,50 +524,91 @@ theorem pres_supplyNeed (source : Expr) (caller : EvalCtx) (values : ValEnv) :
       · exact pres_allocate _)
   · exact pres_allocate _
 
+/-- `aliasBindingCellRecorded` with its row entry written as one computation. The definition's
+    do-notation puts the rest of a miss in both branches of the entry's `if` (owner decision
+    2026-12-12: an exported alias's row enters `EvalCtx.enterExportedCalculation`); here the entry is
+    a term, so a run passes through it once (`aliasBindingCellRecorded_eq`). -/
+def aliasBindingCellRecordedForm (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
+  let state ← get
+  let key := aliasBindingCellKey wired ctx state
+  match lookupAliasCell key state.aliasCells with
+  | some address => pure address
+  | none =>
+    let rowCtx ← (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx)
+    let declaringCtx ← enterAlgorithmBody wired rowCtx []
+    let entered ← get
+    let address ← supplyNeed target { declaringCtx with inputRecord := some entered.needs.size } []
+    recordCellInputs address state.lexicalActivations.size (aliasReuseRefusal wired)
+    modify fun s => { s with aliasCells := (key, address) :: s.aliasCells }
+    pure address
+
+theorem aliasBindingCellRecorded_eq (wired : Algorithm) (target : Expr) (ctx : EvalCtx) :
+    aliasBindingCellRecorded wired target ctx = aliasBindingCellRecordedForm wired target ctx := by
+  unfold aliasBindingCellRecorded aliasBindingCellRecordedForm
+  cases aliasCellIsExported wired <;> rfl
+
 /-- **The alias-cell table's ONE writer.** It records a binding cell only after its own lookup of
     the key found nothing, and nothing between the lookup and the record touches the table — the
-    cell's input record it opens on the way (ledger R-1) writes `cellInputs` only — so the record is
-    a write `WriteFrame.aliasAfter` accepts. A hit changes nothing. -/
+    row's entry (an exported alias's row enters `EvalCtx.enterExportedCalculation`, which mints a
+    binding context; owner decision 2026-12-12) and the cell's input record it opens on the way (inert
+    bookkeeping, `cellInputs` only) — so the record is a write `WriteFrame.aliasAfter` accepts. A hit
+    changes nothing. -/
 theorem pres_aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) :
     Preserves R (aliasBindingCellRecorded wired target ctx) := by
+  rw [aliasBindingCellRecorded_eq]
   intro s
-  have hpre : Preserves R (enterAlgorithmBody wired (aliasCellContext wired ctx s) [] >>= fun declaringCtx =>
+  have hrow : Preserves R
+      (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) := by
+    split
+    · unfold EvalCtx.enterExportedCalculation
+      exact pres_bindParameters [] _
+    · exact pres_pure ctx
+  have hpre : Preserves R
+      ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
+      enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
       (get : EvalM EvalState) >>= fun entered =>
       supplyNeed target { declaringCtx with inputRecord := some entered.needs.size } [] >>= fun address =>
       recordCellInputs address s.lexicalActivations.size (aliasReuseRefusal wired) >>= fun _ => pure address) :=
-    pres_bind (pres_enterAlgorithmBody wired (aliasCellContext wired ctx s) []) (fun declaringCtx =>
-      pres_bind pres_get (fun entered =>
-        pres_bind (pres_supplyNeed target _ []) (fun address =>
-          pres_bind (pres_recordCellInputs address _ _) (fun _ => pres_pure address))))
+    pres_bind hrow (fun rowCtx =>
+      pres_bind (pres_enterAlgorithmBody wired rowCtx []) (fun declaringCtx =>
+        pres_bind pres_get (fun entered =>
+          pres_bind (pres_supplyNeed target _ []) (fun address =>
+            pres_bind (pres_recordCellInputs address _ _) (fun _ => pres_pure address)))))
   have k := hpre s
   have hget : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
   cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
   | some address =>
-    have hrun : (aliasBindingCellRecorded wired target ctx).runState s = (.ok address, s) := by
-      simp only [aliasBindingCellRecorded, EvalM.bind_runState, hget, hl]
+    have hrun : (aliasBindingCellRecordedForm wired target ctx).runState s = (.ok address, s) := by
+      simp only [aliasBindingCellRecordedForm, EvalM.bind_runState, hget, hl]
       rfl
     rw [hrun]
     exact StateRel.refl s
   | none =>
-    have hrun : ((aliasBindingCellRecorded wired target ctx).runState s).2 =
-        (match (enterAlgorithmBody wired (aliasCellContext wired ctx s) [] >>= fun declaringCtx =>
+    have hrun : ((aliasBindingCellRecordedForm wired target ctx).runState s).2 =
+        (match ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
+            enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
             (get : EvalM EvalState) >>= fun entered =>
             supplyNeed target { declaringCtx with inputRecord := some entered.needs.size } [] >>= fun address =>
             recordCellInputs address s.lexicalActivations.size (aliasReuseRefusal wired) >>= fun _ => pure address).runState s with
          | (.ok address, t) => { t with aliasCells := (aliasBindingCellKey wired ctx s, address) :: t.aliasCells }
          | (.error _, t) => t) := by
-      simp only [aliasBindingCellRecorded, EvalM.bind_runState, hget, hl]
-      rcases (enterAlgorithmBody wired (aliasCellContext wired ctx s) []).runState s with ⟨_ | declaringCtx, t₁⟩
+      simp only [aliasBindingCellRecordedForm, EvalM.bind_runState, hget, hl]
+      rcases (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx).runState s
+        with ⟨_ | rowCtx, t₀⟩
       · rfl
       · dsimp only
-        rw [show (get : EvalM EvalState).runState t₁ = (.ok t₁, t₁) from rfl]
-        dsimp only
-        rcases (supplyNeed target { declaringCtx with inputRecord := some t₁.needs.size } []).runState t₁
-          with ⟨_ | address, t₂⟩
+        rcases (enterAlgorithmBody wired rowCtx []).runState t₀ with ⟨_ | declaringCtx, t₁⟩
         · rfl
-        · rfl
+        · dsimp only
+          rw [show (get : EvalM EvalState).runState t₁ = (.ok t₁, t₁) from rfl]
+          dsimp only
+          rcases (supplyNeed target { declaringCtx with inputRecord := some t₁.needs.size } []).runState t₁
+            with ⟨_ | address, t₂⟩
+          · rfl
+          · rfl
     rw [hrun]
-    rcases hr : (enterAlgorithmBody wired (aliasCellContext wired ctx s) [] >>= fun declaringCtx =>
+    rcases hr : ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
+        enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
         (get : EvalM EvalState) >>= fun entered =>
         supplyNeed target { declaringCtx with inputRecord := some entered.needs.size } [] >>= fun address =>
         recordCellInputs address s.lexicalActivations.size (aliasReuseRefusal wired) >>= fun _ => pure address).runState s
@@ -1719,11 +1760,11 @@ theorem cache_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKep
             exact fun k v h => hk k v h
   · exact hcalc s
 
-/-- EXPORTED-DETACHED (November 2026): the access is the publication law in the context its binding's
-    exposure requires — the detached context for an exported binding, a refusal (which writes nothing)
-    or the accessing context for a local-only one, after an admitted read's input note (ledger R-1,
-    a kept write) — so it keeps every write-framed relation the publication law keeps in EVERY
-    context. -/
+/-- The access is the publication law in the context its binding's exposure requires — the entry of an
+    exported calculation for an exported binding (`EvalCtx.enterExportedCalculation`, which mints a binding
+    context; owner decision 2026-12-12, option B with B1 (ii)), or the accessing context for a local-only one,
+    after a read's input note (inert bookkeeping, a kept write) — so it keeps every write-framed relation the
+    publication law keeps in EVERY context. -/
 theorem access_pres_of_publication {R : EvalState → EvalState → Prop} [StateRel R] [WriteFrame R] (rec : EvalRec)
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
@@ -1733,17 +1774,17 @@ theorem access_pres_of_publication {R : EvalState → EvalState → Prop} [State
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · simp only [EvalM.bind_runState, get_runState]
-    exact pres_servingDetached _ (h _ _) s
-  · split
-    · exact StateRel.refl s
-    · revert s
-      show Preserves R (do
-        if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-        EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request)
-      split
-      · exact pres_bind (pres_noteLocalOnlyRead binding resolvedAlgorithm ctx) (fun _ => h ctx env)
-      · exact pres_bind (pres_pure ()) (fun _ => h ctx env)
+  · have hentry : Preserves R (ctx.enterExportedCalculation) := by
+      unfold EvalCtx.enterExportedCalculation
+      exact pres_bindParameters [] _
+    exact pres_bind hentry (fun entered => h entered []) s
+  · revert s
+    show Preserves R (do
+      if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+      EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request)
+    split
+    · exact pres_bind (pres_noteLocalOnlyRead binding resolvedAlgorithm ctx) (fun _ => h ctx env)
+    · exact pres_bind (pres_pure ()) (fun _ => h ctx env)
 
 theorem cache_property_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKept (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
@@ -1845,8 +1886,9 @@ theorem active_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveK
             intro _; rfl
   · intro _; exact hcalc s
 
-/-- The access restores the owner set like its publication law: an exported request is that law
-    over the detached context, a refused local-only read writes nothing (EXPORTED-DETACHED). -/
+/-- The access restores the owner set like its publication law: an exported request is that law over the
+    entry of its calculation, whose minted binding context the owner set does not read (owner decision
+    2026-12-12, option B with B1 (ii)); a local-only read's note keeps it, and the note's refusal writes nothing. -/
 theorem active_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState)
@@ -1856,57 +1898,50 @@ theorem active_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept
   revert hne
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · simp only [EvalM.bind_runState, get_runState]
-    -- The request is served (ledger R-1): the served evaluation is the publication law up to the input
-    -- records, which the owner set does not read.
+  · -- The entry of an exported calculation mints a binding context, which keeps the owner set.
+    have hentry : (ctx.enterExportedCalculation).runState s =
+        (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
+          { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
+    simp only [EvalM.bind_runState, hentry]
     intro hne
-    obtain ⟨entered, hentered, hcomplete, _, hexit⟩ := servingDetached_complete _ _ s hne
-    have hstep := active_publication_step rec hrec accessKind owner binding resolvedAlgorithm
-      (ctx.detach s.lexicalActivations.size (chainActivations resolvedAlgorithm.parent)) [] request entered hcomplete
-    show _ = s.activeZeroArgProperties
-    rw [hexit]
-    show _ = s.activeZeroArgProperties
-    have hs : entered.activeZeroArgProperties = s.activeZeroArgProperties := by rw [hentered]
-    exact hstep.trans hs
-  · split
-    · intro _; rfl
-    · -- An admitted read first notes its input (ledger R-1), which keeps the owner set.
-      have hnote : ∀ st : EvalState, (∃ e, ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-          else pure ()) : EvalM Unit).runState st = (.error e, st)) ∨
-          ∃ t, ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-          else pure ()) : EvalM Unit).runState st = (.ok (), t) ∧
-            t.activeZeroArgProperties = st.activeZeroArgProperties := by
-        intro st
+    exact active_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ [] request _ hne
+  · -- A read first notes its input (inert bookkeeping), which keeps the owner set.
+    have hnote : ∀ st : EvalState, (∃ e, ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+        else pure ()) : EvalM Unit).runState st = (.error e, st)) ∨
+        ∃ t, ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+        else pure ()) : EvalM Unit).runState st = (.ok (), t) ∧
+          t.activeZeroArgProperties = st.activeZeroArgProperties := by
+      intro st
+      split
+      · unfold noteLocalOnlyRead
         split
-        · unfold noteLocalOnlyRead
-          split
-          · rename_i id _
-            rcases noteCellInput_outcome ctx id
-                (Error.localOnlyProperty detachedReadDescription binding.name binding.exposure) st with h | h
-            · exact .inl ⟨_, h⟩
-            · exact .inr ⟨_, h, by simp⟩
-          · exact .inr ⟨st, rfl, rfl⟩
+        · rename_i id _
+          rcases noteCellInput_outcome ctx id
+              (Error.localOnlyProperty detachedReadDescription binding.name binding.exposure) st with h | h
+          · exact .inl ⟨_, h⟩
+          · exact .inr ⟨_, h, by simp⟩
         · exact .inr ⟨st, rfl, rfl⟩
-      show ((do
-          if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-          EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).1
-        ≠ .error .fuelExhausted → ActiveKept s ((do
-          if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-          EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).2
-      have hsplit : ((do
-          if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-          EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) : EvalM CountedResult)
-          = ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx else pure ()) >>= fun _ =>
-              EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-        split <;> rfl
-      rcases hnote s with ⟨e, ht⟩ | ⟨t, ht, hact⟩
-      · -- Ledger R-1, deferred reads: the read refused in the state it started from.
-        rw [hsplit, EvalM.bind_runState, ht]
-        intro _; rfl
+      · exact .inr ⟨st, rfl, rfl⟩
+    show ((do
+        if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+        EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).1
+      ≠ .error .fuelExhausted → ActiveKept s ((do
+        if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+        EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).2
+    have hsplit : ((do
+        if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+        EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) : EvalM CountedResult)
+        = ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx else pure ()) >>= fun _ =>
+            EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      split <;> rfl
+    rcases hnote s with ⟨e, ht⟩ | ⟨t, ht, hact⟩
+    · -- The note's refusal (none since 2026-12-12: no reader is admitted): the state it started from.
       rw [hsplit, EvalM.bind_runState, ht]
-      intro hne
-      have := active_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t hne
-      exact this.trans hact
+      intro _; rfl
+    rw [hsplit, EvalM.bind_runState, ht]
+    intro hne
+    have := active_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t hne
+    exact this.trans hact
 
 
 theorem active_body_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (rec c)) (c : EvalCall)

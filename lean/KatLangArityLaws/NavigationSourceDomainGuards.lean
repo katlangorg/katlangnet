@@ -1378,10 +1378,11 @@ def ambiguousX (program : Expr) : Bool :=
 def refusedAtAdmission (program : Expr) (v : AdmissionViolation) : Bool :=
   reprStr (runResult program) == reprStr (Except.error v.toError : Except Error Result)
 
-/-- Production refuses the open target `Lib.Sub`: its member `Sub` needs an activation the reading
-    context cannot use. Since EXPORTED-DETACHED (November 2026) that is the outcome of every witness
-    below whose reader `R` is marked exported: `R` is evaluated detached from the call around it, and
-    the open walk that looks `X` up checks `Lib.Sub`, which needs that call's `y`. -/
+/-- Production refuses the open target `Lib.Sub`: its member `Sub` needs an activation of the call
+    around `R` that the reading site's chain does not hold. That is the outcome of the outside read
+    `F.R` of a witness below whose reader `R` is marked exported: the read's key is the run's, not the
+    call's, so `R` is calculated on `F`'s static chain, and the open walk that looks `X` up checks
+    `Lib.Sub`, which needs a call's `y`. -/
 def refusesSub (program : Expr) : Bool :=
   match runResult program with
   | .error e => (match innermost e with | .localOnlyProperty "Lib" "Sub" _ _ => true | _ => false)
@@ -1692,14 +1693,15 @@ theorem captureTwoModules_hostBuilt_sourceDomain : SourceDomain captureTwoModule
   | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
   | .ok _ => false)
 
--- … while the copy without the requirement is refused INSIDE the call: production now refuses what
--- the model refuses. Formerly the call succeeded and `F.R` read its cache entry, `(5, 5)`.
+-- … while the copy without the requirement answers `5` inside the call, and its outside read `F.R` is
+-- refused at the open walk's check of `Lib.Sub` (`refusesSub`).
+#guard (match runResult captureWitnessHostBuilt with | .ok (.atom 5) => true | _ => false)
 #guard refusesSub captureWitnessHostBuiltEscaped
 
--- The admitted control fails either way. The model charges an ambiguous lookup nothing; production
--- formerly reached the ambiguity (`ambiguousOpen X`) and now refuses the walk's check of `Lib.Sub`
--- before it.
-#guard refusesSub captureTwoModulesHostBuilt
+-- The admitted control reaches the ambiguity, which the model charges nothing (`ambiguousOpen X`): the
+-- exported `R` inherits nothing from its reader and reads through its own chain, which holds the call
+-- (owner decision of 2026-12-12, option B).
+#guard ambiguousX captureTwoModulesHostBuilt
 
 /-! A module level on the reader's stack carries its declaration id too (`levelOf`). No source
 reaches a module inside itself — the loader refuses a load cycle — so the tree below is host-built:
@@ -1743,12 +1745,12 @@ theorem selfNested_twoModules_sourceDomain : SourceDomain (selfNested 1 false ne
 -- The holder `P` presents the module token 0 with another member list than the module itself, so the
 -- public run refuses these trees at admission (the one declaration rule), before
 -- the call (formerly `5`, a local-only refusal of `R`, and a refusal of `Lib.Sub` inside the call); the
--- model statements above are unchanged. The two-provider control, `P` a second module identity, is
--- still refused inside the call (formerly `ambiguousOpen X`): `refusesSub`.
+-- model statements above are unchanged. The two-provider control, `P` a second module identity,
+-- reaches the ambiguity inside the call (`ambiguousOpen X`).
 #guard refusedAtAdmission (selfNested 0 true nestedCall) (.declarationConflict .declarations)
 #guard refusedAtAdmission (selfNested 0 true nestedCallThenRead) (.declarationConflict .declarations)
 #guard refusedAtAdmission (selfNested 0 false nestedCallThenRead) (.declarationConflict .declarations)
-#guard refusesSub (selfNested 1 false nestedCall)
+#guard ambiguousX (selfNested 1 false nestedCall)
 
 end ModuleProviders
 
@@ -1903,11 +1905,12 @@ theorem carrierMember_exported_refused : ¬ SourceDomain carrierMemberExported :
 
 -- Production: the module reads its own opened member. The ordinary carrier's ROW is its holder's `W`,
 -- a reference that owns no cache entry and is chased where it is read. Its MEMBER reader `A` is a
--- property the model refuses as exported, and production refuses it too (EXPORTED-DETACHED): evaluated
--- detached from `F`'s call, its read of the holder's `y` finds no binding (formerly 7).
+-- property the model refuses as exported; production reads the holder's `y` through `A`'s own chain,
+-- which holds `F`'s call (`7`): an exported calculation inherits nothing from its reader, and nothing
+-- detaches it from that call (owner decision of 2026-12-12, option B).
 #guard answers 5 carrierMember
 #guard answers 5 carrierRow
-#guard unknownName "y" carrierMemberOrdinary
+#guard answers 7 carrierMemberOrdinary
 #guard answers 7 carrierRowOrdinary
 
 /-! ### Open route -/
@@ -2062,14 +2065,15 @@ def paramRowBlock (id : Option PropertyIdentity) : Expr :=
        with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [.call (.resolve "F") [.num 7]])
 
 -- Production: the ordinary alias reads its holder's `Q`; a module, whatever its root, does not.
--- `G` and `P` are PROPERTIES marked exported: since EXPORTED-DETACHED they are evaluated detached from
--- `F`'s call, so the `y` their route reaches has no binding (formerly 7). The reference `A` of
--- `rowReadsHolder` owns no cache entry and is chased where it is read.
+-- `G` and `P` are PROPERTIES marked exported: their calculations inherit nothing from their reader and
+-- read the `y` their route reaches through their own chain, which holds `F`'s call (`7`; owner decision
+-- of 2026-12-12, option B). The reference `A` of `rowReadsHolder` owns no cache entry and is chased
+-- where it is read.
 #guard answers 7 (rowReadsHolder ordinary)
 #guard unknownName "Q" (rowReadsHolder moduleRoot)
-#guard unknownName "y" (inlineRowReadsWriter ordinary)
+#guard answers 7 (inlineRowReadsWriter ordinary)
 #guard unknownName "Q" (inlineRowReadsWriter moduleRoot)
-#guard unknownName "y" (memberReadsHolder ordinary)
+#guard answers 7 (memberReadsHolder ordinary)
 #guard unknownName "Q" (memberReadsHolder moduleRoot)
 #guard unknownName "Q" (memberReadsHolderBlock moduleRoot)
 
@@ -2289,10 +2293,12 @@ theorem capture_twoDeclarations_sourceDomain :
 #guard (match runResult (capture one one true callThenRead) with
   | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
   | .ok _ => false)
--- The copy without the requirement is refused inside the call (formerly `(5, 5)`), and so is the
--- admitted two-declaration control (formerly `ambiguousOpen X`): `refusesSub`.
+-- The copy without the requirement answers `5` inside the call, and its outside read `F.R` is refused
+-- at the open walk's check of `Lib.Sub` (`refusesSub`); the admitted two-declaration control reaches
+-- the ambiguity inside the call (`ambiguousOpen X`).
+#guard answers 5 (capture one one false call)
 #guard refusesSub (capture one one false callThenRead)
-#guard refusesSub (capture one (xBlock (some (.shared 8))) false call)
+#guard ambiguousX (capture one (xBlock (some (.shared 8))) false call)
 
 end SharedProviders
 

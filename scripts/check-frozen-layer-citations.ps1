@@ -60,18 +60,6 @@ $claims = @(
     New-FrozenClaim 'E-30' 'MemberAdmissionSites' 'KatLang.MemberAdmissionSites' @(
         'lookupOpenProperties_eq_legacy', 'noteOpenAccess_eq_legacy', 'lookupLexicalPropertyNoted_eq_legacy'
     )
-    New-FrozenClaim 'E-31' 'CellInputsErasure' 'KatLang.CellInputsErasure' @(
-        'withLeast', 'consistent_iff_derived', 'note_consistent', 'admit_consistent'
-        'dependsBelow_agree_iff_consistent', 'refusalFor_agree_iff_consistent', 'legacy_dependsBelow_default'
-        'legacy_refusalFor_default', 'legacy_dependsBelow_note', 'legacy_answers_foldl'
-        'reuseRetainedCell_corresponds', 'reuseRetainedCell_enters_channel', 'erase_cellAddresses'
-        'reuseRetainedCell_soundI', 'Corresponds.derived', 'synthetic_least_without_reads'
-        'synthetic_reads_without_least', 'erase_aliasCells', 'withLeastState_erase'
-        'erase_withLeastState', 'consistent_state_iff_derived'
-    )
-    New-FrozenClaim 'E-31' 'CellInputsErasureReplay' 'KatLang.CellInputsErasure' @(
-        'legacyHistory_agrees', 'legacyReplay_answer', 'legacyHistory_evalFuel'
-    )
     New-FrozenClaim 'E-32' 'EvalMapLaws' 'KatLang.EvalMapLaws' @(
         'emptyPolicy_bind', 'prepare_items_bind', 'prepare_items'
     )

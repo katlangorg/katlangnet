@@ -97,7 +97,7 @@ counted arity, branch input arity and branch output arity stay distinct.
 | unknownName | UnknownName | unknownName | Comparable: name | None |
 | unknownProperty | UnknownProperty | unknownProperty | Partial: property name | Rendered object description |
 | notPublicProperty | NotPublicProperty | notPublicProperty | Partial: property name | Rendered object description |
-| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
+| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons (no longer given since the owner decision of 2026-12-12). | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
 | ambiguousOpen | AmbiguousOpen | ambiguousOpen | Partial: name | Rendered provider descriptions |
 | duplicateProperty | DuplicateProperty | duplicateProperty | Comparable: name | None |
 | unresolvedImplicitParams | UnresolvedImplicitParams | unresolvedImplicitParams | Comparable: ordered parameter names | Implicit diagnostic provenance |
@@ -682,6 +682,8 @@ be made on the census and the cost above. Logs, the census tables and the
 scratch tools are in `artifacts/validation/kl-cache-pilots/`.
 
 ## Open-target admission evidence (ledger R-1, 2026-11-30)
+
+> **Since the owner decision of 2026-12-12 (option B with B1 (ii), implemented 2026-12-13).** Detached evaluation and the reuse judgment of retained cells (ledger row R-1, retired) are deleted: an exported calculation inherits nothing from its reader, and a retained cell is reused by its key, whoever reads it. This section and the R-1 sections below record the evidence as it stood before. The records they compare (the ordered `open`-target admissions, the held plan events) are still written and still compared between the engines as inert bookkeeping, until a later change removes them, but no reader is judged against them and none of the refusals they explain is given any more: the host-parent cases that were refused through them now answer or keep a refusal of another kind (the formal correspondence ledger's § Retired frozen claims, 2026-12-13, and the [model report](evaluation-without-detachment-model-2026-12.md), § 9.4). The rule text that the references to `evaluator-and-hosting.md` § Detached evaluation of exported properties cite is in git, last present in commit `8483ed50`; its successor is § Exported calculations. Tests named below that pinned only the deleted machinery were retired or re-pinned with the change.
 
 Until 2026-11-30 the open-target rule of ledger R-1 reached Lean only through its
 effects: values, structured refusals, publications, and the C# note counters.
@@ -1787,6 +1789,8 @@ The internal counters describe each engine separately. The disputed colliding ho
 studies remain outside these witnesses. HP-29a and HP-29c compare the public refusal reason on matched trees.
 
 ## The exposure judgment on the classified R-1 cases (HP-22…28, 2026-12-06)
+
+> **Since the owner decision of 2026-12-12 (option B with B1 (ii), implemented 2026-12-13).** Detached evaluation and the reuse judgment of retained cells (ledger row R-1, retired) are deleted: an exported calculation inherits nothing from its reader, and a retained cell is reused by its key, whoever reads it. This section and the R-1 sections below record the evidence as it stood before. The records they compare (the ordered `open`-target admissions, the held plan events) are still written and still compared between the engines as inert bookkeeping, until a later change removes them, but no reader is judged against them and none of the refusals they explain is given any more: the host-parent cases that were refused through them now answer or keep a refusal of another kind (the formal correspondence ledger's § Retired frozen claims, 2026-12-13, and the [model report](evaluation-without-detachment-model-2026-12.md), § 9.4). The rule text that the references to `evaluator-and-hosting.md` § Detached evaluation of exported properties cite is in git, last present in commit `8483ed50`; its successor is § Exported calculations. Tests named below that pinned only the deleted machinery were retired or re-pinned with the change.
 
 The R-1 families HP-22 to HP-28 mix three kinds of tree. Mis-exposed (and renamed) source trees force a member
 exported. A host-wired tree (HP-22v) has a host-built parent level. The other programs are the front end's own

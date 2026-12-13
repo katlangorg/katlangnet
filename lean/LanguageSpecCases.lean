@@ -22,7 +22,7 @@ Partition (machine-checked by the `specCaseIds.length` guard below):
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
-  (7 with entries, 6 with an empty cache; 5 of them fail);
+  (10 with entries, 3 with an empty cache; 2 of them fail);
   the other 762 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
@@ -3615,32 +3615,29 @@ def case_algorithm_route_argument_count_permits_binding_reuse : Expr :=
 #guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse "P" == some 1
 #guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse "Q" == some 0
 #guard cacheTotal case_algorithm_route_argument_count_permits_binding_reuse == some 1
--- algorithm-route-value-use-refuses-binding-reuse [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], v + 0) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
-def case_algorithm_route_value_use_refuses_binding_reuse : Expr :=
+-- algorithm-route-value-use-reuses-the-binding [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], v + 0) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
+def case_algorithm_route_value_use_reuses_the_binding : Expr :=
   .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.binary .add (.param "v") (.num 0))])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])])
-#guard obs case_algorithm_route_value_use_refuses_binding_reuse == "err localOnlyProperty"
+#guard obs case_algorithm_route_value_use_reuses_the_binding == "ok raw=S[7, L[6], 6, L[6]] n=4"
 
-#guard errorObs case_algorithm_route_value_use_refuses_binding_reuse == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"], counts := [] })
-#guard cacheEntries case_algorithm_route_value_use_refuses_binding_reuse "P" == some 0
-#guard cacheEntries case_algorithm_route_value_use_refuses_binding_reuse "Q" == some 0
-#guard cacheTotal case_algorithm_route_value_use_refuses_binding_reuse == some 0
--- algorithm-route-dot-form-refuses-binding-reuse [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], Cap(v).Arguments.count) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
-def case_algorithm_route_dot_form_refuses_binding_reuse : Expr :=
+#guard cacheEntries case_algorithm_route_value_use_reuses_the_binding "P" == some 1
+#guard cacheEntries case_algorithm_route_value_use_reuses_the_binding "Q" == some 0
+#guard cacheTotal case_algorithm_route_value_use_reuses_the_binding == some 1
+-- algorithm-route-dot-form-reuses-the-binding [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], Cap(v).Arguments.count) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
+def case_algorithm_route_dot_form_reuses_the_binding : Expr :=
   .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])])
-#guard obs case_algorithm_route_dot_form_refuses_binding_reuse == "err localOnlyProperty"
+#guard obs case_algorithm_route_dot_form_reuses_the_binding == "ok raw=S[7, L[6], 1, L[6]] n=4"
 
-#guard errorObs case_algorithm_route_dot_form_refuses_binding_reuse == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"], counts := [] })
-#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse "P" == some 0
-#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse "Q" == some 0
-#guard cacheTotal case_algorithm_route_dot_form_refuses_binding_reuse == some 0
--- exported-property-refused-through-callable-of-its-own-call [access-boundaries]: Cap(meta r) = r \n  \n F(y) = { \n   G(k) = if(k == 0, y, P) \n   P = B(0) + 0 \n   Cap(G(0)) \n } \n  \n B = F(1).Algorithm \n B(1)
-def case_exported_property_refused_through_callable_of_its_own_call : Expr :=
+#guard cacheEntries case_algorithm_route_dot_form_reuses_the_binding "P" == some 1
+#guard cacheEntries case_algorithm_route_dot_form_reuses_the_binding "Q" == some 0
+#guard cacheTotal case_algorithm_route_dot_form_reuses_the_binding == some 1
+-- exported-property-reads-through-callable-of-its-own-call [access-boundaries]: Cap(meta r) = r \n  \n F(y) = { \n   G(k) = if(k == 0, y, P) \n   P = B(0) + 0 \n   Cap(G(0)) \n } \n  \n B = F(1).Algorithm \n B(1)
+def case_exported_property_reads_through_callable_of_its_own_call : Expr :=
   .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.call (.resolve "B") [.num 1])])
-#guard obs case_exported_property_refused_through_callable_of_its_own_call == "err unknownName"
+#guard obs case_exported_property_reads_through_callable_of_its_own_call == "ok raw=1 n=1"
 
-#guard errorObs case_exported_property_refused_through_callable_of_its_own_call == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
-#guard cacheEntries case_exported_property_refused_through_callable_of_its_own_call "P" == some 0
-#guard cacheTotal case_exported_property_refused_through_callable_of_its_own_call == some 0
+#guard cacheEntries case_exported_property_reads_through_callable_of_its_own_call "P" == some 1
+#guard cacheTotal case_exported_property_reads_through_callable_of_its_own_call == some 1
 -- hunt-lifting-cycle-settles-as-one-signature [name-resolution]: C = B + z \n A = { \n   H = B + 0 \n   x + 1 \n } \n B = y + A \n C(1, 2, 3)
 def case_hunt_lifting_cycle_settles_as_one_signature : Expr :=
   .algorithmExpr (alg [] [] [privateProp "C" (alg ["z", "y", "x"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.param "z"))]), privateProp "A" (alg ["x"] [] [{ (privateLocalProp "H" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.num 0))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.param "x") (.num 1))]), privateProp "B" (alg ["y", "x"] [] [] [(.binary .add (.param "y") (.call (.resolve "A") [.param "x"]))])] [(.call (.resolve "C") [.num 1, .num 2, .num 3])])
@@ -4884,9 +4881,9 @@ def specCaseIds : List String := [
   "hunt-meta-invoke-body-fresh-arguments-sticky",
   "hunt-meta-algorithm-call-takes-fresh-supply",
   "algorithm-route-argument-count-permits-binding-reuse",
-  "algorithm-route-value-use-refuses-binding-reuse",
-  "algorithm-route-dot-form-refuses-binding-reuse",
-  "exported-property-refused-through-callable-of-its-own-call",
+  "algorithm-route-value-use-reuses-the-binding",
+  "algorithm-route-dot-form-reuses-the-binding",
+  "exported-property-reads-through-callable-of-its-own-call",
   "hunt-lifting-cycle-settles-as-one-signature",
   "hunt-lifting-cycle-declaration-order-unobservable",
   "hunt-lifting-mutual-recursion-settles",
@@ -5018,9 +5015,9 @@ def cachePilotCaseIds : List String := [
   "runtime-alias-map-callback-projects-when-applied",
   "runtime-alias-forwarded-callable-projects-when-called",
   "algorithm-route-argument-count-permits-binding-reuse",
-  "algorithm-route-value-use-refuses-binding-reuse",
-  "algorithm-route-dot-form-refuses-binding-reuse",
-  "exported-property-refused-through-callable-of-its-own-call"
+  "algorithm-route-value-use-reuses-the-binding",
+  "algorithm-route-dot-form-reuses-the-binding",
+  "exported-property-reads-through-callable-of-its-own-call"
 ]
 #guard cachePilotCaseIds.length == 13
 

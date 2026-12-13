@@ -972,12 +972,16 @@ theorem aliasBindingCell_msound {w : MintWorld} {a : Algorithm} {target : Expr} 
       exact ⟨w, .refl _, hs, fun _ _ => trivial⟩
     | none =>
       obtain ⟨entered, u, he, _, _, _, hrun⟩ := RuntimeAliasLaws.aliasBindingCell_establishes _ _ _ _ hnp hl
-      have hctx : MCtx w (aliasCellContext a ctx s) := by
-        unfold aliasCellContext
+      -- The row entry keeps the call stack, the declaring chain, the heap and the activations.
+      have hctx : MCtx w (RuntimeAliasLaws.aliasRowContext a ctx s) := by
+        unfold RuntimeAliasLaws.aliasRowContext
+        split <;> exact hc
+      have hrow : MInv w (RuntimeAliasLaws.aliasRowState a s) := by
+        unfold RuntimeAliasLaws.aliasRowState
         split
-        · exact hc
-        · split <;> exact hc
-      obtain ⟨w', hle, hu, hentered⟩ := enterAlgorithmBody_msound [] ha hctx s hs
+        · exact ⟨hs.bound, hs.cells⟩
+        · exact hs
+      obtain ⟨w', hle, hu, hentered⟩ := enterAlgorithmBody_msound [] ha hctx _ hrow
       rw [he] at hu hentered
       rw [hrun]
       let marked := { entered with inputRecord := some u.needs.size }
@@ -1014,6 +1018,22 @@ theorem reuse_projected_minted {w : MintWorld} {s t : EvalState} {ctx : EvalCtx}
     dsimp only at hexit
     rw [hexit, hentry]
     exact ⟨hs.bound, hs.cells⟩
+
+/-- The projection of a cell that already holds a projected identity returns that identity in the state
+    it found (`MemoLinks.projectNeedCallable_projected`), so the identity is minted. The runtime chase
+    step reads it so, with no reuse judgment, since the owner decision of 2026-12-12 (option B). -/
+theorem projected_minted {w : MintWorld} {s t : EvalState} {addr : Nat}
+    {cell : NeedCell} {found next : Algorithm} (hs : MInv w s) (hcell : s.needs[addr]? = some cell)
+    (hpub : cell.callable = .projected (.ok (some found)))
+    (hrun : (projectNeedCallable addr).runState s = (.ok (some next), t)) :
+    next = found ∧ MInv w t ∧ MAlg w next := by
+  have hfound := (hs.cells addr cell hcell).2.1
+  change mintedCallable w cell.callable at hfound
+  rw [hpub] at hfound
+  have hm : MAlg w found := hfound _ rfl _ rfl
+  rw [MemoLinks.projectNeedCallable_projected addr s cell _ hcell hpub] at hrun
+  cases hrun
+  exact ⟨rfl, hs, hm⟩
 
 /-! ### The call contract and the per-body obligation -/
 
@@ -1884,7 +1904,8 @@ theorem public_chase_repeat (hbody : DialogueBodyMinted) (program : Expr) (rows 
 
 /-- One continuing runtime arm of the production invocation chase. The route test is required
     to succeed in its entry state, the binding cell must already hold a projected identity when
-    consulted, and the reuse must succeed. All premises are observations of the evaluator. -/
+    consulted, and its projection must succeed (no reuse is judged since the owner decision of
+    2026-12-12). All premises are observations of the evaluator. -/
 inductive CachedHop (ctx : EvalCtx) (visited : List AliasChaseKey) :
     Algorithm → EvalState → Algorithm → EvalState → Prop where
   | next {parent opens props target id reference s u t addr cell found next}
@@ -1894,7 +1915,7 @@ inductive CachedHop (ctx : EvalCtx) (visited : List AliasChaseKey) :
       (binding : (aliasBindingCell (.alias parent opens props target id reference) target ctx).runState s =
         (.ok addr, u))
       (read : u.needs[addr]? = some cell) (published : cell.callable = .projected (.ok (some found)))
-      (reuse : (reuseRetainedCell addr ctx (projectNeedCallable addr)).runState u = (.ok (some next), t)) :
+      (project : (projectNeedCallable addr).runState u = (.ok (some next), t)) :
       CachedHop ctx visited (.alias parent opens props target id reference) s next t
 
 /-- Operational link to the real body, including its recursive request and visited list.
@@ -1904,14 +1925,14 @@ theorem CachedHop.unfold_chase {ctx visited a s next t} (hop : CachedHop ctx vis
     (EvalBody.resolveAliasChase evalUnbounded true true a ctx visited last).runState s =
       (resolveAliasChase true true next ctx (aliasChaseKey a :: visited) none).runState t := by
   cases hop with
-  | next fresh route binding _ _ reuse =>
+  | next fresh route binding _ _ project =>
     simp only [EvalBody.resolveAliasChase, fresh, Bool.false_eq_true, ↓reduceIte,
       Bool.not_true, Bool.false_and, EvalM.bind_runState, aliasStructureContext]
     change (EvalRec.aliasStepIsRuntime evalUnbounded _ _ _ []).runState _ = _ at route
     rw [route]
     simp only [↓reduceIte, runtimeAliasStepWith, EvalM.bind_runState, binding]
-    change (reuseRetainedCell _ _ (EvalRec.projectNeedCallable evalUnbounded _)).runState _ = _ at reuse
-    rw [reuse]
+    change (EvalRec.projectNeedCallable evalUnbounded _).runState _ = _ at project
+    rw [project]
     rfl
 
 /-- The next alias and the state at its recursive call are minted in an extension of the entry
@@ -1920,10 +1941,10 @@ theorem CachedHop.minted {ctx visited a s next t} {w : MintWorld}
     (hop : CachedHop ctx visited a s next t) (hs : MInv w s) (ha : MAlg w a) (hc : MCtx w ctx) :
     ∃ w', w.Le w' ∧ MInv w' t ∧ MAlg w' next := by
   cases hop with
-  | next _ _ binding read published reuse =>
+  | next _ _ binding read published project =>
     obtain ⟨w', hle, hu, _⟩ := aliasBindingCell_msound ha ha.2.2.2 hc s hs
     rw [binding] at hu
-    obtain ⟨_, ht, hn⟩ := reuse_projected_minted hu read published reuse
+    obtain ⟨_, ht, hn⟩ := projected_minted hu read published project
     exact ⟨w', hle, ht, hn⟩
 
 /-- A finite prefix of those invocation-chase hops. The history contains the actual algorithms
@@ -1936,7 +1957,7 @@ inductive CachedChasePrefix (ctx : EvalCtx) : List AliasChaseKey → Algorithm �
       CachedChasePrefix ctx visited a s (a :: past) last t
 
 /-- In a completed production chase the endpoint is the actual remaining calculation, with
-    the whole prefix in its visited list and the state left by the last reuse. -/
+    the whole prefix in its visited list and the state left by the last projection. -/
 theorem CachedChasePrefix.production_run {ctx visited a s past last t}
     (path : CachedChasePrefix ctx visited a s past last t)
     (hdone : ProductionCompletes (resolveAliasChase true true a ctx visited none) s) :

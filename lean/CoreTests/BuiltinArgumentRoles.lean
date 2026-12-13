@@ -131,11 +131,12 @@ def brRoleOf (b : Builtin) (slot : Nat) : Option SequenceBuiltinSlotRole :=
 #guard brRoleOf .takeBuiltin 1 == some .value
 #guard brRoleOf .countBuiltin 1 == some .surplus
 
--- The reference counts: each body opens exactly one context; a read of `A` is cached.
+-- The reference counts: each body opens exactly one context, and each read of an exported
+-- property the entry of its calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`); a read of `A` is cached.
 #guard brFails innermostIsDivByZero [resolve "Bad"]
-#guard brContexts [resolve "Bad"] == 1
+#guard brContexts [resolve "Bad"] == 2
 #guard brSucceedsWith [resolve "A"] (.atom 5)
-#guard brContexts [resolve "A"] == 1
+#guard brContexts [resolve "A"] == 2
 
 --------------------------------------------------------------------------------
 -- 2. PV-05 — `reduce`'s `initial` is demanded ONCE; a failure is final, never retried.
@@ -148,7 +149,7 @@ def brReduceEmpty (initial : KatLang.Expr) : KatLang.Expr :=
 -- A failed initial is the call's failure after ONE evaluation (formerly two: the
 -- assembly's attempt, then `evalReduceCounted` evaluated the algorithm again).
 #guard brFails innermostIsDivByZero [brReduceEmpty (resolve "Bad")]
-#guard brContexts [brReduceEmpty (resolve "Bad")] == 1
+#guard brContexts [brReduceEmpty (resolve "Bad")] == 2
 #guard brFails innermostIsDivByZero [brReduceEmpty (.binary .div (brCall "Id" [num 1]) (num 0))]
 #guard brContexts [brReduceEmpty (.binary .div (brCall "Id" [num 1]) (num 0))] == 1
 
@@ -162,7 +163,7 @@ def brReduceEmpty (initial : KatLang.Expr) : KatLang.Expr :=
 -- demanded ONCE by the step that reaches the start (lazy `reduce`, November 2026): both reducer
 -- calls are entered first — the step for 2, then the step for 1 its accumulator read demands.
 #guard brFails innermostIsDivByZero [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", resolve "Bad"]]
-#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", resolve "Bad"]] == 3
+#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", resolve "Bad"]] == 4
 -- A reducer that never reads its accumulator never demands the initial: ONE reducer call, the
 -- step for the last element, and `Bad` is not read.
 #guard brSucceedsWith [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Pick", resolve "Bad"]] (.atom 2)
@@ -236,7 +237,7 @@ def brSucceedsReadingNothing (out : List KatLang.Expr) (expected : Result) : Boo
 #guard brFails innermostIsDivByZero
   [brCall "take" [brCall "Id" [num 7], .sequenceSpread (resolve "Bad"), brCall "Id" [num 8]]]
 #guard brContexts
-  [brCall "take" [brCall "Id" [num 7], .sequenceSpread (resolve "Bad"), brCall "Id" [num 8]]] == 1
+  [brCall "take" [brCall "Id" [num 7], .sequenceSpread (resolve "Bad"), brCall "Id" [num 8]]] == 2
 -- An earlier value slot is not evaluated during supply formation (NEED-01; until Model C
 -- its ordinary failure was retained, not raised), so the first failure RAISED is the
 -- later spread's own.
@@ -253,11 +254,12 @@ def brSucceedsReadingNothing (out : List KatLang.Expr) (expected : Result) : Boo
 
 -- Roles follow SUPPLIED positions, not written-slot indices: an empty spread
 -- shifts nothing, a multi-item spread fills several positions, and only a later
--- value slot is demanded. Binding-context counts witness absence of callback work.
+-- value slot is demanded. Binding-context counts witness absence of callback work (each read of an
+-- exported property, `E` and `Bad` here, opens its calculation's entry; owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`).
 def brMapAfterEmptySpread : KatLang.Expr :=
   brCall "map" [.sequenceSpread (resolve "E"), .listLiteral [], resolve "A"]
 #guard brSucceedsWith [brMapAfterEmptySpread] (.listValue [])
-#guard brContexts [brMapAfterEmptySpread] == 0
+#guard brContexts [brMapAfterEmptySpread] == 1
 
 def brReduceAfterPairSpread : KatLang.Expr :=
   brCall "reduce" [.sequenceSpread (.capture [.listLiteral [], num 17]), brCall "Id" [num 9]]
@@ -267,12 +269,12 @@ def brReduceAfterPairSpread : KatLang.Expr :=
 def brFailedInitialAfterEmptySpread : KatLang.Expr :=
   brCall "reduce" [.listLiteral [], resolve "Keep", .sequenceSpread (resolve "E"), resolve "Bad"]
 #guard brFails innermostIsDivByZero [brFailedInitialAfterEmptySpread]
-#guard brContexts [brFailedInitialAfterEmptySpread] == 1
+#guard brContexts [brFailedInitialAfterEmptySpread] == 3
 
 def brLaterFailedSpread : KatLang.Expr :=
   brCall "take" [.sequenceSpread (.listLiteral [num 1]),
     .sequenceSpread (resolve "BadType"), brCall "Id" [num 3]]
 #guard brFails innermostIsAnyTypeMismatch [brLaterFailedSpread]
-#guard brContexts [brLaterFailedSpread] == 0
+#guard brContexts [brLaterFailedSpread] == 1
 
 end KatLangTests

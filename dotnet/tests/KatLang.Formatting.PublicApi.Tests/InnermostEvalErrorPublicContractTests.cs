@@ -14,39 +14,33 @@ namespace KatLang.Formatting.PublicApi.Tests;
 /// </summary>
 public sealed class InnermostEvalErrorPublicContractTests
 {
-    // The witness S6 of LocalOnlyReasonPublicContractTests (the internal suite's HP-29a): F's exported `P` reuses the
-    // retained cell of the inline block `{ y.M }`, which read F's `y`. The refusal is nested in the context frames of
-    // the calls that demanded `P`.
-    private const string UnnamedAliasReuse = """
-        Cap(meta r) = r
-        Wrap(g) = Cap(g(0))
-        F(y) = {
-          P = X.Algorithm(5)
-          Sel(k) = if(k == 0, Wrap({ y.M }), if(k == 1, P, 7))
-          Cap(Sel(0))
-        }
-        B = F({ M(k) = k + 1 }).Algorithm
-        X = B(0)
-        B(7), X.Algorithm(0), B(1)
-        """;
-
     private const string UnnamedAliasMessage =
         "Cannot reuse the binding of an unnamed alias here because it depends on an input from an enclosing call.";
 
-    // The frames, outermost first: the row's call, the two selections, and the exported property P of F, whose
-    // detached evaluation is the refused reader and names itself.
-    private const string NestedAliasMessage =
-        "while evaluating call to B: while evaluating call to if: while evaluating call to if: "
-        + "while evaluating property P: " + UnnamedAliasMessage;
+    // A member read on a parameter that the argument does not have. The refusal has no position of its own and is nested
+    // in the context frames of the call of F and of the member access. (Until the owner decision of 2026-12-12, option B,
+    // this test read the refused reuse of an unnamed alias's retained cell, the witness S6, which now returns a value.)
+    private const string MissingMember = """
+        F(x) = {
+          P = x.M
+          P + 1
+        }
+        F(1)
+        """;
+
+    // The frames, outermost first: the call of F, and the member access, which the message absorbs.
+    private const string NestedMessage =
+        "while evaluating call to F: Property 'M' was not found on `x`, and no visible algorithm or property named 'M' "
+        + "can be used with `x` as the first argument.";
 
     [Fact]
-    public async Task NestedAliasRefusal_IsTheOriginalRefusalBeneathEveryFrame_OnBothEngineRoutes()
+    public async Task NestedRefusal_IsTheOriginalRefusalBeneathEveryFrame_OnBothEngineRoutes()
     {
-        Assert.Empty(Parser.Parse(UnnamedAliasReuse).Diagnostics);
+        Assert.Empty(Parser.Parse(MissingMember).Diagnostics);
         var errors = new[]
         {
-            Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(UnnamedAliasReuse)).Errors),
-            Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(UnnamedAliasReuse)).Errors),
+            Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(MissingMember)).Errors),
+            Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(MissingMember)).Errors),
         };
         foreach (var error in errors)
         {
@@ -61,16 +55,15 @@ public sealed class InnermostEvalErrorPublicContractTests
             // The last frame holds the original refusal instance.
             Assert.Same(frames[^1].Inner, innermost);
             Assert.Same(innermost, error.InnermostEvalError);
-            var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(innermost);
-            Assert.Equal(LocalOnlyPropertyReason.UnnamedAliasReuse, refusal.Reason);
-            Assert.Equal(("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm),
-                (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure));
-            Assert.Null(refusal.RequiredParameters);
+            var refusal = Assert.IsType<EvalError.UnknownName>(innermost);
             Assert.Equal(code, refusal.Code);
+            Assert.Equal(2, frames.Count);
+            Assert.Equal(new CallContext("F"), frames[0].ErrorContext);
+            Assert.Equal(new DotCallContext("x", "M"), frames[1].ErrorContext);
 
             // The refusal has no position of its own; the error is located by Span, which is the outermost frame's.
             Assert.Null(refusal.Span);
-            Assert.Equal(new SourceSpan(4, 7, 4, 21), span);
+            Assert.Equal(new SourceSpan(2, 7, 2, 10), span);
             Assert.Equal(source.Span, span);
 
             // Source is still the original error: the same frames with their contexts and spans, rendered as before.
@@ -79,8 +72,8 @@ public sealed class InnermostEvalErrorPublicContractTests
             Assert.Equal(originalContexts, currentFrames.Select(static frame => (frame.ErrorContext, frame.Span)));
             Assert.Equal<EvalError.WithContext>(frames, currentFrames, ReferenceEqualityComparer.Instance);
             Assert.Equal((span, code, message), (error.Span, error.Code, error.Message));
-            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, code);
-            Assert.Equal(NestedAliasMessage, message);
+            Assert.Equal(KatLangErrorCode.UnknownName, code);
+            Assert.Equal(NestedMessage, message);
             Assert.False(error.IsResourceLimit);
 
             // Projecting the original error again reaches the same refusal with the same report.

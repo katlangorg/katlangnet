@@ -11,10 +11,13 @@ detached evaluation (`EvalCtx.detach`), no detached owner set or watermark, and 
 `docs/design/evaluation-without-detachment-model-2026-12.md`; the replay that runs this model is
 `docs/design/experiments/without-detachment/`.
 
-This module is NOT the production evaluator. It changes no definition of `KatLang.lean`: detachment and R-1 stay in
-force for every run of the language, and every existing Lean and C# comparison runs the live evaluator. It states
-no theorem (the owner stopped extending the proof chain) and makes no claim about `DetachedEvaluation.lean`,
-`RetainedCellReuse.lean` or `CellInputsErasure.lean`.
+This module is NOT the production evaluator, and it states no theorem (the owner stopped extending the proof chain).
+It was written against `main` @ `a9710c6e`, and the column "Live body" below describes that evaluator. Since the owner
+decision of 2026-12-12 (option B with B1 (ii)) the production evaluator runs these four arms as `Variant.freshContext`
+does, apart from its inert bookkeeping: `EvalCtx.enterExportedCalculation` is that entry, no reader is judged
+(`judgeRetainedCellReuse` has no caller) and no context is detached (`EvalCtx.detach` has no caller). The laws of
+detachment, `RetainedCellReuse.lean` and `CellInputsErasure.lean` are retired (ledger § Retired frozen claims,
+2026-12-13); the model and its replay are the evidence the decision rests on.
 
 ## What the model is
 

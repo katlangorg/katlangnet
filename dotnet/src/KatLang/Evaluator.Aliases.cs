@@ -436,7 +436,8 @@ public static partial class Evaluator
                 var cell = AliasBindingCell(step, frame.Ctx);
                 // R-1: the projection is a REUSE of the retained cell, judged against the reading context
                 // BEFORE it runs; a refusal depends on the reader, so it settles no route decision (Lean
-                // `runtimeAliasStepWith`). An admitted annotated reader's projection runs served.
+                // `runtimeAliasStepWith`). An admitted annotated reader's projection runs served. INERT since
+                // the owner decision of 2026-12-12 (option B): the judgment answers null and nothing is served.
                 EvalResult<Algorithm?> projection;
                 if (frame.Ctx.CallStack is AnnotatedReadOnlyList<Algorithm>)
                 {
@@ -1128,7 +1129,8 @@ public static partial class Evaluator
         lock (cells)
             if (cells.TryGetValue(key, out var known)) return known;
         // R-1: the cell's INPUT RECORD opens under the activations recorded when the use started (before the
-        // alias's own body entry), and the row's context is marked with it (Lean `aliasBindingCellRecorded`).
+        // alias's own body entry), and the row's context is marked with it. Inert since the owner decision of
+        // 2026-12-12 (option B): no reader is judged against the record (Lean `aliasBindingCellRecorded` keeps the same inert record).
         var record = new AliasCellInputs(ctx.Budget.ActivationWatermark, ctx.Budget);
         var rowCtx = AliasCellContext(wired, ctx, out var rowValues);
         var created = SupplyCell(wired.Target, EnterAlgorithmBody(wired, rowCtx, rowValues).MarkInputRecord(record), rowValues, retained: true);
@@ -1142,23 +1144,11 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (EXPORTED-DETACHED, November 2026; Lean
-    /// <c>aliasCellContext</c>): the DETACHED context for an alias whose own property is
-    /// <see cref="PropertyExposure.Exported"/> (<see cref="DetachedEvaluation"/>). Its cell is
-    /// (<see cref="AliasBindingCellKey"/>) the alias's counterpart of an exported property entry, so
-    /// its row is supplied where an exported property is evaluated: every activation that exists now
-    /// is an identity and no input, and the cell's later VALUE demand and CALLABLE projection run
-    /// under that watermark wherever they happen — a row that reads an enclosing call's input is a
-    /// refusal, never a callable shared across calls. A LOCAL-ONLY alias's cell (one per declaring
-    /// binding identity) and a property-less alias's are supplied, with no values, in the using context
-    /// AT THE WATERMARK OF THE ALIAS'S DECLARING LEVEL (ledger R-1; <see cref="EvalCtx.Reattach"/> at the
-    /// nearest activation of its declaring chain, the activation its key names): the row is that level's
-    /// own binding, so its computation — and every part of it that runs later — may use that level's
-    /// inputs whichever reader reaches the row first. A reader inside an exported evaluation entered since
-    /// (a falsely exported sibling) therefore establishes the very cell the level's own row would, and is
-    /// judged where it reuses it (<see cref="RetainedCellAdmission"/>). A reader at the declaring level's own
-    /// watermark, and an alias with no activated declaring level, supply the row in the using context, as
-    /// before. (A run under the mutation guard's old reuse path keeps the using context too.)
+    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>aliasBindingCellRecorded</c>): for an alias whose own
+    /// property is <see cref="PropertyExposure.Exported"/>, the entry of an exported calculation
+    /// (<see cref="DetachedEvaluation"/>: no inherited need cell, no value and a fresh binding context; owner decision
+    /// 2026-12-12, option B with B1 (ii)); for a LOCAL-ONLY alias (one cell per declaring binding identity) and a
+    /// property-less one, the using context, with no values. The key decides reuse: no reader is judged.
     /// </summary>
     private static EvalCtx AliasCellContext(Algorithm.Alias wired, EvalCtx ctx, out ValEnv values)
     {
@@ -1166,12 +1156,13 @@ public static partial class Evaluator
             return DetachedEvaluation(ctx, NoBindingCellValues, wired.Parent, out values);
 
         values = NoBindingCellValues;
-        return ctx.DetachedBefore != 0 && ctx.Budget.JudgesRetainedCellReuse && DeclaringActivation(wired.Parent) is { } declaring
-            ? ctx.Reattach(declaring.Serial)
-            : ctx;
+        return ctx;
     }
 
     /// <summary>
+    /// INERT since the owner decision of 2026-12-12 (option B with B1 (ii)): no activation is detached, so no
+    /// refusal records one and nothing is framed — the "while evaluating property" frame of those refusals is gone.
+    /// As it was defined:
     /// THE EXPORTED ALIAS OF A REFUSED ROW (diagnostic only; C# only, no Lean counterpart, as
     /// <see cref="FrameDetachedInputRefusal"/>): <paramref name="error"/>, a failure of the computation
     /// <paramref name="suspension"/> supplies, framed with the alias's own property name
@@ -1200,7 +1191,10 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Whether the PURE memos of the alias wired as <paramref name="wired"/> — its static end and its
+    /// Since the owner decision of 2026-12-12 no context detaches an activation. A retained cell's input
+    /// record still has its own watermark, so its computation can bypass a memo to repeat the bookkeeping.
+    /// This does not affect access or the reuse of the binding cell. Before that decision this also tested
+    /// whether the PURE memos of the alias wired as <paramref name="wired"/> — its static end and its
     /// settled route decision — are out of reach of <paramref name="ctx"/> (EXPORTED-DETACHED, November
     /// 2026): the context is inside an exported evaluation and an activation of the alias's declaring
     /// chain is DETACHED in it. Such a memo records the outcome of the member selections and access

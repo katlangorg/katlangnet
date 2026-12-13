@@ -1094,38 +1094,35 @@ theorem EvalBody.zeroArgPropertyPublication_sound (rec : EvalRec) (hrec : RecSou
             exact ⟨inv_of_fields v2 rfl rfl rfl rfl, g2, fun _ hx => by cases hx⟩
   · exact hcalc
 
-/-- The access keeps the call contract: an exported binding runs the publication law over the detached
-    context, whose need tier and values are empty; a refused local-only read writes nothing; every other
+/-- The access keeps the call contract: an exported binding runs the publication law in the exported
+    calculation it enters (owner decision of 2026-12-12), whose need tier and values are empty; every other
     request runs the law in its own context. -/
 theorem EvalBody.evalZeroArgPropertyAccessCounted_sound (rec : EvalRec) (hrec : RecSound rec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     SoundI (CallPre (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)) (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) (CallPost (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)) := by
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
-  · -- Exported: the publication law over the detached context, whose need tier and values are empty.
-    intro hp s vs ps
-    rw [EvalM.bind_runState, get_run]
-    -- The request is served (ledger R-1): the served evaluation keeps the publication law's contract.
-    exact SoundI.servingDetached _ (EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding
-      resolvedAlgorithm (ctx.detach s.lexicalActivations.size (chainActivations resolvedAlgorithm.parent)) [] request
-      (P := CallPre (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request))
-      (fun _ _ => ⟨fun _ hm => (by cases hm), fun _ hm => (by cases hm)⟩)) hp s vs ps
-  · split
-    · exact SoundI.throw _
-    · -- An admitted read notes its input first (ledger R-1): no address is written.
-      have hsplit : ((do
-          if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-          EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) :
-            EvalM CountedResult)
-          = ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx else pure ()) >>= fun _ =>
-              EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-        split <;> rfl
-      rw [hsplit]
-      refine SoundI.bind (Q := fun _ _ => True) ?_ (fun _ _ _ _ _ => trivial) (fun _ => ?_)
-      · split
-        · exact noteLocalOnlyRead_spec
-        · exact SoundI.pure () (fun _ _ => trivial)
-      · exact EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding resolvedAlgorithm
-          ctx env request (fun _ ph => ph.1)
+  · -- Exported: the publication law in the entered exported calculation, whose need tier and values are
+    -- empty and whose binding context is fresh (`EvalCtx.enterExportedCalculation`).
+    unfold EvalCtx.enterExportedCalculation
+    exact SoundI.bind (bindParameters_spec (fun _ _ => fun _ hm => (by cases hm)))
+      (fun _ _ _ g v => ValidCtx.mono g v)
+      (fun entered => EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding
+        resolvedAlgorithm entered [] request (fun _ ph => ⟨ph.2, fun _ hm => (by cases hm)⟩))
+  · -- A local-only read notes its input first (inert bookkeeping): no address is written.
+    have hsplit : ((do
+        if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+        EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) :
+          EvalM CountedResult)
+        = ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx else pure ()) >>= fun _ =>
+            EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      split <;> rfl
+    rw [hsplit]
+    refine SoundI.bind (Q := fun _ _ => True) ?_ (fun _ _ _ _ _ => trivial) (fun _ => ?_)
+    · split
+      · exact noteLocalOnlyRead_spec
+      · exact SoundI.pure () (fun _ _ => trivial)
+    · exact EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding resolvedAlgorithm
+        ctx env request (fun _ ph => ph.1)
 
 /-- **THE PER-BODY OBLIGATION** (M3): every evaluator body keeps the call contract whenever its
     recursive answer does. -/

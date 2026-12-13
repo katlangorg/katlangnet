@@ -7,7 +7,12 @@ namespace KatLang;
 /// DETACHED REUSE OF RETAINED RUNTIME-ALIAS CELLS (ledger R-1, November 2026; Lean-first:
 /// <c>CellInputs</c>, <c>CellRecords</c>, <c>noteCellInput</c>, <c>servingDetached</c>,
 /// <c>reuseRetainedCell</c> in <c>lean/KatLang.lean</c>, laws in
-/// <c>KatLangArityLaws/RetainedCellReuse.lean</c>).
+/// <c>KatLangArityLaws/RetainedCellReuse.lean</c>, retired 2026-12-13 with the rule).
+/// <para>DELETED BY THE OWNER DECISION OF 2026-12-12 (option B with B1 (ii)): exposure is static and an exported
+/// calculation inherits nothing from its reader, so the KEY decides reuse — no reader is judged
+/// (<see cref="JudgeRetainedCellReuse"/> answers null), no recorded read is copied to a reader's record, and no
+/// note refuses a read (no detached evaluation is served). The input records below stay as INERT bookkeeping, as
+/// Lean's do, until a later task removes them. The rest of this summary describes the rule as it was.</para>
 /// <para>THE RULE. A retained binding cell of a runtime-target alias (any non-parameter row:
 /// <see cref="AliasBindingCell"/>) carries an INPUT RECORD (<see cref="AliasCellInputs"/>): the activation
 /// watermark at its establishment and the activations below it that its computation has read inputs
@@ -107,7 +112,8 @@ public static partial class Evaluator
         /// instead (Lean <c>noteCellInput</c> over <c>CellRecords.lateRefused</c>): a detached evaluation that
         /// detaches the activation is being served, and the read is an input of a cell that admitted a
         /// reader detaching it. The caller then reports the read's own refusal. A read through an activation
-        /// the cell's own computation recorded is no input: it is neither recorded nor refused.
+        /// the cell's own computation recorded is no input: it is neither recorded nor refused. Never true since
+        /// the owner decision of 2026-12-12 (option B): no detached evaluation is served.
         /// </summary>
         internal bool Note(long serial)
         {
@@ -315,7 +321,9 @@ public static partial class Evaluator
     /// read too (<see cref="AliasCellInputs.Admit"/>). A reader outside every exported evaluation and every
     /// retained cell's computation is never judged (Lean's judgment changes nothing for it). A run that has
     /// already ended in a terminal failure reports that failure, as every later operation of it does: the
-    /// failure that has occurred keeps its precedence.
+    /// failure that has occurred keeps its precedence. Since the owner decision of 2026-12-12 (option B) the
+    /// judgment is deleted (<see cref="JudgeRetainedCellReuse"/> answers null): no reader is refused, and no
+    /// recorded read is copied to a reader's record (Lean calls <c>judgeRetainedCellReuse</c> nowhere).
     /// </summary>
     internal static EvalError? RetainedCellAdmission(NeedCell cell, in EvalCtx ctx)
     {
@@ -324,15 +332,11 @@ public static partial class Evaluator
         return JudgeRetainedCellReuse(cell, ctx);
     }
 
+    // THE JUDGMENT IS DELETED (owner decision 2026-12-12, option B): the key decides reuse, so no reader is judged
+    // and no recorded read is copied (Admit is not called). Inert until the input records themselves are removed.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalError? JudgeRetainedCellReuse(NeedCell cell, EvalCtx ctx)
-    {
-        if (!ctx.Budget.JudgesRetainedCellReuse || RetainedCellRecord(cell) is not { } record)
-            return null;
-        if (ctx.Budget.CheckContinuation() is { } terminal)
-            return terminal;
-        return record.Admit(ctx.DetachedBefore, ctx.DetachedOwners, ctx.InputRecord);
-    }
+        => null;
 
     /// <summary>
     /// A retained cell's VALUE read as a REUSE by the reader <paramref name="ctx"/>: a runtime alias's bare

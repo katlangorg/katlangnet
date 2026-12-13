@@ -947,14 +947,14 @@ def c96_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "if") [(.compa
 -- spec/loop-step-algorithm-member-admission-waits-for-the-first-iteration: Algorithm: (k) -> ordinary (k), opens []
 -- the same clauses and result, 3 more:
 --   spec/algorithm-route-argument-count-permits-binding-reuse `Algorithm`
---   spec/algorithm-route-value-use-refuses-binding-reuse `Algorithm`
---   spec/algorithm-route-dot-form-refuses-binding-reuse `Algorithm`
+--   spec/algorithm-route-value-use-reuses-the-binding `Algorithm`
+--   spec/algorithm-route-dot-form-reuses-the-binding `Algorithm`
 def c97_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.resolve "k") (.num 1)), (.binary .add (.resolve "y") (.num 0))])])⟩]
 def c97_grouped : Algorithm := (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.resolve "k") (.num 1)), (.binary .add (.resolve "y") (.num 0))])])
 #guard groupsAs c97_clauses c97_grouped
 -- spec/loop-step-algorithm-member-admission-waits-for-the-first-iteration: Sel: (k) -> ordinary (k), opens []
 -- the same clauses and result, 1 more:
---   spec/algorithm-route-dot-form-refuses-binding-reuse `Sel`
+--   spec/algorithm-route-dot-form-reuses-the-binding `Sel`
 def c98_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])⟩]
 def c98_grouped : Algorithm := (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])
 #guard groupsAs c98_clauses c98_grouped
@@ -964,7 +964,7 @@ def c99_grouped : Algorithm := (alg ["v"] [] [privateProp "G" (alg ["x"] [] [] [
 #guard groupsAs c99_clauses c99_grouped
 -- spec/loop-step-algorithm-member-admission-waits-for-the-first-iteration: F: (y) -> ordinary (y), opens []
 -- the same clauses and result, 1 more:
---   spec/algorithm-route-dot-form-refuses-binding-reuse `F`
+--   spec/algorithm-route-dot-form-reuses-the-binding `F`
 def c100_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.resolve "k") (.num 1)), (.binary .add (.resolve "y") (.num 0))])])] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])⟩]
 def c100_grouped : Algorithm := (alg ["y"] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.resolve "k") (.num 1)), (.binary .add (.resolve "y") (.num 0))])])] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])
 #guard groupsAs c100_clauses c100_grouped
@@ -2951,41 +2951,41 @@ def c531_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (
 #guard groupsAs c531_clauses c531_grouped
 -- spec/algorithm-route-argument-count-permits-binding-reuse: G: (x) -> ordinary (x), opens []
 -- the same clauses and result, 1 more:
---   spec/algorithm-route-dot-form-refuses-binding-reuse `G`
+--   spec/algorithm-route-dot-form-reuses-the-binding `G`
 def c532_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.resolve "v"]) "Arguments" none) "count" none)])])⟩]
 def c532_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.resolve "v"]) "Arguments" none) "count" none)])])
 #guard groupsAs c532_clauses c532_grouped
 -- spec/algorithm-route-argument-count-permits-binding-reuse: Sel: (k) -> ordinary (k), opens []
 -- the same clauses and result, 1 more:
---   spec/algorithm-route-value-use-refuses-binding-reuse `Sel`
+--   spec/algorithm-route-value-use-reuses-the-binding `Sel`
 def c533_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])⟩]
 def c533_grouped : Algorithm := (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])
 #guard groupsAs c533_clauses c533_grouped
 -- spec/algorithm-route-argument-count-permits-binding-reuse: Hold: (v) -> ordinary (v), opens []
 -- the same clauses and result, 1 more:
---   spec/algorithm-route-dot-form-refuses-binding-reuse `Hold`
+--   spec/algorithm-route-dot-form-reuses-the-binding `Hold`
 def c534_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.resolve "v"]) "Arguments" none) "count" none)])])] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])⟩]
 def c534_grouped : Algorithm := (alg ["v"] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.resolve "v"]) "Arguments" none) "count" none)])])] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])
 #guard groupsAs c534_clauses c534_grouped
 -- spec/algorithm-route-argument-count-permits-binding-reuse: F: (y) -> ordinary (y), opens []
 -- the same clauses and result, 1 more:
---   spec/algorithm-route-value-use-refuses-binding-reuse `F`
+--   spec/algorithm-route-value-use-reuses-the-binding `F`
 def c535_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.resolve "k") (.num 1)), (.binary .add (.resolve "y") (.num 0))])])] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])⟩]
 def c535_grouped : Algorithm := (alg ["y"] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.resolve "k") (.num 1)), (.binary .add (.resolve "y") (.num 0))])])] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])
 #guard groupsAs c535_clauses c535_grouped
--- spec/algorithm-route-value-use-refuses-binding-reuse: G: (x) -> ordinary (x), opens []
+-- spec/algorithm-route-value-use-reuses-the-binding: G: (x) -> ordinary (x), opens []
 def c536_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.binary .add (.resolve "v") (.num 0))])])⟩]
 def c536_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.binary .add (.resolve "v") (.num 0))])])
 #guard groupsAs c536_clauses c536_grouped
--- spec/algorithm-route-value-use-refuses-binding-reuse: Hold: (v) -> ordinary (v), opens []
+-- spec/algorithm-route-value-use-reuses-the-binding: Hold: (v) -> ordinary (v), opens []
 def c537_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.binary .add (.resolve "v") (.num 0))])])] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])⟩]
 def c537_grouped : Algorithm := (alg ["v"] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.resolve "v"]), (.binary .add (.resolve "v") (.num 0))])])] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])
 #guard groupsAs c537_clauses c537_grouped
--- spec/exported-property-refused-through-callable-of-its-own-call: G: (k) -> ordinary (k), opens []
+-- spec/exported-property-reads-through-callable-of-its-own-call: G: (k) -> ordinary (k), opens []
 def c538_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), .resolve "y", .resolve "P"])])⟩]
 def c538_grouped : Algorithm := (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), .resolve "y", .resolve "P"])])
 #guard groupsAs c538_clauses c538_grouped
--- spec/exported-property-refused-through-callable-of-its-own-call: F: (y) -> ordinary (y), opens []
+-- spec/exported-property-reads-through-callable-of-its-own-call: F: (y) -> ordinary (y), opens []
 def c539_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), privateProp "G" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), .resolve "y", .resolve "P"])])] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])⟩]
 def c539_grouped : Algorithm := (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), privateProp "G" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "k") [{ op := .eq, operand := (.num 0) }]), .resolve "y", .resolve "P"])])] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])
 #guard groupsAs c539_clauses c539_grouped
@@ -30252,7 +30252,7 @@ def p1082_3 : List OwnerLevel := { parameters := ["x"], properties := [] } :: p1
 
 -- spec/algorithm-route-argument-count-permits-binding-reuse: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], Cap(v).Arguments.count) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
 -- the same levels and decisions, 1 more:
---   spec/algorithm-route-dot-form-refuses-binding-reuse
+--   spec/algorithm-route-dot-form-reuses-the-binding
 def p1083_0 : List OwnerLevel := { parameters := [], properties := ["B", "A", "Cap", "Hold", "F"] } :: prelude
 def p1083_1 : List OwnerLevel := { parameters := [], properties := [] } :: p1083_0
 def p1083_2 : List OwnerLevel := { parameters := [], properties := [] } :: p1083_0
@@ -30338,7 +30338,7 @@ def p1083_11 : List OwnerLevel := { parameters := ["k"], properties := [] } :: p
 #guard validOwnedDeclarations p1083_10 == true
 #guard validOwnedDeclarations p1083_11 == true
 
--- spec/algorithm-route-value-use-refuses-binding-reuse: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], v + 0) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
+-- spec/algorithm-route-value-use-reuses-the-binding: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], v + 0) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
 def p1084_0 : List OwnerLevel := { parameters := [], properties := ["B", "A", "Cap", "Hold", "F"] } :: prelude
 def p1084_1 : List OwnerLevel := { parameters := [], properties := [] } :: p1084_0
 def p1084_2 : List OwnerLevel := { parameters := [], properties := [] } :: p1084_0
@@ -30418,7 +30418,7 @@ def p1084_11 : List OwnerLevel := { parameters := ["k"], properties := [] } :: p
 #guard validOwnedDeclarations p1084_10 == true
 #guard validOwnedDeclarations p1084_11 == true
 
--- spec/exported-property-refused-through-callable-of-its-own-call: Cap(meta r) = r \n  \n F(y) = { \n   G(k) = if(k == 0, y, P) \n   P = B(0) + 0 \n   Cap(G(0)) \n } \n  \n B = F(1).Algorithm \n B(1)
+-- spec/exported-property-reads-through-callable-of-its-own-call: Cap(meta r) = r \n  \n F(y) = { \n   G(k) = if(k == 0, y, P) \n   P = B(0) + 0 \n   Cap(G(0)) \n } \n  \n B = F(1).Algorithm \n B(1)
 def p1085_0 : List OwnerLevel := { parameters := [], properties := ["B", "Cap", "F"] } :: prelude
 def p1085_1 : List OwnerLevel := { parameters := [], properties := [] } :: p1085_0
 def p1085_2 : List OwnerLevel := { parameters := ["r"], properties := [] } :: p1085_0
@@ -60507,9 +60507,9 @@ def specGuardedIds : List String := [
   "spec/hunt-meta-invoke-body-fresh-arguments-sticky",
   "spec/hunt-meta-algorithm-call-takes-fresh-supply",
   "spec/algorithm-route-argument-count-permits-binding-reuse",
-  "spec/algorithm-route-dot-form-refuses-binding-reuse",
-  "spec/algorithm-route-value-use-refuses-binding-reuse",
-  "spec/exported-property-refused-through-callable-of-its-own-call",
+  "spec/algorithm-route-dot-form-reuses-the-binding",
+  "spec/algorithm-route-value-use-reuses-the-binding",
+  "spec/exported-property-reads-through-callable-of-its-own-call",
   "spec/hunt-lifting-cycle-settles-as-one-signature",
   "spec/hunt-lifting-cycle-declaration-order-unobservable",
   "spec/hunt-lifting-mutual-recursion-settles",

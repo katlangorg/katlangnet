@@ -10,9 +10,11 @@ and that owner's detachment, whoever demands it first, and is REUSED by binding 
 of the reads its computation made. The rule, the witnesses run through this model and their classification
 are in `docs/design/detached-reuse-owner-establishment-model-2026-12.md`.
 
-This module is NOT the production evaluator. It changes no definition of `KatLang.lean`: R-1 stays in force
-for every run of the language, and every existing Lean and C# comparison runs the live evaluator. It states
-no theorem and makes no claim about `RetainedCellReuse.lean` or `CellInputsErasure.lean`.
+This module is NOT the production evaluator, and it states no theorem. The column "Live body" below describes the
+evaluator it was compared with. The owner did not adopt this rule: the decision of 2026-12-12 (option B with B1 (ii))
+replaced the open C1-c2 questions, deleted R-1 and detachment, and has an exported calculation inherit nothing from
+its reader (`WithoutDetachmentModel.lean`, `Variant.freshContext`). The laws of `RetainedCellReuse.lean` and
+`CellInputsErasure.lean` are retired (ledger § Retired frozen claims, 2026-12-13).
 
 ## What the model is
 

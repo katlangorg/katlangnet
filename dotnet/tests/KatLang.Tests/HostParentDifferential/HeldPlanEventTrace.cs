@@ -122,20 +122,18 @@ public static class HeldPlanEventTrace
 
     /// <summary>
     /// One-step mutations of witnesses' traces, each emitted as a <c>!=</c> guard beside the equality guard
-    /// (<c>HostParentDifferentialTests.AppendHeldPlanEventMutationGuards</c>): W (HP-25o), WC1 (HP-25p), the callee projection
-    /// (HP-25c), the repeated invocation through an <c>open</c> (HP-25t) and the two plans of one path text (HP-25v): merged
-    /// into one plan, or with their executions attributed to each other's plans.
+    /// (<c>HostParentDifferentialTests.AppendHeldPlanEventMutationGuards</c>): W (HP-25o), the callee projection (HP-25c),
+    /// the repeated invocation through an <c>open</c> (HP-25t) and the two plans of one path text (HP-25v): merged into one
+    /// plan, or with their executions attributed to each other's plans. (The mutations of a served attachment and of a
+    /// refused execution's verdict were retired with detached evaluation, owner decision 2026-12-12, option B: no witness
+    /// has such an event any more.)
     /// </summary>
     internal static IReadOnlyList<(string Id, string Mutation, Func<IReadOnlyList<string>, IReadOnlyList<string>> Apply)> Mutations { get; } =
     [
-        ("HP-25o", "the late execution attached", events => Edit(events, 1, " served ", " attached ")),
-        ("HP-25o", "the late execution admitted (the route's admission reused)", events => Edit(events, 1, " refused Mk ", " ok ")),
         ("HP-25o", "no execution selects the member again", events => [events[0]]),
         ("HP-25o", "P not yet published at the execution", events => Edit(events, 1, " [P=1]", " []")),
-        ("HP-25p", "the first selection attached", events => Edit(events, 0, " served ", " attached ")),
         ("HP-25c", "the execution before the callee projection", events => [events[0], events[2], events[1]]),
-        ("HP-25t", "one execution per plan, not per invocation", events => [events[0], events[2]]),
-        ("HP-25t", "the second execution refused at the member, not at the open's step", events => Edit(events, 2, " refused Sub ", " refused Mk ")),
+        ("HP-25t", "one execution per plan, not per invocation", events => [events[0], events[1]]),
         ("HP-25v", "the two plans merged into one (attributed by path text)", events => Relabel(events, "#2 ", "#1 ")),
         ("HP-25v", "the two executions attributed to each other's plans",
             events => Edit(Edit(events, 2, "#2 ", "#1 "), 3, "#1 ", "#2 ")),

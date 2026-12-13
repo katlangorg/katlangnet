@@ -163,19 +163,6 @@ theorem evalAttempt_runState_congr {α : Type} {m m' : EvalM α} {s : EvalState}
     (h : m.runState s = m'.runState s) : (evalAttempt m).runState s = (evalAttempt m').runState s := by
   simp only [evalAttempt, h]
 
-/-- `servingDetached` changes the input records only: two evaluations that agree at every state with
-    the entry state's activation array agree under it. -/
-theorem servingDetached_runState_congr {α : Type} (owners : List Nat) {m m' : EvalM α} (s : EvalState)
-    (h : ∀ t : EvalState, t.lexicalActivations = s.lexicalActivations → m.runState t = m'.runState t) :
-    (servingDetached owners m).runState s = (servingDetached owners m').runState s := by
-  unfold servingDetached
-  simp only [EvalM.bind_runState, get_runState, cellInputsStep_run]
-  have hatt : ∀ t : EvalState, t.lexicalActivations = s.lexicalActivations →
-      (evalAttempt m).runState t = (evalAttempt m').runState t :=
-    fun t ht => evalAttempt_runState_congr (h t ht)
-  rw [hatt]
-  rfl
-
 /-- A local-only read's input note keeps the activation array. -/
 theorem noteLocalOnlyRead_activations (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (s : EvalState) :
     ((noteLocalOnlyRead binding a ctx).runState s).2.lexicalActivations = s.lexicalActivations := by
@@ -198,29 +185,32 @@ theorem access_runState_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (o
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
   · next hexp =>
-    simp only [EvalM.bind_runState, get_runState]
-    apply servingDetached_runState_congr
-    intro t ht
+    -- The entry of the exported calculation (owner decision 2026-12-12) mints a binding context and keeps
+    -- the activation array, so both keys are read in the entry's state as in `s`.
+    have hentry : (ctx.enterExportedCalculation).runState s =
+        (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
+          { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
+    simp only [EvalM.bind_runState, hentry]
     apply publication_runState_congr
+    have ht : ({ s with nextBindingContext := s.nextBindingContext + 1 } : EvalState).lexicalActivations =
+        s.lexicalActivations := rfl
     rw [keyAt_activations k owner binding a _ _ ht, keyAt_activations k owner' binding a _ _ ht,
       keyAt_exported k owner binding hexp a _ ctx _ env, keyAt_exported k owner' binding hexp a _ ctx _ env]
     exact hkey
   · split
-    · rfl
-    · split
-      · simp only [EvalM.bind_runState]
-        split
-        · next u t' hrun =>
-          apply publication_runState_congr
-          have ht : s.lexicalActivations = t'.lexicalActivations := by
-            have := noteLocalOnlyRead_activations binding a ctx s
-            rw [hrun] at this
-            exact this.symm
-          rw [keyAt_activations k owner binding a ctx env ht.symm,
-            keyAt_activations k owner' binding a ctx env ht.symm]
-          exact hkey
-        · rfl
-      · exact publication_runState_congr rec k owner owner' binding a ctx env request s hkey
+    · simp only [EvalM.bind_runState]
+      split
+      · next u t' hrun =>
+        apply publication_runState_congr
+        have ht : s.lexicalActivations = t'.lexicalActivations := by
+          have := noteLocalOnlyRead_activations binding a ctx s
+          rw [hrun] at this
+          exact this.symm
+        rw [keyAt_activations k owner binding a ctx env ht.symm,
+          keyAt_activations k owner' binding a ctx env ht.symm]
+        exact hkey
+      · rfl
+    · exact publication_runState_congr rec k owner owner' binding a ctx env request s hkey
 
 /-! ## 4. Production -/
 
