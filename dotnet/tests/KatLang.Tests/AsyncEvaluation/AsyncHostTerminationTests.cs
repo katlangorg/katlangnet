@@ -254,12 +254,14 @@ public class AsyncHostTerminationTests
     private static string Describe(Outcome outcome)
         => outcome.Thrown is { } thrown
             ? "threw " + thrown.GetType().Name + ": " + thrown.Message
-            : outcome.Result switch
-            {
-                RunResult.ParseFailure parse => "parse failure: " + string.Join(" | ", parse.Errors.Select(error => error.Message)),
-                RunResult.EvalFailure eval => "evaluation failure: " + string.Join(" | ", eval.Errors.Select(error => error.Message)),
-                var other => "returned " + other,
-            };
+            : Describe(outcome.Result);
+
+    private static string Describe(RunResult? result) => result switch
+    {
+        RunResult.ParseFailure parse => "parse failure: " + string.Join(" | ", parse.Errors.Select(error => error.Message)),
+        RunResult.EvalFailure eval => "evaluation failure: " + string.Join(" | ", eval.Errors.Select(error => error.Message)),
+        var other => "returned " + other,
+    };
 
     // ── The recursion shapes ────────────────────────────────────────────────
 
@@ -722,6 +724,20 @@ public class AsyncHostTerminationTests
 
     // ── 6. Runs a host operation starts ─────────────────────────────────────
 
+    /// <summary>
+    /// The outer run STARTS at the base of a dedicated 64 MiB thread. Which object ends the outer run is this
+    /// test's subject, not whether the nested run still fits the stack the outer run's frames left: a nested
+    /// SYNCHRONOUS run never hops, so on an ordinary 1.5 MiB thread its own stack backstop (Q-09a) returns
+    /// <see cref="KatLangErrorCode.EvaluationStackExhausted"/>, without calling <c>fail</c>, wherever the outer
+    /// twin's frames have used too much since its last hop to a fresh stack. Measured on 2026-12-13 (1d290ba4,
+    /// .NET 11.0.1, Windows x64): the twin hopped every 41 levels in Release and every 28 in Debug, and a
+    /// depth-30 nested run needed about 600 KiB in Release and 800 KiB in Debug, so it returned a structured
+    /// failure (that error, or the parser's <see cref="KatLangErrorCode.NestingTooDeep"/> with still less stack)
+    /// at outer depths 26–38 and 67–79 in Release and 13–26 and 41–54 in Debug. Depth 30 had passed in Debug only.
+    /// With the stack to spare, every route pair ends the same way in both builds (the host's object,
+    /// <c>fail</c> once, no <c>mark</c>). The operation reports a nested run that returns, so such a run
+    /// fails this test with the nested run's outcome.
+    /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -734,19 +750,20 @@ public class AsyncHostTerminationTests
             HostOperation.Create("mark", (a, _) => { Interlocked.Increment(ref outer.MarkCalls); return a[0]; }, "x"),
             HostOperation.CreateAsync("nested", async (_, _) =>
             {
-                if (nestedOnTwinRoute)
-                    await KatLangEngine.RunAsync(nestedSource, inner.Options(twinRoute: true));
-                else
-                    KatLangEngine.Run(nestedSource, inner.Options(twinRoute: false));
-                return Atom(0);
+                var nested = nestedOnTwinRoute
+                    ? await KatLangEngine.RunAsync(nestedSource, inner.Options(twinRoute: true))
+                    : KatLangEngine.Run(nestedSource, inner.Options(twinRoute: false));
+                throw new InvalidOperationException("the nested run did not end with its host's failure: " + Describe(nested));
             }, "x"));
 
-        var thrown = await Assert.ThrowsAsync<HostFailure>(() => Complete(KatLangEngine.RunAsync(
+        var run = AstStructuralDepthProcessTests.RunOnThreadWithStack(64 * 1024 * 1024, () => KatLangEngine.RunAsync(
             "F(n) = if(n == 0, nested(1), F(n - 1) + 1)\nF(30) + mark(1)",
-            new RunOptions { HostOperations = operations, EvaluationCancellationToken = outer.Token })));
+            new RunOptions { HostOperations = operations, EvaluationCancellationToken = outer.Token }));
+        var thrown = await Assert.ThrowsAsync<HostFailure>(() => Complete(run));
 
         Assert.Same(inner.Failure, thrown);
         Assert.Equal(1, inner.FailCalls);
+        Assert.Equal(0, inner.MarkCalls);
         Assert.Equal(0, outer.MarkCalls);
     }
 

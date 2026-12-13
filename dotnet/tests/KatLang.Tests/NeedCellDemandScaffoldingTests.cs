@@ -568,6 +568,20 @@ public class NeedCellDemandScaffoldingTests
     /// → 2,385.2, 3,729.2 → 3,617.2, 6,387.3 → 6,275.3, 1,506.5 → 1,370.5. RecursiveCalls did not move.
     /// Reverting the delegates of either cell kind fails its rows (Debug IfHeavy 4,226.5, FilterHeavy
     /// 2,772.0); RuntimeProjection's synchronous margin was wider than the saving before and still is.</para>
+    ///
+    /// <para>On 2026-12-13 the Release rows were measured again (1d290ba4, .NET 11.0.1, Windows x64). The Release
+    /// stack suites omit this allocation test. The updated bounds preserve approximately the margins of the
+    /// 2026-11-24 measurements. Bisected with one harness over the commits since <c>b2cd4f2b</c>, whose values it
+    /// reproduces: RuntimeProjection's twin row rose 120.1 bytes per element, 56.0 at <c>c891e5a1</c> (a serving
+    /// watermark passed to the twin's demand and projection frames), 56.0 at <c>22dd3dd4</c> (retained cells track
+    /// the owners they read) and 8.0 at <c>1fd5dd4d</c>, which also added 8.0 to the synchronous row; <c>cae2d26c</c>
+    /// (a supplied cell for every builtin argument) saved 24.0 per element or call on IfHeavy and RecursiveCalls on
+    /// both routes. Measured: Release sync 2,361.5, 2,338.6, 3,617.5, 5,699.5, 1,370.8; Release twin 2,361.3,
+    /// 2,337.4, 3,617.3, 6,395.4, 1,370.6. The Debug rows were not moved: Debug fell over the same commits (sync
+    /// 3,898.6, 3,114.7, 5,266.6, 8,596.4, 2,432.1; twin 16,227.8, 19,655.7, 22,203.8, 29,373.6, 8,993.3), so their
+    /// margins are now 61 to 699 bytes. Every row also rose by 16 to 48 bytes in the GC-isolated child after a test
+    /// that left an AsyncLocal entry in the child's execution context, until the probe host gave every probe its
+    /// own context back (<c>SubprocessProbe.ExecuteAsync</c>).</para>
     /// </summary>
     [Fact]
     public void DemandAndMathWorkloads_StayBelowTheirMeasuredBounds_GcIsolatedChild()
@@ -578,15 +592,15 @@ public class NeedCellDemandScaffoldingTests
         var failures = new List<string>();
         foreach (var (workload, asynchronous, debugBound, releaseBound) in new (string, bool, int, int)[]
         {
-            ("IfHeavy", false, 4_165, 2_428),
-            ("RecursiveCalls", false, 3_203, 2_443),
+            ("IfHeavy", false, 4_165, 2_404),
+            ("RecursiveCalls", false, 3_203, 2_420),
             ("MathHeavy", false, 5_466, 3_626),
-            ("RuntimeProjection", false, 8_856, 5_728),
+            ("RuntimeProjection", false, 8_856, 5_736),
             ("FilterHeavy", false, 2_672, 1_407),
-            ("IfHeavy", true, 16_927, 2_427),
-            ("RecursiveCalls", true, 20_116, 2_442),
+            ("IfHeavy", true, 16_927, 2_403),
+            ("RecursiveCalls", true, 20_116, 2_419),
             ("MathHeavy", true, 22_525, 3_625),
-            ("RuntimeProjection", true, 29_435, 6_312),
+            ("RuntimeProjection", true, 29_435, 6_432),
             ("FilterHeavy", true, 9_370, 1_407),
         })
         {

@@ -63,15 +63,19 @@ public class SubprocessProbeTests
     {
         public const string Marker = "KATLANG_PROBE_HOST_FIXTURE_MARKER";
         public const string Value = "KATLANG_PROBE_HOST_FIXTURE_VALUE";
+        private static readonly AsyncLocal<bool> FirstProbe = new();
 
         public void WriteEnvironment()
         {
+            // Deliberately leave a value in the synchronous probe's execution context.
+            FirstProbe.Value = true;
             output.WriteLine("probe-output");
             File.WriteAllText(Environment.GetEnvironmentVariable(Marker)!, Environment.ProcessId + Environment.NewLine);
         }
 
         public async Task AppendAfterAwait()
         {
+            Assert.False(FirstProbe.Value, "The second probe inherited the first probe's AsyncLocal.");
             await Task.Yield();
             await File.AppendAllTextAsync(Environment.GetEnvironmentVariable(Marker)!, Environment.GetEnvironmentVariable(Value) + Environment.NewLine);
         }

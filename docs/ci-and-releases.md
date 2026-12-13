@@ -71,6 +71,38 @@ How the GitHub workflows validate and release the repository, and the rules for 
   x64 (whose Release frames and stack-probe behaviour differ), so it cannot
   guarantee detection of a Windows x64-only Release stack regression; a
   Windows x64 matrix leg is the open follow-up.
+- On 2026-12-13 a scratch Release build of `1d290ba4` (Windows x64, .NET
+  11.0.1) ran all 70,191 fast tests across the three test projects. Four
+  failed in Release and passed in Debug on the same commit. All 70,191
+  passed in Release after the test fixes. The investigation found no product
+  defect, so the Release lane still covers the stack suites and all four
+  tests remain enabled in both configurations.
+  - `AsyncHostTerminationTests.ANestedRunsFailure_ThatItsHostOperationLetsThrough_EndsTheOuterRunWithTheSameObject(nestedOnTwinRoute: False)`
+    started a synchronous run inside an async host operation. At depth 30
+    on a 1.5 MiB stack, Debug reached `fail` once and propagated the host's
+    exception. In Release the nested run returned `EvaluationStackExhausted`
+    before `fail`. The operation ignored that result, so the outer run called
+    `mark` once and succeeded. Debug hit the same backstop at other depths.
+    [Q-09a](design/language-rules/evaluator-and-hosting.md#limits-observe-a-run-host-stack-headroom-is-not-semantic)
+    allows the cutoff to vary by build. On a 64 MiB stack, now used by the test, both
+    builds propagated the original exception on every route tested, with
+    one call to `fail` and no outer `mark`.
+  - `EvaluatorLoopTests.RepeatLoopGenericCounter_IsLongAtBothMirrorSites("EvalMetaLoop")`
+    looked for a field on the state machine. Release kept the `long` counter
+    in a `MoveNext` local. The test checks both hoisted fields and locals
+    named in the portable PDB.
+  - `DeferredBodyEvaluatorAdmissionTests.T3_ABodySafeInIsolation_IsRejectedWhereTheEnclosingTreeTakesItOverTheLimit`
+    intermittently started the next iteration deep on the previous run's
+    stack. The front end then refused the module (`ModuleNestingTooDeep`).
+    The test helper now yields before and after each direct evaluation.
+  - `GcIsolatedAllocationTests.StrictAllocationMeasurements_PassInAHostWithoutBackgroundGc`
+    stopped at `DemandAndMathWorkloads_StayBelowTheirMeasuredBounds_GcIsolatedChild`.
+    Three changes had raised the async RuntimeProjection cost by 120.1 bytes
+    per element since the November measurements. An earlier table-dispatch
+    probe also left an `AsyncLocal` entry that added 16 to 48 bytes per unit
+    in both builds. The test uses updated Release bounds and the probe host
+    restores its execution context before each probe. All 51 other measurements
+    passed individually, including `NumericReducers_AllocateNothingPerItem_GcIsolatedChild`.
 - The SharpFuzz harness (`dotnet/fuzz/KatLang.ParserFuzz`) and the receiver-head
   replay (`docs/design/experiments/receiver-head/Replay.csproj`) live outside
   `dotnet/KatLang.slnx`. The fourth `validate.yml` job, `Standalone tool build`

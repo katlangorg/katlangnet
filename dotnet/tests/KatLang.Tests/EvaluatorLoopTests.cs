@@ -497,14 +497,8 @@ public class EvaluatorLoopTests
     public void RepeatLoopGenericCounter_IsLongAtBothMirrorSites(string methodName)
     {
         var method = typeof(Evaluator).GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Static)!;
-        var stateMachine = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType;
-        var numericLocals = (stateMachine is null
-            ? method.GetMethodBody()!.LocalVariables.Select(local => local.LocalType)
-            : stateMachine.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
-                .Where(field => field.Name != "<>1__state"
-                    && !method.GetParameters().Any(parameter => parameter.Name == field.Name))
-                .Select(field => field.FieldType))
-            .Where(type => type == typeof(int) || type == typeof(long))
+        var numericLocals = DeclaredLocals(method)
+            .Where(local => local.Type == typeof(int) || local.Type == typeof(long))
             .ToList();
 
         // META-S3-3: the loop entry and the round kernel receive the validated count as their `remaining`
@@ -518,7 +512,45 @@ public class EvaluatorLoopTests
             return;
         }
 
-        Assert.Equal(typeof(long), Assert.Single(numericLocals));
+        Assert.Equal(("remaining", typeof(long)), Assert.Single(numericLocals));
+    }
+
+    /// <summary>
+    /// The locals <paramref name="method"/> declares, by name, wherever the build put them, so a check of their
+    /// types holds in Debug and Release alike. An async method's local is a field of its state machine when the
+    /// compiler hoists it (<c>&lt;name&gt;5__N</c>): Debug hoists every local, Release only one whose value is
+    /// live across an await (EvalMetaLoop's <c>remaining</c> is not: it is reassigned after the count's await).
+    /// Otherwise it is a local of the body (MoveNext), where only the portable PDB tells it apart from the
+    /// compiler's own temporaries (the cached state; an unnamed <c>long</c> in RunGenericLoopRounds in both builds),
+    /// so the PDB beside the assembly is required.
+    /// </summary>
+    private static List<(string Name, Type Type)> DeclaredLocals(MethodInfo method)
+    {
+        var locals = new List<(string Name, Type Type)>();
+        var stateMachine = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType;
+        foreach (var field in stateMachine?.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? [])
+        {
+            var end = field.Name.IndexOf(">5__", StringComparison.Ordinal);
+            if (field.Name.StartsWith('<') && end > 1)
+                locals.Add((field.Name[1..end], field.FieldType));
+        }
+
+        var body = stateMachine?.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic) ?? method;
+        var slots = body.GetMethodBody()!.LocalVariables;
+        var pdbPath = Path.ChangeExtension(body.Module.Assembly.Location, ".pdb");
+        Assert.True(File.Exists(pdbPath), $"the declared locals are named only in the portable PDB, which is missing: {pdbPath}");
+        using var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdbPath));
+        var pdb = provider.GetMetadataReader();
+        foreach (var scope in pdb.GetLocalScopes(System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle(body.MetadataToken)))
+        {
+            foreach (var handle in pdb.GetLocalScope(scope).GetLocalVariables())
+            {
+                var local = pdb.GetLocalVariable(handle);
+                if ((local.Attributes & System.Reflection.Metadata.LocalVariableAttributes.DebuggerHidden) == 0)
+                    locals.Add((pdb.GetString(local.Name), slots[local.Index].LocalType));
+            }
+        }
+        return locals;
     }
 
     [Fact]

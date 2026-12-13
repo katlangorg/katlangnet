@@ -57,8 +57,15 @@ internal static class SubprocessProbe
             throw new ArgumentException("Probe names must be nonempty and unique.", nameof(methods));
 
         var assembly = typeof(SubprocessProbe).Assembly;
+        // Every probe starts in this host's own execution context. A probe can leave an AsyncLocal entry behind
+        // even when it restores the value (a disposed test seam writes `false` back, it does not remove the
+        // entry), and every AsyncLocal write of a later evaluation copies the whole map: 16 more bytes per write
+        // for each extra entry. One such entry, left by a table-dispatch test, added 16 to 48 bytes per element or
+        // call to every workload measured after it in the GC-isolated child (2026-12-13).
+        var hostContext = ExecutionContext.Capture() ?? throw new InvalidOperationException("Probe hosts must not suppress the execution-context flow.");
         foreach (var name in methods)
         {
+            ExecutionContext.Restore(hostContext);
             var separator = name.LastIndexOf('.');
             if (separator < 1)
                 throw new ArgumentException($"Invalid probe name: {name}");

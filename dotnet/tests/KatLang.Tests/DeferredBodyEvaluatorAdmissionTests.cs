@@ -62,12 +62,27 @@ public class DeferredBodyEvaluatorAdmissionTests
         };
     }
 
-    private static Task<EvalResult<Evaluator.CountedResult>> RunDirect(Algorithm root, Modules modules, EvaluationLimits? limits = null, bool suspending = false)
-        => Evaluator.RunCountedAsync(
+    /// <summary>
+    /// One run on the twin route, started at the base of a pool thread's stack, and its result handed back there.
+    /// Code that awaits a run resumes where that run's last continuation ran (see
+    /// <c>AsyncHostTerminationTests.RunOnTwinRoute</c>): after a run that hopped to a fresh stack, as deep as the
+    /// runtime's reserve check allowed. The next parse or run of a loop then started there — measured on
+    /// 2026-12-13 in Release: 166–231 KiB of a 1.5 MiB stack left after a 93-link body hopped — and the front end's
+    /// stack probe refused the next module (<see cref="KatLangErrorCode.ModuleNestingTooDeep"/>, so the region was
+    /// never materialized) or the next program (<see cref="KatLangErrorCode.NestingTooDeep"/>). Where a run starts is
+    /// no subject of this class, and it moved with every frame size.
+    /// </summary>
+    private static async Task<EvalResult<Evaluator.CountedResult>> RunDirect(Algorithm root, Modules modules, EvaluationLimits? limits = null, bool suspending = false)
+    {
+        await Task.Yield();
+        var result = await Evaluator.RunCountedAsync(
             new Expr.AlgorithmExpr(root),
             suspending ? new SuspendingAsyncZeroArgPropertyResultCache() : new PassThroughAsyncZeroArgPropertyResultCache(),
             limits,
-            modules.Options().HostOperations).AsTask();
+            modules.Options().HostOperations);
+        await Task.Yield();
+        return result;
+    }
 
     // ── Reference: ordinary admission of the composed tree ──────────────────
 
