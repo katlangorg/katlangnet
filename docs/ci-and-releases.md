@@ -130,19 +130,22 @@ How the GitHub workflows validate and release the repository, and the rules for 
   § 14) on `main` every Sunday at 03:37 UTC. A manual dispatch runs on the
   selected ref. It installs the repository-pinned Lean toolchain as
   the Lean validation job does and runs `scripts/run-lean-model-mutants.ps1`
-  once: a scheduled run, and a dispatch that keeps the group `all` and names no
-  mutant, measures every mutant of every catalog group; a dispatch may instead
-  select one group or name mutants (comma-separated), not both. The runner's
-  baseline and verdict checks decide the result: a baseline that is not clean,
-  or a verdict that misses the catalog's `Expect`, `RequiredKillers` or
-  `Witnesses`, fails the job, and the runner's summary, which ends with those
-  problems, becomes the job summary. After a failure, a timeout or a
+  once with `-OverlapCorpora`. Scheduled runs and the default dispatch measure
+  every mutant of every group. A dispatch can also select one group or name
+  mutants (comma-separated). After the model and corpus imports build,
+  HostParent runs alongside the other three corpora, which run in sequence.
+  All four finish before controls run or the next candidate starts. Local
+  invocations stay sequential by default. A failed baseline or a verdict
+  that misses the catalog's `Expect`, `RequiredKillers` or `Witnesses` fails
+  the job. The runner lists these problems in the job summary.
+  After a failure, a timeout or a
   cancellation the upload step attempts to preserve `artifacts/validation/`
   (the run record, every candidate's logs, and `results.json` and `summary.md`
   when the run got that far) for 30 days. The budget is one runner and a
   240-minute job. The campaign step allows 230 minutes, leaving setup and the
   upload to share the remaining time. The report's § 14 derives that budget,
-  and [§ 18 records the first scheduled run](design/lean-model-mutation-campaign-2026-12.md#18-the-first-weekly-run-on-github-2026-12-06).
+  [§ 18 records the first scheduled run](design/lean-model-mutation-campaign-2026-12.md#18-the-first-weekly-run-on-github-2026-12-06)
+  and [§ 25 covers the timeout and scheduling change](design/lean-model-mutation-campaign-2026-12.md#25-weekly-timeout-and-corpus-scheduling-2026-12-14).
 - `.github/workflows/release.yml` is manual-only. Dispatch it from `main` with
   the version already present in `KatLangVersion.props`. A push, merge, or tag
   never publishes a release automatically.

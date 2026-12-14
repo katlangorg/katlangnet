@@ -46,6 +46,10 @@ param(
     [ValidateRange(30, 86400)]
     [int]$MinimumTimeoutSeconds = 240,
 
+    # After the imports build, elaborate HostParent alongside the other corpora on the same
+    # candidate. At most two Lean processes read the built model. The weekly workflow opts in.
+    [switch]$OverlapCorpora,
+
     # Check the catalog's anchors against lean/KatLang.lean, its `Witnesses` against the cases of the
     # witness module and its `RequiredKillers` against the cases of the working tree's corpora, and
     # stop: no workspace, no build.
@@ -113,7 +117,6 @@ $corpora = @(
 $workspaceConfiguration = @("lakefile.lean", "lake-manifest.json", "lean-toolchain")
 $modelPath = "KatLang.lean"
 $modelModule = "KatLang"
-$maximumLogCharacters = 400000
 $maximumErrors = 100000
 
 function Get-TextDigest {
@@ -485,7 +488,8 @@ function Get-MutatedModel {
 }
 
 # Runs `lake` in the workspace with its whole output captured to a log. A positive deadline stops the
-# process tree when it passes; the exit code is then null and TimedOut is set.
+# process tree when it passes; the exit code is then null and TimedOut is set. Keep this function
+# self-contained: the HostParent elaboration can run in a separate PowerShell runspace.
 function Invoke-Lake {
     param(
         [Parameter(Mandatory = $true)][string[]]$Arguments,
@@ -494,6 +498,8 @@ function Invoke-Lake {
         [int]$TimeoutSeconds = 0
     )
 
+    $ErrorActionPreference = "Stop"
+    $maximumLogCharacters = 400000
     $info = [System.Diagnostics.ProcessStartInfo]::new("lake")
     foreach ($argument in $Arguments) {
         $info.ArgumentList.Add($argument)
@@ -656,19 +662,16 @@ function Get-MissingCaseIds {
     }
 }
 
-# Elaborates one module of the workspace against the built model and reads its errors: an error on a
-# `#guard` line whose message is the failed-guard message is a failing guard; every other error is kept
-# apart, because it is not evidence that a guard noticed the mutant.
-function Invoke-Module {
+# Only a failed-guard diagnostic on a `#guard` line counts as a failing guard. Keep every other
+# elaboration error separate, since it is not evidence that a guard noticed the mutant.
+function Read-ModuleOutcome {
     param(
         [Parameter(Mandatory = $true)][string]$RelativePath,
         [Parameter(Mandatory = $true)][string]$WorkspaceDirectory,
         [Parameter(Mandatory = $true)][string]$Log,
-        [int]$TimeoutSeconds = 0
+        [Parameter(Mandatory = $true)]$Run
     )
 
-    # Lean stops a module at 100 errors by default; a mutant can fail more guards than that.
-    $run = Invoke-Lake -Arguments @("env", "lean", "-DmaxErrors=$maximumErrors", $RelativePath) -WorkingDirectory $WorkspaceDirectory -Log $Log -TimeoutSeconds $TimeoutSeconds
     $sourceLines = [System.IO.File]::ReadAllText((Join-Path $WorkspaceDirectory $RelativePath)).Replace("`r`n", "`n").Split("`n")
     $outputLines = $run.Output.Replace("`r`n", "`n").Split("`n")
     $guards = [System.Collections.Generic.List[object]]::new()
@@ -779,11 +782,9 @@ function Get-BuildFailure {
     return "$modules$detail"
 }
 
-# One corpus or control module against the model the workspace holds. The local modules it imports
-# depend on the model, so they are built first, for every candidate; then the module is elaborated.
-# When they do not build (ImportsFailed) or pass their deadline, the module is not elaborated and
-# reports no guard.
-function Invoke-Unit {
+# Build each unit's imports before starting any readers of the build products. A failed import
+# build gives the unit its final outcome immediately, without elaborating it or reporting a guard.
+function New-UnitRun {
     param(
         [Parameter(Mandatory = $true)]$Unit,
         [Parameter(Mandatory = $true)][string]$Candidate,
@@ -802,7 +803,7 @@ function Invoke-Unit {
         $importSeconds = $build.Seconds
         if ($build.TimedOut -or $build.ExitCode -ne 0) {
             $sourceLines = [System.IO.File]::ReadAllText((Join-Path $WorkspaceDirectory $Unit.Path)).Replace("`r`n", "`n").Split("`n")
-            return [pscustomobject]@{
+            $failure = [pscustomobject]@{
                 Module = $Unit.Path
                 State = if ($build.TimedOut) { "TimedOut" } else { "ImportsFailed" }
                 TimedOut = $build.TimedOut
@@ -823,17 +824,77 @@ function Invoke-Unit {
                     Get-BuildFailure -Output $build.Output
                 }
             }
+            return [pscustomobject]@{ Failure = $failure }
         }
     }
 
-    $deadline = if ($null -eq $BaselineOutcome) { 0 } else { Get-Deadline -BaselineSeconds $BaselineOutcome.Seconds }
-    $outcome = Invoke-Module -RelativePath $Unit.Path -WorkspaceDirectory $WorkspaceDirectory `
-        -Log (Join-Path $Diagnostics "$Candidate-$($Unit.LogName).log") -TimeoutSeconds $deadline
-    $outcome | Add-Member -NotePropertyName Corpus -NotePropertyValue $Unit.Name
-    $outcome | Add-Member -NotePropertyName ImportSeconds -NotePropertyValue $importSeconds
-    $outcome | Add-Member -NotePropertyName ImportLog -NotePropertyValue $importLog
-    $outcome | Add-Member -NotePropertyName ImportFailure -NotePropertyValue ""
-    return $outcome
+    return [pscustomobject]@{
+        Failure = $null
+        Unit = $Unit
+        ImportSeconds = $importSeconds
+        ImportLog = $importLog
+        # Lean stops a module at 100 errors by default. A mutant can fail more guards than that.
+        Arguments = @("env", "lean", "-DmaxErrors=$maximumErrors", $Unit.Path)
+        Log = Join-Path $Diagnostics "$Candidate-$($Unit.LogName).log"
+        TimeoutSeconds = if ($null -eq $BaselineOutcome) { 0 } else { Get-Deadline -BaselineSeconds $BaselineOutcome.Seconds }
+    }
+}
+
+# HostParent dominates a weekly run. Start its read-only elaboration first, then run the other
+# corpora one at a time. Invoke-Lake owns each process's clock and log, even when we collect its
+# result later. Read diagnostics in fixture order so labels, verdicts and reports stay deterministic.
+function Invoke-Units {
+    param(
+        [AllowEmptyCollection()][object[]]$Units,
+        [string]$Candidate,
+        [string]$WorkspaceDirectory,
+        [string]$Diagnostics,
+        [object[]]$BaselineOutcomes,
+        [switch]$Overlap
+    )
+
+    $prepared = @(foreach ($unit in $Units) {
+        $before = if ($null -ne $BaselineOutcomes) { @($BaselineOutcomes | Where-Object { $_.Module -ceq $unit.Path })[0] }
+        New-UnitRun -Unit $unit -Candidate $Candidate -WorkspaceDirectory $WorkspaceDirectory `
+            -Diagnostics $Diagnostics -BaselineOutcome $before
+    })
+    $job = $null
+    try {
+        if ($Overlap) {
+            $ready = @($prepared | Where-Object { $null -eq $_.Failure })
+            $parent = $ready | Where-Object { $_.Unit.Name -ceq "HostParent" }
+            if ($null -ne $parent -and $ready.Count -gt 1) {
+                $job = Start-ThreadJob -ScriptBlock ${function:Invoke-Lake} `
+                    -ArgumentList $parent.Arguments, $WorkspaceDirectory, $parent.Log, $parent.TimeoutSeconds
+            }
+        }
+
+        foreach ($item in $prepared) {
+            if ($null -ne $item.Failure) {
+                $item.Failure
+                continue
+            }
+            $run = if ($null -ne $job -and $item.Unit.Name -ceq "HostParent") {
+                Receive-Job -Job $job -Wait -ErrorAction Stop
+            }
+            else {
+                Invoke-Lake -Arguments $item.Arguments -WorkingDirectory $WorkspaceDirectory `
+                    -Log $item.Log -TimeoutSeconds $item.TimeoutSeconds
+            }
+            $outcome = Read-ModuleOutcome -RelativePath $item.Unit.Path -WorkspaceDirectory $WorkspaceDirectory -Log $item.Log -Run $run
+            $outcome | Add-Member -NotePropertyName Corpus -NotePropertyValue $item.Unit.Name
+            $outcome | Add-Member -NotePropertyName ImportSeconds -NotePropertyValue $item.ImportSeconds
+            $outcome | Add-Member -NotePropertyName ImportLog -NotePropertyValue $item.ImportLog
+            $outcome | Add-Member -NotePropertyName ImportFailure -NotePropertyValue ""
+            $outcome
+        }
+    }
+    finally {
+        if ($null -ne $job) {
+            # Even on a foreground error, do not leave a reader in the scratch workspace.
+            $job | Wait-Job | Remove-Job
+        }
+    }
 }
 
 # One mutant (or the baseline, with the unmodified model text) through the model build and the
@@ -863,20 +924,11 @@ function Invoke-Candidate {
         return [pscustomobject]$result
     }
 
-    $corpusResults = [System.Collections.Generic.List[object]]::new()
-    foreach ($unit in $CorpusUnits) {
-        $before = if ($null -eq $Baseline) { $null } else { @($Baseline.Corpora | Where-Object { $_.Module -ceq $unit.Path })[0] }
-        $corpusResults.Add((Invoke-Unit -Unit $unit -Candidate $Name -WorkspaceDirectory $WorkspaceDirectory -Diagnostics $Diagnostics -BaselineOutcome $before))
-    }
-
-    $controlResults = [System.Collections.Generic.List[object]]::new()
-    foreach ($unit in $ControlUnits) {
-        $before = if ($null -eq $Baseline) { $null } else { @($Baseline.Controls | Where-Object { $_.Module -ceq $unit.Path })[0] }
-        $controlResults.Add((Invoke-Unit -Unit $unit -Candidate $Name -WorkspaceDirectory $WorkspaceDirectory -Diagnostics $Diagnostics -BaselineOutcome $before))
-    }
-
-    $result.Corpora = @($corpusResults)
-    $result.Controls = @($controlResults)
+    $common = @{ Candidate = $Name; WorkspaceDirectory = $WorkspaceDirectory; Diagnostics = $Diagnostics }
+    $priorCorpora = if ($null -ne $Baseline) { $Baseline.Corpora }
+    $priorControls = if ($null -ne $Baseline) { $Baseline.Controls }
+    $result.Corpora = @(Invoke-Units @common -Units $CorpusUnits -BaselineOutcomes $priorCorpora -Overlap:$OverlapCorpora)
+    $result.Controls = @(Invoke-Units @common -Units $ControlUnits -BaselineOutcomes $priorControls)
     return [pscustomobject]$result
 }
 
@@ -1078,7 +1130,7 @@ try {
     $inputPaths = @($modelPath) + @($corpora | ForEach-Object { $_.Path }) + $workspaceConfiguration
     $snapshotBefore = Get-RepositorySnapshot
     $digestsBefore = Get-InputDigests -RelativePaths $inputPaths
-    "lean-model mutants: head=$($snapshotBefore.Head) corpora=$(if ($corpusCommit) { $corpusCommit } else { 'working tree' }) mutants=$(@($selected | ForEach-Object { $_.Name }) -join ',') workspace=$workspaceDirectory timeout-factor=$TimeoutFactor minimum-timeout=$MinimumTimeoutSeconds" |
+    "lean-model mutants: head=$($snapshotBefore.Head) corpora=$(if ($corpusCommit) { $corpusCommit } else { 'working tree' }) mutants=$(@($selected | ForEach-Object { $_.Name }) -join ',') workspace=$workspaceDirectory timeout-factor=$TimeoutFactor minimum-timeout=$MinimumTimeoutSeconds overlap-corpora=$OverlapCorpora" |
         Set-Content -LiteralPath $record
     Write-Host "Lean-model mutant diagnostics: $diagnostics"
     Write-Host "Scratch workspace: $workspaceDirectory"
@@ -1176,9 +1228,11 @@ try {
 
     $incompatibleNames = @($incompatible | ForEach-Object { $_.Corpus } | Select-Object -Unique)
     $measuredUnits = @($corpusUnits | Where-Object { $incompatibleNames -cnotcontains $_.Name })
-    "baseline: build=$($baseline.Build.Seconds)s " + ((@($baseline.Corpora) + @($baseline.Controls) | ForEach-Object {
+    $baselineLine = "baseline: build=$($baseline.Build.Seconds)s " + ((@($baseline.Corpora) + @($baseline.Controls) | ForEach-Object {
         "$($_.Corpus)=$($_.State)/$($_.Seconds)s" + $(if ($_.ImportLog) { "+imports/$($_.ImportSeconds)s" } else { "" })
-    }) -join " ") + " total=${baselineSeconds}s" | Add-Content -LiteralPath $record
+    }) -join " ") + " total=${baselineSeconds}s"
+    $baselineLine | Add-Content -LiteralPath $record
+    Write-Host $baselineLine
     foreach ($entry in $incompatible) {
         "corpus revision ${corpusCommit}: $($entry.Corpus) is incompatible with the current model: $($entry.Detail)" | Add-Content -LiteralPath $record
     }
@@ -1276,6 +1330,7 @@ try {
         workspace = $workspaceDirectory
         timeoutFactor = $TimeoutFactor
         minimumTimeoutSeconds = $MinimumTimeoutSeconds
+        overlapCorpora = [bool]$OverlapCorpora
         inputs = $digestsBefore
         fixtureInputs = $fixtureDigests
         fixtureOrigins = $fixtureOrigins

@@ -1051,6 +1051,7 @@ public class ContinuousIntegrationPolicyTests
     private const string LeanMutationRunnerPath = "scripts/run-lean-model-mutants.ps1";
     private const string LeanMutationCatalogPath = "scripts/lean-model-mutants.psd1";
     private const string LeanMutationRunnerInvocation = "pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1";
+    private const string LeanMutationWeeklyInvocation = LeanMutationRunnerInvocation + " -OverlapCorpora @selection";
 
     /// <summary>
     /// The Lean job checks every catalog group after the Lean phase, also when that phase failed, and
@@ -1133,7 +1134,7 @@ public class ContinuousIntegrationPolicyTests
         var checkout = job.IndexOf("uses: actions/checkout@", StringComparison.Ordinal);
         var installStep = job.IndexOf("- name: Install repository-pinned Lean toolchain", StringComparison.Ordinal);
         var install = job.IndexOf($"bash {LeanInstallPath}", StringComparison.Ordinal);
-        var campaign = job.IndexOf($"{LeanMutationRunnerInvocation} @selection\n", StringComparison.Ordinal);
+        var campaign = job.IndexOf(LeanMutationWeeklyInvocation + "\n", StringComparison.Ordinal);
         Assert.True(checkout >= 0 && installStep > checkout && install > installStep && campaign > install,
             "expected checkout, the pinned toolchain install and the campaign in order");
         Assert.Contains("\n        env:\n          GH_TOKEN: ${{ github.token }}\n", job[installStep..install], StringComparison.Ordinal);
@@ -1195,7 +1196,7 @@ public class ContinuousIntegrationPolicyTests
         var upload = job.IndexOf("name: lean-mutation-diagnostics", StringComparison.Ordinal);
         Assert.True(campaign > 0 && upload > campaign, "the diagnostics upload must follow the campaign step");
         // The Actions pwsh shell propagates the final native command's exit code.
-        Assert.Matches(@"(?m)^          " + Regex.Escape(LeanMutationRunnerInvocation) + @" @selection\n(?:[ \t]*\n)*(?= {0,8}\S|\z)", job);
+        Assert.Matches(@"(?m)^          " + Regex.Escape(LeanMutationWeeklyInvocation) + @"\n(?:[ \t]*\n)*(?= {0,8}\S|\z)", job);
         var step = job[job.LastIndexOf("- name:", upload, StringComparison.Ordinal)..upload];
         Assert.Contains("if: ${{ failure() || cancelled() }}", step, StringComparison.Ordinal);
         Assert.Contains("uses: actions/upload-artifact@", step, StringComparison.Ordinal);

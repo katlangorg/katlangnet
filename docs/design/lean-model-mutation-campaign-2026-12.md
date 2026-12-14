@@ -18,7 +18,8 @@ GitHub, of 2026-12-06, section 19 the closure of gap G4 by host-parent cases on 
 owner-parameter fact through the property access, section 21 the runner's selector precedence and the
 retirement of the hand-run label check, both of 2026-12-08, section 22 the incoming check of 2026-12-09,
 section 23 the duplicate name rule of 2026-12-10, under which three entries lose their corpus killers, and
-section 24 the removal of 2026-12-12 of the arms those entries mutated, with the entries. Where the two
+section 24 the removal of 2026-12-12 of the arms those entries mutated, with the entries.
+Section 25 covers the second weekly run and the change to corpus scheduling. Where the two
 disagree about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -65,11 +66,11 @@ candidate. Nothing else is copied, so the fixture holds exactly what the measure
 The run's record states the list it derived (`fixture: ...`), and `results.json` holds every copied
 file's digest and origin (`fixtureInputs`, `fixtureOrigins`).
 
-**Imports are rebuilt for every candidate.** They depend on the model, so each step is: build the
-model (`lake build KatLang`), then per corpus build its imports as explicit module targets (`lake
-build +CoreTests.StructuralIdentity +KatLangArityLaws.EvaluatorDialogue ...`) and elaborate the
-corpus. The import build has its own log (`<candidate>-<corpus>-imports.log`), its own baseline time
-and its own deadline.
+**Imports are rebuilt for every candidate.** They depend on the model. The runner builds the model
+(`lake build KatLang`), then each corpus's imports as explicit module targets (`lake build
++CoreTests.StructuralIdentity +KatLangArityLaws.EvaluatorDialogue ...`) before elaborating the
+corpora (section 25). Each import build has its own log (`<candidate>-<corpus>-imports.log`), its
+own baseline time and its own deadline.
 
 **A proof module that rejects a mutant is not a kill.** Three of the host-parent corpus's imports
 are proof modules, and a proof can fail for a mutated model where no program behaves differently, or
@@ -932,8 +933,8 @@ took 20–22 s for `KatLang`, 32–36 s for the host-parent corpus's four import
 122–139 s for the host-parent corpus, 32–40 s for the specification corpus and 101–124 s for the explorer
 corpus. That is 337–397 s for the modules of one campaign step, against 232–344 s for a baseline step on MODA.
 At those speeds, 29 steps would take 2 h 45 min to 3 h 15 min, inside the 230 minutes
-with about 35 to 65 minutes to spare. The hosted build compiled modules in parallel. The campaign measures
-the corpora in sequence.
+with about 35 to 65 minutes to spare. The hosted build compiled modules in parallel. At the time the
+campaign measured the corpora in sequence.
 The remedies are follow-up 7 (the host-parent corpus only for the entries whose decision a host-built scope can
 reach) and, as an owner decision, the groups split over alternate weeks.
 
@@ -971,7 +972,7 @@ reach) and, as an owner decision, the groups split over alternate weeks.
   0 other errors, exit 1)". The three Linux baselines took 316, 306 and 290 s.
 
 These checks preceded the push that added the weekly workflow. Section 18 records the first scheduled run and
-its hosted duration on 2026-12-06. Manual dispatch, the step timeout and a diagnostics upload remain unobserved.
+its hosted duration on 2026-12-06. Section 25 records a step timeout and diagnostics upload on 2026-12-13.
 
 ## 15. The case-label test (2026-12-06)
 
@@ -1249,9 +1250,8 @@ including 816 more HostParent guards than the hosted run measured.
 [Run artifacts](https://api.github.com/repos/katlangorg/katlangnet/actions/runs/47649871879/artifacts)
 
 The runner writes `summary.md` to `GITHUB_STEP_SUMMARY`. The public run page and the check-run API did not
-expose the rendered summary during this review, so its contents and case names are unverified. A failed,
-timed-out or cancelled campaign would be needed to observe the diagnostics upload on that path, its contents
-and the time available for it. Manual dispatch also remains unobserved.
+expose the rendered summary during this review, so its contents and case names are unverified. The next
+scheduled run exercised the diagnostics upload after a timeout (section 25).
 
 ## 19. Gap G4 closed: the body admission order in the host-parent corpus (2026-12-08)
 
@@ -1710,3 +1710,27 @@ model were corrected after the run).
 The weekly workflow names every group, so its next run measures them, with its schedule and budget unchanged.
 
 **Limits.** Only the model was mutated, and only the three entries whose text changed were measured again.
+
+## 25. Weekly timeout and corpus scheduling (2026-12-14)
+
+The [scheduled run of 2026-12-13](https://github.com/katlangorg/katlangnet/actions/runs/49146400505)
+at `e7ced7f4` reached the 230-minute step limit during `admission-incoming-check-omitted`, the last
+of 24 mutants. All 23 completed entries met their expectations. The upload succeeded. The archived
+`lean-model-mutants.log` records a clean baseline in 505 s. The model took 33.3 s, HostParent imports
+24 s, HostParent 353.1 s, LanguageSpec 20.6 s, SemanticExplorer 48.2 s, SEM-2C 25.2 s and witnesses
+1 s. The three smaller corpora added 94 s to that baseline. The slowest mutant,
+`lexical-opens-before-parents`, took 1,803 s.
+
+The weekly workflow now passes `-OverlapCorpora` for scheduled and manual runs. For each candidate,
+`Invoke-Units` finishes the corpus import builds in sequence, then starts one background
+`lake env lean` for HostParent when at least one other corpus is ready. The foreground elaborates
+the other corpora in sequence. Both use `Invoke-Lake` for their own deadlines and logs. The runner
+reads the results in fixture order and waits for the worker before running controls or changing
+the model. A failed import still prevents that corpus from running. The baseline uses the same
+schedule as the mutants and its timings go to the job log as soon as it finishes.
+
+`Read-ModuleOutcome` now reads the transcript for both paths and for the required-killer test
+of section 21. `ContinuousIntegrationPolicyTests` pins the workflow invocation and the budget of section 14.
+`WeeklyCampaign_OverlapsReaders_PreservingOrderDeadlinesAndImportFailures` uses simulated Lake
+processes and a barrier to check overlap and verdicts. The timings above describe the sequential
+run. The time saved depends on contention on the hosted runner.

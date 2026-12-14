@@ -9,10 +9,8 @@ name: lean mutation weekly
 # the repository-pinned Lean toolchain. A baseline that is not clean, or a verdict that misses the
 # catalog's Expect, RequiredKillers or Witnesses, fails the job; the runner's summary is the job
 # summary, and the diagnostics are uploaded. A dispatch runs one group or named mutants instead.
-# Budget (owner decision): one runner and a 240-minute job. On MODA (Windows 11, 16 logical
-# processors) the 22 entries of 2026-12-03 took about 2 h 20 min in two runs, and the 25 entries of
-# the six groups of 2026-12-05 are estimated at 2 h 30 min to 2 h 40 min in one run. The campaign
-# step allows 230 minutes. Setup and the diagnostics upload share the remaining job time.
+# Budget (owner decision): one runner, 230 minutes for the campaign and ten for setup and upload.
+# Overlap HostParent with the other corpora within each candidate. Builds and mutants stay serial.
 on:
   schedule:
     - cron: "37 3 * * 0"
@@ -92,7 +90,7 @@ jobs:
               $selection = @('-Groups', $everyGroup)
           }
           Write-Host "Lean mutation campaign selection: $($selection -join ' ')"
-          pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 @selection
+          pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -OverlapCorpora @selection
 
       # After a failed, timed-out or cancelled campaign: the run record, every candidate's build,
       # import and corpus logs, results.json and summary.md when the run got that far, and the

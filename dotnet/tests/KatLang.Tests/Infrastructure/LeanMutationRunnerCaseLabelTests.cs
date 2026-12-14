@@ -10,6 +10,7 @@ namespace KatLang.Tests.Infrastructure;
 /// to the case of the program it observes, and a catalog entry's <c>RequiredKillers</c> may name only such a case
 /// (docs/design/lean-model-mutation-campaign-2026-12.md, sections 11, 15 and 21). Also the runner's selection:
 /// named mutants take precedence over groups, and only the effective selection is checked against the catalog.
+/// A simulated Lake process checks the weekly runner's scheduling and result attribution.
 ///
 /// <para>Each test runs the runner itself, copied byte for byte, the way the workflows do
 /// (<c>pwsh -NoProfile -File</c>), over a scratch repository root: a fixture model, a scratch catalog and one
@@ -202,9 +203,9 @@ public class LeanMutationRunnerCaseLabelTests
     /// <summary>
     /// The driver of the label rules' tests. It loads the copied runner's functions through the runner's own
     /// catalog check over <see cref="NamedGroup"/>, which must pass, and prints every guard's label in source
-    /// order (<c>Get-GuardCases</c>). Given a Lean transcript, it replaces <c>Invoke-Lake</c> by one that
-    /// returns the transcript, lets <c>Invoke-Module</c> read the host-parent corpus's run from it and prints the
-    /// module's state, its failing cases and the <paramref name="required"/> ids that <c>Get-MissingCaseIds</c>
+    /// order (<c>Get-GuardCases</c>). Given a Lean transcript, it lets <c>Read-ModuleOutcome</c> read the
+    /// host-parent corpus's run from it and prints the module's state, its failing cases and the
+    /// <paramref name="required"/> ids that <c>Get-MissingCaseIds</c>
     /// finds missing from them, as a finished run computes an entry's missing required killers.
     /// </summary>
     private static string LabelRulesDriver(IReadOnlyList<string> required) => $$"""
@@ -225,12 +226,8 @@ public class LeanMutationRunnerCaseLabelTests
 
         $transcript = [System.IO.File]::ReadAllText($DriverTranscript)
         if ($transcript.Length -gt 0) {
-            function Invoke-Lake {
-                param([string[]]$Arguments, [string]$WorkingDirectory, [string]$Log, [int]$TimeoutSeconds = 0)
-                [pscustomobject]@{ ExitCode = 1; TimedOut = $false; Seconds = 0; Output = $transcript }
-            }
-
-            $module = Invoke-Module -RelativePath $relative -WorkspaceDirectory $DriverLean -Log $DriverLog
+            $run = [pscustomobject]@{ ExitCode = 1; TimedOut = $false; Seconds = 0; Output = $transcript }
+            $module = Read-ModuleOutcome -RelativePath $relative -WorkspaceDirectory $DriverLean -Log $DriverLog -Run $run
             "module`t$($module.State)`t$($module.FailingGuards)"
             foreach ($case in @($module.FailingCases)) { "failing`t$case" }
             $required = @({{string.Join(", ", required.Select(PowerShellQuote))}})
@@ -446,9 +443,8 @@ public class LeanMutationRunnerCaseLabelTests
     /// A required killer is met only by a case whose guards FAILED. HP-25a and root__l12 are both cases of the
     /// corpus: the catalog check that loads the runner admits an entry requiring every case of
     /// <see cref="LabelRulesCases"/>. A transcript in Lean's format then fails three guards, two of HP-25a and the
-    /// unnamed one, and the runner's own <c>Invoke-Module</c> reads it (the transcript stands in for Lean: the
-    /// test replaces only <c>Invoke-Lake</c>) and <c>Get-MissingCaseIds</c> compares the required ids with the
-    /// failing cases, as a finished run does. root__l12 and the other admitted cases are reported missing; so are
+    /// unnamed one, and the runner's own <c>Read-ModuleOutcome</c> reads it. <c>Get-MissingCaseIds</c> compares
+    /// the required ids with the failing cases. root__l12 and the other admitted cases are reported missing; so are
     /// HP-25a in another letter case, prose words and the unnamed guard's line label, though that guard failed.
     /// </summary>
     [Fact]
@@ -474,6 +470,78 @@ public class LeanMutationRunnerCaseLabelTests
             [.. notKilling.Concat(neverCases).Select(static id => $"missing\t{id}")],
             result.OutputLines.Where(static line => line.StartsWith("missing\t", StringComparison.Ordinal)));
         Assert.Equal(["failing\tHP-25a", $"failing\t{lineLabel}"], result.OutputLines.Where(static line => line.StartsWith("failing\t", StringComparison.Ordinal)));
+    }
+
+    // The two simulated elaborations must meet at a barrier. This checks actual overlap without
+    // comparing elapsed times. Only HostParent reports a guard failure, with a different deadline.
+    [Fact]
+    public void WeeklyCampaign_OverlapsReaders_PreservingOrderDeadlinesAndImportFailures()
+    {
+        using var sandbox = new Sandbox(SelectionCorpus);
+        sandbox.WriteCatalog(["HP-25a"], []);
+        var result = sandbox.RunDriver($$"""
+            param($DriverRunner, $DriverCatalog, $DriverLean, $DriverLog, $DriverTranscript)
+            . $DriverRunner -CheckCatalog -Catalog $DriverCatalog -Groups {{NamedGroup}} -OverlapCorpora
+            [AppDomain]::CurrentDomain.SetData("readers", [System.Threading.Barrier]::new(2))
+            [AppDomain]::CurrentDomain.SetData("transcript", [IO.File]::ReadAllText($DriverTranscript))
+
+            function Invoke-Lake {
+                param([string[]]$Arguments, [string]$WorkingDirectory, [string]$Log, [int]$TimeoutSeconds)
+                $run = [pscustomobject]@{ ExitCode = 0; TimedOut = $false; Seconds = 10; Output = "" }
+                if ($Arguments[0] -eq "build") {
+                    if ($Log.EndsWith("broken-HostParent-imports.log")) {
+                        $run.ExitCode = 1
+                        $run.Output = "error: Proof.lean:1:0: failed import"
+                    }
+                    return $run
+                }
+
+                $hostParent = $Arguments[-1] -eq '{{HostParentCorpusRelative}}'
+                if ($hostParent) { $run.Seconds = 50 }
+                if ($Log.EndsWith("broken-LanguageSpec.log")) { return $run }
+                if (-not [AppDomain]::CurrentDomain.GetData("readers").SignalAndWait(30000)) {
+                    throw "corpus readers did not overlap"
+                }
+                if ($TimeoutSeconds -gt 0) {
+                    $expected = if ($hostParent) { 300 } else { 240 }
+                    if ($TimeoutSeconds -ne $expected) { throw "unexpected deadline $TimeoutSeconds" }
+                    if ($hostParent) {
+                        $run.ExitCode = 1
+                        $run.Output = [AppDomain]::CurrentDomain.GetData("transcript")
+                    }
+                }
+                return $run
+            }
+
+            $candidate = @{
+                WorkspaceDirectory = $DriverLean
+                Diagnostics = $DriverLean
+                ModelText = "fixture"
+                CorpusUnits = @(
+                    @{ Name = "LanguageSpec"; LogName = "LanguageSpec"; Path = "LanguageSpecCases.lean"; Targets = @() }
+                    @{ Name = "HostParent"; LogName = "HostParent"; Path = '{{HostParentCorpusRelative}}'; Targets = @("+Proof") }
+                )
+                ControlUnits = @()
+            }
+            $baseline = Invoke-Candidate @candidate -Name baseline
+            $mutant = Invoke-Candidate @candidate -Name mutant -Baseline $baseline
+            $broken = Invoke-Candidate @candidate -Name broken -Baseline $baseline
+            foreach ($run in @($baseline, $mutant, $broken)) {
+                "observed $($run.Name) $($run.Corpora.Corpus -join ',') $($run.Corpora.State -join ',') $(Get-Verdict -Run $run)"
+            }
+            "observed $($mutant.Corpora[1].Log) $($mutant.Corpora[1].FailingCases) $($broken.Corpora[1].ImportFailure)"
+            if (Get-Job) { throw "a worker was left behind" }
+            """, Transcript([SelectionCorpus.Split('\n').Length]));
+
+        Assert.True(result.ExitCode == 0, result.Describe());
+        Assert.Equal(
+            [
+                "observed baseline LanguageSpec,HostParent Clean,Clean Survived",
+                "observed mutant LanguageSpec,HostParent Clean,GuardsFailed Killed",
+                "observed broken LanguageSpec,HostParent Clean,ImportsFailed Inconclusive",
+                "observed mutant-HostParent.log HP-25a Proof.lean:1:0: failed import",
+            ],
+            result.OutputLines.Where(static line => line.StartsWith("observed ", StringComparison.Ordinal)));
     }
 
     // The catalog check over one entry that requires every named id and one entry per refused id: the named
