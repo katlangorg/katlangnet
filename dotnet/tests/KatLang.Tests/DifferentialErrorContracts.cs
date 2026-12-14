@@ -20,11 +20,12 @@ internal static class DifferentialErrorContracts
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"object\" \"x\" .localConditional)", ErrorComparison.Partial, new("localOnlyProperty", ["x", "conditional"], [])),
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.LocalOnlyCapturedAncestorParameters) { RequiredParameters = ["a"] }, "(.localOnlyProperty \"object\" \"x\" (.localCapturedAncestorParams [\"a\"]))", ErrorComparison.Partial, new("localOnlyProperty", ["x", "captured"], [])),
         // A conditional member with the fields of R-1's former refusal of an alias with no property of its own (until the owner
-        // decision of 2026-12-12, option B; its reason was removed on 2026-12-13): the default reason adds no name.
-        new(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"an enclosing call\" \"alias\" .localConditional .exposure)", ErrorComparison.Partial, new("localOnlyProperty", ["alias", "conditional"], [])),
+        // decision of 2026-12-12, option B; its reason was removed on 2026-12-13, and the reason field on 2026-12-14): the
+        // payload is the name and the exposure kind.
+        new(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"an enclosing call\" \"alias\" .localConditional)", ErrorComparison.Partial, new("localOnlyProperty", ["alias", "conditional"], [])),
         // The fields of R-1's former refusal of a named alias (owner decision of 2026-12-07, until option B; its reason was
-        // removed on 2026-12-13): the default reason adds no name.
-        new(new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.Exported), "(.localOnlyProperty \"an enclosing call\" \"A\" .exported .exposure)", ErrorComparison.Partial, new("localOnlyProperty", ["A", "exported"], [])),
+        // removed on 2026-12-13, and the reason field on 2026-12-14): the payload is the name and the exposure kind.
+        new(new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.Exported), "(.localOnlyProperty \"an enclosing call\" \"A\" .exported)", ErrorComparison.Partial, new("localOnlyProperty", ["A", "exported"], [])),
         new(new EvalError.AmbiguousOpen("x", ["M", "N"]), "(.ambiguousOpen \"x\" [\"M\", \"N\"])", ErrorComparison.Partial, new("ambiguousOpen", ["x"], [])),
         new(new EvalError.DuplicateProperty("x"), "(.duplicateProperty \"x\")", ErrorComparison.Comparable, new("duplicateProperty", ["x"], [])),
         new(new EvalError.UnresolvedImplicitParams(["z", "a"]), "(.unresolvedImplicitParams [\"z\", \"a\"])", ErrorComparison.Comparable, new("unresolvedImplicitParams", ["z", "a"], [])),

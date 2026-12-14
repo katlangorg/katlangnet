@@ -210,7 +210,8 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   late executions, which both refused until the owner decision of 2026-12-12 and answer since. The ordinary-source witnesses HP-25o…t add W, WC1, WC2 and a repeated invocation
   with its controls, each judged by `exposureAgrees`. The host-built collision control HP-29c (the owner decision of
   2026-12-04 on the reason of the unnamed alias's reuse refusal) is a conditional member whose refusal has the same
-  description, name and exposure as HP-29a's and the default reason. All 328 cases were comparable, including 132 with
+  description, name and exposure as HP-29a's former refusal. HP-29c kept the default reason until the field was
+  removed on 2026-12-14. Its shared payload remains `[alias, conditional]`. All 328 cases were comparable, including 132 with
   pre-wired parents. Since 2026-12-06 every program of HP-22…28 whose tree is the front end's own classification is
   judged as well (58 more), so 82 cases guarded `exposureAgrees` and the 78 that carry a local-only member also guarded
   `!exposureAgrees (eraseExposure …)`; no case, observation or other guard changed. The cases had 554 named cache

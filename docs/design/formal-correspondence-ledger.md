@@ -3761,3 +3761,45 @@ The reason encoders of the shared error payload lose the two reasons' arms (`pcn
 `StageControlCheck.Witness.current_fails` keeps its text, but its statement pin in
 `scripts/check-frozen-layer-citations.ps1` changes from `a61f17c7b62564aa` to `53aae6360491f649`: its empty state `{}`
 elaborates to the state's constructor with every field, and `EvalState.cellInputs` is gone.
+
+### 2026-12-14: the reason of a local-only refusal
+
+Removed by the change that carries out the owner's decision of 2026-12-14 (option (b)), over `957292ac`: the inductive
+`LocalOnlyReason` with its one constructor, one field of a constructor of `Error`, and the definitions `pcnReason` and
+`reasonNames` (seven copies). No theorem, frozen claim or guard is retired, and none is added. The entry
+above left the refusal's reason with one value, the default, which every `localOnlyProperty` refusal carried and which
+added no name to the shared error payload. This change removes the reason from both engines. C# removes the public
+enum `LocalOnlyPropertyReason` and the property `EvalError.LocalOnlyProperty.Reason`, a breaking change of the public
+API named in the package release notes. Neither evaluator consulted the reason at `957292ac`. The C# record
+used it for equality, hashing and `ToString`. The payload encoders emitted nothing for its only value.
+No layer of § Frozen proof layers names it, so none breaks
+and the statement pins of `scripts/check-frozen-layer-citations.ps1` stay as they are.
+
+**`KatLang.lean`** (18,699 lines at `957292ac`).
+
+- inductive `LocalOnlyReason` (line 661): why a `localOnlyProperty` refusal refuses, beside its exposure; one value since 2026-12-13.
+- its constructor `exposure` (line 662): the refusal's exposure, with its required names, states the reason.
+- the fourth field of the constructor `Error.localOnlyProperty` (line 672), `reason`, defaulted to that constructor, so a three-argument term or pattern had it.
+
+**`CoreTests/HigherOrderCalls.lean`** (2,340 lines at `957292ac`).
+
+- def `pcnReason` (line 2215): a refusal's reason as the neutral tree spells it, empty for its one value.
+
+**The shared observation definitions** (`LeanObsTemplate.SharedDefinitions`) at `957292ac`: the hand-maintained copy in
+`CoreTests/PlannedLoopPublications.lean` (358 lines) and the generated copies in `LanguageSpecCases.lean` (5,019),
+`SemanticExplorerCases.lean` (17,609), `CoreTests/HostParentDifferential.lean` (5,952), `CoreTests/ModuleDifferential.lean`
+(325), `CoreTests/PlannedLoopTempFamily.lean` (1,165) and `CoreTests/SemanticGeneratedCases.lean` (4,405).
+
+- def `reasonNames` (lines 102, 105, 98, 126, 80, 88 and 113): a refusal's reason as names of the shared payload, none for its one value.
+
+**Restated, nothing retired.** These live helpers and guards wrote the fourth field. Each is restated over the
+three-field constructor, and no expectation changes: `innermostIsLocalOnlyProperty` (`CoreTests/Common.lean`), which
+loses its conjunct on the reason; the leaf `pcnNeutralLeaf` (`CoreTests/HigherOrderCalls.lean`); the arms of
+`errCategory` and `sharedError` in every copy of the shared observation definitions; `heldPlanVerdictOf` and
+`heldPlanTrace` in the generated `CoreTests/HostParentDifferential.lean`; `innermostRefusesCapturedMember`
+(`CoreTests/NameOwnership.lean`); `innermostLocalOnlyMember` (`CoreTests/NeverPassingReads.lean`); the `describe` of
+`KatLangArityLaws/DotMemberDuplicateRefusalGuards.lean` and of `KatLangArityLaws/OpenStepDuplicateRefusalGuards.lean`;
+`refusesSub` and four guards (lines 631, 1251, 1693 and 2294) of `KatLangArityLaws/NavigationSourceDomainGuards.lean`;
+and two guards each of `LanguageSpecCases.lean` (lines 209 and 210) and `SemanticExplorerCases.lean` (lines 202 and
+203), which wrote the reason in the payloads of `alias` and `A`. C# `DifferentialErrorContracts` emits those two
+guards without it.

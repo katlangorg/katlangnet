@@ -661,22 +661,23 @@ public class MaintainedDocumentationConsistencyTests
             @"\b(?:reuses|executes\s+over)\s+the\s+(?:selected\s+)?member\s+(?:its|the)\s+route\s+selected\b|\bPlanRoute\.Wired\b|\bLean-only\s+(?:head\s+)?repeat\b",
             "a held member call executing over the member its route selected, its second head read Lean-only (superseded by the owner decision of 2026-12-05: every execution selects the member again)"
         },
-        // THE UNNAMED ALIAS'S REUSE REASON (owner decision of 2026-12-04, ledger R-1; Lean `LocalOnlyReason`): from that
-        // decision until the owner decision of 2026-12-12 (option B) the refused reuse of an alias with no property of its
-        // own carried a public reason of its own, set only at the refusal site; the refusal ended with option B and the
-        // reason was removed from the public API on 2026-12-13 (B2). So no current text names the removed internal hint
+        // THE UNNAMED ALIAS'S REUSE REASON (owner decision of 2026-12-04, ledger R-1; Lean's former `LocalOnlyReason`): from
+        // that decision until the owner decision of 2026-12-12 (option B) the refused reuse of an alias with no property of
+        // its own carried a public reason of its own, set only at the refusal site; the refusal ended with option B, the
+        // reason was removed from the public API on 2026-12-13 (B2) and the reason field on 2026-12-14 (the last entry
+        // below). So no current text names the removed internal hint
         // `IsUnnamedAliasReuse`, says that C# marks that fallback at the refusal site for rendering, or leaves a structured
         // reason of its own to the owner.
         {
             @"\bIsUnnamedAliasReuse\b|\bmarks\s+the\s+fallback\s+at\s+the\s+refusal\s+site\s+for\s+rendering\b|\bstructured\s+reason\s+of\s+its\s+own\s+would\s+change\b",
             "the unnamed alias's reuse refusal told apart by an internal presentation hint, a structured reason left to the owner (superseded by the owner decision of 2026-12-04: a public reason, set at the refusal)"
         },
-        // THE NAMED ALIAS'S REUSE REASON (owner decision of 2026-12-07, ledger R-1; Lean `LocalOnlyReason`): from that
-        // decision until the owner decision of 2026-12-12 (option B) the refused reuse of an alias with a property of its own
-        // carried a reason of its own with its actual name and declared exposure, and its message stated the failed reuse;
-        // the refusal ended with option B and the reason was removed from the public API on 2026-12-13 (B2). So no current
-        // text says that such a refusal has the default reason, or that its message keeps a local-only alias's local-only
-        // (access) explanation.
+        // THE NAMED ALIAS'S REUSE REASON (owner decision of 2026-12-07, ledger R-1; Lean's former `LocalOnlyReason`): from
+        // that decision until the owner decision of 2026-12-12 (option B) the refused reuse of an alias with a property of
+        // its own carried a reason of its own with its actual name and declared exposure, and its message stated the failed
+        // reuse; the refusal ended with option B, the reason was removed from the public API on 2026-12-13 (B2) and the
+        // reason field on 2026-12-14 (the last entry below). So no current text says that such a refusal has the default
+        // reason, or that its message keeps a local-only alias's local-only (access) explanation.
         {
             @"\bmessage\s+keeps\s+a\s+local-only\s+alias's\s+local-only\s+explanation\b|\bnamed\s+alias's\s+(?:reuse\s+)?refusal\s+(?:has|keeps|carries)\s+the\s+default\s+reason\b",
             "a named alias's reuse refusal with the default reason, its message an access explanation (superseded by the owner decision of 2026-12-07: a reason of its own, set at the refusal)"
@@ -809,6 +810,15 @@ public class MaintainedDocumentationConsistencyTests
         {
             @"\bexposure\s+(?:governs|decides|determines)\s+(?:only\s+)?accessibility\s+and\s+detachment\b|\baccessibility\s+and\s+detachment\s+only\b",
             "exposure deciding accessibility and detachment (superseded by the owner decision of 2026-12-12, option B with B1 (ii): exposure decides accessibility and cache scope, and an exported calculation inherits nothing from its reader)"
+        },
+        // A LOCAL-ONLY REFUSAL HAS NO REASON FIELD (owner decision of 2026-12-14, option (b)): the public enum
+        // `LocalOnlyPropertyReason` and the property `EvalError.LocalOnlyProperty.Reason`, which held its one remaining value
+        // `Exposure` on every refusal, are removed, and so is Lean's `LocalOnlyReason`, the defaulted fourth field of
+        // `Error.localOnlyProperty`. The refusal's exposure, with its required names, explains it. So no current text says
+        // that a `LocalOnlyProperty` error carries a reason, or names the removed member `Exposure` of either reason type.
+        {
+            @"\bLocalOnlyPropertyReason\.Exposure\b|\bLocalOnlyReason\.exposure\b|\bcarries\s+a\s+`?Reason`?\s+in\s+its\s+payload\b|\b(?:always\s+)?carries\s+the\s+(?:public\s+)?reason\s+`?Exposure`?",
+            "a LocalOnlyProperty error that carries a reason (removed by the owner decision of 2026-12-14, option (b): the enum LocalOnlyPropertyReason, the property EvalError.LocalOnlyProperty.Reason and Lean's LocalOnlyReason are gone, and the refusal's exposure explains it)"
         },
     };
 

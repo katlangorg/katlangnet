@@ -628,7 +628,7 @@ def rootRead : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1])] [.param "y"])] [(.dotCall (.dotCall (.resolve "F") "p" none) "Q" none)])
 
 #guard (match runResult rootRead with
-  | .error e => (match innermost e with | .localOnlyProperty _ "Q" _ _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "Q" _ => true | _ => false)
   | .ok _ => false)
 
 /- Since the owner decision of 2026-12-09 (Option B, THE NEVER-PASSING READ) the program is refused before it runs:
@@ -1248,7 +1248,7 @@ def consultedOutside : Expr :=
 theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult consultedOutside with
-  | .error e => (match innermost e with | .localOnlyProperty _ "Sub" _ _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "Sub" _ => true | _ => false)
   | .ok _ => false)
 
 /- Refused before it runs since the owner decision of 2026-12-09 (Option B): the open target's step `Sub` is
@@ -1385,7 +1385,7 @@ def refusedAtAdmission (program : Expr) (v : AdmissionViolation) : Bool :=
     `Lib.Sub`, which needs a call's `y`. -/
 def refusesSub (program : Expr) : Bool :=
   match runResult program with
-  | .error e => (match innermost e with | .localOnlyProperty "Lib" "Sub" _ _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty "Lib" "Sub" _ => true | _ => false)
   | .ok _ => false
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `open A, B` / `A = load('x.kat')` /
@@ -1690,7 +1690,7 @@ theorem captureTwoModules_hostBuilt_sourceDomain : SourceDomain captureTwoModule
 
 -- Outside the call the source tree refuses `R` itself …
 #guard (match runResult captureWitnessEscaped with
-  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
   | .ok _ => false)
 
 -- … while the copy without the requirement answers `5` inside the call, and its outside read `F.R` is
@@ -2291,7 +2291,7 @@ theorem capture_twoDeclarations_sourceDomain :
 
 #guard answers 5 (capture one one true call)
 #guard (match runResult (capture one one true callThenRead) with
-  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
   | .ok _ => false)
 -- The copy without the requirement answers `5` inside the call, and its outside read `F.R` is refused
 -- at the open walk's check of `Lib.Sub` (`refusesSub`); the admitted two-declaration control reaches

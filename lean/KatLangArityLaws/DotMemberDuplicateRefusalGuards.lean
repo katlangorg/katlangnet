@@ -62,7 +62,7 @@ def describe : Except Error Result → String
     | .duplicateProperty n => s!"duplicate {n}"
     | .divByZero => "div0"
     | .unknownName n => s!"unknownName {n}"
-    | .localOnlyProperty _ n _ _ => s!"localOnly {n}"
+    | .localOnlyProperty _ n _ => s!"localOnly {n}"
     | .fuelExhausted => "incomplete"
     | _ => "other error"
 

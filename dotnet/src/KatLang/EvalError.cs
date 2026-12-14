@@ -11,7 +11,7 @@ namespace KatLang;
 ///   | unknownName      : Ident → Error
 ///   | unknownProperty  : String → Ident → Error
 ///   | notPublicProperty : String → Ident → Error
-///   | localOnlyProperty : String → Ident → PropExposure → (reason : LocalOnlyReason := .exposure) → Error
+///   | localOnlyProperty : String → Ident → PropExposure → Error
 ///   | notAnAlgorithm   : String → Error
 ///   | illegalInOpen     : String → Error
 ///   | badOpenForm       : String → Error
@@ -251,19 +251,11 @@ public closed record EvalError
     /// <summary>
     /// Property exists but is local-only and the access site lies outside an owner of what it
     /// captures (structural dot access, an <c>open</c> path step, or an <c>open</c>-provided name),
-    /// or is declared only inside a conditional family's branches.
-    /// Lean: <c>localOnlyProperty</c> with its <c>LocalOnlyReason</c>.
+    /// or is declared only inside a conditional family's branches. The <see cref="Exposure"/>, with the
+    /// <see cref="RequiredParameters"/>, explains the refusal. Lean: <c>localOnlyProperty</c>.
     /// </summary>
     public sealed record LocalOnlyProperty(string ObjectDesc, string PropertyName, PropertyExposure Exposure) : EvalError
     {
-        /// <summary>
-        /// Why the refusal was made where <see cref="Exposure"/> does not say (Lean <c>LocalOnlyReason</c>):
-        /// <see cref="LocalOnlyPropertyReason.Exposure"/>, the enum's only member, on every refusal the evaluator
-        /// makes and on an error constructed from the other fields alone. Part of the error's equality, so a copy
-        /// keeps it and a reconstruction sets it.
-        /// </summary>
-        public LocalOnlyPropertyReason Reason { get; init; }
-
         /// <summary>
         /// For <see cref="PropertyExposure.LocalOnlyCapturedAncestorParameters"/>: the required
         /// ancestor-owned parameter names the refused member captures
@@ -274,7 +266,7 @@ public closed record EvalError
 
         /// <summary>Formats required names by content, independently of their collection representation.</summary>
         public override string ToString()
-            => $"LocalOnlyProperty {{ Span = {Span}, IsResourceLimit = {IsResourceLimit}, Code = {Code}, ObjectDesc = {ObjectDesc}, PropertyName = {PropertyName}, Exposure = {Exposure}, RequiredParameters = {(RequiredParameters is null ? "" : "[" + ExprNameRenderer.BoundedJoin(RequiredParameters, ", ") + "]")}, Reason = {Reason} }}";
+            => $"LocalOnlyProperty {{ Span = {Span}, IsResourceLimit = {IsResourceLimit}, Code = {Code}, ObjectDesc = {ObjectDesc}, PropertyName = {PropertyName}, Exposure = {Exposure}, RequiredParameters = {(RequiredParameters is null ? "" : "[" + ExprNameRenderer.BoundedJoin(RequiredParameters, ", ") + "]")} }}";
 
         public bool Equals(LocalOnlyProperty? other)
             => other is not null
@@ -283,7 +275,6 @@ public closed record EvalError
                 && ObjectDesc == other.ObjectDesc
                 && PropertyName == other.PropertyName
                 && Exposure == other.Exposure
-                && Reason == other.Reason
                 && (RequiredParameters is null
                     ? other.RequiredParameters is null
                     : other.RequiredParameters is not null
@@ -295,7 +286,6 @@ public closed record EvalError
                 ObjectDesc,
                 PropertyName,
                 Exposure,
-                Reason,
                 RequiredParameters is null ? 0 : RequiredParameters.Count);
     }
 
@@ -881,21 +871,4 @@ public closed record EvalError
             return true;
         }
     }
-}
-
-/// <summary>
-/// Why an <see cref="EvalError.LocalOnlyProperty"/> refusal was made where its
-/// <see cref="EvalError.LocalOnlyProperty.Exposure"/> does not say (Lean <c>LocalOnlyReason</c>; owner
-/// decisions of 2026-12-04 and 2026-12-07). The error code is <see cref="KatLangErrorCode.LocalOnlyProperty"/>.
-/// One member since the owner decision of 2026-12-12 (option B with B2): the two reasons of the retained alias's
-/// reuse refusal, which no refusal gave after that decision, were removed from the public API on 2026-12-13.
-/// </summary>
-public enum LocalOnlyPropertyReason
-{
-    /// <summary>
-    /// The refusal's exposure, with its required parameter names, states the reason. Every refusal has it, and so
-    /// does an error constructed without a reason: nothing assigns a reason from an error's names, exposure or
-    /// message.
-    /// </summary>
-    Exposure = 0,
 }

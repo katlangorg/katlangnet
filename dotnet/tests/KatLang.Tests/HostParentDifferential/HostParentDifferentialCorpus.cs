@@ -213,10 +213,10 @@ public static class HostParentDifferentialCorpus
     /// HP-29c's host-built tree, the S6 refusal's collision control: a conditional family named <c>an enclosing call</c>
     /// whose one branch declares <c>alias</c>, read as <c>an enclosing call.alias</c>. Reading a member declared only in
     /// branches is refused with the description, name and conditional exposure that HP-29a's placeholders had, and
-    /// with no required names; only the reason differed (<see cref="LocalOnlyPropertyReason.Exposure"/> here, the alias
-    /// reason there, removed from the public API on 2026-12-13; owner decision of 2026-12-04) until the owner decision of
-    /// 2026-12-12 (option B), since which HP-29a returns a value. <c>RetainedCellReuseMessageTests</c> pins
-    /// its message and payload from this same tree.
+    /// with no required names; only the reason differed (the exposure reason here, the alias reason there; owner
+    /// decision of 2026-12-04) until the owner decision of 2026-12-12 (option B), since which HP-29a returns a value. The
+    /// alias reason was removed from the public API on 2026-12-13, and the reason itself on 2026-12-14.
+    /// <c>RetainedCellReuseMessageTests</c> pins its message and payload from this same tree.
     /// </summary>
     internal static Expr ConditionalMemberWithTheUnnamedAliasFields()
         => Program([],
@@ -1731,12 +1731,13 @@ public static class HostParentDifferentialCorpus
             // with `aliasReuseRefusal`'s placeholder payload (`an enclosing call`, `alias`, conditional) and its own reason,
             // `unnamedAliasReuse` (owner decision of 2026-12-04), and the control, which puts the exported reader first, was
             // refused where its read of y occurred (unknownName y). HP-29c is host-built: a conditional member whose refusal
-            // has the payload's description, name and exposure, and the exposure reason, which adds no name to the shared payload.
+            // has the payload's description, name and exposure (and, until 2026-12-14, the exposure reason, which added no
+            // name to the shared payload).
             Judged("HP-29a", "S6: the exported reader reuses a retained alias cell with no property of its own and reads it, S[7, 1, 6] (refused with the placeholder payload (alias, conditional) and the reason unnamedAliasReuse until 2026-12-12)",
                 PropertylessAliasReuse, "P", "X");
             Judged("HP-29b", "S6 control: the exported reader first establishes the cell itself and reads y inside F's call, S[7, 6, 1] (unknownName y until 2026-12-12)",
                 PropertylessAliasReaderFirst, "P", "X");
-            cases.Add(new("HP-29c", "R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure and the exposure reason (alias, conditional)",
+            cases.Add(new("HP-29c", "R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure (alias, conditional)",
                 ConditionalMemberWithTheUnnamedAliasFields(), L<string>()));
 
             // HP-30: THE VALUE TERMINAL'S SECOND CHASE OVER A DOT-RESULT RECEIVER (Lean 18's coverage gap SRC_STATE). The bare

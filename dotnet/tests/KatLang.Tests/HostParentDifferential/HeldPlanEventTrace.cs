@@ -439,7 +439,7 @@ public static class HeldPlanEventTrace
           | .ok _ => "ok"
           | .error e =>
             match heldPlanUnwrap e with
-            | .localOnlyProperty _ name _ _ => "refused " ++ name
+            | .localOnlyProperty _ name _ => "refused " ++ name
             | inner => "error " ++ errCategory inner
 
         /-- The decision an event makes, run from its entry state: the classification for `route`, the entered call
@@ -496,7 +496,7 @@ public static class HeldPlanEventTrace
           let names := (state.zeroArgPropertyCache.map (·.1.propertyName)).eraseDups.mergeSort (fun a b => decide (a ≤ b))
           let failure? : List String := match outcome with
             | .error e => match heldPlanUnwrap e with
-              | .localOnlyProperty owner name _ _ => ["refused " ++ name, "refused " ++ owner]
+              | .localOnlyProperty owner name _ => ["refused " ++ name, "refused " ++ owner]
               | inner => ["error " ++ errCategory inner]
             | .ok _ => []
           let mut out : Array HeldPlanEvent := #[]

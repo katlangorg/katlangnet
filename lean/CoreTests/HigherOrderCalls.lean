@@ -2210,18 +2210,13 @@ def pcnExposure : PropExposure -> String
   | .localCapturedAncestorParams names => "captured [" ++ String.intercalate ", " names ++ "]"
   | other => s!"other {reprStr other}"
 
-/-- A local-only refusal's reason, as the neutral tree spells it: nothing for `.exposure`, the one reason since the
-    two alias reuse reasons were removed on 2026-12-13. -/
-def pcnReason : KatLang.LocalOnlyReason -> String
-  | .exposure => ""
-
 /-- The leaf of the neutral tree: the error kind and its payload. -/
 def pcnNeutralLeaf : Error -> String
   | .noMatchingBranch name => s!"noMatchingBranch {name}"
   | .arityMismatch expected actual => s!"arityMismatch {expected} {actual}"
   | .notAnAlgorithm description => s!"notAnAlgorithm {description}"
-  | .localOnlyProperty object member exposure reason =>
-      s!"localOnlyProperty {object} {member} {pcnExposure exposure}{pcnReason reason}"
+  | .localOnlyProperty object member exposure =>
+      s!"localOnlyProperty {object} {member} {pcnExposure exposure}"
   | .badOpenForm reason => s!"badOpenForm {reason}"
   | .illegalInEval reason => s!"illegalInEval {reason}"
   | .unknownName name => s!"unknownName {name}"

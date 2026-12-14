@@ -97,7 +97,7 @@ counted arity, branch input arity and branch output arity stay distinct.
 | unknownName | UnknownName | unknownName | Comparable: name | None |
 | unknownProperty | UnknownProperty | unknownProperty | Partial: property name | Rendered object description |
 | notPublicProperty | NotPublicProperty | notPublicProperty | Partial: property name | Rendered object description |
-| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind. Until 2026-12-13 it was followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons, which no evaluation gave after the owner decision of 2026-12-12 and which were then removed from both engines. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
+| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, and nothing else. Until 2026-12-13 it was followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons, which no evaluation gave after the owner decision of 2026-12-12 and which were then removed from both engines. The reason field itself, whose one remaining value added no name, was removed from both engines on 2026-12-14 (owner decision, option (b)): the error is its description, name and exposure. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
 | ambiguousOpen | AmbiguousOpen | ambiguousOpen | Partial: name | Rendered provider descriptions |
 | duplicateProperty | DuplicateProperty | duplicateProperty | Comparable: name | None |
 | unresolvedImplicitParams | UnresolvedImplicitParams | unresolvedImplicitParams | Comparable: ordered parameter names | Implicit diagnostic provenance |
@@ -1283,6 +1283,15 @@ named captured and the default exported payloads. The C# message names the faile
 former text (`RetainedCellReuseMessageTests`, `LocalOnlyReasonPublicContractTests`). Because a
 three-argument Lean pattern matches only the default reason, `LeanLocalOnlyReasonPatternTests`
 rejects such patterns in the maintained Lean modules and the C# Lean emitters.
+
+*(2026-12-13 and 2026-12-14: no evaluation gives either alias reason since the owner decision
+of 2026-12-12. Both reasons were removed on 2026-12-13, with `LocalOnlyReasonPublicContractTests`
+and the pattern guard `LeanLocalOnlyReasonPatternTests`; `RetainedCellReuseMessageTests` keeps
+the messages that the exposure explains. On 2026-12-14 (owner decision, option (b)) the reason
+itself was removed from both engines: Lean's `LocalOnlyReason` and the field of
+`Error.localOnlyProperty`, and C#'s enum `LocalOnlyPropertyReason` and
+`EvalError.LocalOnlyProperty.Reason`. The payload is the name and the exposure kind, and a
+three-argument Lean pattern matches every refusal.)*
 
 **Normalization.** Each consumption is one text:
 `record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.

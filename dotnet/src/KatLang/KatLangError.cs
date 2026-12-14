@@ -58,7 +58,7 @@ public sealed class KatLangError
     /// <summary>
     /// The error beneath every <see cref="EvalError.WithContext"/> frame of <see cref="Source"/>: the
     /// failure's own structured payload, such as the <see cref="EvalError.LocalOnlyProperty"/> of a
-    /// refused read of a local-only member with its <see cref="EvalError.LocalOnlyProperty.Reason"/>, without walking
+    /// refused read of a local-only member with its <see cref="EvalError.LocalOnlyProperty.Exposure"/>, without walking
     /// <see cref="EvalError.WithContext.Inner"/>.
     /// <list type="bullet">
     /// <item>When <see cref="Source"/> is a context frame, this is the original instance its innermost

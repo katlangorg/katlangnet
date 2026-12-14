@@ -652,24 +652,13 @@ inductive MissingOutputOrigin where
   | nested
   deriving Repr, DecidableEq
 
-/-- WHY a `localOnlyProperty` refusal refuses (C# `LocalOnlyPropertyReason`, the public
-    `EvalError.LocalOnlyProperty.Reason`): its exposure, with its required names, states the reason.
-    `exposure` is the one reason. The two alias reuse reasons (owner decisions of 2026-12-04 and
-    2026-12-07), given only by the reuse judgment of retained cells that the owner decision of
-    2026-12-12 (option B) deleted, were removed on 2026-12-13 with that judgment's bookkeeping
-    (owner sub-decision B2). -/
-inductive LocalOnlyReason where
-  | exposure
-  deriving Repr, DecidableEq
-
 inductive Error where
   | unknownName      : Ident -> Error
   | unknownProperty  : String -> Ident -> Error        -- object desc, property name
   | notPublicProperty : String -> Ident -> Error       -- object desc, property name (exists but private)
-  /-- Object desc, property name, exposure and the refusal's `LocalOnlyReason`. The reason
-      defaults to `.exposure`, its one value, so a refusal written with three arguments has it, and
-      a three-argument pattern, which Lean fills with that default, matches every refusal. -/
-  | localOnlyProperty : String -> Ident -> PropExposure -> (reason : LocalOnlyReason := .exposure) -> Error
+  /-- Object desc, property name and exposure. The exposure, with the required names it carries,
+      explains the refusal (C# `EvalError.LocalOnlyProperty`). -/
+  | localOnlyProperty : String -> Ident -> PropExposure -> Error
   | notAnAlgorithm   : String -> Error          -- an invoking position received no callable identity (Q-06)
   | illegalInOpen    : String -> Error                -- semantic restriction (e.g., builtin not allowed)
   | badOpenForm      : String -> Error                -- syntactic form not allowed in open

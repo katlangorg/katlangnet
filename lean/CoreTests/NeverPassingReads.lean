@@ -49,7 +49,7 @@ def branchOnly (member : Ident) : Ident × NeverPassingReason × NeverPassingSit
 /-- The member a run's innermost `LocalOnlyProperty` refusal names, whatever its receiver's display. -/
 def innermostLocalOnlyMember : Error → Option Ident
   | .withContext _ inner => innermostLocalOnlyMember inner
-  | .localOnlyProperty _ name _ _ => some name
+  | .localOnlyProperty _ name _ => some name
   | _ => none
 
 /-- The member a run's `LocalOnlyProperty` refusal names; `none` for a success or another error. -/

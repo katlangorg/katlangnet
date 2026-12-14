@@ -802,7 +802,7 @@ public class HostParentDifferentialTests
     /// dot-result receiver (and its inert control) by
     /// VALUE, 7 each time; HP-31a…c fail as the activation experiment recorded (arity; missing output twice) and HP-31d returns
     /// F(10) + F(20) = 116 + 196 = 312 (each F(x) = 36 + 8x). Every one is comparable and judged by Lean's exposure judgment.
-    /// HP-29c, host-built and so not judged, is pinned by <see cref="UnnamedAliasCollisionControl_CSharpObservesTheExposureReason"/>.
+    /// HP-29c, host-built and so not judged, is pinned by <see cref="UnnamedAliasCollisionControl_CSharpObservesTheConditionalPayload"/>.
     /// </summary>
     [Theory]
     [InlineData("HP-29a", "ok raw=S[7, 1, 6] n=3", null, new string[0], new int[0])]
@@ -826,13 +826,14 @@ public class HostParentDifferentialTests
 
     /// <summary>
     /// THE S6 REFUSAL'S COLLISION CONTROL HP-29c, C# half, written by hand: a host-built conditional family's member whose
-    /// refusal has the description, name and exposure of HP-29a's former placeholders and the exposure reason, so its
-    /// shared payload has no reason name, where HP-29a's ended with <c>unnamedAliasReuse</c> until 2026-12-12. The root
+    /// refusal has the description, name and exposure of HP-29a's former placeholders, so its shared payload is that name
+    /// and exposure kind alone, where HP-29a's ended with <c>unnamedAliasReuse</c> until 2026-12-12 (the error's reason
+    /// field, which held the exposure reason here, was removed on 2026-12-14). The root
     /// reads a conditional branch's member from outside the branch, a refusal of member accessibility that stays; the
     /// generated guards require Lean's evaluator to observe the same on the same tree.
     /// </summary>
     [Fact]
-    public void UnnamedAliasCollisionControl_CSharpObservesTheExposureReason()
+    public void UnnamedAliasCollisionControl_CSharpObservesTheConditionalPayload()
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-29c");
         Assert.Null(hostCase.Divergence);

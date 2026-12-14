@@ -56,7 +56,7 @@ public enum KatLangErrorCode
     /// <summary>A property exists but is not public (<see cref="EvalError.NotPublicProperty"/>).</summary>
     NotPublicProperty = 3,
 
-    /// <summary>A property exists but is local-only and cannot be accessed structurally (<see cref="EvalError.LocalOnlyProperty"/>), or a written read can never pass its owner's access check where it is written and is refused before anything runs (<see cref="DiagnosticCode.LocalOnlyProperty"/>). Until the owner decision of 2026-12-12 (option B) the code also covered the refused reuse of a retained alias binding by a detached reader, marked by two alias reasons of <see cref="LocalOnlyPropertyReason"/> that were removed from the public API on 2026-12-13.</summary>
+    /// <summary>A property exists but is local-only and cannot be accessed structurally (<see cref="EvalError.LocalOnlyProperty"/>), or a written read can never pass its owner's access check where it is written and is refused before anything runs (<see cref="DiagnosticCode.LocalOnlyProperty"/>). For an evaluation error, <see cref="EvalError.LocalOnlyProperty.Exposure"/> and any <see cref="EvalError.LocalOnlyProperty.RequiredParameters"/> explain the refusal.</summary>
     LocalOnlyProperty = 4,
 
     /// <summary>

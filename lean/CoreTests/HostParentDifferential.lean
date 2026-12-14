@@ -90,7 +90,7 @@ partial def errCategory : Error -> String
   | .noMatchingBranch _ => "branch"
   | .unknownProperty _ _ => "unknownProperty"
   | .notPublicProperty _ _ => "notPublicProperty"
-  | .localOnlyProperty _ _ _ _ => "localOnlyProperty"
+  | .localOnlyProperty _ _ _ => "localOnlyProperty"
   | .notAnAlgorithm _ => "notAnAlgorithm"
   | .illegalInOpen _ => "illegalInOpen"
   | .badOpenForm _ => "badOpenForm"
@@ -121,11 +121,6 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
-/-- A local-only refusal's reason beside its exposure: nothing for `.exposure`, the one reason since the two alias
-    reuse reasons were removed on 2026-12-13 (C#: `MetamorphicErrorDetail`, `LocalOnlyPropertyReason`). -/
-def reasonNames : LocalOnlyReason -> List String
-  | .exposure => []
-
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -135,8 +130,7 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .unknownName name => some { kind := "unknownName", names := [name] }
   | .unknownProperty _ name => some { kind := "unknownProperty", names := [name] }
   | .notPublicProperty _ name => some { kind := "notPublicProperty", names := [name] }
-  | .localOnlyProperty _ name exposure reason =>
-      some { kind := "localOnlyProperty", names := [name, exposureKind exposure] ++ reasonNames reason }
+  | .localOnlyProperty _ name exposure => some { kind := "localOnlyProperty", names := [name, exposureKind exposure] }
   | .ambiguousOpen name _ => some { kind := "ambiguousOpen", names := [name] }
   | .duplicateProperty name => some { kind := "duplicateProperty", names := [name] }
   | .unresolvedImplicitParams names => some { kind := "unresolvedImplicitParams", names := names }
@@ -465,7 +459,7 @@ def heldPlanVerdictOf {α : Type} : Except Error α → String
   | .ok _ => "ok"
   | .error e =>
     match heldPlanUnwrap e with
-    | .localOnlyProperty _ name _ _ => "refused " ++ name
+    | .localOnlyProperty _ name _ => "refused " ++ name
     | inner => "error " ++ errCategory inner
 
 /-- The decision an event makes, run from its entry state: the classification for `route`, the entered call
@@ -522,7 +516,7 @@ def heldPlanTrace (identity : Bool) (c : ProgramCase) : Option (EvalState × Lis
   let names := (state.zeroArgPropertyCache.map (·.1.propertyName)).eraseDups.mergeSort (fun a b => decide (a ≤ b))
   let failure? : List String := match outcome with
     | .error e => match heldPlanUnwrap e with
-      | .localOnlyProperty owner name _ _ => ["refused " ++ name, "refused " ++ owner]
+      | .localOnlyProperty owner name _ => ["refused " ++ name, "refused " ++ owner]
       | inner => ["error " ++ errCategory inner]
     | .ok _ => []
   let mut out : Array HeldPlanEvent := #[]
@@ -3515,7 +3509,7 @@ def hp_29b : Expr :=
 #guard cacheTotal hp_29b == some 2
 #guard heldPlanEvents hp_29b == some []
 
--- HP-29c: R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure and the exposure reason (alias, conditional)
+-- HP-29c: R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure (alias, conditional)
 def hp_29c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "an enclosing call" (.conditional none [] [⟨.bind "x", (alg [] [] [privateProp "alias" (alg [] [] [] [.num 1])] [.num 0])⟩])] [(.dotCall (.resolve "an enclosing call") "alias" none)]))
 #guard obs hp_29c == "err localOnlyProperty"

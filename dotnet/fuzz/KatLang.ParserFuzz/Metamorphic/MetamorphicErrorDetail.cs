@@ -66,7 +66,7 @@ internal sealed record MetamorphicErrorDetail(
             EvalError.UnknownProperty e => Fields("unknownProperty", "unknownProperty", [e.PropertyName], partial: true),
             EvalError.NotPublicProperty e => Fields("notPublicProperty", "notPublicProperty", [e.PropertyName], partial: true),
             EvalError.LocalOnlyProperty e => Fields("localOnlyProperty", "localOnlyProperty",
-                [e.PropertyName, Exposure(e.Exposure), .. Reason(e.Reason)], partial: true),
+                [e.PropertyName, Exposure(e.Exposure)], partial: true),
             EvalError.AmbiguousOpen e => Fields("ambiguousOpen", "ambiguousOpen", [e.Name], partial: true),
             EvalError.DuplicateProperty e => Fields("duplicateProperty", "duplicateProperty", [e.Name]),
             EvalError.UnresolvedImplicitParams e => Fields("unresolvedImplicitParams", "unresolvedImplicitParams", [.. e.ParamNames]),
@@ -151,13 +151,5 @@ internal sealed record MetamorphicErrorDetail(
         PropertyExposure.LocalOnlyCapturedAncestorParameters => "captured",
         PropertyExposure.LocalOnlyConditionalAlgorithm => "conditional",
         _ => throw new ArgumentOutOfRangeException(nameof(exposure)),
-    };
-
-    // A refusal's reason beside its exposure (Lean `reasonNames`): nothing for Exposure, the one reason since the two
-    // alias reuse reasons were removed on 2026-12-13, so every refusal the exposure explains keeps its earlier names.
-    private static string[] Reason(LocalOnlyPropertyReason reason) => reason switch
-    {
-        LocalOnlyPropertyReason.Exposure => [],
-        _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 }

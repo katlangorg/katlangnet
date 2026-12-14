@@ -47,7 +47,7 @@ def describe : Except Error Result → String
     | .notPublicProperty _ n => s!"notPublic {n}"
     | .illegalInOpen _ => "illegalInOpen"
     | .illegalInEval _ => "illegalInEval"
-    | .localOnlyProperty _ n _ _ => s!"localOnly {n}"
+    | .localOnlyProperty _ n _ => s!"localOnly {n}"
     | .ambiguousOpen n _ => s!"ambiguousOpen {n}"
     | .fuelExhausted => "incomplete"
     | _ => "other error"
