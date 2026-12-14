@@ -17,6 +17,14 @@ namespace KatLang.Tests;
 /// The inner materialization inherits the outer entry if it keeps the raw block by reference again. If it rebuilds
 /// its own open list, its block has a fresh entry. The success cases check the actual views and facts.</para>
 ///
+/// <para>Since MOD-10's owner decision of 2026-12-14 (option (c)) a refusal no module of the unit can change is reported
+/// before any clause is selected, with nothing fetched: an unresolvable step of a written block, a name it leaves
+/// undeclared and a Grace marker on an explicit parameter are such refusals. So the unshared tree of a refused shape stops
+/// at the eager passes, whose diagnostic list is the source's parse errors, by code, span and message, in order. The shared
+/// tree does not: host-built content that places one body at several places of the unit gives what the body declares no
+/// one site, so its verdicts wait for the selection (MOD-10 § What waits), and the refusal it gets then is one of the
+/// unshared tree's diagnostics.</para>
+///
 /// <para>Construction needs the RAW tree: no public entry elaborates a host-built raw tree with loads
 /// (<see cref="Parser.ParseAsync"/> takes source text, and a region materializes from the raw body it recorded).
 /// The test gives the shared tree to the loader, completes the production front-end passes with
@@ -230,10 +238,20 @@ public class DeferredSharedOpenTargetBlockTests
         Assert.Null(AstStructuralPreflight.Check(input.Current, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.FullyRecursive));
         var modules = loader.ModuleUnits.BeginOperation();
         var deferred = loader.DeferredRegionCount > 0;
+        var fetchedBeforeThePasses = host.Fetches;
         var rejected = FrontEndPipeline.CompleteBeforeExposure(input, diagnostics, null, modules,
             deferred, null, out var deferredOperation, CancellationToken.None);
         Assert.Null(rejected);
-        Assert.Empty(diagnostics);
+        if (diagnostics.Count > 0)
+        {
+            // MOD-10, option (c): the eager passes report what no module of the unit can change, with nothing fetched.
+            Assert.True(deferred, "a program with nothing deferred reported diagnostics");
+            Assert.Equal(fetchedBeforeThePasses, host.Fetches);
+            var first = diagnostics.First();
+            Assert.NotNull(first.Span);
+            return new($"{BeforeSelection}{first.Code}: {first.Message}", first.Span, DiagnosticList(diagnostics.Select(
+                static diagnostic => (diagnostic.Code.ToString(), diagnostic.Span, diagnostic.Message))));
+        }
         var exposed = PropertyExposureResolver.ResolveCompilation(input.Take(), null, null, modules, input.TakeExposureElaborations(), CancellationToken.None);
         modules.Publish(deferredOperation?.Freeze());
         var program = new Expr.AlgorithmExpr(exposed);
@@ -260,7 +278,24 @@ public class DeferredSharedOpenTargetBlockTests
         return outcome;
     }
 
-    private sealed record StagedOutcome(string Text, SourceSpan? Span = null);
+    /// <summary>
+    /// One staged outcome: the value, the selected unit's refusal, or the refusal of the eager passes before any selection,
+    /// whose whole diagnostic list <paramref name="Diagnostics"/> holds: code, span and message per entry, in order, the
+    /// entries separated by <see cref="EntrySeparator"/> (a message may hold a line break).
+    /// </summary>
+    private sealed record StagedOutcome(string Text, SourceSpan? Span = null, string? Diagnostics = null);
+
+    /// <summary>The separator of the entries of a diagnostic list: the ASCII record separator, which no message holds.</summary>
+    private const char EntrySeparator = '\u001E';
+
+    /// <summary>The prefix of an outcome the eager passes refused before any clause was selected (MOD-10, option (c)).</summary>
+    private const string BeforeSelection = "refused before selection ";
+
+    private static string DiagnosticList(IEnumerable<(string Code, SourceSpan? Span, string Message)> diagnostics)
+        => string.Join(EntrySeparator, diagnostics.Select(static diagnostic => $"{diagnostic.Code} {diagnostic.Span}: {diagnostic.Message}"));
+
+    /// <summary>How many downloads a staged run of the unused module's program makes: one, or none when refused before selection.</summary>
+    private static int FetchesOf(StagedOutcome outcome) => outcome.Text.StartsWith(BeforeSelection, StringComparison.Ordinal) ? 0 : 1;
 
     private static StagedOutcome Outcome(EvalResult<IReadOnlyList<Decimal128>> result)
     {
@@ -301,8 +336,32 @@ public class DeferredSharedOpenTargetBlockTests
     }
 
     /// <summary>
-    /// The staged outcome agrees with the source's: the same value, or the same single refusal, which the engine reports
-    /// as its one error with the call context in front of the message.
+    /// The shared tree's outcome agrees with the unshared tree's: the same value or the same refusal. Where the unshared
+    /// tree is refused before selection, the shared tree is refused when the unit is selected, with one of the unshared
+    /// tree's diagnostics: host-built content that places one body at several places of the unit gives what the body
+    /// declares no one site, so its verdicts wait for the selection (MOD-10 § What waits), and a materialization stops at
+    /// the first pass that refuses it.
+    /// </summary>
+    private static void AssertAgreesWithTheUnsharedTree(StagedOutcome unshared, StagedOutcome shared)
+    {
+        if (!unshared.Text.StartsWith(BeforeSelection, StringComparison.Ordinal))
+        {
+            Assert.Equal(unshared, shared);
+            return;
+        }
+
+        Assert.StartsWith("refused ", shared.Text, StringComparison.Ordinal);
+        Assert.False(shared.Text.StartsWith(BeforeSelection, StringComparison.Ordinal), "the shared tree was refused before selection");
+        var separator = shared.Text.IndexOf(": ", StringComparison.Ordinal);
+        var diagnostic = DiagnosticList([(shared.Text["refused ".Length..separator], shared.Span, shared.Text[(separator + 2)..])]);
+        Assert.NotNull(unshared.Diagnostics);
+        Assert.Contains(diagnostic, unshared.Diagnostics.Split(EntrySeparator));
+    }
+
+    /// <summary>
+    /// The staged outcome agrees with the source's: the same value, the same single refusal, which the engine reports
+    /// as its one error with the call context in front of the message, or the same parse errors, by code, span and message
+    /// in order, for a refusal before selection.
     /// </summary>
     private static void AssertAgreesWithTheSource(StagedOutcome result, RunResult normal)
     {
@@ -310,6 +369,13 @@ public class DeferredSharedOpenTargetBlockTests
         if (staged.StartsWith("value ", StringComparison.Ordinal))
         {
             Assert.Equal(staged["value ".Length..], Assert.IsType<RunResult.Success>(normal).ToDisplayString());
+            return;
+        }
+
+        if (staged.StartsWith(BeforeSelection, StringComparison.Ordinal))
+        {
+            var parse = Assert.IsType<RunResult.ParseFailure>(normal);
+            Assert.Equal(result.Diagnostics, DiagnosticList(parse.Errors.Select(static error => (error.Code.ToString(), error.Span, error.Message))));
             return;
         }
 
@@ -322,9 +388,12 @@ public class DeferredSharedOpenTargetBlockTests
         Assert.EndsWith(staged[(separator + 2)..], error.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The block's unresolvable step: the inner unit's rows then read <c>Y</c>, which nothing declares.</summary>
+    /// <summary>
+    /// The block's unresolvable step: the inner unit's rows then read <c>Y</c>, which nothing declares. Neither verdict is one
+    /// a module of the unit can change, so the eager passes report both before selection, the resolver's first.
+    /// </summary>
     private const string Refused =
-        "refused UndeclaredIdentifier: Identifier 'Y' is used in conditional branch '{0}', but it is not declared in the branch pattern.";
+        BeforeSelection + "UndeclaredIdentifier: Identifier 'Y' is used in conditional branch '{0}', but it is not declared in the branch pattern.";
 
     private static string RefusedIn(string branch) => string.Format(System.Globalization.CultureInfo.InvariantCulture, Refused, branch);
 
@@ -338,7 +407,8 @@ public class DeferredSharedOpenTargetBlockTests
 
     /// <summary>
     /// The oracle the probe compares with is sound: the raw tree staged WITHOUT the sharing runs exactly as the source
-    /// parsed and run normally — the value, or the same refusal — and downloads the unused module once.
+    /// parsed and run normally — the value, or the same refusal — and downloads the unused module once, or never when the
+    /// refusal comes before selection.
     /// </summary>
     [Theory]
     [MemberData(nameof(DeferredCases))]
@@ -348,16 +418,18 @@ public class DeferredSharedOpenTargetBlockTests
         var normal = await RunSource(source);
         var host = new ModuleHost();
         var staged = await StageAndRun(source, position, share: false, host);
-        Assert.Equal(1, host.Fetches);
+        Assert.Equal(FetchesOf(staged), host.Fetches);
         Assert.StartsWith(expected, staged.Text, StringComparison.Ordinal);
         AssertAgreesWithTheSource(staged, normal);
     }
 
     /// <summary>
     /// THE PROBE, now the regression of its finding (see the class summary): the shared tree elaborates eagerly, each unit
-    /// materializes, and the program gives what the unshared tree and the source give — 12, or the inner unit's refusal of
-    /// the unresolvable step. With the block held by a branch the inner unit keeps by reference, the inner unit reads the
-    /// outer unit's completed entry for it (it receives that unit's views), and nothing of that is observable.
+    /// materializes, and the program gives what the unshared tree and the source give — 12, or the refusal of the
+    /// unresolvable step, which the unshared text reports before selection (MOD-10, option (c)) and the shared tree, whose
+    /// block has no one site, when its unit is selected (<see cref="AssertAgreesWithTheUnsharedTree"/>). With the block
+    /// held by a branch the inner unit keeps by reference, the inner unit reads the outer unit's completed entry for it (it
+    /// receives that unit's views), and nothing of that is observable.
     /// </summary>
     [Theory]
     [MemberData(nameof(DeferredCases))]
@@ -367,10 +439,11 @@ public class DeferredSharedOpenTargetBlockTests
         var source = Source(position, innerStep);
         var host = new ModuleHost();
         var shared = await StageAndRun(source, position, share: true, host);
-        Assert.Equal(await StageAndRun(source, position, share: false, new ModuleHost()), shared);
-        Assert.StartsWith(expected, shared.Text, StringComparison.Ordinal);
-        Assert.Equal(1, host.Fetches);
-        AssertAgreesWithTheSource(shared, await RunSource(source));
+        var unshared = await StageAndRun(source, position, share: false, new ModuleHost());
+        AssertAgreesWithTheUnsharedTree(unshared, shared);
+        Assert.StartsWith(expected, unshared.Text, StringComparison.Ordinal);
+        Assert.Equal(FetchesOf(shared), host.Fetches);
+        AssertAgreesWithTheSource(unshared, await RunSource(source));
     }
 
     /// <summary>
@@ -475,14 +548,14 @@ public class DeferredSharedOpenTargetBlockTests
             1, "value 11"
         },
         {
-            "the inner validator rejects a missing step on the inherited block",
+            "a missing step on the block an inner unit inherits, refused before selection",
             Unit(KeptBranch("K", BlockWithOpen, "S", "j + Y") + PlaceholderKeeping("G", "H2", "Q", BlockWithOpen, "Nope", "k"), "K(5) + G(1)") + "F(1)\n",
-            1, "refused UnresolvedOpenTarget:"
+            1, BeforeSelection + "UnresolvedOpenTarget:"
         },
         {
-            "the kept branch reports after an earlier placeholder",
+            "the kept branch's missing step after an earlier placeholder, refused before selection",
             Unit(PlaceholderKeeping("G", "H2", "Q", Block, "S", "k + Y") + KeptBranch("K", Block, "Nope", "j"), "K(5) + G(1)") + "F(1)\n",
-            1, "refused UnresolvedOpenTarget:"
+            1, BeforeSelection + "UnresolvedOpenTarget:"
         },
         {
             "a placeholder before the kept branch",
@@ -507,10 +580,11 @@ public class DeferredSharedOpenTargetBlockTests
         Assert.NotEmpty(shape);
         var host = new ModuleHost();
         var outcome = await StageAndRun(source, SharedHeads(share: true, shared), host);
-        Assert.Equal(await StageAndRun(source, SharedHeads(share: false, 0), new ModuleHost()), outcome);
-        Assert.StartsWith(expected, outcome.Text, StringComparison.Ordinal);
-        Assert.Equal(1, host.Fetches);
-        AssertAgreesWithTheSource(outcome, await RunSource(source));
+        var unshared = await StageAndRun(source, SharedHeads(share: false, 0), new ModuleHost());
+        AssertAgreesWithTheUnsharedTree(unshared, outcome);
+        Assert.StartsWith(expected, unshared.Text, StringComparison.Ordinal);
+        Assert.Equal(FetchesOf(outcome), host.Fetches);
+        AssertAgreesWithTheSource(unshared, await RunSource(source));
     }
 
     [Fact]
@@ -555,9 +629,18 @@ public class DeferredSharedOpenTargetBlockTests
         // Give both reaches K's actual source object, including the invalid marker's span.
         var shared = await StageAndRun(source, raw => RawTree(raw, InnerPosition.KeptBranchInPlaceholder, share: true), new ModuleHost());
         var unshared = await StageAndRun(source, raw => raw, new ModuleHost());
+        // The unshared text is refused before selection at both written markers (MOD-10, option (c)). The shared block has
+        // no one site, so its verdict waits, and the outer unit reports the marker at the kept occurrence when selected.
+        Assert.StartsWith(BeforeSelection + "InvalidGraceMarker:", unshared.Text, StringComparison.Ordinal);
+        Assert.NotNull(unshared.Diagnostics);
+        Assert.Equal(2, unshared.Diagnostics.Split(EntrySeparator).Length);
         Assert.StartsWith("refused InvalidGraceMarker:", shared.Text, StringComparison.Ordinal);
-        Assert.Equal(unshared, shared);
-        AssertAgreesWithTheSource(shared, await RunSource(source));
+        var marker = source.IndexOf("~x", source.IndexOf("K(j) = { open", StringComparison.Ordinal), StringComparison.Ordinal);
+        var line = source[..marker].Count(static character => character == '\n') + 1;
+        var column = marker - source.LastIndexOf('\n', marker - 1);
+        Assert.Equal(new SourceSpan(line, column, line, column + 2), shared.Span);
+        AssertAgreesWithTheUnsharedTree(unshared, shared);
+        AssertAgreesWithTheSource(unshared, await RunSource(source));
     }
 
     /// <summary>

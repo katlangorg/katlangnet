@@ -2912,9 +2912,10 @@ internal static partial class ImplicitArgumentResolver
         IReadOnlyList<ParameterPattern> signature,
         ParameterSignatureViolation violation,
         IReadOnlyList<LiftedDependency> deps,
-        ResolverWalkMemos memos)
+        ResolverWalkMemos memos,
+        ResolverLevel level)
     {
-        if (memos.Diagnostics is not { } diagnostics)
+        if ((memos.Diagnostics ?? FixedListVerdicts(level, memos)) is not { } diagnostics)
             return;
         var (message, reference) = DescribeInvalidLiftedSignature(signature, violation, deps);
         diagnostics.Add(new Diagnostic(message, DiagnosticSeverity.Error, reference?.Span ?? memos.Run.ImportSite)
@@ -4010,10 +4011,9 @@ internal static partial class ImplicitArgumentResolver
 
     /// <summary>
     /// The bag a forwarding refusal of a loading clause's provisional text is reported into when no module of the clause can
-    /// change it (MOD-10, <see cref="FixedVerdicts"/>): the callee <paramref name="callee"/> names is found by the owner walk,
-    /// and is written outside the clause. When
-    /// <paramref name="readsBindings"/> (a parameter forwarding cannot supply), every level of the clause from the site up
-    /// writes its parameters. Null otherwise, and everywhere but such a text: the refusal waits for the clause's selection.
+    /// change it (MOD-10, <see cref="FixedVerdicts"/>). The callee and its signature must be fixed, as must the enclosing
+    /// bindings when <paramref name="readsBindings"/>. An isolated load in an unread property can affect none of them.
+    /// Otherwise the refusal waits for selection.
     /// </summary>
     private static DiagnosticBag? FixedForwardingVerdicts(Expr callee, ResolverWalkMemos memos, bool readsBindings)
     {
@@ -4021,6 +4021,32 @@ internal static partial class ImplicitArgumentResolver
             return null;
         var site = context.Operation.LookupLevel(context.Key);
         return fixedVerdicts.FixesDeclaration(site, callee, readsBindings) ? fixedVerdicts.Diagnostics : null;
+    }
+
+    /// <summary>
+    /// The bag a verdict about the parameter list <paramref name="level"/> infers is reported into in a loading clause's
+    /// provisional text when no module of the clause can change that list, nor any list or callee it reads (MOD-10,
+    /// <see cref="FixedVerdicts.FixesList"/>: every callee the body lifts is read by a name its text reads). Null otherwise,
+    /// and everywhere but such a text: the verdict waits for the clause's selection.
+    /// </summary>
+    private static DiagnosticBag? FixedListVerdicts(ResolverLevel? level, ResolverWalkMemos memos)
+    {
+        if (memos.Run.FixedVerdicts is not { } fixedVerdicts || level?.StaticContext is not { } context)
+            return null;
+        return fixedVerdicts.FixesList(context.Operation.LookupLevel(context.Key)) ? fixedVerdicts.Diagnostics : null;
+    }
+
+    /// <summary>
+    /// The bag a verdict about what <paramref name="read"/>, written in the body the walk is inside, denotes — a declaration
+    /// it names and that declaration's signature, or a parameter — is reported into in a loading clause's provisional text
+    /// when no module of the clause can change it (MOD-10, <see cref="FixedVerdicts.FixesReceiver"/>): it reads no module
+    /// name and no directive, and the lists around the body are fixed. Null otherwise: the verdict waits.
+    /// </summary>
+    private static DiagnosticBag? FixedReadVerdicts(Expr read, ResolverWalkMemos memos)
+    {
+        if (memos.Run.FixedVerdicts is not { } fixedVerdicts || memos.Run.Level?.StaticContext is not { } context)
+            return null;
+        return fixedVerdicts.FixesReceiver(context.Operation.LookupLevel(context.Key), read) ? fixedVerdicts.Diagnostics : null;
     }
 
     /// <summary>

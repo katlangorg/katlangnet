@@ -218,18 +218,35 @@ public class RejectedOpenTargetBlockTests
     }
 
     [Fact]
-    public async Task LoadDirectiveHoldingABlockPath_InALoadBearingBranch_FailsOnlyWhenSelected()
+    public async Task LoadDirectiveHoldingABlockPath_InALoadBearingBranch_IsRefusedBeforeSelection()
     {
-        // A deferred unit is validated when it is selected; the directive's refusal is then the selection's error.
+        // The directive's written form decides its refusal whatever a module holds, so it is a fixed verdict of the
+        // deferred unit: the document is refused before any clause is selected, with nothing fetched, exactly as where the
+        // same directive loads eagerly (MOD-10, owner decision of 2026-12-14, option (c)). Until then the unselected
+        // `F(3)` gave 3 and the selected `F(0)` failed with the selection's error.
         const string source = "F(0) = {\n    open load({ public X = 1 }.X)\n    1\n}\nF(n) = n\n";
-        var options = ModuleOptions();
-        Assert.Empty((await Parser.ParseAsync(source + "F(3)", options)).Diagnostics);
-        Assert.Equal("3", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source + "F(3)", options)).ToDisplayString());
+        var fetches = 0;
+        var options = new RunOptions
+        {
+            AllowedHosts = ["mods.test"],
+            DownloadCode = (_, _) =>
+            {
+                fetches++;
+                return ValueTask.FromResult("public Sub = { public Q = 9 }");
+            },
+        };
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source + "F(0)", options));
-        var error = Assert.Single(failure.Errors);
-        Assert.Equal(KatLangErrorCode.InvalidLoadDirective, error.Code);
-        Assert.Equal(new SourceSpan(2, 10, 2, 34), error.Span);
+        foreach (var call in new[] { "F(3)", "F(0)" })
+        {
+            var parsed = await Parser.ParseAsync(source + call, options);
+            var diagnostic = Assert.Single(parsed.Diagnostics);
+            Assert.Equal(DiagnosticCode.InvalidLoadDirective, diagnostic.Code);
+            Assert.Equal("load URL must be a literal (non-dynamic).", diagnostic.Message);
+            Assert.Equal(new SourceSpan(2, 10, 2, 34), diagnostic.Span);
+            AssertRefusedLike(parsed, await KatLangEngine.RunAsync(source + call, options));
+        }
+
+        Assert.Equal(0, fetches);
     }
 
     // ── The corresponding valid targets are unchanged ──

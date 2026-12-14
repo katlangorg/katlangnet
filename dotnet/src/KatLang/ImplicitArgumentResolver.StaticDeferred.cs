@@ -107,7 +107,7 @@ internal static partial class ImplicitArgumentResolver
     /// (<c>PropertyExposureResolver.ProvisionalFamilyContribution</c>), so a materialized body can require an enclosing
     /// binding the classification did not charge only where the module changed what a reference denotes or needs.
     /// <para>A BODY A1 HAS NOT ADMITTED. The provisional body may hold an inference A1 refuses (a statically self-dependent
-    /// one, PAR-03). Its refusal waits with the branch's other diagnostics a module may change, so a static fact here can be UNDECIDED,
+    /// one, PAR-03). The detector reports a fixed refusal. Where a module can change that verdict it waits, so a static fact here can be UNDECIDED,
     /// which no fact of an admitted unit is (<c>StaticStructureOperation.UndecidedIsAnAnswer</c> states the rule). A
     /// reference whose target or structure is undecided has no static callable identity: it stays exactly as detection left
     /// it, like a name only the module could bind, nothing is lifted, forwarded or charged for it, and the rest of the body
@@ -115,14 +115,14 @@ internal static partial class ImplicitArgumentResolver
     /// for the wording of a later refusal alone.</para>
     /// <para>ITS OWN SELECTION (B3-5★). The body is selected on its own, after the selection of the resolution around it
     /// (<see cref="SelectedSignatures.Enclosing"/>): a branch body is closed, so no signature outside it depends on a
-    /// body inside it, and a group the selector refuses here is the provisional body's alone. Such a refusal is not a
-    /// program's error (the module may supply what the group lacks): nothing is reported, the body stays the detected one
+    /// body inside it. A refused group is reported when the lists it reads are fixed (MOD-10). Otherwise a module may
+    /// supply what the group lacks. In either case the body stays the detected one
     /// (A1's recovery route), and its forwardings are then not charged, which can only refuse its materialization, never
     /// admit a wrong one. The region placed in the tree RECORDS that its provisional body was left unresolved, with the
     /// names of the refused bodies (<see cref="LeftUnresolved"/>), so that such a refusal is not worded as a module's
     /// doing. THE REACH INVARIANT and THE SELECTION INVARIANT hold of this selection as of any other.</para>
     /// <para>ONLY FIXED VERDICTS ARE REPORTED. The rewrite runs with no diagnostics sink, as provisional detection does,
-    /// and a forwarding verdict no module of the branch can change goes through <see cref="ResolutionRun.FixedVerdicts"/>
+    /// and each verdict no module of the branch can change goes through <see cref="ResolutionRun.FixedVerdicts"/>
     /// into the run's own bag (MOD-10, <see cref="KatLang.FixedVerdicts"/>); every other diagnostic of the body is the
     /// materialization's, made against the real module members. The region memo keys
     /// the provisional mode (<see cref="AlgorithmRegionKey"/>), so no body processed here is ever served to a reach
@@ -173,16 +173,24 @@ internal static partial class ImplicitArgumentResolver
         var enclosing = run.Selected ?? throw new InvalidOperationException(
             "Internal error: a deferred branch was reached before its resolution selected the signatures.");
         using var provisional = operation.EnterProvisionalResolution();
+        // The verdicts no module of the clause can change are reported all the same (MOD-10): the outermost loading clause
+        // is the one judged, and a clause nested in its text is part of it.
+        var enclosingVerdicts = run.FixedVerdicts;
+        var verdicts = enclosingVerdicts;
+        if (run.ProvisionalResolutions == 0 && run.Diagnostics is { } diagnostics && region.Structure?.WrittenClause is { } written)
+            verdicts = new FixedVerdicts(diagnostics, operation.LookupLevel(declaring), written, run.CancellationToken);
         var selected = SelectSignatures(body, parentParamMap, forwardable, isRoot: false, context, run);
         if (!selected.Succeeded)
+        {
+            // A refused group no module of the clause can change is the program's error, reported as an eager selection
+            // reports it; the body is left unresolved all the same.
+            if (verdicts is not null)
+                ReportRefusedSelection(selected, run, verdicts);
             return LeftUnresolved(body, region, selected, placeholder, run);
+        }
 
         run.Selected = selected;
-        // The forwarding verdicts no module of the clause can change are reported all the same (MOD-10): the outermost
-        // loading clause is the one judged, and a clause nested in its text is part of it.
-        var enclosingVerdicts = run.FixedVerdicts;
-        if (run.ProvisionalResolutions == 0 && run.Diagnostics is { } diagnostics && region.Structure?.WrittenClause is { } written)
-            run.FixedVerdicts = new FixedVerdicts(diagnostics, operation.LookupLevel(declaring), written);
+        run.FixedVerdicts = verdicts;
         run.ProvisionalResolutions++;
         // The body is elaborated again when it materializes, so a block this view changes holds an elaboration identity
         // (FrontEndElaborations).

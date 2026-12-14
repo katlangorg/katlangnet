@@ -1,72 +1,265 @@
 namespace KatLang;
 
 /// <summary>
-/// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-11, question 2 (c), and of 2026-12-12, option (b)): the one
-/// question every pass asks on the provisional text of a clause that loads a module, before it withholds a diagnostic of
-/// that text — whether the verdict reads only written text no module of the clause can change. A fixed verdict is reported
-/// before the clause is selected, as the very diagnostic the pass gives the same text when the clause is selected (the same
-/// code, message, fields and position), and in the order the passes give it for the same clause without its load. Every
-/// other verdict waits for the clause's selection (<see cref="DeferredModuleRegion"/>). Nothing is acquired, fetched or
-/// elaborated for the question: it reads the provisional text the pass is walking anyway, elaborated as if the clause's
-/// modules were empty.
+/// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-11, question 2 (c), of 2026-12-12, option (b), and of 2026-12-14,
+/// option (c)): the one question every pass asks on the provisional text of a clause that loads a module, before it
+/// withholds a diagnostic of that text — whether the verdict reads only written text no module of the clause can change.
+/// One condition decides it for every pass and every diagnostic, whatever its code: no list of kinds is kept, and a new
+/// error code joins without a decision. A fixed verdict is reported before the clause is selected, as the very diagnostic
+/// the pass gives the same text when the clause is selected (the same code, message, fields and position), and in the
+/// order the passes give it for the same clause without its load. Every other verdict waits for the clause's selection
+/// (<see cref="DeferredModuleRegion"/>), only for a reason MOD-10 names. Nothing is acquired, fetched or elaborated for the
+/// question: it reads the provisional text the pass is walking anyway, elaborated as if the clause's modules were empty,
+/// and the facts of the written text recorded when detection first reached it (<see cref="Clause"/>).
 /// <para>WHY THE ANSWER CANNOT CHANGE. A module enters a clause only through a <c>load</c> directive, as an <c>open</c>
 /// target or as a load value. An <c>open</c> supplies a name only where no level declares it (RES-02), inference makes a
 /// parameter only of a name nothing binds (PAR-03), automatic forwarding passes on the bindings written names already have,
 /// never an opened name (Q-04), and no source, a module included, can declare <c>load</c> (Q-62). So a verdict is fixed when
 /// everything it reads is one of these:</para>
 /// <list type="bullet">
-/// <item>a name the owner walk finds, which consults no <c>open</c>, or the reserved <c>load</c>, which nothing declares;</item>
-/// <item>a free name beside value loads only, or an ambiguity when no level up to and including the deciding one
-/// holds an <c>open</c> that may be a module's (<see cref="ConsultsModule"/>);</item>
+/// <item>a name the owner walk finds, which consults no <c>open</c> (a prelude name included: an opened member never shadows
+/// it), or the reserved <c>load</c>, which nothing declares;</item>
+/// <item>a free name when no level its lookup consults holds an <c>open</c> that may be a module's, or an ambiguity or an
+/// opened name when no level up to and including the deciding one does (<see cref="ConsultsModule"/>): an <c>open</c> supplies
+/// names to its own body and the bodies inside it only;</item>
 /// <item>a declaration written outside the clause, which the program elaborated before any module of the clause is known
 /// (a module the program itself has loaded counts only for a never-passing path), or what the clause's written text alone
 /// gives one of the clause's declarations — a binder, a written parameter list, the members a body declares and their
 /// visibility (<see cref="Fixes(BindingSource)"/>);</item>
+/// <item>a parameter list a body of the clause infers when no module can reach it (<see cref="FixesList"/>): no level from
+/// the body up to the clause holds an <c>open</c> that may be a module's, and no inferring one of them reads, at any depth,
+/// a load directive or a name whose declaration may read a module (<see cref="Clause"/>); the signature of a declaration of
+/// the clause under the same condition (<see cref="FixesWritten"/>);</item>
 /// <item>the structure of a receiver or <c>open</c> target reached by such a name and such steps (<see cref="FixedPath"/>).</item>
 /// </list>
-/// What a body of the clause infers is not among them: a module may supply a name the body reads, or decide whether an edge
-/// of the body selects a member or falls back to a name. A verdict that reads it waits, like one that reads a load value
-/// of the clause, a name only an <c>open</c> could supply, or a structure behind a reference whose target the written text
-/// does not show. The test is made on names: a verdict can wait although no module could in fact change it, never be given
-/// too early. The never-passing judgment asks the same question of the classified text, where it can also prove a
-/// declaration of the clause fixed (<see cref="NeverPassingReadValidator"/>, <c>ClauseText</c>).
+/// A verdict that reads anything else waits: a name only an <c>open</c> could supply, a load value of the clause, a list a
+/// module can reach, a structure behind a reference whose target the written text does not show. The test is made on names:
+/// a verdict can wait although no module could in fact change it, never be given too early. The never-passing judgment
+/// asks the same question of the classified text, where it can also prove a declaration of the clause fixed
+/// (<see cref="NeverPassingReadValidator"/>, <c>ClauseText</c>).
 /// <para>One instance serves one pass's walk of one clause, the outermost loading clause it meets: a clause nested in the
 /// text is part of it, loading or not, and becomes a region of its own only when the body around it materializes.</para>
 /// </summary>
 internal sealed class FixedVerdicts
 {
-    /// <summary>Facts of the original text, before directive bodies can be replaced by modules.</summary>
-    internal readonly record struct Clause(bool ValueLoadsOnly);
-
-    // Check once at detection. An inline open block starts a separate lexical chain, but its loads still belong
-    // to the same compilation unit. The census includes algorithms below a shared expression in a host tree.
-    internal static Clause? Inspect(Algorithm body, CancellationToken cancellationToken)
+    /// <summary>
+    /// Facts of the clause's original text, before directive bodies can be replaced by modules, recorded once when detection
+    /// first reaches it: the names whose declarations may read a module (MODULE NAMES: a declaration whose text, at any depth, holds a load directive or reads such a name — closed under reading,
+    /// and made on names, so two declarations of one name answer together), and for each written body whether its text
+    /// may reach a module (it holds a load directive or reads a module name) and whether its own <c>open</c> list may open
+    /// one (a target that holds a directive or reads a module name).
+    /// </summary>
+    internal sealed class Clause
     {
-        var valueLoadsOnly = true;
-        var shared = SharedBodyCensus.Of(body, observations: null, InspectOpens, cancellationToken);
-        return shared is null ? new Clause(valueLoadsOnly) : null;
+        private readonly HashSet<string> _moduleNames;
+        private readonly Dictionary<DeclarationIdentity, Body> _bodies;
 
-        void InspectOpens(Algorithm algorithm)
+        private Clause(HashSet<string> moduleNames, Dictionary<DeclarationIdentity, Body> bodies)
         {
-            if (!valueLoadsOnly) return;
-            foreach (var target in algorithm.Opens)
-                if (target.OpenTargetHead().TryGetUnresolvedLoadArguments(out _)) valueLoadsOnly = false;
+            _moduleNames = moduleNames;
+            _bodies = bodies;
+        }
+
+        /// <summary>What the written text of one body gives: whether it may reach a module, and whether its opens may open one.</summary>
+        internal readonly record struct Body(bool Reaches, bool OpensModule);
+
+        /// <summary>The facts of the written body <paramref name="body"/> is (an elaboration answers for its written declaration).</summary>
+        internal bool TryGetBody(Algorithm? body, out Body facts)
+        {
+            facts = default;
+            return body?.Declaration?.Written is { } written && _bodies.TryGetValue(written, out facts);
+        }
+
+        /// <summary>Whether <paramref name="expr"/> holds a load directive or reads a module name, at any depth.</summary>
+        internal bool ReadsModule(Expr expr, CancellationToken cancellationToken)
+        {
+            var pending = new Stack<object>();
+            var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            pending.Push(expr);
+            while (pending.TryPop(out var node))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (node is Expr read && Reaches(read)) return true;
+                foreach (var child in Children(node))
+                {
+                    if (seen.Add(child)) pending.Push(child);
+                }
+            }
+
+            return false;
+        }
+
+        private bool Reaches(Expr expr)
+            => expr.TryGetUnresolvedLoadArguments(out _) || NameOf(expr) is { } name && _moduleNames.Contains(name);
+
+        // The name an occurrence reads: a bare name, a parameter read, or a member step (a step may fall back to the name).
+        private static string? NameOf(Expr expr) => expr switch
+        {
+            Expr.Resolve(var name) => name,
+            Expr.Param(var name) => name,
+            Expr.DotCall dotCall => dotCall.Name,
+            _ => null,
+        };
+
+        // The nodes below one node of the text. An algorithm's own children are read by kind, so a runtime scope context a
+        // host placed on it is not text.
+        private static IEnumerable<object> Children(object node)
+        {
+            if (node is Algorithm algorithm)
+            {
+                foreach (var target in algorithm.Opens) yield return target;
+                foreach (var property in algorithm.Properties) yield return property.Value;
+                foreach (var row in algorithm.Output) yield return row;
+                foreach (var branch in algorithm.Branches)
+                {
+                    yield return branch.Pattern;
+                    yield return branch.Body;
+                }
+
+                foreach (var parameter in algorithm.ParameterPatterns) yield return parameter;
+                yield break;
+            }
+
+            for (var index = 0; AstStructuralPreflight.TryGetChild(node, index, out var child); index++)
+                yield return child;
+        }
+
+        /// <summary>
+        /// Every load is a direct property of the branch body and no occurrence in the clause reads any of
+        /// those properties. A module is rooted at the prelude and its holder is its only way into this text.
+        /// Even a chain of references (OD-D) cannot reach one in this case.
+        /// </summary>
+        internal bool UnusedHoldersOnly { get; private init; }
+
+        /// <summary>
+        /// Mark the written nodes that reach a directive. Propagate to parents and, at a property, to readers
+        /// of its name. A shared expression may have many paths but contributes its children only once.
+        /// </summary>
+        internal static Clause Of(Algorithm body, CancellationToken cancellationToken)
+        {
+            var indices = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+            var nodes = new List<(object Node, int Parent, bool OpenTarget, string? Property)>();
+            var otherParents = new Dictionary<int, List<(int Parent, bool OpenTarget)>>();
+            var readers = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            var directives = new List<int>();
+            var unusedHoldersOnly = true;
+            Add(body, -1);
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (node, parent, _, _) = nodes[i];
+                if (node is Algorithm algorithm)
+                {
+                    foreach (var target in algorithm.Opens) Add(target, i, openTarget: true);
+                    foreach (var property in algorithm.Properties) Add(property.Value, i, name: property.Name);
+                    foreach (var row in algorithm.Output) Add(row, i);
+                    foreach (var branch in algorithm.Branches) Add(branch.Body, i);
+                    continue;
+                }
+
+                if (node is Expr expr)
+                {
+                    if (expr.TryGetUnresolvedLoadArguments(out _))
+                    {
+                        directives.Add(i);
+                        if (nodes[parent] is not (Algorithm holder, 0, _, not null) || !IsLoadValue(holder))
+                            unusedHoldersOnly = false;
+                    }
+
+                    if (NameOf(expr) is { } name)
+                    {
+                        if (!readers.TryGetValue(name, out var uses)) readers.Add(name, uses = []);
+                        uses.Add(i);
+                    }
+                }
+
+                foreach (var child in Children(node)) Add(child, i);
+            }
+
+            var moduleNames = new HashSet<string>(StringComparer.Ordinal);
+            var reaches = new bool[nodes.Count];
+            var opensModule = new bool[nodes.Count];
+            var queue = new Queue<int>();
+            foreach (var directive in directives) Mark(directive);
+            while (queue.TryDequeue(out var index))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (_, parent, openTarget, name) = nodes[index];
+                if (name is not null && moduleNames.Add(name) && readers.TryGetValue(name, out var uses))
+                {
+                    unusedHoldersOnly = false;
+                    foreach (var reader in uses) Mark(reader);
+                }
+
+                if (parent >= 0) Mark(parent, openTarget);
+                if (otherParents.TryGetValue(index, out var others))
+                {
+                    // A shared load might also occur outside its holder.
+                    unusedHoldersOnly = false;
+                    foreach (var other in others) Mark(other.Parent, other.OpenTarget);
+                }
+            }
+
+            var bodies = new Dictionary<DeclarationIdentity, Body>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].Node is not Algorithm algorithm || algorithm.Declaration?.Written is not { } written) continue;
+                bodies.TryGetValue(written, out var known);
+                bodies[written] = new Body(known.Reaches || reaches[i], known.OpensModule || opensModule[i]);
+            }
+
+            return new Clause(moduleNames, bodies) { UnusedHoldersOnly = unusedHoldersOnly && directives.Count > 0 };
+
+            void Add(object node, int parent, bool openTarget = false, string? name = null)
+            {
+                if (indices.TryAdd(node, nodes.Count))
+                {
+                    nodes.Add((node, parent, openTarget, name));
+                    return;
+                }
+
+                // Inspect has already excluded algorithms with multiple parents. A shared expression
+                // still has to mark every parent, including both an open target and an output row.
+                var index = indices[node];
+                if (!otherParents.TryGetValue(index, out var others)) otherParents.Add(index, others = []);
+                others.Add((parent, openTarget));
+            }
+
+            void Mark(int index, bool openTarget = false)
+            {
+                if (openTarget) opensModule[index] = true;
+                if (reaches[index]) return;
+                reaches[index] = true;
+                queue.Enqueue(index);
+            }
         }
     }
 
+    // Check once at detection. Host-built content that places one body at several places of the clause gives what the body
+    // declares no one site, so it has no facts (the census includes algorithms below a shared expression in a host tree).
+    internal static Clause? Inspect(Algorithm body, CancellationToken cancellationToken)
+        => SharedBodyCensus.Of(body, cancellationToken) is null ? Clause.Of(body, cancellationToken) : null;
+
     private readonly Clause _clause;
+    private readonly CancellationToken _cancellationToken;
 
     // The level of the family the clause belongs to, and every level around it: what is declared there is the program's. A
     // level is known by its key in the admitting operation when it has one (Identity), so a level the owner walk returns from
     // the operation's lookup facts is the same level as the one the pass built.
     private readonly HashSet<object> _around = [];
 
+    // The answer of FixesList for each level asked (a level answers for its whole chain).
+    private readonly Dictionary<ElaboratedPropertyScope, bool> _fixedLists = new(ReferenceEqualityComparer.Instance);
+
     /// <param name="diagnostics">The pass's own bag, which a fixed verdict is reported into at the place the walk gives it.</param>
     /// <param name="family">The level the clause's family is declared at: its branch bodies are the levels below it.</param>
     /// <param name="clause">The facts recorded when detection first reached this text.</param>
-    internal FixedVerdicts(DiagnosticBag diagnostics, ElaboratedPropertyScope family, Clause clause)
+    /// <param name="cancellationToken">The pass's token, observed by the walks of an expression's names.</param>
+    internal FixedVerdicts(DiagnosticBag diagnostics, ElaboratedPropertyScope? family, Clause clause,
+        CancellationToken cancellationToken = default)
     {
         _clause = clause;
+        _cancellationToken = cancellationToken;
         Diagnostics = diagnostics;
         for (var level = family; level is not null; level = level.Parent) _around.Add(Identity(level));
     }
@@ -80,10 +273,10 @@ internal sealed class FixedVerdicts
         /// <summary>The reserved <c>load</c>: no source declares it, so no <c>open</c> can supply it (Q-62).</summary>
         Reserved,
 
-        /// <summary>A binding on a written parameter list or in a branch pattern.</summary>
+        /// <summary>A binding on a parameter list or in a branch pattern.</summary>
         Binding,
 
-        /// <summary>A declaration written in the program around the clause, found without an open.</summary>
+        /// <summary>A declaration the owner walk finds without an open, read for its value: its structure and signature.</summary>
         Declaration,
 
         /// <summary>A name no level declares and no <c>open</c> supplies: every level's opens are read.</summary>
@@ -93,17 +286,64 @@ internal sealed class FixedVerdicts
         Opened,
     }
 
-    // Whether the owner walk found a written declaration at the head of an open target or bare callee.
-    // The reporting pass already selected the remaining steps using the declaring scope's own facts.
-    internal bool FixesDeclaration(ElaboratedPropertyScope site, Expr path, bool readsBindings = false)
-        => path.UnwrapGraceOperand().OpenTargetHead() is Expr.Resolve(var name)
-            && Fixes(site, name, NameRead.Declaration, path: path, readsBindings: readsBindings);
+    // Whether the owner walk found a written declaration at the head of an open target (openTarget) or bare callee, or the
+    // head is an inline block, and the steps lead where the written text fixes. The reporting pass already selected the
+    // remaining steps using the declaring scope's own facts. A verdict that reads the declaration's signature
+    // (readsSignature) reads the parameter lists of a declaration of the clause too.
+    internal bool FixesDeclaration(ElaboratedPropertyScope site, Expr path, bool readsBindings = false, bool readsSignature = true,
+        bool openTarget = false)
+        // The resolver has already identified the callee and its signature. When every load is
+        // isolated in an unread property, no name along that resolution can depend on a module.
+        => !openTarget && _clause.UnusedHoldersOnly || path.UnwrapGraceOperand().OpenTargetHead() switch
+        {
+            Expr.Resolve(var name) => Fixes(site, name, NameRead.Declaration, path: path, readsBindings: readsBindings,
+                readsSignature: readsSignature),
+            // An inline block an open target writes is a region at the prelude, whose members read its own text alone; a
+            // block a callee path writes stands at the site.
+            Expr.AlgorithmExpr => FixedPathTo(path, site, openTarget, out var end, out var endLevel)
+                && (!readsSignature || end is null || FixesSignature(end, endLevel!))
+                && (!readsBindings || FixesBindings(site)),
+            _ => false,
+        };
+
+    /// <summary>
+    /// Whether the verdict that <c>open</c> target <paramref name="target"/>, written at <paramref name="site"/>, resolves to
+    /// nothing is fixed: its head is declared on the owner walk or is an inline block, and each step's receiver is a
+    /// written provider (a missing, private or branch-only step is then missing whatever the modules hold, since a module
+    /// declares no member of the clause's text); or its head no level declares (a head resolves through no <c>open</c>,
+    /// MOD-03) and no list that could gain it as a parameter is one a module can reach (<see cref="FixesAbsentName"/>).
+    /// </summary>
+    internal bool FixesUnresolvedTarget(ElaboratedPropertyScope site, Expr target)
+    {
+        if (!FixedPath(target, site, openTarget: true)) return false;
+        return target.OpenTargetHead() is not Expr.Resolve(var name)
+            || ElaboratedScopeLookup.SelectOwnedDeclaration(site, name, ElaboratedScopeLookup.OwnParameterBindings.Instance)
+                .Kind != OwnedDeclarationKind.None
+            || FixesAbsentName(site);
+    }
+
+    /// <summary>
+    /// Whether a name no level from <paramref name="site"/> up declares or binds stays so whatever the modules hold, for a
+    /// lookup that consults no <c>open</c>: a module declares nothing in the clause's text, so the name can only become a
+    /// parameter, of a level that infers its list. No level of the clause from the site up infers one, or the nearest that
+    /// does infers a list no module can change (<see cref="FixesList"/>, which answers for every level above it too).
+    /// </summary>
+    private bool FixesAbsentName(ElaboratedPropertyScope site)
+    {
+        for (var level = site; InClause(level); level = level.Parent!)
+        {
+            if (ParametersOf(level) == BindingSource.Inferred) return FixesList(level);
+        }
+
+        return true;
+    }
 
     // A written parameter or clause binder has a declaration even in the absence of all the unit's modules.
-    // The collision walk carries this fact with the nearest parameter's span. Detection has the owning level.
-    internal enum BindingSource { Inferred, ParameterList, BranchPattern }
+    // The collision walk carries this fact with the nearest parameter's span, and an inferred list the written text fixes
+    // (FixedInferred, FixesList) as well. Detection has the owning level.
+    internal enum BindingSource { Inferred, ParameterList, BranchPattern, FixedInferred }
 
-    internal static bool Fixes(BindingSource source) => source is BindingSource.ParameterList or BindingSource.BranchPattern;
+    internal static bool Fixes(BindingSource source) => source is not BindingSource.Inferred;
 
     /// <summary>
     /// A verdict is fixed only if every lookup, declaration and optional receiver it reads is fixed by the
@@ -111,22 +351,23 @@ internal sealed class FixedVerdicts
     /// </summary>
     internal bool Fixes(ElaboratedPropertyScope site, string name, NameRead read,
         ElaboratedPropertyScope? deciding = null, Expr? path = null, OwnedDeclaration? owned = null,
-        bool readsBindings = false)
+        bool readsBindings = false, bool readsSignature = true)
     {
         switch (read)
         {
             case NameRead.Binding:
                 if (owned is not { } found || !found.TryGetParameter(out var binding)
-                    || !Fixes(ParametersOf(binding))) return false;
+                    || !Fixes(ParametersOf(binding)) && !FixesList(binding)) return false;
                 break;
             case NameRead.Declaration:
-                var declaration = ElaboratedScopeLookup.SelectOwnedDeclaration(site, name,
-                    ElaboratedScopeLookup.OwnParameterBindings.Instance);
-                if (!declaration.TryGetProperty(out var declaring, out _) || declaring.Parent is null
-                    || InClause(declaring)) return false;
+                // A prelude name is on the owner walk too, and an opened member never shadows it (RES-02). What the path
+                // leads to is read below.
+                if (!ElaboratedScopeLookup.SelectOwnedDeclaration(site, name, ElaboratedScopeLookup.OwnParameterBindings.Instance)
+                        .TryGetProperty(out _, out _)) return false;
+                path ??= new Expr.Resolve(name);
                 break;
             case NameRead.Unbound:
-                if (!_clause.ValueLoadsOnly || ConsultsModule(site, upTo: null)) return false;
+                if (ConsultsModule(site, upTo: null)) return false;
                 break;
             case NameRead.Opened when deciding is not null:
                 if (ConsultsModule(site, deciding)) return false;
@@ -137,18 +378,114 @@ internal sealed class FixedVerdicts
                 return false;
         }
 
-        if (path is not null && !FixedPath(path, site, openTarget: read == NameRead.Declaration)) return false;
-
-        if (readsBindings)
+        if (path is not null)
         {
-            for (var level = site; InClause(level); level = level.Parent!)
-            {
-                if (!Fixes(ParametersOf(level))) return false;
-            }
+            if (!FixedPathTo(path, site, openTarget: read == NameRead.Declaration, out var end, out var endLevel)) return false;
+            // A declaration's verdict reads the parameters of what the path leads to.
+            if (read == NameRead.Declaration && readsSignature && end is not null && !FixesSignature(end, endLevel!)) return false;
+        }
+
+        return !readsBindings || FixesBindings(site);
+    }
+
+    /// <summary>
+    /// Whether the parameters of <paramref name="value"/>, declared at <paramref name="declaring"/>, are fixed: a declaration
+    /// outside the clause is the program's (a prelude one included); one the clause writes has its written list, a clause
+    /// family's patterns, or an inferred list no module can reach (<see cref="FixesWritten"/>). A body the facts do not
+    /// know (one elaboration made) is the clause's when its level is.
+    /// </summary>
+    private bool FixesSignature(Algorithm value, ElaboratedPropertyScope declaring)
+    {
+        if (!_clause.TryGetBody(value, out _) && !InClause(declaring)) return true;
+        return value is Algorithm.Conditional or Algorithm.User { HasExplicitParameterList: true } || FixesWritten(value, declaring);
+    }
+
+    // Every level of the clause from the site up binds what the written text gives it.
+    private bool FixesBindings(ElaboratedPropertyScope site)
+    {
+        for (var level = site; InClause(level); level = level.Parent!)
+        {
+            if (!Fixes(ParametersOf(level)) && !FixesList(level)) return false;
         }
 
         return true;
     }
+
+    /// <summary>
+    /// Whether the parameter list <paramref name="site"/> infers — and every list it can read, those of the levels around
+    /// it up to the clause — is one no module of the clause can change: no level from the site up to the clause holds an
+    /// <c>open</c> that may be a module's, and no inferring one reads, at any depth, a load directive or a module name. A
+    /// module changes an inferred list only by supplying a name a body reads (through an <c>open</c> on its chain), or by
+    /// changing what a name the body reads denotes — whether an edge selects a member or falls back to a name, or which
+    /// parameters a callee forwards — and every such name is a module name.
+    /// </summary>
+    internal bool FixesList(ElaboratedPropertyScope site)
+    {
+        if (_fixedLists.TryGetValue(site, out var known)) return known;
+        var fixedList = true;
+        for (var level = site; level is not null && InClause(level); level = level.Parent)
+        {
+            if (!_clause.TryGetBody(level.OwnerAlgorithm, out var facts) || facts.OpensModule
+                || facts.Reaches && ParametersOf(level) == BindingSource.Inferred)
+            {
+                fixedList = false;
+                break;
+            }
+        }
+
+        _fixedLists[site] = fixedList;
+        return fixedList;
+    }
+
+    /// <summary>
+    /// The syntactic form of <see cref="FixesList"/>, for a walk that keeps no levels: <paramref name="chain"/> holds every
+    /// body from the clause's body down to the one asked, each with whether its parameters are closed (a written list or a
+    /// clause branch, which infer nothing).
+    /// </summary>
+    internal bool FixesChain(IReadOnlyList<(Algorithm Body, bool Closed)> chain)
+    {
+        foreach (var (body, closed) in chain)
+        {
+            if (!_clause.TryGetBody(body, out var facts) || facts.OpensModule || facts.Reaches && !closed) return false;
+        }
+
+        return chain.Count > 0;
+    }
+
+    /// <summary>
+    /// Whether what a declaration of the clause gives a verdict — its members, which its text writes, and its parameter
+    /// lists and those of what it declares — is fixed: its text reaches no module, and the lists of the levels it is
+    /// declared in are fixed (<see cref="FixesList"/>).
+    /// </summary>
+    internal bool FixesWritten(Algorithm value, ElaboratedPropertyScope declaring)
+        => _clause.TryGetBody(value, out var facts) && !facts.Reaches && FixesList(declaring);
+
+    /// <summary>
+    /// Whether what the receiver <paramref name="receiver"/> of an edge written at <paramref name="site"/> is statically —
+    /// a written structure, a parameter, a literal — is fixed: it reads no module name and no directive, and the lists
+    /// around the site are fixed, so none of its names can become or stop being a parameter.
+    /// </summary>
+    internal bool FixesReceiver(ElaboratedPropertyScope site, Expr receiver)
+        => FixesList(site) && !_clause.ReadsModule(receiver, _cancellationToken);
+
+    /// <summary>
+    /// The structure the written text gives <paramref name="value"/>, a body the clause writes (an inline <c>open</c> block
+    /// included) declared at <paramref name="declaring"/>, for an <c>open</c> target the completed facts of the provisional
+    /// text hold no view of: the body itself when it is no reference, will become none whatever the modules hold, and is no
+    /// load and no module (every non-reference is itself, OD-C), whose members and their visibility are the written ones
+    /// (<see cref="WrittenProvider"/>), with the level that declares it. A chain of references can reach such a body
+    /// if every link is fixed. Otherwise the verdict waits. Where a target leads through such bodies is fixed (<see cref="FixesUnresolvedTarget"/>,
+    /// <see cref="FixesDeclaration"/>), so the verdict is too.
+    /// </summary>
+    internal (Algorithm Structure, ElaboratedPropertyScope Level)? WrittenStructure(Algorithm value, ElaboratedPropertyScope declaring)
+    {
+        if (!_clause.TryGetBody(value, out _)) return null;
+        var (structure, level) = (value, declaring);
+        return WrittenProvider(ref structure, ref level) && structure is not Algorithm.Alias ? (structure, level) : null;
+    }
+
+    /// <summary>Whether an opened name read at <paramref name="site"/> is fixed: no level of the clause holds a module's <c>open</c>.</summary>
+    internal bool FixesOpened(ElaboratedPropertyScope site) => !ConsultsModule(site, upTo: null);
 
     /// <summary>
     /// Whether <paramref name="level"/> is written in the clause: below the family's level, or in an inline <c>open</c> block
@@ -199,15 +536,23 @@ internal sealed class FixedVerdicts
     /// written text does not show.
     /// </summary>
     private bool FixedPath(Expr path, ElaboratedPropertyScope level, bool openTarget)
+        => FixedPathTo(path, level, openTarget, out _, out _);
+
+    // The same, with where a fixed path leads: the provider and the level it is declared at; null when it leads nowhere (a
+    // missing head or step, which provides nothing) or to a literal.
+    private bool FixedPathTo(Expr path, ElaboratedPropertyScope level, bool openTarget,
+        out Algorithm? end, out ElaboratedPropertyScope? endLevel)
     {
+        (end, endLevel) = (null, null);
         Algorithm value;
         ElaboratedPropertyScope at;
         switch (openTarget ? path.OpenTargetHead(out var steps) : path.UnwrapGraceOperand().OpenTargetHead(out steps))
         {
             case Expr.AlgorithmExpr(var block):
                 (value, at) = (block, openTarget ? ElaboratedScopeLookup.OpenBlockHeadLevel(level) : level);
-                // An inline open block is a region of the clause at the prelude.
-                if (openTarget && !InClause(at)) return steps.Count == 0;
+                // An inline open block is a region of the clause at the prelude: its body level is the clause's, and the
+                // members it declares are its written ones.
+                if (openTarget && !InClause(at) && !_clause.TryGetBody(block, out _)) return steps.Count == 0;
                 break;
             case Expr.Resolve(var name):
                 var owned = ElaboratedScopeLookup.SelectOwnedDeclaration(level, name, ElaboratedScopeLookup.OwnParameterBindings.Instance);
@@ -233,27 +578,49 @@ internal sealed class FixedVerdicts
             (value, at) = (member.Property.Value, ElaboratedScopeLookup.BodyLevelOf(value, at));
         }
 
-        return WrittenProvider(ref value, ref at);
+        if (!WrittenProvider(ref value, ref at)) return false;
+        (end, endLevel) = (value, at);
+        return true;
     }
 
-    // A transparent reference may hide an opened name. A simple chain of outside references has written
-    // evidence only when every link is owned. Do not follow a reference to an open, load or provisional body.
+    // A transparent reference may hide an opened name, so a chain of references leads where the written text fixes only when
+    // the owner walk finds every link's target without consulting an open and either every link is outside the clause
+    // or all its modules are isolated in unread holders. Otherwise an in-clause link waits. OD-D decides whether it
+    // is a reference at all by a chase that can read what a module supplies anywhere in
+    // the clause (`Ref = P`, `P = { public Q = 42 ⏎ F }`, `F = { open G.R ⏎ X }`: whether `F`'s `X` leads back to `Ref`
+    // can depend on a name the module supplies elsewhere, and a chase that returns forms no alias, so `open Ref` provides
+    // nothing). A body of the clause that may become a reference when a module supplies the name its one row reads waits
+    // too (MayBecomeReference). A reference to an opened name, a member path, a load or a module waits.
     private bool WrittenProvider(ref Algorithm value, ref ElaboratedPropertyScope at)
     {
         HashSet<Algorithm>? seen = null;
         while (!value.IsModuleRoot && !IsLoadValue(value))
         {
-            if (ReferenceEquals(ElaboratedScopeLookup.StaticReceiverStructure(value), value)) return true;
-            if (InClause(at) || !(seen ??= new(ReferenceEqualityComparer.Instance)).Add(value)) return false;
+            if (ReferenceEquals(ElaboratedScopeLookup.StaticReceiverStructure(value), value)) return !MayBecomeReference(value, at);
+            if (InClause(at) && !_clause.UnusedHoldersOnly || !(seen ??= new(ReferenceEqualityComparer.Instance)).Add(value)) return false;
             var target = value is Algorithm.Alias alias ? alias.Target : value.Output[0];
+            // A name only the semantic prelude declares (`load`) is no provider a reference can reach (MOD-03).
             if (target.UnwrapGraceOperand() is not Expr.Resolve(var name)
                 || !ElaboratedScopeLookup.SelectOwnedDeclaration(at, name, ElaboratedScopeLookup.OwnParameterBindings.Instance)
-                    .TryGetProperty(out var declaring, out var hit)) return false;
+                    .TryGetProperty(out var declaring, out var hit)
+                || declaring.Parent is null && BuiltinRegistry.IsSemanticPreludeOnlyName(name)) return false;
             (value, at) = (hit.Property.Value, declaring);
         }
 
         return false;
     }
+
+    // A body of the clause whose one written row reads a name or a member link, with no list, declaration or open of its own,
+    // is a transparent reference once that name resolves: provisionally it may read a parameter its list infers (`Tmp =
+    // LOAD`), which a module that supplies `LOAD` makes a reference to the module's declaration (PAR-03). Its structure is
+    // fixed only when its list is (FixesSignature). A block written in braces is no transparent reference, and a body
+    // outside the clause was decided before any module of it is known.
+    private bool MayBecomeReference(Algorithm value, ElaboratedPropertyScope at)
+        => value is Algorithm.User { IsWrittenBlock: false, HasExplicitParameterList: false, IsSyntheticDeconstructionPlumbing: false, IsModuleRoot: false } user
+            && user.Properties.Count == 0 && user.Opens.Count == 0 && user.Output.Count == 1
+            && user.Output[0].UnwrapGraceOperand() is Expr.Resolve or Expr.Param or Expr.DotCall { Args: null }
+            && AstHelpers.WrittenRows(user).Count == 1
+            && !FixesSignature(value, at);
 
     // A level's key in the admitting operation, or the level itself.
     private static object Identity(ElaboratedPropertyScope level) => (object?)level.StaticContext?.Key ?? level;
@@ -261,10 +628,11 @@ internal sealed class FixedVerdicts
     // A load directive written as a body's one row: a module the clause loads as a value.
     private static bool IsLoadValue(Algorithm value) => ModuleLoader.IsModuleHolderDefinition(value);
 
-    // A level binds what its clause pattern binds (a level the operation built knows the pattern by its key), or what its
-    // written parameter list declares.
+    // A level binds what its clause pattern binds (a level the operation built, or one a later pass built over the completed
+    // facts, knows the pattern by its key), or what its written parameter list declares.
     private static BindingSource ParametersOf(ElaboratedPropertyScope binding)
         => binding.BranchPattern is not null || binding.StaticContext?.Key.BindingRegion is not null
+            || binding.CompletedContext?.Key.BindingRegion is not null
             ? BindingSource.BranchPattern : ParametersOf(binding.OwnerAlgorithm);
 
     internal static BindingSource ParametersOf(Algorithm? owner)

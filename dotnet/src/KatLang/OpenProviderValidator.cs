@@ -152,7 +152,7 @@ internal sealed class OpenProviderValidator : AstWalker
             {
                 new OpenProviderValidator(_diagnostics, _scope, _importSite, TraversalObservations, _openPresence, CancellationToken)
                 {
-                    _fixedVerdicts = new FixedVerdicts(_diagnostics, _scope, written),
+                    _fixedVerdicts = new FixedVerdicts(_diagnostics, _scope, written, CancellationToken),
                     _completedModules = _completedModules,
                     _branchPattern = _branchPattern,
                 }.VisitAlgorithm(algorithm);
@@ -411,7 +411,7 @@ internal sealed class OpenProviderValidator : AstWalker
             // (the evaluators refuse the same head by kind at open resolution).
             if (DottedHead(target) is { } head
                 && ElaboratedScopeLookup.ResolveOpenTarget(_scope, head) is Algorithm.Builtin
-                && (_fixedVerdicts is null || _fixedVerdicts.FixesDeclaration(_scope, head))
+                && (_fixedVerdicts is null || _fixedVerdicts.FixesDeclaration(_scope, head, openTarget: true))
                 && _reported.Add(target))
             {
                 _diagnostics.Add(new Diagnostic(
@@ -430,17 +430,24 @@ internal sealed class OpenProviderValidator : AstWalker
                 // lookup ever consults this level's opens. Left alone, the front end dropped
                 // it (its names became implicit parameters) while the evaluator failed as
                 // soon as a lookup reached the level (Lean `resolveAllOpens`).
-                if (ElaboratedScopeLookup.DescribeUnresolvedOpenTarget(_scope, target, out var declaredStep) is { } reason
-                    && (_fixedVerdicts is null || declaredStep && _fixedVerdicts.FixesDeclaration(_scope, target))
-                    && _reported.Add(target))
+                // In a loading clause's provisional text the facts hold no view of the clause's own
+                // declarations: a provider the clause writes is read from its written text (MOD-10).
+                if (ElaboratedScopeLookup.DescribeUnresolvedOpenTarget(_scope, target,
+                        _fixedVerdicts is null ? null : _fixedVerdicts.WrittenStructure, out var written) is { } reason)
                 {
-                    _diagnostics.Add(new Diagnostic(reason, DiagnosticSeverity.Error, span)
+                    if ((_fixedVerdicts is null || _fixedVerdicts.FixesUnresolvedTarget(_scope, target)) && _reported.Add(target))
                     {
-                        Code = DiagnosticCode.UnresolvedOpenTarget,
-                    });
+                        _diagnostics.Add(new Diagnostic(reason, DiagnosticSeverity.Error, span)
+                        {
+                            Code = DiagnosticCode.UnresolvedOpenTarget,
+                        });
+                    }
+
+                    continue;
                 }
 
-                continue;
+                if (written is null) continue;
+                provider = written;
             }
 
             // A prelude builtin (`open count`, `open if`) is a callable, never a namespace: the
@@ -454,7 +461,7 @@ internal sealed class OpenProviderValidator : AstWalker
                     ? Evaluator.FormatOpenTargetRequiresArguments(Evaluator.OpenExprName(target), provider, sourceBacked: true)
                     : null;
             if (message is null
-                || _fixedVerdicts is not null && !_fixedVerdicts.FixesDeclaration(_scope, target)
+                || _fixedVerdicts is not null && !_fixedVerdicts.FixesDeclaration(_scope, target, openTarget: true)
                 || !_reported.Add(target))
                 continue;
 

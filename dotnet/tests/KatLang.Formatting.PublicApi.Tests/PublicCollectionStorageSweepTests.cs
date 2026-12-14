@@ -24,10 +24,13 @@ public class PublicCollectionStorageSweepTests(ITestOutputHelper output)
     [Fact]
     public async Task DeferredMaterialization_PreservesReadOnlyDiagnostics()
     {
+        // The open target's path runs through a load, so its verdict waits for the unit's materialization (MOD-10). The
+        // form `{ public X = 1 }.Nope`, which no module can change, is refused before selection since the owner decision
+        // of 2026-12-14, option (c).
         const string source = """
             F(0) = 0
             F(n) = { open 'https://modules.example/unused.kat'
-                A = { open { public X = 1 }.Nope
+                A = { open { public M = load('https://modules.example/unused.kat') }.M.Nope
                     X }
                 A(5) }
             F(1)

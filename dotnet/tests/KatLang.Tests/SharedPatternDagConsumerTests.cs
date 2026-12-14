@@ -715,8 +715,11 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
     {
         // A deferred branch keeps its raw body's public pattern memberships until a selection materializes it
         // (SharedSignatureDagEndToEndTests), so a host can give the branch's `G` a mixed shared signature before the
-        // materialization's front end refuses `open G`: the ordinary front-end route of a host-built signature.
-        const string source = "F(0) = 0\nF(n) = { open 'https://katlang.org/shared-dag-probe', G\nG([x, x]) = 1\n7 }\nF(1)";
+        // materialization's front end refuses `open R`, a reference to `G`: the ordinary front-end route of a host-built
+        // signature. The branch opens `G` through `R`, a reference the branch writes, because that verdict waits for the
+        // selection (MOD-10 § What waits); `open G` itself is refused before selection since the owner decision of
+        // 2026-12-14 (option (c)), as no module can change it, and a refused parse leaves the host nothing to edit.
+        const string source = "F(0) = 0\nF(n) = { open 'https://katlang.org/shared-dag-probe', R\nR = G\nG([x, x]) = 1\n7 }\nF(1)";
         foreach (var levels in new[] { Levels, 2 * Levels })
         {
             var downloads = 0;
@@ -738,8 +741,8 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
             var failure = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(Unwrap(result.Error));
             var refusal = Assert.Single(failure.Diagnostics);
             Assert.Equal(DiagnosticCode.IllegalInOpen, refusal.Code);
-            Assert.Equal("'G' cannot be opened because open providers must have an empty effective parameter list (found: x).", refusal.Message);
-            // The written target `G` of the open list on line 2.
+            Assert.Equal("'R' cannot be opened because open providers must have an empty effective parameter list (found: x).", refusal.Message);
+            // The written target `R` of the open list on line 2.
             Assert.Equal(new SourceSpan(2, 55, 2, 56), refusal.Span);
             output.WriteLine($"deferred/{kind}: {levels} levels, reads = {budget.Reads}");
             // The quote alone reads both items of each level once.

@@ -1381,13 +1381,23 @@ internal static class ElaboratedScopeLookup
     /// block, and the shapes the parser rejects as <see cref="DiagnosticCode.BadOpenForm"/>.
     /// </summary>
     internal static string? DescribeUnresolvedOpenTarget(ElaboratedPropertyScope scope, Expr target)
-        => DescribeUnresolvedOpenTarget(scope, target, out _);
+        => DescribeUnresolvedOpenTarget(scope, target, writtenStructure: null, out _);
 
-    // Keep the evidence for MOD-10 beside the ordinary diagnosis. Only private and branch-only steps
-    // have a written declaration at the failing step. Neither a missing head nor an absent member does.
-    internal static string? DescribeUnresolvedOpenTarget(ElaboratedPropertyScope scope, Expr target, out bool declaredStep)
+    /// <summary>
+    /// The same, for the provisional text of a clause that loads a module (MOD-10), whose completed facts hold no view of
+    /// the clause's own declarations: a provider the facts hold no view of is read as <paramref name="writtenStructure"/>
+    /// gives it from the written text (the structure the written text fixes for it, and the level that declares that
+    /// structure: every non-reference is itself, OD-C, and a reference is followed only where the owner walk finds its
+    /// target), and is otherwise left undescribed, as before. Once one step is read from the written text, every later
+    /// step is too: the levels below a written structure are the clause's own, which the facts hold no view of either.
+    /// <paramref name="writtenProvider"/> is the provider such a target selects when every step resolves.
+    /// </summary>
+    internal static string? DescribeUnresolvedOpenTarget(ElaboratedPropertyScope scope, Expr target,
+        Func<Algorithm, ElaboratedPropertyScope, (Algorithm Structure, ElaboratedPropertyScope Level)?>? writtenStructure,
+        out Algorithm? writtenProvider)
     {
-        declaredStep = false;
+        writtenProvider = null;
+        var fromText = false;
         var headExpr = target.OpenTargetHead(out var steps);
         var description = Evaluator.OpenExprName(target);
         OpenStructureStep provider;
@@ -1419,8 +1429,16 @@ internal static class ElaboratedScopeLookup
 
         foreach (var step in steps)
         {
-            if (provider.Level.CompletedContext?.OpenIsUnavailable(provider.Target, provider.Level) == true) return null;
-            if (OpenStructureOf(provider, scope.Observations) is not { } receiver)
+            OpenStructureStep receiver;
+            if (fromText || provider.Level.CompletedContext?.OpenIsUnavailable(provider.Target, provider.Level) == true)
+            {
+                if (writtenStructure?.Invoke(provider.Target, provider.Level) is not { } written) return null;
+                receiver = new OpenStructureStep(written.Structure, OpenProviderIdentity.DeclaredAt(written.Structure, written.Level), written.Level);
+                fromText = true;
+            }
+            else if (OpenStructureOf(provider, scope.Observations) is { } structure)
+                receiver = structure;
+            else
                 return UnresolvedReference(description, receiverDescription);
 
             if (TryLookupPublicProperty(receiver.Target, step) is { } member)
@@ -1433,18 +1451,21 @@ internal static class ElaboratedScopeLookup
 
             if (TryLookupProperty(receiver.Target, step) is not null)
             {
-                declaredStep = true;
                 return $"'{description}' cannot be opened because property '{step}' of '{receiverDescription}' is not public; an open path selects public members only.";
             }
 
-            declaredStep = receiver.Target.DefinesConditionalBranchProperty(step);
-            return declaredStep
+            return receiver.Target.DefinesConditionalBranchProperty(step)
                 ? $"'{description}' cannot be opened because '{step}' is declared only inside a conditional branch of '{receiverDescription}', and a clause family exposes no members."
                 : $"'{description}' cannot be opened because '{receiverDescription}' has no property named '{step}'.";
         }
 
-        return provider.Level.CompletedContext?.OpenIsUnavailable(provider.Target, provider.Level) == true ? null
-            : OpenStructureOf(provider, scope.Observations) is null ? UnresolvedReference(description, receiverDescription) : null;
+        if (fromText || provider.Level.CompletedContext?.OpenIsUnavailable(provider.Target, provider.Level) == true)
+        {
+            writtenProvider = writtenStructure?.Invoke(provider.Target, provider.Level)?.Structure;
+            return null;
+        }
+
+        return OpenStructureOf(provider, scope.Observations) is null ? UnresolvedReference(description, receiverDescription) : null;
 
         static string UnresolvedReference(string description, string reference)
             => $"'{description}' cannot be opened because '{reference}' refers to an algorithm that no enclosing declaration or prelude member provides; " +

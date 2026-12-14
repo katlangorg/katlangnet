@@ -1390,10 +1390,108 @@ internal sealed partial class ModuleLoader
                     this, rawBody, context, depth + 1, _nestedTraversalBase, _importSite, CurrentImportChain()),
             };
             DeferredRegionCount++;
+            ReportFixedDirectiveForms(rawBody, context);
             branches.Add(branch with { Body = placeholder });
         }
 
         return branches;
+    }
+
+    /// <summary>
+    /// THE FIXED DIRECTIVE VERDICTS OF A DEFERRED BRANCH (MOD-10, owner decision of 2026-12-14, option (c)). A directive of
+    /// the branch's written text, a nested clause's included, that stands in a runtime position or whose argument is not
+    /// one URL literal is refused whatever the branch's modules hold: it is reported when the branch is deferred, with the
+    /// diagnostic its processing gives when the branch is selected (<see cref="ProcessLoadAsync"/>,
+    /// <see cref="ExtractLoadUrl"/>), at this place of the walk, so before the diagnostics of every later pass. The walk
+    /// passes the load context on as the elaborating walks do (<see cref="ProcessAlgorithm"/>, <see cref="ProcessExpr"/>
+    /// and their twins), never enters a directive's arguments, and fetches, admits and charges nothing: a target's policy
+    /// (<see cref="ModuleLoadTarget"/>), a cycle and every limit are host admission and acquisition, which the branch meets
+    /// only when it is selected. Iterative, and each node is read once per load context, as the walks' memos read it.
+    /// </summary>
+    private void ReportFixedDirectiveForms(Algorithm body, LoadContext context)
+    {
+        // One set per load context, by reference, as the walks' memos are kept.
+        var visited = new HashSet<object>?[4];
+        var pending = new Stack<(object Node, LoadContext Context)>();
+        var children = new List<(object Node, LoadContext Context)>();
+        pending.Push((body, context));
+        while (pending.TryPop(out var entry))
+        {
+            ThrowIfCancellationRequested();
+            var (node, at) = entry;
+            if (!(visited[(int)at] ??= new(ReferenceEqualityComparer.Instance)).Add(node)) continue;
+            if (node is Expr load && load.TryGetUnresolvedLoadArguments(out var args))
+            {
+                ExtractLoadUrl(args, at, load.Span ?? _importSite);
+                continue;
+            }
+
+            children.Clear();
+            switch (node)
+            {
+                case Algorithm.Conditional conditional:
+                    foreach (var open in conditional.Opens) children.Add((open, LoadContext.OpenList));
+                    foreach (var branch in conditional.Branches) children.Add((branch.Body, at));
+                    break;
+                case Algorithm.User user:
+                    foreach (var open in user.Opens) children.Add((open, LoadContext.OpenList));
+                    foreach (var property in user.Properties) children.Add((property.Value, LoadContext.PropertyDef));
+                    var rows = at is LoadContext.PropertyDef or LoadContext.OpenList ? LoadContext.PropertyDef : LoadContext.RuntimeExpr;
+                    foreach (var row in user.Output) children.Add((row, rows));
+                    break;
+                case Expr.Call call:
+                    children.Add((call.Function, LoadContext.RuntimeExpr));
+                    foreach (var argument in call.Args) children.Add((argument, LoadContext.RuntimeExpr));
+                    break;
+                case Expr.AlgorithmExpr block:
+                    children.Add((block.Algorithm, at));
+                    break;
+                case Expr.Capture capture:
+                    foreach (var row in capture.Body) children.Add((row, at));
+                    break;
+                case Expr.Binary binary:
+                    children.Add((binary.Left, LoadContext.RuntimeExpr));
+                    children.Add((binary.Right, LoadContext.RuntimeExpr));
+                    break;
+                case Expr.Comparison comparison:
+                    children.Add((comparison.First, LoadContext.RuntimeExpr));
+                    foreach (var link in comparison.Links) children.Add((link.Operand, LoadContext.RuntimeExpr));
+                    break;
+                case Expr.Unary unary:
+                    children.Add((unary.Operand, LoadContext.RuntimeExpr));
+                    break;
+                case Expr.Index index:
+                    children.Add((index.Target, LoadContext.RuntimeExpr));
+                    foreach (var selector in index.Selectors) children.Add((selector, LoadContext.RuntimeExpr));
+                    break;
+                case Expr.SequenceSpread spread:
+                    children.Add((spread.Operand, at));
+                    break;
+                case Expr.SequenceConstruct construct:
+                    children.Add((construct.Left, at));
+                    children.Add((construct.Right, at));
+                    break;
+                case Expr.ListLiteral list:
+                    foreach (var item in list.Items) children.Add((item, at));
+                    break;
+                case Expr.DotCall dotCall:
+                    children.Add((dotCall.Target, dotCall.Args is null ? at : LoadContext.RuntimeExpr));
+                    if (dotCall.Args is { } dotArgs)
+                        foreach (var argument in dotArgs) children.Add((argument, LoadContext.RuntimeExpr));
+                    break;
+                case Expr.Grace grace:
+                    children.Add((grace.Inner, at));
+                    break;
+                case Expr.Resolve or Expr.Param or Expr.Num or Expr.StringLiteral or Expr.BoolLiteral
+                    or Expr.EmptySequence or Expr.NativeCall or Algorithm.Builtin:
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unhandled node in {nameof(ReportFixedDirectiveForms)}: {node.GetType().Name}.");
+            }
+
+            // In the walks' order: the first child is read first.
+            for (var index = children.Count - 1; index >= 0; index--) pending.Push(children[index]);
+        }
     }
 
     /// <summary>
@@ -1968,15 +2066,8 @@ internal sealed partial class ModuleLoader
     {
         var site = load.Span ?? _importSite;
 
-        // 1. Position check: load only allowed in property definitions and open lists
-        if (context == LoadContext.RuntimeExpr)
-        {
-            ReportError(DiagnosticCode.InvalidLoadDirective, "load not allowed in runtime expression.", site);
-            return RefuseLoad(load);
-        }
-
-        // 2. Extract URL: must be exactly 1 argument, must be a string literal
-        var url = ExtractLoadUrl(args, site);
+        // 1–2. The same position, argument count and literal checks as before selection.
+        var url = ExtractLoadUrl(args, context, site);
         if (url is null)
             return RefuseLoad(load);
 
@@ -2146,11 +2237,16 @@ internal sealed partial class ModuleLoader
             : null;
 
     /// <summary>
-    /// Extracts a URL string from load arguments.
-    /// Must be exactly one argument that is a string literal.
+    /// Validates the written directive in both walks. Its position is checked before its arguments.
     /// </summary>
-    private string? ExtractLoadUrl(OutputBundle args, SourceSpan? site)
+    private string? ExtractLoadUrl(OutputBundle args, LoadContext context, SourceSpan? site)
     {
+        if (context == LoadContext.RuntimeExpr)
+        {
+            ReportError(DiagnosticCode.InvalidLoadDirective, "load not allowed in runtime expression.", site);
+            return null;
+        }
+
         if (WrittenLoadUrl(args) is { } url)
             return url;
 

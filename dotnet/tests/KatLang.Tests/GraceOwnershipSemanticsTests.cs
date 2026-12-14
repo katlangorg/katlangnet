@@ -688,25 +688,29 @@ public class GraceOwnershipSemanticsTests
     private static ModuleRouteAgreement.Modules ModuleServer() => new((ModuleUrl, "public G = y - x"));
 
     [Fact]
-    public async Task LoadBearingBranch_OwnLevelMarker_IsReportedWhenTheDeferredUnitIsSelected()
+    public async Task LoadBearingBranch_OwnLevelMarker_IsReportedBeforeAnyClauseIsSelected()
     {
         // MOD-10 / Q-61: a load-bearing branch is ONE deferred compilation unit, elaborated and
-        // validated when selected — its own-level Grace verdict included, like its other errors.
+        // validated when selected. A verdict no module of the unit can change is the exception:
+        // it is reported before any clause is selected, with nothing fetched (owner decision of
+        // 2026-12-14, option (c)). A marker on the clause's own binder is one, so the program is
+        // refused whichever clause its call selects; until 2026-12-14 `G(0)` returned 0. A marker
+        // a module can change keeps waiting for the selection
+        // (GraceIndependentHostileTests.DeferredClassification_UsesLoadedProviderOnlyWhenSelected).
         const string body = "G(0) = 0\nG(k) = {\n    M = load('" + ModuleUrl + "')\n    ~k + M.G(1, 2)\n}\n";
 
-        var unselectedServer = ModuleServer();
-        var unselected = await ModuleRouteAgreement.OnEveryRouteAsync(
-            body + "G(0)", () => unselectedServer, ModuleRouteAgreement.AsyncRoutes);
-        Assert.Equal(("ok", "0"), (unselected.Kind, unselected.Value));
-        // Never materialized merely to report the marker.
-        Assert.Empty(unselectedServer.Fetches);
-
-        var selected = await ModuleRouteAgreement.OnEveryRouteAsync(body + "G(1)", ModuleServer, ModuleRouteAgreement.AsyncRoutes);
-        Assert.Equal("err", selected.Kind);
-        var error = Assert.Single(selected.Errors);
-        Assert.StartsWith($"{KatLangErrorCode.InvalidGraceMarker}: ", error, StringComparison.Ordinal);
-        Assert.Contains($"Grace cannot reorder 'k' because {ClauseBinder}", error, StringComparison.Ordinal);
-        Assert.EndsWith($" @ {new SourceSpan(4, 5, 4, 7)}", error, StringComparison.Ordinal);
+        foreach (var call in new[] { "G(0)", "G(1)" })
+        {
+            var server = ModuleServer();
+            var observation = await ModuleRouteAgreement.OnEveryRouteAsync(body + call, () => server, ModuleRouteAgreement.AsyncRoutes);
+            Assert.Equal("parse", observation.Kind);
+            var error = Assert.Single(observation.Errors);
+            Assert.StartsWith($"{KatLangErrorCode.InvalidGraceMarker}: ", error, StringComparison.Ordinal);
+            Assert.Contains($"Grace cannot reorder 'k' because {ClauseBinder}", error, StringComparison.Ordinal);
+            Assert.EndsWith($" @ {new SourceSpan(4, 5, 4, 7)}", error, StringComparison.Ordinal);
+            // Never materialized to report the marker.
+            Assert.Empty(server.Fetches);
+        }
     }
 
     [Fact]

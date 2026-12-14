@@ -263,13 +263,15 @@ public class ModuleLawPostCommitReviewTests
     }
 
     // Each refusal is one a module of the clause can change, so it waits for the region's materialization (MOD-10): a
-    // fallback on the load value, a callee whose list a body infers, a step through the load value, and an inferred
-    // parameter's collision. The written forms of the same codes are reported before selection (FixedVerdictTests).
+    // fallback on the load value, a callee whose inferred list reads the load value, a step through the load value, and
+    // a collision with a parameter inferred by a body that reads the load value. The forms of the same codes that no
+    // module can change are reported before selection (FixedVerdictTests): until 2026-12-14 the second and fourth rows
+    // read no load (`A = y * 2`, `iz + Inner`), and option (c) of that day's owner decision refuses those before selection.
     [Theory]
     [InlineData("Bad(x) = M.missing", DiagnosticCode.UndeclaredIdentifier)]
-    [InlineData("A = y * 2\nBad(x) = A", DiagnosticCode.UnforwardableParameter)]
+    [InlineData("A = y * M.X\nBad(x) = A", DiagnosticCode.UnforwardableParameter)]
     [InlineData("open M.Missing", DiagnosticCode.UnresolvedOpenTarget)]
-    [InlineData("Bad = { Inner = { iz = 1\niz }\niz + Inner }", DiagnosticCode.ParameterPropertyCollision)]
+    [InlineData("Bad = { Inner = { iz = 1\niz }\niz + Inner + M.X }", DiagnosticCode.ParameterPropertyCollision)]
     public async Task FailedOperation_CannotPublishOrReplaceASuccessfulModuleChain(string bad, DiagnosticCode code)
     {
         var server = new Modules((Url, "public X = 5"));

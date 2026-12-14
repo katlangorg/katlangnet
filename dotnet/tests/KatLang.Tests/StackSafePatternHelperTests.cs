@@ -687,12 +687,16 @@ public class StackSafePatternHelperTests(ITestOutputHelper output)
 
     private static async Task<(EvalResult<Result> Outcome, int Reads)> RunDeferredForwarding(int depth, string edit)
     {
+        // The callee `G` is the module's: the forwarding verdict reads a callee the module supplies, so it waits for the
+        // selection (MOD-10). A `G` the branch wrote would be refused before selection, as no module could change it (owner
+        // decision of 2026-12-14, option (c)), and a refused parse leaves the host nothing to edit.
         var source = "F(0) = 0\nF(n) = { open 'https://katlang.org/clause-head-probe'\n"
-            + $"G({Nested("x", depth)}) = x + 41\nK(0, 0) = 0\nK([u, v], 1) = G\nK({Nested("1", depth)}, 1) }}\nF(1)";
+            + $"K(0, 0) = 0\nK([u, v], 1) = G\nK({Nested("1", depth)}, 1) }}\nF(1)";
+        var module = $"public G({Nested("x", depth)}) = x + 41";
         var downloads = 0;
         var parsed = await SourceProvenance.ParseValidAsync(source, new RunOptions
         {
-            DownloadCode = (_, _) => { downloads++; return ValueTask.FromResult("public ModuleValue = 1"); },
+            DownloadCode = (_, _) => { downloads++; return ValueTask.FromResult(module); },
         });
         Assert.Equal(0, downloads);
         var outer = Assert.IsType<Algorithm.Conditional>(parsed.Root.Properties.Single(static p => p.Name == "F").Value);

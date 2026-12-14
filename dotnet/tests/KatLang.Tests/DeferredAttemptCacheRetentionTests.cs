@@ -257,17 +257,20 @@ public class DeferredAttemptCacheRetentionTests
     /// </summary>
     private static readonly RefusedCase[] RefusedCases =
     [
-        // Open-provider validation: completed levels and a block-head level.
+        // Open-provider validation: completed levels, a block-head level and a body level. The block's member is a load,
+        // so the step after it reads the module and the verdict waits for the selection; a path whose every step is
+        // written text is refused before selection (MOD-10, owner decision of 2026-12-14, option (c)) and never reaches
+        // an attempt.
         new("an unresolvable block-headed path",
-            Unit("  A = { open { public X = 1 }.Nope\n" +
+            Unit("  A = { open { public S = " + LoadUnused + " }.S.Nope\n" +
                  "    X }\n" +
                  "  B = { open { public Y = 2 }\n" +
                  "    Y }\n" +
                  "  A(5) + B"),
             ["F"], DiagnosticCode.UnresolvedOpenTarget),
-        // ... whose description walks a step into the block: a body level too.
+        // ... whose description walks two steps into the block: a second body level.
         new("an unresolvable path two steps into a block",
-            Unit("  A = { open { public S = { public X = 1 } }.S.Nope\n" +
+            Unit("  A = { open { public S = { public T = " + LoadUnused + " } }.S.T.Nope\n" +
                  "    X }\n" +
                  "  A(5)"),
             ["F"], DiagnosticCode.UnresolvedOpenTarget),
@@ -903,7 +906,7 @@ public class DeferredAttemptCacheRetentionTests
         var deferred =
             "F(0) = 0\n" +
             "F(n) = { H = " + LoadUnused + "\n" +
-            "  A = { open { public X = 1 }.Nope\n" +
+            "  A = { open { public S = " + LoadUnused + " }.S.Nope\n" +
             "    X }\n" +
             "  A(5) }\n" +
             "P(0) = 0\n" +
@@ -951,8 +954,9 @@ public class DeferredAttemptCacheRetentionTests
     [Fact]
     public async Task RegionBelowAPublishedUnit_Refused_LeavesNothing_AndIsJudgedAgainWithTheSameReport()
     {
+        // The refused target reads the module through the block's member, so it waits for the inner selection (MOD-10).
         var deferred = Nested(
-            "    A = { open { public X = 1 }.Nope\n" +
+            "    A = { open { public U = " + LoadUnused + " }.U.Nope\n" +
             "      X }\n" +
             "    B = { open S.T\n" +
             "      P }\n" +

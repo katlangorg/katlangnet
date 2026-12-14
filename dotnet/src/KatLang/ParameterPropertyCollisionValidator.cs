@@ -280,12 +280,14 @@ internal sealed class ParameterPropertyCollisionValidator(
                 region.RecordValidation(_parameters);
                 // Keep the nearest parameter declarations, but isolate provisional visits from completed
                 // ones. A shared node visited here must still be validated in a non-deferred occurrence.
-                if (region.Structure?.WrittenClause is not null)
+                if (region.Structure?.WrittenClause is { } written)
                     new ParameterPropertyCollisionValidator(diagnostics, _parameters, programRoot: null, _importSite)
                     {
                         TraversalObservations = TraversalObservations,
                         CancellationToken = CancellationToken,
                         _beforeSelection = true,
+                        _fixedVerdicts = new FixedVerdicts(diagnostics, family: null, written, CancellationToken),
+                        _branchBody = algorithm,
                     }.VisitAlgorithm(algorithm);
             }
         }
@@ -339,7 +341,17 @@ internal sealed class ParameterPropertyCollisionValidator(
     protected override void VisitUserAlgorithm(Algorithm.User algorithm)
     {
         var saved = _parameters;
-        _parameters = Extend(algorithm.ParameterPatterns, FixedVerdicts.ParametersOf(algorithm));
+        var source = FixedVerdicts.ParametersOf(algorithm);
+        if (_beforeSelection)
+        {
+            // The bodies from the clause's down to this one: a branch body and a written list infer nothing. An inferred
+            // list no module of the clause can change binds like a written one (MOD-10, FixedVerdicts.FixesList).
+            _chain.Add((algorithm, ReferenceEquals(algorithm, _branchBody) || source != BindingSource.Inferred));
+            if (source == BindingSource.Inferred && _fixedVerdicts!.FixesChain(_chain))
+                source = BindingSource.FixedInferred;
+        }
+
+        _parameters = Extend(algorithm.ParameterPatterns, source);
         try
         {
             if (!_parameters.IsEmpty)
@@ -350,7 +362,11 @@ internal sealed class ParameterPropertyCollisionValidator(
                 _parameters = saved;
             base.VisitUserAlgorithm(algorithm);
         }
-        finally { _parameters = saved; }
+        finally
+        {
+            _parameters = saved;
+            if (_beforeSelection) _chain.RemoveAt(_chain.Count - 1);
+        }
     }
 
     // A callable alias declares no parameters (binding indirection), but its own body's properties
@@ -359,7 +375,13 @@ internal sealed class ParameterPropertyCollisionValidator(
     {
         if (!_parameters.IsEmpty)
             ReportOwner(algorithm);
-        base.VisitAliasAlgorithm(algorithm);
+        // An alias is a level of the clause too: what it declares below meets its opens.
+        if (_beforeSelection) _chain.Add((algorithm, true));
+        try { base.VisitAliasAlgorithm(algorithm); }
+        finally
+        {
+            if (_beforeSelection) _chain.RemoveAt(_chain.Count - 1);
+        }
     }
 
     protected override void VisitConditionalBranch(CondBranch branch)
@@ -402,9 +424,16 @@ internal sealed class ParameterPropertyCollisionValidator(
             _binders.Add(branch.Pattern, parameters = declarations);
         }
         var saved = _parameters;
+        var savedBranchBody = _branchBody;
         _parameters = Extend(parameters);
+        // A branch body is closed: its binders are the complete input of the branch (FixedVerdicts.FixesList).
+        if (_beforeSelection) _branchBody = branch.Body;
         try { VisitAlgorithm(branch.Body); }
-        finally { _parameters = saved; }
+        finally
+        {
+            _parameters = saved;
+            _branchBody = savedBranchBody;
+        }
     }
 
     private ParameterBindings Extend(IReadOnlyList<ParameterPattern> parameterPatterns, BindingSource source)
@@ -416,7 +445,9 @@ internal sealed class ParameterPropertyCollisionValidator(
         // layer — once per enclosing context, however many owners share it — and a composed
         // signature's owner-local head by entries above that layer (disjoint names, so the order of
         // the two writes cannot change a first-declaration span).
-        if (parameterPatterns is ImplicitSignatureTemplate template
+        // A layer answers for an inferred list (a fixed one is written entry by entry, with its source).
+        if (source != BindingSource.FixedInferred
+            && parameterPatterns is ImplicitSignatureTemplate template
             && (template.Tail ?? template).Facts.CaptureCount >= ParameterBindings.TemplateLayerMinimum)
         {
             var layered = ExtendByLayer(_parameters, template.Tail ?? template);
@@ -446,8 +477,10 @@ internal sealed class ParameterPropertyCollisionValidator(
         Func<TList, IReadOnlyList<ParameterDeclaration>> declarationsOf)
         where TList : class
     {
-        if (!_extensions.TryGetValue(signature, out var contexts))
-            _extensions.Add(signature, contexts = new(ReferenceEqualityComparer.Instance));
+        // One owner's list can be fixed where another's of the same shared list is not: each source has its memo.
+        var extensions = source == BindingSource.FixedInferred ? _fixedExtensions : _extensions;
+        if (!extensions.TryGetValue(signature, out var contexts))
+            extensions.Add(signature, contexts = new(ReferenceEqualityComparer.Instance));
         if (contexts.TryGetValue(context, out var extended))
             return extended;
         // PERSISTENT extension (FE-1): the enclosing declarations are shared, never copied, and
@@ -491,6 +524,14 @@ internal sealed class ParameterPropertyCollisionValidator(
 
     // True only while walking a loading clause in the initial reporting walk.
     private bool _beforeSelection;
+
+    // The initial reporting walk of a loading clause (MOD-10): the clause's facts, the bodies from the clause's body down to
+    // the one walked (each with whether it is closed), and the branch body about to be walked, which infers nothing.
+    private FixedVerdicts? _fixedVerdicts;
+    private readonly List<(Algorithm Body, bool Closed)> _chain = [];
+    private Algorithm? _branchBody;
+    private readonly Dictionary<object, Dictionary<ParameterBindings, ParameterBindings>> _fixedExtensions
+        = new(ReferenceEqualityComparer.Instance);
 
     private void ReportOwner(Algorithm owner)
     {

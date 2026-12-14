@@ -97,13 +97,47 @@ public class GraceIndependentHostileTests
         }
     }
 
+    /// <summary>
+    /// A deferred unit whose Grace verdict waits for its module: <c>~x</c> under the clause's open of the module, which may
+    /// declare <c>x</c> (then the marker is on an opened property, <see cref="DeferredClassification_UsesLoadedProviderOnlyWhenSelected"/>).
+    /// A marker no module can change is reported before selection instead (<see cref="DeferredUnit_GraceVerdictNoModuleCanChange_PrecedesAcquisition"/>).
+    /// </summary>
+    private static string WaitingGraceUnit(string module)
+        => "F(0) = 0\nF(n) = { open load('https://mods.test/" + module + ".kat')\n    P = y + ~x\n    P(1)\n}\nF(1)";
+
+    /// <summary>
+    /// MOD-10, owner decision of 2026-12-14, option (c): a Grace marker on the clause's own binder is a verdict no module of
+    /// the unit can change, so it is reported before any clause is selected and the downloader is never called; it used to
+    /// wait for the unit's acquisition.
+    /// </summary>
+    [Fact]
+    public async Task DeferredUnit_GraceVerdictNoModuleCanChange_PrecedesAcquisition()
+    {
+        var fetches = 0;
+        var result = await KatLangEngine.RunAsync(
+            "F(0) = 0\nF(n) = { M = load('https://mods.test/failure.kat')\n    ~n + M.V\n}\nF(1)",
+            new RunOptions
+            {
+                AllowedHosts = ["mods.test"],
+                DownloadCode = (_, _) =>
+                {
+                    Interlocked.Increment(ref fetches);
+                    throw new InvalidOperationException("independent-download-failure");
+                },
+            });
+        var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(result).Errors);
+        Assert.Equal(KatLangErrorCode.InvalidGraceMarker, error.Code);
+        Assert.Equal(new SourceSpan(3, 5, 3, 7), error.Span);
+        Assert.Equal(0, fetches);
+    }
+
     [Fact]
     public async Task DeferredUnit_CancellationDuringAcquisitionPrecedesGraceValidation()
     {
         using var cancellation = new CancellationTokenSource();
         var acquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = KatLangEngine.RunAsync(
-            "F(0) = 0\nF(n) = { M = load('https://mods.test/cancel.kat')\n    ~n + M.V\n}\nF(1)",
+            WaitingGraceUnit("cancel"),
             new RunOptions
             {
                 AllowedHosts = ["mods.test"],
@@ -131,7 +165,7 @@ public class GraceIndependentHostileTests
     public async Task DeferredUnit_AcquisitionFailurePrecedesGraceValidation()
     {
         var result = await KatLangEngine.RunAsync(
-            "F(0) = 0\nF(n) = { M = load('https://mods.test/failure.kat')\n    ~n + M.V\n}\nF(1)",
+            WaitingGraceUnit("failure"),
             new RunOptions
             {
                 AllowedHosts = ["mods.test"],

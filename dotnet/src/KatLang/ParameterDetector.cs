@@ -272,7 +272,10 @@ internal static class ParameterDetector
 
             run.RefusedInference = true;
             var definition = context.Operation.DefinitionOf(context.Key);
-            diagnosticSink?.Add(new Diagnostic(
+            // In a loading clause's provisional text the refusal is reported when no module of the clause can change the
+            // list it is about, nor any list it reads (MOD-10, FixedVerdicts.FixesList): every body of the circle is read by
+            // a name this body's text reads.
+            (diagnosticSink ?? (run.FixedVerdicts is { } fixedVerdicts && fixedVerdicts.FixesList(scope) ? fixedVerdicts.Diagnostics : null))?.Add(new Diagnostic(
                 $"Cannot infer parameters for '{definition.Name}' because their classification is circular ({ExprNameRenderer.BoundedJoin(undecided, ", ")}). Declare the parameters explicitly or remove the circular dependency.",
                 DiagnosticSeverity.Error, definition.Span ?? run.ImportSite) { Code = DiagnosticCode.SelfDependentInferredParameters });
             return recorder;
@@ -619,7 +622,7 @@ internal static class ParameterDetector
                 // The verdicts no module of the clause can change are reported all the same (MOD-10): the outermost
                 // loading clause of a reporting walk is the one judged, and a clause nested in its text is part of it.
                 var enclosingVerdicts = run.FixedVerdicts;
-                if (written is { } clause) run.FixedVerdicts = new FixedVerdicts(diagnostics!, branchParentScope, clause);
+                if (written is { } clause) run.FixedVerdicts = new FixedVerdicts(diagnostics!, branchParentScope, clause, run.CancellationToken);
                 try
                 {
                     using (run.Elaborations?.EnterDeferredBranch(detectedRegion))
@@ -2238,6 +2241,20 @@ internal static class ParameterDetector
             checkedFallbacks.Clear();
             undeclaredNames = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out _,
                 certainMisses: new HashSet<Expr.DotCall>(ReferenceEqualityComparer.Instance), checkedFallbacks: checkedFallbacks);
+            // A name is reported once, at its first occurrence in the walk, and a miss decided certain only adds its edge's
+            // fallback as one more occurrence. So a name whose first occurrence is the same when no waiting miss is certain
+            // and when every one is, is the same for every decision: it is reported at that occurrence whatever the edges
+            // decide, and only a name an edge's fallback may come first for waits with the edge.
+            var everyMissCertain = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out _,
+                certainMisses: new HashSet<Expr.DotCall>(provisional, ReferenceEqualityComparer.Instance))
+                .ToDictionary(static first => first.Name, StringComparer.Ordinal);
+            foreach (var undeclared in undeclaredNames)
+            {
+                if (waiting.Contains(undeclared.Name) && everyMissCertain.TryGetValue(undeclared.Name, out var first)
+                    && first.MemberOf is null && undeclared.MemberOf is null && Equals(first.Span, undeclared.Span)
+                    && !Equals(first.Span, run.ImportSite))
+                    waiting.Remove(undeclared.Name);
+            }
         }
 
         foreach (var undeclared in undeclaredNames)
@@ -2724,8 +2741,22 @@ internal static class ParameterDetector
         ParameterOwnership parameters,
         RewriteWalkMemo memo)
     {
-        if (memo.Diagnostics is null || gracedCore is not Expr.Resolve(var name))
+        if (gracedCore is not Expr.Resolve(var name))
             return;
+        // A loading clause's provisional text reports a marker whose verdict no module of the clause can change, into the
+        // pass's bag at this place (MOD-10, FixedVerdicts); a reach whose verdict a module can change waits, and keeps the
+        // marker from being reported by a later reach, as the first reach does when the clause is selected.
+        var fixedVerdicts = memo.Diagnostics is null ? memo.Run.FixedVerdicts : null;
+        if (memo.Diagnostics is null && fixedVerdicts is null)
+            return;
+        // A parameter stays a runtime receiver after resolution. For a fixed binding even the
+        // conditional wording of an intrinsic edge is therefore already known (M4★).
+        var fixedParameter = fixedVerdicts is not null && memberEdge is { } member
+            && member.Edge.Target.UnwrapGraceOperand() is Expr.Resolve(var receiver)
+            && fixedVerdicts.Fixes(scope, receiver, FixedVerdicts.NameRead.Binding,
+                owned: ElaboratedScopeLookup.SelectOwnedDeclaration(scope, receiver, parameters));
+        var isFixed = fixedVerdicts is null || fixedParameter || memberEdge is not { } reached
+            || fixedVerdicts.FixesReceiver(scope, reached.Edge.Target);
 
         string reason;
         var guidance = GraceOnlyReordersOwnInferredParameters;
@@ -2738,13 +2769,13 @@ internal static class ParameterDetector
             var intrinsic = edge.Edge.Name;
             var certainReason = $"'.{intrinsic}' is the dot-only intrinsic on this receiver, so this occurrence never joins the implicit parameters";
             var conditionalReason = $"'.{intrinsic}' is the dot-only intrinsic unless its receiver declares a member named '{intrinsic}', and never a lexical callable, so this occurrence never joins the implicit parameters";
-            if (edge.Edge.UsesDotMissIntrinsic() && edge.MissSelection == LexicalFallbackSelection.Conditional)
+            if (!fixedParameter && edge.Edge.UsesDotMissIntrinsic() && edge.MissSelection == LexicalFallbackSelection.Conditional)
             {
                 // A receiver whose structure only implicit-argument resolution decides (M4★): which reason holds waits for
-                // that decision (ProvisionalMiss), and the report keeps its place here.
-                if (!memo.ReportedGrace.Add(graceNode))
+                // that decision (ProvisionalMiss), and the report keeps its place here. In a loading clause's provisional
+                // text that resolution is provisional, so the marker waits for the clause's selection.
+                if (!memo.ReportedGrace.Add(graceNode) || memo.Diagnostics is not { } diagnostics)
                     return;
-                var diagnostics = memo.Diagnostics;
                 var anchor = diagnostics.ReserveAnchor();
                 var miss = memo.Run.ProvisionalMissOf(edge.Edge, scope);
                 var span = graceNode.Span ?? gracedCore.Span ?? memo.Run.ImportSite;
@@ -2775,16 +2806,16 @@ internal static class ParameterDetector
         }
         else
         {
-            (reason, guidance) = DescribeFixedGraceBinding(name, scope, parameters, memo);
+            (reason, guidance) = DescribeFixedGraceBinding(name, scope, parameters, memo, fixedVerdicts, ref isFixed);
         }
 
         // A shared marker can be reached as a bare occurrence and through several
         // dot edges. Observe each edge's selection even after a rewrite memo hit,
         // but report the same source node at most once in this region.
-        if (!memo.ReportedGrace.Add(graceNode))
+        if (!memo.ReportedGrace.Add(graceNode) || !isFixed)
             return;
 
-        memo.Diagnostics.Add(new Diagnostic(
+        (memo.Diagnostics ?? fixedVerdicts!.Diagnostics).Add(new Diagnostic(
             FormatIneffectiveGrace(name, reason, guidance),
             DiagnosticSeverity.Error,
             graceNode.Span ?? gracedCore.Span ?? memo.Run.ImportSite)
@@ -2805,16 +2836,25 @@ internal static class ParameterDetector
     /// name nothing binds — the closed level that infers nothing. The reasons never name the
     /// family, so a branch body shared by several families (a host DAG) reports one accurate
     /// diagnostic per marker without a per-family replay.
+    /// <para>In a loading clause's provisional text (<paramref name="fixedVerdicts"/> set) the reason is given only when
+    /// what it reads is fixed (MOD-10, <see cref="FixedVerdicts"/>): a parameter binding a module cannot take away (written,
+    /// or of a list no module can reach), a declaration on the owner walk (no <c>open</c> shadows one), an opened name when
+    /// no level of the clause holds a module's <c>open</c>, and a free name on a closed level when no level its lookup
+    /// consults holds one;
+    /// <paramref name="isFixed"/> is cleared otherwise.</para>
     /// </summary>
     private static (string Reason, string Guidance) DescribeFixedGraceBinding(
         string name,
         ElaboratedPropertyScope scope,
         ParameterOwnership parameters,
-        RewriteWalkMemo memo)
+        RewriteWalkMemo memo,
+        FixedVerdicts? fixedVerdicts,
+        ref bool isFixed)
     {
         var owned = ElaboratedScopeLookup.SelectOwnedDeclaration(scope, name, parameters);
         if (owned.TryGetParameter(out var parameterOwner))
         {
+            isFixed &= fixedVerdicts is null || fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Binding, owned: owned);
             if (!ReferenceEquals(parameterOwner, memo.Level))
                 return ("it already resolves to a parameter of an enclosing algorithm", GraceOnlyReordersOwnInferredParameters);
 
@@ -2833,9 +2873,15 @@ internal static class ParameterDetector
         }
 
         if (ElaboratedScopeLookup.LookupOpenPropertyMatches(scope, name).Count > 0)
+        {
+            isFixed &= fixedVerdicts is null || fixedVerdicts.FixesOpened(scope);
             return ("it already resolves to an opened property", GraceOnlyReordersOwnInferredParameters);
+        }
 
         // A name nothing binds: what makes it ineligible is the closed level it stands on.
+        isFixed &= fixedVerdicts is null
+            || memo.GracePolicy is GraceEffectPolicy.ClosedBranch or GraceEffectPolicy.ClosedExplicitList
+                && fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Unbound);
         return memo.GracePolicy switch
         {
             GraceEffectPolicy.ClosedBranch => (

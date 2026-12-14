@@ -1192,15 +1192,20 @@ public class BranchLazyModuleLoadingTests
     }
 
     [Fact]
-    public async Task RuntimePositionLoadInsideABranch_IsReportedWhenTheBranchIsSelected()
+    public async Task RuntimePositionLoadInsideABranch_IsRefusedBeforeSelection()
     {
+        // A directive in a runtime position is refused by its written form, which no module can change, so it is a fixed
+        // verdict of the branch (MOD-10, owner decision of 2026-12-14, option (c)): `F(0)` was 42 until then.
         var modules = Modules();
         var branch = $"F(0) = 42\nF(1) = 1 + load('{ModuleA}')\n";
 
-        Assert.Equal("42", Display(Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(branch + "F(0)", modules.Options))));
+        foreach (var call in new[] { "F(0)", "F(1)" })
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(branch + call, modules.Options)).Errors);
+            Assert.Equal((KatLangErrorCode.InvalidLoadDirective, "load not allowed in runtime expression."), (error.Code, error.Message));
+            Assert.Equal(new SourceSpan(2, 12, 2, 12 + $"load('{ModuleA}')".Length), error.Span);
+        }
 
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(branch + "F(1)", modules.Options)).Errors);
-        Assert.Equal(KatLangErrorCode.InvalidLoadDirective, error.Code);
         Assert.Empty(modules.Fetches);
     }
 
@@ -1283,18 +1288,22 @@ public class BranchLazyModuleLoadingTests
     }
 
     [Fact]
-    public async Task ArithmeticOperandDirective_InAClauseThatOwnsItsParameter_IsRefusedWhenSelected()
+    public async Task ArithmeticOperandDirective_InAClauseThatOwnsItsParameter_IsRefusedBeforeSelection()
     {
-        // `x * load(...)` is no spelling of the local holder: an operand is a runtime position.
+        // `x * load(...)` is no spelling of the local holder: an operand is a runtime position. The written form decides
+        // it whatever the module holds, so the family is refused before any clause is selected (MOD-10, owner decision of
+        // 2026-12-14, option (c)): `Price(0)` was 0 until then.
         var modules = CatalogModules();
         var family = $"Price(0) = 0\nPrice(x) = x * load('{CatalogModule}')\n";
 
-        var zero = await KatLangEngine.RunAsync(family + "Price(0)", CatalogOptions(modules));
-        Assert.Equal("0", Display(Assert.IsType<RunResult.Success>(zero)));
+        foreach (var call in new[] { "Price(0)", "Price(3)" })
+        {
+            var refused = await KatLangEngine.RunAsync(family + call, CatalogOptions(modules));
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(refused).Errors);
+            Assert.Equal((KatLangErrorCode.InvalidLoadDirective, "load not allowed in runtime expression."), (error.Code, error.Message));
+            Assert.Equal(2, Assert.NotNull(error.Span).Start.Line);
+        }
 
-        var selected = await KatLangEngine.RunAsync(family + "Price(3)", CatalogOptions(modules));
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(selected).Errors);
-        Assert.Equal(KatLangErrorCode.InvalidLoadDirective, error.Code);
         Assert.Empty(modules.Fetches);
     }
 

@@ -458,22 +458,25 @@ public class OpenTargetResolverValidationTests
     }
 
     [Fact]
-    public async Task InlineOpenTargetInsideASelectedDeferredUnit_IsValidatedWithTheUnit()
+    public async Task InlineOpenTargetInsideADeferredUnit_IsJudgedBeforeSelection_WhenNoModuleCanChangeItsVerdict()
     {
         // The branch loads a module, so the whole branch is one deferred compilation unit; its
-        // inline open target is part of that unit and is judged when — and only when — it is selected.
+        // inline open target is part of that unit. The block's forwarding verdict reads only what the
+        // block writes (an inline open block is declared at the prelude, and opens nothing), so no
+        // module of the unit can change it: it is reported before any clause is selected, with nothing
+        // fetched (MOD-10, owner decision of 2026-12-14, option (c)). Until 2026-12-14 it waited for
+        // the selection, and `F(0)` returned 0.
         const string unit = "F(0) = 0\nF(n) = {\n  open {\n    N(y) = y\n    public P(x) = N\n    public W = 1\n  }, '" + OtherUrl + "'\n  trace(W + Y)\n}\n";
         const string other = "public Y = 2";
 
-        var selected = await OnModuleRoutesAsync(DeferredModuleRoutes, unit + "F(1)", (OtherUrl, other));
-        Assert.Equal("err", selected.Kind);
-        Assert.Equal([Describe(KatLangErrorCode.UnforwardableParameter, SpanOf(unit + "F(1)", "public P(x) = N", "N"))], selected.Errors);
-        Assert.Empty(selected.HostCalls);
-
-        var dead = await OnModuleRoutesAsync(DeferredModuleRoutes, unit + "F(0)", (OtherUrl, other));
-        Assert.Equal("ok", dead.Kind);
-        Assert.Equal("0", dead.Value);
-        Assert.Equal(0, dead.Fetches);
+        foreach (var call in new[] { "F(1)", "F(0)" })
+        {
+            var observed = await OnModuleRoutesAsync(DeferredModuleRoutes, unit + call, (OtherUrl, other));
+            Assert.Equal("parse", observed.Kind);
+            Assert.Equal([Describe(KatLangErrorCode.UnforwardableParameter, SpanOf(unit + call, "public P(x) = N", "N"))], observed.Errors);
+            Assert.Empty(observed.HostCalls);
+            Assert.Equal(0, observed.Fetches);
+        }
     }
 
     // ── D. Valid controls keep their meaning in every position ────────────────────────────────

@@ -6,11 +6,15 @@ using KatLang.Semantics;
 namespace KatLang.Tests;
 
 /// <summary>
-/// THE FIXED VERDICT (MOD-10; owner decision of 2026-12-12, option (b)). Before a clause that loads a module is selected,
-/// the front end reports every verdict that no module of the clause can change: one that reads only written text no module
-/// of the clause can change. It acquires, fetches and elaborates nothing for this, and the report is the diagnostic
-/// selection gives (code, message, severity, position). Every other verdict waits for selection. C# only: Lean has no
-/// deferred module form.
+/// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-12, option (b), and of 2026-12-14, option (c)). Before a clause that
+/// loads a module is selected, the front end reports every verdict that no module of the clause can change: one that reads
+/// only written text no module of the clause can change. One condition decides it for every pass and every diagnostic, so no
+/// list of kinds is kept: since 2026-12-14 the Grace and spread markers, collecting bindings, the output rule for inferred
+/// parameters, A1's self-dependent inference, the forwarding verdicts that read an inferred list, local and prelude callees,
+/// absent or missing open targets, the clause's own declarations and the written form of a <c>load</c> directive join by
+/// the same condition. It acquires, fetches and elaborates nothing for this, and the report is the diagnostic selection
+/// gives (code, message, severity, position). Every other verdict waits for selection, only for a reason MOD-10 names.
+/// C# only: Lean has no deferred module form.
 /// <para>Each kind's witness, beside <c>H(0) = 42</c>, is refused before anything runs and with nothing fetched by
 /// <see cref="Parser.ParseAsync(string, RunOptions?)"/>, by <see cref="KatLangEngine.RunAsync(string, RunOptions?)"/>,
 /// and by the asynchronous run a host operation forces onto the async twin; the forced twin evaluates a parsed tree and
@@ -30,9 +34,11 @@ public sealed class FixedVerdictTests
     private sealed record Witness(string Program, DiagnosticCode Code, SourceSpan Span);
 
     /// <summary>
-    /// The kinds, numbered as the owner decision of 2026-12-12 lists them. <c>$OPEN</c> is the clause's <c>open</c> of the
-    /// module, <c>$MODULE</c> the module as one target of an <c>open</c> list, <c>$LOAD</c> a plain-value load of it, and
-    /// <c>$HELD</c> a load the program itself performs (written last, so the eager twin keeps every position).
+    /// The kinds, numbered as the owner decision of 2026-12-12 lists them, and the forms the owner decision of 2026-12-14
+    /// (option (c)) joins by the same condition, marked (c). <c>$OPEN</c> is the clause's <c>open</c> of the module,
+    /// <c>$MODULE</c> the module as one target of an <c>open</c> list, <c>$LOAD</c> a plain-value load of it, and
+    /// <c>$HELD</c> a load the program itself performs (written last, so the eager twin keeps every position). A form
+    /// beside a value load waits under an <c>open</c> of the module, which may supply a name its list reads (the controls).
     /// </summary>
     private static readonly Dictionary<string, Witness> Witnesses = new()
     {
@@ -73,6 +79,46 @@ public sealed class FixedVerdictTests
             DiagnosticCode.LocalOnlyProperty, new SourceSpan(4, 5, 4, 13)),
         ["8: through a reference to a module the program loads"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    R.F(n)\n}\nH(0)\nR = E.G\nE = $HELD",
             DiagnosticCode.LocalOnlyProperty, new SourceSpan(4, 5, 4, 11)),
+        // The forms the owner decision of 2026-12-14 (option (c)) joins by the same condition, (c) below.
+        ["(c): a Grace marker on the clause's binder"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    ~n + 1\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(4, 5, 4, 7)),
+        ["(c): an inferred parameter list without an output, beside a value load"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    G = { a, b = x, 1 }\n    n\n}\nH(0)",
+            DiagnosticCode.ExplicitParametersRequireOutput, new SourceSpan(4, 18, 4, 19)),
+        ["(c): a self-dependent inference, beside a value load"] = new("H(0) = 42\nH(k) = {\n    Tmp = $LOAD\n    L = { public m = P.R }\n    L2 = { public n = { public m = 1 } }\n    P = {\n        public R = C\n        C = {\n            open L\n            public n = 1\n            m\n        }\n        N = {\n            open L2\n            public S = n\n            0\n        }\n        R.n + N.S.m\n    }\n    k\n}\nH(0)",
+            DiagnosticCode.SelfDependentInferredParameters, new SourceSpan(6, 5, 6, 6)),
+        ["(c): two collectors lifted into one list, beside a value load"] = new("C1(a, *p) = a\nC2(b, *q) = b\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    K = C1 + C2\n    n\n}\nH(0)",
+            DiagnosticCode.InvalidCollectingBinding, new SourceSpan(6, 14, 6, 16)),
+        ["(c): an output-spreading marker on an alias, beside a value load"] = new("A(x, y)* = x, y\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    B* = A\n    n\n}\nH(0)",
+            DiagnosticCode.OutputSpreadMarkerOnAlias, new SourceSpan(5, 6, 5, 7)),
+        ["(c): a marked reference whose call only inference decides, beside a value load"] = new("Q(x) = [x]\nP* = Q + 0\nAdd(a, b) = a + b\nInc(x) = x + 1\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    G = reduce(P, Add, Inc)\n    n\n}\nH(0)",
+            DiagnosticCode.OutputSpreadReferenceNeedsCall, new SourceSpan(8, 16, 8, 17)),
+        ["(c): a callee of the clause forwarded into a written list"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    F(q) = q * 2\n    A(p) = F\n    n\n}\nH(0)",
+            DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 12, 5, 13)),
+        ["(c): a callee with an inferred list forwarded, beside a value load"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    G = y * 2\n    G\n}\nH(0)",
+            DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 5, 5, 6)),
+        ["(c): forwarding a lone inferred name beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = E\n    A\n}\nH(0)",
+            DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 5, 5, 6)),
+        ["(c): opening a reference beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    L(x) = x\n    A = L\n    B = { open A\n        1 }\n    B\n}\nH(0)",
+            DiagnosticCode.IllegalInOpen, new SourceSpan(6, 16, 6, 17)),
+        ["(c): intrinsic Grace on a fixed inferred parameter"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    K = x.~string\n    K(5)\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(4, 11, 4, 18)),
+        ["(c): a prelude callee forwarded as a row"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    count\n}\nH(0)",
+            DiagnosticCode.UnforwardableParameter, new SourceSpan(4, 5, 4, 10)),
+        ["(c): an open of a prelude callee"] = new("H(0) = 42\nH(n) = {\n    open count, $MODULE\n    n\n}\nH(0)",
+            DiagnosticCode.IllegalInOpen, new SourceSpan(3, 10, 3, 15)),
+        ["(c): an open of a declaration of the clause that needs a call"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    S(p) = p\n    B = {\n        open S\n        1\n    }\n    B\n}\nH(0)",
+            DiagnosticCode.IllegalInOpen, new SourceSpan(6, 14, 6, 15)),
+        ["(c): an open head no level declares"] = new("H(0) = 42\nH(n) = {\n    open Q, $MODULE\n    n\n}\nH(0)",
+            DiagnosticCode.UnresolvedOpenTarget, new SourceSpan(3, 10, 3, 11)),
+        ["(c): a step an outside declaration does not declare"] = new("L = { public X = 1 }\nH(0) = 42\nH(n) = {\n    open L.Nope, $MODULE\n    n\n}\nH(0)",
+            DiagnosticCode.UnresolvedOpenTarget, new SourceSpan(4, 10, 4, 16)),
+        ["(c): a private step into a declaration of the clause"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    L = {\n        P = { public V = 1 }\n        0\n    }\n    B = {\n        open L.P\n        1\n    }\n    B\n}\nH(0)",
+            DiagnosticCode.UnresolvedOpenTarget, new SourceSpan(9, 14, 9, 17)),
+        ["(c): a step an inline open block does not declare"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    B = {\n        open { public X = 1 }.Nope\n        1\n    }\n    B\n}\nH(0)",
+            DiagnosticCode.UnresolvedOpenTarget, new SourceSpan(5, 14, 5, 35)),
+        // A module the clause opens in another block supplies nothing to this row.
+        ["(c): an undeclared name beside a module open in another block"] = new("H(0) = 42\nH(n) = {\n    B = {\n        $OPEN\n        5\n    }\n    n + Missing\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(7, 9, 7, 16)),
     };
 
     public static TheoryData<string> WitnessNames => [.. Witnesses.Keys];
@@ -106,6 +152,23 @@ public sealed class FixedVerdictTests
             DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 5, 5, 6), "public y = 3", "6"),
         ["8: a path through the clause's own load value"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    Tmp.G.F(n)\n}\n$CALL",
             DiagnosticCode.LocalOnlyProperty, new SourceSpan(4, 5, 4, 15), "public G = {\n    public F(z) = z + 1\n    0\n}", "2", HeldModule),
+        // A module that supplies `y` makes the marker name an opened property.
+        ["(c): a Grace marker on a name the module may supply"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    G = ~y + 1\n    n\n}\n$CALL",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(4, 9, 4, 11), NeutralModule, "1", "public y = 1"),
+        ["(c): an inferred parameter list without an output, which the module may empty"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    G = { a, b = x, 1 }\n    n\n}\n$CALL",
+            DiagnosticCode.ExplicitParametersRequireOutput, new SourceSpan(4, 18, 4, 19), "public x = 1", "1"),
+        ["(c): a self-dependent inference the module may settle"] = new("H(0) = 42\nH(k) = {\n    $OPEN\n    L = { public m = P.R }\n    L2 = { public n = { public m = 1 } }\n    P = {\n        public R = C\n        C = {\n            open L\n            public n = 1\n            m\n        }\n        N = {\n            open L2\n            public S = n\n            0\n        }\n        R.n + N.S.m\n    }\n    k\n}\n$CALL",
+            DiagnosticCode.SelfDependentInferredParameters, new SourceSpan(6, 5, 6, 6), "public n = 1", "1"),
+        // A module that supplies a collecting callee `Cx` gives the lifted list a second collector.
+        ["(c): a lifted collector the module may supply"] = new("C1(a, *p) = a\nH(0) = 42\nH(n) = {\n    $OPEN\n    K = C1 + Cx\n    n\n}\n$CALL",
+            DiagnosticCode.InvalidCollectingBinding, new SourceSpan(5, 14, 5, 16), NeutralModule, "1", "public Cx(b, *q) = b"),
+        // A module that supplies `Y` makes the marked `B` an alias.
+        ["(c): a marked reference to a name the module may supply"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    B* = Y\n    n\n}\n$CALL",
+            DiagnosticCode.OutputSpreadMarkerOnAlias, new SourceSpan(4, 6, 4, 7), NeutralModule, "1", "public Y(x) = x"),
+        // Whether the clause's `Ref = P` is a reference at all is OD-D's verdict on a chase through `P`'s row `F` and the
+        // names `F` reads: under a module that supplies `X`, `open Ref` provides nothing, and `Q` is `Other`'s alone.
+        ["(c): a reference of the clause whose chase the module may change"] = new("H(0) = 42\nH(n) = {\n    open $MODULE, Back\n    Back = { public N = G.R }\n    G = {\n        public R = C\n        C = {\n            public X = Ref\n            N\n        }\n        0\n    }\n    F = {\n        open G.R\n        X\n    }\n    P = {\n        public Q = 42\n        F\n    }\n    Ref = P\n    Other = { public Q = 1 }\n    K = {\n        open Ref, Other\n        Q + 0\n    }\n    K\n}\n$CALL",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(25, 9, 25, 10), "public X = 1", "1"),
     };
 
     public static TheoryData<string> ControlNames => [.. Controls.Keys];
@@ -211,18 +274,51 @@ public sealed class FixedVerdictTests
         Assert.Equal([ModuleUrl], fetched);
     }
 
+    /// <summary>
+    /// THE FORMS THAT WAITED UNTIL 2026-12-14. Under the owner decision of 2026-12-12 only the listed forms of eight kinds
+    /// were judged before selection, so these waited for the selection although no module can change them (the decision
+    /// of 2026-12-14, option (c), removes that entry from MOD-10 § What waits): an open head no level declares or a step a
+    /// written declaration lacks, beside the module as an open target; a callee or clause family of the clause forwarded or
+    /// lifted; a prelude callee forwarded or opened; an undeclared name beside a module open in another block. Each is now
+    /// refused before selection, nothing fetched, with what its eager twin reports.
+    /// </summary>
     [Theory]
-    [InlineData("", "open Q, $MODULE\nn", KatLangErrorCode.UnresolvedOpenTarget)]
-    [InlineData("", "open M.P, $MODULE\nn", KatLangErrorCode.UnresolvedOpenTarget)]
-    [InlineData("L = { public X = 1 }\n", "open L.Nope, $MODULE\nn", KatLangErrorCode.UnresolvedOpenTarget)]
-    [InlineData("", "$OPEN\nA(x) = x\nA", KatLangErrorCode.UnforwardableParameter)]
-    [InlineData("", "$OPEN\nF(0) = 1\nF(1) = 2\nW(x) = F\nn", KatLangErrorCode.UnforwardableCallable)]
-    [InlineData("", "$OPEN\nF(0) = 1\nF(1) = 2\nW = F + 1\nn", KatLangErrorCode.UnliftableClauseFamily)]
-    [InlineData("", "$OPEN\ncount", KatLangErrorCode.UnforwardableParameter)]
+    [InlineData("", "open Q, $MODULE\nn", DiagnosticCode.UnresolvedOpenTarget)]
+    [InlineData("", "open M.P, $MODULE\nn", DiagnosticCode.UnresolvedOpenTarget)]
+    [InlineData("L = { public X = 1 }\n", "open L.Nope, $MODULE\nn", DiagnosticCode.UnresolvedOpenTarget)]
+    [InlineData("", "$OPEN\nA(x) = x\nA", DiagnosticCode.UnforwardableParameter)]
+    [InlineData("", "$OPEN\nF(0) = 1\nF(1) = 2\nW(x) = F\nn", DiagnosticCode.UnforwardableCallable)]
+    [InlineData("", "$OPEN\nF(0) = 1\nF(1) = 2\nW = F + 1\nn", DiagnosticCode.UnliftableClauseFamily)]
+    [InlineData("", "$OPEN\ncount", DiagnosticCode.UnforwardableParameter)]
+    [InlineData("", "open count, $MODULE\nn", DiagnosticCode.IllegalInOpen)]
+    [InlineData("", "B = { $OPEN\n5 }\nn + Missing", DiagnosticCode.UndeclaredIdentifier)]
+    public async Task AFormThatWaitedUntil20261214_IsRefusedBeforeSelection(string prefix, string body, DiagnosticCode expected)
+    {
+        var (program, eager) = Forms(prefix + "H(0) = 42\nH(n) = {\n" + body + "\n}\nH(0)");
+        var fetched = new List<string>();
+        var parsed = await Parser.ParseAsync(program, Serving(fetched));
+        Assert.Equal(expected, Assert.Single(parsed.Diagnostics).Code);
+        Assert.Equal(Parser.Parse(eager).Diagnostics, parsed.Diagnostics);
+        Assert.Equal(Reports(parsed.Diagnostics), Reports(Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(program, Serving(fetched))).Errors));
+        Assert.Empty(fetched);
+    }
+
+    /// <summary>
+    /// A VERDICT WAITS ONLY FOR A REASON MOD-10 NAMES. These read no text a module could change, but the test is made on
+    /// names and lists, so they wait for the selection and are refused there after one fetch: an opened name behind a
+    /// transparent reference (<c>R = G</c>, with <c>G</c> opened at the root); a reference whose target is a member path
+    /// (<c>A = L.P</c>), which the owner walk does not follow; an <c>open</c> head no level declares in a body whose
+    /// inferred list a module the clause opens can reach (a module may make the head an inferred parameter of a body that
+    /// reads it, as the control <c>B = { open X ⏎ X }</c> shows); and a reference the clause writes (<c>T = S</c>), whose
+    /// being a reference at all is OD-D's verdict on a chase a module may change (the control of a reference of the clause
+    /// shows one).
+    /// </summary>
+    [Theory]
     [InlineData("open L\nL = { public G(x) = x }\nR = G\n", "$OPEN\nR", KatLangErrorCode.UnforwardableParameter)]
-    [InlineData("", "open count, $MODULE\nn", KatLangErrorCode.IllegalInOpen)]
-    [InlineData("", "B = { $OPEN\n5 }\nn + Missing", KatLangErrorCode.UndeclaredIdentifier)]
-    public async Task WithoutTheWrittenEvidence_TheVerdictWaits(string prefix, string body, KatLangErrorCode expected)
+    [InlineData("L = { public P = { public V = 1 } }\nA = L.P\n", "$OPEN\nB = {\nopen A.Nope\n1\n}\nn", KatLangErrorCode.UnresolvedOpenTarget)]
+    [InlineData("", "$OPEN\nB = {\nopen Q\n1\n}\nB", KatLangErrorCode.UnresolvedOpenTarget)]
+    [InlineData("", "$OPEN\nS(1) = 1\nS(-1) = -1\nT = S\nG(y) = T\nG(n)", KatLangErrorCode.UnforwardableCallable)]
+    public async Task AReasonMod10Names_KeepsTheVerdictWaiting(string prefix, string body, KatLangErrorCode expected)
     {
         var (program, _) = Forms(prefix + "H(0) = 42\nH(n) = {\n" + body + "\n}\n");
         var fetched = new List<string>();
@@ -232,6 +328,101 @@ public sealed class FixedVerdictTests
         var selected = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(program + "H(1)", Serving(fetched)));
         Assert.Equal(expected, Assert.Single(selected.Errors).Code);
         Assert.Equal([ModuleUrl], fetched);
+    }
+
+    /// <summary>
+    /// A BODY OF THE CLAUSE THAT MAY BECOME A REFERENCE waits: provisionally <c>Tmp = M</c> reads a parameter its list
+    /// infers, so <c>open Tmp.P</c> finds no member <c>P</c>; a module that supplies <c>M</c> makes <c>Tmp</c> a reference to
+    /// an opened name, which an <c>open</c> target cannot follow (MOD-03), so the same code comes with another message.
+    /// </summary>
+    [Fact]
+    public async Task ABodyThatMayBecomeAReference_WaitsForTheModuleThatDecidesIt()
+    {
+        const string program = "H(0) = 42\nH(n) = {\n    $OPEN\n    Tmp = M\n    B = {\n        open Tmp.P\n        1\n    }\n    B\n}\n";
+        var (unselected, _) = Forms(program + "H(0)");
+        var (selected, _) = Forms(program + "H(1)");
+        var fetched = new List<string>();
+        Assert.Empty((await Parser.ParseAsync(unselected, Serving(fetched))).Diagnostics);
+        Assert.Equal("42", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(unselected, Serving(fetched))).ToDisplayString());
+        Assert.Empty(fetched);
+
+        foreach (var (module, reason) in new[]
+                 {
+                     (NeutralModule, "'Tmp.P' cannot be opened because 'Tmp' has no property named 'P'."),
+                     ("public M = { public P = { public V = 5 } }", "'Tmp.P' cannot be opened because 'Tmp' refers to an algorithm that no enclosing declaration"),
+                 })
+        {
+            fetched.Clear();
+            var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(selected, Serving(fetched, module))).Errors);
+            Assert.Equal((KatLangErrorCode.UnresolvedOpenTarget, new SourceSpan(6, 14, 6, 19)), (refusal.Code, refusal.Span));
+            Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
+            Assert.Equal([ModuleUrl], fetched);
+        }
+    }
+
+    /// <summary>
+    /// THE WRITTEN FORM OF A DIRECTIVE is fixed: a <c>load</c> in a runtime position, with other than one argument, or with an
+    /// argument that is no string literal is refused whatever the module holds (MOD-11), so a clause that writes one is
+    /// refused before any clause is selected, with nothing fetched (owner decision of 2026-12-14, option (c)), at the place
+    /// and with the diagnostic the same directive gets where it loads eagerly (a literal-free single clause, MOD-10's
+    /// exceptions). A host's acceptance of the URL (<c>InvalidLoadUrl</c>), a cycle, a budget and the fetch itself are
+    /// acquisition and admission, which happen only when the unit is required (MOD-10, Required source information).
+    /// </summary>
+    [Theory]
+    [InlineData("load(123)", "load URL must be a literal (non-dynamic).")]
+    [InlineData("load(U)", "load URL must be a literal (non-dynamic).")]
+    [InlineData("load()", "load requires exactly 1 argument (a URL string literal).")]
+    [InlineData("load($URL, 2)", "load requires exactly 1 argument (a URL string literal).")]
+    [InlineData("1 + load($URL)", "load not allowed in runtime expression.")]
+    public async Task ADirectiveFormNoModuleCanChange_IsRefusedBeforeSelection(string form, string message)
+    {
+        form = form.Replace("$URL", "'" + ModuleUrl + "'", StringComparison.Ordinal);
+        var deferred = "H(0) = 42\nH(n) = {\n    X = " + form + "\n    n\n}\nH(0)";
+        var eager = "G = 42\nH(n) = {\n    X = " + form + "\n    n\n}\nG";
+        var fetched = new List<string>();
+
+        var parsed = await Parser.ParseAsync(deferred, Serving(fetched));
+        var diagnostic = Assert.Single(parsed.Diagnostics);
+        Assert.Equal((DiagnosticCode.InvalidLoadDirective, message, 3), (diagnostic.Code, diagnostic.Message, diagnostic.Span!.Value.Start.Line));
+        Assert.Equal((await Parser.ParseAsync(eager, Serving(fetched))).Diagnostics, parsed.Diagnostics);
+        Assert.Equal(Reports(parsed.Diagnostics), Reports(Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(deferred, Serving(fetched))).Errors));
+        Assert.Equal(Reports(parsed.Diagnostics), Reports(Assert.IsType<RunResult.ParseFailure>(
+            await KatLangEngine.RunAsync(deferred, Serving(fetched, forceAsyncTwin: true))).Errors));
+        Assert.Empty(fetched);
+    }
+
+    [Fact]
+    public async Task UnreadHolder_CannotChangeForwardingThroughAPreludeMember()
+    {
+        var (program, eager) = Forms("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    Math.Round\n}\nH(0)");
+        var fetched = new List<string>();
+        var parsed = await Parser.ParseAsync(program, Serving(fetched, "public Math = { public Round = 1 }"));
+        Assert.Equal([DiagnosticCode.UnforwardableParameter, DiagnosticCode.UnforwardableParameter],
+            parsed.Diagnostics.Select(static d => d.Code));
+        Assert.Equal(Parser.Parse(eager).Diagnostics, parsed.Diagnostics);
+        Assert.Equal(Reports(parsed.Diagnostics), Reports(Assert.IsType<RunResult.ParseFailure>(
+            await KatLangEngine.RunAsync(program, Serving(fetched))).Errors));
+        Assert.Empty(fetched);
+    }
+
+    [Fact]
+    public void SharedExpression_BothUsesReachTheModuleWithoutExpandingEveryPath()
+    {
+        var load = new Expr.Call(new Expr.Resolve("load"), new OutputBundle([new Expr.StringLiteral(ModuleUrl)]));
+        var holder = new Algorithm.User(null, [], [], [], [load]);
+        Expr diamond = new Expr.Resolve("M");
+        for (var depth = 0; depth < 40; depth++)
+            diamond = new Expr.Binary(BinaryOp.Add, diamond, diamond);
+        var first = new Algorithm.User(null, [], [], [], [diamond]);
+        var second = new Algorithm.User(null, [], [diamond], [], []);
+        var body = new Algorithm.User(null, [], [],
+            [new Property("M", holder), new Property("A", first), new Property("B", second)], []);
+        var facts = Assert.IsType<FixedVerdicts.Clause>(FixedVerdicts.Inspect(body, default));
+        Assert.False(facts.UnusedHoldersOnly);
+        Assert.True(facts.TryGetBody(first, out var output));
+        Assert.Equal(new FixedVerdicts.Clause.Body(true, false), output);
+        Assert.True(facts.TryGetBody(second, out var opened));
+        Assert.Equal(new FixedVerdicts.Clause.Body(true, true), opened);
     }
 
     [Fact]

@@ -288,9 +288,18 @@ public sealed class A1DiagnosticRecoveryTests
         Assert.Equal(PositionOf(written, "    cy = 1"), Start(refused.Diagnostics[0]));
         Assert.Equal(0, downloads);
 
-        // An inferred parameter's collision waits for the selection with the clause's inference: the materialization
+        // So is an inferred parameter's collision when no module can change the list (MOD-10, option (c) of 2026-12-14):
+        // `Inf` reads nothing a module supplies, and no level up to the clause opens one.
+        var fixedInference = "F(0)=0\nF(n)={M=load('https://mods.test/a.kat')\n" + InferredCollision + "\n42}\nF(1)";
+        var refusedInference = await FrontEndPipeline.ProcessAsync(fixedInference, options);
+        Assert.Equal(DiagnosticCode.ParameterPropertyCollision, Assert.Single(refusedInference.Diagnostics).Code);
+        Assert.Equal(PositionOf(fixedInference, "        iz = 1"), Start(refusedInference.Diagnostics[0]));
+        Assert.Equal(0, downloads);
+
+        // An inferred parameter's collision a module can change waits for the selection with the clause's inference: the
+        // clause opens the module, which may declare `iz` (then `Inf` reads it and infers nothing). The materialization
         // reports it after the module's A1, and publishes nothing.
-        var source = "F(0)=0\nF(n)={M=load('https://mods.test/a.kat')\n" + InferredCollision + "\n42}\nF(1)";
+        var source = "F(0)=0\nF(n)={open load('https://mods.test/a.kat')\n" + InferredCollision + "\n42}\nF(1)";
         var compiled = await FrontEndPipeline.ProcessAsync(source, options);
         Assert.False(compiled.HasErrors, string.Join('\n', compiled.Diagnostics.Select(d => d.Message)));
         Assert.Equal(0, downloads);
@@ -305,12 +314,12 @@ public sealed class A1DiagnosticRecoveryTests
         while (cause is EvalError.WithContext context) cause = context.Inner;
         var failure = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(cause);
         Assert.Collection(failure.Diagnostics,
-            // A module's declaration has no document span: its A1 is reported at the import site (M).
+            // A module's declaration has no document span: its A1 is reported at the import site (the opened `load(` at 2:12).
             a1 =>
             {
                 Assert.Equal(DiagnosticCode.SelfDependentInferredParameters, a1.Code);
                 Assert.Equal(A1Alone("A.3.2").Message, a1.Message);
-                Assert.Equal((2, 7), Start(a1));
+                Assert.Equal((2, 12), Start(a1));
             },
             collision =>
             {

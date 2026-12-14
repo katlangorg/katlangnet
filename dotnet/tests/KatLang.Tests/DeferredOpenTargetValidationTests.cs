@@ -37,6 +37,15 @@ namespace KatLang.Tests;
 /// its position, so the twin's diagnostic is compared with the materialization's by code, message AND
 /// span.</para>
 ///
+/// <para><b>When it is reported (MOD-10, owner decision of 2026-12-14, option (c)).</b> A target whose verdict no module
+/// of the unit can change is reported before any clause is selected, with nothing fetched: an inline block's members and
+/// a name the unit or the program declares are written text, so every row whose twin only removes the load (the PLAIN
+/// twin) is refused by the deferred program's PARSE, exactly as its twin's parse refuses it, and a program whose faulty
+/// clause is never selected is refused too. A target that reads what a module supplies waits for the selection and is
+/// refused by the materialization: an inline load head, a module holder, a target written in module text, and a block
+/// whose member is a load (the WAITING HEAD rows), which keeps the block-head description of a materialized unit, the
+/// defect above, under test.</para>
+///
 /// <para>Every program runs through <see cref="KatLangEngine.RunAsync"/> with an in-memory downloader
 /// that counts its calls, <c>AllowedHosts = ["modules.example"]</c>; every deferred source is checked for
 /// a clean parse first, and the materialization's own diagnostic list is read through
@@ -177,13 +186,24 @@ public class DeferredOpenTargetValidationTests
         => (diagnostic.Code, diagnostic.Message, diagnostic.Span);
 
     /// <summary>
-    /// What every refused program asserts: the deferred twin parses cleanly, its run is ONE evaluation
-    /// error with <paramref name="code"/>, and the materialization's list is the twin's parse errors, by
-    /// code, message and span, the first of them at <paramref name="span"/>.
+    /// Whether the verdict of a refused row is one no module of the unit can change: its twin only removes the load
+    /// (<see cref="Twin.Plain"/>), so nothing the target reads is a module's. Such a row is refused before selection.
+    /// </summary>
+    private static bool FixedBeforeSelection(Twin kind) => kind == Twin.Plain;
+
+    /// <summary>
+    /// What every refused program asserts: the twin's parse refuses it with <paramref name="expectedDiagnostics"/> errors,
+    /// the first with <paramref name="code"/> at <paramref name="span"/>, and the deferred program reports exactly those,
+    /// by code, message and span: before selection when <paramref name="kind"/> says no module can change them
+    /// (<see cref="AssertRefusedBeforeSelectionLikeItsTwin"/>), otherwise as the list of the materialization that refuses
+    /// the selected unit, whose run is ONE evaluation error with <paramref name="code"/>.
     /// </summary>
     private static async Task<IReadOnlyList<Diagnostic>> AssertRefusedLikeItsTwin(
         string deferred, Twin kind, KatLangErrorCode code, SourceSpan span, int expectedDiagnostics = 1)
     {
+        if (FixedBeforeSelection(kind))
+            return await AssertRefusedBeforeSelectionLikeItsTwin(deferred, code, span, expectedDiagnostics);
+
         var twinErrors = await ParseTwin(TwinOf(deferred, kind));
         Assert.Equal(expectedDiagnostics, twinErrors.Count);
         var twinRun = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(TwinOf(deferred, kind), new RunHost().Options));
@@ -202,6 +222,35 @@ public class DeferredOpenTargetValidationTests
         Assert.Equal(span, Assert.NotNull(error.Span));
         Assert.Contains(twinErrors[0].Message, error.Message, StringComparison.Ordinal);
         return materialization;
+    }
+
+    /// <summary>
+    /// A refusal no module of the unit can change (MOD-10, option (c)): the deferred program's parse reports exactly the
+    /// PLAIN twin's parse errors, by code, message and span, the first with <paramref name="code"/> at
+    /// <paramref name="span"/>, and fetches nothing; the engine refuses the program at parse with the same errors, and
+    /// fetches nothing either. Returns the parse's error list.
+    /// </summary>
+    private static async Task<IReadOnlyList<Diagnostic>> AssertRefusedBeforeSelectionLikeItsTwin(
+        string deferred, KatLangErrorCode code, SourceSpan span, int expectedDiagnostics = 1)
+    {
+        var twinErrors = await ParseTwin(TwinOf(deferred, Twin.Plain));
+        Assert.Equal(expectedDiagnostics, twinErrors.Count);
+
+        var host = new RunHost();
+        var parsed = await Parser.ParseAsync(deferred, host.Options);
+        IReadOnlyList<Diagnostic> errors = [.. parsed.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)];
+        Assert.Equal(twinErrors.Select(Facts), errors.Select(Facts));
+        Assert.Equal(span, errors[0].Span);
+        Assert.Equal(0, host.TotalFetches);
+
+        var engineHost = new RunHost();
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(deferred, engineHost.Options));
+        Assert.Equal(code, failure.Errors[0].Code);
+        Assert.Equal(
+            twinErrors.Select(static diagnostic => (KatLangError.MapDiagnosticCode(diagnostic.Code), diagnostic.Message, diagnostic.Span)),
+            failure.Errors.Select(static error => (error.Code, error.Message, error.Span)));
+        Assert.Equal(0, engineHost.TotalFetches);
+        return errors;
     }
 
     private static async Task<string> Display(string source)
@@ -244,6 +293,21 @@ public class DeferredOpenTargetValidationTests
 
     /// <summary>The minimal program of the nested position: the path sits in the open list of a nested clause branch.</summary>
     private static readonly string MinimalNested = InNestedBranch(MissingStep);
+
+    /// <summary>
+    /// A block head whose member is a load: the step after it reads what the module supplies, so the target's verdict
+    /// waits for the selection (MOD-10 § What waits), and the materialization describes the block from the unit's own
+    /// facts.
+    /// </summary>
+    private static readonly string LoadingBlock = "{ public M = " + LoadLib + " }";
+
+    /// <summary>The minimal program of a waiting block head: the path sits in a nested body that infers its parameters.</summary>
+    private static readonly string WaitingMinimal =
+        "F(0) = 0\n" +
+        "F(n) = { A = { open " + LoadingBlock + ".M.Nope\n" +
+        "    X }\n" +
+        "  A(5) }\n" +
+        "F(1)\n";
 
     public sealed record RefusedCase(string Name, string Deferred, Twin Twin, string Target)
     {
@@ -373,6 +437,24 @@ public class DeferredOpenTargetValidationTests
             "F(1)\n",
             Twin.SingleClause, LoadLib + ".Nope"),
 
+        // ── Waiting head: a block whose member is a load. The module decides the next step, so the verdict waits for the
+        //    selection, and the materialization reads the block from the unit's own facts (the defect above) ──
+        new("waiting head: a block whose member is a load, in a nested body (the waiting minimal program)",
+            WaitingMinimal, Twin.SingleClause, LoadingBlock + ".M.Nope"),
+        new("waiting head: a block whose member is a load, in the branch body's own open list",
+            "F(0) = 0\n" +
+            "F(n) = { open " + LoadingBlock + ".M.Nope\n" +
+            "  n }\n" +
+            "F(1)\n",
+            Twin.SingleClause, LoadingBlock + ".M.Nope"),
+        new("waiting head: a block whose member is a load, a later step",
+            "F(0) = 0\n" +
+            "F(n) = { A = { open " + LoadingBlock + ".M.Sub.Nope\n" +
+            "    X }\n" +
+            "  A(5) }\n" +
+            "F(1)\n",
+            Twin.SingleClause, LoadingBlock + ".M.Sub.Nope"),
+
         // ── Head: the controls that were reported before ──
         new("control head: a name declared in the unit",
             Unit("  L = { public X = 1 }\n" +
@@ -420,17 +502,21 @@ public class DeferredOpenTargetValidationTests
 
     // ── Refused: what the twin's parse reports ──────────────────────────────
 
+    /// <summary>
+    /// Every refused row reports what its twin's parse reports: before selection when no module of the unit can change
+    /// the verdict (the plain-twin rows), at materialization otherwise.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Refused))]
-    public async Task UnresolvableTarget_IsReportedAtMaterialization_ExactlyAsItsTwinReportsItAtParse(RefusedCase program)
+    public async Task UnresolvableTarget_IsReportedExactlyAsItsTwinReportsItAtParse(RefusedCase program)
     {
-        var materialization = await AssertRefusedLikeItsTwin(
+        var reported = await AssertRefusedLikeItsTwin(
             program.Deferred, program.Twin, KatLangErrorCode.UnresolvedOpenTarget, SpanOf(program.Deferred, program.Target));
-        Assert.Equal(DiagnosticCode.UnresolvedOpenTarget, Assert.Single(materialization).Code);
+        Assert.Equal(DiagnosticCode.UnresolvedOpenTarget, Assert.Single(reported).Code);
     }
 
     [Fact]
-    public async Task MinimalProgram_IsRefusedWithThePinnedMessage_WhereItUsedToRunAsFive()
+    public async Task MinimalProgram_IsRefusedBeforeSelectionWithThePinnedMessage_WhereItUsedToRunAsFive()
     {
         const string message = "'{...}.Nope' cannot be opened because '{...}' has no property named 'Nope'.";
         var span = new SourceSpan(3, 14, 3, 35);
@@ -449,14 +535,45 @@ public class DeferredOpenTargetValidationTests
         var twinError = Assert.Single(await ParseTwin(twin));
         Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(twinError));
 
+        // The block's members are written text no module of the unit can change: the parse refuses the program, and
+        // no module is loaded for it (MOD-10, owner decision of 2026-12-14, option (c)).
         var host = new RunHost();
-        var parsed = await ParseDeferred(Minimal, host);
+        var parsed = await Parser.ParseAsync(Minimal, host.Options);
+        var diagnostic = Assert.Single(parsed.Diagnostics);
+        Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(diagnostic));
+        Assert.Equal(0, host.TotalFetches);
+
+        var engineHost = new RunHost();
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(Minimal, engineHost.Options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.UnresolvedOpenTarget, error.Code);
+        Assert.Equal(span, Assert.NotNull(error.Span));
+        Assert.Equal(message, error.Message);
+        Assert.Equal(0, engineHost.TotalFetches);
+    }
+
+    [Fact]
+    public async Task WaitingMinimalProgram_IsRefusedAtMaterializationWithThePinnedMessage()
+    {
+        const string message = "'{...}.M.Nope' cannot be opened because '{...}.M' has no property named 'Nope'.";
+        var target = LoadingBlock + ".M.Nope";
+        var span = SpanOf(WaitingMinimal, target);
+        Assert.Equal(new SourceSpan(2, 21, 2, 21 + target.Length), span);
+
+        // The single-clause twin: nothing is deferred, so the module is loaded at parse.
+        var twinError = Assert.Single(await ParseTwin(TwinOf(WaitingMinimal, Twin.SingleClause)));
+        Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(twinError));
+
+        // The member `M` is a load: the next step reads the module, so the verdict waits for the selection, and the
+        // materialization reads the block from the unit's own facts.
+        var host = new RunHost();
+        var parsed = await ParseDeferred(WaitingMinimal, host);
         var diagnostic = Assert.Single(await RefusedMaterialization(parsed.Root));
         Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(diagnostic));
         // The module was loaded for the unit: the unit is judged whole, after its load.
-        Assert.Equal(1, host["unused"]);
+        Assert.Equal(1, host["lib"]);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(Minimal, new RunHost().Options));
+        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(WaitingMinimal, new RunHost().Options));
         var error = Assert.Single(failure.Errors);
         Assert.Equal(KatLangErrorCode.UnresolvedOpenTarget, error.Code);
         Assert.Equal(span, Assert.NotNull(error.Span));
@@ -464,7 +581,7 @@ public class DeferredOpenTargetValidationTests
     }
 
     [Fact]
-    public async Task NestedFamilyMinimalProgram_IsRefusedWithThePinnedMessage_WhereItUsedToRunAsFive()
+    public async Task NestedFamilyMinimalProgram_IsRefusedBeforeSelectionWithThePinnedMessage_WhereItUsedToRunAsFive()
     {
         const string message = "'{...}.Nope' cannot be opened because '{...}' has no property named 'Nope'.";
         var span = new SourceSpan(4, 17, 4, 38);
@@ -485,24 +602,32 @@ public class DeferredOpenTargetValidationTests
         var twinError = Assert.Single(await ParseTwin(twin));
         Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(twinError));
 
+        // Refused before selection, with no module loaded for it (MOD-10, owner decision of 2026-12-14, option (c)).
         var host = new RunHost();
-        var parsed = await ParseDeferred(MinimalNested, host);
-        var diagnostic = Assert.Single(await RefusedMaterialization(parsed.Root));
+        var parsed = await Parser.ParseAsync(MinimalNested, host.Options);
+        var diagnostic = Assert.Single(parsed.Diagnostics);
         Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(diagnostic));
-        // The module was loaded for the unit: the unit is judged whole, after its load.
-        Assert.Equal(1, host["unused"]);
+        Assert.Equal(0, host.TotalFetches);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(MinimalNested, new RunHost().Options));
+        var engineHost = new RunHost();
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(MinimalNested, engineHost.Options));
         var error = Assert.Single(failure.Errors);
         Assert.Equal(KatLangErrorCode.UnresolvedOpenTarget, error.Code);
         Assert.Equal(span, Assert.NotNull(error.Span));
-        Assert.EndsWith(message, error.Message, StringComparison.Ordinal);
+        Assert.Equal(message, error.Message);
+        Assert.Equal(0, engineHost.TotalFetches);
     }
 
     [Fact]
     public void RefusedCases_CoverEveryPositionHeadAndFailure()
     {
         Assert.Equal(RefusedCases.Length, RefusedCases.Select(static program => program.Name).Distinct(StringComparer.Ordinal).Count());
+        // The rows a module of the unit can change are exactly those whose load the twin cannot remove.
+        Assert.All(RefusedCases, static program => Assert.Equal(
+            program.Name.StartsWith("waiting head: ", StringComparison.Ordinal) || program.Name.StartsWith("head: ", StringComparison.Ordinal)
+                || program.Name.StartsWith("module text: ", StringComparison.Ordinal) || program.Name == "control head: a module holder",
+            !FixedBeforeSelection(program.Twin)));
+        Assert.Equal(3, RefusedCases.Count(static program => program.Name.StartsWith("waiting head: ", StringComparison.Ordinal)));
         Assert.Equal(7, RefusedCases.Count(static program => program.Name.StartsWith("position: ", StringComparison.Ordinal)));
         Assert.Equal(3, RefusedCases.Count(static program => program.Name.StartsWith("failure: ", StringComparison.Ordinal)));
         Assert.Equal(9, RefusedCases.Count(static program => program.Name.StartsWith("nested family: ", StringComparison.Ordinal)));
@@ -610,20 +735,24 @@ public class DeferredOpenTargetValidationTests
         },
     };
 
+    /// <summary>
+    /// A block's parameter list and its members' lists are written text no module of the unit can change (the block
+    /// reads nothing a module supplies): refused before selection (MOD-10, owner decision of 2026-12-14, option (c)).
+    /// </summary>
     [Theory]
     [MemberData(nameof(OtherVerdicts))]
-    public async Task ProviderThatRequiresArguments_IsRefusedAtMaterialization_ExactlyAsItsTwinRefusesItAtParse(
+    public async Task ProviderThatRequiresArguments_IsRefusedBeforeSelection_ExactlyAsItsTwinRefusesItAtParse(
         string name, string deferred, string target)
     {
         Assert.NotEmpty(name);
-        var materialization = await AssertRefusedLikeItsTwin(deferred, Twin.Plain, KatLangErrorCode.IllegalInOpen, SpanOf(deferred, target));
-        Assert.Equal(DiagnosticCode.IllegalInOpen, Assert.Single(materialization).Code);
+        var reported = await AssertRefusedBeforeSelectionLikeItsTwin(deferred, KatLangErrorCode.IllegalInOpen, SpanOf(deferred, target));
+        Assert.Equal(DiagnosticCode.IllegalInOpen, Assert.Single(reported).Code);
     }
 
     // ── Several targets, selection, caching ─────────────────────────────────
 
     [Fact]
-    public async Task TwoUnresolvableTargetsOfOneUnit_AreBothListed_InWrittenOrder_AndTheEngineReportsTheFirst()
+    public async Task TwoUnresolvableTargetsOfOneUnit_AreBothListed_InWrittenOrder_BeforeSelection()
     {
         var deferred = Unit(
             "  A = { open { public X = 1 }.Nope, { public Y = 1 }.Nada\n" +
@@ -632,21 +761,43 @@ public class DeferredOpenTargetValidationTests
         var first = SpanOf(deferred, "{ public X = 1 }.Nope");
         var second = SpanOf(deferred, "{ public Y = 1 }.Nada");
 
-        var materialization = await AssertRefusedLikeItsTwin(deferred, Twin.Plain, KatLangErrorCode.UnresolvedOpenTarget, first, expectedDiagnostics: 2);
-        Assert.Equal([first, second], materialization.Select(static diagnostic => diagnostic.Span));
+        var reported = await AssertRefusedBeforeSelectionLikeItsTwin(deferred, KatLangErrorCode.UnresolvedOpenTarget, first, expectedDiagnostics: 2);
+        Assert.Equal([first, second], reported.Select(static diagnostic => diagnostic.Span));
         Assert.Equal(
             [
                 "'{...}.Nope' cannot be opened because '{...}' has no property named 'Nope'.",
                 "'{...}.Nada' cannot be opened because '{...}' has no property named 'Nada'.",
             ],
+            reported.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public async Task TwoWaitingTargetsOfOneUnit_AreBothListed_InWrittenOrder_AndTheEngineReportsTheFirst()
+    {
+        var deferred =
+            "F(0) = 0\n" +
+            "F(n) = { A = { open " + LoadingBlock + ".M.Nope, { public N = " + LoadLib + " }.N.Nada\n" +
+            "    7 }\n" +
+            "  A }\n" +
+            "F(1)\n";
+        var first = SpanOf(deferred, LoadingBlock + ".M.Nope");
+        var second = SpanOf(deferred, "{ public N = " + LoadLib + " }.N.Nada");
+
+        var materialization = await AssertRefusedLikeItsTwin(deferred, Twin.SingleClause, KatLangErrorCode.UnresolvedOpenTarget, first, expectedDiagnostics: 2);
+        Assert.Equal([first, second], materialization.Select(static diagnostic => diagnostic.Span));
+        Assert.Equal(
+            [
+                "'{...}.M.Nope' cannot be opened because '{...}.M' has no property named 'Nope'.",
+                "'{...}.N.Nada' cannot be opened because '{...}.N' has no property named 'Nada'.",
+            ],
             materialization.Select(static diagnostic => diagnostic.Message));
     }
 
     [Fact]
-    public async Task UnselectedBranch_IsNeverJudged_AndNothingIsDownloaded()
+    public async Task UnselectedBranch_WithAVerdictThatWaits_IsNeverJudged_AndNothingIsDownloaded()
     {
-        var source = Minimal.Replace("F(1)\n", "F(0)\n", StringComparison.Ordinal);
-        Assert.NotEqual(Minimal, source);
+        var source = WaitingMinimal.Replace("F(1)\n", "F(0)\n", StringComparison.Ordinal);
+        Assert.NotEqual(WaitingMinimal, source);
         var host = new RunHost();
         var parsed = await ParseDeferred(source, host);
 
@@ -658,6 +809,16 @@ public class DeferredOpenTargetValidationTests
         var engineHost = new RunHost();
         Assert.Equal("0", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, engineHost.Options)).ToDisplayString());
         Assert.Equal(0, engineHost.TotalFetches);
+    }
+
+    [Fact]
+    public async Task UnselectedBranch_WithAVerdictNoModuleCanChange_IsRefusedBeforeSelection_AndNothingIsDownloaded()
+    {
+        // The program gave 0 until 2026-12-14: its faulty clause is never selected. The owner accepted its refusal
+        // (MOD-10, option (c)).
+        var source = Minimal.Replace("F(1)\n", "F(0)\n", StringComparison.Ordinal);
+        Assert.NotEqual(Minimal, source);
+        await AssertRefusedBeforeSelectionLikeItsTwin(source, KatLangErrorCode.UnresolvedOpenTarget, SpanOf(source, MissingStep));
     }
 
     private static DeferredModuleRegion SingleRegion(object root)
@@ -683,7 +844,7 @@ public class DeferredOpenTargetValidationTests
     public async Task Refusal_IsNotCached_ASecondSelectionOnTheSameTreeIsRefusedAgain()
     {
         var host = new RunHost();
-        var parsed = await ParseDeferred(Minimal, host);
+        var parsed = await ParseDeferred(WaitingMinimal, host);
         var region = SingleRegion(parsed.Root);
 
         for (var attempt = 1; attempt <= 3; attempt++)
@@ -693,7 +854,7 @@ public class DeferredOpenTargetValidationTests
             Assert.Equal(attempt, region.MaterializationAttempts);
             Assert.False(region.IsMaterialized);
             // The download stays charged, and the cached module is not fetched again.
-            Assert.Equal(1, host["unused"]);
+            Assert.Equal(1, host["lib"]);
             Assert.Equal(1, host.TotalFetches);
         }
     }
@@ -701,16 +862,15 @@ public class DeferredOpenTargetValidationTests
     // ── Two units of one program ────────────────────────────────────────────
 
     /// <summary>
-    /// Two load-bearing families that share nothing. F's unit holds the unresolvable path below a nested clause
-    /// branch; P's holds a valid block in the same position.
+    /// Two load-bearing families that share nothing. F's unit holds an unresolvable path whose verdict waits for the
+    /// selection (a block whose member is a load); P's holds a valid block below a nested clause branch.
     /// </summary>
     private static string TwoUnits(string output)
         => "F(0) = 0\n" +
            "F(n) = { H = " + LoadUnused + "\n" +
-           "  G(0) = 0\n" +
-           "  G(m) = { open " + MissingStep + "\n" +
-           "    m }\n" +
-           "  G(5) }\n" +
+           "  A = { open " + LoadingBlock + ".M.Nope\n" +
+           "    X }\n" +
+           "  A(5) }\n" +
            "P(0) = 0\n" +
            "P(n) = { H = " + LoadUnused + "\n" +
            "  G(0) = 0\n" +
@@ -737,8 +897,13 @@ public class DeferredOpenTargetValidationTests
     public async Task TwoUnitsOfOneProgram_AreEachJudgedOnTheirOwn_AndARefusalIsNotCached()
     {
         var deferred = TwoUnits("P(1) + F(1)");
-        var span = SpanOf(deferred, MissingStep);
-        Assert.Single(await AssertRefusedLikeItsTwin(deferred, Twin.Plain, KatLangErrorCode.UnresolvedOpenTarget, span));
+        var span = SpanOf(deferred, LoadingBlock + ".M.Nope");
+        const string message = "'{...}.M.Nope' cannot be opened because '{...}.M' has no property named 'Nope'.";
+        // P's unit keeps a deferred region in either twin, so the refusal is pinned directly: the engine's one error.
+        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(deferred, new RunHost().Options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal((KatLangErrorCode.UnresolvedOpenTarget, span), (error.Code, Assert.NotNull(error.Span)));
+        Assert.EndsWith(message, error.Message, StringComparison.Ordinal);
 
         // On ONE tree: the valid unit materializes once and stays; the refused one is judged again at every selection.
         var host = new RunHost();
@@ -749,14 +914,15 @@ public class DeferredOpenTargetValidationTests
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             var diagnostic = Assert.Single(await RefusedMaterialization(parsed.Root));
-            Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, span), (diagnostic.Code, diagnostic.Span));
+            Assert.Equal((DiagnosticCode.UnresolvedOpenTarget, message, span), Facts(diagnostic));
             Assert.True(valid.IsMaterialized);
             Assert.Equal(1, valid.MaterializationAttempts);
             Assert.False(refused.IsMaterialized);
             Assert.Equal(attempt, refused.MaterializationAttempts);
-            // One download serves both units and every attempt.
+            // One download of each module serves both units and every attempt.
             Assert.Equal(1, host["unused"]);
-            Assert.Equal(1, host.TotalFetches);
+            Assert.Equal(1, host["lib"]);
+            Assert.Equal(2, host.TotalFetches);
         }
 
         // Only the valid unit is selected: it has its value, and the other unit never materializes.
@@ -1084,16 +1250,19 @@ public class DeferredOpenTargetValidationTests
     }
 
     [Fact]
-    public async Task DeferredProgram_ReportsNothingAtParse_TheUnitIsJudgedWhenItIsSelected()
+    public async Task DeferredProgram_ReportsAtParseOnlyWhatNoModuleCanChange_TheRestWhenTheUnitIsSelected()
     {
         foreach (var program in RefusedCases)
         {
-            var parsed = await Parser.ParseAsync(program.Deferred, new RunHost().Options);
-            Assert.True(parsed.Diagnostics.Count == 0, $"{program.Name}: the parse reports {string.Join(" | ", parsed.Diagnostics.Select(static d => d.Message))}");
+            var host = new RunHost();
+            var parsed = await Parser.ParseAsync(program.Deferred, host.Options);
+            var reported = string.Join(" | ", parsed.Diagnostics.Select(static d => d.Message));
+            Assert.True(parsed.Diagnostics.Count == (FixedBeforeSelection(program.Twin) ? 1 : 0), $"{program.Name}: the parse reports '{reported}'");
+            Assert.Equal(0, host.TotalFetches);
         }
 
         // The placeholder is modelled without its module: no diagnostic, and the unit's names stay in the model.
-        var minimal = await SourceProvenance.ParseValidAsync(Minimal, new RunHost().Options);
+        var minimal = await SourceProvenance.ParseValidAsync(WaitingMinimal, new RunHost().Options);
         var model = SemanticModelBuilder.Build(minimal.Parsed);
         Assert.NotEmpty(model.FindResolutions("A"));
     }

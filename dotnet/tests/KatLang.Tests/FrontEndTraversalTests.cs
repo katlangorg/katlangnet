@@ -680,9 +680,12 @@ public class FrontEndTraversalTests
     /// trees) is shared by every alternative and is elaborated eagerly. Everything under an
     /// alternative branch body — its opens, a property value, an output row, a runtime
     /// expression, an inner family, a family in expression position — is a deferred module
-    /// region: the walks never descend into it, so no download, no diagnostic, and the load
+    /// region: the walks never descend into it, so nothing is downloaded, and the load
     /// directive stays inside the region INTENTIONALLY (the post-elaboration guard knows it
-    /// is deferred, not forgotten) until evaluation selects the branch.
+    /// is deferred, not forgotten) until evaluation selects the branch. The only diagnostic is
+    /// a directive's written form, which no module can change, so the loader reports it before
+    /// the branch is selected (the runtime-expression row; MOD-10, owner decision of
+    /// 2026-12-14, option (c)).
     /// </summary>
     public static TheoryData<string, bool> ClauseFamilyLoadBearingPositions() => new()
     {
@@ -744,7 +747,16 @@ public class FrontEndTraversalTests
 
         var elaborated = await loader.ElaborateAsync(root);
 
-        Assert.Empty(diagnostics);
+        if (position == "Branch.OutputRow.RuntimeExpr")
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal((DiagnosticCode.InvalidLoadDirective, "load not allowed in runtime expression."), (diagnostic.Code, diagnostic.Message));
+        }
+        else
+        {
+            Assert.Empty(diagnostics);
+        }
+
         var loadCounter = new UnresolvedLoadCounter();
         loadCounter.VisitAlgorithm(elaborated);
         if (deferred)

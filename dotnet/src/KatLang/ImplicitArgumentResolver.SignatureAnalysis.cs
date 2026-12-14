@@ -553,7 +553,7 @@ internal static partial class ImplicitArgumentResolver
     /// refused (each with its category). Immutable once built; the rewrite reads nothing else for a document signature.
     /// </summary>
     /// <summary>A body a refused group is reported at: its recorded name, declaration span and import site.</summary>
-    internal sealed record RefusedBody(string Name, SourceSpan? Span, SourceSpan? ImportSite);
+    internal sealed record RefusedBody(string Name, SourceSpan? Span, SourceSpan? ImportSite, StaticScopeKey Key);
 
     internal sealed class SelectedSignatures
     {
@@ -785,7 +785,7 @@ internal static partial class ImplicitArgumentResolver
         var refusals = selection.Refusals
             .Select(refusal => (
                 (IReadOnlyList<RefusedBody>)refusal.Equations
-                    .Select(index => new RefusedBody(equations[index].Name, equations[index].Span, equations[index].ImportSite)).ToArray(),
+                    .Select(index => new RefusedBody(equations[index].Name, equations[index].Span, equations[index].ImportSite, equations[index].Key)).ToArray(),
                 (IReadOnlyList<string>)refusal.Links.Select(index => equations[index].Name).Distinct(StringComparer.Ordinal).ToArray(),
                 refusal.Outcome))
             .ToArray();
@@ -807,13 +807,19 @@ internal static partial class ImplicitArgumentResolver
     /// group was refused at, at its definition, worded by the group's category. A body that failed only because it reads
     /// a refused group is not reported again (A1's precedent: dependent lifts are suppressed, not cascaded). Each report is
     /// formatted only when the bounded list keeps it.
+    /// <para>A deferred branch's provisional selection (<paramref name="fixedVerdicts"/> set) reports a group only when no
+    /// module of the loading clause can change the list of any body of it (MOD-10, <see cref="FixedVerdicts.FixesList"/>):
+    /// what the group reads is read by the names those bodies' text reads.</para>
     /// </summary>
-    private static void ReportRefusedSelection(SelectedSignatures selected, ResolutionRun run)
+    private static void ReportRefusedSelection(SelectedSignatures selected, ResolutionRun run, FixedVerdicts? fixedVerdicts = null)
     {
-        if (run.Diagnostics is not { } diagnostics)
+        if ((fixedVerdicts?.Diagnostics ?? run.Diagnostics) is not { } diagnostics)
             return;
         foreach (var (bodies, links, outcome) in selected.Refusals)
         {
+            if (fixedVerdicts is not null
+                && !bodies.All(body => fixedVerdicts.FixesList(run.StructuralOperation.LookupLevel(body.Key))))
+                continue;
             var names = bodies.Select(static body => body.Name).Distinct(StringComparer.Ordinal).ToArray();
             var group = FormatQuotedNameList(names);
             var linkList = FormatQuotedNameList(links);
@@ -907,7 +913,7 @@ internal static partial class ImplicitArgumentResolver
         if (!fact.IsLifted)
             return new(own, SourceBindingKindsOf(own), Lifted: false);
         if (fact.Violation is { } violation)
-            ReportInvalidLiftedSignature(composition.Unrecovered!, violation, composition.Dependencies, memos);
+            ReportInvalidLiftedSignature(composition.Unrecovered!, violation, composition.Dependencies, memos, level);
         var template = (ImplicitSignatureTemplate)fact.Patterns;
         return new(template, template.Facts.BindingKinds, Lifted: true);
     }

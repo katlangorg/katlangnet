@@ -84,8 +84,27 @@ internal sealed class InferredParameterOutputValidator : AstWalker
 
     public override void VisitAlgorithm(Algorithm algorithm)
     {
-        // A deferred region's provisional body is validated when it materializes.
-        if (algorithm.DeferredRegion is not null || !_visited.Add(algorithm))
+        // A deferred region's provisional body is validated when it materializes. Before that, the algorithms of a loading
+        // clause's provisional text whose inferred lists no module of the clause can change are judged here, at the place
+        // the walk gives them (MOD-10, FixedVerdicts.FixesList): a clause nested in the text is part of it.
+        if (algorithm.DeferredRegion is { } region && _fixedVerdicts is null)
+        {
+            if (region.Structure?.WrittenClause is { } written && _visited.Add(algorithm))
+            {
+                _fixedVerdicts = new FixedVerdicts(_diagnostics, family: null, written, CancellationToken);
+                _branchBody = algorithm;
+                try { base.VisitAlgorithm(algorithm); }
+                finally
+                {
+                    _fixedVerdicts = null;
+                    _branchBody = null;
+                }
+            }
+
+            return;
+        }
+
+        if (!_visited.Add(algorithm))
             return;
 
         // ONE MODULE DECLARATION, VALIDATED ONCE PER PROGRAM (Q-32 I-U): a module an earlier error-free operation
@@ -103,9 +122,14 @@ internal sealed class InferredParameterOutputValidator : AstWalker
         // properties and blocks.
         var definition = _definition;
         _definition = null;
+        // In a loading clause's provisional text: the bodies from the clause's down to this one (a branch body and a
+        // written list infer nothing).
+        if (_fixedVerdicts is not null)
+            _chain.Add((algorithm, ReferenceEquals(algorithm, _branchBody) || algorithm.HasExplicitParameterList));
         if (!algorithm.HasExplicitParameterList
             && algorithm.ParameterPatterns.Count > 0
             && algorithm.Output.Count == 0
+            && (_fixedVerdicts is null || _fixedVerdicts.FixesChain(_chain))
             && AnchorOf(algorithm, definition) is { } anchor)
         {
             _diagnostics.Report(
@@ -116,8 +140,38 @@ internal sealed class InferredParameterOutputValidator : AstWalker
         }
 
         try { base.VisitUserAlgorithm(algorithm); }
-        finally { _definition = definition; }
+        finally
+        {
+            _definition = definition;
+            if (_fixedVerdicts is not null) _chain.RemoveAt(_chain.Count - 1);
+        }
     }
+
+    // A callable alias is a level of the clause's text too: what it holds meets its opens.
+    protected override void VisitAliasAlgorithm(Algorithm.Alias algorithm)
+    {
+        if (_fixedVerdicts is not null) _chain.Add((algorithm, true));
+        try { base.VisitAliasAlgorithm(algorithm); }
+        finally
+        {
+            if (_fixedVerdicts is not null) _chain.RemoveAt(_chain.Count - 1);
+        }
+    }
+
+    // A branch body is closed: its binders are the complete input of the branch.
+    protected override void VisitConditionalBranch(CondBranch branch)
+    {
+        var saved = _branchBody;
+        if (_fixedVerdicts is not null) _branchBody = branch.Body;
+        try { base.VisitConditionalBranch(branch); }
+        finally { _branchBody = saved; }
+    }
+
+    // The initial reporting walk of a loading clause (MOD-10): its facts, the bodies from the clause's body down to the one
+    // walked, and the branch body about to be walked.
+    private FixedVerdicts? _fixedVerdicts;
+    private readonly List<(Algorithm Body, bool Closed)> _chain = [];
+    private Algorithm? _branchBody;
 
     protected override void VisitProperty(Property property)
     {

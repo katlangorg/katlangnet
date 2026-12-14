@@ -585,7 +585,9 @@ internal static partial class ImplicitArgumentResolver
     /// </summary>
     private static void ReportOutputSpreadReferenceNeedsCall(Expr reference, SignatureMap paramMap, ResolverWalkMemos memos)
     {
-        if (memos.Diagnostics is not { } diagnostics
+        // A loading clause's provisional text reports it when no module of the clause can change what the reference
+        // denotes or the list that decides whether it is called (MOD-10).
+        if ((memos.Diagnostics ?? FixedReadVerdicts(reference, memos)) is not { } diagnostics
             || !(memos.OutputSpreadReferenceReports ??= new(ReferenceEqualityComparer.Instance)).Add(reference))
             return;
         if (HasRefusedReferenceMarker(reference, paramMap, memos.Run)
@@ -701,9 +703,11 @@ internal static partial class ImplicitArgumentResolver
     private static void ReportOutputSpreadMarkerOnAlias(
         Algorithm.Alias alias, string targetName, AliasTarget? target, ResolverWalkMemos memos)
     {
-        if (alias.OutputSpread is not { } marker || memos.Diagnostics is not { } diagnostics)
+        if (alias.OutputSpread is not { } marker || !alias.HasRuntimeTarget && !alias.IsReference)
             return;
-        if (!alias.HasRuntimeTarget && !alias.IsReference)
+        // A loading clause's provisional text reports it when no module of the clause can change what the alias's row
+        // denotes (MOD-10).
+        if ((memos.Diagnostics ?? FixedReadVerdicts(alias.Target, memos)) is not { } diagnostics)
             return;
 
         ReportOutputSpreadMarkerError(
@@ -755,10 +759,10 @@ internal static partial class ImplicitArgumentResolver
     private static void ReportOutputSpreadMarkerOnLink(Algorithm.User written, ResolverWalkMemos memos)
     {
         if (written.OutputSpread is not { } marker
-            || memos.Diagnostics is not { } diagnostics
             || !IsUnbracedLoneRowBody(written)
             || written.Output[0] is not Expr.DotCall { Args: null } link
-            || !link.UsesDotAlgorithmIntrinsic())
+            || !link.UsesDotAlgorithmIntrinsic()
+            || (memos.Diagnostics ?? FixedReadVerdicts(link, memos)) is not { } diagnostics)
             return;
 
         ReportOutputSpreadMarkerError(
