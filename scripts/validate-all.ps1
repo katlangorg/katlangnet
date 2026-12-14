@@ -6,9 +6,16 @@ param(
     # The .NET test tier (owner decisions 6 and 7, 2026-11-20). Slow tests carry
     # [Trait("Tier", "Slow")] and are pinned by SlowTierInventoryTests: Fast runs every other test,
     # Slow runs only them, Full runs both. Local V3 and every pull request use Fast (plus the slow
-    # tests of the touched area, AGENTS.md coverage map); the nightly job runs Slow; a release Full.
+    # tests of the touched area, AGENTS.md coverage map); the nightly job runs Slow; a release Full, and
+    # the fast tier once more with -Configuration Release.
     [ValidateSet("Fast", "Slow", "Full")]
-    [string]$Tier = "Fast"
+    [string]$Tier = "Fast",
+
+    # The build configuration of the .NET phase (owner decision of 2026-12-14, option (c)). Debug is the
+    # default, which every pull request, local V3 and the slow tier use. The nightly release-configuration
+    # job and release.yml also run the fast tier with Release, the configuration a release ships.
+    [ValidateSet("Debug", "Release")]
+    [string]$Configuration = "Debug"
 )
 
 $ErrorActionPreference = "Stop"
@@ -374,7 +381,7 @@ function Initialize-ValidationDiagnostics {
 function Write-ValidationEnvironment {
     try {
         $runtime = [System.Runtime.InteropServices.RuntimeInformation]
-        Write-ValidationRecord "validate-all.ps1 -Phase $Phase -Tier $Tier"
+        Write-ValidationRecord "validate-all.ps1 -Phase $Phase -Tier $Tier -Configuration $Configuration"
         Write-ValidationRecord "started (UTC): $([DateTime]::UtcNow.ToString('o'))"
         Write-ValidationRecord "host: $($runtime::OSDescription); $($runtime::OSArchitecture); PowerShell $($PSVersionTable.PSVersion); $([Environment]::ProcessorCount) processors"
         foreach ($name in @("GITHUB_WORKFLOW", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA", "GITHUB_REF", "RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion")) {
@@ -620,12 +627,12 @@ try {
         Invoke-ValidationPhase -Name ".NET" -Body {
             # Full-solution build FIRST: dotnet test builds only test projects
             # and their dependency closure, so non-test projects need this
-            # independent compile gate.
-            Write-Section "Full solution build"
+            # independent compile gate. The test run uses this build's configuration.
+            Write-Section "Full solution build ($Configuration)"
             Invoke-Native -FilePath "dotnet" -Arguments @(
-                "build", "./dotnet/KatLang.slnx", "-p:UseSharedCompilation=false")
+                "build", "./dotnet/KatLang.slnx", "-p:UseSharedCompilation=false", "--configuration", $Configuration)
 
-            Write-Section "C# test suite ($Tier tier)"
+            Write-Section "C# test suite ($Tier tier, $Configuration)"
             $testResults = Join-Path $diagnosticsDirectory "test-results"
             $solution = [xml](Get-Content -LiteralPath "./dotnet/KatLang.slnx" -Raw)
             $testProjects = @($solution.SelectNodes('//Project[starts-with(@Path, "tests/")]') |
@@ -639,13 +646,13 @@ try {
                 default { $null }
             }
             $tierArguments = if ($null -ne $tierFilter) { @("--filter", $tierFilter) } else { @() }
-            Write-ValidationRecord "test tier: $Tier; filter: $(if ($null -ne $tierFilter) { $tierFilter } else { '(none: every test)' })"
+            Write-ValidationRecord "test tier: $Tier; filter: $(if ($null -ne $tierFilter) { $tierFilter } else { '(none: every test)' }); configuration: $Configuration"
             $pwshArguments = @(& "$PSScriptRoot/get-test-pwsh-arguments.ps1")
             $inheritedTestDiagnostics = [Environment]::GetEnvironmentVariable($testDiagnosticsVariable)
             [Environment]::SetEnvironmentVariable($testDiagnosticsVariable, $diagnosticsDirectory)
             try {
                 Invoke-Native -FilePath "dotnet" -Arguments (@(
-                    "test", "./dotnet/KatLang.slnx", "-p:UseSharedCompilation=false", "--no-build",
+                    "test", "./dotnet/KatLang.slnx", "-p:UseSharedCompilation=false", "--no-build", "--configuration", $Configuration,
                     "--logger", "trx;LogFilePrefix=katlang", "-p:KatLangValidationResults=$testResults") + $tierArguments + $pwshArguments)
             }
             finally {
@@ -658,7 +665,7 @@ try {
 
             $executedTests = Get-ExecutedTestCount -Files $files
             Write-ValidationRecord "test tier: $Tier; executed tests: $executedTests"
-            Write-Host "$Tier tier: $executedTests test(s) executed."
+            Write-Host "$Tier tier ($Configuration): $executedTests test(s) executed."
             if ($unreported.Count -gt 0) {
                 throw "Missing TRX file for test project(s): $($unreported -join ', ') (results: $testResults)."
             }

@@ -19,6 +19,7 @@ public class ContinuousIntegrationPolicyTests
     private const string ReleasePath = ".github/workflows/release.yml";
     private const string SemanticNightlyPath = ".github/workflows/semantic-nightly.yml";
     private const string SlowTierNightlyPath = ".github/workflows/slow-tier-nightly.yml";
+    private const string ReleaseConfigurationNightlyPath = ".github/workflows/release-configuration-nightly.yml";
     private const string LeanMutationWeeklyPath = ".github/workflows/lean-mutation-weekly.yml";
     private const string SemanticSweepScriptPath = "scripts/run-semantic-sweeps.ps1";
     private const string DotNetSetupPath = ".github/actions/setup-baseline-dotnet";
@@ -56,6 +57,7 @@ public class ContinuousIntegrationPolicyTests
         Assert.True(File.Exists(Absolute(ValidatePath)), $"Missing {ValidatePath}.");
         Assert.True(File.Exists(Absolute(ReleasePath)), $"Missing {ReleasePath}.");
         Assert.True(File.Exists(Absolute(SlowTierNightlyPath)), $"Missing {SlowTierNightlyPath}.");
+        Assert.True(File.Exists(Absolute(ReleaseConfigurationNightlyPath)), $"Missing {ReleaseConfigurationNightlyPath}.");
         Assert.True(File.Exists(Absolute(LeanMutationWeeklyPath)), $"Missing {LeanMutationWeeklyPath}.");
     }
 
@@ -105,6 +107,9 @@ public class ContinuousIntegrationPolicyTests
     [InlineData(ReleasePath, "dotnet-validation", 150)]
     [InlineData(ValidatePath, "lean-validation", 60)]
     [InlineData(ReleasePath, "lean-validation", 60)]
+    // The fast tier in Release keeps the budget of the per-pull-request Debug fast tier.
+    [InlineData(ReleaseConfigurationNightlyPath, ReleaseFastTierJob, 60)]
+    [InlineData(ReleasePath, ReleaseFastTierJob, 60)]
     // The approved budget of the weekly Lean-model mutation campaign (owner decision of 2026-12-05).
     [InlineData(LeanMutationWeeklyPath, LeanMutationJob, 240)]
     public void ValidationJobs_UseTheAgreedCiTimeouts(string workflow, string job, int minutes)
@@ -442,6 +447,8 @@ public class ContinuousIntegrationPolicyTests
     [InlineData(ReleasePath, StackSuiteJob, "./scripts/validate-stack-suites.ps1")]
     [InlineData(ReleasePath, "build", "dotnet publish ")]
     [InlineData(SlowTierNightlyPath, SlowTierJob, "./scripts/validate-all.ps1 -Phase DotNet -Tier Slow")]
+    [InlineData(ReleaseConfigurationNightlyPath, ReleaseFastTierJob, ReleaseFastTierInvocation)]
+    [InlineData(ReleasePath, ReleaseFastTierJob, ReleaseFastTierInvocation)]
     public void DotNetJobs_SetUpTheBaselineSdkBeforeBuilding(string workflow, string job, string command)
     {
         var section = JobSection(Text(workflow), job);
@@ -554,9 +561,9 @@ public class ContinuousIntegrationPolicyTests
     public void ValidateScript_KeepsOneTrxPerTestProjectInAnIgnoredDirectory()
     {
         var source = Text("scripts/validate-all.ps1");
-        // Build and test the solution once per phase.
-        Assert.Single(Regex.Matches(source, Regex.Escape("\"test\", \"./dotnet/KatLang.slnx\", \"-p:UseSharedCompilation=false\", \"--no-build\",")).Cast<Match>());
-        Assert.Single(Regex.Matches(source, Regex.Escape("\"build\", \"./dotnet/KatLang.slnx\", \"-p:UseSharedCompilation=false\")")).Cast<Match>());
+        // Build and test the solution once per phase, in the phase's one configuration.
+        Assert.Single(Regex.Matches(source, Regex.Escape("\"test\", \"./dotnet/KatLang.slnx\", \"-p:UseSharedCompilation=false\", \"--no-build\", \"--configuration\", $Configuration,")).Cast<Match>());
+        Assert.Single(Regex.Matches(source, Regex.Escape("\"build\", \"./dotnet/KatLang.slnx\", \"-p:UseSharedCompilation=false\", \"--configuration\", $Configuration)")).Cast<Match>());
         // Each project's logger writes below its own directory, including empty filtered runs.
         Assert.Contains("\"--logger\", \"trx;LogFilePrefix=katlang\", \"-p:KatLangValidationResults=$testResults\"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("LogFileName", source, StringComparison.Ordinal);
@@ -1081,7 +1088,7 @@ public class ContinuousIntegrationPolicyTests
     [Fact]
     public void LeanMutationCampaign_RunsOnlyInTheWeeklyWorkflow()
     {
-        foreach (var workflow in new[] { ValidatePath, ReleasePath, SemanticNightlyPath, SlowTierNightlyPath })
+        foreach (var workflow in new[] { ValidatePath, ReleasePath, SemanticNightlyPath, SlowTierNightlyPath, ReleaseConfigurationNightlyPath })
         {
             foreach (var line in LeanMutationRunnerLines(Text(workflow)))
                 Assert.Contains(" -CheckCatalog", line, StringComparison.Ordinal);
@@ -1277,7 +1284,10 @@ public class ContinuousIntegrationPolicyTests
         Assert.DoesNotContain("Tier", Text(StackSuiteScriptPath), StringComparison.Ordinal);
     }
 
-    /// <summary>Pull requests and pushes validate the fast tier, and a release validates the full tier.</summary>
+    /// <summary>
+    /// Pull requests and pushes validate the fast tier in Debug, and a release validates the full tier in
+    /// Debug and the fast tier once more in Release (owner decision of 2026-12-14, option (c)).
+    /// </summary>
     [Fact]
     public void ValidateAndReleaseWorkflows_RunTheFastAndTheFullTier()
     {
@@ -1286,7 +1296,9 @@ public class ContinuousIntegrationPolicyTests
         Assert.DoesNotMatch(@"-Tier (?:Slow|Full)\b", validate);
         var release = Text(ReleasePath);
         Assert.Single(Regex.Matches(release, @"validate-all\.ps1 -Phase DotNet -Tier Full\n").Cast<Match>());
-        Assert.DoesNotMatch(@"-Tier (?:Fast|Slow)\b", release);
+        Assert.Single(Regex.Matches(release, Regex.Escape(ReleaseFastTierInvocation) + @"\n").Cast<Match>());
+        Assert.Equal(2, Regex.Matches(release, @"validate-all\.ps1 -Phase DotNet\b").Count);
+        Assert.DoesNotMatch(@"-Tier Slow\b", release);
     }
 
     /// <summary>
@@ -1316,6 +1328,124 @@ public class ContinuousIntegrationPolicyTests
         Assert.Contains("if: ${{ always() }}", step, StringComparison.Ordinal);
         Assert.Contains("uses: actions/upload-artifact@", step, StringComparison.Ordinal);
         Assert.Matches(@"(?m)^          path: artifacts/validation/$", job);
+    }
+
+    // ── The fast tier in Release (owner decision of 2026-12-14, option (c)) ──
+    // Every pull request validates Debug; the nightly release-configuration workflow and release.yml also
+    // run the whole fast tier in Release, the configuration a release ships.
+
+    private const string ReleaseFastTierJob = "release-fast-tier";
+    private const string ReleaseFastTierInvocation = "pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase DotNet -Tier Fast -Configuration Release";
+    private const string ReleaseFastTierDiagnostics = "fast-tier-release-diagnostics";
+
+    /// <summary>
+    /// The .NET phase builds and tests in ONE configuration: Debug unless <c>-Configuration Release</c> is
+    /// given. The solution build and the <c>--no-build</c> test run take the same value, so the tests run
+    /// the build the phase has just made, and the record names the configuration.
+    /// </summary>
+    [Fact]
+    public void ValidateScript_BuildsAndTestsInOneConfiguration_DebugByDefault()
+    {
+        var source = Text("scripts/validate-all.ps1");
+        Assert.Contains("[ValidateSet(\"Debug\", \"Release\")]", source, StringComparison.Ordinal);
+        Assert.Contains("[string]$Configuration = \"Debug\"", source, StringComparison.Ordinal);
+        // The build and the test command pass the parameter, and nothing else chooses a configuration.
+        Assert.Equal(2, Regex.Matches(source, Regex.Escape("\"--configuration\", $Configuration")).Count);
+        Assert.Equal(2, Regex.Matches(source, @"(?i)--configuration\b").Count);
+        Assert.DoesNotMatch(@"(?i)""-c""|-p:Configuration\b", source);
+        Assert.Contains("Write-ValidationRecord \"validate-all.ps1 -Phase $Phase -Tier $Tier -Configuration $Configuration\"", source, StringComparison.Ordinal);
+        Assert.Contains("; configuration: $Configuration\"", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The fast tier runs in Release on main every night and on demand, never on a pull request or a push:
+    /// its own read-only workflow with one job, which installs the baseline SDK, runs the fast tier through
+    /// the canonical script with <c>-Configuration Release</c>, and uploads its diagnostics whatever the
+    /// outcome, as the slow tier does. A failure fails the run.
+    /// </summary>
+    [Fact]
+    public void ReleaseConfigurationNightly_RunsTheFastTierInRelease_OnScheduleOrDemand()
+    {
+        var source = Text(ReleaseConfigurationNightlyPath);
+        Assert.Matches(@"(?m)^on:\n  schedule:\n    - cron: ""[0-5]?[0-9] (?:[01]?[0-9]|2[0-3]) \* \* \*""\n  workflow_dispatch:\n\n", source);
+        Assert.Single(Regex.Matches(source, @"(?m)^\s+- cron:").Cast<Match>());
+        Assert.DoesNotMatch(@"(?m)^  (?:push|pull_request|pull_request_target|repository_dispatch|workflow_run|workflow_call):", source);
+        Assert.Matches(@"(?m)^permissions:\n  contents: read$", source);
+        Assert.DoesNotContain("contents: write", source, StringComparison.Ordinal);
+        Assert.Contains("concurrency:\n  group: ${{ github.workflow }}\n  cancel-in-progress: false\n", source, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(source, @"(?m)^  [a-z][a-z-]*:\n    name: ").Cast<Match>());
+
+        var job = JobSection(source, ReleaseFastTierJob);
+        Assert.Matches(@"(?m)^    name: Fast tier \(Release build\)$", job);
+        Assert.Matches(@"(?m)^    runs-on: ubuntu-24\.04$", job);
+        Assert.DoesNotContain("self-hosted", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("strategy:", job, StringComparison.Ordinal);
+        Assert.DoesNotContain("continue-on-error", source, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(source, @"validate-all\.ps1").Cast<Match>());
+        Assert.Matches(@"(?m)^        run: " + Regex.Escape(ReleaseFastTierInvocation) + "$", job);
+
+        var run = job.IndexOf(ReleaseFastTierInvocation, StringComparison.Ordinal);
+        var upload = job.IndexOf($"name: {ReleaseFastTierDiagnostics}", StringComparison.Ordinal);
+        Assert.True(run > 0 && upload > run, "the diagnostics upload must follow the Release fast-tier step");
+        var step = job[job.LastIndexOf("- name:", upload, StringComparison.Ordinal)..upload];
+        Assert.Contains("if: ${{ always() }}", step, StringComparison.Ordinal);
+        Assert.Contains("uses: actions/upload-artifact@", step, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^          path: artifacts/validation/$", job);
+    }
+
+    /// <summary>
+    /// release.yml runs the nightly Release command on the verified release commit, and every build needs
+    /// it, so nothing is packed or published unless the fast tier passed in Release. Its diagnostics upload
+    /// runs whatever the outcome and stays out of the <c>release-*</c> artifacts the collect job bundles.
+    /// </summary>
+    [Fact]
+    public void ReleaseWorkflow_GatesEveryBuildOnTheFastTierInRelease()
+    {
+        var source = Text(ReleasePath);
+        Assert.Single(Regex.Matches(source, @"(?m)^  release-fast-tier:$").Cast<Match>());
+        var job = JobSection(source, ReleaseFastTierJob);
+        Assert.Matches(@"(?m)^  release-fast-tier:\n    name: Fast tier \(Release build\)\n    needs: verify$", job);
+        Assert.Matches(@"(?m)^    runs-on: ubuntu-24\.04$", job);
+        Assert.Contains("ref: ${{ needs.verify.outputs.source-sha }}", job, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(job, @"(?m)^        run: " + Regex.Escape(ReleaseFastTierInvocation) + "$").Cast<Match>());
+        Assert.Matches(@"(?s)  build:.*?needs:\n      - verify\n      - dotnet-validation\n      - lean-validation\n      - release-stack-suites\n      - release-fast-tier\n    strategy:", source);
+
+        var run = job.IndexOf(ReleaseFastTierInvocation, StringComparison.Ordinal);
+        var upload = job.IndexOf($"name: {ReleaseFastTierDiagnostics}", StringComparison.Ordinal);
+        Assert.True(run > 0 && upload > run, "the diagnostics upload must follow the Release fast-tier step");
+        var step = job[job.LastIndexOf("- name:", upload, StringComparison.Ordinal)..upload];
+        Assert.Contains("if: ${{ always() }}", step, StringComparison.Ordinal);
+        Assert.Contains("uses: actions/upload-artifact@", step, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^          path: artifacts/validation/$", job);
+        Assert.DoesNotMatch(@"(?m)^          name: release-", job);
+    }
+
+    /// <summary>
+    /// Pull requests, pushes and the slow tier keep the Debug default: only the two Release-configuration
+    /// jobs choose a configuration, and both run the same command.
+    /// </summary>
+    [Fact]
+    public void OnlyTheReleaseFastTierJobs_ChooseAConfiguration()
+    {
+        foreach (var workflow in WorkflowPaths)
+        {
+            var lines = Regex.Matches(Text(workflow), @"(?m)^[^#\n]*-Configuration\b[^\n]*$").Select(match => match.Value).ToArray();
+            if (workflow is ReleasePath or ReleaseConfigurationNightlyPath)
+                Assert.Equal($"        run: {ReleaseFastTierInvocation}", Assert.Single(lines));
+            else
+                Assert.Empty(lines);
+        }
+    }
+
+    /// <summary>Every workflow file is one the shared policies read (<see cref="WorkflowText"/>), so a new workflow cannot escape them.</summary>
+    [Fact]
+    public void EveryWorkflowFile_IsCoveredByTheSharedPolicies()
+    {
+        var files = Directory.GetFiles(Absolute(".github/workflows"))
+            .Where(path => Path.GetExtension(path) is ".yml" or ".yaml")
+            .Select(path => ".github/workflows/" + Path.GetFileName(path))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(WorkflowPaths.Order(StringComparer.Ordinal), files);
     }
 
     [Fact]
@@ -1420,10 +1550,19 @@ public class ContinuousIntegrationPolicyTests
         return section.Success ? section.Value : string.Empty;
     }
 
+    private static readonly string[] WorkflowPaths =
+    [
+        ValidatePath,
+        ReleasePath,
+        SemanticNightlyPath,
+        SlowTierNightlyPath,
+        ReleaseConfigurationNightlyPath,
+        LeanMutationWeeklyPath,
+    ];
+
     /// <summary>Every workflow: the shared policies (pins, secrets, checkouts, caches, canonical commands) cover each.</summary>
     private static string WorkflowText()
-        => Text(ValidatePath) + "\n" + Text(ReleasePath) + "\n" + Text(SemanticNightlyPath) + "\n" + Text(SlowTierNightlyPath)
-            + "\n" + Text(LeanMutationWeeklyPath);
+        => string.Join("\n", WorkflowPaths.Select(Text));
 
     private static string WorkflowAndLocalActionText()
         => string.Join("\n", LocalActionPaths.Select(path => Text($"{path}/action.yml")).Prepend(WorkflowText()));

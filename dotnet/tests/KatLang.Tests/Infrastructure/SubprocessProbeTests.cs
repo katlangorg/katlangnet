@@ -39,6 +39,30 @@ public class SubprocessProbeTests
         Assert.DoesNotContain("PROBE PASS ", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A failing probe does not stop the child: the probes after it still run, each failure is reported as
+    /// it happens, and the child fails once every probe has run, naming every failed one with its message.
+    /// </summary>
+    [Fact]
+    public async Task AFailingProbe_LetsTheLaterProbesRun_AndEveryFailureIsReported()
+    {
+        var prefix = typeof(Fixture).FullName + ".";
+        var (exit, text) = await Run(SubprocessProbe.StartInfo(typeof(Fixture).Assembly,
+            [prefix + nameof(Fixture.Fail), prefix + nameof(Fixture.Pass), prefix + nameof(Fixture.FailAgain)]));
+        Assert.NotEqual(0, exit);
+        var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        Assert.Equal(3, lines.Count(line => line.StartsWith("PROBE START ", StringComparison.Ordinal)));
+        Assert.Equal(
+            [
+                $"{SubprocessProbe.FailurePrefix}{prefix}{nameof(Fixture.Fail)}: FailException: probe assertion failed",
+                $"PROBE PASS {prefix}{nameof(Fixture.Pass)}",
+                $"{SubprocessProbe.FailurePrefix}{prefix}{nameof(Fixture.FailAgain)}: FailException: second probe assertion failed",
+            ],
+            lines.Where(line => line.StartsWith("PROBE PASS ", StringComparison.Ordinal)
+                || line.StartsWith(SubprocessProbe.FailurePrefix, StringComparison.Ordinal)));
+        Assert.Contains($"2 of 3 probes failed: {prefix}{nameof(Fixture.Fail)}, {prefix}{nameof(Fixture.FailAgain)}.", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task DuplicateNames_AreRejectedBeforeAnyProbeExecutes()
     {
@@ -81,6 +105,8 @@ public class SubprocessProbeTests
         }
 
         public void Fail() => Assert.Fail("probe assertion failed");
+        public void Pass() => output.WriteLine("passing probe");
+        public void FailAgain() => Assert.Fail("second probe assertion failed");
         public void WithArgument(int value) => throw new InvalidOperationException($"Must not execute: {value}");
     }
 }

@@ -50,57 +50,92 @@ internal static class SubprocessProbe
         return start;
     }
 
-    /// <summary>Called only by the probe executable, after the parent's environment is installed.</summary>
+    /// <summary>The standard-output line that reports a failed probe: the prefix, the probe's name, then ": " and the failure's first line.</summary>
+    public const string FailurePrefix = "PROBE FAIL ";
+
+    /// <summary>
+    /// Called only by the probe executable, after the parent's environment is installed. Every name is
+    /// resolved before any probe runs. Then every probe runs, in the given order, even after an earlier one
+    /// failed: each failure is reported at once (<see cref="FailurePrefix"/>), and once every probe has run
+    /// the one failure is rethrown, or several are thrown together. So one failing probe cannot hide the
+    /// ones after it, as one failing measurement of the GC-isolated child hid 19 others on 2026-12-13.
+    /// </summary>
     public static async Task ExecuteAsync(string[] methods)
     {
         if (methods.Length == 0 || methods.Distinct(StringComparer.Ordinal).Count() != methods.Length)
             throw new ArgumentException("Probe names must be nonempty and unique.", nameof(methods));
 
         var assembly = typeof(SubprocessProbe).Assembly;
+        var probes = methods.Select(name => (Name: name, Method: Resolve(assembly, name))).ToArray();
         // Every probe starts in this host's own execution context. A probe can leave an AsyncLocal entry behind
         // even when it restores the value (a disposed test seam writes `false` back, it does not remove the
         // entry), and every AsyncLocal write of a later evaluation copies the whole map: 16 more bytes per write
         // for each extra entry. One such entry, left by a table-dispatch test, added 16 to 48 bytes per element or
         // call to every workload measured after it in the GC-isolated child (2026-12-13).
         var hostContext = ExecutionContext.Capture() ?? throw new InvalidOperationException("Probe hosts must not suppress the execution-context flow.");
-        foreach (var name in methods)
+        var failures = new List<(string Name, ExceptionDispatchInfo Failure)>();
+        foreach (var (name, method) in probes)
         {
             ExecutionContext.Restore(hostContext);
-            var separator = name.LastIndexOf('.');
-            if (separator < 1)
-                throw new ArgumentException($"Invalid probe name: {name}");
-            var type = assembly.GetType(name[..separator], throwOnError: true)!;
-            var method = type.GetMethod(name[(separator + 1)..], BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                ?? throw new MissingMethodException(type.FullName, name[(separator + 1)..]);
-            if (method.GetParameters().Length != 0 || method.ContainsGenericParameters
-                || (method.ReturnType != typeof(void) && method.ReturnType != typeof(Task) && method.ReturnType != typeof(ValueTask))
-                || (method.ReturnType == typeof(void) && method.IsDefined(typeof(AsyncStateMachineAttribute))))
-                throw new InvalidOperationException($"Probe must be a parameterless void, Task or ValueTask method: {name}");
-
             Console.WriteLine($"PROBE START {name}");
-            var instance = method.IsStatic ? null : CreateInstance(type);
+            // The probe runs in this method's own frame, as it always has: stack probes see no extra frame.
             try
             {
-                if (instance is IAsyncLifetime lifetime)
-                    await lifetime.InitializeAsync();
-                object? result;
-                try { result = method.Invoke(instance, null); }
-                catch (TargetInvocationException exception) when (exception.InnerException is not null)
+                var instance = method.IsStatic ? null : CreateInstance(method.DeclaringType!);
+                try
                 {
-                    ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
-                    throw;
+                    if (instance is IAsyncLifetime lifetime)
+                        await lifetime.InitializeAsync();
+                    object? result;
+                    try { result = method.Invoke(instance, null); }
+                    catch (TargetInvocationException exception) when (exception.InnerException is not null)
+                    {
+                        ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                        throw;
+                    }
+                    if (result is Task task) await task;
+                    else if (result is ValueTask valueTask) await valueTask;
                 }
-                if (result is Task task) await task;
-                else if (result is ValueTask valueTask) await valueTask;
+                finally
+                {
+                    if (instance is IAsyncLifetime lifetime) await lifetime.DisposeAsync();
+                    if (instance is IAsyncDisposable asyncDisposable) await asyncDisposable.DisposeAsync();
+                    else if (instance is IDisposable disposable) disposable.Dispose();
+                }
             }
-            finally
+            catch (Exception exception)
             {
-                if (instance is IAsyncLifetime lifetime) await lifetime.DisposeAsync();
-                if (instance is IAsyncDisposable asyncDisposable) await asyncDisposable.DisposeAsync();
-                else if (instance is IDisposable disposable) disposable.Dispose();
+                failures.Add((name, ExceptionDispatchInfo.Capture(exception)));
+                var firstLine = exception.Message.Split('\n', 2)[0].TrimEnd('\r');
+                Console.WriteLine($"{FailurePrefix}{name}: {exception.GetType().Name}: {firstLine}");
+                continue;
             }
             Console.WriteLine($"PROBE PASS {name}");
         }
+
+        if (failures.Count == 1)
+            failures[0].Failure.Throw();
+        if (failures.Count > 1)
+        {
+            throw new AggregateException(
+                $"{failures.Count} of {probes.Length} probes failed: {string.Join(", ", failures.Select(failure => failure.Name))}.",
+                failures.Select(failure => failure.Failure.SourceException));
+        }
+    }
+
+    private static MethodInfo Resolve(Assembly assembly, string name)
+    {
+        var separator = name.LastIndexOf('.');
+        if (separator < 1)
+            throw new ArgumentException($"Invalid probe name: {name}");
+        var type = assembly.GetType(name[..separator], throwOnError: true)!;
+        var method = type.GetMethod(name[(separator + 1)..], BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            ?? throw new MissingMethodException(type.FullName, name[(separator + 1)..]);
+        if (method.GetParameters().Length != 0 || method.ContainsGenericParameters
+            || (method.ReturnType != typeof(void) && method.ReturnType != typeof(Task) && method.ReturnType != typeof(ValueTask))
+            || (method.ReturnType == typeof(void) && method.IsDefined(typeof(AsyncStateMachineAttribute))))
+            throw new InvalidOperationException($"Probe must be a parameterless void, Task or ValueTask method: {name}");
+        return method;
     }
 
     internal static object CreateInstance(Type type)

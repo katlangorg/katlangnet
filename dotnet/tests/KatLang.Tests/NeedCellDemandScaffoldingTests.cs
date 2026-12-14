@@ -579,9 +579,19 @@ public class NeedCellDemandScaffoldingTests
     /// both routes. Measured: Release sync 2,361.5, 2,338.6, 3,617.5, 5,699.5, 1,370.8; Release twin 2,361.3,
     /// 2,337.4, 3,617.3, 6,395.4, 1,370.6. The Debug rows were not moved: Debug fell over the same commits (sync
     /// 3,898.6, 3,114.7, 5,266.6, 8,596.4, 2,432.1; twin 16,227.8, 19,655.7, 22,203.8, 29,373.6, 8,993.3), so their
-    /// margins are now 61 to 699 bytes. Every row also rose by 16 to 48 bytes in the GC-isolated child after a test
+    /// margins were then 61 to 699 bytes. Every row also rose by 16 to 48 bytes in the GC-isolated child after a test
     /// that left an AsyncLocal entry in the child's execution context, until the probe host gave every probe its
     /// own context back (<c>SubprocessProbe.ExecuteAsync</c>).</para>
+    ///
+    /// <para>On 2026-12-14 the Debug rows were derived again from measurements (957292ac, a copy of this test with
+    /// zero bounds in the GC-isolated child): .NET 11.0.1 on Windows x64 and .NET 11.0.0 on Linux x64 under WSL
+    /// gave the same values in every run, with and without the child's <c>DOTNET_TC_QuickJitForLoops=0</c>.
+    /// Measured: Debug sync 3,898.6, 3,114.6, 5,266.6, 8,596.4, 2,432.1; Debug twin 16,191.7, 19,623.6, 22,171.7,
+    /// 29,205.6, 8,977.3; Release sync 2,361.5, 2,338.5, 3,617.5, 5,699.5, 1,370.8; Release twin 2,361.2, 2,337.3,
+    /// 3,617.2, 6,283.4, 1,370.6. Each Debug bound is its measured value plus the margin of the Release bound in
+    /// the same row, to the nearest byte (8.3 to 81.4 bytes), so each Debug row is now as tight as its Release
+    /// neighbour. Since 1d290ba4 the twin rows fell 16.0 to 168.0 bytes per unit in Debug and the Release twin
+    /// RuntimeProjection row 112.0; that Release bound moved down with it and keeps its margin of 36.6 bytes.</para>
     /// </summary>
     [Fact]
     public void DemandAndMathWorkloads_StayBelowTheirMeasuredBounds_GcIsolatedChild()
@@ -592,16 +602,16 @@ public class NeedCellDemandScaffoldingTests
         var failures = new List<string>();
         foreach (var (workload, asynchronous, debugBound, releaseBound) in new (string, bool, int, int)[]
         {
-            ("IfHeavy", false, 4_165, 2_404),
-            ("RecursiveCalls", false, 3_203, 2_420),
-            ("MathHeavy", false, 5_466, 3_626),
-            ("RuntimeProjection", false, 8_856, 5_736),
-            ("FilterHeavy", false, 2_672, 1_407),
-            ("IfHeavy", true, 16_927, 2_403),
-            ("RecursiveCalls", true, 20_116, 2_419),
-            ("MathHeavy", true, 22_525, 3_625),
-            ("RuntimeProjection", true, 29_435, 6_432),
-            ("FilterHeavy", true, 9_370, 1_407),
+            ("IfHeavy", false, 3_941, 2_404),
+            ("RecursiveCalls", false, 3_196, 2_420),
+            ("MathHeavy", false, 5_275, 3_626),
+            ("RuntimeProjection", false, 8_633, 5_736),
+            ("FilterHeavy", false, 2_468, 1_407),
+            ("IfHeavy", true, 16_234, 2_403),
+            ("RecursiveCalls", true, 19_705, 2_419),
+            ("MathHeavy", true, 22_180, 3_625),
+            ("RuntimeProjection", true, 29_242, 6_320),
+            ("FilterHeavy", true, 9_014, 1_407),
         })
         {
 #if DEBUG

@@ -92,7 +92,8 @@ jobs:
       - name: Install baseline .NET SDK from global.json
         uses: ./.github/actions/setup-baseline-dotnet
 
-      # The full tier: the per-PR fast tier plus the nightly slow tier, on the release commit.
+      # The full tier: the per-PR fast tier plus the nightly slow tier, on the release commit, in Debug.
+      # The release-fast-tier job runs the fast tier again in Release.
       - name: Validate the release commit with .NET
         shell: pwsh
         run: pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase DotNet -Tier Full
@@ -156,6 +157,38 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # The fast tier compiled in Release, the command of release-configuration-nightly.yml (owner
+  # decision of 2026-12-14, option (c)): a release is validated in the configuration it ships, and
+  # nothing is packed or published unless this job passes. The diagnostics artifact name must not
+  # match the `release-*` pattern that the collect job downloads into the release bundle.
+  release-fast-tier:
+    name: Fast tier (Release build)
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.source-sha }}
+          persist-credentials: false
+
+      - name: Install baseline .NET SDK from global.json
+        uses: ./.github/actions/setup-baseline-dotnet
+
+      - name: Run the fast test tier in Release on the release commit
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase DotNet -Tier Fast -Configuration Release
+
+      - name: Upload Release fast-tier diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fast-tier-release-diagnostics
+          path: artifacts/validation/
+          if-no-files-found: warn
+          retention-days: 14
+
   build:
     name: Build and smoke-test ${{ matrix.rid }}
     needs:
@@ -163,6 +196,7 @@ jobs:
       - dotnet-validation
       - lean-validation
       - release-stack-suites
+      - release-fast-tier
     strategy:
       # Let every platform finish so one toolchain failure does not hide the
       # status of another. The collect/publish dependency still makes release

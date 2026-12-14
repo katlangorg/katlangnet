@@ -31,6 +31,32 @@ How the GitHub workflows validate and release the repository, and the rules for 
   its diagnostics with `if: ${{ always() }}`; a failure fails that run visibly.
   `release.yml` validates the release commit with the full tier
   (`-Tier Full`). `ContinuousIntegrationPolicyTests` pins all three tiers.
+- `.github/workflows/release-configuration-nightly.yml` (job
+  `release-fast-tier`, 60 minutes) runs the fast tier compiled in Release
+  (`validate-all.ps1 -Phase DotNet -Tier Fast -Configuration Release`) on
+  `main` every night and on manual dispatch (owner decision of 2026-12-14,
+  option (c)). Pull requests validate the Debug build, but a release ships the
+  Release build, so `release.yml` runs the same command on the release commit
+  in its own job, `Fast tier (Release build)` (`release-fast-tier`, 60
+  minutes), and every build job needs it: nothing is packed or published
+  unless the fast tier passed in Release. Pull requests are unchanged. Like
+  the slow tier, the nightly lane never runs on pull requests or pushes,
+  uploads its diagnostics (`fast-tier-release-diagnostics`, outside the
+  `release-*` artifacts the release bundle collects) with
+  `if: ${{ always() }}`, and a failure fails its run visibly. It is a workflow
+  of its own rather than a second job of `slow-tier-nightly.yml`: a manual
+  dispatch starts this lane alone, a failed run names the configuration that
+  failed, and each nightly lane keeps one job with its own schedule, run
+  history and concurrency group. Start it by hand from the Actions tab
+  (`release configuration nightly`, Run workflow, branch `main`) or with
+  `gh workflow run release-configuration-nightly.yml --ref main`.
+  `-Configuration` (`Debug`, the default, or `Release`) sets the configuration
+  of both the solution build and the `--no-build` test run, and the validation
+  record names it. The Release fast tier runs two tests fewer than Debug: two
+  facts check Debug-only tripwires and are compiled only into Debug
+  (`Fe4bHostileReviewTests.ForeignPriorityEntries_AreRejectedByTheDebugInternCheck`
+  and
+  `PropertyCachePromptReclaimTests.PromptReclaimTable_RejectsAnOverlappingOperation_InDebugBuilds`).
 - `validate-all.ps1` writes a command/exit-code/environment record, one TRX per
   test project, a failure summary and the GC-isolated allocation logs to a fresh
   git-ignored `artifacts/validation/validate-all-*` directory (a temporary
@@ -45,12 +71,14 @@ How the GitHub workflows validate and release the repository, and the rules for 
   `console host lost`, keeps the completed command's real exit code (or starts a
   command that never ran), and runs every later native command in a hidden
   console of its own; any other failure is rethrown unchanged.
-- Both phases build and test in the default Debug configuration, but stack
-  frame sizes are configuration-sensitive: the S3 `AstWalker` overflow and the
-  Batch 1 F1 deferred-compile overflow appeared only (or far earlier) in
-  Release. The third `validate.yml` job, `Release stack suites (x64)`
-  (`release-stack-suites`, 30 minutes), is the Release backstop the Debug jobs
-  cannot be: `scripts/validate-stack-suites.ps1` builds
+- On pull requests and pushes both phases build and test in the default Debug
+  configuration (the Release fast tier runs nightly and in `release.yml`,
+  above), but stack frame sizes are configuration-sensitive: the S3
+  `AstWalker` overflow and the Batch 1 F1 deferred-compile overflow appeared
+  only (or far earlier) in Release. The third `validate.yml` job,
+  `Release stack suites (x64)` (`release-stack-suites`, 30 minutes), is the
+  per-pull-request Release backstop the Debug jobs cannot be:
+  `scripts/validate-stack-suites.ps1` builds
   `dotnet/tests/KatLang.Tests` with `-c Release` and runs only the listed
   `SubprocessProbe` process-death stack suites plus the in-process
   `AsyncStackDepthTests` and `PlannedLoopFrameNestingTests` in Release. A test
@@ -75,8 +103,9 @@ How the GitHub workflows validate and release the repository, and the rules for 
   11.0.1) ran all 70,191 fast tests across the three test projects. Four
   failed in Release and passed in Debug on the same commit. All 70,191
   passed in Release after the test fixes. The investigation found no product
-  defect, so the Release lane still covers the stack suites and all four
-  tests remain enabled in both configurations.
+  defect, and all four tests remain enabled in both configurations. On
+  2026-12-14 the owner chose to run the whole fast tier in Release every
+  night and before every release (option (c), above).
   - `AsyncHostTerminationTests.ANestedRunsFailure_ThatItsHostOperationLetsThrough_EndsTheOuterRunWithTheSameObject(nestedOnTwinRoute: False)`
     started a synchronous run inside an async host operation. At depth 30
     on a 1.5 MiB stack, Debug reached `fail` once and propagated the host's
@@ -103,6 +132,21 @@ How the GitHub workflows validate and release the repository, and the rules for 
     in both builds. The test uses updated Release bounds and the probe host
     restores its execution context before each probe. All 51 other measurements
     passed individually, including `NumericReducers_AllocateNothingPerItem_GcIsolatedChild`.
+    The child then stopped at its first failing measurement, which hid the 19
+    after it. Since 2026-12-14 it runs every measurement, and the failure
+    names each one that failed.
+- On 2026-12-14, while the Release lane was set up, the Release GC-isolated
+  child failed intermittently on Windows x64: in 2 of 18 runs
+  `CollectionResultHandoverAllocationTests.RetainedTake_AllocatesOneExactArray_GcIsolatedChild`
+  read 12,336 extra bytes. Every window of that measurement compiled one
+  method on the measuring thread, an on-stack replacement (with on-stack
+  replacement off no run failed), and some of those compilations allocated.
+  Debug code is never tiered. The child now compiles a method that contains a
+  loop optimized at its first call (`DOTNET_TC_QuickJitForLoops=0`), and no
+  run failed afterwards in either build, on Windows x64 or Linux x64. The
+  same day the loose Debug rows of
+  `DemandAndMathWorkloads_StayBelowTheirMeasuredBounds_GcIsolatedChild` were
+  derived again from measurements, with their Release rows' margins.
 - The SharpFuzz harness (`dotnet/fuzz/KatLang.ParserFuzz`) and the receiver-head
   replay (`docs/design/experiments/receiver-head/Replay.csproj`) live outside
   `dotnet/KatLang.slnx`. The fourth `validate.yml` job, `Standalone tool build`

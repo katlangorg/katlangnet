@@ -1,0 +1,52 @@
+name: release configuration nightly
+
+# The fast test tier compiled in Release (owner decision of 2026-12-14, option (c)). Pull requests and
+# pushes validate the Debug build (validate.yml), while a release ships the Release build, so the whole
+# fast tier also runs in Release: on main every night here, and in release.yml before anything is
+# packed. Pull requests are unchanged. Scheduled and manual only. A failure fails the run visibly, and
+# the diagnostics are uploaded whatever the outcome.
+# A workflow of its own rather than a second job of slow-tier-nightly.yml: a manual dispatch starts
+# this lane alone, a failed run names the configuration that failed, and each nightly lane keeps one
+# job with its own schedule, run history and concurrency group, as the slow tier and the semantic
+# sweeps do. On one Windows x64 machine the fast tier of KatLang.Tests took about 16 minutes in
+# Release (2026-12-13) against about 20 in Debug, so the job keeps the 60 minutes of the
+# per-pull-request Debug fast tier.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-fast-tier:
+    name: Fast tier (Release build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install baseline .NET SDK from global.json
+        uses: ./.github/actions/setup-baseline-dotnet
+
+      - name: Run the fast test tier in Release
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase DotNet -Tier Fast -Configuration Release
+
+      # Upload diagnostics even when validation fails. The failure still fails the job.
+      - name: Upload Release fast-tier diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fast-tier-release-diagnostics
+          path: artifacts/validation/
+          if-no-files-found: warn
+          retention-days: 30
