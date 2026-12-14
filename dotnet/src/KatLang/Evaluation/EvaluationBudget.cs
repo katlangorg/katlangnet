@@ -400,106 +400,13 @@ internal sealed class EvaluationBudget
     /// <summary>The number of <c>tick()</c> executions this run has performed (test observation).</summary>
     internal long TickCount => Interlocked.Read(ref _tickCount);
 
-    // The run's ACTIVATION SERIAL (EXPORTED-DETACHED, November 2026): the number of lexical activations
-    // this run has recorded. Runtime identity only: it is no budget, charges nothing and is never
-    // reported. Lean: `EvalState.lexicalActivations.size`.
-    private long _activationSerial;
-
-    /// <summary>
-    /// The serial of a newly recorded lexical activation (<c>ParameterActivation.Capture</c>, the one
-    /// factory) or of a planned loop frame's context-binding head scope: 1, 2, 3 … in recording order,
-    /// never reused within the run. Interlocked, because an asynchronous run can record activations of
-    /// independent demands from more than one thread. Lean: the activation's index in
-    /// <c>EvalState.lexicalActivations</c>.
-    /// </summary>
-    internal long NextActivationSerial() => Interlocked.Increment(ref _activationSerial);
-
-    /// <summary>
-    /// THE WATERMARK of an exported evaluation that starts now (<c>Evaluator.DetachedEvaluation</c>):
-    /// one above every serial recorded so far, so every activation that exists at this moment is
-    /// DETACHED under it (<c>Evaluator.IsDetached</c>: <c>serial &lt; watermark</c>) and every activation
-    /// recorded later is not. Never zero, which is the mark of a context no exported evaluation
-    /// entered. Lean: <c>EvalCtx.detach</c> at <c>lexicalActivations.size</c> (Lean's ids start at 0,
-    /// these serials at 1).
-    /// </summary>
-    internal long ActivationWatermark => Interlocked.Read(ref _activationSerial) + 1;
-
     /// <summary>
     /// The inheritance the MUTATION GUARD restores to every exported calculation of this run
-    /// (<c>Evaluator.DetachedEvaluation</c>), or null — every production run: an exported calculation inherits
+    /// (<c>Evaluator.EnterExportedCalculation</c>), or null — every production run: an exported calculation inherits
     /// nothing from its reader (owner decision 2026-12-12, option B with B1 (ii)). Set only for a run created
-    /// under the mutation-guard seam (<see cref="DetachedEvaluationTestSeam"/>), read once here.
+    /// under the mutation-guard seam (<see cref="ExportedCalculationTestSeam"/>), read once here.
     /// </summary>
-    internal DetachedEvaluationTestSeam.Inheritance? ExportedCalculationMutation { get; } = DetachedEvaluationTestSeam.Current?.Restores;
-
-    /// <summary>
-    /// The run's ONE gate over the input records of its retained runtime-alias cells (ledger R-1,
-    /// <c>Evaluator.AliasCellInputs</c>): a note checks the admitted readers of every record it reaches and
-    /// writes them as one step, and a judgment admits its reader in the same step, as Lean's operations do.
-    /// Taken only inside a retained cell's computation or by an annotated reader.
-    /// </summary>
-    internal object RetainedCellGate { get; } = new();
-
-    // The detached owners being served and the entry sets of the brackets in progress (innermost last).
-    private Evaluator.DetachedOwnerSet? _servingDetached;
-    private Evaluator.DetachedOwnerSet?[] _servingEntries = [];
-    private int _servingDepth;
-
-    /// <summary>
-    /// INERT since the owner decision of 2026-12-12 (option B): no exported evaluation detaches an owner and no
-    /// reuse is judged, so this stays null. As it was defined:
-    /// THE DETACHED OWNERS THE RUN IS SERVING (ledger R-1; owner decision November 24
-    /// 2026; Lean <c>CellRecords.serving</c>): the union of the owners detached by exported evaluations in
-    /// progress (<c>Evaluator.EvaluateDetachedZeroArgPropertyResult</c> and the zero-supply invocation's
-    /// publication) and the readers whose reuse is running a retained cell's channel
-    /// (<c>Evaluator.RetainedCellValue</c>, the alias chase's runtime step); null while the run serves none.
-    /// An input read a retained cell's computation makes — however deferred — is refused only while the
-    /// evaluation that demands it detaches the activation it goes through
-    /// (<c>Evaluator.AliasCellInputs.Note</c>): the same read demanded after that evaluation returned
-    /// belongs to an attached reader, which may use its own inputs.
-    /// </summary>
-    internal Evaluator.DetachedOwnerSet? ServingDetached
-    {
-        get
-        {
-            var current = Volatile.Read(ref _servingDetached);
-            return NeedCell.CurrentObservation is { } observation
-                ? Evaluator.DetachedOwnerSet.Union(current, observation.ServingDetached(this))
-                : current;
-        }
-    }
-
-    /// <summary>
-    /// Serves <paramref name="owners"/> until the matching <see cref="ExitServing"/> (Lean
-    /// <c>servingDetached</c>): the additional owners join the served set, and the entry set is
-    /// kept on the run for a computation or on its observation scope for a synchronous probe.
-    /// A continuation may resume the computation on another thread.
-    /// </summary>
-    internal void EnterServing(Evaluator.DetachedOwnerSet? owners)
-    {
-        if (NeedCell.CurrentObservation is { } observation)
-        {
-            observation.EnterServing(this, owners);
-            return;
-        }
-        var entered = _servingDetached;
-        if (_servingDepth == _servingEntries.Length)
-            Array.Resize(ref _servingEntries, Math.Max(4, _servingDepth * 2));
-        _servingEntries[_servingDepth++] = entered;
-        Volatile.Write(ref _servingDetached, Evaluator.DetachedOwnerSet.Union(entered, owners));
-    }
-
-    /// <summary>Ends the innermost <see cref="EnterServing"/>: the entry set is served again.</summary>
-    internal void ExitServing()
-    {
-        if (NeedCell.CurrentObservation is { } observation)
-            observation.ExitServing();
-        else
-        {
-            Volatile.Write(ref _servingDetached, _servingEntries[--_servingDepth]);
-            _servingEntries[_servingDepth] = null;
-        }
-    }
+    internal ExportedCalculationTestSeam.Inheritance? ExportedCalculationMutation { get; } = ExportedCalculationTestSeam.Current?.Restores;
 
     /// <summary>
     /// ONE execution of the <c>tick()</c> primitive: increments the run's counter and returns the new

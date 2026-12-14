@@ -236,12 +236,12 @@ theorem ready_spec {P : Array NeedCell → Prop} {v : CountedResult}
     (hreq : ∀ h, P h → CRV h v) : SoundI P (readyNeed v) (fun a h => a < h.size) :=
   allocate_spec (susp := .ready v) hreq
 
-/-- `capturedParameterActivation?` writes nothing but the input records (ledger R-1); it refuses an
+/-- `capturedParameterActivation?` writes nothing; it refuses an
     unavailable parameter in the state it started from, and a selected activation is a saved one. -/
 theorem captured_spec {P : Array NeedCell → Prop} {name : Ident} {ctx : EvalCtx} :
     SoundI P (capturedParameterActivation? name ctx)
       (fun act? h => OptActV h act?) := by
-  refine SoundI.of_inputsOnly (fun s vs _ => ?_)
+  refine SoundI.of_readonly (fun s vs _ => ?_)
   rcases captured_run name ctx s with hrefused | ⟨act?, t, hc, ht, hact⟩
   · rw [hrefused]
     exact ⟨rfl, fun _ h => by cases h⟩
@@ -271,7 +271,7 @@ theorem supply_spec {P : Array NeedCell → Prop} {source : Expr} {caller : Eval
       tier_valid (hreq _ ps).1 (fun act e => by
         obtain ⟨i, hi⟩ := hact act e
         exact vs.activations i act hi)
-    have vt := Inv.of_inputsOnly vs ht
+    have vt : Inv t := ht ▸ vs
     have hn : t.needs = s.needs := by rw [ht]
     cases hl : lookupAssoc name (act?.map ParameterActivation.needs |>.getD caller.needEnv) with
     | some a =>

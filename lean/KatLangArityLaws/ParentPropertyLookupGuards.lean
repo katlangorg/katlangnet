@@ -94,7 +94,7 @@ def inner : ScopeCtx := lvl [decl "P" 21 (isPublic := true)] (parent := some mid
 #guard (Algorithm.forOpens mid).parent.bind ScopeCtx.declarationId == some (.syntax 200)
 /- The binding is the selected declaration; the member is its algorithm under `mid`. -/
 #guard (lookupInParentsStructuralProperty inner "D").any fun r =>
-  r.binding.identity == some (.syntax 11) && r.openAccess.isNone && r.openAdmissions.isEmpty
+  r.binding.identity == some (.syntax 11)
 
 /-! ## Host parent levels -/
 
@@ -155,12 +155,12 @@ def raw (name : Ident) : Except Error ResolvedProperty :=
   | .error _ => false
 /- The opens pass runs only after the whole structural walk misses: `O` comes from the head's open. -/
 #guard match raw "O" with
-  | .ok r => r.binding.identity == some (.syntax 72) && r.openAccess.isSome &&
+  | .ok r => r.binding.identity == some (.syntax 72) &&
       (lookupInParentsStructuralProperty inner "O").isNone
   | .error _ => false
 /- The enclosing level's P (21) wins over P (73) in the head's open target. -/
 #guard match raw "P" with
-  | .ok r => r.binding.identity == some (.syntax 21) && r.openAccess.isNone && r.openAdmissions.isEmpty
+  | .ok r => r.binding.identity == some (.syntax 21)
   | .error _ => false
 #guard match raw "Z" with
   | .error (.unknownName "Z") => true

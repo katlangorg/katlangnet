@@ -56,7 +56,7 @@ public class StructuralParentLookupTests
 
     /// <summary>The binding lookup's result as observable data.</summary>
     private sealed record BindingView(
-        PropertyDeclaringOwner Owner, Property Binding, Algorithm ResolvedAlgorithm, bool CrossesCarrier, object? Open);
+        PropertyDeclaringOwner Owner, Property Binding, Algorithm ResolvedAlgorithm, bool CrossesCarrier);
 
     private static BindingView? Binding(ScopeCtx sc, string name, EvaluationBudget budget)
     {
@@ -68,7 +68,7 @@ public class StructuralParentLookupTests
                 .GetValue(boxed);
         return new BindingView(
             (PropertyDeclaringOwner)Read("Owner")!, (Property)Read("Binding")!, (Algorithm)Read("ResolvedAlgorithm")!,
-            (bool)Read("CrossesCarrier")!, Read("Open"));
+            (bool)Read("CrossesCarrier")!);
     }
 
     // ── Fixtures ─────────────────────────────────────────────────────────────────────────────
@@ -226,7 +226,9 @@ public class StructuralParentLookupTests
         Assert.NotNull(direct);
         Assert.NotNull(binding);
 
-        // The binding lookup: the very declaration, its declaring owner, a structural selection (no open, no carrier).
+        // The binding lookup: the very declaration, its declaring owner, a structural selection (no carrier). Until
+        // 2026-12-13 the result also carried the open route's admissions (`Open`), null here; they went with the
+        // bookkeeping of detached evaluation.
         Assert.Same(property, binding.Binding);
         Assert.Equal(PropertyDeclaringOwner.OfLevel(level), binding.Owner);
         if (level.Owner is { } owner)
@@ -240,7 +242,6 @@ public class StructuralParentLookupTests
             Assert.Null(binding.Owner.Algorithm);
         }
         Assert.False(binding.CrossesCarrier);
-        Assert.Null(binding.Open);
 
         // Both lookups wire the member the same way: under the declaring level object, a loaded module under the
         // chain's root level, a builtin not at all (Lean `lookupInParentsDirect_eq_structural`).

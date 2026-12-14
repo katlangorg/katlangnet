@@ -12,8 +12,10 @@ table (§8); the survey was not repeated there. *(2026-12-13: on 2026-12-12 the 
 calculation. On 2026-12-13 the owner read the condition as a test of the rule, so B1 (ii) holds and task 2 can start.
 The rules named above stay in force until the decision is implemented.)*
 
-- The Lean model: [`lean/KatLangArityLaws/WithoutDetachmentModel.lean`](../../lean/KatLangArityLaws/WithoutDetachmentModel.lean)
-  (a leaf module of the `KatLangArityLaws` target; it imports `KatLang` only and states no theorem).
+- The Lean model: [`WithoutDetachmentModel.lean`](experiments/without-detachment/WithoutDetachmentModel.lean)
+  (until 2026-12-13 `lean/KatLangArityLaws/WithoutDetachmentModel.lean`, a leaf module of the `KatLangArityLaws` target,
+  which the removal of the bookkeeping of detached evaluation moved out of the build, see the kit's README; it imports
+  `KatLang` only and states no theorem).
 - The [replay kit](experiments/without-detachment/README.md) defaults to the counterexamples and their controls.
   The earlier [survey tables](experiments/without-detachment/results-2026-12-12.md) cover the sample described in §2.3.
   They omit the reverse orders of the host counterexamples. The reviewed results immediately below supersede the
@@ -475,6 +477,11 @@ cache semantics" keeps its key law and loses "the context and values are … the
 "Member accessibility" loses the detached-activation clause of `memberAccessible?`.
 
 ## 6 Inventory: what the candidate retires
+
+*(2026-12-13: the third task of the owner's decision removed this inventory's bookkeeping from both engines over
+`96fdabb3`, with no change of outcome, and the two reasons of § 6.3 from the public enum. What went is listed in the
+[formal correspondence ledger § Retired frozen claims](formal-correspondence-ledger.md#2026-12-13-the-bookkeeping-of-detached-evaluation)
+and in the Constitution's review log. The counts below are those of the measurement.)*
 
 ### 6.1 Lean
 

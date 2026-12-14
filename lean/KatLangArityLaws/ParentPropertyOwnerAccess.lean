@@ -36,9 +36,9 @@ leaves both inputs as they were.
 RESULTS (kernel theorems about the definitions of `lean/KatLang.lean`).
 1. Publication: the same outcome and the same exit state, so the same cache lookup, owner mark,
    calculation, insertion and result (`publication_runState_congr`).
-2. The access, on both exposure branches: an exported request runs detached inside `servingDetached`,
-   which changes the input records only; a local-only one has its refusal check and its input note
-   (`access_runState_congr`).
+2. The access, on both exposure branches: an exported request enters its exported calculation, which
+   mints a binding context and keeps the activation array; a local-only one is the publication in the
+   accessing context (`access_runState_congr`).
 3. Production: the same equality for `evalZeroArgPropertyAccessCounted`, with no completion premise
    (`production_access_runState_congr`, through `EvaluatorCore.production_eq_step_or_entry`).
 4. For owners with the same key fields these are equalities of computations (`publication_owner_congr`,
@@ -163,18 +163,6 @@ theorem evalAttempt_runState_congr {α : Type} {m m' : EvalM α} {s : EvalState}
     (h : m.runState s = m'.runState s) : (evalAttempt m).runState s = (evalAttempt m').runState s := by
   simp only [evalAttempt, h]
 
-/-- A local-only read's input note keeps the activation array. -/
-theorem noteLocalOnlyRead_activations (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (s : EvalState) :
-    ((noteLocalOnlyRead binding a ctx).runState s).2.lexicalActivations = s.lexicalActivations := by
-  unfold noteLocalOnlyRead
-  split
-  · unfold noteCellInput
-    split
-    · rfl
-    · rw [cellInputsStep_run]
-      split <;> rfl
-  · rfl
-
 /-- **THE ACCESS.** Two owners whose keys agree at the entry state's owner binding context and owning
     invocation give the same access run from that state, for every request and exposure. -/
 theorem access_runState_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (owner owner' : Algorithm)
@@ -197,20 +185,7 @@ theorem access_runState_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (o
     rw [keyAt_activations k owner binding a _ _ ht, keyAt_activations k owner' binding a _ _ ht,
       keyAt_exported k owner binding hexp a _ ctx _ env, keyAt_exported k owner' binding hexp a _ ctx _ env]
     exact hkey
-  · split
-    · simp only [EvalM.bind_runState]
-      split
-      · next u t' hrun =>
-        apply publication_runState_congr
-        have ht : s.lexicalActivations = t'.lexicalActivations := by
-          have := noteLocalOnlyRead_activations binding a ctx s
-          rw [hrun] at this
-          exact this.symm
-        rw [keyAt_activations k owner binding a ctx env ht.symm,
-          keyAt_activations k owner' binding a ctx env ht.symm]
-        exact hkey
-      · rfl
-    · exact publication_runState_congr rec k owner owner' binding a ctx env request s hkey
+  · exact publication_runState_congr rec k owner owner' binding a ctx env request s hkey
 
 /-! ## 4. Production -/
 
@@ -280,15 +255,15 @@ theorem respects_production : RespectsOwnerKeys evalUnbounded :=
 /-! ## 6. The parent-chain selection -/
 
 /-- A parent-chain selection: the declaring level and declaration, the binding and wired member derived
-    from them, no open route, and an owner with the paramless owner's key fields. -/
+    from them, and an owner with the paramless owner's key fields. -/
 theorem lookup_owner_fields {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty}
     (h : lookupInParentsStructuralProperty sc name = some r) :
     ∃ level prop, parentProperty? sc name = some (level, prop) ∧ r.binding = prop ∧
-      r.alg = Algorithm.withParent (some level) prop.alg ∧ r.openAccess = none ∧
+      r.alg = Algorithm.withParent (some level) prop.alg ∧
       OwnerKeyFields r.owner (paramlessOwner level) := by
   obtain ⟨level, prop, hfound, rfl⟩ :=
     (ParentPropertyLookup.lookupInParentsStructuralProperty_eq_some_iff sc name r).1 h
-  refine ⟨level, prop, hfound, rfl, rfl, rfl, ?_⟩
+  refine ⟨level, prop, hfound, rfl, rfl, ?_⟩
   cases level with
   | mk parent ps opens props output branches act id =>
     exact ownerKeyFields_paramless parent ps opens props output id
@@ -304,40 +279,30 @@ theorem lookup_owner_access {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty
       (∀ k ctx env request,
         evalZeroArgPropertyAccessCounted k r.owner r.binding r.alg ctx env request =
           evalZeroArgPropertyAccessCounted k (paramlessOwner level) r.binding r.alg ctx env request) := by
-  obtain ⟨level, prop, hfound, _, _, _, hfields⟩ := lookup_owner_fields h
+  obtain ⟨level, prop, hfound, _, _, hfields⟩ := lookup_owner_fields h
   exact ⟨level, prop, hfound, fun rec k ctx env request => access_owner_congr rec k hfields _ _ ctx env request,
     fun k ctx env request => production_access_owner_congr k hfields _ _ ctx env request⟩
 
 /-! ## 7. A static alias's terminal owner -/
 
 /-- A name absent from the current scope and declared at the selected parent level gives that
-    parent-chain selection. A structural selection has no open route to note. -/
+    parent-chain selection. -/
 theorem lexical_parent_selection {a : Algorithm} {name : Ident} {sc : ScopeCtx} {r : ResolvedProperty}
     (ctx : EvalCtx) (hown : Algorithm.lookupPropDefAny? a name = none) (hparent : Algorithm.parent a = some sc)
     (hfound : lookupInParentsStructuralProperty sc name = some r) :
-    lookupLexicalPropertyNoted a name ctx = pure r := by
-  obtain ⟨_, _, _, _, _, hopen, _⟩ := lookup_owner_fields hfound
-  have hraw : lookupLexicalPropertyRaw a name ctx = pure r := by
-    unfold lookupLexicalPropertyRaw
-    simp only [hown, hparent, hfound]
-  apply EvalM.ext
-  intro s
-  unfold lookupLexicalPropertyNoted
-  rw [hraw]
-  simp only [EvalM.bind_runState, pure_runState]
-  unfold noteOpenAccess
-  rw [hopen]
-  rfl
+    lookupLexicalPropertyRaw a name ctx = pure r := by
+  unfold lookupLexicalPropertyRaw
+  simp only [hown, hparent, hfound]
 
 /-- A static path that is a bare name selects what the lexical lookup selects. -/
 theorem staticPathSelect_name (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)) (owner : Algorithm)
     (name : Ident) (stepCtx : EvalCtx) :
-    staticPathSelectWith structureOf owner (.resolve name) stepCtx = lookupLexicalPropertyNoted owner name stepCtx := by
+    staticPathSelectWith structureOf owner (.resolve name) stepCtx = lookupLexicalPropertyRaw owner name stepCtx := by
   apply EvalM.ext
   intro s
   unfold staticPathSelectWith
   simp only [Expr.staticAliasPath?, EvalM.bind_runState]
-  rcases (lookupLexicalPropertyNoted owner name stepCtx).runState s with ⟨_ | r, t⟩ <;> rfl
+  rcases (lookupLexicalPropertyRaw owner name stepCtx).runState s with ⟨_ | r, t⟩ <;> rfl
 
 /-- An alias step whose target is a bare name selected through the parent chain selects exactly that
     selection: the chase's last binding is its rebuilt owner and binding. -/
@@ -476,7 +441,7 @@ theorem static_alias_terminal_owner (structureOf : Algorithm → EvalCtx → Eva
             rec.evalZeroArgPropertyAccessCounted .lexical (paramlessOwner level) r.binding callee ctx' env
               (.invoke calleeName)) := by
   refine ⟨static_name_step_selects_parent_owner structureOf ctx hown hparent hfound, ?_⟩
-  obtain ⟨level, prop, hlevel, _, _, _, hfields⟩ := lookup_owner_fields hfound
+  obtain ⟨level, prop, hlevel, _, _, hfields⟩ := lookup_owner_fields hfound
   exact ⟨level, prop, hlevel, fun rec hrec =>
     ⟨fun a n ctx' env => terminalAccess_owner_congr rec hrec hfields r.binding a n ctx' env,
      fun a n targetAlg p accessed ctx' env =>

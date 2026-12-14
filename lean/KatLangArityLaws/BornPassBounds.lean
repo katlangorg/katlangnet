@@ -240,13 +240,6 @@ attribute [bp_fwd] selectDotEdge_alg selectDotEdge_prop flatBinder_bnd bnd_drop_
 
 /-! ## Operations whose combined contract is proved in `HeapInsertionCellsBorn*.lean` -/
 
-/-- The noted lexical lookup: the selection it answers is bounded
-    (`HeapInsertionCellsBorn.lookupNoted_bsound`). -/
-theorem lookupNoted_spec {P : EvalState → Prop} {a : Algorithm} {name : Ident} {ctx : EvalCtx}
-    (hreq : ∀ s, P s → Bd s a ∧ Bd s ctx) :
-    CSound P (lookupLexicalPropertyNoted a name ctx) (fun r s => Bd s r) :=
-  fun hp => HeapInsertionCellsBorn.lookupNoted_bsound hp hreq
-
 /-- A stage's callback cell (`HeapInsertionCellsBorn.callbackCell_bsound`). -/
 theorem callbackCell_spec {P : EvalState → Prop} {b : Builtin}
     {descriptors : List SequenceBuiltinSuffixArgDescriptor} {controls : List PreparedSequenceBuiltinSuffixArg}
@@ -291,6 +284,6 @@ attribute [bp_lemmas] GotS.susp_map_source GotS.susp_map_caller
 attribute [bp_fwd] GotS.susp_map_source GotS.susp_map_caller
 
 attribute [bp_spec] lookupRaw_spec
-attribute [bp_spec] lookupNoted_spec callbackCell_spec stageCallback_spec
+attribute [bp_spec] callbackCell_spec stageCallback_spec
 
 end KatLang.BornPass

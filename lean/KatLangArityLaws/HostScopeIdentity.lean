@@ -155,7 +155,7 @@ theorem derived_owner_host_identity (parent : Option ScopeCtx) (params : List Id
       ∧ r.owner.asScopeCtx.hostChain = (ScopeCtx.mk parent params opens props output branches act id).hostChain := by
   have hl : lookupInParentsStructuralProperty (.mk parent params opens props output branches act id) name =
       some (ResolvedProperty.mk (Algorithm.mk parent (Algorithm.normalParameters params) opens props output id) p
-        (Algorithm.withParent (some (ScopeCtx.mk parent params opens props output branches act id)) p.alg) none []) :=
+        (Algorithm.withParent (some (ScopeCtx.mk parent params opens props output branches act id)) p.alg)) :=
     ParentPropertyLookup.lookupInParentsStructuralProperty_of_found
       (ParentPropertyLookup.parentProperty?_of_declares
         (sc := .mk parent params opens props output branches act id) h)

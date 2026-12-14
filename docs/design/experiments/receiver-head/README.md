@@ -1,5 +1,10 @@
 # A held member call can distinguish Lean and C# in ordinary source
 
+> **Status (2026-12-14).** The replay still checks outcomes, exposure and
+> publications. Its Lean driver reads plan routes from `CoreTests.HostParentRoutes`.
+> For the former C# admission trace and Lean retained-cell records, use the
+> driver at `96fdabb3`, the last commit with those observations.
+>
 > **Status (2026-12-12).** The owner decision of 2026-12-12 (option B with
 > B1 (ii)) replaces detached evaluation: an exported calculation inherits
 > nothing from its reader — no need cell, no value and no binding context — and
@@ -42,9 +47,9 @@ the existing HP-25 controls. The additional Lean module provides the C# prelude
 for the exposure judgment.
 
 ```powershell
-dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~EarlyRoute_EachExecutionSelectsTheHeldMemberAgain"
+dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~HostParentDifferentialTests.HeldMemberCall"
 cd lean
-lake build CoreTests.HostParentDifferential
+lake build CoreTests.HostParentRoutes
 lake build CoreTests.ExposureJudgment
 cd ..
 dotnet run --project docs/design/experiments/receiver-head/Replay.csproj -- artifacts/validation/receiver-head-replay
@@ -59,8 +64,8 @@ The replay writes the literal text of each source variant and its Lean encoding
 under the requested output directory. It uses `KatLangEngine.Run` on each source
 and sends the same cleanly elaborated tree to the five-route C# harness and
 `LeanAstEncoder`. The Lean replay checks exposure for every case and prints
-the outcome, error payload on failure, publications, plan route and retained-cell
-records. The sole forced tree comes from the existing HP-25a corpus fixture.
+the outcome, error payload on failure, publications and plan routes.
+The sole forced tree comes from the existing HP-25a corpus fixture.
 
 ## Calibration and exposure
 

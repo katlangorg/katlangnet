@@ -102,16 +102,13 @@ public static partial class Evaluator
             if (InvocationReceiver && edge.Target is not Expr.Param)
             {
                 var suspension = new InvocationReceiverSuspension(edge, Caller, Values);
-                // A planned invocation's own receiver computation, registered for a run that observes its consumed open
-                // selections (ledger R-1, OpenSelectionSite.InvocationReceiver): observation only.
-                Caller.Observations?.OpenSelections?.NoteInvocationReceiver(suspension);
                 return new NeedCell(edge.Target, suspension, Caller.Budget, runtimeProjection: false, Caller.Budget.CancellationToken);
             }
 
             var receiver = SupplyCell(edge.Target, Caller, Values, retained: true);
-            // A supplied link's own receiver computation, registered for a run that observes its consumed open selections
-            // (ledger R-1, OpenSelectionSite.LinkReceiverCallee and OpenSelectionSite.ReceiverHead): observation only.
-            if (!InvocationReceiver && edge.Target is not Expr.Param && Caller.Observations?.OpenSelections is { } observer)
+            // A supplied link's own receiver computation, registered for a run that observes its held plans
+            // (LinkReceiverObservations): observation only.
+            if (!InvocationReceiver && edge.Target is not Expr.Param && Caller.Observations?.LinkReceivers is { } observer)
                 observer.NoteLinkReceiver(receiver);
             return receiver;
         }
@@ -143,69 +140,19 @@ public static partial class Evaluator
         internal Expr.DotCall Edge { get; } = edge;
     }
 
-    // Keep the receiver-specific context copies outside the recursive suspended-VALUE frame. One operand, as in the
-    // twin, which awaits it once: an observed run only chooses which read to use.
+    // Keep the receiver-specific context copies outside the recursive suspended-VALUE frame.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<CountedResult> EvalInvocationReceiver(InvocationReceiverSuspension receiver)
     {
-        var value = (receiver.Caller.Observations?.OpenSelections is null
-            ? EvalAlgorithmReceiver(receiver.Edge, receiver.Caller, receiver.Values)
-            : EvalAlgorithmReceiverObserved(receiver));
+        var value = EvalAlgorithmReceiver(receiver.Edge, receiver.Caller, receiver.Values);
         return value.IsError ? value.Error : EvalResult<CountedResult>.Ok(new CountedResult(value.Value, value.Value.ValueCount()));
     }
 
     /// <summary>MIRROR OF <see cref="EvalInvocationReceiver"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalInvocationReceiverAsync(InvocationReceiverSuspension receiver)
     {
-        var value = await (receiver.Caller.Observations?.OpenSelections is null
-            ? EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values)
-            : EvalAlgorithmReceiverObservedAsync(receiver)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var value = await EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         return value.IsError ? value.Error : EvalResult<CountedResult>.Ok(new CountedResult(value.Value, value.Value.ValueCount()));
-    }
-
-    /// <summary>
-    /// The receiver read of a planned <c>.Algorithm</c> invocation's receiver cell in a run that observes its consumed
-    /// <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE invocation receiver read
-    /// (<see cref="EvalAlgorithmReceiver"/>), unchanged. For a registered receiver
-    /// (<see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) the read runs inside a FLOW attribution scope
-    /// (<see cref="OpenSelectionObservations.AttributeFlow"/>): a call of a written name has no receiver identity
-    /// (<see cref="ResolveDotReceiver"/> looks nothing up), so the read's first consuming step is the callee law of that
-    /// call (<see cref="EvalCallCountedExpr"/> → <see cref="ResolveCallee"/> → <see cref="LookupLexicalNoted"/>) in this
-    /// very context; a written name is looked up for its identity and again for its value
-    /// (<see cref="EvalDotStringReceiverAlgOutput"/>), both in this context; a dotted call is read through its memberless
-    /// dot carrier (<see cref="ResolveDotCallAlgorithm"/>), whose row looks the call's head up one push below. Those
-    /// consumptions are attributed to the receiver (<see cref="OpenSelectionSite.InvocationReceiver"/>,
-    /// ledger R-1; the site the host-parent differential compares with the Lean receiver cell's
-    /// <c>EvalBody.invocationReceiverValue</c>). The flow scope is keyed by the context, not the thread, because the
-    /// async twin may resume elsewhere before the lookup. Observation only, and never inlined.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<Result> EvalAlgorithmReceiverObserved(InvocationReceiverSuspension receiver)
-    {
-        using var attribution = AttributeInvocationReceiver(receiver);
-        return EvalAlgorithmReceiver(receiver.Edge, receiver.Caller, receiver.Values);
-    }
-
-    /// <summary>MIRROR OF <see cref="EvalAlgorithmReceiverObserved"/> — keep in lock-step.</summary>
-    private static async ValueTask<EvalResult<Result>> EvalAlgorithmReceiverObservedAsync(InvocationReceiverSuspension receiver)
-    {
-        using var attribution = AttributeInvocationReceiver(receiver);
-        return await EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-    }
-
-    // The flow attribution of a registered planned invocation's receiver (OpenSelectionObservations.InvocationReceiverHead: a call of a
-    // written name, a written name, whose identity and value read both consume, or a dotted call from a written head, whose head is
-    // looked up inside its dot carrier, one push below the receiver's context), or null.
-    private static OpenSelectionObservations.AttributionScope? AttributeInvocationReceiver(InvocationReceiverSuspension receiver)
-    {
-        var observations = receiver.Caller.Observations!;
-        var observer = observations.OpenSelections!;
-        if (OpenSelectionObservations.InvocationReceiverHead(receiver.Edge.Target) is not var (name, lookups, throughCarrier)
-            || observer.InvocationReceiverOrdinal(receiver) is not { } ordinal)
-            return null;
-        return observer.AttributeFlow(new OpenSelectionObservations.AttributedLookup(
-            OpenSelectionSite.InvocationReceiver, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, ordinal),
-            name, receiver.Caller.CallStack, lookups, throughCarrier);
     }
 
     /// <summary>
@@ -264,13 +211,10 @@ public static partial class Evaluator
 
     // The ONE dot-edge decision (META-S3-4) of an edge spelled `Algorithm` over its navigated receiver (null
     // = a value receiver): the intrinsic exactly on its miss; a declared member, an inaccessible member or a
-    // branch-only member is the ordinary callee, whose own route reports it. A CLASSIFICATION, not a
-    // consumption (ledger R-1, owner decision 2026-12-04): the same lookup, access check and route selection
-    // decide, and an admitted member is NOT recorded on the retained cell whose computation asks — the
-    // ordinary route that consumes it records the access (`ResolveDotReceiver`, the alias chase's static
-    // step). Lean: `algorithmIntrinsicRoute` / `aliasRouteIsIntrinsicWith` drop `selectDotEdge`'s evidence.
+    // branch-only member is the ordinary callee, whose own route reports it. Lean: `algorithmIntrinsicRoute` /
+    // `aliasRouteIsIntrinsicWith` over `selectDotEdge`.
     private static bool IsAlgorithmIntrinsicEdge(Expr.DotCall edge, Algorithm? receiver, EvalCtx ctx)
-        => SelectDotEdge(edge, receiver, ctx, out var route, out _, noteAdmission: false) is null
+        => SelectDotEdge(edge, receiver, ctx, out var route, out _) is null
             && route == DotEdgeRoute.AlgorithmIntrinsic;
 
     // A bare VALUE read of the callee cell, after which the run's continuation is observed again (a cell

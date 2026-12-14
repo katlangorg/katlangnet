@@ -153,13 +153,11 @@ internal sealed record MetamorphicErrorDetail(
         _ => throw new ArgumentOutOfRangeException(nameof(exposure)),
     };
 
-    // A refusal's reason beside its exposure (Lean `reasonNames`): nothing for the default, so every
-    // refusal the exposure explains keeps its earlier names.
+    // A refusal's reason beside its exposure (Lean `reasonNames`): nothing for Exposure, the one reason since the two
+    // alias reuse reasons were removed on 2026-12-13, so every refusal the exposure explains keeps its earlier names.
     private static string[] Reason(LocalOnlyPropertyReason reason) => reason switch
     {
         LocalOnlyPropertyReason.Exposure => [],
-        LocalOnlyPropertyReason.UnnamedAliasReuse => ["unnamedAliasReuse"],
-        LocalOnlyPropertyReason.NamedAliasReuse => ["namedAliasReuse"],
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 }

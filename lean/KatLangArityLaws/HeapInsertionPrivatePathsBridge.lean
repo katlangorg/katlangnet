@@ -599,7 +599,7 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
     (hedge : shape.callee = .dotMember (.param name) "Algorithm" fallback none)
     (ha : x.needs[a]? = some ca) (hshape : NeedPlan.ofSuspension? ca.suspension = some shape)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b) (hq : shape.caller.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (cread : InsertedPathsAt (fun S s => S = [] ∧ E s) G
@@ -639,7 +639,7 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
     subst hinc
     rfl
   have hlink : linkEdge? shape.callee = some (.param name, fallback) := by rw [hedge]; exact linkEdge_algorithm _ _
-  obtain ⟨x₁, hcal, hrcv⟩ := establish_run_param a x ca shape name fallback b hinv ha hnone hshape hroute hedge hbound hq
+  obtain ⟨x₁, hcal, hrcv⟩ := establish_run_param a x ca shape name fallback b hinv ha hnone hshape hroute hedge hbound
   have hle : (paramInsertion x.needs.size a shape.callee shape.caller shape.values b).base ≤ x.needs.size :=
     Nat.le_refl _
   have hgetL : (embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) x).needs[x.needs.size]? =
@@ -768,7 +768,7 @@ theorem algorithm_bridge_dot_param_paths (E : EvalState → Prop) (G : List Path
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
     (hprobe : (resolveDotReceiver? (.param name) ctx).runState x = (.ok alg?, x'))
     (hmiss : selectDotEdge ctx (.param name) "Algorithm" alg? = .ok (.miss .algorithm))
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (cread : InsertedPathsAt (fun S s => S = [] ∧ E s) G
@@ -805,7 +805,7 @@ theorem algorithm_bridge_dot_param_paths (E : EvalState → Prop) (G : List Path
     rw [hprodEq]
     exact map_completes _ _ x hprod
   have h := algorithm_core_bridge_param_paths E G hG a (dotShape (.param name) fallback args ctx env) name fallback x
-    ca b rfl ha (by rw [hsus]; rfl) hroute hnone hbound hq hbk hinv hE cread kread hmemo hentry ctail ktail hcomp
+    ca b rfl ha (by rw [hsus]; rfl) hroute hnone hbound hbk hinv hE cread kread hmemo hentry ctail ktail hcomp
   have he : algorithmProduction (NeedPlan.CallShape.ctxMsg (dotShape (.param name) fallback args ctx env)) (.param name)
       (dotShape (.param name) fallback args ctx env).args (dotShape (.param name) fallback args ctx env).caller
       (dotShape (.param name) fallback args ctx env).values =
@@ -822,7 +822,7 @@ theorem algorithm_bridge_grouped_param_paths (E : EvalState → Prop) (G : List 
     (ha : x.needs[a]? = some ca)
     (hsus : ca.suspension = .expression (.call (.dotMember (.param name) "Algorithm" fallback none) args) ctx env)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (cread : InsertedPathsAt (fun S s => S = [] ∧ E s) G
@@ -863,7 +863,7 @@ theorem algorithm_bridge_grouped_param_paths (E : EvalState → Prop) (G : List 
     rw [hprodEq]
     exact map_completes _ _ s hprod
   have h := algorithm_core_bridge_param_paths E G hG a (groupedShape (.param name) fallback args ctx env) name fallback
-    x ca b rfl ha (by rw [hsus]; rfl) hroute hnone hbound hq hbk hinv hE cread kread hmemo hentry ctail ktail hcomp
+    x ca b rfl ha (by rw [hsus]; rfl) hroute hnone hbound hbk hinv hE cread kread hmemo hentry ctail ktail hcomp
   have he : algorithmProduction (NeedPlan.CallShape.ctxMsg (groupedShape (.param name) fallback args ctx env))
       (.param name) (groupedShape (.param name) fallback args ctx env).args
       (groupedShape (.param name) fallback args ctx env).caller
@@ -953,7 +953,7 @@ theorem algorithm_core_bridge_param_of_paths (E : EvalState → Prop) (a : Nat) 
     (hedge : shape.callee = .dotMember (.param name) "Algorithm" fallback none)
     (ha : x.needs[a]? = some ca) (hshape : NeedPlan.ofSuspension? ca.suspension = some shape)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b) (hq : shape.caller.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (cread : InsertedAt E (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) shiftResult
@@ -976,7 +976,7 @@ theorem algorithm_core_bridge_param_of_paths (E : EvalState → Prop) (a : Nat) 
       ((ordinaryCall productionPlanRoute a shape .algorithm).runState x)
       ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x) := by
   obtain ⟨S, -, hS, h⟩ := algorithm_core_bridge_param_paths E (fun S _ => S = []) (fun _ _ h => pathCells_nil_of h) a
-    shape name fallback x ca b hedge ha hshape hroute hnone hbound hq hbk hinv hE (insertedPathsAt_of_insertedAt cread)
+    shape name fallback x ca b hedge ha hshape hroute hnone hbound hbk hinv hE (insertedPathsAt_of_insertedAt cread)
     kread hmemo hentry
     (fun v => (insertedPathsAt_of_insertedAt (ctail v)).mono (fun _ _ h => ⟨h.2, h.1⟩) (fun _ _ h => h)) ktail hcomp
   subst hS

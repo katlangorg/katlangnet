@@ -74,6 +74,8 @@
 - Pass formulas to map, filter, and reduce to transform lists and combine their values.
 - Run calculations from .NET with your own operations, resource limits, and cancellation.
 
+Breaking change: LocalOnlyPropertyReason no longer has the values UnnamedAliasReuse (1) and NamedAliasReuse (2). No evaluation reports them any more, so a LocalOnlyProperty error always carries the reason Exposure. Code that names either value must stop doing so.
+
 Read the short introduction at https://katlang.org/introduction</PackageReleaseNotes>
 
 		<Title>KatLang</Title>

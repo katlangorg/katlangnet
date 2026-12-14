@@ -692,44 +692,6 @@ theorem disc_viewCells (sp : NeedSupply.SpreadEval) (hsp : ∀ e c v, Disc R (sp
     · exact disc_prepare sp hsp a _
   · exact disc_throw _
 
-/-! ## The input records (ledger R-1) are no heap -/
-
-theorem disc_cellInputsStep {α : Type} (step : CellRecords → Except Error (α × CellRecords)) :
-    Disc R (cellInputsStep step) :=
-  disc_of_needs _ (fun s => by rw [cellInputsStep_run]; cases step s.cellInputs <;> rfl)
-
-/-- The same step from a fixed entry state: the form a body proof meets it in. -/
-theorem at_cellInputsStep {α : Type} {st : EvalState} (step : CellRecords → Except Error (α × CellRecords)) :
-    At R st (cellInputsStep step) :=
-  At.of_disc (disc_cellInputsStep step)
-
-theorem disc_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : Error) :
-    Disc R (noteCellInput ctx activation refusal) :=
-  disc_of_needs _ (fun s => by rw [noteCellInput_run]; split <;> simp)
-
-/-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem disc_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) :
-    Disc R (noteMemberAccess ctx reads refusal) := by
-  unfold noteMemberAccess
-  split
-  · exact disc_pure ()
-  · exact disc_cellInputsStep _
-
-/-- An admitted `open`-target step a consumed selection depended on is a note (ledger R-1, the
-    `open`-target rule). -/
-theorem disc_noteOpenAdmission (ctx : EvalCtx) (admission : OpenAdmission) :
-    Disc R (noteOpenAdmission ctx admission) := by
-  unfold noteOpenAdmission
-  split
-  · exact disc_pure ()
-  · exact disc_cellInputsStep _
-
-/-- The judgment of a reuse is a step of the input records: a refusal in the starting state, or the
-    admission of the reader. -/
-theorem disc_judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) :
-    Disc R (judgeRetainedCellReuse cell ctx) :=
-  disc_cellInputsStep _
-
 /-! ## The syntax-directed per-body procedure (the `EvaluatorDiscipline` procedure over `Disc R`) -/
 
 open Lean Meta Elab Tactic in
@@ -902,12 +864,6 @@ macro "cr_tac_base" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec
   | (with_reducible apply disc_invoke)
   | (with_reducible apply disc_reference)
   | (with_reducible apply disc_viewCells)
-  | (with_reducible apply disc_noteCellInput)
-  | (with_reducible apply disc_cellInputsStep)
-  | (with_reducible apply at_cellInputsStep)
-  | (with_reducible apply disc_noteMemberAccess)
-  | (with_reducible apply disc_noteOpenAdmission)
-  | (with_reducible apply disc_judgeRetainedCellReuse)
   | (with_reducible apply cr_modify; intro s; exact Records.refl _)
   | (with_reducible apply cr_forIn)
   | (with_reducible apply cr_forM)
@@ -1083,7 +1039,7 @@ theorem cr_maxLoop (numbers : List Int) (current : Int) :
   | nil => unfold evalMaxCounted.maxLoop; cr_tac_base
   | cons n rest ih => unfold evalMaxCounted.maxLoop; cr_tac_base
 
-theorem cr_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
+theorem cr_openNavigateWith (structureOf : Algorithm → EvalM Algorithm)
     (h : ∀ a, Disc R (structureOf a)) (ctx : EvalCtx) (notStatic : Error)
     (value : Algorithm) (receiverName : String) (steps : List Ident) :
     Disc R (openNavigateWith structureOf ctx notStatic value receiverName steps) := by
@@ -1257,12 +1213,6 @@ macro "cr_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply disc_invoke)
   | (with_reducible apply disc_reference)
   | (with_reducible apply disc_viewCells)
-  | (with_reducible apply disc_noteCellInput)
-  | (with_reducible apply disc_cellInputsStep)
-  | (with_reducible apply at_cellInputsStep)
-  | (with_reducible apply disc_noteMemberAccess)
-  | (with_reducible apply disc_noteOpenAdmission)
-  | (with_reducible apply disc_judgeRetainedCellReuse)
   | (with_reducible apply cr_modify; intro s; exact Records.refl _)
   | (with_reducible apply cr_forIn)
   | (with_reducible apply cr_forM)

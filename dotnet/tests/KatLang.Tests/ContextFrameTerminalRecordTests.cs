@@ -212,10 +212,7 @@ public class ContextFrameTerminalRecordTests
         // KatLangError.InnermostEvalError reads the outermost frame's record, so it returns the instance the walk
         // finds without reading a frame, at every depth. Projecting a chain formats its message, which walks it,
         // so the facades are built before the observation opens.
-        var refusal = new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm)
-        {
-            Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,
-        };
+        var refusal = new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm);
         int[] depths = [1, 1_000, 200_000];
         var chains = depths.Select(depth => Chain(refusal, depth)).ToArray();
         var facades = chains.Select(KatLangError.FromEvalError).ToArray();

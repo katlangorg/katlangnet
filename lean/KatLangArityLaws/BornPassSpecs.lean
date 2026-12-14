@@ -178,7 +178,7 @@ theorem needWrittenSource_spec {P : EvalState → Prop} {a : Nat} :
 theorem spreadCollectorSlice_spec {P : EvalState → Prop} {operand : Expr} {caller : EvalCtx} :
     CSound P (spreadCollectorSlice? operand caller)
       (fun r h => OptSliceV h r) := by
-  refine CSound.of_inputsOnly (fun _ _ _ g v => AddressInvariant.OptSliceV.mono g.1 v) (fun s vs _ => ?_)
+  refine CSound.of_readonly (fun s vs _ => ?_)
   obtain ⟨r, t, hr, ht, hfound⟩ := HeapAddressValidity.slice_run operand caller s
   rw [hr]
   refine ⟨ht, fun x hx slice hslice => ?_⟩

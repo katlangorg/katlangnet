@@ -97,7 +97,7 @@ counted arity, branch input arity and branch output arity stay distinct.
 | unknownName | UnknownName | unknownName | Comparable: name | None |
 | unknownProperty | UnknownProperty | unknownProperty | Partial: property name | Rendered object description |
 | notPublicProperty | NotPublicProperty | notPublicProperty | Partial: property name | Rendered object description |
-| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons (no longer given since the owner decision of 2026-12-12). | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
+| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind. Until 2026-12-13 it was followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons, which no evaluation gave after the owner decision of 2026-12-12 and which were then removed from both engines. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
 | ambiguousOpen | AmbiguousOpen | ambiguousOpen | Partial: name | Rendered provider descriptions |
 | duplicateProperty | DuplicateProperty | duplicateProperty | Comparable: name | None |
 | unresolvedImplicitParams | UnresolvedImplicitParams | unresolvedImplicitParams | Comparable: ordered parameter names | Implicit diagnostic provenance |
@@ -462,6 +462,12 @@ reason since the owner decision of 2026-12-07), so the run completes with an
 empty cache. `Pilot.AdditionalCases` admits both by id and class. Of
 the eight programs the language specification's pilot guards, three complete
 with entries and five complete with an empty cache.
+*(2026-12-13: since option B the three cases above answer and complete with
+entries: `exported-property-reads-through-callable-of-its-own-call` with `P=1`,
+`algorithm-route-value-use-reuses-the-binding` and
+`algorithm-route-dot-form-reuses-the-binding`, as they are now named, with
+`P=1 Q=0`. The reason `namedAliasReuse` was removed from both engines later the
+same day.)*
 
 **Four more reviewed additions (2026-12-08).** The language-specification
 pilot also guards four sites of Option S (§ Supply-time route classification,
@@ -684,6 +690,8 @@ scratch tools are in `artifacts/validation/kl-cache-pilots/`.
 ## Open-target admission evidence (ledger R-1, 2026-11-30)
 
 > **Since the owner decision of 2026-12-12 (option B with B1 (ii), implemented 2026-12-13).** Detached evaluation and the reuse judgment of retained cells (ledger row R-1, retired) are deleted: an exported calculation inherits nothing from its reader, and a retained cell is reused by its key, whoever reads it. This section and the R-1 sections below record the evidence as it stood before. The records they compare (the ordered `open`-target admissions, the held plan events) are still written and still compared between the engines as inert bookkeeping, until a later change removes them, but no reader is judged against them and none of the refusals they explain is given any more: the host-parent cases that were refused through them now answer or keep a refusal of another kind (the formal correspondence ledger's § Retired frozen claims, 2026-12-13, and the [model report](evaluation-without-detachment-model-2026-12.md), § 9.4). The rule text that the references to `evaluator-and-hosting.md` § Detached evaluation of exported properties cite is in git, last present in commit `8483ed50`; its successor is § Exported calculations. Tests named below that pinned only the deleted machinery were retired or re-pinned with the change.
+>
+> **Since 2026-12-13.** That bookkeeping is removed from both engines, with no change of outcome. The records this section and the sections below compare went with it: the ordered `open`-target admissions, the traces of their consumption and the held plan events' admission evidence (`heldPlanConsumptions`). [HostParentRoutes.lean](../../lean/CoreTests/HostParentRoutes.lean) keeps the checks of route state, allocation order and invocation ticks over the generated programs. The held plan events (`heldPlanEvents`) are still compared, without the detached-evaluation token each event carried, over every plain supplied dotted plan that is no supplied link's receiver (§ The held plan events). The formal correspondence ledger's § Retired frozen claims, 2026-12-13: the bookkeeping of detached evaluation, lists what went.
 
 Until 2026-11-30 the open-target rule of ledger R-1 reached Lean only through its
 effects: values, structured refusals, publications, and the C# note counters.
@@ -1615,6 +1623,8 @@ a cell's computation (R-1 completeness stays unproved). Q-59 and the open half o
 are unaffected.
 
 ### The held plan events (ledger R-1, the held member call, 2026-12-07)
+
+> **Since 2026-12-13.** A held plan no longer needs a context a retained cell marked, and an event no longer records whether the run serves a detached evaluation (`attached` or `served`): the marker and the serving owners were bookkeeping of detached evaluation, removed then. An event is its kind, its verdict and its publications, and the events below are written without that token (`HeldPlanEventTrace`).
 
 The open traces above compare what a consumption's evidence is. They keep no ordered record of a plain plan's
 member-route executions or of its callee cell's projection, and they cannot see a held call whose head is reached

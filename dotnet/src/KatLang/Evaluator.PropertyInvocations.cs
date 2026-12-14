@@ -223,21 +223,19 @@ public static partial class Evaluator
     /// <summary>
     /// The context and value environment the BODY of a qualifying zero-supply invocation runs in
     /// (CACHE-PUB-1; owner decision 2026-12-12, option B with B1 (ii)): the entry of an exported calculation for an
-    /// <see cref="PropertyExposure.Exported"/> binding (<see cref="DetachedEvaluation"/>, which inherits nothing from
+    /// <see cref="PropertyExposure.Exported"/> binding (<see cref="EnterExportedCalculation"/>, which inherits nothing from
     /// the invoking context) — an owning
     /// invocation publishes the entry a later read reuses, and a fresh invocation of an established
     /// entry is the same calculation, so every one of them runs where the read's calculation runs —
     /// and the invoking context's own for a local-only binding. The invocation's KEY, its call frame
     /// and its charges are the invoking context's, unchanged
     /// (<see cref="ZeroSupplyInvocationExecution"/>); the supply is empty, so nothing the caller
-    /// supplied is lost. <paramref name="invoked"/> is the callee as dispatched: its wired parent is the
-    /// binding's declaring chain (read only by the mutation guard's seam). Lean: the
-    /// <c>.invoke</c> request of <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
+    /// supplied is lost. Lean: the <c>.invoke</c> request of <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
     /// </summary>
-    private static EvalCtx InvocationBodyContext(in PropertyCallBinding binding, Algorithm invoked, EvalCtx ctx, ValEnv valEnv, out ValEnv values)
+    private static EvalCtx InvocationBodyContext(in PropertyCallBinding binding, EvalCtx ctx, ValEnv valEnv, out ValEnv values)
     {
         if (IsExported(binding.Binding))
-            return DetachedEvaluation(ctx, valEnv, invoked.Parent, out values);
+            return EnterExportedCalculation(ctx, valEnv, out values);
 
         values = valEnv;
         return ctx;
@@ -256,18 +254,10 @@ public static partial class Evaluator
     /// at the call's value boundary.
     /// </summary>
     private static EvalResult<CountedResult> EvalPublishedZeroSupplyInvocation(
-        PropertyCallBinding binding, Algorithm property, EvalCtx ctx, ValEnv valEnv, DetachedOwnerSet? owners, Func<EvalResult<ZeroArgPropertyResult>> invocation)
+        PropertyCallBinding binding, Algorithm property, EvalCtx ctx, ValEnv valEnv, Func<EvalResult<ZeroArgPropertyResult>> invocation)
     {
-        // INERT since the owner decision of 2026-12-12 (option B): the entry detaches nothing, so no owner
-        // is served (Lean keeps no `servingDetached` here).
-        ctx.Budget.EnterServing(IsExported(binding.Binding) ? owners : null);
-        EvalResult<ZeroArgPropertyResult> published;
-        try
-        {
-            published = ctx.PropertyAccessCache.Invoke(
-                ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation);
-        }
-        finally { ctx.Budget.ExitServing(); }
+        var published = ctx.PropertyAccessCache.Invoke(
+            ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation);
         return published.IsError
             ? published.Error
             : EvalResult<CountedResult>.Ok(ReCountValueBoundary(new CountedResult(published.Value.Value, published.Value.EmittedCount)));
@@ -275,7 +265,7 @@ public static partial class Evaluator
 
     /// <summary>MIRROR OF <see cref="EvalPublishedZeroSupplyInvocation"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalPublishedZeroSupplyInvocationAsync(
-        PropertyCallBinding binding, Algorithm property, EvalCtx ctx, ValEnv valEnv, DetachedOwnerSet? owners, Func<ValueTask<EvalResult<ZeroArgPropertyResult>>> invocation)
+        PropertyCallBinding binding, Algorithm property, EvalCtx ctx, ValEnv valEnv, Func<ValueTask<EvalResult<ZeroArgPropertyResult>>> invocation)
     {
         // As on the async read seam: the async twin family runs only over an async-capable cache or the
         // twins' view of a synchronous run's cache, so any other cache here is an evaluator ownership bug —
@@ -286,16 +276,8 @@ public static partial class Evaluator
                 "Async evaluation requires an async-capable zero-argument property result cache on the run context.");
         }
 
-        // INERT since the owner decision of 2026-12-12 (option B): the entry detaches nothing, so no owner
-        // is served (Lean keeps no `servingDetached` here).
-        ctx.Budget.EnterServing(IsExported(binding.Binding) ? owners : null);
-        EvalResult<ZeroArgPropertyResult> published;
-        try
-        {
-            published = await asyncCache.InvokeAsync(
-                ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        }
-        finally { ctx.Budget.ExitServing(); }
+        var published = await asyncCache.InvokeAsync(
+            ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         return published.IsError
             ? published.Error
             : EvalResult<CountedResult>.Ok(ReCountValueBoundary(new CountedResult(published.Value.Value, published.Value.EmittedCount)));
@@ -369,8 +351,8 @@ public static partial class Evaluator
                 var cells = supply.Value;
                 // A family's own result is already its value boundary, as its property read's is.
                 var familyBoundary = property is Algorithm.Conditional;
-                var bodyCtx = InvocationBodyContext(binding, property, ctx, valEnv, out var bodyValues);
-                return EvalPublishedZeroSupplyInvocation(binding, property, ctx, valEnv, bodyCtx.ServingOwners,
+                var bodyCtx = InvocationBodyContext(binding, ctx, valEnv, out var bodyValues);
+                return EvalPublishedZeroSupplyInvocation(binding, property, ctx, valEnv,
                     () => ToPropertyResult(EvalNeedUserSupplyCounted(callee, cells, bodyCtx, bodyValues, name, variadicArityStyle: true,
                         occurrences, valueBoundary: familyBoundary)));
             }
@@ -393,8 +375,8 @@ public static partial class Evaluator
             if (supply.Value.Count == 0 && ZeroSupplyPublication(origin, callee, ctx) is { } binding)
             {
                 var cells = supply.Value;
-                var bodyCtx = InvocationBodyContext(binding, callee, ctx, valEnv, out var bodyValues);
-                return EvalPublishedZeroSupplyInvocation(binding, callee, ctx, valEnv, bodyCtx.ServingOwners,
+                var bodyCtx = InvocationBodyContext(binding, ctx, valEnv, out var bodyValues);
+                return EvalPublishedZeroSupplyInvocation(binding, callee, ctx, valEnv,
                     () => ToPropertyResult(EvalNeedFamilySupplyCounted(callee, cells, bodyCtx, bodyValues, name)));
             }
 
@@ -460,8 +442,8 @@ public static partial class Evaluator
             {
                 var cells = supply.Value;
                 var familyBoundary = property is Algorithm.Conditional;
-                var bodyCtx = InvocationBodyContext(binding, property, ctx, valEnv, out var bodyValues);
-                return await EvalPublishedZeroSupplyInvocationAsync(binding, property, ctx, valEnv, bodyCtx.ServingOwners,
+                var bodyCtx = InvocationBodyContext(binding, ctx, valEnv, out var bodyValues);
+                return await EvalPublishedZeroSupplyInvocationAsync(binding, property, ctx, valEnv,
                     async () => ToPropertyResult(await EvalNeedUserSupply(callee, cells, bodyCtx, bodyValues, name,
                         variadicArityStyle: true, occurrences, valueBoundary: familyBoundary).ConfigureAwait(FoldTrampoline.CaptureFoldContext))).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             }
@@ -487,8 +469,8 @@ public static partial class Evaluator
             if (supply.Value.Count == 0 && ZeroSupplyPublication(origin, callee, ctx) is { } binding)
             {
                 var cells = supply.Value;
-                var bodyCtx = InvocationBodyContext(binding, callee, ctx, valEnv, out var bodyValues);
-                return await EvalPublishedZeroSupplyInvocationAsync(binding, callee, ctx, valEnv, bodyCtx.ServingOwners,
+                var bodyCtx = InvocationBodyContext(binding, ctx, valEnv, out var bodyValues);
+                return await EvalPublishedZeroSupplyInvocationAsync(binding, callee, ctx, valEnv,
                     async () => ToPropertyResult(await EvalNeedFamilySupply(callee, cells, bodyCtx, bodyValues, name)
                         .ConfigureAwait(FoldTrampoline.CaptureFoldContext))).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             }

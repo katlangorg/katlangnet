@@ -922,8 +922,7 @@ theorem dot_member_read_installs (rec : EvalRec) (target : Expr) (name : Ident) 
     (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (receiver? : Option Algorithm)
     (owner : Algorithm) (binding : PropDef) {reads : List Nat}
     (hprobe : (rec.resolveDotReceiver? target ctx).runState s = (.ok receiver?, s'))
-    (hmember : selectDotEdge ctx target name receiver? = .ok (.member owner binding reads))
-    (hq : ctx.inputRecord = none) :
+    (hmember : selectDotEdge ctx target name receiver? = .ok (.member owner binding reads)) :
     (EvalBody.evalDotCallCounted rec target name fallback none ctx env).runState s = ((do
       match <- rec.resolveAliasValueTarget (childOfInContext owner binding.alg ctx) ctx with
       | terminal@(.runtime _ _) => reCountValueBoundary <$> EvalBody.terminalAccess rec terminal ctx env
@@ -951,7 +950,7 @@ theorem dot_member_read_installs (rec : EvalRec) (target : Expr) (name : Ident) 
         EvalM CountedResult).runState s' := by
   unfold EvalBody.evalDotCallCounted
   rw [EvalM.bind_runState, hprobe]
-  simp only [hmember, noteMemberAccess_unmarked _ _ _ hq]
+  simp only [hmember]
   rfl
 
 /-- The dot route's `Invoke` arm over a value receiver: the argument-list route fact, ONE read of

@@ -679,8 +679,8 @@ theorem blockComparison_replay : ((PublicRunBridge.runResultWith (BreakpointRepl
 /-- info: 'KatLang.HeapInsertionCellsBorn.public_prefix_builtin_calls' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.public_prefix_builtin_calls
 
-/-- info: 'KatLang.HeapInsertionCellsBorn.lookupNoted_bsound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.lookupNoted_bsound
+/-- info: 'KatLang.HeapInsertionCellsBorn.lookupRaw_bsound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.lookupRaw_bsound
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.lookupLexical_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.lookupLexical_keeps

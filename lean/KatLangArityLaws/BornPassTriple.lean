@@ -136,17 +136,6 @@ theorem CSound.of_readonly {α : Type} {P : EvalState → Prop} {m : EvalM α}
   rw [hs]
   exact ⟨vs, Grows.refl _, hr⟩
 
-/-- A computation that writes no state but the input records (ledger R-1). -/
-theorem CSound.of_inputsOnly {α : Type} {P : EvalState → Prop} {m : EvalM α}
-    {Q : α → EvalState → Prop} (hq : PMono Q)
-    (h : ∀ s, Reached s → P s →
-      (m.runState s).2 = { s with cellInputs := (m.runState s).2.cellInputs } ∧
-      ∀ x, (m.runState s).1 = .ok x → Q x s) : CSound P m Q := by
-  intro _ s vs ps
-  obtain ⟨hs, hr⟩ := h s vs ps
-  have hg := HeapInsertionCellsBorn.grows_of_inputsOnly hs
-  exact ⟨vs.of_inputsOnly hs, hg, fun x hx => hq x _ _ hg (hr x hx)⟩
-
 /-- A computation from a fixed entry state (the continuation of a `get`). -/
 abbrev CAt {α : Type} (st : EvalState) (m : EvalM α) (Q : α → EvalState → Prop) : Prop := BSoundAt st m Q
 
@@ -635,7 +624,6 @@ instance : Val Unit := valFree Unit
 instance : Val PUnit := valFree PUnit
 instance : Val Int := valFree Int
 instance : Val PlanRoute := valFree PlanRoute
-instance : Val OpenAdmission := valFree OpenAdmission
 instance : Val DotMiss := valFree DotMiss
 instance : Val Error := valFree Error
 
@@ -689,7 +677,6 @@ instance instValExcept {α : Type} [Val α] : Val (Except Error α) :=
 @[bp_simp] theorem val_unit (s : EvalState) (x : Unit) : Val.val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_int (s : EvalState) (x : Int) : Val.val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_route (s : EvalState) (x : PlanRoute) : Val.val s x ↔ True := Iff.rfl
-@[bp_simp] theorem val_admission (s : EvalState) (x : OpenAdmission) : Val.val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_miss (s : EvalState) (x : DotMiss) : Val.val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_error (s : EvalState) (x : Error) : Val.val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_result (s : EvalState) (x : Result) : Val.val s x ↔ AddressInvariant.RV s.needs x := Iff.rfl
@@ -1386,14 +1373,11 @@ def bpTrySpecs (bind : Bool) (key : Option Name) : TacticM Bool := do
     catch _ => restoreState saved
   return false
 
-/-- Result types that carry neither a need address nor a scope level (text, flags, routes, …). An
-    `OpenAdmission` (ledger R-1, the `open`-target rule) holds lexical-activation serials and an error:
-    no need address and no scope chain. -/
+/-- Result types that carry neither a need address nor a scope level (text, flags, routes, …). -/
 partial def bpAddressFree (t : Lean.Expr) : Bool :=
   match t.getAppFn with
   | .const c _ =>
-    if c ∈ [``Bool, ``String, ``Unit, ``PUnit, ``Int, ``KatLang.PlanRoute, ``KatLang.OpenAdmission,
-        ``KatLang.DotMiss] then true
+    if c ∈ [``Bool, ``String, ``Unit, ``PUnit, ``Int, ``KatLang.PlanRoute, ``KatLang.DotMiss] then true
     else if c == ``Option || c == ``List then
       if t.getAppNumArgs == 1 then bpAddressFree (t.getArg! 0) else false
     else if c == ``Prod then

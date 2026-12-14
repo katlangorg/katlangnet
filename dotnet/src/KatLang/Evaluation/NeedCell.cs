@@ -508,31 +508,6 @@ internal sealed class NeedCell : NeedNode
         internal ResolutionRecord? Record { get; }
         internal NeedCell? Pending { get; private set; }
         internal Channel PendingChannel { get; private set; }
-        internal Evaluator.DetachedOwnerSet? PendingOwners { get; private set; }
-
-        // Identity resolution is synchronous and non-initiating. Keep the brackets it enters
-        // here until it records a pending operation or returns, even when another thread is
-        // observing the same run. Nested observations inherit the enclosing reader's detached owners.
-        private Stack<(EvaluationBudget Budget, Evaluator.DetachedOwnerSet? Owners)>? _serving;
-
-        internal Evaluator.DetachedOwnerSet? ServingDetached(EvaluationBudget budget)
-        {
-            for (var scope = this; scope is not null; scope = scope.Outer)
-            {
-                if (scope._serving is not { } entries) continue;
-                foreach (var entry in entries)
-                {
-                    if (ReferenceEquals(entry.Budget, budget))
-                        return entry.Owners;
-                }
-            }
-            return null;
-        }
-
-        internal void EnterServing(EvaluationBudget budget, Evaluator.DetachedOwnerSet? owners)
-            => (_serving ??= new()).Push((budget, Evaluator.DetachedOwnerSet.Union(ServingDetached(budget), owners)));
-
-        internal void ExitServing() => _serving!.Pop();
 
         internal EvalResult<Evaluator.CountedResult> ObserveValue(NeedCell cell)
         {
@@ -555,8 +530,6 @@ internal sealed class NeedCell : NeedNode
             {
                 Pending = cell;
                 // ResolveAsync executes this operation after the synchronous observation unwinds.
-                // Carry the detached owners that applied at the demand or projection itself.
-                PendingOwners = cell._budget?.ServingDetached;
                 PendingChannel = channel;
             }
             return EvalError.ObservationPending.Instance;
@@ -986,22 +959,8 @@ internal sealed class NeedCell : NeedNode
     /// (its flight is the one <see cref="ProjectCallable"/> joins); an identity-only projection
     /// evaluates nothing, so it is the synchronous projection.
     /// </summary>
-    internal ValueTask<EvalResult<Algorithm?>> ProjectCallableAsync(Evaluator.DetachedOwnerSet? servingOwners = null)
-        => _projection is ProjectionNode node ? ProjectRuntimeAsync(node, servingOwners) : new(ProjectCallable());
-
-    // A served owner set came from this cell's budget in ObservationScope.MarkPending.
-    // Both channels restore it before making the outcome available to a waiter.
-    private ValueTask<EvalResult<T>> ComputeObservedStepAsync<TState, T>(
-        Evaluator.DetachedOwnerSet? owners, TState state, Func<TState, ValueTask<EvalResult<T>>> compute)
-        => owners is null ? compute(state) : ComputeDetachedStepAsync(owners, state, compute);
-
-    private async ValueTask<EvalResult<T>> ComputeDetachedStepAsync<TState, T>(
-        Evaluator.DetachedOwnerSet? owners, TState state, Func<TState, ValueTask<EvalResult<T>>> compute)
-    {
-        _budget!.EnterServing(owners);
-        try { return await compute(state).ConfigureAwait(FoldTrampoline.CaptureFoldContext); }
-        finally { _budget.ExitServing(); }
-    }
+    internal ValueTask<EvalResult<Algorithm?>> ProjectCallableAsync()
+        => _projection is ProjectionNode node ? ProjectRuntimeAsync(node) : new(ProjectCallable());
 
     // Observation entry of a runtime projection, VALUE's order: a terminal run answers first
     // (a completed projection's own resource failure keeps its provenance), then a stored
@@ -1064,7 +1023,7 @@ internal sealed class NeedCell : NeedNode
         finally { node.RemoveDependency(parent); }
     }
 
-    private async ValueTask<EvalResult<Algorithm?>> ProjectRuntimeAsync(ProjectionNode node, Evaluator.DetachedOwnerSet? servingOwners)
+    private async ValueTask<EvalResult<Algorithm?>> ProjectRuntimeAsync(ProjectionNode node)
     {
         if (ObserveProjected(node, ObserveRun()) is { } known) return known;
         ThrowIfInitiatingWhileObserving();
@@ -1082,7 +1041,7 @@ internal sealed class NeedCell : NeedNode
             }
             if (task is null)
             {
-                await ProjectRuntimeComputationAsync(node, servingOwners).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                await ProjectRuntimeComputationAsync(node).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                 return ProjectionStarterOutcome(node);
             }
             // A joined flight suspends this flow: its frames post their resumptions in an inline pump.
@@ -1097,7 +1056,7 @@ internal sealed class NeedCell : NeedNode
         finally { node.RemoveDependency(parent); }
     }
 
-    private async ValueTask ProjectRuntimeComputationAsync(ProjectionNode node, Evaluator.DetachedOwnerSet? servingOwners)
+    private async ValueTask ProjectRuntimeComputationAsync(ProjectionNode node)
     {
         // TWIN-ONLY (intentional difference from the synchronous ProjectRuntime): see StackHop.
         // The second condition is the flow rule, as in DemandAsync.
@@ -1107,10 +1066,9 @@ internal sealed class NeedCell : NeedNode
         try
         {
             CompleteProjection(node, RuntimeHelpers.TryEnsureSufficientExecutionStack()
-                ? await ComputeObservedStepAsync(servingOwners, (Cell: this, Node: node), static state =>
-                    state.Cell._suspension is { } suspension
-                        ? Evaluator.ProjectSuspendedCallableAsync(state.Cell, state.Cell.Source!, suspension)
-                        : state.Node.ProjectAsync!()).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                ? await (_suspension is not null
+                    ? Evaluator.ProjectSuspendedCallableAsync(this, Source!, _suspension)
+                    : node.ProjectAsync!()).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
                 : new EvalError.EvaluationStackExhausted { Span = Span });
         }
         catch (Exception error) { CompleteProjectionException(node, error); }
@@ -1264,7 +1222,7 @@ internal sealed class NeedCell : NeedNode
     /// one suspended frame of its demand on the heap, not a second one below it; a <c>reduce</c> step waiting
     /// for its accumulator holds two such demands.
     /// </summary>
-    internal async ValueTask<EvalResult<Evaluator.CountedResult>> DemandAsync(Evaluator.DetachedOwnerSet? servingOwners = null)
+    internal async ValueTask<EvalResult<Evaluator.CountedResult>> DemandAsync()
     {
         var terminal = ObserveRun();
         lock (this)
@@ -1302,10 +1260,9 @@ internal sealed class NeedCell : NeedNode
                 try
                 {
                     Complete(RuntimeHelpers.TryEnsureSufficientExecutionStack()
-                        ? await ComputeObservedStepAsync(servingOwners, this, static cell =>
-                            cell._suspension is { } suspension
-                                ? Evaluator.EvalSuspendedValueAsync(cell, suspension)
-                                : cell.ComputeAsync()).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                        ? await (_suspension is not null
+                            ? Evaluator.EvalSuspendedValueAsync(this, _suspension)
+                            : ComputeAsync()).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
                         : new EvalError.EvaluationStackExhausted { Span = Span });
                 }
                 catch (Exception error) { CompleteException(error); }

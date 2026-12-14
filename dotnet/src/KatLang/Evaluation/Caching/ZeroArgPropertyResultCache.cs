@@ -169,11 +169,8 @@ internal interface IPlannedLoopPublicationObserver
 /// in its owning invocation, or to the run when there is no owning call.
 /// <list type="bullet">
 ///   <item>An <see cref="PropertyExposure.Exported"/> binding is self-contained:
-///   the front end classifies it as independent of enclosing call inputs.
-///   <c>Evaluator.DetachedEvaluation</c> refuses direct reads of those inputs.
-///   A retained runtime-alias cell known to have read such an input is refused to the detached reader before
-///   its channel runs, and a read of one that the detached reader's own demand causes is refused at the read
-///   (ledger R-1). ITS STORAGE
+///   the front end classifies it as independent of enclosing call inputs, and its calculation inherits
+///   nothing from its reader (<c>Evaluator.EnterExportedCalculation</c>). ITS STORAGE
 ///   FOLLOWS ITS OWNING INVOCATION (INNER-PROPERTY LIFETIME, November 2026; until then one
 ///   entry per run): ONE entry per declaring scope (<see cref="StructuralOwnerIdentity"/> —
 ///   the same identity for every activation, open-provided wiring, or rebuilt structural
@@ -229,7 +226,7 @@ internal readonly record struct ZeroArgPropertyCacheKey(
     /// THE ENVIRONMENT COMPONENT of a property-style key (Lean <c>propertyKeyBindingContext</c>):
     /// STORAGE FOLLOWS THE RESOLVED DECLARING BINDING AND ITS OWNING INVOCATION (INNER-PROPERTY
     /// LIFETIME, November 2026, owner decision; exposure still governs accessibility and
-    /// detachment, no longer how long an inner binding lives).
+    /// the exported calculation's empty start, no longer how long an inner binding lives).
     /// <list type="bullet">
     ///   <item>An EXPORTED binding is keyed by the OWNING INVOCATION of its declaring chain
     ///   (<c>Evaluator.DeclaringInvocationIdentity</c>): the identity of the nearest enclosing actual

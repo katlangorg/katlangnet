@@ -198,8 +198,7 @@ theorem protected_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Acti
 
 /-- The access is the publication law in the context its binding's exposure requires: the entry of an exported
     calculation for an exported binding (owner decision 2026-12-12, option B with B1 (ii)), whose minted binding
-    context keeps every key and entry; for a local-only one its own context, after a read's note (inert
-    bookkeeping), or the note's refusal, which writes nothing. -/
+    context keeps every key and entry; for a local-only one the accessing context. -/
 theorem protected_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
@@ -216,17 +215,8 @@ theorem protected_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveP
     have hst : ActiveProtected s { s with nextBindingContext := s.nextBindingContext + 1 } :=
       fun key hk => ⟨hk, rfl⟩
     exact hst.trans (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
-  · -- A read first notes its input (inert bookkeeping), which keeps every key and entry.
-    rcases KatLang.DetachedEvaluation.note_then_publication rec accessKind owner binding
-      resolvedAlgorithm ctx env request s with heq | ⟨t, hframe, heq⟩
-    · -- The note's refusal (none since 2026-12-12: no reader is admitted): the starting state.
-      rw [heq]
-      exact ActiveProtected.refl s
-    rw [heq]
-    have hst : ActiveProtected s t := fun key hk => by
-      rw [hframe]
-      exact ⟨hk, rfl⟩
-    exact hst.trans (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request t)
+  · -- A local-only request runs the publication law in the accessing context.
+    exact protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request s
 
 /-- One evaluator step over a preserving answer, for every `EvalCall` constructor. -/
 theorem protected_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c)) :
@@ -287,7 +277,7 @@ theorem request_unfolds (hc : ProductionCompletes (evalUnbounded (requestCall k 
 /-- THE REQUEST RUNS THE PUBLICATION LAW IN ITS OWN CONTEXT. The access is the publication law
     (`EvalBody.zeroArgPropertyPublication`) entered the way the binding's exposure requires, so the request laws
     below speak of the context `ctx`, `env` only for a request whose law runs THERE: every LOCAL-ONLY request
-    outside every retained cell's computation (`local_only_runs_in_own_context`). An EXPORTED request runs the same
+    (`local_only_runs_in_own_context`). An EXPORTED request runs the same
     law over the entry of its calculation (`EvalCtx.enterExportedCalculation`, which mints a binding context) and no
     values (owner decision 2026-12-12, option B with B1 (ii)), under the SAME key
     (`WhileRoundProduction.cacheKey_exported_context_free`): apply the laws at that context and the state it
@@ -296,13 +286,10 @@ def RunsInOwnContext (request : ZeroArgPropertyRequest) : Prop :=
   (EvalBody.evalZeroArgPropertyAccessCounted evalUnbounded k owner binding a ctx env request).runState s =
     (EvalBody.zeroArgPropertyPublication evalUnbounded k owner binding a ctx env request).runState s
 
-theorem local_only_runs_in_own_context (hlocal : binding.exposure.isExported = false)
-    (hadmitted : (request.isRead && localOnlyReadRefused binding a ctx) = false)
-    (hunmarked : ctx.inputRecord = none) :
+theorem local_only_runs_in_own_context (hlocal : binding.exposure.isExported = false) :
     RunsInOwnContext k owner binding a ctx env s request := by
   unfold RunsInOwnContext
-  rw [KatLang.DetachedEvaluation.local_only_access_is_attached_unmarked evalUnbounded k owner binding a ctx env request
-    hlocal hadmitted hunmarked]
+  rw [KatLang.DetachedEvaluation.local_only_access_is_attached evalUnbounded k owner binding a ctx env request hlocal]
 
 /-- **Reentrant requests keep the key absent**: a read or an invocation of an active, absent key
     leaves that key absent. It says nothing of the rest of the state: other keys may publish. -/
@@ -459,12 +446,10 @@ theorem established_entry_stays (calleeName : String) (v : CountedResult)
 theorem established_entry_read_after (c : EvalCall) (key : ZeroArgPropertyCacheKey) (v : CountedResult)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
     (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache key = some v)
-    (hsame : keyAt k owner binding a ctx env ((evalUnbounded c).runState s).2 = key)
-    (hadmitted : localOnlyReadRefused binding a ctx = false)
-    (hquiet : binding.exposure.isExported = false → ctx.inputRecord = none) :
+    (hsame : keyAt k owner binding a ctx env ((evalUnbounded c).runState s).2 = key) :
     (evalZeroArgPropertyAccessCounted k owner binding a ctx env).runState ((evalUnbounded c).runState s).2 =
       (.ok v, WhileRoundProduction.hitState binding ((evalUnbounded c).runState s).2) := by
-  refine WhileRoundProduction.property_cache_hit_production k owner binding a ctx env _ v hc ?_ hadmitted hquiet
+  refine WhileRoundProduction.property_cache_hit_production k owner binding a ctx env _ v hc ?_
   rw [show zeroArgPropertyCacheKey k owner binding ctx env
       (propertyOwnerBindingContext a.parent ((evalUnbounded c).runState s).2)
       (propertyOwnerInvocation a.parent ((evalUnbounded c).runState s).2) = key from hsame]

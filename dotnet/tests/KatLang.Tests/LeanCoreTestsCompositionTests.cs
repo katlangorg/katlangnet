@@ -74,6 +74,7 @@ public class LeanCoreTestsCompositionTests
         "DeclarationStructure",
         "StructuralIdentity",
         "HostParentDifferential",
+        "HostParentRoutes",
         "ExportedCalculations",
         "ModuleDifferential",
         "SpreadFailureOrigin",
@@ -132,6 +133,8 @@ public class LeanCoreTestsCompositionTests
                 // and the maintained breakpoint replay its order observations run, whose kernel theorems
                 // state when a replay stops (KatLangArityLaws/BreakpointReplay.lean, ledger R-1).
                 "HostParentDifferential" => ["KatLang", "CoreTests.StructuralIdentity", "KatLangArityLaws.BreakpointReplay"],
+                // The live route, allocation-order and invocation checks use the generated host programs directly.
+                "HostParentRoutes" => ["CoreTests.HostParentDifferential"],
                 // Hand-written and pinned by DetachedExportedEvaluationTests (owner decision of 2026-12-12, option B
                 // with B1 (ii)): the new pins of exported calculations, observed with the host-parent differential's
                 // own observation functions (`obs`, `errorObs`), so its guards state exactly what the C# routes give.

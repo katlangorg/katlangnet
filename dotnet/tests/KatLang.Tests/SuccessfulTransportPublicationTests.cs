@@ -300,7 +300,7 @@ public class SuccessfulTransportPublicationTests
                 case "T1":
                 {
                     var plan = Assert.IsType<Evaluator.InvocationPlan>(captured.Suspension);
-                    AssertLiveAndAttached(plan);
+                    AssertLive(plan);
                     Assert.True(plan.HasCalleeCell);
                     var original = Assert.IsType<NeedCell>(Evaluator.ParameterNeedCell("y", plan.Caller));
                     Assert.Same(original, plan.CalleeCell);
@@ -310,7 +310,7 @@ public class SuccessfulTransportPublicationTests
                 case "T2":
                 {
                     var plan = Assert.IsType<Evaluator.InvocationPlan>(captured.Suspension);
-                    AssertLiveAndAttached(plan);
+                    AssertLive(plan);
                     var link = plan.CalleeCell;
                     var suspension = Assert.IsType<Evaluator.LinkSuspension>(link.Suspension);
                     Assert.True(suspension.HasReceiver);
@@ -325,7 +325,7 @@ public class SuccessfulTransportPublicationTests
                 default:
                 {
                     var suspension = Assert.IsType<Evaluator.LinkSuspension>(captured.Suspension);
-                    AssertLiveAndAttached(suspension);
+                    AssertLive(suspension);
                     Assert.True(suspension.HasReceiver);
                     var original = Assert.IsType<NeedCell>(Evaluator.ParameterNeedCell("y", suspension.Caller));
                     Assert.Same(original, suspension.Receiver(Assert.IsType<Expr.DotCall>(captured.Source)));
@@ -615,12 +615,10 @@ public class SuccessfulTransportPublicationTests
         return owner with { Properties = properties };
     }
 
-    // Inside the bridge: the run is live and no detached evaluation is being served.
-    private static void AssertLiveAndAttached(Evaluator.ExpressionSuspension owner)
-    {
-        Assert.False(owner.Caller.Budget.RunEnded);
-        Assert.Null(owner.Caller.Budget.ServingDetached);
-    }
+    // Inside the bridge: the run is live. (Until 2026-12-13 this also required that no detached evaluation was being
+    // served, a state removed with the bookkeeping of detached evaluation.)
+    private static void AssertLive(Evaluator.ExpressionSuspension owner)
+        => Assert.False(owner.Caller.Budget.RunEnded);
 
     private static string Outcome(EvalResult<Evaluator.CountedResult> result)
         => result.IsOk

@@ -1108,21 +1108,9 @@ theorem EvalBody.evalZeroArgPropertyAccessCounted_sound (rec : EvalRec) (hrec : 
       (fun _ _ _ g v => ValidCtx.mono g v)
       (fun entered => EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding
         resolvedAlgorithm entered [] request (fun _ ph => ⟨ph.2, fun _ hm => (by cases hm)⟩))
-  · -- A local-only read notes its input first (inert bookkeeping): no address is written.
-    have hsplit : ((do
-        if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
-        EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) :
-          EvalM CountedResult)
-        = ((if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx else pure ()) >>= fun _ =>
-            EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-      split <;> rfl
-    rw [hsplit]
-    refine SoundI.bind (Q := fun _ _ => True) ?_ (fun _ _ _ _ _ => trivial) (fun _ => ?_)
-    · split
-      · exact noteLocalOnlyRead_spec
-      · exact SoundI.pure () (fun _ _ => trivial)
-    · exact EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding resolvedAlgorithm
-        ctx env request (fun _ ph => ph.1)
+  · -- A local-only request runs the publication law in the accessing context.
+    exact EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding resolvedAlgorithm
+      ctx env request (fun _ ph => ph)
 
 /-- **THE PER-BODY OBLIGATION** (M3): every evaluator body keeps the call contract whenever its
     recursive answer does. -/

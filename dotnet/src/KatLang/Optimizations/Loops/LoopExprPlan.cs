@@ -501,7 +501,7 @@ internal static partial class LoopOptimizer
     /// decision an EXPORTED temp was served from the run's cache: one entry per run, shared
     /// across iterations and loop invocations.) An exported temp's plan reads no input
     /// (<c>ExportedTempReadsLoopOrEnclosingInput</c>), so evaluating it from the frame is the
-    /// detached evaluation the generic path performs.
+    /// exported calculation the generic path performs, which inherits nothing from its reader.
     /// </summary>
     private static EvalResult<PlannedLoopValue> EvalLoopTempSlot(
         LoopRunFrame frame,

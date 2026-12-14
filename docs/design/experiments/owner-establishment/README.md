@@ -1,7 +1,15 @@
 # The owner establishment replay (C1-c2, December 2026)
 
+> **Status (2026-12-13).** The last commit on which this kit runs is `96fdabb3`. The removal of the bookkeeping of
+> detached evaluation (2026-12-13, over `96fdabb3`) deleted `DetachedEvaluationTestSeam`, which
+> `OwnerEstablishmentProbe.cs` reads, and the definitions the Lean model builds on (`EvalCtx.detach`,
+> `EvalState.cellInputs`, `CellInputs`, `judgeRetainedCellReuse` and others). The model moved here from
+> `lean/KatLangArityLaws/` and is no longer built; `reproduce.ps1` still builds `KatLangArityLaws.OwnerEstablishmentModel`,
+> so run the kit from a checkout of that commit. The results in this directory stay as they were recorded.
+
 This replay runs the witnesses of the C1-c2 model through today's C#, today's Lean evaluator and the model
-`lean/KatLangArityLaws/OwnerEstablishmentModel.lean`, under both statements of the rule's clause 6(c). The rule, the results and their
+[`OwnerEstablishmentModel.lean`](OwnerEstablishmentModel.lean) (until 2026-12-13
+`lean/KatLangArityLaws/OwnerEstablishmentModel.lean`), under both statements of the rule's clause 6(c). The rule, the results and their
 classification are in [`docs/design/detached-reuse-owner-establishment-model-2026-12.md`](../../detached-reuse-owner-establishment-model-2026-12.md).
 Nothing here is built by the solution, the CI or `lake build` of a target: the C# files compile only in a scratch copy of
 the test project, and the Lean drivers are generated.

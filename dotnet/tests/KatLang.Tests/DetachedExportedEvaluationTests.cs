@@ -9,7 +9,7 @@ namespace KatLang.Tests;
 /// <summary>
 /// EXPOSURE IS STATIC (owner decision 2026-12-12, option B with B1 (ii), replacing EXPORTED-DETACHED): exposure
 /// decides who may read a member and how long its value lives, and an exported calculation INHERITS NOTHING FROM
-/// ITS READER — no need cell, no value and no binding context (<c>Evaluator.DetachedEvaluation</c>; Lean
+/// ITS READER — no need cell, no value and no binding context (<c>Evaluator.EnterExportedCalculation</c>; Lean
 /// <c>EvalCtx.enterExportedCalculation</c>). Everything it reads it reaches lexically: a captured parameter read is
 /// LEXICAL-ONLY (<c>Evaluator.CapturedParameterActivation</c>) — it goes through its lexical owner's activation or
 /// finds no binding, and never falls back to a caller's environment — and a local-only member is read through the
@@ -26,7 +26,7 @@ namespace KatLang.Tests;
 /// INSIDE its owner's call it computes exactly what the correctly classified program computes, and OUTSIDE every
 /// call its captured reads find no activation and are refused.
 /// <see cref="ExportedCalculation_InheritsNothingFromItsReader_MutationGuard"/> is the MUTATION GUARD: under
-/// <see cref="DetachedEvaluationTestSeam"/> an exported calculation inherits its reader's need cells, values or
+/// <see cref="ExportedCalculationTestSeam"/> an exported calculation inherits its reader's need cells, values or
 /// binding context, and each of the three changes a pinned outcome. The neutrality pins at the end hold correctly
 /// classified programs to their exact values.</para>
 /// <para>Since the never-passing read (owner decision of 2026-12-09, Option B) the front end refuses some of these
@@ -900,14 +900,11 @@ public class DetachedExportedEvaluationTests
             CaptureRequirements = useDepths ? [new("x", 1), new("y", 0)] : null,
         };
 
-        Assert.True(Evaluator.IsAccessibleFrom(member, container, root.Push(container, inner), out var admitted));
-        Assert.Equal(0, admitted);
+        Assert.True(Evaluator.IsAccessibleFrom(member, container, root.Push(container, inner)));
         // An owner that is absent from the site's chain refuses the access: the inner call's, then the outer call's.
-        Assert.False(Evaluator.IsAccessibleFrom(member, container, root.Push(container, outer), out var absent));
-        Assert.Equal(0, absent);
+        Assert.False(Evaluator.IsAccessibleFrom(member, container, root.Push(container, outer)));
         var innerAlone = new ScopeCtx(null, [], [], ["y"]) { Activation = inner.Activation };
-        Assert.False(Evaluator.IsAccessibleFrom(member, container, root.Push(container, innerAlone), out var outerAbsent));
-        Assert.Equal(0, outerAbsent);
+        Assert.False(Evaluator.IsAccessibleFrom(member, container, root.Push(container, innerAlone)));
     }
 
     // ── 6. Inside and outside the owner; the new pins; the mutation guard ─────────────────────
@@ -1213,7 +1210,7 @@ public class DetachedExportedEvaluationTests
 
     /// <summary>
     /// THE MUTATION GUARD of the rule: an exported calculation inherits NO NEED CELL, NO VALUE and NO BINDING CONTEXT
-    /// from its reader. The entry (<see cref="Evaluator.DetachedEvaluation"/>) is checked directly, and the two
+    /// from its reader. The entry (<see cref="Evaluator.EnterExportedCalculation"/>) is checked directly, and the two
     /// channels a program can observe are checked on every route:
     /// <list type="bullet">
     /// <item>NEED CELLS: the exported <c>P = x</c> of a host tree in which no level binds <c>x</c>, read by
@@ -1226,7 +1223,7 @@ public class DetachedExportedEvaluationTests
     /// identity), so the value channel is checked at the entry only.</item>
     /// </list>
     /// <see cref="TheMutationGuard_FailsWhenAnExportedCalculationInherits"/> makes the entry inherit each of the three
-    /// in turn (<see cref="DetachedEvaluationTestSeam.Restore"/>) and requires this guard to fail.
+    /// in turn (<see cref="ExportedCalculationTestSeam.Restore"/>) and requires this guard to fail.
     /// </summary>
     [Fact]
     public async Task ExportedCalculation_InheritsNothingFromItsReader_MutationGuard()
@@ -1243,12 +1240,12 @@ public class DetachedExportedEvaluationTests
     {
         var inheritance = channel switch
         {
-            "need cells" => DetachedEvaluationTestSeam.Inheritance.NeedCells,
-            "values" => DetachedEvaluationTestSeam.Inheritance.Values,
-            _ => DetachedEvaluationTestSeam.Inheritance.BindingContext,
+            "need cells" => ExportedCalculationTestSeam.Inheritance.NeedCells,
+            "values" => ExportedCalculationTestSeam.Inheritance.Values,
+            _ => ExportedCalculationTestSeam.Inheritance.BindingContext,
         };
         List<string> failures;
-        using (DetachedEvaluationTestSeam.Restore(inheritance))
+        using (ExportedCalculationTestSeam.Restore(inheritance))
             failures = await MutationGuardFailures();
 
         Assert.Contains(failures, failure => failure.StartsWith(channel + ":", StringComparison.Ordinal));
@@ -1269,8 +1266,8 @@ public class DetachedExportedEvaluationTests
         // The entry itself, from a reader with a need cell, a value and a binding context of its own.
         var reader = Evaluator.EvalCtx.Empty with { NeedEnv = [("x", NeedCell.Ready(new Evaluator.CountedResult(new Result.Atom(1), 1)))] };
         IReadOnlyList<(string Name, Result Value)> readerValues = [("v", new Result.Atom(2))];
-        var entry = Evaluator.DetachedEvaluation(reader, readerValues, null, out var values);
-        var second = Evaluator.DetachedEvaluation(reader, readerValues, null, out var secondValues);
+        var entry = Evaluator.EnterExportedCalculation(reader, readerValues, out var values);
+        var second = Evaluator.EnterExportedCalculation(reader, readerValues, out var secondValues);
         var readerIdentity = Evaluator.BindingContextIdentity(reader, readerValues);
         var entryIdentity = Evaluator.BindingContextIdentity(entry, values);
         if (entry.NeedEnv.Count != 0)

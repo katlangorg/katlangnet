@@ -440,11 +440,8 @@ theorem aliasRowState_fields (wired : Algorithm) (s : EvalState) :
   cases aliasCellIsExported wired <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The first use of a non-parameter row's binding cell: the row entered (`aliasRowContext`, in
-    `aliasRowState`), the row supplied in the entered body context, MARKED with the new cell
-    (`EvalCtx.inputRecord`: the cell is the next address), the cell's input record opened under the
-    activations recorded when the use started — inert bookkeeping since the owner decision of 2026-12-12
-    (nothing reads it) — and the cell recorded under the alias's key (read in the state the use started
-    from). -/
+    `aliasRowState`), the row supplied in the entered body context, and the cell recorded under the
+    alias's key (read in the state the use started from). -/
 theorem aliasBindingCell_establishes (wired : Algorithm) (target : Expr) (ctx : EvalCtx) (s : EvalState)
     (hnp : ∀ n, target ≠ .param n)
     (hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells = none) :
@@ -453,10 +450,7 @@ theorem aliasBindingCell_establishes (wired : Algorithm) (target : Expr) (ctx : 
       ∧ KatLang.OwnerContextStability.ActivationPrefix s u
       ∧ (aliasBindingCell wired target ctx).runState s =
           (.ok u.needs.size, { u with
-            needs := u.needs.push { suspension := .expression target { c with inputRecord := some u.needs.size } [] },
-            cellInputs := { u.cellInputs with records :=
-              (u.needs.size, { watermark := s.lexicalActivations.size, refusal := aliasReuseRefusal wired }) ::
-                u.cellInputs.records },
+            needs := u.needs.push { suspension := .expression target c [] },
             aliasCells := (aliasBindingCellKey wired ctx s, u.needs.size) :: u.aliasCells }) := by
   obtain ⟨c, u, he, hneeds, hcells, hprefix⟩ :=
     enterAlgorithmBody_keeps_cells wired (aliasRowContext wired ctx s) [] (aliasRowState wired s)
@@ -466,8 +460,7 @@ theorem aliasBindingCell_establishes (wired : Algorithm) (target : Expr) (ctx : 
   rw [aliasBindingCell_nonparameter wired target ctx hnp]
   simp only [KatLang.EvaluatorCacheLaws.aliasBindingCellRecorded_eq,
     KatLang.EvaluatorCacheLaws.aliasBindingCellRecordedForm, bind_run, get_run, hl, aliasRowEntry_run, he,
-    KatLang.NeedControl.Allocation.supply_nonparameter target { c with inputRecord := some u.needs.size } [] u hnp,
-    recordCellInputs, cellInputsStep_run, modify_run]
+    KatLang.NeedControl.Allocation.supply_nonparameter target c [] u hnp, modify_run]
   rfl
 
 /-- **One cell per key.** Whatever cell a successful use of a runtime alias's binding cell returns,
@@ -676,11 +669,11 @@ theorem valueViewCell_reads_only (p : Option ScopeCtx) (op : List Expr) (pr : Li
 
 /-- **A runtime reference is its own open namespace (OD-C).** A transparent reference whose row is a
     parameter has no static path: `openStructure` returns it unchanged — its own, empty, namespace; nothing
-    is opened dynamically, and nothing is admitted (ledger R-1, the `open`-target rule). -/
+    is opened dynamically. -/
 theorem runtime_reference_opens_itself (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (x : Ident) (id : Option PropertyIdentity) (s : EvalState) :
     (openStructure (fuel + 1) ctx (.alias p op pr (.param x) id true)).runState s
-      = (.ok (.alias p op pr (.param x) id true, []), s) := by
+      = (.ok (.alias p op pr (.param x) id true), s) := by
   simp only [openStructure, Expr.staticAliasPath?]
   rfl
 

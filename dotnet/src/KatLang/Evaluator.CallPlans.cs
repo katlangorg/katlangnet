@@ -200,19 +200,16 @@ public static partial class Evaluator
     /// (<see cref="ResolveDotReceiver"/>; an absent identity is a value receiver; a runtime receiver is demanded here,
     /// Review-C0), then the member-first selection WITHOUT the member admission (<see cref="SelectDotRoute"/>): a declared
     /// member is the member route whatever its accessibility, a branch-only member stays the selection's error, and only a
-    /// structural miss takes the miss route. It records nothing — no route (<see cref="PlanRouteOf"/>) and no admitted access:
-    /// the member's access, and the input read that records it (ledger R-1), wait for the iteration that uses the edge. A
-    /// run that observes its plans' selections (<see cref="EvaluationObservations.PlannedMemberSelected"/>) is told of the
-    /// selection with the verdict a classification would give here (the admission judged without noting it), as Lean's
-    /// held-plan trace judges a route event.
+    /// structural miss takes the miss route. It records nothing — no route (<see cref="PlanRouteOf"/>): the member's access
+    /// waits for the iteration that uses the edge. A run that observes its plans' selections
+    /// (<see cref="EvaluationObservations.PlannedMemberSelected"/>) is told of the selection with the verdict a classification
+    /// would give here (the member's access judged), as Lean's held-plan trace judges a route event.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<PlanRoute> SelectLoopRoute(InvocationPlan plan, Expr.DotCall dot)
     {
         var ctx = plan.Caller;
-        var target = ctx.Observations?.OpenSelections is null
-            ? ResolveDotReceiver(dot.Target, ctx, out _)
-            : ResolvePlanReceiverObserved(plan, dot.Target, execution: false);
+        var target = ResolveDotReceiver(dot.Target, ctx, out _);
         var receiver = target.IsOk ? target.Value : null;
         if (target.IsError && !IsAbsentIdentity(target.Error))
         {
@@ -222,7 +219,7 @@ public static partial class Evaluator
 
         var error = SelectDotRoute(dot, receiver, ctx, out var route, out var member);
         if (ctx.Observations?.PlannedMemberSelected is { } observe && (route == DotEdgeRoute.Member || error is not null))
-            observe(plan, false, member is null ? error : CheckDotMemberAccess(dot, receiver!, member, ctx, noteAdmission: false));
+            observe(plan, false, member is null ? error : CheckDotMemberAccess(dot, receiver!, member, ctx));
         if (error is not null) return error;
         // As PlanRouteOf: nothing computed while a non-initiating observation reports a pending step is kept.
         if (NeedCell.CurrentObservation?.Pending is not null) return EvalError.ObservationPending.Instance;
@@ -238,26 +235,17 @@ public static partial class Evaluator
     /// THE DOT-EDGE SELECTION OF A DOTTED PLAN in its captured caller context, shared by the classification of its route
     /// (<see cref="ComputePlanRoute"/>) and by every execution of its member route (<see cref="ResolvePlannedMember"/>): THE
     /// ONE receiver resolution (<see cref="ResolveDotReceiver"/>; an absent identity is a value receiver) and THE ONE
-    /// dot-edge decision (<see cref="SelectDotEdge"/>), exactly as <see cref="EvalDotCallCounted"/> decides. Each access the
-    /// two admit — the head's lookup with the target steps of an <c>open</c> that provides it, an argumentless edge's
-    /// member, the selected member — is noted as an input read of the retained cell whose computation makes it, and is
-    /// refused there while a detached evaluation being served detaches its owner (ledger R-1; inert since the owner
-    /// decision of 2026-12-12, option B: no detached evaluation is served, so none is refused). Lean: <c>selectDotEdge</c>
-    /// over <c>resolveDotReceiver?</c> in <c>classifyPlanRouteWith</c>. In a run that observes its consumed <c>open</c>
-    /// selections, the head's lookup is attributed to the classification's site, or with <paramref name="execution"/> to
-    /// the execution's (<see cref="ResolvePlanReceiverObserved"/>). A run that observes its plans' selections
-    /// (<see cref="EvaluationObservations.PlannedMemberSelected"/>) is told of every member selection and of every failed
-    /// selection — a refused receiver step included — once it is decided.
+    /// dot-edge decision (<see cref="SelectDotEdge"/>), exactly as <see cref="EvalDotCallCounted"/> decides. Lean:
+    /// <c>selectDotEdge</c> over <c>resolveDotReceiver?</c> in <c>classifyPlanRouteWith</c>. A run that observes its plans'
+    /// selections (<see cref="EvaluationObservations.PlannedMemberSelected"/>) is told of every member selection and of every
+    /// failed selection — a refused receiver step included — once it is decided, with <paramref name="execution"/>.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static EvalError? SelectPlanDotEdge(
         InvocationPlan plan, Expr.DotCall dot, bool execution, out Algorithm? receiver, out DotEdgeRoute route, out Property? member)
     {
         var ctx = plan.Caller;
-        // One resolution either way: an observed run only chooses whether it is attributed.
-        var target = ctx.Observations?.OpenSelections is null
-            ? ResolveDotReceiver(dot.Target, ctx, out _)
-            : ResolvePlanReceiverObserved(plan, dot.Target, execution);
+        var target = ResolveDotReceiver(dot.Target, ctx, out _);
         receiver = target.IsOk ? target.Value : null;
         if (target.IsError && !IsAbsentIdentity(target.Error))
         {
@@ -300,60 +288,6 @@ public static partial class Evaluator
     /// </summary>
     private static ValueTask<EvalResult<(Property Member, Algorithm Wired)>> ResolvePlannedMemberAsync(InvocationPlan plan, Expr.DotCall dot)
         => ResolveAsync(plan.Caller, (plan, dot), static state => ResolvePlannedMember(state.plan, state.dot));
-
-    /// <summary>
-    /// The receiver resolution of a dotted plan (<see cref="SelectPlanDotEdge"/>) in a run that observes its consumed
-    /// <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE receiver resolution
-    /// (<see cref="ResolveDotReceiver"/>), unchanged. For a supplied link's dotted receiver whose receiver path starts from a
-    /// written name (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>: <c>Box</c> in <c>A = Box.Mk(0).Algorithm</c>,
-    /// <c>Lib</c> in <c>A = Lib.Box.Mk(0).Algorithm</c>, whose argumentless edges resolve their receivers first) the
-    /// resolution runs inside an attribution scope (<see cref="OpenSelectionObservations.Attribute"/>): its head arm
-    /// (<see cref="ResolveReceiverHead"/>) consumes that name's selection first, through <see cref="LookupLexicalNoted"/>
-    /// in this very context, so that consumption is attributed to the receiver (<see cref="OpenSelectionSite.ReceiverHead"/>,
-    /// ledger R-1; the site the host-parent differential compares with the Lean receiver cell's route classification,
-    /// <c>classifyPlanRouteWith</c>). A route is computed inside one synchronous attempt (the asynchronous engine runs
-    /// <see cref="PlanRouteOf"/> through <see cref="ResolveAsync{TState,T}"/>), so the thread scope holds. Since December 2026
-    /// the same scope attributes a PLAIN supplied dotted plan's head — no supplied link's receiver, in a retained cell's
-    /// computation (<c>R</c> in <c>Use(R.Algorithm(5))</c>, <c>Box</c> in <c>Hold(Box.Mk(0))</c>) — to
-    /// <see cref="OpenSelectionSite.PlainRouteHead"/>, whichever route-dependent operation classifies the route first
-    /// (<see cref="PlanLookupSite"/>). With <paramref name="execution"/> the lookup is a member route's callee phase
-    /// (<see cref="ResolvePlannedMember"/>, inside one synchronous attempt too), which consumes the head once more at every
-    /// execution, as Lean's does: a supplied link's receiver at <see cref="OpenSelectionSite.ReceiverHeadRepeat"/>, a plain
-    /// plan at <see cref="OpenSelectionSite.PlainRouteRepeat"/>. Observation only, and never inlined.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<Algorithm> ResolvePlanReceiverObserved(InvocationPlan plan, Expr target, bool execution)
-    {
-        var ctx = plan.Caller;
-        var observations = ctx.Observations!;
-        var observer = observations.OpenSelections!;
-        if (OpenSelectionObservations.HeadNameOf(target) is not { } name
-            || PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.ReceiverHeadOrdinal(plan),
-                execution ? OpenSelectionSite.ReceiverHeadRepeat : OpenSelectionSite.ReceiverHead,
-                execution ? OpenSelectionSite.PlainRouteRepeat : OpenSelectionSite.PlainRouteHead) is not { } attributed)
-            return ResolveDotReceiver(target, ctx, out _);
-        using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
-            attributed.Site, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, attributed.Receiver),
-            name, ctx.CallStack);
-        return ResolveDotReceiver(target, ctx, out _);
-    }
-
-    /// <summary>
-    /// The compared site of a plan's consuming lookup in a run that observes its consumed <c>open</c> selections: the link
-    /// receiver site <paramref name="linkSite"/> at the ordinal <paramref name="linkOrdinal"/> for a supplied link's registered
-    /// receiver (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>); otherwise <paramref name="plainSite"/> for a PLAIN
-    /// supplied plan whose context is <paramref name="marked"/> by a retained cell (an input record, the only context in which a
-    /// consumption is recorded; Lean <c>EvalCtx.inputRecord</c>), at its first-attribution ordinal
-    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>); null — no attribution — for an unmarked plain plan or once
-    /// the plain registry's bound is reached.
-    /// </summary>
-    private static (OpenSelectionSite Site, int Receiver)? PlanLookupSite(OpenSelectionObservations observer, InvocationPlan plan,
-        bool marked, int? linkOrdinal, OpenSelectionSite linkSite, OpenSelectionSite plainSite)
-    {
-        if (linkOrdinal is { } link)
-            return (linkSite, link);
-        return marked && observer.PlainPlanOrdinal(plan) is { } plain ? (plainSite, plain) : null;
-    }
 
     /// <summary>A callable route, or the D-1A refusal for an intrinsic route.</summary>
     private static EvalResult<PlanRoute> InvocationRouteOf(EvalResult<PlanRoute> route, InvocationPlan plan)
@@ -1204,18 +1138,6 @@ public static partial class Evaluator
     internal static async ValueTask<EvalResult<CountedResult>> InvokePlanAsync(InvocationPlan plan)
         => ReCountValueBoundary(await EvalPlannedCallCountedAsync(plan, byInvocation: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
 
-    /// <summary>Attribute just the named callee lookup. Both routes run their synchronous resolution
-    /// inside the async resolution adapter when necessary, after route selection has finished.</summary>
-    private static OpenSelectionObservations.AttributionScope? AttributeInvokeCallee(EvalCtx ctx, string name)
-    {
-        if (ctx.InputRecord is null || ctx.Observations?.OpenSelections is not { } observer
-            || observer.InvokeExecutionOrdinal() is not { } execution)
-            return null;
-        return observer.Attribute(new OpenSelectionObservations.AttributedLookup(
-            OpenSelectionSite.InvokeCallee, ctx.Observations.OpenProviderLevelCount, ctx.Observations.OpenLevelReuseCount, execution, ctx.Budget.TickCount),
-            name, ctx.CallStack);
-    }
-
     /// <summary>
     /// One execution of <paramref name="plan"/>. As the owner's VALUE it runs inside that cell's single
     /// flight (<paramref name="byInvocation"/> false); as an explicit invocation it runs outside it. The
@@ -1242,57 +1164,11 @@ public static partial class Evaluator
             if (route.Value.Kind == PlanRouteKind.AlgorithmIntrinsic)
                 return EvalPlannedAlgorithmCalleeCallCounted(plan, call, name, byInvocation);
         }
-        // One operand, as in the twin, which awaits it once: an observed run only chooses which resolution to use.
-        var callee = (ctx.Observations?.OpenSelections is null
-            ? ResolveCallee(call.Function, ctx)
-            : ResolvePlannedCalleeObserved(plan, call.Function, ctx, byInvocation));
+        var callee = ResolveCallee(call.Function, ctx);
         if (callee.IsError)
             return WithSpanOf<CountedResult>(call, CalleeResolutionFailure(name, ctx, callee.Error));
         return WithSpanOf(call, WithCallCtx(name, ctx, WithOutputSpreadNotes(call.Args, DispatchPlannedCounted(plan, callee.Value, name, byInvocation, CalleeOrigin.Written(call.Function)))));
     }
-
-    /// <summary>
-    /// The callee of an observed plan execution. An explicit invocation attributes just its named lookup
-    /// with <see cref="AttributeInvokeCallee"/>. For a VALUE execution, the plan identifies the site of its consumed selections
-    /// (<see cref="OpenSelectionObservations"/>): THE ONE callee law (<see cref="ResolveCallee"/>), unchanged. For a
-    /// supplied link's receiver whose callee is a written name, the law runs inside an attribution scope
-    /// (<see cref="OpenSelectionObservations.Attribute"/>): the law's name arm (<see cref="ResolveAlg"/> →
-    /// <see cref="ResolveNamedAlgorithm"/> → <see cref="LookupLexical"/>) consumes that name's selection first, through
-    /// <see cref="LookupLexicalNoted"/> in this very context, so that consumption is attributed to the receiver
-    /// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>, ledger R-1; the site the host-parent differential compares with
-    /// the Lean receiver cell's <c>NeedPlan.executeAlong</c>). Every later consumption — an alias normalization's, in
-    /// another context — keeps its site. Since December 2026 the same scope attributes a PLAIN supplied call's callee — no
-    /// supplied link's receiver, in a retained cell's computation (<c>G</c> in <c>Pick(G(k), H(k))</c>) — to
-    /// <see cref="OpenSelectionSite.PlainCallCallee"/> (<see cref="PlanLookupSite"/>). Observation only, and never inlined,
-    /// so the execution's own frame gains nothing.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<Algorithm> ResolvePlannedCalleeObserved(InvocationPlan plan, Expr callee, EvalCtx ctx, bool byInvocation)
-    {
-        var observations = ctx.Observations!;
-        var observer = observations.OpenSelections!;
-        if (callee is not Expr.Resolve(var name))
-            return ResolveCallee(callee, ctx);
-        if (byInvocation)
-        {
-            using var execution = AttributeInvokeCallee(ctx, name);
-            return ResolveCallee(callee, ctx);
-        }
-        if (PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.LinkReceiverOrdinal(plan),
-                OpenSelectionSite.LinkReceiverCallee, OpenSelectionSite.PlainCallCallee) is not { } attributed)
-            return ResolveCallee(callee, ctx);
-        using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
-            attributed.Site, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, attributed.Receiver),
-            name, ctx.CallStack);
-        return ResolveCallee(callee, ctx);
-    }
-
-    /// <summary>
-    /// The async twin's observed callee: <see cref="ResolvePlannedCalleeObserved"/> through
-    /// <see cref="ResolveAsync{TState,T}"/>, exactly as <see cref="ResolveCalleeAsync"/> runs the law.
-    /// </summary>
-    private static ValueTask<EvalResult<Algorithm>> ResolvePlannedCalleeObservedAsync(InvocationPlan plan, Expr callee, EvalCtx ctx, bool byInvocation)
-        => ResolveAsync(ctx, (plan, callee, ctx, byInvocation), static state => ResolvePlannedCalleeObserved(state.plan, state.callee, state.ctx, state.byInvocation));
 
     /// <summary>
     /// A planned <c>(t.Algorithm)(args)</c> on the intrinsic route: exactly <see cref="EvalAlgorithmCalleeCallCounted"/>
@@ -1311,11 +1187,8 @@ public static partial class Evaluator
         return WithSpanOf(call, WithCallCtx(name, ctx, WithOutputSpreadNotes(call.Args, DispatchPlannedCounted(plan, callee.Value.Callee, callee.Value.Name, byInvocation, CalleeOrigin.Cell(callee.Value.Cell)))));
     }
 
-    private static EvalResult<Algorithm> ResolvePlannedExtensionName(string name, EvalCtx ctx, bool byInvocation)
-    {
-        using var attribution = byInvocation ? AttributeInvokeCallee(ctx, name) : null;
-        return ResolveNamedAlgorithm(name, span: null, ctx);
-    }
+    private static EvalResult<Algorithm> ResolvePlannedExtensionName(string name, EvalCtx ctx)
+        => ResolveNamedAlgorithm(name, span: null, ctx);
 
     /// <summary>
     /// The planned dot invocation (META-S3-4): the route's dispatch over the plan's ONE supply, with the
@@ -1355,7 +1228,7 @@ public static partial class Evaluator
             {
                 // MIRROR OF CallLexicalWithReceiverCounted: the stored fallback identity decides the channel.
                 var callee = dot.EffectiveLexicalFallback is Expr.Resolve(var fallbackName)
-                    ? ResolvePlannedExtensionName(fallbackName, ctx, byInvocation)
+                    ? ResolvePlannedExtensionName(fallbackName, ctx)
                     : ResolveAlg(dot.EffectiveLexicalFallback, ctx);
                 if (callee.IsError) return callee.Error;
                 var name = dot.EffectiveLexicalFallback is Expr.Resolve(var known) ? known : dot.Name;
@@ -1469,8 +1342,8 @@ public static partial class Evaluator
                 // CACHE-PUB-1: the plan's empty supply of a callee whose origin names a binding.
                 if (cells.Count == 0 && ZeroSupplyPublication(origin, callee, ctx) is { } binding)
                 {
-                    var bodyCtx = InvocationBodyContext(binding, callee, ctx, plan.Values, out var bodyValues);
-                    return EvalPublishedZeroSupplyInvocation(binding, callee, ctx, plan.Values, bodyCtx.ServingOwners,
+                    var bodyCtx = InvocationBodyContext(binding, ctx, plan.Values, out var bodyValues);
+                    return EvalPublishedZeroSupplyInvocation(binding, callee, ctx, plan.Values,
                         () => ToPropertyResult(EvalNeedFamilySupplyCounted(callee, cells, bodyCtx, bodyValues, name)));
                 }
                 return EvalNeedFamilySupplyCounted(callee, cells, ctx, plan.Values, name);
@@ -1506,8 +1379,8 @@ public static partial class Evaluator
             if (cells.Count == 0 && ZeroSupplyPublication(origin, property, ctx) is { } binding)
             {
                 var familyBoundary = property is Algorithm.Conditional;
-                var bodyCtx = InvocationBodyContext(binding, property, ctx, plan.Values, out var bodyValues);
-                return EvalPublishedZeroSupplyInvocation(binding, property, ctx, plan.Values, bodyCtx.ServingOwners,
+                var bodyCtx = InvocationBodyContext(binding, ctx, plan.Values, out var bodyValues);
+                return EvalPublishedZeroSupplyInvocation(binding, property, ctx, plan.Values,
                     () => ToPropertyResult(EvalNeedUserSupplyCounted(callee, cells, bodyCtx, bodyValues, name, variadicArityStyle: true,
                         occurrences, valueBoundary: familyBoundary)));
             }
@@ -1560,12 +1433,8 @@ public static partial class Evaluator
                     await DispatchPlannedAsync(plan, projected.Value.Callee, projected.Value.Name, byInvocation, CalleeOrigin.Cell(projected.Value.Cell)).ConfigureAwait(FoldTrampoline.CaptureFoldContext))));
             }
         }
-        // META-S3-0b: the ONE callee law through the async resolution adapter. ONE await of the chosen resolution: a
-        // conditional with an await in each arm would spill its result into the state machine, which a Debug run
-        // allocates for every execution.
-        var callee = await (ctx.Observations?.OpenSelections is null
-            ? ResolveCalleeAsync(call.Function, ctx)
-            : ResolvePlannedCalleeObservedAsync(plan, call.Function, ctx, byInvocation)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        // META-S3-0b: the ONE callee law through the async resolution adapter.
+        var callee = await ResolveCalleeAsync(call.Function, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (callee.IsError)
             return WithSpanOf<CountedResult>(call, CalleeResolutionFailure(name, ctx, callee.Error));
         return WithSpanOf(call, WithCallCtx(name, ctx, WithOutputSpreadNotes(call.Args,
@@ -1597,7 +1466,7 @@ public static partial class Evaluator
             {
                 var fallback = dot.EffectiveLexicalFallback;
                 var callee = fallback is Expr.Resolve(var fallbackName)
-                    ? await ResolveAsync(ctx, (fallbackName, ctx, byInvocation), static state => ResolvePlannedExtensionName(state.fallbackName, state.ctx, state.byInvocation)).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    ? await ResolveAsync(ctx, (fallbackName, ctx), static state => ResolvePlannedExtensionName(state.fallbackName, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
                     : await ResolveAsync(ctx, (fallback, ctx), static state => ResolveAlg(state.fallback, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                 if (callee.IsError) return callee.Error;
                 var name = fallback is Expr.Resolve(var known) ? known : dot.Name;
@@ -1650,8 +1519,8 @@ public static partial class Evaluator
                 var cells = PlanCells(supply.Value);
                 if (cells.Count == 0 && ZeroSupplyPublication(origin, callee, ctx) is { } binding)
                 {
-                    var bodyCtx = InvocationBodyContext(binding, callee, ctx, plan.Values, out var bodyValues);
-                    return await EvalPublishedZeroSupplyInvocationAsync(binding, callee, ctx, plan.Values, bodyCtx.ServingOwners,
+                    var bodyCtx = InvocationBodyContext(binding, ctx, plan.Values, out var bodyValues);
+                    return await EvalPublishedZeroSupplyInvocationAsync(binding, callee, ctx, plan.Values,
                         async () => ToPropertyResult(await EvalNeedFamilySupply(callee, cells, bodyCtx, bodyValues, name)
                             .ConfigureAwait(FoldTrampoline.CaptureFoldContext))).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                 }
@@ -1688,8 +1557,8 @@ public static partial class Evaluator
             if (cells.Count == 0 && ZeroSupplyPublication(origin, property, ctx) is { } binding)
             {
                 var familyBoundary = property is Algorithm.Conditional;
-                var bodyCtx = InvocationBodyContext(binding, property, ctx, plan.Values, out var bodyValues);
-                return await EvalPublishedZeroSupplyInvocationAsync(binding, property, ctx, plan.Values, bodyCtx.ServingOwners,
+                var bodyCtx = InvocationBodyContext(binding, ctx, plan.Values, out var bodyValues);
+                return await EvalPublishedZeroSupplyInvocationAsync(binding, property, ctx, plan.Values,
                     async () => ToPropertyResult(await EvalNeedUserSupply(callee, cells, bodyCtx, bodyValues, name,
                         variadicArityStyle: true, occurrences, valueBoundary: familyBoundary).ConfigureAwait(FoldTrampoline.CaptureFoldContext))).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             }

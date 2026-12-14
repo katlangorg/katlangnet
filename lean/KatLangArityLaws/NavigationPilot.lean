@@ -115,10 +115,8 @@ theorem pilot_resolveAliasStructure (a : Algorithm) (ctx : EvalCtx) (s : EvalSta
   all_goals assumption
 
 /-- STRUCTURAL + MEMBER NAVIGATION + LEXICAL NAME HEAD: the receiver probe, every arm. VCs: the
-    precondition of each recursive call it makes, at each state it can make it from. Outside every
-    retained cell's computation (`hq`): inside one the admitted member access is an input read the
-    cell records (`noteMemberAccess`, ledger R-1), a write this procedure has no rule for. -/
-theorem pilot_resolveDotReceiver (e : Expr) (ctx : EvalCtx) (s : EvalState) (hq : ctx.inputRecord = none)
+    precondition of each recursive call it makes, at each state it can make it from. -/
+theorem pilot_resolveDotReceiver (e : Expr) (ctx : EvalCtx) (s : EvalState)
     (vcProbe : ∀ o, K.pre (.resolveDotReceiver? o ctx) s)
     (vcMember : ∀ (a : Algorithm) (p : PropDef) t, K.inv t →
       K.pre (.resolveAliasStructure (childOfInContext a p.alg ctx) ctx) t)
@@ -130,14 +128,11 @@ theorem pilot_resolveDotReceiver (e : Expr) (ctx : EvalCtx) (s : EvalState) (hq 
       (fun _ _ => True) := by
   show Agree K s (EvalBody.resolveDotReceiver? rec e ctx) (EvalBody.resolveDotReceiver? (K.guard rec) e ctx) _
   unfold EvalBody.resolveDotReceiver?
-  simp only [noteMemberAccess_unmarked _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq, EvalM.pure_bind]
   agree_tac
   all_goals first | assumption | solve_by_elim
 
-/-- STRUCTURAL: the structural projection of a written source, every arm; outside every retained
-    cell's computation (`hq`, as for the receiver probe). -/
+/-- STRUCTURAL: the structural projection of a written source, every arm. -/
 theorem pilot_projectNeedStructuralMember (source : Expr) (ctx : EvalCtx) (s : EvalState)
-    (hq : ctx.inputRecord = none)
     (vcReceiver : ∀ r, K.pre (.projectNeedStructuralMember r ctx) s)
     (vcChase : ∀ (a : Algorithm) t, K.inv t → K.pre (.resolveAliasStructure a ctx) t)
     (vcParam : ∀ x, K.pre (.projectParameterCallable x ctx) s) :
@@ -146,21 +141,16 @@ theorem pilot_projectNeedStructuralMember (source : Expr) (ctx : EvalCtx) (s : E
   show Agree K s (EvalBody.projectNeedStructuralMember rec source ctx)
     (EvalBody.projectNeedStructuralMember (K.guard rec) source ctx) _
   unfold EvalBody.projectNeedStructuralMember
-  simp only [noteMemberAccess_unmarked _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq, EvalM.pure_bind]
   agree_tac
   all_goals first | assumption | solve_by_elim
 
-/-- LEXICAL LOOKUP (with `open` resolution, inside the state-free `lookupLexicalPropertyRaw`), outside
-    every retained cell's computation (`hq`): inside one the selection of an `open`-provided name is an
-    input read the cell records (`noteOpenAccess`, ledger R-1), a write this procedure has no rule for. -/
+/-- LEXICAL LOOKUP (with `open` resolution, inside the state-free `lookupLexicalPropertyRaw`). -/
 theorem pilot_lookupLexicalProperty (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s : EvalState)
-    (hq : ctx.inputRecord = none)
     (vcTarget : ∀ (b : Algorithm), K.pre (.resolveAliasTarget b ctx) s) :
     Agree K s (evalStep rec (.lookupLexicalProperty a name ctx))
       (evalStep (K.guard rec) (.lookupLexicalProperty a name ctx)) (fun _ _ => True) := by
   show Agree K s (EvalBody.lookupLexicalProperty rec a name ctx) (EvalBody.lookupLexicalProperty (K.guard rec) a name ctx) _
   unfold EvalBody.lookupLexicalProperty
-  rw [lookupLexicalPropertyNoted_unmarked _ _ _ hq]
   agree_tac
   all_goals first | assumption | solve_by_elim
 

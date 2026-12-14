@@ -58,7 +58,7 @@ public sealed class KatLangError
     /// <summary>
     /// The error beneath every <see cref="EvalError.WithContext"/> frame of <see cref="Source"/>: the
     /// failure's own structured payload, such as the <see cref="EvalError.LocalOnlyProperty"/> of a
-    /// refused alias reuse with its <see cref="EvalError.LocalOnlyProperty.Reason"/>, without walking
+    /// refused read of a local-only member with its <see cref="EvalError.LocalOnlyProperty.Reason"/>, without walking
     /// <see cref="EvalError.WithContext.Inner"/>.
     /// <list type="bullet">
     /// <item>When <see cref="Source"/> is a context frame, this is the original instance its innermost
@@ -688,9 +688,9 @@ public sealed class KatLangError
     // The tailored local-only message replaces the one frame directly around the refusal: a call, dot-call or
     // text frame there describes the very access the message names. A PROPERTY frame (structured, or its legacy
     // prose) is kept: it names a property the message does not, so the chain renders as
-    // "while evaluating property P: Property 'L' on ... is local-only ...". (Until the owner decision of 2026-12-12,
-    // option B, Evaluator.FrameDetachedInputRefusal added that frame for the exported property whose detached
-    // evaluation the read was refused in.)
+    // "while evaluating property P: Property 'L' on ... is local-only ...". The evaluator no longer frames a
+    // refusal so (it did for the detached reads removed by the owner decision of 2026-12-12, option B); an error a
+    // host builds with that frame still renders it.
     private static bool TryFormatLocalOnlyProperty(EvalError error, out string message)
     {
         message = string.Empty;
@@ -1252,26 +1252,15 @@ public sealed class KatLangError
             : $"parameters {string.Join(", ", names.Select(static name => $"'{name}'"))}";
 
     /// <summary>
-    /// Since the owner decision of 2026-12-12 (option B) the evaluator judges no retained cell's reuse and gives
-    /// neither alias reason; an error a host builds with one still renders as follows.
-    /// A retained alias reuse refusal states the failed reuse. <c>Evaluator.AliasCellInputs.Refusal</c>
-    /// describes the source of the recorded input as <c>an enclosing call</c>; the payload does not identify
-    /// a particular call or parameter. The refusal of an alias with a property of its own has the reason
-    /// <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/> and names the alias with its declared exposure,
-    /// exported or local-only, which describes the declaration, not the refusal. The refusal of an alias with
-    /// no owning property has the reason <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>, and its name
-    /// and exposure are placeholders, so its explanation renders only the description. The reason alone
-    /// selects either explanation: the same names and exposure without it (a direct access to a local-only
-    /// member, a host-built conditional member, or an error built from those fields alone) keep the
-    /// explanation of their exposure.
+    /// A local-only refusal is explained by its exposure. The evaluator refuses only a member that is not exported;
+    /// the <see cref="PropertyExposure.Exported"/> arm is the text of the former refusal of an exported property's
+    /// binding (ledger R-1, removed by the owner decision of 2026-12-12, option B), which an error a host builds with
+    /// that exposure still renders. The two alias reasons that selected their own text were removed from the public
+    /// API on 2026-12-13 (owner sub-decision B2).
     /// </summary>
     internal static string FormatLocalOnlyProperty(EvalError.LocalOnlyProperty error)
     {
         var (objectDesc, propertyName, exposure) = error;
-        if (error.Reason == LocalOnlyPropertyReason.UnnamedAliasReuse)
-            return $"Cannot reuse the binding of an unnamed alias here because it depends on an input from {objectDesc}.";
-        if (error.Reason == LocalOnlyPropertyReason.NamedAliasReuse)
-            return $"Cannot reuse the binding of {(exposure == PropertyExposure.Exported ? "exported" : "local-only")} alias '{propertyName}' here because it depends on an input from {objectDesc}.";
         return exposure switch
         {
             PropertyExposure.LocalOnlyCapturedAncestorParameters when error.RequiredParameters is { Count: > 0 } requiredParameters =>

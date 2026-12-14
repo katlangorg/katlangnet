@@ -10,15 +10,10 @@ if (args.Length != 1)
 
 var output = Directory.CreateDirectory(args[0]);
 var lean = new StringBuilder("""
-    import CoreTests.HostParentDifferential
+    import CoreTests.HostParentRoutes
     import CoreTests.ExposureJudgment
     open KatLang HostParentDifferential ExposureJudgmentGuards
     set_option maxRecDepth 8192
-
-    def records (c : ProgramCase) : String :=
-      let (_, s) := (runResultM c.expr c.rootRows).runState EvalState.empty
-      String.intercalate "; " (s.cellInputs.records.reverse.map fun (a, r) =>
-        s!"{a}: reads={r.reads} readers={r.readers} forwards={r.forwards}")
 
     def reportCase (id : String) (c : ProgramCase) : String :=
       let outcome := obs c
@@ -78,8 +73,6 @@ void Observe(string id, HostParentCase c)
     string names = result.ErrorPayload is { } e ? string.Join(",", e.Names) : "";
     Console.WriteLine($"{id} C# {result.Neutral} [{names}] P={result.Published("P")} " +
         $"Q={result.Published("Q")} total={result.PublishedTotal}");
-    if (result.OpenConsumptions is { PlainRouteEntries.Count: > 0 } open)
-        Console.WriteLine($"{id} C# plain route heads: {string.Join("; ", open.PlainRouteEntries)}");
 
     var tree = "tree" + id;
     var run = "run" + id;
@@ -88,6 +81,6 @@ void Observe(string id, HostParentCase c)
     lean.AppendLine($"def {run} : ProgramCase := " +
         LeanAstEncoder.RunReference(tree, LeanAstEncoder.EncodeRootRowInputs(root)));
     lean.AppendLine($"#eval reportCase \"{id}\" {run}");
-    lean.AppendLine($"#eval (\"{id}\", openPlanRouteStates {run}, records {run})");
+    lean.AppendLine($"#eval (\"{id}\", openPlanRouteStates {run})");
     lean.AppendLine($"#guard exposureAgrees {tree} csharpPrelude == {(id == "Forced" ? "false" : "true")}");
 }

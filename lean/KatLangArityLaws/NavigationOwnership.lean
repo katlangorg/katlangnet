@@ -101,20 +101,9 @@ theorem gate_names {ctx : EvalCtx} {container : Algorithm} {p : PropDef} {requir
     {y : Ident} (hy : y ∈ required) (hacc : memberAccessible? ctx container p = true) :
     ∃ owner, requiredParameterOwner? (scopeInContext container ctx) y = some owner ∧
       owner.activation.isSome = true := by
-  rw [KatLang.MemberAdmission.memberAccessible?_eq_legacy] at hacc
-  unfold KatLang.MemberAdmission.legacyMemberAccessible? at hacc
-  rw [hexp] at hacc
-  dsimp only at hacc
-  split at hacc
-  · cases hacc
-  · rw [hpos] at hacc
-    dsimp only at hacc
-    have hall := List.all_eq_true.mp hacc y hy
-    split at hall
-    · rename_i owner hown
-      exact ⟨owner, hown,
-        KatLang.DetachedEvaluation.usableActivation_isSome ctx _ (Bool.and_eq_true _ _ ▸ hall).1⟩
-    · cases hall
+  obtain ⟨reads, hadm⟩ := admitMember?_of_memberAccessible? hacc
+  obtain ⟨owner, hown, hact, -⟩ := KatLang.MemberAdmission.admitMember?_step_names hexp hpos hadm hy
+  exact ⟨owner, hown, hact⟩
 
 /-- What the owner-activated gate checks of one required POSITION. -/
 theorem gate_positions {ctx : EvalCtx} {container : Algorithm} {p : PropDef} {required : List Ident}
@@ -123,21 +112,9 @@ theorem gate_positions {ctx : EvalCtx} {container : Algorithm} {p : PropDef} {re
     {y : Ident} {k : Nat} (hy : (y, some k) ∈ positions) (hacc : memberAccessible? ctx container p = true) :
     ∃ owner, (scopeInContext container ctx).ancestor? k = some owner ∧ owner.params.contains y = true ∧
       owner.activation.isSome = true := by
-  rw [KatLang.MemberAdmission.memberAccessible?_eq_legacy] at hacc
-  unfold KatLang.MemberAdmission.legacyMemberAccessible? at hacc
-  rw [hexp] at hacc
-  dsimp only at hacc
-  split at hacc
-  · cases hacc
-  · rw [hpos] at hacc
-    dsimp only at hacc
-    have hall := List.all_eq_true.mp hacc (y, some k) hy
-    dsimp only at hall
-    split at hall
-    · rename_i owner hown
-      simp only [Bool.and_eq_true] at hall
-      exact ⟨owner, hown, hall.1.1, KatLang.DetachedEvaluation.usableActivation_isSome ctx _ hall.1.2⟩
-    · cases hall
+  obtain ⟨reads, hadm⟩ := admitMember?_of_memberAccessible? hacc
+  obtain ⟨owner, hown, hname, hact, -⟩ := KatLang.MemberAdmission.admitMember?_step_positions hexp hpos hadm hy
+  exact ⟨owner, hown, hname, hact⟩
 
 /-- **THE GATE GIVES THE CELL CLAUSE, names-only metadata.** -/
 theorem paramRowOwned_of_accessible_names {ctx : EvalCtx} {container : Algorithm} {p : PropDef}

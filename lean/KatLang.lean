@@ -652,26 +652,14 @@ inductive MissingOutputOrigin where
   | nested
   deriving Repr, DecidableEq
 
-/-- WHY a `localOnlyProperty` refusal refuses where its exposure does not say (owner decisions of
-    2026-12-04, unnamed aliases, and 2026-12-07, named aliases; C# `LocalOnlyPropertyReason`, the
-    public `EvalError.LocalOnlyProperty.Reason`).
-    `exposure`, the DEFAULT: the refusal's exposure (with its required names) states the reason.
-    Every refusal but the two alias reuse refusals below has it, and so has a refusal written with
-    the three earlier fields alone: nothing assigns another reason from a refusal's names or
-    exposure.
-    Since the owner decision of 2026-12-12 (option B) no reuse is judged, so neither alias reason is
-    given; both stay until they are removed.
-    `unnamedAliasReuse`: a detached reader's reuse of the retained binding cell of an alias with
-    no property of its own (an inline alias block) is refused because the cell read an input of an
-    enclosing call (ledger R-1; `aliasReuseRefusal`). Its name `alias` and its `.localConditional`
-    exposure are placeholders, not facts about a declaration.
-    `namedAliasReuse`: the same refusal for an alias WITH a property of its own. Its name and
-    exposure are that property's, exported or local-only, and the exposure states the declaration,
-    not the reason: the reuse is refused because the cell read an input of an enclosing call. -/
+/-- WHY a `localOnlyProperty` refusal refuses (C# `LocalOnlyPropertyReason`, the public
+    `EvalError.LocalOnlyProperty.Reason`): its exposure, with its required names, states the reason.
+    `exposure` is the one reason. The two alias reuse reasons (owner decisions of 2026-12-04 and
+    2026-12-07), given only by the reuse judgment of retained cells that the owner decision of
+    2026-12-12 (option B) deleted, were removed on 2026-12-13 with that judgment's bookkeeping
+    (owner sub-decision B2). -/
 inductive LocalOnlyReason where
   | exposure
-  | unnamedAliasReuse
-  | namedAliasReuse
   deriving Repr, DecidableEq
 
 inductive Error where
@@ -679,11 +667,8 @@ inductive Error where
   | unknownProperty  : String -> Ident -> Error        -- object desc, property name
   | notPublicProperty : String -> Ident -> Error       -- object desc, property name (exists but private)
   /-- Object desc, property name, exposure and the refusal's `LocalOnlyReason`. The reason
-      defaults to `.exposure`, so a refusal written with three arguments has that reason. In a
-      PATTERN Lean fills an omitted defaulted argument with its default, so a three-argument
-      pattern matches the `.exposure` reason only: a pattern names the reason or writes `..`
-      (the C# guard `LeanLocalOnlyReasonPatternTests` rejects a three-argument pattern in the
-      maintained Lean sources and in the C# emitters of Lean text). -/
+      defaults to `.exposure`, its one value, so a refusal written with three arguments has it, and
+      a three-argument pattern, which Lean fills with that default, matches every refusal. -/
   | localOnlyProperty : String -> Ident -> PropExposure -> (reason : LocalOnlyReason := .exposure) -> Error
   | notAnAlgorithm   : String -> Error          -- an invoking position received no callable identity (Q-06)
   | illegalInOpen    : String -> Error                -- semantic restriction (e.g., builtin not allowed)
@@ -2547,55 +2532,6 @@ structure EvalCtx where
   needEnv : Assoc Ident Nat := []
   bindingContext : Nat := 0
   headScope : Option ScopeCtx := none
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: nothing calls `EvalCtx.detach`, so this is zero in every context and no activation
-      is detached. Kept until the bookkeeping is removed. As it was defined:
-      THE ACTIVATION WATERMARK (EXPORTED-DETACHED, November 2026): the number of lexical activations
-      (ids are indexes in `EvalState.lexicalActivations`) recorded when the innermost exported
-      evaluation this context is inside started. An activation below it that is also one of the
-      context's DETACHED OWNERS (`EvalCtx.detachedOwners`: an activation of a level enclosing a
-      binding whose detached evaluation the context is inside) is DETACHED in this context
-      (`EvalCtx.isDetached`). A detached activation stays an IDENTITY — cache keys, alias memos,
-      anchoring and declaring-context inheritance read it exactly as before — but it supplies no
-      INPUT: a captured parameter read through it finds no binding (`capturedParameter`), a
-      local-only member whose required owner it is is inaccessible (`memberAccessible?`), and a
-      local-only property keyed on it is refused (`localOnlyReadRefused`). Zero in every context
-      that no exported evaluation has entered, where nothing is detached. Raised only by
-      `EvalCtx.detach` and inherited by every derived context — a pushed head, a bound callee, a
-      suspended cell's caller — so a closure or plan created inside an exported evaluation stays
-      detached wherever it is demanded later. It is lowered in ONE place: the row of a local-only
-      runtime alias's binding cell is supplied at the watermark its declaring level was entered
-      under (`EvalCtx.reattach`, ledger R-1), whichever reader reaches the row first.
-      C#: the watermark carried by the call-stack node (`Evaluator.EvalCtx.DetachedBefore`). -/
-  detachedBefore : Nat := 0
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: nothing writes it (`EvalCtx.detach` and `EvalCtx.reattach` have no caller). As it was
-      defined: THE OUTER WATERMARKS (ledger R-1, November 2026): the watermarks this context was under before
-      each exported evaluation it is inside raised `detachedBefore`, innermost first — so the
-      watermark in force when an activation was recorded can be recovered (`EvalCtx.reattach`: the
-      first of `detachedBefore` and these that does not detach it). Written only by `EvalCtx.detach`
-      and `EvalCtx.reattach`; nothing else reads it. C#: the watermarks of the call-stack nodes below
-      the context's own (`Evaluator.EvalCtx.Reattach`). -/
-  outerDetached : List Nat := []
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: nothing writes it, so it is empty in every context. As it was defined:
-      THE DETACHED OWNERS (RETURNED CALLABLES ACROSS DETACHED READS, November 2026): the lexical
-      activations of the levels that enclose a binding whose detached evaluation this context is
-      inside — that binding's declaring chain as it was wired when its evaluation started
-      (`chainActivations`), innermost evaluation first. These are the evaluation's ENCLOSING CALLS,
-      the only activations whose inputs an exported (self-contained) binding must not take. Any
-      other activation recorded before the evaluation started was recorded by a computation the
-      evaluation did not run inside — a retained runtime-alias cell's row, another exported
-      evaluation — and is reached only through a value that computation produced, typically the
-      lexical chain of a callable it returned (`B = Build(5).Algorithm`, where `Build`'s activation
-      supplies the returned callable's captured `z`); a read through it is that callable's own work
-      and stays usable. Until November 2026 every activation below the watermark was detached, so
-      `B(2), Observe` with `Observe = B(1) + 0` refused `z` while `Observe, B(2)` gave its value.
-      Written only by `EvalCtx.detach`, which only ever adds to it, and inherited exactly as the
-      watermark is; `EvalCtx.reattach` leaves it, since the lowered watermark already admits every
-      owner above it. C#: the detached scopes carried by the call-stack node
-      (`Evaluator.EvalCtx.DetachedOwners`). -/
-  detachedOwners : List Nat := []
   /-- THE INVOCATION MARK (INNER-PROPERTY LIFETIME, November 2026): the NEXT body entry made in this
       context is the body of an ACTUAL CALL — a binding boundary bound a supply for the callee and is
       about to enter it. Set only by the three call sites that do so
@@ -2607,18 +2543,6 @@ structure EvalCtx where
       itself), a block evaluated in value position, the zero-argument demand funnel, a row
       supply, the alias cell's row. C#: the `ownsInvocation` argument of `Evaluator.EnterAlgorithmBody`. -/
   enteringInvocation : Bool := false
-  /-- Since the owner decision of 2026-12-12 (option B) the input records are INERT bookkeeping, kept
-      as C# keeps them until they are removed: no reader is judged against a record and no note
-      refuses. THE INPUT RECORD of this context (ledger R-1, DETACHED REUSE OF RETAINED CELLS, November 2026):
-      the address of the retained runtime-alias binding cell whose computation this context belongs
-      to, or none. Set only where a cell's row is supplied (`aliasBindingCellRecorded`, which marks
-      the row's context with the new cell) and inherited by every context derived from it — a
-      pushed head, a bound callee, a suspended cell's caller, a detached context — exactly as the
-      watermark is, so every input read of the cell's computation, in the row itself, in a body it
-      invokes or in a part of it that runs later (a lazy position, a captured call's argument), is
-      recorded on the cell (`noteCellInput`). A nested cell's row is marked with its own address.
-      C#: the input record carried by the call-stack node (`Evaluator.EvalCtx.InputRecord`). -/
-  inputRecord : Option Nat := none
   deriving Repr
 
 
@@ -2750,53 +2674,6 @@ structure ParameterActivation where
   ownsInvocation : Bool := false
   deriving Repr
 
-/-- INERT since the owner decision of 2026-12-12 (option B): records are still written, and nothing
-    judges a reader against them (`judgeRetainedCellReuse` has no caller). As it was defined:
-    THE INPUT RECORD of a retained binding cell (ledger R-1, November 2026). `watermark` is the number
-    of lexical activations recorded when the cell was established: a read through a LATER activation
-    is the cell's own work, never an input of a binding that existed before it. `reads` are the
-    activations below the watermark that the cell's computation has read an input through so far,
-    each once, in the order they were first read (`CellInputs.note`), empty while it has read none;
-    every question about the record's inputs is asked of them. A reader that DETACHES one of the reads
-    is refused the reuse (`CellInputs.dependsFor` over `EvalCtx.isDetached`; RETURNED CALLABLES ACROSS
-    DETACHED READS, November 2026: a reader detaches only its enclosing calls, so the judgment needs
-    every read — the activation of a returned callable's level that the cell read is shared by every
-    reader it does not enclose); the watermark observer `CellInputs.dependsBelow` asks whether one lies
-    below a watermark. `refusal` is what such a reader's reuse reports — the alias's own
-    `localOnlyProperty` (`aliasReuseRefusal`): the cell is a binding of an enclosing call.
-    C#: `Evaluator.AliasCellInputs`.
-
-    DEFERRED READS. A computation can go on after its channel answered: a lazy collection position or
-    a captured call's argument created there runs later, in the context it was created in, and
-    notes its reads then. So the record also keeps `readers` — the activation serials detached by any reader
-    admitted to reuse the cell (`judgeRetainedCellReuse`) — and `forwards`, the
-    records of the retained cells whose computation reused this one: a read noted here that is an
-    input of those cells too is noted there as well (`noteCellInputsAt`). A read through an activation detached by an
-    admitted reader while a detached evaluation that detaches it is being SERVED
-    (`CellRecords.serving`) is refused instead (`CellRecords.lateRefused`). -/
-structure CellInputs where
-  watermark : Nat
-  refusal : Error
-  readers : List Nat := []
-  forwards : List Nat := []
-  reads : List Nat := []
-  deriving Repr
-
-/-- INERT since the owner decision of 2026-12-12 (option B): `serving` stays empty, since nothing calls
-    `servingDetached`, so no late refusal occurs. As it was defined:
-    THE INPUT RECORDS OF A RUN (ledger R-1, November 2026): the record of each retained runtime-alias
-    binding cell, by cell address, and `serving` — the activation serials detached by evaluations the run is
-    serving at this moment, empty while it serves none. They come from the exported
-    evaluations in progress (`servingDetached` in `EvalBody.evalZeroArgPropertyAccessCounted`) and the
-    readers whose reuse of a retained cell is running that cell's channel (`reuseRetainedCell`). A
-    deferred input read is refused only while the evaluation that demands it detaches it: when
-    nothing detached is served, the read belongs to an attached reader, which may use its own
-    inputs. C#: the records of `Evaluator.AliasCellInputs` and `EvaluationBudget.ServingDetached`. -/
-structure CellRecords where
-  records : List (Nat × CellInputs) := []
-  serving : List Nat := []
-  deriving Repr
-
 /-- The key of a runtime-target alias's BINDING CELL (`EvalState.aliasCells`, built by
     `aliasBindingCellKey`): the ordered HOST MARKS of the alias's declaring chain (`hostMarks` over
     `ScopeCtx.hostChainOf`), its ordered owned COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and
@@ -2845,16 +2722,6 @@ structure EvalState where
       and never rolled back. Genuine language state (it decides `tick()`'s value), not an
       observation trace. C#: `EvaluationBudget`'s tick counter. -/
   tickCounter : Nat := 0
-  /-- INERT since the owner decision of 2026-12-12 (option B): written, never judged, never served.
-      THE INPUT RECORDS of the retained runtime-alias binding cells and the detached activation serials being served
-      (ledger R-1, November 2026; `CellRecords`): a record is created with its cell
-      (`aliasBindingCellRecorded`), extended by `noteCellInput` and by the admission of a reader
-      (`judgeRetainedCellReuse`), and read where a cell's channel is reused (`reuseRetainedCell`)
-      and where an input read is noted (`CellRecords.lateRefused`); the served owner set is extended
-      and restored by `servingDetached`. Every writer is a `cellInputsStep`, and no other evaluator
-      state depends on them. C#: the `Evaluator.AliasCellInputs` stored with each cell and
-      `EvaluationBudget.ServingDetached`. -/
-  cellInputs : CellRecords := {}
   deriving Repr
 
 namespace EvalState
@@ -2974,91 +2841,6 @@ namespace EvalCtx
     { ctx with callStack := a :: ctx.callStack, headScope := none, enteringInvocation := false }
   def head? (ctx : EvalCtx) : Option Algorithm := ctx.callStack.head?
 
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: the watermark is zero in every context, so this is false everywhere.
-      Whether the lexical activation `id` is DETACHED in `ctx`: recorded before the context's
-      watermark (`EvalCtx.detachedBefore`) AND an activation of a level enclosing a binding whose
-      detached evaluation the context is inside (`EvalCtx.detachedOwners`). Nothing is detached at
-      the default watermark `0`, and an activation that is no detached owner — one a returned
-      callable's lexical chain brought in — is never detached. C#: `Evaluator.IsDetached`. -/
-  def isDetached (ctx : EvalCtx) (id : Nat) : Bool :=
-    decide (id < ctx.detachedBefore) && ctx.detachedOwners.contains id
-
-  /-- Activations this reader actually detaches, including after a local alias lowers its watermark. -/
-  def servingOwners (ctx : EvalCtx) : List Nat :=
-    if ctx.detachedBefore = 0 then [] else ctx.detachedOwners.filter (· < ctx.detachedBefore)
-
-  theorem servingOwners_contains (ctx : EvalCtx) (id : Nat) :
-      ctx.servingOwners.contains id = ctx.isDetached id := by
-    by_cases h : ctx.detachedBefore = 0 <;> simp [servingOwners, isDetached, h, Bool.and_comm]
-
-  /-- Whether an owner level's activation can supply an INPUT in `ctx`: the level is activated and
-      its activation is not detached. At the default watermark this is `Option.isSome`
-      (`usableActivation_attached`). -/
-  def usableActivation (ctx : EvalCtx) : Option Nat → Bool
-    | some id => !ctx.isDetached id
-    | none => false
-
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: it has no caller (an exported calculation enters `EvalCtx.enterExportedCalculation`).
-      As it was defined: THE DETACHED CONTEXT of an exported evaluation that starts when `activations` lexical
-      activations have been recorded, of a binding whose declaring chain holds the activations
-      `owners` (EXPORTED-DETACHED, "exported means detached"; `chainActivations` of the binding's
-      wired parent): the inherited need tier is empty, the watermark rises to `activations` and the
-      owners join the detached owners, so every activation of a level ENCLOSING the binding that
-      exists at that moment is detached — and stays detached under a nested detachment (`max`, and
-      the owners only grow). An activation that exists then but encloses no binding being evaluated
-      detached — the activation behind a callable another computation returned — stays usable
-      (`EvalCtx.detachedOwners`). The call stack, the head scope and the binding context are the
-      reader's: activations remain identities, and a key computed in the detached context is the key
-      the reader computes. The caller supplies the empty value environment beside it.
-      C#: `Evaluator.EvalCtx.Detach`. -/
-  def detach (ctx : EvalCtx) (activations : Nat) (owners : List Nat) : EvalCtx :=
-    { ctx with
-      needEnv := [],
-      detachedBefore := max ctx.detachedBefore activations,
-      -- A raised watermark keeps the one it replaces (`EvalCtx.outerDetached`).
-      outerDetached :=
-        if ctx.detachedBefore < activations then ctx.detachedBefore :: ctx.outerDetached else ctx.outerDetached,
-      -- The owners not already detached join them (only membership is ever read), so a request made
-      -- inside the evaluation whose context it is detaches nothing new.
-      detachedOwners := owners.filter (fun id => !ctx.detachedOwners.contains id) ++ ctx.detachedOwners }
-
-  /-- The first watermark of `level :: outer` that does not detach `activation`, with the watermarks
-      outside it; watermark `0` — nothing detached — when every one of them detaches it. -/
-  def attachedLevel (activation : Nat) : Nat → List Nat → Nat × List Nat
-    | level, [] => if level ≤ activation then (level, []) else (0, [])
-    | level, next :: rest =>
-        if level ≤ activation then (level, next :: rest) else attachedLevel activation next rest
-
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: it has no caller. As it was defined:
-      THE CONTEXT AT AN ACTIVATION'S OWN WATERMARK (ledger R-1, November 2026): `ctx` under the
-      watermark that was in force when the lexical activation `activation` was recorded — the first
-      of its watermarks, innermost first, that does not detach it (`EvalCtx.outerDetached`). Every
-      exported evaluation entered since raised the watermark above the activation, so this undoes
-      exactly those; a context that does not detach the activation is unchanged
-      (`reattach_attached`). Nothing else changes: the call stack, the need tier, the head scope,
-      the binding context, the input record and the detached owners are `ctx`'s (an owner at or
-      above the lowered watermark is no longer detached). It is the context a local-only
-      runtime alias's row is supplied in (`aliasCellContext`): the row belongs to its declaring
-      level, so its computation — and every part of it that runs later — may use that level's
-      inputs whichever reader reaches the row first; what a DETACHED reader may take from it is
-      decided where the cell is reused (`reuseRetainedCell`). C#: `Evaluator.EvalCtx.Reattach`. -/
-  def reattach (ctx : EvalCtx) (activation : Nat) : EvalCtx :=
-    let level := attachedLevel activation ctx.detachedBefore ctx.outerDetached
-    { ctx with detachedBefore := level.fst, outerDetached := level.snd }
-
-  /-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-      evaluation: it has no caller. As it was defined:
-      The context a zero-argument calculation of a binding with the given exposure runs in, with its
-      value environment: the DETACHED context and no values for an `exported` binding, the reader's
-      own for a local-only one. `activations` is the number of activations recorded when the
-      calculation starts, `owners` the activations of the binding's declaring chain. -/
-  def forExposure (ctx : EvalCtx) (env : ValEnv) (exported : Bool) (activations : Nat) (owners : List Nat) :
-      EvalCtx × ValEnv :=
-    if exported then (ctx.detach activations owners, []) else (ctx, env)
-
   /-- The callee-side context of a parameter binding: a fresh binding context
       with the bound parameter names removed from the inherited need-cell tier
       (`needEnv`; the value tier is shadowed beside it with `ValEnv.shadow`); the
@@ -3095,7 +2877,7 @@ namespace EvalCtx
       activation, and a member through the one accessibility check. Its callers are the exported
       branch of `EvalBody.evalZeroArgPropertyAccessCounted` (a property-style read's calculation, a
       re-entrant calculation and a qualifying zero-supply invocation) and the row of an exported
-      runtime alias's binding cell (`aliasBindingCellRecorded`). C#: `Evaluator.DetachedEvaluation`. -/
+      runtime alias's binding cell (`aliasBindingCellRecorded`). C#: `Evaluator.EnterExportedCalculation`. -/
   def enterExportedCalculation (ctx : EvalCtx) : EvalM EvalCtx :=
     bindParameters [] { ctx with needEnv := [] }
 end EvalCtx
@@ -5042,280 +4824,6 @@ decreasing_by have := ScopeCtx.sizeOf_parent_lt scope; simp only [Option.some.si
 def lexicalChainContains (ctx : EvalCtx) (owner : ScopeCtx) : Bool :=
   scopeChainContains (siteScope? ctx) owner
 
-/-- Records one input read on a cell's record (ledger R-1): kept exactly when it went through an
-    activation below the record's watermark — an input that existed when the cell was established —
-    among the reads, once, after the reads recorded before it. -/
-def CellInputs.note (record : CellInputs) (activation : Nat) : CellInputs :=
-  if activation < record.watermark then
-    { record with
-      reads := if record.reads.contains activation then record.reads else record.reads ++ [activation] }
-  else record
-
-/-- INERT since the owner decision of 2026-12-12 (option B), which deleted the reuse judgment: nothing
-    asks it, and its laws were retired with the rule. As it was defined:
-    THE WATERMARK OBSERVER of the recorded reads: some activation the cell's computation read an input
-    through lies below `detachedBefore`. False at the default watermark and for a cell that has read no
-    input; implied by the judgment. -/
-def CellInputs.dependsBelow (record : CellInputs) (detachedBefore : Nat) : Bool :=
-  record.reads.any (fun read => decide (read < detachedBefore))
-
-/-- INERT since the owner decision of 2026-12-12 (option B): `judgeRetainedCellReuse`, its one reader,
-    has no caller, and its laws were retired with the rule. As it was defined:
-    Whether a reader whose watermark is `detachedBefore` and whose detached owners are `owners`
-    (`EvalCtx.detachedOwners`) DETACHES an input the cell's computation is known to have read: one of
-    the recorded reads lies below the reader's watermark and is one of its enclosing calls
-    (`EvalCtx.isDetached`). Exact for the trace of notes; for every record it implies `dependsBelow`.
-    False at the default watermark and for a cell that has read no input.
-    C#: `Evaluator.AliasCellInputs.Admit`. -/
-def CellInputs.dependsFor (record : CellInputs) (detachedBefore : Nat) (owners : List Nat) : Bool :=
-  record.reads.any (fun read => decide (read < detachedBefore) && owners.contains read)
-
-/-- INERT since the owner decision of 2026-12-12 (option B): the trace laws that used it were retired
-    with the rule. As it was defined:
-    The watermark observer's refusal: the cell's own refusal (`CellInputs.refusal`, the alias's
-    `localOnlyProperty`) when some recorded read lies below `detachedBefore` (`dependsBelow`), or none.
-    The judgment refused by `dependsFor` instead. None at the default watermark. -/
-def CellInputs.refusalFor (record : CellInputs) (detachedBefore : Nat) : Option Error :=
-  if record.dependsBelow detachedBefore then some record.refusal else none
-
-/-- The input record of the cell at `address`, if it is a retained binding cell. -/
-def cellInputsAt? (address : Nat) : List (Nat × CellInputs) → Option CellInputs
-  | [] => none
-  | (cell, record) :: rest => if cell = address then some record else cellInputsAt? address rest
-
-/-- `records` with the read noted on the record of the cell at `address` alone. -/
-def noteCellInputsAtOne (address activation : Nat) :
-    List (Nat × CellInputs) → List (Nat × CellInputs)
-  | [] => []
-  | (cell, record) :: rest =>
-      if cell = address then (cell, record.note activation) :: rest
-      else (cell, record) :: noteCellInputsAtOne address activation rest
-
-/-- The note to depth `fuel`: on the record at `address` when the read is an INPUT of that cell — it
-    went through an activation below the cell's watermark — and then, only then, on each record the
-    cell forwards to (`CellInputs.forwards`), and so on. A read through an activation the cell's own
-    computation recorded is that cell's own work: it is an input of no cell that reused it, so it is
-    passed on to none. -/
-def noteForwarded : Nat → Nat → Nat → List (Nat × CellInputs) → List (Nat × CellInputs)
-  | 0, _, _, records => records
-  | fuel + 1, address, activation, records =>
-      match cellInputsAt? address records with
-      | none => records
-      | some record =>
-          if activation < record.watermark then
-            record.forwards.foldl
-              (fun noted forward => noteForwarded fuel forward activation noted)
-              (noteCellInputsAtOne address activation records)
-          else records
-
-/-- `records` with the read noted on the record of the cell at `address` and FORWARDED (ledger R-1,
-    deferred reads): every record that reused this cell (`CellInputs.forwards`) takes the read too
-    while it is an input of that cell as well, and so on, to a depth no forwarding chain without a
-    repeated record exceeds. -/
-def noteCellInputsAt (address activation : Nat) (records : List (Nat × CellInputs)) :
-    List (Nat × CellInputs) :=
-  noteForwarded (records.length + 1) address activation records
-
-/-- Whether a read through `activation` noted on the record at `address`, to depth `fuel`, is an input
-    of a cell that ADMITTED a reader detaching it (`CellInputs.readers`): of that cell, or of a cell
-    it forwards to. The search follows exactly the records `noteForwarded` writes: it stops at a
-    cell whose own computation recorded the activation. -/
-def lateRefusedFrom : Nat → Nat → Nat → List (Nat × CellInputs) → Bool
-  | 0, _, _, _ => false
-  | fuel + 1, address, activation, records =>
-      match cellInputsAt? address records with
-      | none => false
-      | some record =>
-          decide (activation < record.watermark) &&
-            (record.readers.contains activation ||
-              record.forwards.any (fun forward => lateRefusedFrom fuel forward activation records))
-
-/-- THE LATE REFUSAL (ledger R-1, deferred reads; owner decision November 24 2026: the DEMAND
-    decides). A read through `activation` noted on the record at `address` is refused when both hold:
-    * a detached evaluation that detaches the activation is being SERVED (`CellRecords.serving`) —
-      an exported evaluation in progress, or a reader whose reuse is running a retained cell's
-      channel — so the read is made on that evaluation's demand; and
-    * the read is an input of a cell that admitted a reader detaching it (`lateRefusedFrom`).
-    A read that an ATTACHED reader demands is never refused: after a detached reader took a cell —
-    counted a lazy list, say — the cell's own row may still read every position with its own
-    inputs. -/
-def CellRecords.lateRefused (inputs : CellRecords) (address activation : Nat) : Bool :=
-  inputs.serving.contains activation &&
-    lateRefusedFrom (inputs.records.length + 1) address activation inputs.records
-
-/-- A STEP OF THE INPUT RECORDS (ledger R-1): reads the input records and either REFUSES in the state
-    it started from or rewrites the input records — and nothing else. Every writer of
-    `EvalState.cellInputs` is one (`noteCellInput`, `recordCellInputs`, `judgeRetainedCellReuse`,
-    the two halves of `servingDetached`), so one law per law family covers them all. -/
-def cellInputsStep {α : Type} (step : CellRecords → Except Error (α × CellRecords)) : EvalM α :=
-  ⟨fun s =>
-    match step s.cellInputs with
-    | .error refusal => (.error refusal, s)
-    | .ok (value, inputs) => (.ok value, { s with cellInputs := inputs })⟩
-
-theorem cellInputsStep_run {α : Type} (step : CellRecords → Except Error (α × CellRecords)) (s : EvalState) :
-    (cellInputsStep step).runState s =
-      match step s.cellInputs with
-      | .error refusal => (.error refusal, s)
-      | .ok (value, inputs) => (.ok value, { s with cellInputs := inputs }) := rfl
-
-/-- The step's two outcomes: refused in the state it started from, or the input records rewritten. -/
-theorem cellInputsStep_outcome {α : Type} (step : CellRecords → Except Error (α × CellRecords)) (s : EvalState) :
-    (∃ refusal, (cellInputsStep step).runState s = (.error refusal, s)) ∨
-      ∃ value inputs, (cellInputsStep step).runState s = (.ok value, { s with cellInputs := inputs }) := by
-  rw [cellInputsStep_run]
-  cases step s.cellInputs with
-  | error refusal => exact .inl ⟨refusal, rfl⟩
-  | ok result => exact .inr ⟨result.1, result.2, rfl⟩
-
-/-- THE NOTE on the input records: refused with `refusal` when the read goes through an activation detached by an admitted
-    reader while a detached evaluation that detaches it is served (`CellRecords.lateRefused`);
-    otherwise recorded on the record of `cell` and on every record it is an input of
-    (`noteCellInputsAt`). The set of served owners is unchanged. -/
-def CellRecords.note (inputs : CellRecords) (cell activation : Nat) (refusal : Error) :
-    Except Error (Unit × CellRecords) :=
-  if inputs.lateRefused cell activation then .error refusal
-  else .ok ((), { inputs with records := noteCellInputsAt cell activation inputs.records })
-
-/-- Record all inputs to one admitted access, or refuse the access before recording any. A
-    retained-cell reuse also catches its reader up with this operation. -/
-def CellRecords.noteReads (inputs : CellRecords) (cell : Nat) (reads : List Nat) (refusal : Error) :
-    Except Error (Unit × CellRecords) :=
-  if reads.any (inputs.lateRefused cell) then .error refusal
-  else .ok ((), { inputs with records := reads.foldl (fun records id => noteCellInputsAt cell id records) inputs.records })
-
-/-- Whether `noteCellInput ctx activation _` refuses in `s`: `CellRecords.lateRefused` on the record of
-    the cell `ctx` belongs to; never outside every retained cell's computation. -/
-def EvalState.lateRefusedFor (s : EvalState) (ctx : EvalCtx) (activation : Nat) : Bool :=
-  match ctx.inputRecord with
-  | none => false
-  | some cell => s.cellInputs.lateRefused cell activation
-
-@[simp] theorem EvalState.lateRefusedFor_unmarked (s : EvalState) (ctx : EvalCtx) (activation : Nat)
-    (h : ctx.inputRecord = none) : s.lateRefusedFor ctx activation = false := by
-  simp [EvalState.lateRefusedFor, h]
-
-/-- Nothing is refused while no detached evaluation is served. -/
-theorem EvalState.lateRefusedFor_unserved (s : EvalState) (ctx : EvalCtx) (activation : Nat)
-    (h : s.cellInputs.serving = []) : s.lateRefusedFor ctx activation = false := by
-  unfold EvalState.lateRefusedFor
-  split
-  · rfl
-  · simp [CellRecords.lateRefused, h]
-
-/-- THE ONE WRITER OF THE READS of the input records (ledger R-1, November 2026): an input read through
-    the lexical activation `activation` in `ctx`, whose refusal in a context that detaches that
-    activation is `refusal`, is recorded on the cell whose computation `ctx` belongs to
-    (`EvalCtx.inputRecord`) and on every cell that reused it of which it is an input too; in every
-    other context it records nothing. It writes `EvalState.cellInputs` only. Called by the three input
-    reads of E-22 that go through an activation — a captured parameter operation
-    (`capturedParameterActivation?`), an admitted local-only property read (`noteLocalOnlyRead`)
-    and an admitted access of a local-only member (`noteMemberAccess`, on a structural route or for
-    an `open`-provided name, `noteOpenAccess`, whose `open`-target steps `noteOpenAdmission` notes
-    through the same `CellRecords.noteReads` step) — and, with the reused cell's own refusal, where the
-    reuse of a retained cell passes its recorded read on (`judgeRetainedCellReuse`).
-    A read of an activation detached by an admitted reader WHILE a detached evaluation that detaches
-    it is served (`CellRecords.lateRefused`) is REFUSED with `refusal` instead, in the state it
-    started from: the read that evaluation's own detached context refuses. C#:
-    `Evaluator.AliasCellInputs.Note`. -/
-def noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : Error) : EvalM Unit :=
-  match ctx.inputRecord with
-  | none => pure ()
-  | some cell => cellInputsStep (fun inputs => inputs.note cell activation refusal)
-
-/-- The state `noteCellInput ctx activation refusal` leaves: `s` itself outside every retained cell's
-    computation, otherwise `s` with the read noted on the record of the cell `ctx` belongs to. It
-    differs from `s` in `cellInputs` only (the `noteInput_*` field equations). -/
-def EvalState.noteInput (s : EvalState) (ctx : EvalCtx) (activation : Nat) : EvalState :=
-  match ctx.inputRecord with
-  | none => s
-  | some cell =>
-      { s with cellInputs := { s.cellInputs with records := noteCellInputsAt cell activation s.cellInputs.records } }
-
-theorem noteCellInput_run (ctx : EvalCtx) (activation : Nat) (refusal : Error) (s : EvalState) :
-    (noteCellInput ctx activation refusal).runState s =
-      if s.lateRefusedFor ctx activation then (.error refusal, s)
-      else (.ok (), s.noteInput ctx activation) := by
-  unfold noteCellInput EvalState.noteInput EvalState.lateRefusedFor
-  cases ctx.inputRecord with
-  | none => rfl
-  | some cell =>
-    show (cellInputsStep (fun inputs => inputs.note cell activation refusal)).runState s =
-      if s.cellInputs.lateRefused cell activation then (.error refusal, s)
-      else (.ok (), { s with cellInputs :=
-        { s.cellInputs with records := noteCellInputsAt cell activation s.cellInputs.records } })
-    rw [cellInputsStep_run]
-    unfold CellRecords.note
-    cases s.cellInputs.lateRefused cell activation <;> rfl
-
-/-- The note when it is not refused (in particular outside every retained cell's computation). -/
-theorem noteCellInput_run_of_admitted (ctx : EvalCtx) (activation : Nat) (refusal : Error) (s : EvalState)
-    (h : s.lateRefusedFor ctx activation = false) :
-    (noteCellInput ctx activation refusal).runState s = (.ok (), s.noteInput ctx activation) := by
-  rw [noteCellInput_run, h]; rfl
-
-/-- The note's two outcomes: refused in the state it started from, or written to the input records. -/
-theorem noteCellInput_outcome (ctx : EvalCtx) (activation : Nat) (refusal : Error) (s : EvalState) :
-    (noteCellInput ctx activation refusal).runState s = (.error refusal, s) ∨
-      (noteCellInput ctx activation refusal).runState s = (.ok (), s.noteInput ctx activation) := by
-  rw [noteCellInput_run]
-  cases s.lateRefusedFor ctx activation
-  · exact .inr rfl
-  · exact .inl rfl
-
-theorem EvalState.noteInput_unmarked (s : EvalState) (ctx : EvalCtx) (activation : Nat)
-    (h : ctx.inputRecord = none) : s.noteInput ctx activation = s := by
-  simp [EvalState.noteInput, h]
-
-/-- The note writes the input records and nothing else. -/
-theorem EvalState.noteInput_eq (s : EvalState) (ctx : EvalCtx) (activation : Nat) :
-    s.noteInput ctx activation = { s with cellInputs := (s.noteInput ctx activation).cellInputs } := by
-  unfold EvalState.noteInput
-  split <;> rfl
-
-@[simp] theorem EvalState.noteInput_needs (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).needs = s.needs := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_zeroArgPropertyCache (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).zeroArgPropertyCache = s.zeroArgPropertyCache := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_activeZeroArgProperties (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).activeZeroArgProperties = s.activeZeroArgProperties := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_nextBindingContext (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).nextBindingContext = s.nextBindingContext := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_lexicalActivations (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).lexicalActivations = s.lexicalActivations := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_nextRuntimeDeclaration (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).nextRuntimeDeclaration = s.nextRuntimeDeclaration := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_aliasCells (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).aliasCells = s.aliasCells := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_tickCounter (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).tickCounter = s.tickCounter := by unfold EvalState.noteInput; split <;> rfl
-@[simp] theorem EvalState.noteInput_serving (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (s.noteInput ctx a).cellInputs.serving = s.cellInputs.serving := by unfold EvalState.noteInput; split <;> rfl
-
-/-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-    evaluation: it has no caller, so the served owner set stays empty. As it was defined:
-    SERVING A DETACHED EVALUATION (ledger R-1; owner decision November 24 2026): `evaluation` run
-    while the input records serve the additional detached `owners` (`CellRecords.serving`) — added
-    for the evaluation and restored when it completes, whatever its outcome — so an input read the
-    evaluation DEMANDS in a retained cell's computation, however deferred, is judged against it
-    (`CellRecords.lateRefused`), and the same read demanded after it returned is not. A set of owners
-    the records already serve (in particular the empty set) runs the evaluation itself
-    (`servingDetached_served`). The two writes are steps of the input records. C#:
-    `EvaluationBudget.EnterServing`. -/
-def servingDetached {α : Type} (owners : List Nat) (evaluation : EvalM α) : EvalM α :=
-  get >>= fun entered =>
-    -- Keep the membership decision in the field it controls. Evaluating an unrelated value or
-    -- publishing its cache entry does not inspect the wired owners of a structural receiver.
-    let served := owners.all entered.cellInputs.serving.contains
-    cellInputsStep (fun inputs => .ok ((), { inputs with serving :=
-      if served then inputs.serving else owners ++ inputs.serving })) >>= fun _ =>
-    evalAttempt evaluation >>= fun outcome =>
-    cellInputsStep (fun inputs => .ok ((), { inputs with serving :=
-      if served then inputs.serving else entered.cellInputs.serving })) >>= fun _ =>
-    match outcome with
-    | .ok value => pure value
-    | .error err => throw err
-
 def recordParameterActivation (names : List Ident) (ctx : EvalCtx) (env : ValEnv) : EvalM Nat := do
   let state <- get
   let id := state.lexicalActivations.size
@@ -5391,7 +4899,7 @@ def capturedParameter (name : Ident) (ctx : EvalCtx) : CapturedParameter :=
         | none => .own
         | some owner =>
             match owner.activation with
-            | some id => if ctx.isDetached id then .unavailable else .activation id
+            | some id => .activation id
             | none => .unavailable
   | _, _ => .own
 
@@ -5410,16 +4918,12 @@ def capturedParameter (name : Ident) (ctx : EvalCtx) : CapturedParameter :=
       row (`supplyNeed`): the supply fails while it is formed, whether or not the receiving
       parameter is ever demanded. Any other supplied computation stays a suspended cell (call by
       need): `F(y + 1)` refuses only when the callee demands that argument.
-    It changes no evaluator state but one: a read through an activation inside a retained
-    binding cell's computation is that cell's INPUT READ, recorded on the cell with the refusal a
-    context detaching the activation reports here (`noteCellInput`, ledger R-1; nothing at all in a
-    context outside every cell's computation). -/
+    It changes no evaluator state. -/
 def capturedParameterActivation? (name : Ident) (ctx : EvalCtx) : EvalM (Option ParameterActivation) := do
   match capturedParameter name ctx with
   | .own => pure none
   | .unavailable => throw (Error.unknownName name)
   | .activation id => do
-      noteCellInput ctx id (Error.unknownName name)
       pure ((<- get).lexicalActivations[id]?)
 
 def parameterContext (name : Ident) (ctx : EvalCtx) (env : ValEnv) : EvalM (EvalCtx × ValEnv) := do
@@ -5511,27 +5015,14 @@ def spreadCollectorSlice? (operand : Expr) (caller : EvalCtx) : EvalM (Option (L
     chain (`anchorChain`), and each must be ACTIVATED there: a static owner that anchoring cannot
     reach (one above an activated level of the container's chain) refuses the access. So an
     accepted member's reads use its owner's snapshot, never a shadowing dynamic binding. An absent
-    owner refuses the access.
-    A DETACHED owner activation refused it too until the owner decision of 2026-12-12 (option B),
-    which deleted detached evaluation: since then every activation is usable (`EvalCtx.usableActivation`
-    is `Option.isSome` in every context), and what follows describes the former rule
-    (EXPORTED-DETACHED, November 2026): inside an exported evaluation the activations of its enclosing
-    calls that existed when it started are identities, never inputs, so a local-only member one of
-    them owns is inaccessible — the same `localOnlyProperty` report (`EvalCtx.isDetached`; the
-    level of a returned callable still supplies its members' required activations when those
-    owners are usable in the reading context). `lexicalChainContains` needs no watermark of its own: the
-    level it accepts carries the owner's own activation (`compatibleActivations`), which this test
-    has already found usable.
+    owner refuses the access. (Until the owner decision of 2026-12-12, option B, an owner activation
+    that an exported evaluation DETACHED refused it too; that decision deleted detached evaluation, and
+    its bookkeeping was removed on 2026-12-13.)
     `.localConditional` is never assigned to a `PropDef`; declared by a host, it is
-    inaccessible. An ADMITTED access of a local-only member used its owners' activations, the
-    evidence `reads`: on the structural routes, and for an `open`-provided name where the selected
-    member is consumed (`noteOpenAccess`), it is an input read of the retained cell whose computation
-    makes it (`noteMemberAccess`, ledger R-1); an `open` target's step is reported by the resolution
-    (`OpenAdmission`) and noted where a selection through its level is consumed (`noteOpenAdmission`).
-    The verdict alone is `memberAccessible?`. Before the two were one decision, the evidence came from a
-    second owner resolution; `KatLangArityLaws/MemberAdmission.lean` proves the verdict and the evidence
-    equal to the former definitions on every input. C#: the owner walk `Evaluator.AccessOwnersUsable`,
-    which judges and collects the serials, under `Evaluator.IsAccessibleFrom`. -/
+    inaccessible. The evidence `reads` are the activations an admitted access used; no evaluator site
+    reads them since the input records of retained cells (ledger R-1) were removed on 2026-12-13.
+    The verdict alone is `memberAccessible?`; `KatLangArityLaws/MemberAdmission.lean` states its
+    corners. C#: the owner walk `Evaluator.AccessOwnersUsable` under `Evaluator.IsAccessibleFrom`. -/
 def admitMember? (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : Option (List Nat) :=
   match p.exposure with
   | .exported => some []
@@ -5545,13 +5036,13 @@ def admitMember? (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : Option 
           | some requirements => requirements.mapM fun (name, depth) =>
               match depth >>= declaringScope.ancestor? with
               | some owner =>
-                  if owner.params.contains name && ctx.usableActivation owner.activation && lexicalChainContains ctx owner
+                  if owner.params.contains name && owner.activation.isSome && lexicalChainContains ctx owner
                   then owner.activation else none
               | none => none
           | none => required.mapM fun name =>
               match requiredParameterOwner? declaringScope name with
               | some owner =>
-                  if ctx.usableActivation owner.activation && lexicalChainContains ctx owner
+                  if owner.activation.isSome && lexicalChainContains ctx owner
                   then owner.activation else none
               | none => none
 
@@ -5573,81 +5064,6 @@ theorem admitMember?_of_memberAccessible? {ctx : EvalCtx} {container : Algorithm
     (h : memberAccessible? ctx container p = true) :
     ∃ reads, admitMember? ctx container p = some reads :=
   Option.isSome_iff_exists.mp h
-
-/-- THE MEMBER ACCESS'S INPUT READ (ledger R-1, November 2026): an access of a local-only member that
-    THE member admission ADMITTED (`admitMember?`) used the owner activations of its evidence `reads`,
-    so inside a retained cell's computation it records all of them, with the refusal `refusal` the site
-    reports where the member is inaccessible (`noteCellInput`): a reader that detaches an owner is
-    refused the cell exactly as its own access would be, whether or not the member's body ever reads the
-    owner's parameter. The caller passes the evidence of the admission that dominates it, never a second
-    owner resolution. Outside every retained cell's computation it does nothing
-    (`noteMemberAccess_unmarked`), and an exported member's evidence is empty. Called after the
-    admissions on the STRUCTURAL routes — a dot access (`EvalBody.evalDotCallCounted` and the plan
-    route's `classifyPlanRouteWith`, with the evidence the selection carries, `DotSelection.member`;
-    `EvalBody.resolveDotReceiver?`, `EvalBody.projectNeedStructuralMember`) and a static alias path step
-    (`aliasStepNavigateWith`) — and, for an `open`-PROVIDED name, where the selected member is consumed
-    (`noteOpenAccess` in `lookupLexicalPropertyNoted`): the lexical lookup that admitted it is a
-    state-free judgment of the model (`KatLangArityLaws/MemberSettled.lean`,
-    `sf_lookupLexicalPropertyRaw`), so it only reports the admission with its evidence
-    (`ResolvedProperty.openAccess`). The member steps of an `open` TARGET's path (`openNavigateWith`,
-    `resolveAlgForOpen`) are checked by the same state-free resolution, which reports them as
-    `OpenAdmission`s; their reads are made by the same writer step where a selection through the level
-    is consumed (`noteOpenAdmission`, ledger R-1, the `open`-target rule). C#:
-    `Evaluator.AliasCellInputs.AdmitMemberAccess` in `IsAccessibleFrom`. -/
-def noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) : EvalM Unit :=
-  match ctx.inputRecord with
-  | none => pure ()
-  | some cell =>
-      cellInputsStep fun inputs => inputs.noteReads cell reads refusal
-
-theorem noteMemberAccess_unmarked (ctx : EvalCtx) (reads : List Nat) (refusal : Error)
-    (h : ctx.inputRecord = none) : noteMemberAccess ctx reads refusal = pure () := by
-  unfold noteMemberAccess
-  rw [h]
-
-/-- ONE ADMITTED OPEN-TARGET STEP (ledger R-1, the `open`-target rule, owner decision November 2026,
-    Option C of `docs/design/r1-open-target-owner-decision-brief-2026-11.md`): an access of a member
-    step of an `open` TARGET's path — a dotted step (`resolveAlgForOpen`) or a step of a crossed
-    transparent reference's static path (`openNavigateWith`) — that THE member admission
-    (`admitMember?`) admitted in the consulted level's context while the target was resolved: the owner
-    activations the access used (`reads`, that admission's evidence) and the refusal the step reports
-    where it is inaccessible (`refusal`: `localOnlyProperty` naming the step's receiver as written and
-    the step's member, under the `open`'s frame, `OpenAdmission.underOpen`). An access that used no
-    activation — an exported step — is no admission (`openAdmissionOf`). The resolution only REPORTS its
-    admissions, in resolution order, with its result; the evaluation that CONSUMES a selection made
-    through the level notes them (`noteOpenAdmission`, from `noteOpenAccess`), never the resolution
-    itself. The same pair carries the admission of the member an `open` PROVIDES
-    (`ResolvedProperty.openAccess`), whose evidence may be empty. C#: `Evaluator.OpenTargetAdmission`. -/
-structure OpenAdmission where
-  reads   : List Nat
-  refusal : Error
-  deriving Repr
-
-/-- The admission an access that THE member admission admitted with the evidence `reads`
-    (`admitMember?`) reports, with the refusal `refusal`: none when the access used no activation (an
-    exported member, or a local-only one with no requirement), one admission otherwise. -/
-def openAdmissionOf (reads : List Nat) (refusal : Error) : List OpenAdmission :=
-  match reads with
-  | [] => []
-  | reads => [{ reads := reads, refusal := refusal }]
-
-/-- THE OPEN TARGET'S INPUT READ (ledger R-1, the `open`-target rule, November 2026): an admitted
-    `open`-target step (`OpenAdmission`) that a consumed selection depended on — every target of every
-    level the lookup consulted resolved before the name was selected — used its owner activations, so
-    inside a retained cell's computation it is an input read through all of them, exactly as an admitted
-    member access is (`noteMemberAccess`: one `CellRecords.noteReads` step, refused in the state it
-    started from with the step's own refusal when one of them is late-refused). Outside every retained
-    cell's computation it does nothing (`noteOpenAdmission_unmarked`). C#:
-    `Evaluator.AdmitOpenTargetSteps` over `AliasCellInputs.AdmitMemberAccess`. -/
-def noteOpenAdmission (ctx : EvalCtx) (admission : OpenAdmission) : EvalM Unit :=
-  match ctx.inputRecord with
-  | none => pure ()
-  | some cell => cellInputsStep fun inputs => inputs.noteReads cell admission.reads admission.refusal
-
-theorem noteOpenAdmission_unmarked (ctx : EvalCtx) (admission : OpenAdmission)
-    (h : ctx.inputRecord = none) : noteOpenAdmission ctx admission = pure () := by
-  unfold noteOpenAdmission
-  rw [h]
 
 
 def wireToCaller (ctx : EvalCtx) (a : Algorithm) : Algorithm :=
@@ -7030,25 +6446,13 @@ structure ResolvedOpen where
   deriving Repr
 
 /-- A resolved property-style access with the owner and binding retained for
-    zero-argument property cache keys.
-
-    `openAccess` is THE OPEN ROUTE'S ADMISSION (ledger R-1, November 2026): `some access` exactly when
-    an `open` PROVIDED the binding, whose member admission (`admitMember?`) admitted the selected member
-    at the reading site — `access.reads` is that admission's evidence (possibly empty) and
-    `access.refusal` what the law reports where the member is inaccessible (`lookupOpenProperties`) —
-    and `none` for a structural selection, which no access law judges.
-    `openAdmissions` are THE TARGET ADMISSIONS the selection depended on (ledger R-1, the `open`-target
-    rule, November 2026): every admitted local-only step of every target of every level the lookup
-    consulted, from the nearest level through the deciding one, in resolution order
-    (`lookupOpenPropertiesInChain`); empty for a structural selection. The lookup that sets both stays a
-    state-free judgment; the consumer of the selected member makes their input reads, the target
-    admissions first (`noteOpenAccess`). C#: `ResolvedLexicalProperty.Open` (`OpenSelection`). -/
+    zero-argument property cache keys. (Until 2026-12-13 a selection an `open` made also carried the
+    admissions of the accesses it depended on, the evidence of the input records of retained cells,
+    ledger R-1; they were removed with those records.) C#: `ResolvedLexicalProperty`. -/
 structure ResolvedProperty where
   owner   : Algorithm
   binding : PropDef
   alg     : Algorithm
-  openAccess : Option OpenAdmission := none
-  openAdmissions : List OpenAdmission := []
   deriving Repr
 
 /-- Where a STRUCTURE or INVOCATION alias chase ends (M4★, `EvalBody.resolveAliasChase`):
@@ -7675,53 +7079,6 @@ def nearestActivation? : Option ScopeCtx → Option Nat
       | some id => some id
       | none => nearestActivation? parent
 
-/-- THE ENCLOSING CALLS of a declaring chain (RETURNED CALLABLES ACROSS DETACHED READS, November
-    2026): the activation of every activated level of the chain, innermost first — the activations a
-    binding declared under it is evaluated INSIDE. The detached evaluation of an exported binding
-    detached exactly these (`EvalCtx.detach`'s `owners`, read off the binding's wired parent) until the
-    owner decision of 2026-12-12 (option B) deleted it.
-    Structural over the finite parent chain. C#: the detached scope walked by `Evaluator.IsDetached`. -/
-def chainActivations : Option ScopeCtx → List Nat
-  | none => []
-  | some (.mk parent _ _ _ _ _ activation _) =>
-      match activation with
-      | some id => id :: chainActivations parent
-      | none => chainActivations parent
-
-/-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-    evaluation: it has no caller, and no activation is detached. As it was defined:
-    THE LOCAL-ONLY READ REFUSAL (EXPORTED-DETACHED, November 2026): whether a property-style read
-    of the local-only `binding`, wired as `resolvedAlgorithm`, is keyed on a DETACHED activation
-    in `ctx` — the nearest activated level of its declaring chain encloses a binding whose detached
-    evaluation the context is inside and was recorded before that evaluation started
-    (`EvalCtx.isDetached`). Its entry is then a value of an enclosing call that the running exported
-    evaluation must not depend on, so the read is refused BEFORE the cache is consulted: a HIT is
-    refused exactly like a miss, which no evaluation would expose. An exported binding is never
-    refused, and neither is a local-only one whose keying activation the exported evaluation
-    itself recorded, nor one keyed on the activation behind a callable another computation
-    returned (a level that encloses no binding being evaluated detached).
-    C#: the check that opens `Evaluator.GetOrEvaluateZeroArgPropertyResultCore`. -/
-def localOnlyReadRefused (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) : Bool :=
-  !binding.exposure.isExported &&
-    match nearestActivation? resolvedAlgorithm.parent with
-    | some id => ctx.isDetached id
-    | none => false
-
-/-- The object description of a refused detached read's `localOnlyProperty` report: the read names
-    no receiver, so it names the situation. Presentation only. -/
-def detachedReadDescription : String := "an enclosing call"
-
-/-- The local-only read's INPUT READ (ledger R-1, November 2026): an admitted property-style read of
-    the local-only `binding`, wired as `resolvedAlgorithm`, reads the entry its key's activation —
-    the nearest activated level of the declaring chain — keys, so inside a retained cell's
-    computation it is an input read through that activation, with the refusal `localOnlyReadRefused`
-    reports where it is detached (`noteCellInput`). A chain with no activated level keys nothing on an
-    activation and records nothing. C#: the note in `Evaluator.GetOrEvaluateZeroArgPropertyResultCore`. -/
-def noteLocalOnlyRead (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) : EvalM Unit :=
-  match nearestActivation? resolvedAlgorithm.parent with
-  | some id => noteCellInput ctx id (Error.localOnlyProperty detachedReadDescription binding.name binding.exposure)
-  | none => pure ()
-
 def applySequenceBuiltinEmptyPolicy (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (collected : CollectedSequenceBuiltinInput) : EvalM CollectedSequenceBuiltinInput :=
   match metadata.emptyPolicy with
@@ -8178,30 +7535,24 @@ def openStructureFuel (a : Algorithm) : Nat :=
     open's site; `none` when the path ends in the `.Algorithm` intrinsic on a structural miss (a runtime
     link, its own namespace). An inaccessible or branch-only member names the step's RECEIVER as written
     (`receiverName`, the path's head extended by each step), as every navigation does: `open A` with
-    `A = G.Sub` reports what `open G.Sub` reports. With the endpoint it returns the walk's ADMISSIONS
-    (ledger R-1, the `open`-target rule): each receiver's own, then the step's (`openAdmissionOf` over
-    the evidence of the step's admission, `admitMember?`), then the rest of the path's — the order the
-    walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. C#: the
-    navigation loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
+    `A = G.Sub` reports what `open G.Sub` reports. C#: the navigation loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
     `(inline library)` here, `{...}` in C# — at every navigation site; the object description is a
     rendered description, `docs/design/differential-observations.md`.) -/
-def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)) (ctx : EvalCtx)
-    (notStatic : Error) : Algorithm → String → List Ident → EvalM (Option Algorithm × List OpenAdmission)
-  | value, _, [] => pure (some value, [])
+def openNavigateWith (structureOf : Algorithm → EvalM Algorithm) (ctx : EvalCtx)
+    (notStatic : Error) : Algorithm → String → List Ident → EvalM (Option Algorithm)
+  | value, _, [] => pure (some value)
   | value, receiverName, member :: rest => do
-      let (receiver, walked) <- structureOf value
+      let receiver <- structureOf value
       match Algorithm.lookupPropDefAny? receiver member with
       | some prop =>
           match admitMember? ctx receiver prop with
           | none => .error (Error.localOnlyProperty receiverName member prop.exposure)
-          | some reads => do
-            let (endpoint, later) <- openNavigateWith structureOf ctx notStatic (childOfInContext receiver prop.alg ctx)
+          | some _ =>
+            openNavigateWith structureOf ctx notStatic (childOfInContext receiver prop.alg ctx)
               (receiverName ++ "." ++ member) rest
-            pure (endpoint, walked ++ openAdmissionOf reads
-              (Error.localOnlyProperty receiverName member prop.exposure) ++ later)
       | none =>
           -- `X.Algorithm` on a structural miss is the intrinsic: a runtime link.
-          if member == "Algorithm" then pure (none, walked)
+          if member == "Algorithm" then pure none
           else if Algorithm.conditionalBranchesDefineProperty receiver member then
             .error (Error.localOnlyProperty receiverName member .localConditional)
           else .error notStatic
@@ -8214,20 +7565,18 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
     only an open provides is unresolved (`unknownName`). A structural CARRIER is its own namespace
     (its own public declarations; its output is never evaluated), and so is a RUNTIME reference — a
     parameter row, a parameter-rooted path, an `.Algorithm` link on the intrinsic route: its own,
-    empty, namespace, so nothing is opened dynamically. Every non-alias is itself. With the structure it
-    returns the ADMISSIONS of the reference paths it crossed (ledger R-1, the `open`-target rule;
-    `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing. C#:
+    empty, namespace, so nothing is opened dynamically. Every non-alias is itself. C#:
     `Evaluator.OpenStructure`, whose `LookupLexicalDirect` is the same one walk. -/
-def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List OpenAdmission)
+def openStructure : Nat → EvalCtx → Algorithm → EvalM Algorithm
   | 0, _, a =>
       match a with
       | .alias _ _ _ _ _ true => .error (Error.illegalInEval aliasCycleMessage)
-      | _ => pure (a, [])
+      | _ => pure a
   | fuel + 1, ctx, a =>
       match a with
       | .alias _ _ _ target _ true =>
           match Expr.staticAliasPath? target with
-          | none => pure (a, [])
+          | none => pure a
           | some (head, steps) => do
               let notStatic : Error := Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName target))
               let start <- match head with
@@ -8238,11 +7587,9 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
                 | .algorithmExpr block => pure (childOfInContext a block ctx)
                 | _ => .error notStatic
               match <- openNavigateWith (fun value => openStructure fuel ctx value) ctx notStatic start (openExprName head) steps with
-              | (none, walked) => pure (a, walked)
-              | (some value, walked) => do
-                  let (provider, later) <- openStructure fuel ctx value
-                  pure (provider, walked ++ later)
-      | _ => pure (a, [])
+              | none => pure a
+              | some value => openStructure fuel ctx value
+      | _ => pure a
 
 /-- Algorithm resolution using only direct lexical lookup (no opens).
     Used for resolving open expressions to avoid circularity.
@@ -8284,17 +7631,14 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
     - Structural access `Lib.PrivateSub.X` in code → OK (uses Algorithm.lookupProp, sees private)
     - `open Lib` does NOT expose private properties of Lib (filtered by lookupOpenProperties)
 
-    With the target it returns the path's ADMISSIONS (ledger R-1, the `open`-target rule): the
-    receiver path's, the crossed references' (`openStructure`), then the step's own
-    (`openAdmissionOf` over the evidence of its admission, `admitMember?`), in traversal order. A head
-    admits nothing. C#: `Evaluator.ResolveOpenPropAccess`. -/
-def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
+    C#: `Evaluator.ResolveOpenPropAccess`. -/
+def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM Algorithm := do
   -- This match mirrors `Expr.openForm?` case-for-case (algorithmExpr /
   -- resolve / no-arg dotCall / reject-the-rest) but matches the
   -- expression directly so the dotted-path recursion is visibly structural.
   -- Keep the two in sync.
   match e with
-  | .algorithmExpr a => pure (wireOpenBlockToGlobalScope ctx a, [])
+  | .algorithmExpr a => pure (wireOpenBlockToGlobalScope ctx a)
   -- A capture is a value boundary, never algorithm/namespace identity:
   -- `open` consumes algorithm identity, so a captured target such as
   -- `open (M, N)` is not openable. Top-level capture targets are already
@@ -8308,15 +7652,15 @@ def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List Open
       match lookupInParentsDirect (scopeInContext a ctx) n with
       | some r =>
           if r.isBuiltin then .error (Error.illegalInOpen s!"builtin '{n}'")
-          else pure (r, [])
+          else pure r
       | none => .error (Error.unknownName n)
     | [] => .error (Error.unknownName n)
   -- Only argumentless dot paths resolve as open targets. Grace-marked open
   -- targets are rejected by the C# front end before Lean encoding.
   | .dotMember o n _ none => do
     -- A transparent reference receiver is navigated as its target (OD-C), resolved without opens.
-    let (receiver, path) <- resolveAlgForOpen o ctx
-    let (a, crossed) <- openStructure (openStructureFuel receiver) ctx receiver
+    let receiver <- resolveAlgForOpen o ctx
+    let a <- openStructure (openStructureFuel receiver) ctx receiver
     -- First check if property exists at all so ownership still wins over opens.
     match Algorithm.lookupPropDefAny? a n with
     | some p =>
@@ -8327,11 +7671,10 @@ def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List Open
         -- Open paths select public members before checking contextual accessibility.
         else match admitMember? ctx a p with
         | none => .error (Error.localOnlyProperty (openExprName o) n p.exposure)
-        | some reads =>
+        | some _ =>
           -- Property exists; check if it's public
           match Algorithm.lookupPublicProp a n with
-          | some publicAlg => pure (childOfInContext a publicAlg ctx,
-              path ++ crossed ++ openAdmissionOf reads (Error.localOnlyProperty (openExprName o) n p.exposure))
+          | some publicAlg => pure (childOfInContext a publicAlg ctx)
           | none   => .error (Error.notPublicProperty (openExprName o) n)
     | none =>
         if Algorithm.conditionalBranchesDefineProperty a n then
@@ -8368,27 +7711,18 @@ def Expr.openTargetHead : Expr → Expr
 /-- Apply MOD-04 to the final provider. An ordinary algorithm must have zero input patterns
     because opening creates no activation to bind them. A parameterized intermediate can
     still supply an accessible member by identity: `open Lib.Sub` with `Lib(p)` can open
-    a self-contained `Sub`. With the provider it returns the target's ADMISSIONS (ledger R-1, the
-    `open`-target rule): its path's (`resolveAlgForOpen`), then those of the reference paths its
-    structure crosses (`openStructure`); a refused target reports none.
-    C#: `Evaluator.ResolveOpen`. -/
-def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
+    a self-contained `Sub`. C#: `Evaluator.ResolveOpen`. -/
+def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM Algorithm := do
   -- OD-C (M4★): a transparent reference opens its TARGET's namespace, under the target's own
   -- provider identity (so `open A, Lib` with `A = Lib` is ONE provider).
-  let (target, path) <- resolveAlgForOpen e ctx
-  let (provider, crossed) <- openStructure (openStructureFuel target) ctx target
+  let target <- resolveAlgForOpen e ctx
+  let provider <- openStructure (openStructureFuel target) ctx target
   if provider.isBuiltin then
     .error (Error.illegalInOpen s!"builtin '{openExprName e}'")
   else if provider.requiresArguments then
     .error (Error.illegalInOpen (openTargetRequiresArgumentsMessage (openExprName e) provider))
   else
-    pure (provider, path ++ crossed)
-
-/-- An admission the target of the `open` written `key` reports (ledger R-1, the `open`-target rule):
-    its refusal under that `open`'s frame — the refusal the reader's own resolution of the target
-    reports, `resolveAllOpens`'s `withCtx (CtxMsg.openMsg key)`. -/
-def OpenAdmission.underOpen (key : String) (admission : OpenAdmission) : OpenAdmission :=
-  { admission with refusal := Error.withContext (CtxMsg.openMsg key) admission.refusal }
+    pure provider
 
 /-- Resolve all opens of an algorithm upfront: the level's PROVIDERS, each counted once.
     Q-19 D-I (decided 2026-10-06): written targets that resolve to the same semantic
@@ -8402,12 +7736,8 @@ def OpenAdmission.underOpen (key : String) (admission : OpenAdmission) : OpenAdm
     (`openExprName`; inline block heads, dotted paths from them included, are keyed by
     position) is skipped before resolution as a pure optimization — it resolves the same
     target. Validates all open expressions first for fail-fast diagnostics.
-    With the providers it returns the level's ADMISSIONS (ledger R-1, the `open`-target rule): each
-    resolved target's (`resolveOpen`) under its `open`'s frame (`OpenAdmission.underOpen`), targets in
-    resolution order, gathered BEFORE the providers are counted, so two differently written targets of
-    one provider keep the admissions of both walks (a repeated written key makes one walk).
     C#: `Evaluator.ResolveAllOpens`. -/
-def resolveAllOpens (a : Algorithm) (ctx : EvalCtx) : EvalM (List ResolvedOpen × List OpenAdmission) := do
+def resolveAllOpens (a : Algorithm) (ctx : EvalCtx) : EvalM (List ResolvedOpen) := do
   let rawOpens := Algorithm.opens a
   -- Skip a repeated written-target key (it resolves the same target); inline blocks use
   -- positional keys, so this never merges two written blocks.
@@ -8436,13 +7766,12 @@ def resolveAllOpens (a : Algorithm) (ctx : EvalCtx) : EvalM (List ResolvedOpen �
   -- passed the run's identification) is its own provider — C# compares declarations by
   -- reference, so an unidentified declaration is never another's.
   let resolved <- acc.mapM (fun (key, e) => do
-    let (lib, admissions) <- withCtx (CtxMsg.openMsg key) (resolveOpen e ctx)
-    pure ({ key := key, expr := e, lib := lib : ResolvedOpen }, admissions.map (OpenAdmission.underOpen key)))
-  let providers := (resolved.map Prod.fst).foldl (fun (providers : List ResolvedOpen) r =>
+    let lib <- withCtx (CtxMsg.openMsg key) (resolveOpen e ctx)
+    pure { key := key, expr := e, lib := lib : ResolvedOpen })
+  pure (resolved.foldl (fun (providers : List ResolvedOpen) r =>
     if r.lib.declarationId.isSome
         && providers.any (fun p => sameRepeatedCallableIdentity p.lib r.lib) then providers
-    else providers ++ [r]) []
-  pure (providers, resolved.flatMap Prod.snd)
+    else providers ++ [r]) [])
 
 /-- Lookup in opened namespaces with ambiguity error — the ONE open-lookup
     implementation in the ownership-first chain. It returns the full
@@ -8452,21 +7781,17 @@ def resolveAllOpens (a : Algorithm) (ctx : EvalCtx) : EvalM (List ResolvedOpen �
     Ordering rule: opens are searched in declaration order (first wins for
     single-provider lookups; multiple providers trigger ambiguousOpen).
     Only public properties are visible through opens.
-    Returns, with the level's target ADMISSIONS (`resolveAllOpens`; ledger R-1, the `open`-target rule):
-      * ok (none, admissions)      if no open provides `name` publicly — the admissions of a level the
-                                   lookup consulted without deciding, which a later level's selection
-                                   carries (`lookupOpenPropertiesInChain`)
-      * ok (some prop, admissions) if exactly one open provides it publicly (alg wired to library parent),
-                                   carrying the admission of the access (`ResolvedProperty.openAccess`:
-                                   the evidence of `admitMember?` and the refusal it reports otherwise)
-      * error ambiguousOpen if multiple opens provide it publicly (no admission: a failed lookup)
-    The lookup stays a state-free judgment (`MemberSettled.sf_lookupOpenProperties`): the admitted
-    accesses' input reads inside a retained cell's computation (ledger R-1) are made where the selected
-    member is consumed (`noteOpenAccess`), never here. -/
+    Returns:
+      * ok none             if no open provides `name` publicly
+      * ok (some prop)      if exactly one open provides it publicly (alg wired to library parent) and
+                            the member admission (`admitMember?`) admits it from the site
+      * error localOnlyProperty if exactly one provides it and the admission refuses it
+      * error ambiguousOpen if multiple opens provide it publicly
+    The lookup is a state-free judgment (`MemberSettled.sf_lookupOpenProperties`). -/
 def lookupOpenProperties (a : Algorithm) (name : Ident) (ctx : EvalCtx)
-    : EvalM (Option ResolvedProperty × List OpenAdmission) := do
+    : EvalM (Option ResolvedProperty) := do
   let ctx' := { ctx.push a with headScope := some (scopeInContext a ctx) }
-  let (resolvedOpens, admissions) <- resolveAllOpens a ctx'
+  let resolvedOpens <- resolveAllOpens a ctx'
   let mut hits : List OpenPropertyHit := []
   for ri in resolvedOpens do
     match Algorithm.lookupPropDefPublic? ri.lib name with
@@ -8490,12 +7815,11 @@ def lookupOpenProperties (a : Algorithm) (name : Ident) (ctx : EvalCtx)
   -- on exposure, which is what lets the surface layer reproduce the selection before
   -- exposure is classified.
   match hits with
-  | [] => pure (none, admissions)
+  | [] => pure none
   | [h] =>
       let refusal := Error.localOnlyProperty h.provider name h.property.binding.exposure
       match admitMember? ctx h.property.owner h.property.binding with
-      | some reads =>
-          pure (some { h.property with openAccess := some { reads := reads, refusal := refusal } }, admissions)
+      | some _ => pure (some h.property)
       | none => .error refusal
   | hs => .error (Error.ambiguousOpen name (hs.map (fun hit => hit.provider)))
 
@@ -8537,35 +7861,26 @@ def lookupInParentsStructuralProperty (sc : ScopeCtx) (name : Ident)
     }
 
 /-- Open-based lookup in parent chain (helper for lookupOpenPropertiesInChain): the first enclosing
-    level, from `sc` outward, whose opens provide `name`, with the target ADMISSIONS of every level the
-    walk consulted (ledger R-1, the `open`-target rule) — nearest first, through the deciding level. -/
+    level, from `sc` outward, whose opens provide `name`. -/
 def lookupOpenPropertiesInParentChain (sc : ScopeCtx) (name : Ident)
-    (ctx : EvalCtx) : EvalM (Option ResolvedProperty × List OpenAdmission) := do
+    (ctx : EvalCtx) : EvalM (Option ResolvedProperty) := do
   let tempAlg := Algorithm.forOpens sc
   match (<- lookupOpenProperties tempAlg name ctx) with
-  | (some r, level) => pure (some r, level)
-  | (none, level) =>
+  | some r => pure (some r)
+  | none =>
       match sc with
-      | .mk (some sc') _ _ _ _ _ _ _ => do
-          let (found, later) <- lookupOpenPropertiesInParentChain sc' name ctx
-          pure (found, level ++ later)
-      | .mk none _ _ _ _ _ _ _       => pure (none, level)
+      | .mk (some sc') _ _ _ _ _ _ _ => lookupOpenPropertiesInParentChain sc' name ctx
+      | .mk none _ _ _ _ _ _ _       => pure none
 
 /-- Open-based lookup across the algorithm chain (current first, then parents).
-    Checks opens at each level of the parent chain as fallback. A selection carries the target
-    ADMISSIONS of every level the lookup consulted, the head's first, through the deciding level
-    (`ResolvedProperty.openAdmissions`; ledger R-1, the `open`-target rule): a consulted level that does
-    not provide the name still contributes its own. A miss carries none — nothing consumes it. -/
+    Checks opens at each level of the parent chain as fallback. -/
 def lookupOpenPropertiesInChain (a : Algorithm) (name : Ident)
     (ctx : EvalCtx) : EvalM (Option ResolvedProperty) := do
   match (<- lookupOpenProperties a name ctx) with
-  | (some r, level) => pure (some { r with openAdmissions := level })
-  | (none, level) =>
+  | some r => pure (some r)
+  | none =>
       match Algorithm.parent a with
-      | some sc => do
-          match (<- lookupOpenPropertiesInParentChain sc name ctx) with
-          | (some r, later) => pure (some { r with openAdmissions := level ++ later })
-          | (none, _) => pure none
+      | some sc => lookupOpenPropertiesInParentChain sc name ctx
       | none    => pure none
 
 /-- Full lexical lookup with ownership-first model — the CANONICAL chain:
@@ -8582,12 +7897,10 @@ def lookupOpenPropertiesInChain (a : Algorithm) (name : Ident)
     which reads it through its STRUCTURE, so a transparent reference navigates
     its target's declarations, M4★), the supplied-cell projection, and alias
     resolution itself (`resolveAliasStepWith`); every other consumer reads it
-    through `lookupLexicalProperty`, which makes it callable. An evaluation that
-    consumes the selection reads it through `lookupLexicalPropertyNoted`, which adds
-    the input reads of the accesses an `open` admitted — the consulted levels' target
-    admissions (`ResolvedProperty.openAdmissions`) and the provided member's (ledger R-1);
-    this lookup itself reads and writes no state (`MemberSettled.sf_lookupLexicalPropertyRaw`).
-    C#: `Evaluator.LookupLexicalRaw`. -/
+    through `lookupLexicalProperty`, which makes it callable. The lookup reads and writes no state
+    (`MemberSettled.sf_lookupLexicalPropertyRaw`). (Until 2026-12-13 an evaluation that consumed the
+    selection read it through a noting wrapper, which recorded the accesses an `open` admitted as
+    input reads of retained cells, ledger R-1.) C#: `Evaluator.LookupLexicalRaw`. -/
 def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
     : EvalM ResolvedProperty := do
   match Algorithm.lookupPropDefAny? a name with
@@ -8611,88 +7924,9 @@ def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
           | some r => pure r
           | none   => .error (Error.unknownName name)
 
-/-- THE OPEN ROUTE'S INPUT READS (ledger R-1, November 2026): a binding the lexical lookup selected
-    through an `open` (`ResolvedProperty.openAccess`) passed that route's member admission at the
-    reading site, so the access used the owner activations of the admission's evidence — whether or
-    not the member's body ever reads the owner's parameter — and inside a retained cell's computation
-    it is an input read through each of them (`noteMemberAccess` over that evidence, never a second
-    owner resolution), with the refusal the open route reports where the member is inaccessible: a
-    reader that detaches the owner is refused the cell exactly as its own use of the name would be.
-    THE TARGET ADMISSIONS COME FIRST (the `open`-target rule, owner decision November 2026, Option C):
-    the selection was possible only because every target of every level the lookup consulted
-    resolved — fail-fast, before any name is selected — so each admitted
-    local-only step of those targets (`ResolvedProperty.openAdmissions`: levels nearest first, targets in
-    resolution order, steps in traversal order) is an input read too, noted in that order
-    (`noteOpenAdmission`) before the member: a reader that detaches a step's owner is refused with the
-    step's own `localOnlyProperty`, the refusal its own resolution of the target reports. A structural
-    selection notes nothing: no access law judges it. The notes belong to the evaluation that CONSUMES
-    the selected member (`lookupLexicalPropertyNoted`), never to the lookup, which stays a state-free
-    judgment (`MemberSettled.sf_lookupLexicalPropertyRaw`), so a failed lookup — an ambiguity, a refused
-    target, an unknown name — notes nothing, and neither does a raw re-read. Outside every retained
-    cell's computation it does nothing (`noteOpenAccess_unmarked`). C#: `Evaluator.AdmitOpenAccess`. -/
-def noteOpenAccess (ctx : EvalCtx) (resolved : ResolvedProperty) : EvalM Unit :=
-  match resolved.openAccess with
-  | some access => do
-      resolved.openAdmissions.forM (noteOpenAdmission ctx)
-      noteMemberAccess ctx access.reads access.refusal
-  | none => pure ()
-
-/-- The target admissions' notes outside every retained cell's computation: nothing. -/
-theorem noteOpenAdmissions_unmarked (ctx : EvalCtx) (admissions : List OpenAdmission)
-    (h : ctx.inputRecord = none) : admissions.forM (noteOpenAdmission ctx) = pure () := by
-  induction admissions with
-  | nil => rfl
-  | cons admission rest ih =>
-    show (noteOpenAdmission ctx admission >>= fun _ => rest.forM (noteOpenAdmission ctx)) = pure ()
-    rw [noteOpenAdmission_unmarked _ _ h, ih]
-    rfl
-
-theorem noteOpenAccess_unmarked (ctx : EvalCtx) (resolved : ResolvedProperty)
-    (h : ctx.inputRecord = none) : noteOpenAccess ctx resolved = pure () := by
-  unfold noteOpenAccess
-  split
-  · rw [noteOpenAdmissions_unmarked _ _ h, noteMemberAccess_unmarked _ _ _ h]
-    rfl
-  · rfl
-
-/-- THE LEXICAL SELECTION AN EVALUATION CONSUMES (ledger R-1, the `open` route, November 2026): the
-    ownership-first lexical lookup (`lookupLexicalPropertyRaw`), unchanged — the same selection, the
-    same provider order, the same state-free judgment — followed by the input read of the access an
-    `open` admitted (`noteOpenAccess`). Every evaluation that USES the selected binding selects through
-    it: the callable and VALUE lookups (`EvalBody.lookupLexicalProperty`,
-    `EvalBody.lookupLexicalValueProperty`), a supplied name's projection (`EvalBody.projectNeedWritten`),
-    a receiver head (`EvalBody.resolveDotReceiver?`, `EvalBody.projectNeedStructuralMember`), the
-    `.string` receiver (`EvalBody.evalDotStringReceiverValue`), an alias's static step and its route
-    decision (`staticPathSelectWith`, `aliasRouteIsIntrinsicWith`). A re-read that consumes nothing — the
-    publication identity of a callee the callee law already selected (`EvalBody.writtenCalleeBinding?`)
-    and the surface layer's promotion probe (`shouldTreatAsImplicitParam`) — keeps the raw lookup.
-    Outside every retained cell's computation it IS the raw lookup (`lookupLexicalPropertyNoted_unmarked`).
-    C#: `Evaluator.LookupLexicalNoted`. -/
-def lookupLexicalPropertyNoted (a : Algorithm) (name : Ident) (ctx : EvalCtx) : EvalM ResolvedProperty := do
-  let resolved <- lookupLexicalPropertyRaw a name ctx
-  noteOpenAccess ctx resolved
-  pure resolved
-
-theorem lookupLexicalPropertyNoted_unmarked (a : Algorithm) (name : Ident) (ctx : EvalCtx)
-    (h : ctx.inputRecord = none) :
-    lookupLexicalPropertyNoted a name ctx = lookupLexicalPropertyRaw a name ctx := by
-  have hnote : (fun resolved => noteOpenAccess ctx resolved >>= fun _ => (pure resolved : EvalM ResolvedProperty)) =
-      fun resolved => pure resolved := by
-    funext resolved
-    rw [noteOpenAccess_unmarked _ _ h]
-    rfl
-  show (lookupLexicalPropertyRaw a name ctx >>= fun resolved =>
-      noteOpenAccess ctx resolved >>= fun _ => pure resolved) = _
-  rw [hnote]
-  cases lookupLexicalPropertyRaw a name ctx with
-  | mk run =>
-    show EvalM.mk (run >>= fun r => (pure r : ExceptT Error (StateM EvalState) ResolvedProperty)) = EvalM.mk run
-    rw [bind_pure]
-
 /-- The member steps of a static alias path (`resolveAliasStepWith`): each receiver read through
-    `structureOf`, each declared member wired to it and admitted from the site (`admitMember?`), whose
-    evidence the step's input read records (`noteMemberAccess`), the binding of the last member
-    selected (`last`). C#: `AliasChaseMachine.NavigatePath`. -/
+    `structureOf`, each declared member wired to it and admitted from the site (`admitMember?`), the
+    binding of the last member selected (`last`). C#: `AliasChaseMachine.NavigatePath`. -/
 def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (stepCtx : EvalCtx) (notStatic : Error) :
     Algorithm → Option ResolvedProperty → String → List Ident → EvalM (Option ResolvedProperty)
@@ -8703,8 +7937,7 @@ def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option
       | some p =>
           match admitMember? stepCtx receiver p with
           | none => .error (Error.localOnlyProperty receiverName member p.exposure)
-          | some reads => do
-            noteMemberAccess stepCtx reads (Error.localOnlyProperty receiverName member p.exposure)
+          | some _ => do
             let wired := childOfInContext receiver p.alg stepCtx
             aliasStepNavigateWith structureOf stepCtx notStatic wired
               (some { owner := receiver, binding := p, alg := wired }) (receiverName ++ "." ++ member) rest
@@ -8734,7 +7967,7 @@ def staticPathSelectWith (structureOf : Algorithm → EvalCtx → EvalM (Option 
   match Expr.staticAliasPath? target with
   | none => .error notStatic
   | some (.resolve name, steps) =>
-      let resolved <- lookupLexicalPropertyNoted owner name stepCtx
+      let resolved <- lookupLexicalPropertyRaw owner name stepCtx
       match <- aliasStepNavigateWith structureOf stepCtx notStatic resolved.alg (some resolved) name steps with
       | some found => pure found
       | none => .error notStatic
@@ -8908,68 +8141,15 @@ def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Opt
 def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
   (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
-/-- INERT since the owner decision of 2026-12-12 (option B with B1 (ii)), which deleted detached
-    evaluation: it has no caller (`aliasBindingCellRecorded` supplies an exported alias's row in
-    `EvalCtx.enterExportedCalculation` and a local-only one's in the using context). As it was defined:
-    THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (EXPORTED-DETACHED, November 2026; ledger R-1).
-    For an alias whose own property is `exported` (`aliasCellIsExported`) it is the DETACHED context:
-    its cell is (`aliasBindingCellKey_exported`) the alias's counterpart of an exported property
-    entry, so its row is supplied where an exported property is evaluated — every activation
-    recorded in `state` is an identity, an activation of the alias's declaring chain is no input,
-    and the cell's later VALUE demand and CALLABLE projection run under that watermark wherever they
-    happen. For a LOCAL-ONLY alias — one cell per
-    declaring binding context — it is the using context AT THE WATERMARK OF THE ALIAS'S DECLARING
-    LEVEL (`EvalCtx.reattach` at the nearest activation of its declaring chain, the activation its
-    key names): the row is that level's own binding, so its computation, and every part of it that
-    runs later, may use that level's inputs whichever reader reaches the row first. A reader inside
-    an exported evaluation entered since — a falsely exported sibling — therefore establishes the
-    very cell the level's own row would, and is judged where it reuses it (`reuseRetainedCell`):
-    the cell is never tied to the reader that happened to come first. A reader at the declaring
-    level's own watermark, and an alias with no activated declaring level, supply the row in the
-    using context, as before.
-    C#: the context `Evaluator.AliasBindingCell` supplies the row in. -/
-def aliasCellContext (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : EvalCtx :=
-  if aliasCellIsExported wired then ctx.detach state.lexicalActivations.size (chainActivations wired.parent)
-  else
-    match nearestActivation? wired.parent with
-    | some activation => ctx.reattach activation
-    | none => ctx
-
-/-- Since the owner decision of 2026-12-12 (option B) no reuse is refused: this refusal is still stored
-    in each record (`recordCellInputs`), and nothing reports it. As it was defined:
-    WHAT A DETACHED REUSE OF THE ALIAS'S BINDING CELL REPORTS (ledger R-1, `CellInputs.refusal`): the
-    alias's own name and declared exposure in `localOnlyProperty`, exported or local-only, with the
-    refusal's own reason `.namedAliasReuse` (owner decision of 2026-12-07): the exposure names the
-    declaration and does not explain the refusal. The description refers to the enclosing input on
-    which reuse depends. A root alias can record such an input too. An alias with no property of its
-    own has no name or exposure to report: it uses the placeholders `alias` and `.localConditional`,
-    and the reason `.unnamedAliasReuse` (owner decision of 2026-12-04), which a refusal of a
-    conditional family's member named `alias` does not have. Every other refusal keeps the default
-    `.exposure`. C#: `Evaluator.AliasCellInputs.Refusal`. -/
-def aliasReuseRefusal (wired : Algorithm) : Error :=
-  match aliasOwnProperty? wired with
-  | some property => Error.localOnlyProperty detachedReadDescription property.name property.exposure .namedAliasReuse
-  | none => Error.localOnlyProperty detachedReadDescription "alias" .localConditional .unnamedAliasReuse
-
-/-- Opens the INPUT RECORD of the retained binding cell at `address` (ledger R-1): no read yet, under
-    the watermark `watermark` — the activations recorded when the cell was established — and with the
-    refusal `refusal` a detached reuse reports. A step of the input records. -/
-def recordCellInputs (address watermark : Nat) (refusal : Error) : EvalM Unit :=
-  cellInputsStep (fun inputs => .ok ((),
-    { inputs with records := (address, { watermark := watermark, refusal := refusal }) :: inputs.records }))
-
 /-- The RECORDED binding cell of a non-parameter row (`aliasBindingCell`): the recorded address, or
     the row supplied in the alias's entered body context and recorded under `aliasBindingCellKey`,
     read in the state the use starts from (before the alias's own body entry). The row of an alias
     whose own property is exported is an exported calculation: it is supplied in
     `EvalCtx.enterExportedCalculation` (no inherited need cell, a fresh binding context; owner
     decision 2026-12-12, option B with B1 (ii)); a local-only alias's row is supplied in the using
-    context. The key decides reuse: no reader is judged. The row's context is still MARKED with the
-    new cell (`EvalCtx.inputRecord`; the cell is the next address, `supplyNeed` allocating it) and
-    the cell's input record still opens under the activations recorded when the use started
-    (`recordCellInputs`): INERT bookkeeping since that decision, kept as C# keeps it, which no
-    reader is judged against (`judgeRetainedCellReuse` has no caller) and no note refuses (no
-    detached evaluation is served). -/
+    context. The key decides reuse: no reader is judged. (Until 2026-12-13 the row's context was
+    also marked with the new cell and the cell's input record opened, inert bookkeeping of the
+    deleted reuse judgment, ledger R-1.) -/
 def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
   let state ← get
   let key := aliasBindingCellKey wired ctx state
@@ -8978,9 +8158,7 @@ def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx)
   | none =>
     let rowCtx ← if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx
     let declaringCtx ← enterAlgorithmBody wired rowCtx []
-    let entered ← get
-    let address ← supplyNeed target { declaringCtx with inputRecord := some entered.needs.size } []
-    recordCellInputs address state.lexicalActivations.size (aliasReuseRefusal wired)
+    let address ← supplyNeed target declaringCtx []
     modify fun s => { s with aliasCells := (key, address) :: s.aliasCells }
     pure address
 
@@ -9019,86 +8197,6 @@ def valueViewCell? (a : Algorithm) (ctx : EvalCtx) : EvalM (Option Nat) := do
       let state ← get
       pure (lookupAliasCell (aliasBindingCellKey a ctx state) state.aliasCells)
   | _ => pure none
-
-/-- The record with `owners` added to the activation serials detached by admitted readers, and — for a reader inside the computation of the retained cell at `reader` — that
-    cell's record added to the records this one forwards its reads to. -/
-def CellInputs.admit (record : CellInputs) (address : Nat) (owners : List Nat) (reader : Option Nat) : CellInputs :=
-  { record with
-    readers := owners.filter (fun id => !record.readers.contains id) ++ record.readers
-    forwards := match reader with
-      | some r => if r = address || record.forwards.contains r then record.forwards else record.forwards ++ [r]
-      | none => record.forwards }
-
-/-- `records` with the reader admitted to the record of the cell at `address`. -/
-def admitReaderAt (address : Nat) (owners : List Nat) (reader : Option Nat) :
-    List (Nat × CellInputs) → List (Nat × CellInputs)
-  | [] => []
-  | (cell, record) :: rest =>
-      if cell = address then (cell, record.admit address owners reader) :: rest
-      else (cell, record) :: admitReaderAt address owners reader rest
-
-/-- THE JUDGMENT on the input records of a reuse of the retained cell at `cell` by a reader whose
-    watermark is `detachedBefore`, whose detached owners are `owners` and whose own record is `reader`
-    (ledger R-1). A cell without a record is not judged. Otherwise, in order:
-    * a cell whose computation is KNOWN to have read an input the reader detaches
-      (`CellInputs.dependsFor`: one of the recorded reads is an enclosing call of the reader, below its
-      watermark) is refused with the cell's own refusal — before anything of the cell runs;
-    * a reader inside another retained cell's computation takes every recorded read of the cell into its
-      own record, where each is refused like any note that lands below an admitted reader
-      (`CellRecords.lateRefused`) — with this cell's refusal, for it is this cell the evaluation
-      being served must not take;
-    * the reader is ADMITTED (`CellInputs.admit`), so a read the cell's computation makes later is
-      judged against it and reaches the reader's own record. -/
-def CellRecords.admit (inputs : CellRecords) (cell detachedBefore : Nat) (owners : List Nat) (reader : Option Nat) :
-    Except Error (Unit × CellRecords) :=
-  match cellInputsAt? cell inputs.records with
-  | none => .ok ((), inputs)
-  | some record =>
-      if record.dependsFor detachedBefore owners then .error record.refusal
-      else
-        match reader with
-        | some own =>
-            -- Every recorded read becomes the reader's own record's read (each an input there as far as
-            -- it is one): the reader's later readers are judged against every one of them.
-            do
-              let (_, noted) ← inputs.noteReads own record.reads record.refusal
-              return ((), { noted with records := admitReaderAt cell (owners.filter (· < detachedBefore)) reader noted.records })
-        | none => .ok ((), { inputs with records := admitReaderAt cell (owners.filter (· < detachedBefore)) reader inputs.records })
-
-/-- DELETED RULE, INERT DEFINITION (owner decision of 2026-12-12, option B): no reader is judged — the
-    key decides reuse — so this has no caller. As it was defined:
-    THE JUDGMENT of a reuse of the retained cell at `cell` by the reader `ctx` (ledger R-1), BEFORE the
-    channel runs (`CellRecords.admit` over the reader's watermark, detached owners and input record):
-    the refusal of a reader that detaches an input the cell is known to have read, in the state it
-    started from — nothing of the cell runs for it — or the admission of the reader. A step of the
-    input records. C#: `Evaluator.AliasCellInputs.Admit`. -/
-def judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) : EvalM Unit :=
-  cellInputsStep (fun inputs => inputs.admit cell ctx.detachedBefore ctx.detachedOwners ctx.inputRecord)
-
-/-- DELETED RULE, INERT DEFINITION (owner decision of 2026-12-12, option B): every use of a retained
-    cell's channel is that channel itself (`aliasValue`, the runtime alias step, the value view's demand),
-    so this has no caller. As it was defined:
-    THE REUSE OF A RETAINED BINDING CELL (ledger R-1, DETACHED REUSE, November 2026): a reader's use of
-    the VALUE or CALLABLE channel `channel` of the cell at `cell`.
-    1. THE READER IS JUDGED FIRST (`judgeRetainedCellReuse`). When the cell's computation is known to
-       have read an input of an activation DETACHED in `ctx`, the use is the cell's own refusal
-       (`CellInputs.refusal`, the alias's `localOnlyProperty`) and the channel does NOT run: no
-       effect of the cell is executed for a reader that may not have it. Otherwise the reader is
-       admitted.
-    2. THE CHANNEL RUNS SERVING THE READER (`servingDetached` for the reader's detached owners). An input
-       read the cell's computation makes now through an activation the reader detaches is refused
-       WHERE IT HAPPENS, with its own refusal (`noteCellInput` and `CellRecords.lateRefused`) — the refusal the reader's own supply
-       of the row meets there (`unknownName` for a captured parameter, `localOnlyProperty` for a
-       local-only member or property) — so an exported evaluation takes no enclosing call's input
-       from a retained cell, whichever row established it and whichever channel is cold.
-    The channel's outcome is the use's outcome otherwise: the same cell, so the same value and the
-    same identity. At the default watermark outside every cell's computation the reuse is the channel
-    itself (`reuseRetainedCell_default`), and a cell with no record — a parameter row's own cell — is
-    never judged. C#: `Evaluator.RetainedCellValue` for the VALUE channel, and the runtime step of
-    `Evaluator.AliasChaseMachine.TakeStep` for the CALLABLE channel. -/
-def reuseRetainedCell {α : Type} (cell : Nat) (ctx : EvalCtx) (channel : EvalM α) : EvalM α :=
-  judgeRetainedCellReuse cell ctx >>= fun _ =>
-  servingDetached ctx.servingOwners channel
 
 /-- The outcome of ONE runtime step of an alias chase (META-S3-2, M4★): `terminal` — the binding cell
     supplied no callable identity (the alias is a value view); or the projected identity the chase
@@ -10673,8 +9771,7 @@ that cell selects the member and checks its access there (`EvalBody.projectNeedW
   selection at the setup (`selectRoute`, production `selectPlanRouteWith`: the receiver's identity — a
   runtime receiver is demanded here, Review-C0 — then `selectDotRoute`, without the member admission),
   prepares the bundle of the selected route and establishes that route's callee without recording the
-  route (`deferredCalleeCell`), so the member's access, and the input read that records it (ledger
-  R-1), wait for the iteration. A selection failure (a branch-only member, a value intrinsic's
+  route (`deferredCalleeCell`), so the member's access waits for the iteration. A selection failure (a branch-only member, a value intrinsic's
   refusal) stays at the setup.
 * The supply of an `Algorithm` step, dotted or grouped, never depends on its selection: its fallback is
   the call reference's callee, never the extension, so its bundle is `args` either way and its callee
@@ -11256,75 +10353,6 @@ instance : Lean.Order.MonoBind EvalM where
   · left; unfold EvalM.IsIncompleteAt at h' ⊢; simp [evalAttempt, h', Except.isIncomplete]
   · right; simp [evalAttempt, h']
 
-/-- THE RUN OF A SERVED EVALUATION (ledger R-1). An owner set the input records already serve runs the
-    evaluation itself. Additional owners run it from the entry state with the set of served owners extended,
-    and — whatever its completed outcome — leaves the state it left with the entry owner set
-    RESTORED; the incomplete outcome propagates unchanged. Nothing but the set of served owners differs
-    from the evaluation's own run. -/
-theorem servingDetached_runState {α : Type} (owners : List Nat) (m : EvalM α) (s : EvalState) :
-    (servingDetached owners m).runState s =
-      if owners.all s.cellInputs.serving.contains = true then m.runState s
-      else
-        match m.runState { s with cellInputs := { s.cellInputs with serving := owners ++ s.cellInputs.serving } } with
-        | (outcome, t) =>
-            if outcome.isIncomplete then (.error .fuelExhausted, t)
-            else (outcome, { t with cellInputs := { t.cellInputs with serving := s.cellInputs.serving } }) := by
-  unfold servingDetached
-  rw [EvalM.bind_runState]
-  change (cellInputsStep _ >>= _).runState s = _
-  rw [EvalM.bind_runState, cellInputsStep_run]
-  cases hs : owners.all s.cellInputs.serving.contains <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  all_goals
-    rw [EvalM.bind_runState]
-    generalize hm : m.runState _ = run
-    obtain ⟨outcome, t⟩ := run
-    cases hi : outcome.isIncomplete with
-    | true =>
-      rw [evalAttempt_runState_of_incomplete m _ t (by rw [hm, Except.isIncomplete_eq_true hi])]
-      simp [Except.isIncomplete_eq_true hi, Except.isIncomplete]
-    | false =>
-      rw [evalAttempt_runState_of_complete m _ t outcome hm hi]
-      change (cellInputsStep _ >>= _).runState t = _
-      rw [EvalM.bind_runState, cellInputsStep_run]
-      simp only [hi, Bool.false_eq_true, ↓reduceIte]
-      cases outcome <;> rfl
-
-/-- A SERVED EVALUATION IS THE EVALUATION, UP TO THE INPUT RECORDS (ledger R-1). When serving completes,
-    its outcome is the evaluation's own from an entry state that differs from the serving's in the input
-    records alone (the set of served owners), and its exit state differs from the evaluation's in the input
-    records alone (the served owners restored). So whatever the evaluation establishes about any other field
-    of the state holds of the served evaluation. -/
-theorem servingDetached_complete {α : Type} (owners : List Nat) (m : EvalM α) (s : EvalState)
-    (hne : ((servingDetached owners m).runState s).1 ≠ .error .fuelExhausted) :
-    ∃ entered : EvalState, entered = { s with cellInputs := entered.cellInputs } ∧
-      (m.runState entered).1 ≠ .error .fuelExhausted ∧
-      ((servingDetached owners m).runState s).1 = (m.runState entered).1 ∧
-      ((servingDetached owners m).runState s).2 =
-        { (m.runState entered).2 with cellInputs := ((servingDetached owners m).runState s).2.cellInputs } := by
-  rw [servingDetached_runState] at hne ⊢
-  cases h : owners.all s.cellInputs.serving.contains with
-  | true =>
-    simp only [h, ↓reduceIte] at hne ⊢
-    exact ⟨s, rfl, hne, rfl, rfl⟩
-  | false =>
-    simp only [h, Bool.false_eq_true, ↓reduceIte] at hne ⊢
-    refine ⟨{ s with cellInputs := { s.cellInputs with serving := owners ++ s.cellInputs.serving } }, rfl, ?_⟩
-    rcases hm : m.runState { s with cellInputs := { s.cellInputs with serving := owners ++ s.cellInputs.serving } } with ⟨outcome, t⟩
-    rw [hm] at hne
-    cases hi : outcome.isIncomplete with
-    | true =>
-      exfalso
-      apply hne
-      simp only [hi, ↓reduceIte]
-    | false =>
-      refine ⟨?_, ?_, ?_⟩
-      · intro hf
-        have hf' : outcome = .error .fuelExhausted := hf
-        rw [hf'] at hi
-        cases hi
-      · simp only [hi, Bool.false_eq_true, ↓reduceIte]
-      · simp only [hi, Bool.false_eq_true, ↓reduceIte]
-
 @[partial_fixpoint_monotone] theorem monotone_normalizeIncomplete {α γ : Type} [Lean.Order.PartialOrder γ]
     (f : γ → EvalM α) (h : Lean.Order.monotone f) :
     Lean.Order.monotone (fun x => (f x).normalizeIncomplete) := by
@@ -11882,13 +10910,13 @@ def DotMiss.ofName (name : Ident) : DotMiss :=
 /-- META-S3-4: THE dot-edge route decision over the receiver's typed identity (`none` = a value
     receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); the
     selected member's accessibility from the site is judged after selection by THE member admission
-    (`admitMember?`), whose evidence a selected member carries (`member targetAlg p reads`) for the
-    consumers that record the access; a branch-only member is the local-only error (never a miss);
-    only a structural miss takes the miss route. Pure: it reads the already resolved identity and
-    evaluates nothing. Ordinary dot evaluation (`evalDotCallCounted`) and the invocation-plan route
-    (`classifyPlanRouteWith`) decide through it and record the admitted access from its evidence; the
-    `.Algorithm` route facts (`algorithmIntrinsicRoute`, `aliasRouteIsIntrinsicWith`) decide through it
-    and record nothing for its selection. C#: `Evaluator.SelectDotEdge`. -/
+    (`admitMember?`), whose evidence a selected member carries (`member targetAlg p reads`; no
+    consumer records it since the input records of retained cells were removed on 2026-12-13); a
+    branch-only member is the local-only error (never a miss); only a structural miss takes the miss
+    route. Pure: it reads the already resolved identity and evaluates nothing. Ordinary dot evaluation
+    (`evalDotCallCounted`), the invocation-plan route (`classifyPlanRouteWith`) and the `.Algorithm`
+    route facts (`algorithmIntrinsicRoute`, `aliasRouteIsIntrinsicWith`) decide through it.
+    C#: `Evaluator.SelectDotEdge`. -/
 inductive DotSelection where
   | member (targetAlg : Algorithm) (p : PropDef) (reads : List Nat)
   | miss (kind : DotMiss)
@@ -11978,7 +11006,7 @@ def aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → EvalM (Op
     | some (.resolve name, steps) =>
         match ctx.callStack with
         | owner :: _ => do
-            let resolved <- lookupLexicalPropertyNoted owner name ctx
+            let resolved <- lookupLexicalPropertyRaw owner name ctx
             aliasStepNavigateWith structureOf ctx notStatic resolved.alg (some resolved) name steps
         | [] => .error (Error.unknownName name)
     | some (.algorithmExpr block, steps) =>
@@ -12009,18 +11037,14 @@ def classifyPlanRouteWith (resolveReceiver? : Expr → EvalCtx → EvalM (Option
   | .dot receiver name _ =>
     match selectDotEdge shape.caller receiver name (← resolveReceiver? receiver shape.caller) with
     | .error err => throw err
-    | .ok (.member _ p reads) => do
-      -- The admitted member access is an input read of a retained cell's computation (ledger R-1),
-      -- through the activations of the selection's own admission evidence.
-      noteMemberAccess shape.caller reads (Error.localOnlyProperty (openExprName receiver) name p.exposure)
-      pure .call
+    | .ok (.member _ _ _) => pure .call
     | .ok (.miss kind) => pure kind.planRoute
 
 /-- A loop step's SELECTION (owner decision C2-1, 2026-12-10; `NeedPlan.loopViewCells`): a dotted step's
     receiver identity through `resolveReceiver?` (identity resolution only; a runtime receiver is demanded
     through its own single-flight cell, Review-C0), then `selectDotRoute`, whose failure is the setup's; a
-    written call's route reads nothing. Records nothing: the member's access and the input read that records
-    it wait for the edge's use. C#: `Evaluator.SelectLoopRoute`. -/
+    written call's route reads nothing. Records nothing: the member's access waits for the edge's use.
+    C#: `Evaluator.SelectLoopRoute`. -/
 def selectPlanRouteWith (resolveReceiver? : Expr → EvalCtx → EvalM (Option Algorithm))
     (shape : NeedPlan.CallShape) : EvalM PlanRoute := do
   match shape.form with
@@ -12684,7 +11708,7 @@ def EvalBody.resolveAliasValueTarget (rec : EvalRec) (a : Algorithm) (ctx : Eval
     is the alias's INVOCATION target (`resolveAliasTarget`). C#: `Evaluator.LookupLexical` (over
     `NormalizeAliasBinding`). -/
 def EvalBody.lookupLexicalProperty (rec : EvalRec) (a : Algorithm) (name : Ident) (ctx : EvalCtx) : EvalM ResolvedProperty := do
-  let resolved <- lookupLexicalPropertyNoted a name ctx
+  let resolved <- lookupLexicalPropertyRaw a name ctx
   match resolved.alg with
   | .alias _ _ _ _ _ _ => pure { resolved with alg := (<- rec.resolveAliasTarget resolved.alg ctx) }
   | _ => pure resolved
@@ -12694,7 +11718,7 @@ def EvalBody.lookupLexicalProperty (rec : EvalRec) (a : Algorithm) (name : Ident
     (`resolveAliasValueTarget`): the TERMINAL binding of a static chain (whose key, owner and
     activation the read uses) or the first runtime-target alias. C#: `Evaluator.LookupLexicalForValue`. -/
 def EvalBody.lookupLexicalValueProperty (rec : EvalRec) (a : Algorithm) (name : Ident) (ctx : EvalCtx) : EvalM AliasTerminal := do
-  let resolved <- lookupLexicalPropertyNoted a name ctx
+  let resolved <- lookupLexicalPropertyRaw a name ctx
   match resolved.alg with
   | .alias _ _ _ _ _ _ => rec.resolveAliasValueTarget resolved.alg ctx
   | _ => pure (.binding resolved.owner resolved.binding resolved.alg false)
@@ -12835,7 +11859,7 @@ def EvalBody.projectNeedWritten (rec : EvalRec) (source : Expr) (caller : EvalCt
     | .resolve n =>
         match caller.callStack with
         | owner :: _ =>
-            match <- evalAttempt (lookupLexicalPropertyNoted owner n caller) with
+            match <- evalAttempt (lookupLexicalPropertyRaw owner n caller) with
             | .ok resolved =>
                 match resolved.alg with
                 | .alias _ _ _ _ _ _ => throughAlias resolved.alg
@@ -12867,8 +11891,7 @@ def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : 
       | some property =>
           match admitMember? ctx algorithm property with
           | none => throw (Error.localOnlyProperty (openExprName receiver) name property.exposure)
-          | some reads =>
-            noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName receiver) name property.exposure)
+          | some _ =>
             pure (some (childOfInContext algorithm property.alg ctx))
       | none =>
           if Algorithm.conditionalBranchesDefineProperty algorithm name then
@@ -12876,7 +11899,7 @@ def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : 
           return none
   | .resolve name =>
       match ctx.callStack with
-      | owner :: _ => pure (some (<- lookupLexicalPropertyNoted owner name ctx).alg)
+      | owner :: _ => pure (some (<- lookupLexicalPropertyRaw owner name ctx).alg)
       | [] => throw (Error.unknownName name)
   | .algorithmExpr algorithm => pure (some (wireToCaller ctx algorithm))
   -- L2 (META-S3-1): a parameter head is its supplied cell's TYPED CALLABLE outcome — absence is
@@ -12945,8 +11968,7 @@ def EvalBody.resolveDotReceiver? (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : Ev
             | some p =>
                 match admitMember? ctx a p with
                 | none => .error (Error.localOnlyProperty (openExprName o) n p.exposure)
-                | some reads => do
-                  noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName o) n p.exposure)
+                | some _ => do
                   -- The navigated member is read through its STRUCTURE (M4★): a member that is a
                   -- transparent reference navigates its target, a carrier itself, and a value-only
                   -- runtime reference makes the next edge an ordinary dot result.
@@ -12969,7 +11991,7 @@ def EvalBody.resolveDotReceiver? (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : Ev
   | .resolve n =>
       match ctx.callStack with
       | a :: _ => do
-          let resolved <- lookupLexicalPropertyNoted a n ctx
+          let resolved <- lookupLexicalPropertyRaw a n ctx
           rec.resolveAliasStructure resolved.alg ctx
       | [] => .error (Error.unknownName n)
   | .algorithmExpr a => rec.resolveAliasStructure (wireToCaller ctx a) ctx
@@ -13268,7 +12290,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     let next <- needBindingContext ctx bindings
     if let some address ← valueViewCell? callee ctx then
       -- A value view's demand is its binding cell's VALUE: the key decides reuse, and no reader is
-      -- judged (owner decision 2026-12-12, option B). C#: `RetainedCellValue`, whose judgment answers null.
+      -- judged (owner decision 2026-12-12, option B). C#: `ValueViewCell(callee, ctx)`'s `Demand`.
       return (← rec.demandNeedRecursive address)
     -- THE CALL: its body entry is an invocation (`EvalCtx.enteringInvocation`).
     rec.evalAlgOutputCounted callee { next with enteringInvocation := true } (ValEnv.shadow env (Algorithm.params callee))
@@ -13672,16 +12694,13 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       computes on a declaring chain with no activated level therefore names its own binding context,
       never the reader's. A LOCAL-ONLY binding is requested in the accessing context and values. No
       read is refused here: there is no detached evaluation and no reuse judgment of a retained
-      cell. An admitted local-only READ is still noted on the input record of the retained cell
-      whose computation makes it (`noteLocalOnlyRead`): inert bookkeeping that no reader is judged
-      against, kept as C# keeps it. C#: `Evaluator.GetOrEvaluateZeroArgPropertyResultCore` and the
-      zero-supply invocation builders (`DetachedEvaluation`). -/
+      cell. C#: `Evaluator.GetOrEvaluateZeroArgPropertyResultCore` and the zero-supply invocation
+      builders (`EnterExportedCalculation`). -/
   def EvalBody.evalZeroArgPropertyAccessCounted (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
     if binding.exposure.isExported then
       let entered <- ctx.enterExportedCalculation
       EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm entered [] request
-    else do
-      if request.isRead then noteLocalOnlyRead binding resolvedAlgorithm ctx
+    else
       EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request
 
   /-- A clause-family callback invocation: the ordinary family dispatch over Ready
@@ -14604,7 +13623,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
               -- A receiver reached THROUGH an alias reads its VALUE terminal, a missing output named as
               -- that terminal binding's (exactly what its former row read reported); a direct binding is
               -- its own cached access, framed by the dot edge alone.
-              let resolved <- lookupLexicalPropertyNoted owner n ctx
+              let resolved <- lookupLexicalPropertyRaw owner n ctx
               match resolved.alg with
               | .alias _ _ _ _ _ _ =>
                   let counted <- EvalBody.terminalAccess rec (<- rec.resolveAliasValueTarget resolved.alg ctx) ctx env
@@ -14687,10 +13706,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     -- value receiver declares no member) takes the miss route.
     match selectDotEdge ctx target name targetAlg? with
     | .error err => throw err
-    | .ok (.member targetAlg p reads) => do
-        -- The admitted member access is an input read of a retained cell's computation (ledger R-1),
-        -- through the activations of the selection's own admission evidence.
-        noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName target) name p.exposure)
+    | .ok (.member targetAlg p _) => do
         -- A member that is an alias is read through its VALUE terminal and called through its
         -- INVOCATION target (OD-E, M4★; C#: `EvalAliasMemberCounted`): a read uses the TERMINAL
         -- binding's zero-argument entry (or a runtime alias's binding cell), never one of its own; a

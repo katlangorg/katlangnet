@@ -40,38 +40,20 @@ namespace KatLang;
 /// validity preflight; they do not perform front-end elaboration. Hosts may build
 /// ASTs through the public records, but must supply correct name ownership and
 /// <see cref="Property.Exposure"/> metadata and keep executable metadata unchanged
-/// during evaluation. Exported properties must not capture caller bindings, and the
-/// evaluator ENFORCES this (since November 2026; formerly it trusted the flag). An
-/// exported zero-argument property is evaluated DETACHED from the calls that are
-/// active when its evaluation starts: it inherits no parameter binding, and the
-/// activations that exist at that moment stay identities but supply no input. A
-/// captured parameter is used through the activation of the scope that lexically
-/// owns it, never from a caller's environment. On the paths the evaluator checks, a
-/// falsely exported capture is therefore REFUSED —
-/// <see cref="KatLangErrorCode.UnknownName"/> at every executed operation on the
-/// parameter (its value read, a call through it, its transport as an argument),
-/// <see cref="KatLangErrorCode.LocalOnlyProperty"/> at a navigation or at a
-/// local-only read — instead of exposing an inaccessible member's value or reusing
-/// another call's value for the rest of the run. The binding cell a runtime-target
-/// alias retains is checked as well (row R-1 of
-/// <c>docs/design/formal-correspondence-ledger.md</c>, November 2026): it
-/// records the input reads of its computation — a captured parameter operation, a
-/// local-only property read, an admitted access of a local-only member by a dot
-/// access, a static alias path step or an <c>open</c> that provides the name, and
-/// every admitted local-only step of the <c>open</c> targets such a selection
-/// depended on (every target of every level the lookup consulted) — and an
-/// exported evaluation that reuses a cell known to have read an input of an
-/// activation detached in it is refused before the cell's channel runs, with the
-/// alias's own <see cref="KatLangErrorCode.LocalOnlyProperty"/>, whichever read
-/// established the cell first; a read the computation makes while such an
-/// evaluation is being served — in the row, or later in a lazy position or a
-/// captured call's argument that the evaluation demands — is refused at the read,
-/// with the read's own refusal. A read an attached reader demands afterwards uses
-/// its own inputs.
-/// These are the paths the enforcement covers; no statement says that every wrong
-/// flag is a refusal. Supplying correct exposure metadata remains the host's
-/// obligation. The flag governs accessibility
-/// and detachment. Each call owns its inner bindings. An accessible binding with
+/// during evaluation. Exposure is static (owner decision of December 12 2026): it
+/// decides who may read a member and how long its value lives, and the evaluator
+/// never reclassifies it. An exported property's calculation inherits nothing from
+/// its reader — no need cell, no value and no binding context — and a captured
+/// parameter is used through the activation of the scope that lexically owns it,
+/// never from a caller's environment, so a name no level of the calculation's chain
+/// binds is <see cref="KatLangErrorCode.UnknownName"/>. A local-only member read
+/// outside its owner's activation is <see cref="KatLangErrorCode.LocalOnlyProperty"/>.
+/// Exported properties must not capture caller bindings, and a false exported flag is
+/// unsafe: inside the owner's call the calculation reads the call's parameter, while
+/// outside every call the read can fail for lack of an activation, succeed without
+/// demanding that input, or return one shared value where readers expected different
+/// ones. Supplying correct exposure metadata remains the host's obligation. Each call
+/// owns its inner bindings. An accessible binding with
 /// no owning call uses the run-scoped entry. A host-built <see cref="ScopeCtx"/>
 /// (kept as the parent of an opened inline block) is the declaring
 /// owner of its properties for caching, identified by the scope OBJECT — two
@@ -93,19 +75,7 @@ public static partial class Evaluator
         PropertyDeclaringOwner Owner,
         Property Binding,
         Algorithm ResolvedAlgorithm,
-        bool CrossesCarrier = false)
-    {
-        /// <summary>
-        /// THE OPEN ROUTE'S ADMISSIONS (ledger R-1, November 2026; Lean <c>ResolvedProperty.openAccess</c> and
-        /// <c>ResolvedProperty.openAdmissions</c>): for a binding an <c>open</c> PROVIDED, the display name of that
-        /// open, whose access law admitted the selected member at the reading site (<see cref="SelectOpenHit"/>; its
-        /// refusal names this provider), with the admitted target steps of every level the lookup consulted (the
-        /// <c>open</c>-target rule); null for a structural selection, which no access law judges. One reference, so
-        /// this struct keeps its size on the recursion spines that hold it. The lookup that sets it notes nothing; the
-        /// consumer of the selected member makes the admissions' input reads (<see cref="AdmitOpenAccess"/>).
-        /// </summary>
-        internal OpenSelection? Open { get; init; }
-    }
+        bool CrossesCarrier = false);
 
     // ── EvalCtx (Lean: EvalCtx) ─────────────────────────────────────────────
 
@@ -138,80 +108,6 @@ public static partial class Evaluator
         internal NeedEnv NeedEnv { get; init; } = [];
         internal EvalCtx WithNeedEnv(NeedEnv env) => this with { NeedEnv = env };
 
-        /// <summary>
-        /// THE ACTIVATION WATERMARK of this context (EXPORTED-DETACHED, November 2026), or zero when no
-        /// exported evaluation entered it: a <see cref="ParameterActivation"/> whose
-        /// <see cref="ParameterActivation.Serial"/> is below it and that is one of the context's
-        /// <see cref="DetachedOwners"/> — an activation of a level enclosing a binding whose detached
-        /// evaluation the context is inside — is DETACHED here (<see cref="IsDetached"/>): still an
-        /// identity, never a source of inputs. It rides on the call-stack node
-        /// (<see cref="AnnotatedReadOnlyList{T}"/>), so this struct keeps its size and every derived
-        /// context — a pushed head, a bound callee, a suspended cell's caller — carries it: a closure or
-        /// plan created inside an exported evaluation stays detached wherever it is demanded later.
-        /// Lean: <c>EvalCtx.detachedBefore</c>. INERT since the owner decision of 2026-12-12 (option B with
-        /// B1 (ii)): no entry detaches (<see cref="DetachedEvaluation"/> mints a fresh binding context instead),
-        /// so the watermark is zero in every context; the bookkeeping stays until a later task removes it.
-        /// </summary>
-        internal long DetachedBefore
-            => CallStack is AnnotatedReadOnlyList<Algorithm> annotated ? annotated.DetachedBefore : 0;
-
-        /// <summary>
-        /// THE DETACHED OWNERS of this context (RETURNED CALLABLES ACROSS DETACHED READS, November 2026), or
-        /// null: the declaring chains of the bindings whose detached evaluation the context is inside, whose
-        /// activations are the evaluations' ENCLOSING CALLS. Only those are detached below the watermark; an
-        /// activation recorded before the evaluation started by a computation it did not run inside — the
-        /// level of a callable a retained cell or another exported evaluation returned — stays usable. Carried
-        /// by the call-stack node beside the input record. Lean: <c>EvalCtx.detachedOwners</c>.
-        /// </summary>
-        internal DetachedOwnerSet? DetachedOwners
-            => CallStack is AnnotatedReadOnlyList<Algorithm> annotated ? annotated.Owners : null;
-
-        internal DetachedOwnerSet? ServingOwners => DetachedOwnerSet.Union(null, DetachedOwners, DetachedBefore);
-
-        /// <summary>
-        /// THE INPUT RECORD of this context (ledger R-1, November 2026), or null: the record of the
-        /// retained runtime-alias binding cell whose computation this context belongs to. Set where a
-        /// cell's row is supplied (<see cref="AliasBindingCell"/>, <see cref="MarkInputRecord"/>) and
-        /// carried by the call-stack node exactly as the watermark is, so every context derived from the
-        /// row's — a pushed head, a bound callee, a suspended cell's caller — records its input reads
-        /// on that cell. Lean: <c>EvalCtx.inputRecord</c>.
-        /// </summary>
-        internal AliasCellInputs? InputRecord
-            => CallStack is AnnotatedReadOnlyList<Algorithm> annotated ? annotated.InputRecord : null;
-
-        /// <summary>This context with its input record replaced by <paramref name="record"/> (its watermark kept).</summary>
-        internal EvalCtx MarkInputRecord(AliasCellInputs? record)
-            => this with { CallStack = AnnotatedReadOnlyList<Algorithm>.MarkInputRecord(CallStack, record) };
-
-        /// <summary>
-        /// THE DETACHED CONTEXT of an exported evaluation that starts under <paramref name="watermark"/>
-        /// (<see cref="EvaluationBudget.ActivationWatermark"/>), of a binding declared under
-        /// <paramref name="declaringChain"/> (its wired parent): the same call stack, head scope, services
-        /// and budget, NO inherited need cell, the watermark raised to at least <paramref name="watermark"/>
-        /// (a nested detachment never lowers it) and the chain's activations added to the detached owners
-        /// (<see cref="DetachedOwners"/>). The caller supplies the empty value environment beside it
-        /// (<see cref="DetachedEvaluation"/>). Lean: <c>EvalCtx.detach</c> over <c>chainActivations</c>.
-        /// No caller since the owner decision of 2026-12-12 (option B); kept until a later task removes it.
-        /// </summary>
-        internal EvalCtx Detach(long watermark, ScopeCtx? declaringChain)
-            => this with { CallStack = AnnotatedReadOnlyList<Algorithm>.Mark(CallStack, watermark, declaringChain), NeedEnv = [] };
-
-        /// <summary>
-        /// THIS CONTEXT AT AN ACTIVATION'S OWN WATERMARK (ledger R-1, November 2026; Lean
-        /// <c>EvalCtx.reattach</c>): the same call stack, need tier, head scope, input record and budget
-        /// under the watermark that was in force when the activation with serial
-        /// <paramref name="activationSerial"/> was recorded — the first watermark, from this context's own
-        /// outwards, that does not detach it (the call-stack nodes below keep the watermarks the context was
-        /// under before each exported evaluation it is inside raised it). A context that does not detach the
-        /// activation is unchanged. It was the context a local-only runtime alias's row is supplied in
-        /// (<see cref="AliasCellContext"/>): the row belongs to its declaring level, whichever reader reaches
-        /// it first. INERT since the owner decision of 2026-12-12 (option B): no context detaches an activation,
-        /// so the row is supplied in the using context, and this has no caller.
-        /// </summary>
-        internal EvalCtx Reattach(long activationSerial)
-            => CallStack is AnnotatedReadOnlyList<Algorithm> annotated && annotated.DetachedBefore > activationSerial
-                ? this with { CallStack = AnnotatedReadOnlyList<Algorithm>.Reattach(annotated, activationSerial) }
-                : this;
         /// <summary>
         /// A fresh empty context. This is a PROPERTY, not a shared static instance:
         /// every use must get its own budget — and with it its own UNSEEDED random
@@ -636,74 +532,24 @@ public static partial class Evaluator
     /// chain the member is then wired under, where a static owner level is anchored to its
     /// activation on the site chain, and each must be ACTIVATED there: a static owner anchoring
     /// cannot reach (one above an activated level of the container's chain) refuses the access. So
-    /// an accepted member reads its owner's bindings.
-    /// A DETACHED owner activation refused the access too until the owner decision of 2026-12-12 (option B),
-    /// which deleted detached evaluation; since then no activation is detached (<see cref="IsDetached"/> is
-    /// false in every context), and the check below is inert. <see cref="LexicalChainContains"/> needs
-    /// no watermark of its own: the level it accepts carries the owner's own activation
-    /// (<see cref="CompatibleActivations"/>), which this test has already found usable.
-    /// Direct lexical hits already select on that chain. An admitted access is noted as an input read
-    /// of the retained cell whose computation makes it (<see cref="AliasCellInputs.AdmitMemberAccess"/>) unless
-    /// <paramref name="noteAdmission"/> is false: the <c>.Algorithm</c> route fact's classification passes false
-    /// (<see cref="IsAlgorithmIntrinsicEdge"/>: the member branch it chooses is noted where it is consumed), and
-    /// the <c>open</c> route's state-free judgments pass false
-    /// — an <c>open</c>-provided name is noted where its selection is consumed (<see cref="AdmitOpenAccess"/>),
-    /// and so is an <c>open</c> target's path step, which the resolution reports with the activations it used
-    /// (<see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission"/>; ledger R-1, the <c>open</c>-target rule).
-    /// Lean: <c>admitMember?</c> (verdict <c>memberAccessible?</c>; <c>noteMemberAccess</c> of its evidence at the noting callers).
-    /// <para>A REFUSED access reports the detached activation that refused it (<paramref name="detachedOwner"/>,
-    /// or 0 — also for every admitted access, and for every access since the owner decision of 2026-12-12, option B,
-    /// deleted detached evaluation): the first required owner activation the site detaches
-    /// (<see cref="AccessOwnersUsable"/>), or the owner a served detached evaluation refuses to a retained cell
-    /// (<see cref="AliasCellInputs.AdmitMemberAccess"/>). Every site that builds the access refusal records it
-    /// (<see cref="LocalOnlyPropertyError"/>), so the exported property whose evaluation detached that activation
-    /// names itself (<see cref="FrameDetachedInputRefusal"/>). Diagnostic only, with no Lean counterpart: the
-    /// verdict is the law's, whatever is reported.</para>
+    /// an accepted member reads its owner's bindings. <see cref="LexicalChainContains"/> accepts the
+    /// level that carries the owner's own activation (<see cref="CompatibleActivations"/>). Exposure is
+    /// static (owner decision of 2026-12-12, option B): the verdict depends on the site's lexical chain
+    /// alone, every route asks this one law — a dot access, a static alias path step, an <c>open</c>-provided
+    /// name and an <c>open</c> target's path step — and an admitted access records nothing.
+    /// Lean: <c>memberAccessible?</c>, the verdict of <c>admitMember?</c>.
     /// </summary>
-    internal static bool IsAccessibleFrom(Property member, Algorithm container, EvalCtx ctx, out long detachedOwner, bool noteAdmission = true)
-    {
-        detachedOwner = 0;
-        if (IsExported(member))
-            return true;
-
-        // Record all owners only after every access check succeeds (Lean: the evidence of admitMember?).
-        var record = noteAdmission ? ctx.InputRecord : null;
-        if (!AccessOwnersUsable(member, container, ctx, record is not null, out var used, out detachedOwner))
-            return false;
-        return record is null || record.AdmitMemberAccess(used, out detachedOwner);
-    }
-
-    /// <summary>
-    /// <see cref="IsAccessibleFrom"/>'s judgment of an <c>open</c> TARGET's member step (ledger R-1, the
-    /// <c>open</c>-target rule; Lean <c>admitMember?</c> with <c>openAdmissionOf</c>): the same law, which
-    /// notes nothing, and for an admitted local-only step the owner activations the access used
-    /// (<paramref name="used"/>; null for an access that used none — an exported step). The resolution keeps them
-    /// with its result (<see cref="OpenStructureChase.Admit"/>); the evaluation that consumes a selection made
-    /// through the level notes them (<see cref="AdmitOpenAccess"/>). A refused step reports the detached activation
-    /// that refused it (<paramref name="detachedOwner"/>, or 0), as <see cref="AccessOwnersUsable"/> does.
-    /// </summary>
-    private static bool AdmitsOpenTargetStep(Property member, Algorithm container, EvalCtx ctx, out List<long>? used, out long detachedOwner)
-    {
-        used = null;
-        detachedOwner = 0;
-        return IsExported(member) || AccessOwnersUsable(member, container, ctx, collect: true, out used, out detachedOwner);
-    }
+    internal static bool IsAccessibleFrom(Property member, Algorithm container, EvalCtx ctx)
+        => IsExported(member) || AccessOwnersUsable(member, container, ctx);
 
     /// <summary>
     /// THE OWNER WALK of the member-accessibility law for a non-exported member (<see cref="IsAccessibleFrom"/>):
-    /// whether every owner the member's capture requirements name is the same declaration and a usable activation
-    /// on the site's lexical chain, and, when <paramref name="collect"/>, the serials of those activations, in
-    /// requirement order (the evidence of Lean <c>admitMember?</c>; null when none was collected). When the walk
-    /// refuses because the site DETACHES a required owner's activation, <paramref name="detachedOwner"/> is that
-    /// activation's serial — the first such owner in requirement order — and 0 for every other verdict (an owner
-    /// that is missing, has no activation, or is not on the site's lexical chain). Diagnostic only
-    /// (<see cref="EvalError.LocalOnlyProperty.DetachedOwnerSerial"/>): the checks and their order are unchanged.
+    /// whether every owner the member's capture requirements name is the same declaration and an activation on the
+    /// site's lexical chain. An owner that is missing, has no activation, or is not on the site's lexical chain
+    /// refuses the access, and so does a member with another local-only exposure.
     /// </summary>
-    private static bool AccessOwnersUsable(
-        Property member, Algorithm container, EvalCtx ctx, bool collect, out List<long>? used, out long detachedOwner)
+    private static bool AccessOwnersUsable(Property member, Algorithm container, EvalCtx ctx)
     {
-        used = null;
-        detachedOwner = 0;
         if (member.Exposure != PropertyExposure.LocalOnlyCapturedAncestorParameters || ctx.Head is null)
             return false;
 
@@ -717,34 +563,18 @@ public static partial class Evaluator
                     owner = owner.Parent;
                 if (requirement.OwnerDepth < 0 || owner is null
                     || !ScopeBindsParameter(owner, requirement.Name)
-                    || owner.Activation is not { } activation)
+                    || owner.Activation is null
+                    || !LexicalChainContains(ctx, owner))
                     return false;
-                if (IsDetached(activation, ctx))
-                {
-                    detachedOwner = activation.Serial;
-                    return false;
-                }
-                if (!LexicalChainContains(ctx, owner))
-                    return false;
-                if (collect)
-                    (used ??= []).Add(activation.Serial);
             }
             return true;
         }
         foreach (var name in member.RequiredAncestorParameters)
         {
             if (RequiredParameterOwner(declaringScope, name) is not { } owner
-                || owner.Activation is not { } activation)
+                || owner.Activation is null
+                || !LexicalChainContains(ctx, owner))
                 return false;
-            if (IsDetached(activation, ctx))
-            {
-                detachedOwner = activation.Serial;
-                return false;
-            }
-            if (!LexicalChainContains(ctx, owner))
-                return false;
-            if (collect)
-                (used ??= []).Add(activation.Serial);
         }
 
         return true;
@@ -1748,13 +1578,13 @@ public static partial class Evaluator
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpen(Expr openExpr, EvalCtx ctx, ref OpenStructureChase? chase)
     {
-        var resolved = ResolveAlgForOpen(openExpr, openExpr, ctx, ref chase);
+        var resolved = ResolveAlgForOpen(openExpr, ctx, ref chase);
         if (resolved.IsError)
             return resolved;
 
         // OD-C (M4★): a transparent reference opens its TARGET's namespace, under the target's own
         // provider identity (so `open A, Lib` with `A = Lib` is ONE provider).
-        var provider = OpenStructure(resolved.Value, openExpr, ctx, ref chase);
+        var provider = OpenStructure(resolved.Value, ctx, ref chase);
         if (provider.IsError)
             return AtSpanIfMissing(provider.Error, openExpr.Span);
         if (provider.Value is Algorithm.Builtin)
@@ -1786,11 +1616,10 @@ public static partial class Evaluator
     /// <see cref="AliasCycleMessage"/>. A receiver leaves the active path when it returns.</para>
     /// <para>Direct name lookups depend only on the reference and its declaring chain. Their ends live
     /// on the nearest declaring activation or the run. Member paths also read the opening site's
-    /// activation and access watermark. Their successful ends live only for this resolution of one open
-    /// list. Reference hops and publication of name-run ends observe the run's cancellation. The first
+    /// activations. Their successful ends live only for this resolution of one open list. Reference hops and publication of name-run ends observe the run's cancellation. The first
     /// failure aborts the whole open list and drops its chase, so a failed walk finishes no step.</para>
     /// </summary>
-    private static EvalResult<Algorithm> OpenStructure(Algorithm algorithm, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
+    private static EvalResult<Algorithm> OpenStructure(Algorithm algorithm, EvalCtx ctx, ref OpenStructureChase? chase)
     {
         if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
             return new EvalError.EvaluationStackExhausted();
@@ -1816,7 +1645,7 @@ public static partial class Evaluator
                 if (ctx.Budget.CheckContinuation() is { } terminal)
                     return terminal;
                 chase ??= new OpenStructureChase();
-                if (chase.MemberEnd(reference, site) is { } end)
+                if (chase.MemberEnd(reference) is { } end)
                 {
                     ctx.Observations?.RecordOpenStructureRememberedEnd();
                     current = end;
@@ -1887,11 +1716,8 @@ public static partial class Evaluator
                         : new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(step.Reference.Target)) { Span = step.Reference.Target.Span };
                 }
 
-                if (!AdmitsOpenTargetStep(member, receiver, ctx, out var used, out var detachedOwner))
-                    return LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
-                // An admitted step that used activations is an admission of the target (ledger R-1).
-                if (used is not null)
-                    chase!.Admit(used, edge, member, site);
+                if (!IsAccessibleFrom(member, receiver, ctx))
+                    return LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
                 current = ChildOfInContext(receiver, member.Value, ctx);
 
                 // The next member step waits for this member as its receiver; after the last one, the waiting walk
@@ -2017,22 +1843,15 @@ public static partial class Evaluator
 
     // All targets of one open list are resolved from one reader. A completed member path can be
     // reused here, including by a sibling receiver. The active path ends at each receiver return.
-    // The same state collects the list's TARGET ADMISSIONS (ledger R-1, the open-target rule), in the
-    // order the walks make their checks; a remembered member end replays the admissions of the walk it
-    // skips, so every target reports what its own walk would (Lean re-walks each target).
     private sealed class OpenStructureChase
     {
         private readonly HashSet<OpenStructureKey> _onChain = [];
-        // The steps on the chain, each with the admission count when it was visited: the first admission of its walk.
-        private readonly List<(OpenStructureKey Step, int FirstAdmission)> _taken = [];
-        private Dictionary<OpenStructureKey, (Algorithm End, int From, int To)>? _memberEnds;
-        private List<OpenTargetAdmission>? _admissions;
+        // The steps on the chain, in visiting order.
+        private readonly List<OpenStructureKey> _taken = [];
+        private Dictionary<OpenStructureKey, Algorithm>? _memberEnds;
 
         /// <summary>The number of steps on the chain, where a receiver walk starts.</summary>
         internal int Mark => _taken.Count;
-
-        /// <summary>The number of admissions collected so far.</summary>
-        internal int AdmissionCount => _admissions?.Count ?? 0;
 
         /// <summary>Records a step on <paramref name="reference"/>; false when it is already on the chain (a cycle).</summary>
         internal bool Visit(Algorithm.Alias reference)
@@ -2040,36 +1859,13 @@ public static partial class Evaluator
             var visit = new OpenStructureKey(reference);
             if (!_onChain.Add(visit))
                 return false;
-            _taken.Add((visit, AdmissionCount));
+            _taken.Add(visit);
             return true;
         }
 
-        /// <summary>
-        /// A remembered member path contributes its previous walk at the current site.
-        /// Keep a backward range so shared paths also share their evidence until consumption.
-        /// </summary>
-        internal Algorithm? MemberEnd(Algorithm.Alias reference, Expr site)
-        {
-            if (_memberEnds is null || !_memberEnds.TryGetValue(new OpenStructureKey(reference), out var remembered))
-                return null;
-            if (remembered.From < remembered.To)
-                _admissions!.Add(new OpenTargetAdmission.Repeat(remembered.From, remembered.To, site));
-            return remembered.End;
-        }
-
-        /// <summary>Collects an admitted step of the walk in progress (<see cref="AdmitsOpenTargetStep"/>).</summary>
-        internal void Admit(List<long> used, Expr.DotCall step, Property member, Expr site)
-            => (_admissions ??= []).Add(new OpenTargetAdmission.Step(used, step, member, site));
-
-        /// <summary>Names the open whose target collected the admissions from <paramref name="from"/> on (its refusal frame).</summary>
-        internal void NameOpen(int from, string open)
-        {
-            for (var index = from; index < AdmissionCount; index++)
-                _admissions![index].Open = open;
-        }
-
-        /// <summary>The admissions collected, in order, or null when there are none.</summary>
-        internal OpenTargetAdmission[]? Admissions() => _admissions is { Count: > 0 } admissions ? admissions.ToArray() : null;
+        /// <summary>The end an earlier walk of this open list reached from the member path <paramref name="reference"/>, or null.</summary>
+        internal Algorithm? MemberEnd(Algorithm.Alias reference)
+            => _memberEnds is not null && _memberEnds.TryGetValue(new OpenStructureKey(reference), out var end) ? end : null;
 
         internal EvalError? Finish(int mark, Algorithm end, EvaluationBudget budget)
         {
@@ -2077,67 +1873,14 @@ public static partial class Evaluator
             {
                 if (budget.CheckContinuation() is { } terminal)
                     return terminal;
-                var (step, firstAdmission) = _taken[index];
+                var step = _taken[index];
                 _onChain.Remove(step);
                 if (step.IsMemberPath)
-                    (_memberEnds ??= []).TryAdd(step, (end, firstAdmission, AdmissionCount));
+                    (_memberEnds ??= []).TryAdd(step, end);
             }
             _taken.RemoveRange(mark, _taken.Count - mark);
             return null;
         }
-    }
-
-    /// <summary>
-    /// A level's ordered target evidence (Lean <c>OpenAdmission</c>). A new step carries each owner it used.
-    /// A remembered path refers to a range of earlier entries in the same level. Its occurrence supplies
-    /// the open frame and the target expression that positions a host-built step with a missing span.
-    /// </summary>
-    internal closed record OpenTargetAdmission(Expr Site)
-    {
-        // Assigned once before the level is published.
-        internal string Open { get; set; } = string.Empty;
-
-        internal sealed record Step(List<long> Serials, Expr.DotCall Edge, Property Member, Expr Site) : OpenTargetAdmission(Site)
-        {
-            internal EvalError Refusal(OpenTargetAdmission occurrence, long detachedOwner)
-            {
-                var step = LocalOnlyPropertyError(OpenExprName(Edge.Target), Member, detachedOwnerSerial: detachedOwner)
-                    with { Span = Edge.Span ?? occurrence.Site.Span };
-                return new EvalError.WithContext(CtxOpen(occurrence.Open), step) { Span = step.Span };
-            }
-        }
-
-        internal sealed record Repeat(int From, int To, Expr Site) : OpenTargetAdmission(Site);
-    }
-
-    /// <summary>
-    /// THE OPEN SELECTION A LEXICAL LOOKUP MADE (ledger R-1; Lean <c>ResolvedProperty.openAccess</c> with
-    /// <c>ResolvedProperty.openAdmissions</c>): the display name of the open that PROVIDED the binding — the
-    /// provider the member's own refusal names — and the TARGET ADMISSIONS the selection depended on: those of the
-    /// levels the lookup consulted before the deciding one (<see cref="Earlier"/>, nearest first) and the deciding
-    /// level's own (<see cref="Level"/>). One reference on <see cref="ResolvedLexicalProperty"/>, shared by every hit
-    /// of the same provider of one level state (<see cref="ResolvedOpenLevel.SelectionOf"/>).
-    /// </summary>
-    internal sealed class OpenSelection(string provider, int position, OpenTargetAdmission[]? earlier, OpenTargetAdmission[]? level,
-        List<OpenTargetAdmission[]>? intervening = null)
-    {
-        /// <summary>The display name of the providing open.</summary>
-        internal string Provider { get; } = provider;
-
-        /// <summary>The provider's position in its level (the selection cache's key).</summary>
-        internal int Position { get; } = position;
-
-        /// <summary>The first non-deciding level with admissions, or null.</summary>
-        internal OpenTargetAdmission[]? Earlier { get; } = earlier;
-
-        /// <summary>Additional non-deciding levels in lookup order. Their admission arrays belong to those levels.</summary>
-        internal List<OpenTargetAdmission[]>? Intervening { get; } = intervening;
-
-        /// <summary>The deciding level's admissions, in order, or null.</summary>
-        internal OpenTargetAdmission[]? Level { get; } = level;
-
-        /// <summary>Whether the selection depended on any admitted target step.</summary>
-        internal bool HasTargetAdmissions => Earlier is not null || Level is not null;
     }
 
     /// <summary>
@@ -2211,106 +1954,12 @@ public static partial class Evaluator
         private MemberIndex? _index;
         private int _reads;
 
-        // The highest watermark these providers are known to stand under (AnswersWatermark).
-        private long _resolvedUnder;
-
-        // The open selections of the providers (SelectionOf), each built by its provider's first hit on a memoized
-        // level and shared by every later hit; a selection that also carries earlier levels' admissions is kept for
-        // the last such sequence only.
-        private OpenSelection?[]? _selections;
-        private OpenSelection? _lastCombined;
-
-        internal ResolvedOpenLevel(ScopeCtx? level, Evaluation.EvaluationBudget run, IReadOnlyList<ResolvedOpen> providers,
-            long resolvedUnder = 0, OpenTargetAdmission[]? admissions = null)
+        internal ResolvedOpenLevel(ScopeCtx? level, Evaluation.EvaluationBudget run, IReadOnlyList<ResolvedOpen> providers)
         {
             Level = level;
             Run = run;
             _providers = providers;
             _bindings = run.PropertyBindings;
-            _resolvedUnder = resolvedUnder;
-            Admissions = admissions;
-        }
-
-        /// <summary>
-        /// THE LEVEL'S TARGET ADMISSIONS (ledger R-1, the <c>open</c>-target rule; <see cref="ResolveAllOpens"/>):
-        /// every admitted local-only step of every target the resolution walked, in resolution order, or null when
-        /// there are none — computed with the providers and memoized with them, so a cold and a memoized level supply
-        /// the same facts. A reader the providers answer (<see cref="AnswersWatermark"/>) finds the same owner
-        /// activations usable, so the admissions stand for every such reader: every activation the resolution's checks
-        /// used lies at or above the known bound. They live as long as this level state, as the providers do.
-        /// </summary>
-        internal OpenTargetAdmission[]? Admissions { get; }
-
-        /// <summary>
-        /// The open selection of the hit at <paramref name="position"/> for a lookup whose earlier consulted levels
-        /// admitted <paramref name="earlier"/> (null when none did): the provider's display name with the admissions the
-        /// selection depended on (<see cref="ResolvedLexicalProperty.Open"/>). Shared, not rebuilt, by the later hits of
-        /// a memoized level: the plain selection of each provider, and the last combined one.
-        /// </summary>
-        internal OpenSelection SelectionOf(int position, OpenTargetAdmission[]? earlier, List<OpenTargetAdmission[]>? intervening)
-        {
-            if (Level is null || intervening is not null)
-                return new OpenSelection(_providers[position].DisplayName, position, earlier, Admissions, intervening);
-
-            if (earlier is not null)
-            {
-                var last = Volatile.Read(ref _lastCombined);
-                if (last is not null && last.Position == position && ReferenceEquals(last.Earlier, earlier))
-                    return last;
-                var combined = new OpenSelection(_providers[position].DisplayName, position, earlier, Admissions);
-                Volatile.Write(ref _lastCombined, combined);
-                return combined;
-            }
-
-            // Racing first hits each build one; the first published wins, and every reader returns that one.
-            var selections = Volatile.Read(ref _selections);
-            if (selections is null)
-            {
-                Interlocked.CompareExchange(ref _selections, new OpenSelection?[_providers.Count], null);
-                selections = Volatile.Read(ref _selections)!;
-            }
-
-            var selection = Volatile.Read(ref selections[position]);
-            if (selection is null)
-            {
-                Interlocked.CompareExchange(ref selections[position], new OpenSelection(_providers[position].DisplayName, position, null, Admissions), null);
-                selection = Volatile.Read(ref selections[position])!;
-            }
-
-            return selection;
-        }
-
-        /// <summary>
-        /// Whether these providers answer a reader whose activation watermark is <paramref name="reader"/>
-        /// (EXPORTED-DETACHED, November 2026; <see cref="EvalCtx.DetachedBefore"/>, zero in every context since
-        /// the owner decision of 2026-12-12, option B, so every reader is answered). Resolving a level's
-        /// opens passes access checks that read the activations of the level's chain, and a watermark
-        /// only ever REMOVES usable activations (<see cref="IsDetached"/>: at most those below it). The
-        /// known bound starts at the watermark the resolution ran under, lowered below every activation of
-        /// the chain that was still usable there although below it — the level of a returned callable
-        /// (<see cref="OpenLevelResolutionBound"/>) — so every chain activation below the bound was
-        /// unusable to the resolution. A successful resolution therefore answers every reader at or below
-        /// the bound — the same checks pass with no fewer usable activations, and the providers are the
-        /// same — and a reader ABOVE it exactly when no activation of the chain lies between the two
-        /// watermarks; the known bound then rises, so the walk is paid once. Otherwise the reader resolves
-        /// again in its own context (and a refused dotted target is its ordinary failure, memoized
-        /// nowhere). A reader outside every exported evaluation (watermark zero) is always answered.
-        /// </summary>
-        internal bool AnswersWatermark(long reader)
-        {
-            var resolvedUnder = Volatile.Read(ref _resolvedUnder);
-            if (reader <= resolvedUnder)
-                return true;
-
-            for (var scope = Level; scope is not null; scope = scope.Parent)
-            {
-                if (scope.Activation is { } activation && activation.Serial >= resolvedUnder && activation.Serial < reader)
-                    return false;
-            }
-
-            // Racing readers each verified their own bound; whichever write lands is a verified one.
-            Volatile.Write(ref _resolvedUnder, reader);
-            return true;
         }
 
         /// <summary>The level state these providers were resolved for, or null for an unmemoized level.</summary>
@@ -2636,18 +2285,13 @@ public static partial class Evaluator
     /// written order — the first failure, with its open frame and span, is the level's error —
     /// and only then counts the providers (<see cref="DeduplicateResolvedProviders"/>), as Lean
     /// resolves the whole list before its fold.
-    /// <para>With the providers it returns the level's TARGET ADMISSIONS (ledger R-1, the <c>open</c>-target rule;
-    /// <see cref="OpenTargetAdmission"/>, null when there are none): each resolved target's admitted local-only
-    /// steps, named by its open, targets in resolution order — collected BEFORE the providers are counted, so two
-    /// differently written targets of one provider keep the admissions of both walks (a repeated written key makes
-    /// one walk). They are facts of the resolution, memoized with the providers; nothing is noted here.</para>
-    /// Lean: resolveAllOpens → EvalM (List ResolvedOpen × List OpenAdmission).
+    /// Lean: resolveAllOpens → EvalM (List ResolvedOpen).
     /// </summary>
-    private static EvalResult<(IReadOnlyList<ResolvedOpen> Providers, OpenTargetAdmission[]? Admissions)> ResolveAllOpens(
+    private static EvalResult<IReadOnlyList<ResolvedOpen>> ResolveAllOpens(
         Algorithm alg, EvalCtx ctx)
     {
         if (alg.Opens.Count == 0)
-            return EvalResult<(IReadOnlyList<ResolvedOpen>, OpenTargetAdmission[]?)>.Ok(([], null));
+            return EvalResult<IReadOnlyList<ResolvedOpen>>.Ok([]);
 
         // Skip a repeated written-target key (it resolves the same target); inline blocks use
         // positional keys, so this never merges two written blocks.
@@ -2674,22 +2318,17 @@ public static partial class Evaluator
         OpenStructureChase? chase = null;
         foreach (var (displayName, openExpr) in deduped)
         {
-            var firstAdmission = chase?.AdmissionCount ?? 0;
             var libResult = WithCtx(
                 CtxOpen(displayName),
                 ResolveOpen(openExpr, ctx, ref chase));
             if (libResult.IsError) return libResult.Error;
-            chase?.NameOpen(firstAdmission, displayName);
             result.Add(new ResolvedOpen(displayName, openExpr, libResult.Value));
         }
 
         // Count each semantic provider once: a target resolving to the callable identity of an
-        // earlier one is that provider. The admissions were collected before, from every target.
+        // earlier one is that provider.
         DeduplicateResolvedProviders(result, ctx.Observations);
-        var admissions = chase?.Admissions();
-        if (admissions is not null)
-            ctx.Observations?.RecordOpenTargetAdmissions(admissions.Length);
-        return EvalResult<(IReadOnlyList<ResolvedOpen>, OpenTargetAdmission[]?)>.Ok((result, admissions));
+        return EvalResult<IReadOnlyList<ResolvedOpen>>.Ok(result);
     }
 
     /// <summary>
@@ -2850,21 +2489,17 @@ public static partial class Evaluator
     /// reproduce the selection before exposure is classified.
     /// The level's providers are resolved once per level state and reused by every later read of it
     /// (<see cref="ResolvedOpenLevel"/>); the hits, the access check and the wiring of the selected
-    /// member stay per read, in the reading context. On a miss, <paramref name="admissions"/> are the
-    /// level's TARGET ADMISSIONS (ledger R-1, the <c>open</c>-target rule), which a selection at an enclosing
-    /// level carries (<see cref="LookupOpensInParentChain"/>); a hit carries them itself.
-    /// Lean: lookupOpenProperties → EvalM (Option ResolvedProperty × List OpenAdmission).
+    /// member stay per read, in the reading context.
+    /// Lean: lookupOpenProperties → EvalM (Option ResolvedProperty).
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty?> LookupOpens(
-        Algorithm alg, string name, EvalCtx ctx, out OpenTargetAdmission[]? admissions)
+        Algorithm alg, string name, EvalCtx ctx)
     {
-        admissions = null;
         if (alg.Opens.Count == 0) return EvalResult<ResolvedLexicalProperty?>.Ok(null);
 
         var level = HeadOpenLevel(alg, ctx);
         if (level.IsError) return level.Error;
-        admissions = level.Value.Admissions;
-        return SelectOpenHit(level.Value, name, ctx, earlier: null);
+        return SelectOpenHit(level.Value, name, ctx);
     }
 
     /// <summary>
@@ -2906,8 +2541,7 @@ public static partial class Evaluator
     private static ResolvedOpenLevel? MemoizedOpenLevel(ScopeCtx level, EvalCtx ctx)
     {
         var memo = level.Activation is { } activation ? activation.OpenLevel : level.StaticOpenLevel;
-        if (memo is null || !ReferenceEquals(memo.Level, level) || !ReferenceEquals(memo.Run, ctx.Budget)
-            || !memo.AnswersWatermark(ctx.DetachedBefore))
+        if (memo is null || !ReferenceEquals(memo.Level, level) || !ReferenceEquals(memo.Run, ctx.Budget))
             return null;
 
         ctx.Observations?.RecordOpenLevelConsultation(reused: true);
@@ -2932,8 +2566,7 @@ public static partial class Evaluator
         var resolvedResult = ResolveAllOpens(opener, innerCtx);
         if (resolvedResult.IsError) return resolvedResult.Error;
 
-        var (providers, admissions) = resolvedResult.Value;
-        var resolved = new ResolvedOpenLevel(level, ctx.Budget, providers, OpenLevelResolutionBound(level, ctx), admissions);
+        var resolved = new ResolvedOpenLevel(level, ctx.Budget, resolvedResult.Value);
         if (level is not null)
         {
             if (level.Activation is { } activation)
@@ -2946,39 +2579,12 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The watermark a level's providers resolved in <paramref name="ctx"/> are known to stand under
-    /// (<see cref="ResolvedOpenLevel.AnswersWatermark"/>): the context's watermark, lowered to the serial of the
-    /// least activation of <paramref name="level"/>'s chain that lies below it and is NOT detached there — the
-    /// level of a callable another computation returned (RETURNED CALLABLES ACROSS DETACHED READS, November
-    /// 2026; <see cref="IsDetached"/>). Every activation of the chain below the bound was then unusable to the
-    /// resolution, so a reader at or below it finds no fewer usable activations, as the memo assumes. In a
-    /// context whose detached chain activations are all detached owners it is the watermark itself.
-    /// </summary>
-    private static long OpenLevelResolutionBound(ScopeCtx? level, in EvalCtx ctx)
-    {
-        var bound = ctx.DetachedBefore;
-        if (bound == 0)
-            return 0;
-        for (var scope = level; scope is not null; scope = scope.Parent)
-        {
-            if (scope.Activation is { } activation && activation.Serial < bound && !IsDetached(activation, ctx))
-                bound = activation.Serial;
-        }
-        return bound;
-    }
-
-    /// <summary>
     /// <see cref="LookupOpens"/>'s selection over a level's resolved providers: public-only, in provider
     /// order. No provider offering <paramref name="name"/> is no hit; exactly one is the hit, checked for
     /// access from the READING site (the original context's head, not the consulted level) and wired in
-    /// that context, carrying its provider and the target admissions the selection depended on —
-    /// <paramref name="earlier"/>, those of the levels consulted before this one, then this level's own — as the
-    /// admissions its consumer notes (<see cref="ResolvedLexicalProperty.Open"/>, <see cref="AdmitOpenAccess"/>; the
-    /// selection itself notes nothing); two or more are the ambiguity naming every offering provider in order, which
-    /// carries no admission.
+    /// that context; two or more are the ambiguity naming every offering provider in order.
     /// </summary>
-    private static EvalResult<ResolvedLexicalProperty?> SelectOpenHit(ResolvedOpenLevel level, string name, EvalCtx ctx,
-        OpenTargetAdmission[]? earlier, List<OpenTargetAdmission[]>? intervening = null)
+    private static EvalResult<ResolvedLexicalProperty?> SelectOpenHit(ResolvedOpenLevel level, string name, EvalCtx ctx)
     {
         var offers = level.Offers(name, ctx.Observations);
         var first = offers.Next(out var binding);
@@ -2989,14 +2595,14 @@ public static partial class Evaluator
         if (second < 0)
         {
             var hit = level[first];
-            if (!IsAccessibleFrom(binding!, hit.Lib, ctx, out var detachedOwner, noteAdmission: false))
-                return LocalOnlyPropertyError(hit.DisplayName, binding!, detachedOwnerSerial: detachedOwner);
+            if (!IsAccessibleFrom(binding!, hit.Lib, ctx))
+                return LocalOnlyPropertyError(hit.DisplayName, binding!);
 
             return EvalResult<ResolvedLexicalProperty?>.Ok(
                 new ResolvedLexicalProperty(
                     hit.Lib,
                     binding!,
-                    ChildOfInContext(hit.Lib, binding!.Value, ctx)) { Open = level.SelectionOf(first, earlier, intervening) });
+                    ChildOfInContext(hit.Lib, binding!.Value, ctx)));
         }
 
         var providers = new List<string> { level[first].DisplayName, level[second].DisplayName };
@@ -3007,23 +2613,13 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The ONE constructor of the captured-member refusal, carrying the required names for the report. Every
-    /// access refusal has the default <paramref name="reason"/>; only the retained alias's reuse refusal
-    /// (<see cref="AliasCellInputs.Refusal"/>) passes <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>.
-    /// A refusal a DETACHED activation caused passes that activation's serial
-    /// (<paramref name="detachedOwnerSerial"/>, <see cref="EvalError.LocalOnlyProperty.DetachedOwnerSerial"/>;
-    /// diagnostic only, never compared): a local-only READ keyed on it (<see cref="DetachedLocalOnlyRead"/>), an
-    /// ACCESS whose required owner it is (<see cref="IsAccessibleFrom"/>,
-    /// <see cref="AdmitsOpenTargetStep"/>) and a retained alias's REUSE by a reader that detaches it
-    /// (<see cref="AliasCellInputs.Refusal"/>). Every other refusal passes 0.
+    /// The ONE constructor of the captured-member refusal of an access (<see cref="IsAccessibleFrom"/>), carrying
+    /// the required names for the report.
     /// </summary>
-    private static EvalError.LocalOnlyProperty LocalOnlyPropertyError(string objectDesc, Property member,
-        LocalOnlyPropertyReason reason = LocalOnlyPropertyReason.Exposure, long detachedOwnerSerial = 0)
+    private static EvalError.LocalOnlyProperty LocalOnlyPropertyError(string objectDesc, Property member)
         => new(objectDesc, member.Name, member.Exposure)
         {
             RequiredParameters = member.RequiredAncestorParameters,
-            Reason = reason,
-            DetachedOwnerSerial = detachedOwnerSerial,
         };
 
     /// <summary>
@@ -3056,14 +2652,10 @@ public static partial class Evaluator
     /// (<see cref="OpenStructure"/>). A level without opens is skipped before its empty level is
     /// built (it could provide nothing), and a level with opens is read through its memoized providers
     /// (<see cref="EnclosingOpenLevel"/>).</para>
-    /// <para>A selection carries the TARGET ADMISSIONS of every level the walk consulted (ledger R-1, the
-    /// <c>open</c>-target rule): <paramref name="earlier"/> — the head level's — then each level consulted without
-    /// deciding, then the deciding level's own (<see cref="SelectOpenHit"/>). A miss carries none.</para>
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty?> LookupOpensInParentChain(
-        ScopeCtx sc, string name, EvalCtx ctx, OpenTargetAdmission[]? earlier)
+        ScopeCtx sc, string name, EvalCtx ctx)
     {
-        List<OpenTargetAdmission[]>? intervening = null;
         for (ScopeCtx? current = sc; current is not null; current = current.Parent)
         {
             if (current.Opens.Count == 0)
@@ -3071,15 +2663,10 @@ public static partial class Evaluator
 
             var level = EnclosingOpenLevel(current, ctx);
             if (level.IsError) return level.Error;
-            var openResult = SelectOpenHit(level.Value, name, ctx, earlier, intervening);
+            var openResult = SelectOpenHit(level.Value, name, ctx);
             if (openResult.IsError) return openResult.Error;
             if (openResult.Value is not null)
                 return EvalResult<ResolvedLexicalProperty?>.Ok(openResult.Value);
-            if (level.Value.Admissions is { } admissions)
-            {
-                if (earlier is null) earlier = admissions;
-                else (intervening ??= []).Add(admissions);
-            }
         }
 
         return EvalResult<ResolvedLexicalProperty?>.Ok(null);
@@ -3097,14 +2684,14 @@ public static partial class Evaluator
         Algorithm alg, string name, EvalCtx ctx)
     {
         // Try opens at current level
-        var openResult = LookupOpens(alg, name, ctx, out var headAdmissions);
+        var openResult = LookupOpens(alg, name, ctx);
         if (openResult.IsError) return openResult.Error;
         if (openResult.Value is not null)
             return EvalResult<ResolvedLexicalProperty?>.Ok(openResult.Value);
 
-        // Try parent chain, carrying the head level's admissions to a later selection (ledger R-1)
+        // Try parent chain
         return alg.Parent is { } sc
-            ? LookupOpensInParentChain(sc, name, ctx, headAdmissions)
+            ? LookupOpensInParentChain(sc, name, ctx)
             : EvalResult<ResolvedLexicalProperty?>.Ok(null);
     }
 
@@ -3146,19 +2733,6 @@ public static partial class Evaluator
 
     internal static bool ResolvesToBuiltinAlgorithm(string name, BuiltinId builtinId, EvalCtx ctx)
     {
-        // A loop plan can inspect a row that a false while flag will skip. Inside a retained
-        // computation only recognize a direct builtin whose lookup needs no input record.
-        // An alias or an activation-dependent open hit — a local-only provided member, or a
-        // selection that depended on admitted open-target steps (ledger R-1) — is resolved, and
-        // its admissions noted, if execution reaches it.
-        if (ctx.InputRecord is not null && ctx.Head is { } owner)
-        {
-            var selected = LookupLexicalRaw(owner, name, ctx);
-            return selected.IsOk && selected.Value.ResolvedAlgorithm is Algorithm.Builtin(var direct)
-                && direct == builtinId
-                && (selected.Value.Open is not { } open || (IsExported(selected.Value.Binding) && !open.HasTargetAdmissions));
-        }
-
         // Optimizer recognition: non-initiating (META-S3-0b/S3-2) — a name whose identity needs a
         // runtime projection (a runtime-target alias) is declined, never projected to learn it.
         if (PeekResolve(ctx, (name, ctx), static state => ResolveNamedAlgorithm(state.name, span: null, state.ctx)) is not { } result)
@@ -3180,203 +2754,10 @@ public static partial class Evaluator
     private static EvalResult<ResolvedLexicalProperty> LookupLexical(
         Algorithm alg, string name, EvalCtx ctx)
     {
-        var resolved = LookupLexicalNoted(alg, name, ctx);
+        var resolved = LookupLexicalRaw(alg, name, ctx);
         return resolved.IsOk && resolved.Value.ResolvedAlgorithm is Algorithm.Alias
             ? NormalizeAliasBinding(resolved.Value, ctx)
             : resolved;
-    }
-
-    /// <summary>
-    /// THE LEXICAL SELECTION AN EVALUATION CONSUMES (ledger R-1, the <c>open</c> route, November 2026;
-    /// Lean <c>lookupLexicalPropertyNoted</c>): the ownership-first lexical lookup
-    /// (<see cref="LookupLexicalRaw"/>), unchanged — the same selection, provider order and state-free
-    /// judgment — followed by the input reads of the accesses an <c>open</c> admitted: the consulted levels'
-    /// target steps, then the provided member (<see cref="AdmitOpenAccess"/>). Every evaluation that USES the selected binding selects through
-    /// it: the callable and VALUE lookups (<see cref="LookupLexical"/>, <see cref="LookupLexicalForValue"/>),
-    /// a supplied name's projection (<see cref="ProjectSuspendedCallable"/>), a receiver head
-    /// (<see cref="ResolveReceiverHead"/>), the <c>.string</c> receiver
-    /// (<see cref="EvalDotStringLexicalPropertyReceiver"/>), an alias's static step and its route decision
-    /// (<see cref="AliasChaseMachine"/>). A re-read that consumes nothing keeps the raw lookup: the
-    /// publication identity of a callee the callee law already selected (<see cref="WrittenCalleeBinding"/>)
-    /// and the supply-time classification of a written reference (<see cref="ReferenceReachesRuntimeAlias"/>,
-    /// <see cref="DotPathReachesRuntimeAlias"/>), whose projection then selects through this lookup.
-    /// </summary>
-    private static EvalResult<ResolvedLexicalProperty> LookupLexicalNoted(
-        Algorithm alg, string name, EvalCtx ctx, OpenSelectionObservations.AttributedLookup? lookup = null)
-    {
-        // Snapshot each attributed lookup's own starting counters, including the second lookup of a name receiver.
-        if (lookup is null && ctx.Observations is { OpenSelections: { } observer } counts
-            && observer.TakeAttribution(name, ctx.CallStack) is { } attribution)
-            lookup = attribution with { Resolved = counts.OpenProviderLevelCount, Reused = counts.OpenLevelReuseCount };
-        var resolved = LookupLexicalRaw(alg, name, ctx);
-        return resolved.IsOk && resolved.Value.Open is not null
-            ? AdmitOpenAccess(resolved.Value, ctx, lookup)
-            : resolved;
-    }
-
-    /// <summary>
-    /// THE OPEN ROUTE'S INPUT READS (ledger R-1, November 2026; Lean <c>noteOpenAccess</c>): a binding an
-    /// <c>open</c> provided (<see cref="ResolvedLexicalProperty.Open"/>) passed that route's access law
-    /// at the reading site, so the access used the owner activations the law requires — whether or not the
-    /// member's body ever reads the owner's parameter — and inside a retained runtime-alias cell's
-    /// computation it is an input read through each of them (<see cref="AliasCellInputs.AdmitMemberAccess"/>, reached
-    /// through the same law in the same context, which admits again), refused, with the open route's own
-    /// <see cref="EvalError.LocalOnlyProperty"/> naming the provider, when an owner it uses is detached by a reader admitted to
-    /// the cell while a detached evaluation that detaches the owner is served (never since the owner decision of
-    /// 2026-12-12, option B: no detached evaluation is served). Outside every retained cell's
-    /// computation it notes nothing and returns the selection.
-    /// <para>THE TARGET ADMISSIONS COME FIRST (the <c>open</c>-target rule, owner decision November 2026, Option C):
-    /// the selection was possible only because every target of every level the lookup consulted resolved, so each
-    /// admitted local-only step the resolution kept (<see cref="OpenSelection"/>: the earlier levels', then the deciding
-    /// level's, each in resolution order) is an input read too, noted in that order through the activations it used
-    /// (<see cref="AdmitOpenTargetSteps"/>), and refused, before anything later is noted, with the step's own refusal
-    /// (<see cref="OpenTargetAdmission.Step.Refusal"/>) — what the reader's own resolution of the target reports. A failed
-    /// lookup, a raw re-read and a structural selection note nothing.</para>
-    /// <para>A run a test observes (<see cref="EvaluationObservations.OpenSelections"/>) records the consumption first, with
-    /// its whole target evidence (<see cref="ObserveConsumedOpenSelection"/>), and each step the replay then notes; the
-    /// observation notes, checks and decides nothing.</para>
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<ResolvedLexicalProperty> AdmitOpenAccess(
-        ResolvedLexicalProperty resolved, EvalCtx ctx, OpenSelectionObservations.AttributedLookup? lookup)
-    {
-        if (ctx.CallStack is not AnnotatedReadOnlyList<Algorithm> { InputRecord: { } record })
-            return EvalResult<ResolvedLexicalProperty>.Ok(resolved);
-        var observed = ctx.Observations?.OpenSelections is { } observer
-            ? ObserveConsumedOpenSelection(observer, resolved, record, ctx, lookup) : null;
-        var open = resolved.Open!;
-        if (open.HasTargetAdmissions && AdmitOpenTargetSteps(open, record, ctx, observed) is { } refusal)
-            return refusal;
-        return IsAccessibleFrom(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var detachedOwner)
-            ? EvalResult<ResolvedLexicalProperty>.Ok(resolved)
-            : LocalOnlyPropertyError(open.Provider, resolved.Binding, detachedOwnerSerial: detachedOwner);
-    }
-
-    /// <summary>
-    /// The notes of a consumed selection's admitted <c>open</c>-target steps on <paramref name="record"/>, in order
-    /// (Lean <c>noteOpenAdmission</c>, one <c>CellRecords.noteReads</c> step each): each step's activations as one
-    /// admitted access (<see cref="AliasCellInputs.AdmitMemberAccess"/>), the first refused step's refusal, or null.
-    /// A terminal failure of the run is reported as it is.
-    /// </summary>
-    private static EvalError? AdmitOpenTargetSteps(
-        OpenSelection open, AliasCellInputs record, in EvalCtx ctx, OpenSelectionObservations.Entry? observed)
-    {
-        if (AdmitOpenTargetAdmissions(open.Earlier, record, ctx, observed) is { } first)
-            return first;
-        if (open.Intervening is { } levels)
-            foreach (var level in levels)
-                if (AdmitOpenTargetAdmissions(level, record, ctx, observed) is { } refusal)
-                    return refusal;
-        return AdmitOpenTargetAdmissions(open.Level, record, ctx, observed);
-    }
-
-    private static EvalError? AdmitOpenTargetAdmissions(
-        OpenTargetAdmission[]? admissions, AliasCellInputs record, in EvalCtx ctx, OpenSelectionObservations.Entry? observed)
-    {
-        if (admissions is null)
-            return null;
-        int index = 0, end = admissions.Length;
-        OpenTargetAdmission? occurrence = null;
-        Stack<(int Next, int End, OpenTargetAdmission? Occurrence)>? pending = null;
-        while (true)
-        {
-            if (index == end)
-            {
-                if (pending is null || !pending.TryPop(out var next))
-                    return null;
-                (index, end, occurrence) = next;
-            }
-            if (ctx.Budget.CheckContinuation() is { } terminal)
-                return terminal;
-            var entry = admissions[index++];
-            if (entry is OpenTargetAdmission.Repeat repeat)
-            {
-                if (index < end)
-                    (pending ??= new()).Push((index, end, occurrence));
-                occurrence ??= repeat;
-                index = repeat.From;
-                end = repeat.To;
-                continue;
-            }
-            var step = (OpenTargetAdmission.Step)entry;
-            ctx.Observations?.RecordOpenTargetAdmissionNote();
-            observed?.RecordNote(step, occurrence ?? step);
-            if (!record.AdmitMemberAccess(step.Serials, out var detachedOwner))
-            {
-                observed?.RecordTargetRefusal();
-                return step.Refusal(occurrence ?? step, detachedOwner);
-            }
-        }
-    }
-
-    /// <summary>
-    /// The steps <see cref="AdmitOpenTargetAdmissions"/> notes for <paramref name="admissions"/>, in its order, each
-    /// under the occurrence its refusal would name, appended to <paramref name="into"/> for an observation
-    /// (<see cref="OpenSelectionObservations"/>): the same walk, which notes, checks and refuses nothing. False when
-    /// <paramref name="max"/> steps were reached first.
-    /// </summary>
-    private static bool ExpandOpenTargetAdmissions(OpenTargetAdmission[]? admissions, List<ObservedOpenTargetStep> into, int max)
-    {
-        if (admissions is null)
-            return true;
-        int index = 0, end = admissions.Length;
-        OpenTargetAdmission? occurrence = null;
-        Stack<(int Next, int End, OpenTargetAdmission? Occurrence)>? pending = null;
-        while (true)
-        {
-            if (index == end)
-            {
-                if (pending is null || !pending.TryPop(out var next))
-                    return true;
-                (index, end, occurrence) = next;
-            }
-            var entry = admissions[index++];
-            if (entry is OpenTargetAdmission.Repeat repeat)
-            {
-                if (index < end)
-                    (pending ??= new()).Push((index, end, occurrence));
-                occurrence ??= repeat;
-                index = repeat.From;
-                end = repeat.To;
-                continue;
-            }
-            if (into.Count >= max)
-                return false;
-            into.Add(OpenSelectionObservations.StepOf((OpenTargetAdmission.Step)entry, occurrence ?? entry));
-        }
-    }
-
-    /// <summary>
-    /// Records the consumed selection <paramref name="resolved"/> of a retained cell's computation (whose input record
-    /// is <paramref name="record"/>) on <paramref name="observer"/>, before its first note: the cell's alias, the selected
-    /// member with the owner serials its admission uses (<see cref="AdmitsOpenTargetStep"/>, the same law, which notes
-    /// nothing), the provider, and the selection's target evidence as its replay will meet it — the earlier consulted
-    /// levels', then the deciding level's (<see cref="ExpandOpenTargetAdmissions"/>) — attributed to its site by the caller
-    /// (<paramref name="lookup"/>, a supplied name's projection) or by an open attribution scope
-    /// (<see cref="OpenSelectionObservations.TakeAttribution"/>: a link receiver's callee, a planned invocation's receiver,
-    /// a dotted link receiver's head). Observation only; never inlined, so an unobserved consumption's frame gains nothing.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static OpenSelectionObservations.Entry? ObserveConsumedOpenSelection(
-        OpenSelectionObservations observer, ResolvedLexicalProperty resolved, AliasCellInputs record, EvalCtx ctx,
-        OpenSelectionObservations.AttributedLookup? lookup)
-    {
-        var open = resolved.Open!;
-        AdmitsOpenTargetStep(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var memberSerials, out _);
-        var steps = new List<ObservedOpenTargetStep>();
-        var max = observer.MaxStepsPerConsumption;
-        var complete = ExpandOpenTargetAdmissions(open.Earlier, steps, max);
-        if (complete && open.Intervening is { } levels)
-        {
-            foreach (var level in levels)
-            {
-                if (!(complete = ExpandOpenTargetAdmissions(level, steps, max)))
-                    break;
-            }
-        }
-        complete = complete && ExpandOpenTargetAdmissions(open.Level, steps, max);
-        var alias = record.Refusal() is EvalError.LocalOnlyProperty { PropertyName: var name } ? name : "?";
-        return observer.RecordConsumption(alias, resolved.Binding, open.Provider, memberSerials, steps, complete, ctx.Observations!, lookup);
     }
 
     /// <summary>
@@ -3390,7 +2771,7 @@ public static partial class Evaluator
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalForValue(
         Algorithm alg, string name, EvalCtx ctx)
-        => NormalizeValueBinding(LookupLexicalNoted(alg, name, ctx), ctx);
+        => NormalizeValueBinding(LookupLexicalRaw(alg, name, ctx), ctx);
 
     /// <summary>
     /// The alias normalization of a VALUE read (<see cref="LookupLexicalForValue"/>): an alias binding
@@ -3412,8 +2793,7 @@ public static partial class Evaluator
     /// RAW — an alias as the alias — for the consumers that normalize it themselves: a written
     /// receiver's head, which is then read through its STRUCTURE (<c>ReceiverStructure</c>: a
     /// transparent reference navigates its target's declarations, M4★), the supplied-cell projection,
-    /// and alias resolution itself. It notes nothing: an evaluation that consumes the selection reads it
-    /// through <see cref="LookupLexicalNoted"/> (ledger R-1).
+    /// and alias resolution itself.
     /// Lean: lookupLexicalPropertyRaw.
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalRaw(
@@ -3883,7 +3263,7 @@ public static partial class Evaluator
     /// properties to be public (normal dot-access visibility).
     /// Lean: resolveAlgForOpen → EvalM Algorithm.
     /// </summary>
-    private static EvalResult<Algorithm> ResolveAlgForOpen(Expr expr, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
+    private static EvalResult<Algorithm> ResolveAlgForOpen(Expr expr, EvalCtx ctx, ref OpenStructureChase? chase)
     {
         switch (expr)
         {
@@ -3933,7 +3313,7 @@ public static partial class Evaluator
                 }
 
             case Expr.DotCall openDotCall when openDotCall.IsCoreOpenForm():
-                return WithSpan(expr.Span, ResolveOpenPropAccess(openDotCall, site, ctx, ref chase));
+                return WithSpan(expr.Span, ResolveOpenPropAccess(openDotCall, ctx, ref chase));
 
             default:
                 // Not an open form — reject with informative error. The
@@ -3953,25 +3333,19 @@ public static partial class Evaluator
     /// the receiver recursion (the <see cref="OpenStructure"/> probe runs only after it returns),
     /// on this half of the pair only, so a link costs one probe, as on the dot navigation
     /// (<see cref="ResolveDotReceiver"/>).</para>
-    /// <para>An admitted local-only step that used activations is an ADMISSION of the target (ledger R-1, the
-    /// <c>open</c>-target rule): kept, after those of the receiver's path and of the references its structure
-    /// crosses, in the open list's resolution state (<see cref="OpenStructureChase.Admit"/>), with the written step
-    /// <paramref name="step"/>, whose span the step's refusal carries (<see cref="ResolveAlgForOpen"/>'s
-    /// <see cref="WithSpan{T}"/>). Nothing is noted here.</para>
     /// <para>Lean: the <c>.dotMember</c> arm of <c>resolveAlgForOpen</c>.</para>
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpenPropAccess(
-        Expr.DotCall step, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
+        Expr.DotCall step, EvalCtx ctx, ref OpenStructureChase? chase)
     {
         if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
             return new EvalError.EvaluationStackExhausted();
 
-        var receiverSite = step.Target.Span.HasValue ? step.Target : site;
-        var targetResult = ResolveAlgForOpen(step.Target, receiverSite, ctx, ref chase);
+        var targetResult = ResolveAlgForOpen(step.Target, ctx, ref chase);
         if (targetResult.IsError) return targetResult.Error;
 
         // A transparent reference receiver is navigated as its target (OD-C), resolved without opens.
-        targetResult = OpenStructure(targetResult.Value, receiverSite, ctx, ref chase);
+        targetResult = OpenStructure(targetResult.Value, ctx, ref chase);
         if (targetResult.IsError) return AtSpanIfMissing(targetResult.Error, step.Target.Span);
 
         // First check if property exists at all so ownership still wins over opens.
@@ -3989,10 +3363,8 @@ public static partial class Evaluator
             if (!prop.IsPublic)
                 return new EvalError.NotPublicProperty(OpenExprName(target), propName);
 
-            if (!AdmitsOpenTargetStep(prop, targetResult.Value, ctx, out var used, out var detachedOwner))
-                return LocalOnlyPropertyError(OpenExprName(target), prop, detachedOwnerSerial: detachedOwner);
-            if (used is not null)
-                (chase ??= new OpenStructureChase()).Admit(used, step, prop, site);
+            if (!IsAccessibleFrom(prop, targetResult.Value, ctx))
+                return LocalOnlyPropertyError(OpenExprName(target), prop);
 
             // Keep the selected property bound to its definition-site scope.
             return EvalResult<Algorithm>.Ok(ChildOfInContext(targetResult.Value, prop.Value, ctx));
@@ -5573,240 +4945,16 @@ public static partial class Evaluator
         return result;
     }
 
-    // A call-stack node of an ANNOTATED context (detached, or inside a retained cell's computation) is an
-    // annotated node carrying the same annotations, so every context derived by a push inherits them;
-    // every other push builds the node it always built.
     private static IReadOnlyList<T> Prepend<T>(T item, IReadOnlyList<T> list)
-        => list is AnnotatedReadOnlyList<T> annotated
-            ? new AnnotatedPrependedReadOnlyList<T>(item, list, annotated.DetachedBefore, annotated.Annotations)
-            : new PrependedReadOnlyList<T>(item, list);
-
-    /// <summary>Detached lexical activation serials. These immutable sets carry no references to calls or
-    /// need cells, including when a retained cell records the owners of a reader that has returned.</summary>
-    internal sealed class DetachedOwnerSet(long serial, DetachedOwnerSet? next = null)
-    {
-        internal long Serial { get; } = serial;
-        internal DetachedOwnerSet? Next { get; } = next;
-        private readonly long _maximum = Math.Max(serial, next?._maximum ?? 0);
-
-        internal bool Contains(long value)
-        {
-            for (var node = this; node is not null && value <= node._maximum; node = node.Next)
-                if (node.Serial == value) return true;
-            return false;
-        }
-
-        internal static DetachedOwnerSet? With(ScopeCtx? chain, DetachedOwnerSet? owners)
-        {
-            if (DeclaringActivation(chain) is null) return owners;
-            for (var scope = chain; scope is not null; scope = scope.Parent)
-                if (scope.Activation is { } activation && owners?.Contains(activation.Serial) != true)
-                    owners = new(activation.Serial, owners);
-            return owners;
-        }
-
-        internal static DetachedOwnerSet? Union(DetachedOwnerSet? owners, DetachedOwnerSet? additions, long below = long.MaxValue)
-        {
-            if (owners is null && additions is not null && additions._maximum < below) return additions;
-            for (var node = additions; node is not null && !ReferenceEquals(node, owners); node = node.Next)
-                if (node.Serial < below && owners?.Contains(node.Serial) != true)
-                    owners = new(node.Serial, owners);
-            return owners;
-        }
-    }
-
-    // The input record and the detached owners of an annotated node that has both (a detached evaluation
-    // inside a retained cell's computation whose binding encloses an activated level). Either alone is
-    // stored as itself, so a node keeps the size it had before the owners existed.
-    private sealed class AnnotationPair(AliasCellInputs inputRecord, DetachedOwnerSet owners)
-    {
-        internal AliasCellInputs InputRecord { get; } = inputRecord;
-
-        internal DetachedOwnerSet Owners { get; } = owners;
-    }
+        => new PrependedReadOnlyList<T>(item, list);
 
     /// <summary>
-    /// Since the owner decision of 2026-12-12 (option B) only the INPUT RECORD annotation is built (inert
-    /// bookkeeping); no context carries a watermark. As it was defined:
-    /// A call stack that carries an ACTIVATION WATERMARK (EXPORTED-DETACHED, November 2026;
-    /// <see cref="EvalCtx.DetachedBefore"/>) — the stack of a context inside an exported evaluation —
-    /// and/or an INPUT RECORD (ledger R-1, November 2026; <see cref="EvalCtx.InputRecord"/>) — the stack
-    /// of a context inside a retained runtime-alias cell's computation. Both live on the call-stack node
-    /// instead of <see cref="EvalCtx"/>, which is copied by value through calibrated frames, so no
-    /// evaluator frame grows; and only annotated contexts build these nodes, so a context outside every
-    /// exported evaluation and every retained cell's computation allocates exactly the
-    /// <see cref="PrependedReadOnlyList{T}"/> it always did. Two shapes: the marker an annotation starts
-    /// with (<see cref="AnnotationMarkerReadOnlyList{T}"/>, element-free) and a head pushed above an
-    /// annotated stack (<see cref="AnnotatedPrependedReadOnlyList{T}"/>). A detached stack also carries its
-    /// DETACHED OWNERS (<see cref="EvalCtx.DetachedOwners"/>), in the slot of the input record
-    /// (<see cref="Annotations"/>).
-    /// </summary>
-    private abstract class AnnotatedReadOnlyList<T>(long detachedBefore, object? annotations) : IReadOnlyList<T>
-    {
-        /// <summary>
-        /// Activations with a serial below this are detached in the context when they are detached owners
-        /// (zero: none is).
-        /// </summary>
-        internal readonly long DetachedBefore = detachedBefore;
-
-        /// <summary>
-        /// The input record and the detached owners in one slot: null, an <see cref="AliasCellInputs"/>, a
-        /// <see cref="DetachedOwnerSet"/>, or an <see cref="AnnotationPair"/> of both. A push passes it on as it is.
-        /// </summary>
-        internal readonly object? Annotations = annotations;
-
-        /// <summary>The record of the retained cell whose computation the context belongs to, if any.</summary>
-        internal AliasCellInputs? InputRecord
-            => Annotations switch
-            {
-                AliasCellInputs record => record,
-                AnnotationPair pair => pair.InputRecord,
-                _ => null,
-            };
-
-        /// <summary>The detached owners of the context, if any (<see cref="EvalCtx.DetachedOwners"/>).</summary>
-        internal DetachedOwnerSet? Owners
-            => Annotations switch
-            {
-                DetachedOwnerSet owners => owners,
-                AnnotationPair pair => pair.Owners,
-                _ => null,
-            };
-
-        private static object? Pack(AliasCellInputs? inputRecord, DetachedOwnerSet? owners)
-            => inputRecord is null ? owners : owners is null ? inputRecord : new AnnotationPair(inputRecord, owners);
-
-        public abstract int Count { get; }
-
-        public abstract T this[int index] { get; }
-
-        public abstract IEnumerator<T> GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator()
-            => GetEnumerator();
-
-        /// <summary>The stack this node annotates or extends: the next node outwards.</summary>
-        internal abstract IReadOnlyList<T> Below { get; }
-
-        private static long WatermarkOf(IReadOnlyList<T> stack)
-            => stack is AnnotatedReadOnlyList<T> annotated ? annotated.DetachedBefore : 0;
-
-        /// <summary>
-        /// <paramref name="stack"/> under at least <paramref name="watermark"/>, with the activations of
-        /// <paramref name="declaringChain"/> added to its detached owners: the same elements, the same input
-        /// record, and a watermark that a nested detachment never lowers. A marker that carries no watermark of
-        /// its own (it only marked an input record, or only added owners) is never wrapped in a marker, so a
-        /// re-marked stack reads its elements in one hop; a marker that does carry one stays in the chain,
-        /// because the watermark it holds is the one in force outside this detachment
-        /// (<see cref="Reattach"/>).
-        /// </summary>
-        internal static AnnotatedReadOnlyList<T> Mark(IReadOnlyList<T> stack, long watermark, ScopeCtx? declaringChain)
-        {
-            if (stack is not AnnotatedReadOnlyList<T> annotated)
-                return new AnnotationMarkerReadOnlyList<T>(stack, watermark, DetachedOwnerSet.With(declaringChain, null));
-
-            watermark = Math.Max(watermark, annotated.DetachedBefore);
-            var owners = annotated.Owners;
-            var extended = DetachedOwnerSet.With(declaringChain, owners);
-            return new AnnotationMarkerReadOnlyList<T>(
-                annotated is AnnotationMarkerReadOnlyList<T> marker && marker.DetachedBefore == WatermarkOf(marker.Inner)
-                    ? marker.Inner
-                    : stack,
-                watermark,
-                ReferenceEquals(extended, owners) ? annotated.Annotations : Pack(annotated.InputRecord, extended));
-        }
-
-        /// <summary>
-        /// <paramref name="stack"/> under the watermark that was in force when the activation with serial
-        /// <paramref name="activationSerial"/> was recorded (Lean <c>EvalCtx.attachedLevel</c>): the first
-        /// watermark, from this node outwards, that does not detach it — zero when every one does. The same
-        /// elements, input record and detached owners (Lean: <c>reattach</c> leaves <c>detachedOwners</c>; an owner
-        /// at or above the lowered watermark is no longer detached).
-        /// </summary>
-        internal static AnnotatedReadOnlyList<T> Reattach(AnnotatedReadOnlyList<T> stack, long activationSerial)
-        {
-            long level = 0;
-            for (IReadOnlyList<T> node = stack; node is AnnotatedReadOnlyList<T> annotated; node = annotated.Below)
-            {
-                if (annotated.DetachedBefore <= activationSerial)
-                {
-                    level = annotated.DetachedBefore;
-                    break;
-                }
-            }
-            return new AnnotationMarkerReadOnlyList<T>(stack, level, stack.Annotations);
-        }
-
-        /// <summary><paramref name="stack"/> with its input record replaced by <paramref name="record"/>: the same
-        /// elements, watermark and detached owners.</summary>
-        internal static AnnotatedReadOnlyList<T> MarkInputRecord(IReadOnlyList<T> stack, AliasCellInputs? record)
-        {
-            if (stack is not AnnotatedReadOnlyList<T> annotated)
-                return new AnnotationMarkerReadOnlyList<T>(stack, 0, record);
-
-            return new AnnotationMarkerReadOnlyList<T>(
-                annotated is AnnotationMarkerReadOnlyList<T> marker ? marker.Inner : stack,
-                annotated.DetachedBefore,
-                Pack(record, annotated.Owners));
-        }
-    }
-
-    // The marker an annotation starts with: the reader's stack, unchanged, under the annotations.
-    private sealed class AnnotationMarkerReadOnlyList<T>(IReadOnlyList<T> inner, long detachedBefore, object? annotations)
-        : AnnotatedReadOnlyList<T>(detachedBefore, annotations)
-    {
-        internal IReadOnlyList<T> Inner => inner;
-
-        internal override IReadOnlyList<T> Below => inner;
-
-        public override int Count => inner.Count;
-
-        public override T this[int index] => inner[index];
-
-        public override IEnumerator<T> GetEnumerator() => inner.GetEnumerator();
-    }
-
-    // PrependedReadOnlyList over an annotated stack: the same list, carrying its tail's annotations.
-    private sealed class AnnotatedPrependedReadOnlyList<T> : AnnotatedReadOnlyList<T>
-    {
-        private readonly T _head;
-        private readonly IReadOnlyList<T> _tail;
-
-        public AnnotatedPrependedReadOnlyList(T head, IReadOnlyList<T> tail, long detachedBefore, object? annotations)
-            : base(detachedBefore, annotations)
-        {
-            _head = head;
-            _tail = tail;
-            Count = tail.Count + 1;
-        }
-
-        public override int Count { get; }
-
-        internal override IReadOnlyList<T> Below => _tail;
-
-        public override T this[int index]
-            => index switch
-            {
-                0 => _head,
-                > 0 when index <= _tail.Count => _tail[index - 1],
-                _ => throw new ArgumentOutOfRangeException(nameof(index)),
-            };
-
-        public override IEnumerator<T> GetEnumerator()
-        {
-            yield return _head;
-            foreach (var item in _tail)
-                yield return item;
-        }
-    }
-
-    /// <summary>
-    /// The value environment of an EXPORTED calculation (<see cref="DetachedEvaluation"/>): no binding at
+    /// The value environment of an EXPORTED calculation (<see cref="EnterExportedCalculation"/>): no binding at
     /// all, under the binding-context identity <paramref name="cacheIdentity"/> of the need tier the entry
     /// minted (<see cref="BindingContextIdentity"/>), so the context and the values name the same fresh
     /// binding context. Lean: the empty value environment beside <c>EvalCtx.enterExportedCalculation</c>.
     /// </summary>
-    private sealed class DetachedValueEnvironment(object cacheIdentity)
+    private sealed class ExportedValueEnvironment(object cacheIdentity)
         : ValEnv, IValueEnvironmentCacheIdentityProvider
     {
         public object CacheIdentity => cacheIdentity;
@@ -5823,55 +4971,53 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// THE ENTRY OF AN EXPORTED CALCULATION (owner decision 2026-12-12, option B with B1 (ii), replacing
-    /// EXPORTED-DETACHED): the context and the value environment every calculation of an
-    /// <see cref="PropertyExposure.Exported"/> binding runs in — the read's miss and re-entrant calculation
-    /// (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>), the qualifying zero-supply invocation
-    /// (CACHE-PUB-1), their async twins, and the row of an exported runtime alias's binding cell. It
-    /// INHERITS NOTHING FROM ITS READER: the reader's context whose need tier is a freshly minted EMPTY tier
-    /// (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no name — a binding
-    /// boundary that binds nothing, whose tier IS a fresh binding-context identity,
+    /// THE ENTRY OF AN EXPORTED CALCULATION (owner decision 2026-12-12, option B with B1 (ii)): the context and
+    /// the value environment every calculation of an <see cref="PropertyExposure.Exported"/> binding runs in —
+    /// the read's miss and re-entrant calculation (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>), the
+    /// qualifying zero-supply invocation (CACHE-PUB-1), their async twins, and the row of an exported runtime
+    /// alias's binding cell. It INHERITS NOTHING FROM ITS READER: the reader's context whose need tier is a
+    /// freshly minted EMPTY tier (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no
+    /// name — a binding boundary that binds nothing, whose tier IS a fresh binding-context identity,
     /// <see cref="BindingContextIdentity"/>), and an empty value environment under that same identity
-    /// (<see cref="DetachedValueEnvironment"/>). So no inherited need cell or value reaches the calculation,
-    /// and every key it computes that reads the context's binding identity — a local-only property or alias
-    /// cell key on a declaring chain with no activated level, the identity CACHE-OWNER-D1 inherits there, an
-    /// activation recorded below the entry — reads the fresh one, never the reader's. The call stack and the
-    /// lexical activations are the reader's: a captured parameter is read through its lexical owner's
-    /// activation (<see cref="CapturedParameterActivation"/>), a member through the one accessibility check.
-    /// Nothing is detached and no reuse is judged. <paramref name="readerValues"/> and
-    /// <paramref name="declaringChain"/> are not read; the mutation guard's seam
-    /// (<see cref="DetachedEvaluationTestSeam"/>) uses them to restore an inheritance. One helper, never
-    /// inlined: its locals stay out of the property and call seams' calibrated frames. Lean:
+    /// (<see cref="ExportedValueEnvironment"/>). So no inherited need cell or value reaches the calculation, and
+    /// every key it computes that reads the context's binding identity — a local-only property or alias cell key
+    /// on a declaring chain with no activated level, the identity CACHE-OWNER-D1 inherits there, an activation
+    /// recorded below the entry — reads the fresh one, never the reader's. The call stack and the lexical
+    /// activations are the reader's: a captured parameter is read through its lexical owner's activation
+    /// (<see cref="CapturedParameterActivation"/>), a member through the one accessibility check.
+    /// <paramref name="readerValues"/> is not read; the mutation guard's seam
+    /// (<see cref="ExportedCalculationTestSeam"/>) uses it to restore an inheritance. One helper, never inlined:
+    /// its locals stay out of the property and call seams' calibrated frames. Lean:
     /// <c>EvalCtx.enterExportedCalculation</c>.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    internal static EvalCtx DetachedEvaluation(EvalCtx ctx, ValEnv readerValues, ScopeCtx? declaringChain, out ValEnv values)
+    internal static EvalCtx EnterExportedCalculation(EvalCtx ctx, ValEnv readerValues, out ValEnv values)
     {
         if (ctx.Budget.ExportedCalculationMutation is { } mutation)
             return MutatedExportedEntry(ctx, readerValues, mutation, out values);
 
         var fresh = MintNeedBindingContext([], [], []);
-        values = new DetachedValueEnvironment(fresh);
+        values = new ExportedValueEnvironment(fresh);
         return ctx with { NeedEnv = fresh };
     }
 
     /// <summary>
-    /// The entry of an exported calculation under the MUTATION GUARD's seam (<see cref="DetachedEvaluationTestSeam"/>):
+    /// The entry of an exported calculation under the MUTATION GUARD's seam (<see cref="ExportedCalculationTestSeam"/>):
     /// the decided entry with one inheritance restored — the reader's need cells, the reader's values, or the reader's
     /// binding-context identity. Never reached in production: no production entry point activates the seam.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalCtx MutatedExportedEntry(EvalCtx ctx, ValEnv readerValues, DetachedEvaluationTestSeam.Inheritance mutation, out ValEnv values)
+    private static EvalCtx MutatedExportedEntry(EvalCtx ctx, ValEnv readerValues, ExportedCalculationTestSeam.Inheritance mutation, out ValEnv values)
     {
         switch (mutation)
         {
-            case DetachedEvaluationTestSeam.Inheritance.NeedCells:
+            case ExportedCalculationTestSeam.Inheritance.NeedCells:
             {
                 var fresh = MintNeedBindingContext([], ctx.NeedEnv, []);
-                values = new DetachedValueEnvironment(fresh);
+                values = new ExportedValueEnvironment(fresh);
                 return ctx with { NeedEnv = fresh };
             }
-            case DetachedEvaluationTestSeam.Inheritance.Values:
+            case ExportedCalculationTestSeam.Inheritance.Values:
             {
                 var fresh = MintNeedBindingContext([], [], []);
                 values = readerValues;
@@ -5879,45 +5025,11 @@ public static partial class Evaluator
             }
             default:
             {
-                values = new DetachedValueEnvironment(BindingContextIdentity(ctx, readerValues));
+                values = new ExportedValueEnvironment(BindingContextIdentity(ctx, readerValues));
                 return ctx with { NeedEnv = [] };
             }
         }
     }
-
-    /// <summary>
-    /// Whether <paramref name="activation"/> is DETACHED in <paramref name="ctx"/>: recorded before the
-    /// exported evaluation the context is inside started (<see cref="EvalCtx.DetachedBefore"/>) AND an
-    /// activation of a level enclosing a binding whose detached evaluation the context is inside
-    /// (<see cref="EvalCtx.DetachedOwners"/>). False in every context no exported evaluation entered, and
-    /// for the level of a callable another computation returned. THE one predicate of the watermark (the
-    /// captured-parameter lookup inlines the same test). Lean: <c>EvalCtx.isDetached</c>.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal static bool IsDetached(ParameterActivation activation, in EvalCtx ctx)
-    {
-        var watermark = ctx.DetachedBefore;
-        return watermark != 0 && activation.Serial < watermark && IsDetachedOwner(activation, ctx);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="stack"/> is <paramref name="below"/> with exactly ONE algorithm pushed onto it (the node
-    /// <see cref="EvalCtx.Push(Algorithm, ScopeCtx?)"/> builds, annotated or not). Observation only: the open-selection
-    /// observer uses it to attribute the head lookup of a planned invocation's dotted-call receiver, which both engines
-    /// make inside the receiver's memberless dot carrier, one push below the receiver's own context
-    /// (<see cref="OpenSelectionObservations.AttributeFlow"/>).
-    /// </summary>
-    internal static bool IsPushedOnce(object stack, object below) => stack switch
-    {
-        AnnotatedPrependedReadOnlyList<Algorithm> pushed => ReferenceEquals(pushed.Below, below),
-        PrependedReadOnlyList<Algorithm> pushed => ReferenceEquals(pushed.Tail, below),
-        _ => false,
-    };
-
-    // The owner half of IsDetached, out of line: only an activation already below the watermark comes here.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static bool IsDetachedOwner(ParameterActivation activation, in EvalCtx ctx)
-        => ctx.DetachedOwners is { } owners && owners.Contains(activation.Serial);
 
     private sealed class PrependedReadOnlyList<T> : IReadOnlyList<T>
     {
@@ -5932,9 +5044,6 @@ public static partial class Evaluator
         }
 
         public int Count { get; }
-
-        /// <summary>The stack this node extends: the next node outwards.</summary>
-        internal IReadOnlyList<T> Tail => _tail;
 
         public T this[int index]
             => index switch

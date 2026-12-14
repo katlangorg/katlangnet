@@ -25,9 +25,8 @@ open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCt
 section Bounds
 variable {n : Nat}
 
-@[bp_simp] theorem bnd_ctx_mk (cs : List Algorithm) (ne : NeedEnv) (bc : Nat) (hs : Option ScopeCtx) (db : Nat)
-    (od dos : List Nat) (ei : Bool) (ir : Option Nat) :
-    bnd n (EvalCtx.mk cs ne bc hs db od dos ei ir) ↔ bnd n cs ∧ BChain n hs := Iff.rfl
+@[bp_simp] theorem bnd_ctx_mk (cs : List Algorithm) (ne : NeedEnv) (bc : Nat) (hs : Option ScopeCtx) (ei : Bool) :
+    bnd n (EvalCtx.mk cs ne bc hs ei) ↔ bnd n cs ∧ BChain n hs := Iff.rfl
 
 @[bp_simp] theorem bChain_none : BChain n none ↔ True := Iff.rfl
 @[bp_simp] theorem bChain_some (s : ScopeCtx) : BChain n (some s) ↔ BScope n s := Iff.rfl
@@ -119,8 +118,8 @@ attribute [bp_fwd] BCtx.stack_cons BCtx.stack_head BCtx.head bnd_of_some bnd_of_
 /-! ## Reading E-5's context and activation predicates -/
 
 @[bp_simp] theorem validCtx_mk (h : Array NeedCell) (cs : List Algorithm) (ne : NeedEnv) (bc : Nat)
-    (hs : Option ScopeCtx) (db : Nat) (od dos : List Nat) (ei : Bool) (ir : Option Nat) :
-    HeapAddressValidity.ValidCtx h (EvalCtx.mk cs ne bc hs db od dos ei ir) ↔
+    (hs : Option ScopeCtx) (ei : Bool) :
+    HeapAddressValidity.ValidCtx h (EvalCtx.mk cs ne bc hs ei) ↔
       HeapAddressValidity.ValidNeedEnv h ne := Iff.rfl
 
 theorem validCtx_needEnv {h : Array NeedCell} {ctx : EvalCtx} (v : HeapAddressValidity.ValidCtx h ctx) :
@@ -169,11 +168,10 @@ theorem ready_spec {P : EvalState → Prop} {v : CountedResult}
     (hreq : ∀ s, P s → CRV s v) : CSound P (readyNeed v) (fun a s => a < s.needs.size) :=
   allocate_spec (susp := .ready v) (fun s ps => ⟨hreq s ps, trivial⟩)
 
-/-- `capturedParameterActivation?` writes nothing but the input records (ledger R-1); a selected activation is
-    a saved one. -/
+/-- `capturedParameterActivation?` writes nothing; a selected activation is a saved one. -/
 theorem captured_spec {P : EvalState → Prop} {name : Ident} {ctx : EvalCtx} :
     CSound P (capturedParameterActivation? name ctx) (fun act? s => OptActV s act?) := by
-  refine CSound.of_inputsOnly (fun _ _ _ g v act e => AddressInvariant.ActV.mono g.1 (v act e)) (fun s vs _ => ?_)
+  refine CSound.of_readonly (fun s vs _ => ?_)
   rcases HeapAddressValidity.captured_run name ctx s with hrefused | ⟨act?, t, hc, ht, hact⟩
   · rw [hrefused]
     exact ⟨rfl, fun _ h => by cases h⟩
@@ -280,50 +278,5 @@ theorem identifyRuntimeAlgorithm_spec {P : EvalState → Prop} {a : Algorithm} (
   exact withDeclarationId_bnd _ (hreq s ps)
 
 attribute [bp_spec] needActivateBranch_spec identifyRuntimeAlgorithm_spec
-
-/-! ## The input records (ledger R-1): written, never address-bearing, never scope-bearing -/
-
-theorem cellInputsStep_spec {P : EvalState → Prop} {α : Type}
-    {step : CellRecords → Except Error (α × CellRecords)} :
-    CSound P (cellInputsStep step) (fun _ _ => True) :=
-  fun _ => HeapInsertionCellsBorn.cellInputsStep_bsound
-
-theorem noteCellInput_spec {P : EvalState → Prop} {ctx : EvalCtx} {a : Nat} {e : Error} :
-    CSound P (noteCellInput ctx a e) (fun _ _ => True) :=
-  fun _ => HeapInsertionCellsBorn.bsound_inputsOnly (fun s => by
-    rw [noteCellInput_run]
-    split
-    · rfl
-    · exact EvalState.noteInput_eq _ _ _)
-
-theorem recordCellInputs_spec {P : EvalState → Prop} {address watermark : Nat} {refusal : Error} :
-    CSound P (recordCellInputs address watermark refusal) (fun _ _ => True) :=
-  cellInputsStep_spec
-
-theorem noteLocalOnlyRead_spec {P : EvalState → Prop} {binding : PropDef} {a : Algorithm} {ctx : EvalCtx} :
-    CSound P (noteLocalOnlyRead binding a ctx) (fun _ _ => True) := by
-  unfold noteLocalOnlyRead
-  split
-  · exact noteCellInput_spec
-  · exact CSound.pure () (fun _ _ => trivial)
-
-theorem noteMemberAccess_spec {P : EvalState → Prop} {ctx : EvalCtx} {reads : List Nat}
-    {refusal : Error} :
-    CSound P (noteMemberAccess ctx reads refusal) (fun _ _ => True) :=
-  fun _ => HeapInsertionCellsBorn.noteMemberAccess_bsound
-
-theorem noteOpenAdmission_spec {P : EvalState → Prop} {ctx : EvalCtx} {admission : OpenAdmission} :
-    CSound P (noteOpenAdmission ctx admission) (fun _ _ => True) := by
-  unfold noteOpenAdmission
-  split
-  · exact CSound.pure () (fun _ _ => trivial)
-  · exact cellInputsStep_spec
-
-theorem judgeRetainedCellReuse_spec {P : EvalState → Prop} {cell : Nat} {ctx : EvalCtx} :
-    CSound P (judgeRetainedCellReuse cell ctx) (fun _ _ => True) :=
-  cellInputsStep_spec
-
-attribute [bp_spec] cellInputsStep_spec noteCellInput_spec recordCellInputs_spec noteLocalOnlyRead_spec
-  noteMemberAccess_spec noteOpenAdmission_spec judgeRetainedCellReuse_spec
 
 end KatLang.BornPass

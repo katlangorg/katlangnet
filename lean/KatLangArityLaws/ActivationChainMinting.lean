@@ -853,8 +853,8 @@ instance instMintedChaseKey : Minted AliasChaseKey :=
 
 /-- **THE STATE INVARIANT.** The world covers exactly the activations the state has recorded, and
     every stored need cell is minted in it. No other state component holds a scope level: the
-    property cache and its active keys, the alias cells and the input records hold printed keys,
-    values and addresses; an activation record holds values and addresses. -/
+    property cache and its active keys and the alias cells hold printed keys, values and addresses;
+    an activation record holds values and addresses. -/
 structure MInv (w : MintWorld) (s : EvalState) : Prop where
   bound : w.bound = s.lexicalActivations.size
   cells : ∀ (a : Nat) (c : NeedCell), s.needs[a]? = some c → minted w c
@@ -984,40 +984,9 @@ theorem aliasBindingCell_msound {w : MintWorld} {a : Algorithm} {target : Expr} 
       obtain ⟨w', hle, hu, hentered⟩ := enterAlgorithmBody_msound [] ha hctx _ hrow
       rw [he] at hu hentered
       rw [hrun]
-      let marked := { entered with inputRecord := some u.needs.size }
-      have hcell := hu.pushCell (cell := { suspension := .expression target marked [] })
+      have hcell := hu.pushCell (cell := { suspension := .expression target entered [] })
         ⟨⟨ht.mono hle, hentered entered rfl⟩, trivial, trivial⟩
       exact ⟨w', hle, ⟨hcell.bound, hcell.cells⟩, fun _ _ => trivial⟩
-
-/-- A successful reuse of an already published identity in a described heap reads exactly that
-    identity. Admission and the temporary serving context preserve the heap and its world. -/
-theorem reuse_projected_minted {w : MintWorld} {s t : EvalState} {ctx : EvalCtx} {addr : Nat}
-    {cell : NeedCell} {found next : Algorithm} (hs : MInv w s) (hcell : s.needs[addr]? = some cell)
-    (hpub : cell.callable = .projected (.ok (some found)))
-    (hrun : (reuseRetainedCell addr ctx (projectNeedCallable addr)).runState s = (.ok (some next), t)) :
-    next = found ∧ MInv w t ∧ MAlg w next := by
-  have hfound := (hs.cells addr cell hcell).2.1
-  change mintedCallable w cell.callable at hfound
-  rw [hpub] at hfound
-  have hm : MAlg w found := hfound _ rfl _ rfl
-  unfold reuseRetainedCell at hrun
-  rw [EvalM.bind_runState] at hrun
-  rcases cellInputsStep_outcome (fun inputs => inputs.admit addr ctx.detachedBefore ctx.detachedOwners ctx.inputRecord) s with
-    ⟨err, he⟩ | ⟨⟨⟩, records, he⟩
-  · change (judgeRetainedCellReuse addr ctx).runState s = _ at he
-    rw [he] at hrun; cases hrun
-  · change (judgeRetainedCellReuse addr ctx).runState s = _ at he
-    rw [he] at hrun
-    change (servingDetached _ _).runState _ = _ at hrun
-    obtain ⟨entry, hentry, _, hout, hexit⟩ := servingDetached_complete _ _ _ (by rw [hrun]; simp)
-    have hread : entry.needs[addr]? = some cell := by rw [hentry]; exact hcell
-    have hproj := MemoLinks.projectNeedCallable_projected addr entry cell _ hread hpub
-    rw [hrun, hproj] at hout hexit
-    have heq : next = found := by simpa using hout
-    refine ⟨heq, ?_, heq ▸ hm⟩
-    dsimp only at hexit
-    rw [hexit, hentry]
-    exact ⟨hs.bound, hs.cells⟩
 
 /-- The projection of a cell that already holds a projected identity returns that identity in the state
     it found (`MemoLinks.projectNeedCallable_projected`), so the identity is minted. The runtime chase

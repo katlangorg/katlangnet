@@ -2,6 +2,14 @@
 
 This historical replay requires the evaluator and test seams from before the rule change. Commit `8483ed50` contains the kit and those inputs together. In these instructions `today` means that earlier evaluator. The current evaluator implements `fresh`.
 
+> **Status (2026-12-13).** The last commit on which this kit runs is `e7ced7f4`, which differs from `8483ed50` only in a
+> CLI test. `instrument.py` patches `Evaluator.DetachedEvaluation`, which the rule change of `96fdabb3` rewrote, and
+> `WithoutDetachmentProbe.cs` selects its modes through `DetachedEvaluationTestSeam`. The removal of the bookkeeping of
+> detached evaluation (2026-12-13, over `96fdabb3`) deleted that seam and the definitions the Lean model builds on
+> (`EvalCtx.detach`, `EvalState.cellInputs`, `judgeRetainedCellReuse` and others). The model moved here from
+> `lean/KatLangArityLaws/` and is no longer built; `reproduce.ps1` still builds `KatLangArityLaws.WithoutDetachmentModel`,
+> so run the kit from a checkout of that commit. The results in this directory stay as they were recorded.
+
 The replay compares detached evaluation of exported properties with three other rules. The first is the
 candidate rule the owner asked to model on 2026-12-11: exposure is static, a computation reads what it lexically reaches,
 and there is no detached evaluation and no retained-cell judgment. The second is the narrower change its counterexample
@@ -10,8 +18,9 @@ rule the owner decided on 2026-12-12 (option B with B1 (ii)): an exported calcul
 starts with empty need and value environments in a fresh binding context. The rules, the results and the verdicts are in
 [`docs/design/evaluation-without-detachment-model-2026-12.md`](../../evaluation-without-detachment-model-2026-12.md). The
 earlier survey tables are [`results-2026-12-12.md`](results-2026-12-12.md), and the survey of B1 (ii) is
-[`results-2026-12-13.md`](results-2026-12-13.md). Nothing here is built by the solution, the CI or `lake build` of a target,
-except the Lean model `lean/KatLangArityLaws/WithoutDetachmentModel.lean`, a leaf module of `KatLangArityLaws`.
+[`results-2026-12-13.md`](results-2026-12-13.md). Nothing here is built by the solution, the CI or `lake build` of a target.
+Until 2026-12-13 the Lean model [`WithoutDetachmentModel.lean`](WithoutDetachmentModel.lean) was
+`lean/KatLangArityLaws/WithoutDetachmentModel.lean`, a leaf module of `KatLangArityLaws` (see the status note above).
 
 **B1 (ii) holds under the owner's reading of condition 4.** In the December 13 survey both engines give `(7, 7)`
 and `(9, 9)` for the two orders of the host-built `C5-host-free-local` under `today`, `none`, `tiers` and `fresh`,

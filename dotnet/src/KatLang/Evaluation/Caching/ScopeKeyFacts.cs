@@ -102,20 +102,17 @@ internal sealed class ScopeChainIdentity
 /// <summary>
 /// What a level's chain contributes to a key: its chain identity, the nearest activation on it that an actual
 /// call recorded (<see cref="ParameterActivation.OwnsInvocation"/>, the owning invocation of an exported binding
-/// declared under the level), the nearest activation on it at all (the declaring binding identity of a
-/// local-only one, and the owner of an alias's pure memos) and the lowest serial of its activations
-/// (<see cref="ParameterActivation.Serial"/>; <see cref="long.MaxValue"/> when it has none: whether an exported
-/// evaluation's watermark detaches one of them). Each is a pure function of the level's immutable chain.
+/// declared under the level) and the nearest activation on it at all (the declaring binding identity of a
+/// local-only one, and the owner of an alias's pure memos). Each is a pure function of the level's immutable chain.
 /// <see cref="Empty"/> is the empty chain.
 /// </summary>
 internal readonly record struct LevelKeyFacts(
     ScopeChainIdentity? Chain,
     ParameterActivation? InvocationActivation,
-    ParameterActivation? BindingActivation,
-    long OldestActivationSerial)
+    ParameterActivation? BindingActivation)
 {
     /// <summary>The facts of the empty chain: no level, no activation.</summary>
-    internal static LevelKeyFacts Empty { get; } = new(null, null, null, long.MaxValue);
+    internal static LevelKeyFacts Empty { get; } = new(null, null, null);
 }
 
 /// <summary>
@@ -320,8 +317,7 @@ internal sealed class ScopeKeyFacts
                 ? new ScopeChainIdentity(ScopeChainIdentity.ComponentOf(owner.Declaration, level.Opens, level.Properties), hostLevel: null, above.Chain)
                 : new ScopeChainIdentity(component: null, hostLevel: level, above.Chain),
             activation is { OwnsInvocation: true } ? activation : above.InvocationActivation,
-            activation ?? above.BindingActivation,
-            activation is null ? above.OldestActivationSerial : Math.Min(activation.Serial, above.OldestActivationSerial));
+            activation ?? above.BindingActivation);
         if (level.Owner is null)
             return facts;
 

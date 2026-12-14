@@ -89,7 +89,7 @@ public static class HostParentDifferentialCorpus
     /// projects it. Until the owner decision of 2026-12-12 (option B) <c>RetainedCellReuseMessageTests</c> pinned the
     /// refusal's diagnostic text from this same source; the program now returns a value.
     /// </summary>
-    internal const string UnnamedAliasReuse = """
+    internal const string PropertylessAliasReuse = """
         Cap(meta r) = r
         Wrap(g) = Cap(g(0))
         F(y) = {
@@ -206,16 +206,16 @@ public static class HostParentDifferentialCorpus
     /// </summary>
     internal const string HeldOpenLines = "  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n";
 
-    internal static string UnnamedAliasReaderFirst => UnnamedAliasReuse.Replace(
+    internal static string PropertylessAliasReaderFirst => PropertylessAliasReuse.Replace(
         "B(7), X.Algorithm(0), B(1)", "B(7), B(1), X.Algorithm(0)", StringComparison.Ordinal);
 
     /// <summary>
     /// HP-29c's host-built tree, the S6 refusal's collision control: a conditional family named <c>an enclosing call</c>
     /// whose one branch declares <c>alias</c>, read as <c>an enclosing call.alias</c>. Reading a member declared only in
     /// branches is refused with the description, name and conditional exposure that HP-29a's placeholders had, and
-    /// with no required names; only the reason differed (<see cref="LocalOnlyPropertyReason.Exposure"/> here,
-    /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> there; owner decision of 2026-12-04) until the owner
-    /// decision of 2026-12-12 (option B), since which HP-29a returns a value. <c>RetainedCellReuseMessageTests</c> pins
+    /// with no required names; only the reason differed (<see cref="LocalOnlyPropertyReason.Exposure"/> here, the alias
+    /// reason there, removed from the public API on 2026-12-13; owner decision of 2026-12-04) until the owner decision of
+    /// 2026-12-12 (option B), since which HP-29a returns a value. <c>RetainedCellReuseMessageTests</c> pins
     /// its message and payload from this same tree.
     /// </summary>
     internal static Expr ConditionalMemberWithTheUnnamedAliasFields()
@@ -1268,10 +1268,10 @@ public static class HostParentDifferentialCorpus
                 "Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = x + 1\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
 
             // THE OPEN-TARGET RULE (owner decision November 2026, Option C; formerly the open-target qualification):
-            // the member steps of an `open` TARGET's path are judged when the level's opens are resolved, returned with
-            // the resolution and noted where a selection through the level is consumed (`noteOpenAdmission` from
-            // `noteOpenAccess`), so a reuse whose cell selected through a local-only target step was refused in both
-            // row orders until option B, which gives the control's value.
+            // the member steps of an `open` TARGET's path are judged when the level's opens are resolved. Until 2026-12-13
+            // their admissions were also returned with the resolution and noted where a selection through the level was
+            // consumed (`noteOpenAdmission` from `noteOpenAccess`), so a reuse whose cell selected through a local-only
+            // target step was refused in both row orders until option B, which gives the control's value.
             const string OpenedTarget = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      y\n    }\n    0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Case("HP-20h", "open-target rule: a local-only open target's path step in the cell's computation, attached read first, then the sibling's reuse, S[6, 6] (refused until 2026-12-12, R-1; unrefused before November 2026)",
                 MisExposedSource(With(OpenedTarget, "A(5), P"), "F.P"), "P");
@@ -1334,7 +1334,7 @@ public static class HostParentDifferentialCorpus
             Judged("HP-22s", "R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached",
                 Target("L", "G", "K", "L = Box.Sub", "A(5)", "P, A(5)"), "P");
 
-            // THE ADMISSION EVIDENCE ITSELF (the openConsumptions guards, OpenConsumptionTrace): correctly classified shapes
+            // THE ADMISSION EVIDENCE ITSELF (the openConsumptions guards until 2026-12-13): correctly classified shapes
             // whose consumed selection carries several admissions in a fixed order — shared reference paths (C# keeps one
             // remembered range per later target and replays it), a nested shared prefix, two consulted levels that do not
             // decide (owners in the opposite order of their steps), two written targets of one provider, a remembered member
@@ -1427,12 +1427,12 @@ public static class HostParentDifferentialCorpus
                 L("Observe", "T")) { ExpectedTickCount = 2, JudgesExposure = true });
 
             // HP-24: THE ADMISSION EVIDENCE AT A SUPPLIED LINK RECEIVER'S CALLEE (ledger R-1; the openReceiverConsumptions
-            // guards, OpenConsumptionTrace). `A = Mk(0).Algorithm` supplies the receiver call `Mk(0)`, whose VALUE selects Mk
+            // guards until 2026-12-13). `A = Mk(0).Algorithm` supplies the receiver call `Mk(0)`, whose VALUE selects Mk
             // through the open: from a cold and a memoized level, when the falsely exported sibling establishes the cell (refused
             // at the target's step until option B), and HP-20f's program correctly classified. HP-24d's two receivers start in the
             // reverse of their links' written order, each with its own consulted levels; HP-24f's plain supplied calls are
             // demanded in the reverse of their allocation order, which Lean's breakpoint replays observe (the plain-call site,
-            // openPlainCallConsumptions).
+            // openPlainCallConsumptions until 2026-12-13).
             const string Receiver = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      public H(k) = k\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Judged("HP-24a", "R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub",
                 With(Receiver, "A(5), P"), "P");
@@ -1449,7 +1449,7 @@ public static class HostParentDifferentialCorpus
                 "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Pick(a, b) = b + a\n  Sel(k) = if(Pick(G(k), H(k)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n", "P");
 
             // HP-24g…n: THE ADMISSION EVIDENCE AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER (ledger R-1; the
-            // openInvocationReceiverConsumptions guards, OpenConsumptionTrace). The planned invocation `Mk(k).Algorithm(5)`
+            // openInvocationReceiverConsumptions guards until 2026-12-13). The planned invocation `Mk(k).Algorithm(5)`
             // (or `(Mk(k).Algorithm)(5)`) inside the cell's computation reads its receiver `Mk(k)` through its plan's ONE
             // retained receiver cell (InvocationReceiverSuspension; Lean NeedInvocationRole.receiver), whose VALUE selects Mk
             // through the open: from the plan's VALUE, its call form, the link's own CALLABLE channel, the falsely exported
@@ -1480,11 +1480,11 @@ public static class HostParentDifferentialCorpus
                 PlannedWith("Use(Mk(k).Algorithm(5))", "H(1), A(5), P"), "P");
 
             // HP-24o…r: THE ADMISSION EVIDENCE AT A SUPPLIED LINK'S DOTTED RECEIVER'S HEAD (ledger R-1; the
-            // openReceiverHeadConsumptions guards). `A = Box.Mk(0).Algorithm` supplies the dotted receiver `Box.Mk(0)`, a plan
+            // openReceiverHeadConsumptions guards until 2026-12-13). `A = Box.Mk(0).Algorithm` supplies the dotted receiver `Box.Mk(0)`, a plan
             // whose VALUE first classifies its route, which resolves the head Box through open Lib.Sub: cold, when the falsely
             // exported sibling establishes the cell (refused at the target's step until option B), two receivers started in the reverse of
             // their written order, and two receivers with the same evidence. Each member route resolves the head again when it
-            // executes, in both engines (openReceiverHeadRepeats; ledger R-1, the held member call).
+            // executes, in both engines (openReceiverHeadRepeats until 2026-12-13; the held member call).
             const string Dotted = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Judged("HP-24o", "R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub",
                 With(Dotted, "A(5), P"), "P");
@@ -1617,9 +1617,9 @@ public static class HostParentDifferentialCorpus
                 HeldPlanWindowWitness, "P", "Q");
 
             // HP-26: THE ADMISSION EVIDENCE AT THREE FURTHER RECEIVER SHAPES (ledger R-1; the openReceiverHeadConsumptions and
-            // openInvocationReceiverConsumptions guards, December 2026). A supplied link's dotted receiver whose head is reached
+            // openInvocationReceiverConsumptions guards, December 2026, until 2026-12-13). A supplied link's dotted receiver whose head is reached
             // through ARGUMENTLESS edges first (`Lib.Box.Mk(0)`: the route resolves the path from its head Lib through open
-            // Pkg.Sub, and the member route's execution consumes Lib again — openReceiverHeadRepeats); a planned invocation whose receiver
+            // Pkg.Sub, and the member route's execution consumes Lib again — openReceiverHeadRepeats until 2026-12-13); a planned invocation whose receiver
             // is a DOTTED CALL (`Box.Mk(k).Algorithm(5)`: its identity is its carrier, so the receiver evaluates the call inside
             // its memberless dot carrier, whose head lookup consumes Box once; `Lib.Box.Mk(k)` through its prefix); and one
             // whose receiver is a NAME (`R.Algorithm(5)`: the receiver read consumes R twice in both engines — its identity,
@@ -1656,7 +1656,7 @@ public static class HostParentDifferentialCorpus
                 With(NameReceiver.Replace("public R = Cap(Inc(1))", "public R = 1 div 0", StringComparison.Ordinal), "A(5), P"), "P", "R");
 
             // HP-27: THE PLAIN SITES' DEMAND ORDER (ledger R-1; the openPlainCallConsumptions and openPlainRouteConsumptions
-            // guards, December 2026). A plain supplied plan — no supplied link's receiver — is demanded whenever its consumer
+            // guards, December 2026, until 2026-12-13). A plain supplied plan — no supplied link's receiver — is demanded whenever its consumer
             // needs it, so its consuming lookup runs in DEMAND order, which Lean's breakpoint replays observe and the final
             // heap's allocation order does not record. Plain calls: three cells over G, G, H demanded as b, c, a — the second G
             // first, so two equal lookups around H, against the allocation order G, G, H (HP-27a); HP-24f's calls with the
@@ -1680,7 +1680,7 @@ public static class HostParentDifferentialCorpus
                     .Replace("Both(f, g) = g + f", "Both(f, g) = Cap(g).Arguments.count + f + g", StringComparison.Ordinal)
                     .Replace("RECEIVERS", "R2.Algorithm(6), R.Algorithm(5)", StringComparison.Ordinal), "P", "R", "R2");
 
-            // HP-28: EACH Invoke() EXECUTION'S CALLEE (ledger R-1; the openInvokeCalleeConsumptions guards, December 2026). A plan
+            // HP-28: EACH Invoke() EXECUTION'S CALLEE (ledger R-1; the openInvokeCalleeConsumptions guards, December 2026, until 2026-12-13). A plan
             // captured in A's retained cell's computation is executed by R.Invoke() — every execution re-reads its callee through
             // open Box.Sub (step Sub, captured y), in the plan's own context — beside the reads that happen ONCE per plan: the
             // memoized VALUE (the plain-call site), the callee cell's memoized projection (the supplied-name site), the route's
@@ -1733,9 +1733,9 @@ public static class HostParentDifferentialCorpus
             // refused where its read of y occurred (unknownName y). HP-29c is host-built: a conditional member whose refusal
             // has the payload's description, name and exposure, and the exposure reason, which adds no name to the shared payload.
             Judged("HP-29a", "S6: the exported reader reuses a retained alias cell with no property of its own and reads it, S[7, 1, 6] (refused with the placeholder payload (alias, conditional) and the reason unnamedAliasReuse until 2026-12-12)",
-                UnnamedAliasReuse, "P", "X");
+                PropertylessAliasReuse, "P", "X");
             Judged("HP-29b", "S6 control: the exported reader first establishes the cell itself and reads y inside F's call, S[7, 6, 1] (unknownName y until 2026-12-12)",
-                UnnamedAliasReaderFirst, "P", "X");
+                PropertylessAliasReaderFirst, "P", "X");
             cases.Add(new("HP-29c", "R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure and the exposure reason (alias, conditional)",
                 ConditionalMemberWithTheUnnamedAliasFields(), L<string>()));
 
@@ -2531,23 +2531,6 @@ public static class HostParentDifferentialCorpus
 
         return cases.AsReadOnly();
     }
-
-    /// <summary>
-    /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
-    /// the open-target rule's witnesses HP-22, the returned callables HP-23, the receivers' evidence HP-24, the early-route
-    /// witnesses HP-25, the further receiver shapes HP-26, the plain sites' demand order HP-27, the Invoke() executions'
-    /// callees HP-28 and the retained alias with no property of its own HP-29 — whose cases also compare
-    /// the consumed <c>open</c> selections of their retained cells' computations with Lean (<see cref="OpenConsumptionTrace"/>,
-    /// the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
-    /// <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c>, <c>openPlainRouteConsumptions</c> and
-    /// <c>openInvokeCalleeConsumptions</c> guards),
-    /// the cases that consume none included.
-    /// </summary>
-    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26", "HP-27", "HP-28", "HP-29"];
-
-    /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
-    public static bool ObservesOpenConsumptions(HostParentCase hostCase)
-        => OpenConsumptionFamilies.Contains(hostCase.Id[..5], StringComparer.Ordinal);
 
     /// <summary>
     /// KL-07: pairs of comparable cases whose successful values share their neutral text but are

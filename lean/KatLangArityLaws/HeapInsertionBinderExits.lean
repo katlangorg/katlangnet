@@ -19,8 +19,8 @@ member path goes through the static selection `staticPathSelectWith` and the val
 
 * **§1.** `SimOn D P ι f mp mo`, `Simulates` with the preservation `KeepsOn`, and its closure under `pure`, errors,
   `>>=`, `<$>` and `evalAttempt` (`SimOn.attempt`).
-* **§2. The primitives.** The input-record write `noteCellInput` under `CellInputsBlind P`, the captured parameter
-  read (`sim_capturedParameterActivation`) and the cell lookup (`sim_parameterNeedAddress`).
+* **§2. The primitives.** The captured parameter read (`sim_capturedParameterActivation`) and the cell lookup
+  (`sim_parameterNeedAddress`).
 * **§3. The probe.**
   * The hop (`sim_transparentRetainedCell`).
   * The walk at EQUAL fuel (`sim_retainedCellSlice`).
@@ -50,9 +50,8 @@ THE PREMISES of the fragment:
 * the call's requests in the domain (`BinderCalls`);
 * `P` placing the insertion base within the heap.
 
-For a builtin that probes, the remaining premises are
-* `P` does not constrain the input records (`CellInputsBlind`);
-* the probe's reference reads lie in the domain (`ProbeCalls`).
+For a builtin that probes, the remaining premise is that the probe's reference reads lie in the domain
+(`ProbeCalls`).
 
 For a member path headed by a name, `lookupLexicalPropertyRaw_shift` proves that its lexical selection, including
 the full `open` walk, is invariant under shifting the context's need addresses.
@@ -75,8 +74,8 @@ NOT proved here:
   reached binder of every public run the walk settles within the entry heap's size and is fuel-stable
   (`BornPass.public_probe_fuelStable`);
 * `P` preserved by production runs. `HeapInsertionInvariant.lean` states the invariant `Framed base plan`, proves
-  `CellInputsBlind` and `base ≤ size` for it, proves that this binder's body keeps it whenever its recursive
-  answers do (`collection_bodyKeepsAt`), and reduces its preservation on production runs to that of
+  `base ≤ size` for it, proves that this binder's body keeps it whenever its recursive answers do
+  (`collection_bodyKeepsAt`), and reduces its preservation on production runs to that of
   `Unrecorded plan`, which stays open;
 * the consumer `EvalBody.applyBuiltinCountedSequence`, which `HeapInsertionConsumerExits.lean` proves on every exit
   (`consumer_bodyInsertedAt`) and composes with this binder (`consumer_after_bind`).
@@ -225,11 +224,6 @@ theorem answers_of {Q : EvalCall → Prop} {P : EvalState → Prop} {ι : Insert
       (recp (shiftCall ι.site c)) (reco c)) : Answers Q P ι recp reco :=
   fun c hc => ⟨hrec c hc, hkeep c hc⟩
 
-/-- `P` does not constrain the input records (`EvalState.cellInputs`): the one state component that the probe's
-    parameter lookup and the static selections write. -/
-def CellInputsBlind (P : EvalState → Prop) : Prop :=
-  ∀ s (inputs : CellRecords), P s → P { s with cellInputs := inputs }
-
 theorem evalAttempt_run {A : Type} (m : EvalM A) (s : EvalState) :
     (evalAttempt m).runState s =
       (if (m.runState s).1.isIncomplete then (.error .fuelExhausted, (m.runState s).2)
@@ -276,45 +270,6 @@ theorem SimOn.attempt {α β : Type} {D P : EvalState → Prop} {ι : Insertion}
     · subst hc; exact absurd rfl hne
     · rw [isIncomplete_eq_false hc]; exact hk hc
 
-/-- The input records are kept by the embedding, and a shifted context names the same record. -/
-theorem lateRefusedFor_embed (ι : Insertion) (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (embed ι s).lateRefusedFor (shiftCtx ι.site ctx) a = s.lateRefusedFor ctx a := rfl
-
-theorem embed_noteInput (ι : Insertion) (s : EvalState) (ctx : EvalCtx) (a : Nat) :
-    (embed ι s).noteInput (shiftCtx ι.site ctx) a = embed ι (s.noteInput ctx a) := by
-  unfold EvalState.noteInput
-  show (match ctx.inputRecord with
-    | none => embed ι s
-    | some cell => { embed ι s with cellInputs := { (embed ι s).cellInputs with
-        records := noteCellInputsAt cell a (embed ι s).cellInputs.records } }) = _
-  cases ctx.inputRecord <;> rfl
-
-/-- **A step of the input records** is its own simulation when `P` ignores them. -/
-theorem sim_cellInputsStep {α : Type} {P : EvalState → Prop} (ι : Insertion) (hci : CellInputsBlind P)
-    (step : CellRecords → Except Error (α × CellRecords)) :
-    Sim P ι id (cellInputsStep step) (cellInputsStep step) := by
-  refine ⟨fun s _ => ?_, fun s hs _ => ?_⟩
-  · rw [cellInputsStep_run, cellInputsStep_run]
-    have hc : (embed ι s).cellInputs = s.cellInputs := rfl
-    rw [hc]
-    rcases step s.cellInputs with e | ⟨v, inputs⟩
-    · exact ⟨Iff.rfl, fun _ => ⟨rfl, rfl⟩⟩
-    · exact ⟨⟨fun h' => (nomatch h'), fun h' => (nomatch h')⟩, fun _ => ⟨rfl, rfl⟩⟩
-  · rw [cellInputsStep_run]
-    cases step s.cellInputs with
-    | error e => exact hs
-    | ok r => exact hci s r.2 hs
-
-/-- An input read (`noteCellInput`): the same note on both sides. -/
-theorem sim_noteCellInput {P : EvalState → Prop} (ι : Insertion) (hci : CellInputsBlind P) (ctx : EvalCtx)
-    (a : Nat) (e : Error) :
-    Sim P ι id (noteCellInput (shiftCtx ι.site ctx) a e) (noteCellInput ctx a e) := by
-  show Sim P ι id (noteCellInput ctx a e) (noteCellInput ctx a e)
-  unfold noteCellInput
-  cases ctx.inputRecord with
-  | none => exact sim_pure ι id ()
-  | some cell => exact sim_cellInputsStep ι hci _
-
 theorem embed_lexicalActivations (ι : Insertion) (s : EvalState) (id : Nat) :
     (embed ι s).lexicalActivations[id]? = (s.lexicalActivations[id]?).map (shiftActivation ι.site) := by
   show ((s.lexicalActivations.toList.map (shiftActivation ι.site)).toArray)[id]? = _
@@ -336,10 +291,9 @@ theorem capturedParameter_shift (σ : Site) (name : Ident) (ctx : EvalCtx) :
 theorem push_shift (σ : Site) (a : Algorithm) (ctx : EvalCtx) : (shiftCtx σ ctx).push a = shiftCtx σ (ctx.push a) :=
   rfl
 
-/-- **The captured activation of a parameter** on a shifted context: the same decision, the same note, and the
-    recorded activation shifted. -/
-theorem sim_capturedParameterActivation {P : EvalState → Prop} (ι : Insertion) (hci : CellInputsBlind P)
-    (name : Ident) (ctx : EvalCtx) :
+/-- **The captured activation of a parameter** on a shifted context: the same decision and the recorded activation
+    shifted. -/
+theorem sim_capturedParameterActivation {P : EvalState → Prop} (ι : Insertion) (name : Ident) (ctx : EvalCtx) :
     Sim P ι (Option.map (shiftActivation ι.site)) (capturedParameterActivation? name (shiftCtx ι.site ctx))
       (capturedParameterActivation? name ctx) := by
   unfold capturedParameterActivation?
@@ -348,9 +302,8 @@ theorem sim_capturedParameterActivation {P : EvalState → Prop} (ι : Insertion
   | own => exact sim_pure ι _ none
   | unavailable => exact sim_throw ι _ _
   | activation id =>
-    exact (sim_noteCellInput ι hci ctx id _).bind (fun _ =>
-      sim_read ι (fun s => s.lexicalActivations[id]?) (fun s => s.lexicalActivations[id]?) _
-        (fun s _ => embed_lexicalActivations ι s id))
+    exact sim_read ι (fun s => s.lexicalActivations[id]?) (fun s => s.lexicalActivations[id]?) _
+      (fun s _ => embed_lexicalActivations ι s id)
 
 theorem lookupAssoc_shiftNeedEnv (σ : Site) (name : Ident) (env : NeedEnv) :
     lookupAssoc name (shiftNeedEnv σ env) = (lookupAssoc name env).map σ.addr := by
@@ -365,12 +318,11 @@ theorem lookupAssoc_shiftNeedEnv (σ : Site) (name : Ident) (env : NeedEnv) :
     · simp only [h, ↓reduceIte, ih]
 
 /-- **The cell a parameter holds** (`parameterNeedAddress?`) on a shifted context: its shifted address. -/
-theorem sim_parameterNeedAddress {P : EvalState → Prop} (ι : Insertion) (hci : CellInputsBlind P)
-    (name : Ident) (ctx : EvalCtx) :
+theorem sim_parameterNeedAddress {P : EvalState → Prop} (ι : Insertion) (name : Ident) (ctx : EvalCtx) :
     Sim P ι (Option.map ι.site.addr) (parameterNeedAddress? name (shiftCtx ι.site ctx))
       (parameterNeedAddress? name ctx) := by
   unfold parameterNeedAddress?
-  refine (sim_capturedParameterActivation ι hci name ctx).bind (fun act => sim_pure_eq ι ?_)
+  refine (sim_capturedParameterActivation ι name ctx).bind (fun act => sim_pure_eq ι ?_)
   cases act with
   | none => exact lookupAssoc_shiftNeedEnv ι.site name ctx.needEnv
   | some a => exact lookupAssoc_shiftNeedEnv ι.site name a.needs
@@ -400,19 +352,13 @@ written reference continues at the cell its transparent target reads (`EvalBody.
 the static VALUE terminal of the reference (`EvalBody.staticReferenceTerminal`): a NAME by the recursive request
 `lookupLexicalValueProperty`, a MEMBER PATH by the static selection `staticPathSelectWith` (each receiver's static
 structure by the recursive request `resolveAliasChase`) and the recursive request `resolveAliasValueTarget`. The cell
-it reads is the parameter row's own cell (`parameterNeedAddress?`), which may NOTE an input read. -/
+it reads is the parameter row's own cell (`parameterNeedAddress?`). -/
 
 /-- The requests the probe's static reference read makes from the context `caller`. -/
 def ProbeCalls (Q : EvalCall → Prop) (caller : EvalCtx) : Prop :=
   (∀ owner name, Q (.lookupLexicalValueProperty owner name caller)) ∧
     (∀ receiver, Q (.resolveAliasChase false false receiver caller [] none)) ∧
     (∀ alg, Q (.resolveAliasValueTarget alg caller))
-
-theorem noteMemberAccess_shift (σ : Site) (ctx : EvalCtx) (reads : List Nat) (e : Error) :
-    noteMemberAccess (shiftCtx σ ctx) reads e = noteMemberAccess ctx reads e := rfl
-
-theorem noteOpenAccess_shift (σ : Site) (ctx : EvalCtx) (r : ResolvedProperty) :
-    noteOpenAccess (shiftCtx σ ctx) r = noteOpenAccess ctx r := rfl
 
 theorem admitMember?_shift (σ : Site) (ctx : EvalCtx) (container : Algorithm) (p : PropDef) :
     admitMember? (shiftCtx σ ctx) container p = admitMember? ctx container p := rfl
@@ -423,7 +369,7 @@ theorem childOfInContext_shift (σ : Site) (parent child : Algorithm) (ctx : Eva
 theorem wireToCaller_shift (σ : Site) (ctx : EvalCtx) (a : Algorithm) :
     wireToCaller (shiftCtx σ ctx) a = wireToCaller ctx a := rfl
 
-private theorem openNavigate_shift (σ : Site) (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
+private theorem openNavigate_shift (σ : Site) (structureOf : Algorithm → EvalM Algorithm)
     (ctx : EvalCtx) (e : Error) (value : Algorithm) (rn : String) (steps : List Ident) :
     openNavigateWith structureOf (shiftCtx σ ctx) e value rn steps =
       openNavigateWith structureOf ctx e value rn steps := by
@@ -483,46 +429,13 @@ theorem lookupLexicalPropertyRaw_shift (σ : Site) (a : Algorithm) (name : Ident
 
 section Selection
 
-variable {P : EvalState → Prop} (ι : Insertion) (hci : CellInputsBlind P)
-include hci
+variable {P : EvalState → Prop} (ι : Insertion)
 
-theorem sim_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (e : Error) :
-    Sim P ι id (noteMemberAccess ctx reads e) (noteMemberAccess ctx reads e) := by
-  unfold noteMemberAccess
-  cases ctx.inputRecord with
-  | none => exact sim_pure ι id ()
-  | some cell => exact sim_cellInputsStep ι hci _
-
-theorem sim_noteOpenAdmissions (ctx : EvalCtx) :
-    ∀ admissions : List OpenAdmission,
-      Sim P ι id (admissions.forM (noteOpenAdmission ctx)) (admissions.forM (noteOpenAdmission ctx))
-  | [] => sim_pure ι id ()
-  | admission :: rest => by
-    show Sim P ι id (noteOpenAdmission ctx admission >>= fun _ => rest.forM (noteOpenAdmission ctx))
-      (noteOpenAdmission ctx admission >>= fun _ => rest.forM (noteOpenAdmission ctx))
-    refine SimOn.bind (f := id) ?_ (fun _ => sim_noteOpenAdmissions ctx rest)
-    unfold noteOpenAdmission
-    cases ctx.inputRecord with
-    | none => exact sim_pure ι id ()
-    | some cell => exact sim_cellInputsStep ι hci _
-
-theorem sim_noteOpenAccess (ctx : EvalCtx) (r : ResolvedProperty) :
-    Sim P ι id (noteOpenAccess ctx r) (noteOpenAccess ctx r) := by
-  unfold noteOpenAccess
-  cases r.openAccess with
-  | none => exact sim_pure ι id ()
-  | some access =>
-    exact (sim_noteOpenAdmissions ι hci ctx _).bind (fun _ => sim_noteMemberAccess ι hci ctx _ _)
-
-/-- **The selection a NAME head makes**, noted, on a shifted context: the same binding and the same notes. -/
-theorem sim_lookupLexicalPropertyNoted (a : Algorithm) (name : Ident)
-    (ctx : EvalCtx) :
-    Sim P ι id (lookupLexicalPropertyNoted a name (shiftCtx ι.site ctx)) (lookupLexicalPropertyNoted a name ctx) := by
-  unfold lookupLexicalPropertyNoted
+/-- **The selection a NAME head makes** on a shifted context: the same binding. -/
+theorem sim_lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
+    Sim P ι id (lookupLexicalPropertyRaw a name (shiftCtx ι.site ctx)) (lookupLexicalPropertyRaw a name ctx) := by
   rw [lookupLexicalPropertyRaw_shift]
-  exact (sim_stateFree ι (MemberSettled.sf_lookupLexicalPropertyRaw a name ctx)).bind (fun r => by
-    rw [noteOpenAccess_shift]
-    exact (sim_noteOpenAccess ι hci ctx r).bind (fun _ => sim_pure ι id r))
+  exact sim_stateFree ι (MemberSettled.sf_lookupLexicalPropertyRaw a name ctx)
 
 /-- **The member steps of a static path** on a shifted context, from receivers' structures that simulate. -/
 theorem sim_aliasStepNavigate (sop soo : Algorithm → EvalCtx → EvalM (Option Algorithm)) (stepCtx : EvalCtx)
@@ -539,7 +452,7 @@ theorem sim_aliasStepNavigate (sop soo : Algorithm → EvalCtx → EvalM (Option
     cases r with
     | none => exact sim_error ι id _
     | some receiver =>
-      simp only [id_eq, admitMember?_shift, noteMemberAccess_shift, childOfInContext_shift]
+      simp only [id_eq, admitMember?_shift, childOfInContext_shift]
       cases Algorithm.lookupPropDefAny? receiver member with
       | none =>
         dsimp only
@@ -550,9 +463,7 @@ theorem sim_aliasStepNavigate (sop soo : Algorithm → EvalCtx → EvalM (Option
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact sim_error ι id _
-        | some reads =>
-          exact (sim_noteMemberAccess ι hci stepCtx _ _).bind
-            (fun _ => sim_aliasStepNavigate sop soo stepCtx notStatic hso rest _ _ _)
+        | some _ => exact sim_aliasStepNavigate sop soo stepCtx notStatic hso rest _ _ _
 
 /-- **The binding a static path selects** on a shifted context. -/
 theorem sim_staticPathSelect
@@ -563,13 +474,13 @@ theorem sim_staticPathSelect
   unfold staticPathSelectWith
   split
   · exact sim_error ι id _
-  · refine (sim_lookupLexicalPropertyNoted ι hci owner _ stepCtx).bind (fun resolved => ?_)
-    refine (sim_aliasStepNavigate ι hci sop soo stepCtx _ hso _ _ _ _).bind (fun o => ?_)
+  · refine (sim_lookupLexicalPropertyRaw ι owner _ stepCtx).bind (fun resolved => ?_)
+    refine (sim_aliasStepNavigate ι sop soo stepCtx _ hso _ _ _ _).bind (fun o => ?_)
     cases o with
     | none => exact sim_error ι id _
     | some found => exact sim_pure ι id found
   · rw [wireToCaller_shift]
-    refine (sim_aliasStepNavigate ι hci sop soo stepCtx _ hso _ _ _ _).bind (fun o => ?_)
+    refine (sim_aliasStepNavigate ι sop soo stepCtx _ hso _ _ _ _).bind (fun o => ?_)
     cases o with
     | none => exact sim_error ι id _
     | some found => exact sim_pure ι id found
@@ -600,10 +511,9 @@ theorem staticReferenceTerminal_path (rec : EvalRec) (owner : Algorithm) (refere
 section Probe
 
 variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
-  (hans : Answers Q P ι recp reco) (hci : CellInputsBlind P)
-include hans hci
+  (hans : Answers Q P ι recp reco)
+include hans
 
-omit hci in
 theorem sim_structureVia (stepCtx : EvalCtx) (hQ : ∀ receiver, Q (.resolveAliasChase false false receiver stepCtx [] none))
     (v : Algorithm) : Sim P ι id (structureVia recp v (shiftCtx ι.site stepCtx)) (structureVia reco v stepCtx) := by
   unfold structureVia
@@ -622,12 +532,12 @@ theorem sim_staticReferenceTerminal (owner : Algorithm) (reference : Expr) (call
     exact hans _ (hQ.1 owner name)
   · have h : ∀ name, reference ≠ .resolve name := fun name e => hname ⟨name, e⟩
     rw [staticReferenceTerminal_path _ _ _ _ h, staticReferenceTerminal_path _ _ _ _ h]
-    exact (sim_staticPathSelect ι hci _ _ owner reference caller
+    exact (sim_staticPathSelect ι _ _ owner reference caller
       (sim_structureVia ι hans caller hQ.2.1)).bind (fun selected => hans _ (hQ.2.2 selected.alg))
 
 /-- **THE PROBE'S HOP** (`EvalBody.transparentRetainedCell?`) on a shifted context: the plan side reads the SHIFTED
-    cell of production's, through the same terminal, the same row and the same input note; an incomplete terminal
-    read is incomplete on both sides. -/
+    cell of production's, through the same terminal and the same row; an incomplete terminal read is incomplete on
+    both sides. -/
 theorem sim_transparentRetainedCell (reference : Expr) (caller : EvalCtx) (hQ : ProbeCalls Q caller) :
     Sim P ι (Option.map ι.site.addr) (EvalBody.transparentRetainedCell? recp reference (shiftCtx ι.site caller))
       (EvalBody.transparentRetainedCell? reco reference caller) := by
@@ -640,7 +550,7 @@ theorem sim_transparentRetainedCell (reference : Expr) (caller : EvalCtx) (hQ : 
     | nil => exact sim_pure ι _ none
     | cons owner rest =>
       dsimp only
-      refine (sim_staticReferenceTerminal ι hans hci owner reference caller hQ).attempt.bind (fun o => ?_)
+      refine (sim_staticReferenceTerminal ι hans owner reference caller hQ).attempt.bind (fun o => ?_)
       cases o with
       | error e => exact sim_pure ι _ none
       | ok terminal =>
@@ -656,8 +566,8 @@ theorem sim_transparentRetainedCell (reference : Expr) (caller : EvalCtx) (hQ : 
           rw [push_shift, capturedParameter_shift]
           cases capturedParameter row (caller.push alias) with
           | unavailable => exact sim_pure ι _ none
-          | own => exact sim_parameterNeedAddress ι hci row (caller.push alias)
-          | activation id => exact sim_parameterNeedAddress ι hci row (caller.push alias)
+          | own => exact sim_parameterNeedAddress ι row (caller.push alias)
+          | activation id => exact sim_parameterNeedAddress ι row (caller.push alias)
 
 end Probe
 
@@ -667,9 +577,8 @@ theorem get_bind_run {α : Type} (k : EvalState → EvalM α) (s : EvalState) :
 section Walk
 
 variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
-  (hans : Answers Q P ι recp reco) (hci : CellInputsBlind P)
-  (hQ : ∀ caller, ProbeCalls Q caller) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-include hans hci hQ hb
+  (hans : Answers Q P ι recp reco) (hQ : ∀ caller, ProbeCalls Q caller) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
+include hans hQ hb
 
 /-- **THE WALK AT EQUAL FUEL.** With the same fuel on both sides, the plan side's walk from the SHIFTED cell is
     production's walk with its slice shifted: each cell read is the shifted cell (`embedNeeds_shifted`), a collector
@@ -698,7 +607,7 @@ theorem sim_retainedCellSlice : ∀ (fuel address : Nat),
       | applied callee cells caller values name => exact simOn_pure hD ι _ none
       | expression source caller values =>
         dsimp only [shiftSuspension]
-        refine ((sim_transparentRetainedCell ι hans hci source caller (hQ caller)).mono hD).bind (fun o => ?_)
+        refine ((sim_transparentRetainedCell ι hans source caller (hQ caller)).mono hD).bind (fun o => ?_)
         cases o with
         | none => exact sim_pure ι _ none
         | some next => exact sim_retainedCellSlice fuel next
@@ -710,7 +619,7 @@ def FuelStable (rec : EvalRec) (k address : Nat) (s : EvalState) : Prop :=
   (EvalBody.retainedCellSlice? rec (s.needs.size + k) address).runState s =
     (EvalBody.retainedCellSlice? rec s.needs.size address).runState s
 
-omit hans hci hQ hb in
+omit hans hQ hb in
 theorem embed_needs_size (s : EvalState) (h : ι.base ≤ s.needs.size) :
     (embed ι s).needs.size = s.needs.size + ι.cells.length :=
   embedNeeds_size ι s.needs h
@@ -723,7 +632,7 @@ theorem sim_retainedSliceAt (address : Nat) :
   unfold EvalBody.retainedSliceAt?
   refine sim_get ι (fun s hs => ?_)
   have hsize := embed_needs_size ι s (hb s hs.1)
-  have hw := sim_retainedCellSlice ι hans hci hQ hb (s.needs.size + ι.cells.length) address
+  have hw := sim_retainedCellSlice ι hans hQ hb (s.needs.size + ι.cells.length) address
   refine ⟨fun t ht => ?_, fun t ht hne => ?_⟩
   · subst ht
     have h1 := hw.1 t hs.1
@@ -1365,14 +1274,13 @@ include hans hb
 
 /-- **THE PROBE, EXACTLY**: with no fuel premise, the plan side's probe of the shifted cell is production's walk
     given the inserted cells' count more fuel, its slice shifted. -/
-theorem sim_retainedSliceWith (hci : CellInputsBlind P)
-    (hQ : ∀ caller, ProbeCalls Q caller) (address : Nat) :
+theorem sim_retainedSliceWith (hQ : ∀ caller, ProbeCalls Q caller) (address : Nat) :
     Sim P ι (Option.map (List.map ι.site.addr)) (EvalBody.retainedSliceAt? recp (ι.site.addr address))
       (retainedSliceWith reco ι.cells.length address) := by
   unfold EvalBody.retainedSliceAt? retainedSliceWith
   refine sim_get ι (fun s hs => ?_)
   rw [embed_needs_size ι s (hb s hs)]
-  exact (sim_retainedCellSlice ι hans hci hQ hb _ address).mono (fun t ht => ht ▸ hs)
+  exact (sim_retainedCellSlice ι hans hQ hb _ address).mono (fun t ht => ht ▸ hs)
 
 /-- **THE BINDER, EXACTLY** (arity passed): with no fuel premise, the plan side's binder on the shifted call is
     production's binder whose probe is given the inserted cells' count more fuel, its binding shifted — the retained
@@ -1384,8 +1292,7 @@ theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
     (harity : rest.length = metadata.suffixArgs.length)
     (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx))
     (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest)
-    (hprobe : b.readsRetainedCollector = true →
-      CellInputsBlind P ∧ ∀ caller, ProbeCalls Q caller) :
+    (hprobe : b.readsRetainedCollector = true → ∀ caller, ProbeCalls Q caller) :
     Sim P ι (shiftBound ι.site)
       (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
       (probeWith reco ι.cells.length b ci >>= binderTail reco b metadata ctx ci rest) := by
@@ -1399,8 +1306,7 @@ theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
   · unfold probeOf probeWith
     cases hr : b.readsRetainedCollector
     · exact sim_pure ι _ none
-    · obtain ⟨hci, hQp⟩ := hprobe hr
-      exact sim_retainedSliceWith ι hans hb hci hQp ci.need
+    · exact sim_retainedSliceWith ι hans hb (hprobe hr) ci.need
   · cases o with
     | none => exact sim_afterProbe ι hans hd b metadata ctx ci rest hQ hQc
     | some slice =>
@@ -1442,8 +1348,7 @@ include hans hb
     builtin that does not probe): the plan side's binder on the shifted call is production's binder with its
     binding shifted, completion agreeing in both directions. -/
 theorem sim_body (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
-    (ctx : EvalCtx) (hcalls : BinderCalls Q b metadata args ctx)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (ctx : EvalCtx) (hcalls : BinderCalls Q b metadata args ctx) :
     SimOn (fun s => P s ∧ ProbeFuel reco b args ι.cells.length s) P ι (shiftBound ι.site)
       (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
       (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx) := by
@@ -1455,8 +1360,7 @@ theorem sim_body (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List
       rw [hitems, List.length_cons] at harity
       have harity' : rest.length = metadata.suffixArgs.length := by omega
       obtain ⟨hQ, hQc⟩ := hdem ci rest hitems
-      have hexact := sim_body_exact ι hans hb hd b metadata args ctx ci rest hitems harity' hQ hQc
-        (fun hr => ⟨hprobe hr, hpc hr⟩)
+      have hexact := sim_body_exact ι hans hb hd b metadata args ctx ci rest hitems harity' hQ hQc hpc
       refine (hexact.mono (fun s hs => hs.1)).run_congr (fun s hs => ?_)
       rw [body_eq_tail reco b metadata args ctx ci rest hitems harity', EvalM.bind_runState,
         EvalM.bind_runState, probeWith_run reco _ b args ci rest hitems s hs.2]
@@ -1478,17 +1382,15 @@ theorem bind_bodyInsertedAt_badArity (Q : EvalCall → Prop) (P : EvalState → 
 /-- **THE BINDER'S FRAGMENT OF `BodyInserted`** (`HeapInsertionPendingStages.BodyInsertedAt`) at every call
     `bindSequenceBuiltinArguments b metadata args ctx`: from the states of `P` where production's probe is
     fuel-stable for the inserted cells' count. The premises: the call's requests lie in the domain
-    (`BinderCalls`), `P` places the insertion site within the heap, and — only for a builtin that probes — `P` does
-    not constrain the input records. -/
+    (`BinderCalls`) and `P` places the insertion site within the heap. -/
 theorem bind_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => ProbeFuel reco b args count s) := by
   intro ι hbase hc _ recp reco hkeep hrec
   subst hbase hc
-  exact (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hcalls hprobe).1
+  exact (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hcalls).1
 
 /-- **A builtin that does not probe**: the binder's fragment holds from EVERY state of `P`. -/
 theorem bind_bodyInsertedAt_noProbe (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
@@ -1497,8 +1399,7 @@ theorem bind_bodyInsertedAt_noProbe (Q : EvalCall → Prop) (P : EvalState → P
     (hr : b.readsRetainedCollector = false) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx) (fun _ _ => True) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb
-    (fun h => absurd (h.symm.trans hr) Bool.noConfusion) ι hbase hc hp recp reco hkeep hrec s
+  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb ι hbase hc hp recp reco hkeep hrec s
     ⟨hs.1, fun _ _ _ _ h => absurd (h.symm.trans hr) Bool.noConfusion⟩
 
 /-- Every probing walk of the binder ENDS within the heap's size (`Settles`). -/
@@ -1514,12 +1415,11 @@ theorem probeFuel_of_settles {rec : EvalRec} {b : Builtin} {args : List Resolved
 /-- **The sufficient form**: the binder's fragment from the states where every probing walk settles. -/
 theorem bind_bodyInsertedAt_settles (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => ProbeSettles reco b args s) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb hprobe ι hbase hc hp recp reco
-    hkeep hrec s ⟨hs.1, probeFuel_of_settles hs.2 count⟩
+  exact bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb ι hbase hc hp recp reco hkeep hrec s
+    ⟨hs.1, probeFuel_of_settles hs.2 count⟩
 
 end KatLang.HeapInsertionBinderExits

@@ -2019,24 +2019,15 @@ public static partial class Evaluator
             new ZeroArgPropertyResult(countedR.Value.Value, countedR.Value.EmittedCount));
     }
 
-    /// <summary>MIRROR OF <see cref="EvaluateDetachedZeroArgPropertyResult"/> — keep in lock-step.</summary>
+    /// <summary>MIRROR OF <see cref="EvaluateExportedZeroArgPropertyResult"/> — keep in lock-step.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private static async ValueTask<EvalResult<ZeroArgPropertyResult>> EvaluateDetachedZeroArgPropertyResultAsync(
-        string propertyName,
+    private static async ValueTask<EvalResult<ZeroArgPropertyResult>> EvaluateExportedZeroArgPropertyResultAsync(
         Algorithm resolvedAlgorithm,
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // INERT since the owner decision of 2026-12-12 (option B): the context detaches nothing, so the serving
-        // bracket serves no owner and no note is refused (Lean keeps no `servingDetached` here).
-        var detached = DetachedEvaluation(ctx, valEnv, resolvedAlgorithm.Parent, out var values);
-        detached.Budget.EnterServing(detached.ServingOwners);
-        try
-        {
-            var result = await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, detached, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            return result.IsError ? FrameDetachedInputRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
-        }
-        finally { detached.Budget.ExitServing(); }
+        var exported = EnterExportedCalculation(ctx, valEnv, out var values);
+        return await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, exported, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
 
     /// <summary>MIRROR OF <see cref="EvalPropertyOwnerBodyCounted"/> — keep in lock-step.</summary>
@@ -2133,13 +2124,10 @@ public static partial class Evaluator
                 "Async evaluation requires an async-capable zero-argument property result cache on the run context.");
         }
 
-        if (ctx.CallStack is AnnotatedReadOnlyList<Algorithm> && AnnotatedLocalOnlyRead(owner, binding, resolvedAlgorithm, ctx) is { } refused)
-            return refused;
-
         return await asyncCache.GetOrEvaluateAsync(
             ZeroArgPropertyReadExecution(owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv),
             IsExported(binding)
-                ? () => EvaluateDetachedZeroArgPropertyResultAsync(binding.Name, resolvedAlgorithm, ctx, valEnv)
+                ? () => EvaluateExportedZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)
                 : () => EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
 
@@ -3117,7 +3105,7 @@ public static partial class Evaluator
         if (ctx.CallStack.Count == 0)
             return new EvalError.UnknownName(name) { Span = target.Span };
 
-        var resolvedR = await ResolveAsync(ctx, (owner: ctx.CallStack[0], name, ctx), static state => LookupLexicalNoted(state.owner, state.name, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var resolvedR = await ResolveAsync(ctx, (owner: ctx.CallStack[0], name, ctx), static state => LookupLexicalRaw(state.owner, state.name, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (resolvedR.IsError)
             return AtSpanIfMissing(resolvedR.Error, target.Span);
 

@@ -195,12 +195,9 @@ theorem agree_algorithmIntrinsicRoute (receiver : Expr) (ctx : EvalCtx) (s : Eva
   split <;> exact Agree.pure ho _ (fun _ => trivial)
 
 /-- THE RECEIVER PROBE of a NAME head: the lexical lookup asks nothing; the one question is the
-    structure chase of the binding it selects — LEXICAL LOOKUP's call-site condition. Stated outside
-    every retained cell's computation (`hq`): inside one the selection of an `open`-provided name is
-    an input read the cell records (`noteOpenAccess`, ledger R-1), a write no contract of this family
-    speaks of. -/
+    structure chase of the binding it selects — LEXICAL LOOKUP's call-site condition. -/
 theorem agree_resolveDotReceiver_name (n : Ident) (owner : Algorithm) (rest : List Algorithm) (ctx : EvalCtx)
-    (s : EvalState) (hstack : ctx.callStack = owner :: rest) (hq : ctx.inputRecord = none)
+    (s : EvalState) (hstack : ctx.callStack = owner :: rest)
     (hselected : ∀ resolved, (lookupLexicalPropertyRaw owner n ctx).runState s = (.ok resolved, s) →
       K.pre (.resolveAliasStructure resolved.alg ctx) s) :
     Agree K s (EvalBody.resolveDotReceiver? rec (.resolve n) ctx)
@@ -209,7 +206,7 @@ theorem agree_resolveDotReceiver_name (n : Ident) (owner : Algorithm) (rest : Li
         | (.ok resolved, _) => resolved.alg
         | _ => owner) ctx)) := by
   unfold EvalBody.resolveDotReceiver?
-  simp only [hstack, lookupLexicalPropertyNoted_unmarked _ _ _ hq]
+  simp only [hstack]
   refine Agree.bind ho (Agree.stateFree ho (sf_lookupLexicalPropertyRaw owner n ctx)) (fun resolved t _ _ _ hp => ?_)
   obtain ⟨rfl, hrun⟩ := hp
   rw [hrun]
@@ -222,11 +219,8 @@ theorem agree_resolveDotReceiver_name (n : Ident) (owner : Algorithm) (rest : Li
     wired member to be `AlgOK`. The B2 preparation refuted it on a source program; since the
     anchoring of a container's chain (2026-11-13) that program's member is owned
     (`NavigationSourceDomainGuards.OutsideContainer.reached_member_is_owned`), and the condition is
-    not proved in general. Stated outside every retained cell's computation (`hq`): inside one the
-    admitted access is an input read the cell records (`noteMemberAccess`, ledger R-1), a write no
-    contract of this family speaks of. -/
+    not proved in general. -/
 theorem agree_resolveDotReceiver_member (o : Expr) (n : Ident) (fallback : Expr) (ctx : EvalCtx) (s : EvalState)
-    (hq : ctx.inputRecord = none)
     (hprobe : K.pre (.resolveDotReceiver? o ctx) s)
     (hmember : ∀ a t, K.inv t → K.ext s t → K.post (.resolveDotReceiver? o ctx) (some a) t →
       ∀ p, Algorithm.lookupPropDefAny? a n = some p → memberAccessible? ctx a p = true →
@@ -253,9 +247,8 @@ theorem agree_resolveDotReceiver_member (o : Expr) (n : Ident) (fallback : Expr)
     | some p =>
       dsimp only
       cases hadm : admitMember? ctx a p with
-      | some reads =>
+      | some _ =>
         dsimp only
-        simp only [noteMemberAccess_unmarked _ _ _ hq, EvalM.pure_bind]
         refine Agree.bind ho (Agree.rec_call hk (hmember a t hit het hpost p hp (memberAccessible?_of_admitMember? hadm)))
           (fun member u _ hiu heu _ => ?_)
         cases member with

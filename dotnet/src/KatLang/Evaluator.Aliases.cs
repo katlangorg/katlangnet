@@ -434,24 +434,7 @@ public static partial class Evaluator
                     return Finish(frame, EvalResult<AliasChaseEnd>.Ok(new AliasChaseEnd(AliasChaseEndKind.Runtime, step, frame.Last)));
                 _projections++;
                 var cell = AliasBindingCell(step, frame.Ctx);
-                // R-1: the projection is a REUSE of the retained cell, judged against the reading context
-                // BEFORE it runs; a refusal depends on the reader, so it settles no route decision (Lean
-                // `runtimeAliasStepWith`). An admitted annotated reader's projection runs served. INERT since
-                // the owner decision of 2026-12-12 (option B): the judgment answers null and nothing is served.
-                EvalResult<Algorithm?> projection;
-                if (frame.Ctx.CallStack is AnnotatedReadOnlyList<Algorithm>)
-                {
-                    if (JudgeRetainedCellReuse(cell, frame.Ctx) is { } refusal)
-                    {
-                        _taints++;
-                        return Finish(frame, refusal);
-                    }
-                    frame.Ctx.Budget.EnterServing(frame.Ctx.ServingOwners);
-                    try { projection = cell.ProjectCallable(); }
-                    finally { frame.Ctx.Budget.ExitServing(); }
-                }
-                else
-                    projection = cell.ProjectCallable();
+                var projection = cell.ProjectCallable();
                 // A failed projection ends the chase unless this observation can park it. A successful
                 // projection must be published before its result can be part of a parked prefix.
                 var published = cell.IsPublishedCallable(projection);
@@ -481,7 +464,7 @@ public static partial class Evaluator
             {
                 case Expr.Resolve(var name):
                 {
-                    var resolved = LookupLexicalNoted(step, name, stepCtx);
+                    var resolved = LookupLexicalRaw(step, name, stepCtx);
                     if (resolved.IsError)
                         return Finish(frame, AtSpanIfMissing(resolved.Error, step.Target.Span));
                     var hop = new PropertyCallBinding(resolved.Value.Owner, resolved.Value.Binding);
@@ -531,7 +514,7 @@ public static partial class Evaluator
             {
                 case Expr.Resolve(var name):
                 {
-                    var resolved = LookupLexicalNoted(owner, name, stepCtx);
+                    var resolved = LookupLexicalRaw(owner, name, stepCtx);
                     if (resolved.IsError)
                     {
                         frame.Selected = AtSpanIfMissing(resolved.Error, head.Span ?? path.Span);
@@ -597,8 +580,8 @@ public static partial class Evaluator
                         : NotAStaticAliasTarget(frame.Written!));
                 }
 
-                if (!IsAccessibleFrom(member, receiver, stepCtx, out var detachedOwner))
-                    return Select(frame, LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span });
+                if (!IsAccessibleFrom(member, receiver, stepCtx))
+                    return Select(frame, LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span });
 
                 frame.Value = ChildOfInContext(receiver, member.Value, stepCtx);
                 frame.Hop = new PropertyCallBinding(receiver, member);
@@ -640,7 +623,7 @@ public static partial class Evaluator
         /// </summary>
         private bool? SettledRoute(Algorithm.Alias step, EvalCtx ctx)
         {
-            if (step.Declaration is null || AliasMemoDetached(step, ctx))
+            if (step.Declaration is null)
                 return null;
             var memo = AliasMemoOwner(step) is { } activation ? activation.AliasRouteDecisions : ctx.Budget.AliasRouteDecisions;
             AliasRouteDecision settled;
@@ -663,7 +646,7 @@ public static partial class Evaluator
         private void SettleRoute(ChaseFrame frame, bool isRuntime)
         {
             var step = frame.Step!;
-            if (frame.RouteTaints != _taints || step.Declaration is null || AliasMemoDetached(step, frame.Ctx))
+            if (frame.RouteTaints != _taints || step.Declaration is null)
                 return;
             var memo = AliasMemoOwner(step) is { } activation ? activation.AliasRouteDecisions : frame.Ctx.Budget.AliasRouteDecisions;
             var decision = new AliasRouteDecision(isRuntime, ReadProjections: frame.RouteProjections != _projections);
@@ -734,7 +717,7 @@ public static partial class Evaluator
                                 break;
                             }
 
-                            var resolved = ProjectRawLookup(LookupLexicalNoted(ctx.CallStack[0], name, ctx), head.Span);
+                            var resolved = ProjectRawLookup(LookupLexicalRaw(ctx.CallStack[0], name, ctx), head.Span);
                             if (resolved.IsOk && resolved.Value is Algorithm.Alias headAlias)
                                 return Nest(headAlias, ctx, AliasChase.StaticStructure, binding: null);
                             if (resolved.IsError)
@@ -796,8 +779,8 @@ public static partial class Evaluator
                     {
                         if (!IsExported(member))
                             _taints++; // accessibility read from the site's activation: never settled
-                        if (!IsAccessibleFrom(member, receiver, ctx, out var detachedOwner))
-                            frame.Selected = LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
+                        if (!IsAccessibleFrom(member, receiver, ctx))
+                            frame.Selected = LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
                         else
                         {
                             var wired = ChildOfInContext(receiver, member.Value, ctx);
@@ -1005,9 +988,6 @@ public static partial class Evaluator
     // The remembered static end of an alias binding, without queueing a miss.
     private static AliasStaticEnd? PeekAliasTargetMemo(Property binding, Algorithm.Alias wired, EvalCtx ctx, bool followCarriers)
     {
-        if (AliasMemoDetached(wired, ctx))
-            return null;
-
         var memo = AliasMemoOwner(wired) is { } activation ? activation.AliasTargets : ctx.Budget.AliasTargets;
         return memo.TryGetValue(AliasTargetKey.Of(binding, wired.Parent, followCarriers), out var end)
             ? end
@@ -1128,13 +1108,8 @@ public static partial class Evaluator
         var key = AliasBindingCellKey(wired, ctx);
         lock (cells)
             if (cells.TryGetValue(key, out var known)) return known;
-        // R-1: the cell's INPUT RECORD opens under the activations recorded when the use started (before the
-        // alias's own body entry), and the row's context is marked with it. Inert since the owner decision of
-        // 2026-12-12 (option B): no reader is judged against the record (Lean `aliasBindingCellRecorded` keeps the same inert record).
-        var record = new AliasCellInputs(ctx.Budget.ActivationWatermark, ctx.Budget);
         var rowCtx = AliasCellContext(wired, ctx, out var rowValues);
-        var created = SupplyCell(wired.Target, EnterAlgorithmBody(wired, rowCtx, rowValues).MarkInputRecord(record), rowValues, retained: true);
-        record.Cell = created;
+        var created = SupplyCell(wired.Target, EnterAlgorithmBody(wired, rowCtx, rowValues), rowValues, retained: true);
         lock (cells)
         {
             if (cells.TryGetValue(key, out var raced)) return raced;
@@ -1144,86 +1119,19 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>aliasBindingCellRecorded</c>): for an alias whose own
+    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>aliasBindingCell</c>): for an alias whose own
     /// property is <see cref="PropertyExposure.Exported"/>, the entry of an exported calculation
-    /// (<see cref="DetachedEvaluation"/>: no inherited need cell, no value and a fresh binding context; owner decision
+    /// (<see cref="EnterExportedCalculation"/>: no inherited need cell, no value and a fresh binding context; owner decision
     /// 2026-12-12, option B with B1 (ii)); for a LOCAL-ONLY alias (one cell per declaring binding identity) and a
-    /// property-less one, the using context, with no values. The key decides reuse: no reader is judged.
+    /// property-less one, the using context, with no values. The key decides reuse.
     /// </summary>
     private static EvalCtx AliasCellContext(Algorithm.Alias wired, EvalCtx ctx, out ValEnv values)
     {
         if (AliasOwnProperty(wired, ctx.Budget) is { Exposure: PropertyExposure.Exported })
-            return DetachedEvaluation(ctx, NoBindingCellValues, wired.Parent, out values);
+            return EnterExportedCalculation(ctx, NoBindingCellValues, out values);
 
         values = NoBindingCellValues;
         return ctx;
-    }
-
-    /// <summary>
-    /// INERT since the owner decision of 2026-12-12 (option B with B1 (ii)): no activation is detached, so no
-    /// refusal records one and nothing is framed — the "while evaluating property" frame of those refusals is gone.
-    /// As it was defined:
-    /// THE EXPORTED ALIAS OF A REFUSED ROW (diagnostic only; C# only, no Lean counterpart, as
-    /// <see cref="FrameDetachedInputRefusal"/>): <paramref name="error"/>, a failure of the computation
-    /// <paramref name="suspension"/> supplies, framed with the alias's own property name
-    /// (<see cref="PropertyEvaluationContext"/>, "while evaluating property A") exactly when that computation is
-    /// the ROW of the binding cell of a runtime-target alias whose own property is
-    /// <see cref="PropertyExposure.Exported"/> — a detached evaluation (<see cref="AliasCellContext"/>) — and the
-    /// failure refuses an input of one of the alias's own enclosing calls (<see cref="FrameDetachedInputRefusal"/>,
-    /// the property-style read's rule). The row is the cell its input record belongs to
-    /// (<see cref="RetainedCellRecord"/>), never a cell the row established, such as a link's receiver, so the
-    /// frame is added once. Both channels of the cell finish here — the VALUE (<see cref="FinishSuppliedValue"/>)
-    /// and the CALLABLE (<see cref="FinishSuppliedCallable"/>, which the asynchronous projection replays) — so the
-    /// cell publishes the framed failure, and every reader of it (a call of the alias, its bare read, the value
-    /// view, a chase's runtime step) reports the same chain below its own frames. A local-only alias's row is no
-    /// detached evaluation, and a parameter row is its parameter's own cell: neither is framed. The kind, payload
-    /// and span of the error are unchanged. Never inlined: only a failing row under an alias head comes here.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalError FrameExportedAliasRowRefusal(ExpressionSuspension suspension, EvalError error)
-    {
-        var row = suspension.Caller;
-        return row.Head is Algorithm.Alias wired
-            && row.InputRecord is { Cell: { } cell } && ReferenceEquals(cell.Suspension, suspension)
-            && AliasOwnProperty(wired, row.Budget) is { Exposure: PropertyExposure.Exported } property
-                ? FrameDetachedInputRefusal(error, property.Name, wired)
-                : error;
-    }
-
-    /// <summary>
-    /// Since the owner decision of 2026-12-12 no context detaches an activation. A retained cell's input
-    /// record still has its own watermark, so its computation can bypass a memo to repeat the bookkeeping.
-    /// This does not affect access or the reuse of the binding cell. Before that decision this also tested
-    /// whether the PURE memos of the alias wired as <paramref name="wired"/> — its static end and its
-    /// settled route decision — are out of reach of <paramref name="ctx"/> (EXPORTED-DETACHED, November
-    /// 2026): the context is inside an exported evaluation and an activation of the alias's declaring
-    /// chain is DETACHED in it. Such a memo records the outcome of the member selections and access
-    /// checks of a chase that ran while that activation could still own a local-only member; inside
-    /// the exported evaluation the same selection is refused (<see cref="IsAccessibleFrom"/>), so the
-    /// chase runs again there, with the reading context's checks, and records nothing. Every other
-    /// reader — and every alias whose chain holds no detached activation — uses the memos as before:
-    /// their checks read only the chain's own activations, which the watermark leaves usable.
-    /// <para>An activation is detached when its serial lies below the watermark (<see cref="IsDetached"/>), so the
-    /// chain holds one exactly when its OLDEST activation's serial does: the level itself, then its parent's
-    /// memoized key facts (<see cref="Evaluation.Caching.ScopeKeyFacts"/>), at the same cost at any depth.</para>
-    /// </summary>
-    private static bool AliasMemoDetached(Algorithm wired, in EvalCtx ctx)
-    {
-        if (ctx.CallStack is not AnnotatedReadOnlyList<Algorithm> annotated || wired.Parent is not { } level)
-            return false;
-
-        // The memos record the outcome of access checks; inside a retained cell's computation an admitted
-        // check through an activation that existed when the cell was established is the cell's INPUT READ
-        // (ledger R-1, `AdmitMemberAccess`), which a memo hit would skip — so there, too, the chase runs
-        // again with the reading context's checks and records nothing.
-        var reach = Math.Max(annotated.DetachedBefore, annotated.InputRecord?.Watermark ?? 0);
-        if (reach == 0)
-            return false;
-
-        var oldest = Evaluation.Caching.ScopeKeyFacts.ForActivationLookup(level.Parent).OldestActivationSerial;
-        if (level.Activation is { } activation && activation.Serial < oldest)
-            oldest = activation.Serial;
-        return oldest < reach;
     }
 
     /// <summary>
@@ -1354,9 +1262,6 @@ public static partial class Evaluator
         bool followCarriers,
         ref List<(Dictionary<AliasTargetKey, AliasStaticEnd> Memo, AliasTargetKey Key)>? pending)
     {
-        if (AliasMemoDetached(wired, ctx))
-            return null;
-
         var memo = AliasMemoOwner(wired) is { } activation ? activation.AliasTargets : ctx.Budget.AliasTargets;
         var key = AliasTargetKey.Of(binding, wired.Parent, followCarriers);
         if (memo.TryGetValue(key, out var end))
@@ -1542,7 +1447,7 @@ public static partial class Evaluator
     private static EvalResult<CountedResult> EvalRuntimeAliasValueCounted(Algorithm.Alias wired, EvalCtx ctx, ValEnv valEnv)
         => wired.Target is Expr.Param
             ? EvalCounted(wired.Target, ctx.Push(wired), valEnv)
-            : RetainedCellValue(AliasBindingCell(wired, ctx), ctx);
+            : AliasBindingCell(wired, ctx).Demand();
 
     /// <summary>
     /// THE BARE READ AT A VALUE TERMINAL (OD-E, M4★; Lean <c>terminalAccess</c>): a runtime-target alias is
@@ -1815,7 +1720,7 @@ public static partial class Evaluator
             {
                 if (ctx.CallStack.Count == 0)
                     return new EvalError.UnknownName(name) { Span = target.Span };
-                var resolved = ProjectRawLookup(LookupLexicalNoted(ctx.CallStack[0], name, ctx), target.Span);
+                var resolved = ProjectRawLookup(LookupLexicalRaw(ctx.CallStack[0], name, ctx), target.Span);
                 return resolved.IsError ? resolved : ReceiverStructure(resolved.Value, target, ctx);
             }
 
@@ -1891,7 +1796,7 @@ public static partial class Evaluator
     private static async ValueTask<EvalResult<CountedResult>> EvalRuntimeAliasValueCountedAsync(Algorithm.Alias wired, EvalCtx ctx, ValEnv valEnv)
         => wired.Target is Expr.Param
             ? await EvalCountedAsync(wired.Target, ctx.Push(wired), valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-            : await RetainedCellValueAsync(AliasBindingCell(wired, ctx), ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            : await AliasBindingCell(wired, ctx).DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
 
     /// <summary>MIRROR OF <see cref="ReadAliasTerminalCounted"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedResult>> ReadAliasTerminalCountedAsync(AliasTerminal terminal, EvalCtx ctx, ValEnv valEnv)

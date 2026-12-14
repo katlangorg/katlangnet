@@ -14,8 +14,10 @@ namespace KatLang.Formatting.PublicApi.Tests;
 /// </summary>
 public sealed class InnermostEvalErrorPublicContractTests
 {
-    private const string UnnamedAliasMessage =
-        "Cannot reuse the binding of an unnamed alias here because it depends on an input from an enclosing call.";
+    // The refusal of a member declared only in a conditional family's branches, with placeholder names. (Until the
+    // removal of the alias reuse reasons on 2026-12-13, owner sub-decision B2, this was the unnamed alias's reuse message.)
+    private const string ConditionalMemberMessage =
+        "Property 'alias' on `an enclosing call` is local-only because properties defined inside conditional algorithms are not publicly visible.";
 
     // A member read on a parameter that the argument does not have. The refusal has no position of its own and is nested
     // in the context frames of the call of F and of the member access. (Until the owner decision of 2026-12-12, option B,
@@ -160,10 +162,7 @@ public sealed class InnermostEvalErrorPublicContractTests
     [Fact]
     public void HostBuiltChains_ResolveToTheInstanceTheyWrap_AtAnyDepth()
     {
-        var refusal = new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm)
-        {
-            Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,
-        };
+        var refusal = new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm);
         var at = new SourceSpan(1, 1, 1, 2);
         foreach (var depth in new[] { 1, 3, 100_000 })
         {
@@ -176,7 +175,7 @@ public sealed class InnermostEvalErrorPublicContractTests
             Assert.Same(chain, error.Source);
             Assert.Equal(at, error.Span);
             Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-            Assert.EndsWith(UnnamedAliasMessage, error.Message, StringComparison.Ordinal);
+            Assert.EndsWith(ConditionalMemberMessage, error.Message, StringComparison.Ordinal);
 
             // A copy of the outermost frame at another span wraps the same instance; the error moves with the copy.
             var moved = KatLangError.FromEvalError(chain with { Span = new SourceSpan(9, 1, 9, 2) });

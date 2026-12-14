@@ -57,11 +57,11 @@ def wiredR (ms near : List PropDef) (t : Expr) : Algorithm :=
 /-- The evaluator's walk from `a`, with its fuel for it, as one string. -/
 def walk (a : Algorithm) : String :=
   match runEvalM (openStructure (openStructureFuel a) EvalCtx.empty a) with
-  | .ok (provider, admissions) => s!"ok {reprStr provider} admissions={admissions.length}"
+  | .ok provider => s!"ok {reprStr provider}"
   | .error e => s!"err {reprStr e}"
 
-/-- The walk selects `provider` and admits nothing. -/
-def selects (provider : Algorithm) : String := s!"ok {reprStr provider} admissions=0"
+/-- The walk selects `provider`. -/
+def selects (provider : Algorithm) : String := s!"ok {reprStr provider}"
 
 /-- The walk is refused with `e`. -/
 def refuses (e : Error) : String := s!"err {reprStr e}"

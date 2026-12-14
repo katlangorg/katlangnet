@@ -97,12 +97,10 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
-/-- A local-only refusal's reason beside its exposure: nothing for the default `.exposure`
-    (C#: `MetamorphicErrorDetail`, `LocalOnlyPropertyReason`). -/
+/-- A local-only refusal's reason beside its exposure: nothing for `.exposure`, the one reason since the two alias
+    reuse reasons were removed on 2026-12-13 (C#: `MetamorphicErrorDetail`, `LocalOnlyPropertyReason`). -/
 def reasonNames : LocalOnlyReason -> List String
   | .exposure => []
-  | .unnamedAliasReuse => ["unnamedAliasReuse"]
-  | .namedAliasReuse => ["namedAliasReuse"]
 
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner

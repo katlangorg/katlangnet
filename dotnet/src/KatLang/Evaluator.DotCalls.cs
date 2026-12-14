@@ -387,8 +387,8 @@ public static partial class Evaluator
         var member = LookupPropBinding(receiver, edge.Name, ctx.Budget);
         if (member is not null)
         {
-            if (!IsAccessibleFrom(member, receiver, ctx, out var detachedOwner))
-                return LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
+            if (!IsAccessibleFrom(member, receiver, ctx))
+                return LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
 
             var wired = ChildOfInContext(receiver, member.Value, ctx);
             if (wired is Algorithm.Alias)
@@ -528,29 +528,22 @@ public static partial class Evaluator
     /// spelling. It evaluates nothing and allocates nothing on a successful selection. Ordinary dot
     /// evaluation (<see cref="EvalDotCallCounted"/> and its async twin), the <c>.Algorithm</c> route fact
     /// (<see cref="IsAlgorithmIntrinsicRoute"/>) and an invocation plan's route (<see cref="ComputePlanRoute"/>)
-    /// all decide through it; returns the selection failure, or <c>null</c>. A selection that is CONSUMED
-    /// records its admitted local-only member as an input read of the retained cell whose computation makes
-    /// it (<see cref="IsAccessibleFrom"/>, ledger R-1); the <c>.Algorithm</c> route fact only CLASSIFIES — it
-    /// passes <paramref name="noteAdmission"/> <c>false</c>, so the same lookup and access check decide the
-    /// route and nothing is recorded, and the member branch it chooses records the access where the member is
-    /// consumed (Lean: <c>selectDotEdge</c> is pure; the route facts drop <c>DotSelection.member</c>'s evidence).
+    /// all decide through it; returns the selection failure, or <c>null</c>.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static EvalError? SelectDotEdge(
-        Expr.DotCall dotCall, Algorithm? receiver, EvalCtx ctx, out DotEdgeRoute route, out Property? member,
-        bool noteAdmission = true)
+        Expr.DotCall dotCall, Algorithm? receiver, EvalCtx ctx, out DotEdgeRoute route, out Property? member)
     {
         var error = SelectDotRoute(dotCall, receiver, ctx, out route, out member);
         if (member is null) return error;
-        var refusal = CheckDotMemberAccess(dotCall, receiver!, member, ctx, noteAdmission);
+        var refusal = CheckDotMemberAccess(dotCall, receiver!, member, ctx);
         if (refusal is not null) member = null;
         return refusal;
     }
 
-    private static EvalError? CheckDotMemberAccess(Expr.DotCall dotCall, Algorithm receiver, Property member,
-        EvalCtx ctx, bool noteAdmission)
-        => IsAccessibleFrom(member, receiver, ctx, out var detachedOwner, noteAdmission)
-            ? null : LocalOnlyPropertyError(OpenExprName(dotCall.Target), member, detachedOwnerSerial: detachedOwner);
+    private static EvalError? CheckDotMemberAccess(Expr.DotCall dotCall, Algorithm receiver, Property member, EvalCtx ctx)
+        => IsAccessibleFrom(member, receiver, ctx)
+            ? null : LocalOnlyPropertyError(OpenExprName(dotCall.Target), member);
 
     /// <summary>
     /// THE SELECTION A SUPPLY DEPENDS ON (owner decision C2-1, 2026-12-10; Lean <c>selectDotRoute</c>):

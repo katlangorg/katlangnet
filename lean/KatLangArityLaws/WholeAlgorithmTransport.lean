@@ -249,11 +249,10 @@ theorem production_invocation_target_is_no_alias (a : Algorithm) (ctx : EvalCtx)
 alias pushed as the head, exactly where its body would be evaluated, so the selected target keeps its
 own declaration, owner and declaring context (the lookup wires it to its owner), and a target that is
 itself an alias is returned RAW for the chase to continue. Nothing here reads the target's arity. The
-selection is the one an evaluation consumes (`lookupLexicalPropertyNoted`: the raw lookup, then the
-input read of an access an `open` admitted, ledger R-1). -/
+selection is the one an evaluation consumes (`lookupLexicalPropertyRaw`). -/
 theorem static_name_step_is_the_lexical_selection (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (step : Algorithm) (n : Ident) (ctx : EvalCtx) :
-    resolveAliasStepWith structureOf step (.resolve n) ctx = lookupLexicalPropertyNoted step n (ctx.push step) := by
+    resolveAliasStepWith structureOf step (.resolve n) ctx = lookupLexicalPropertyRaw step n (ctx.push step) := by
   simp only [resolveAliasStepWith, staticPathSelectWith, Expr.staticAliasPath?, aliasStepNavigateWith, EvalM.pure_bind]
   exact EvalM.bind_pure' _
 
@@ -283,13 +282,11 @@ theorem own_member_hit_never_resolves_the_target (rec : EvalRec) (receiver : Exp
     (hrecv : (rec.projectNeedStructuralMember receiver ctx).runState s = (.ok (some c), s'))
     (hstruct : (rec.resolveAliasStructure c ctx).runState s' = (.ok (some c), s'))
     (hprop : c.lookupPropDefAny? name = some prop)
-    (hacc : memberAccessible? ctx c prop = true)
-    (hq : ctx.inputRecord = none) :
+    (hacc : memberAccessible? ctx c prop = true) :
     (EvalBody.projectNeedStructuralMember rec (.dotMember receiver name fb none) ctx).runState s
       = (.ok (some (childOfInContext c prop.alg ctx)), s') := by
   obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? hacc
-  simp only [EvalBody.projectNeedStructuralMember, EvalM.bind_runState, hrecv, hstruct, hprop, hreads,
-    noteMemberAccess_unmarked _ _ _ hq]
+  simp only [EvalBody.projectNeedStructuralMember, EvalM.bind_runState, hrecv, hstruct, hprop, hreads]
   rfl
 
 /-- **Production: an own-member hit on a navigated carrier.** Where the production projection of
@@ -303,14 +300,13 @@ theorem production_own_member_hit (receiver : Expr) (name : Ident) (fb : Expr) (
     (hrecv : (projectNeedStructuralMember receiver ctx).runState s
       = (.ok (some (.alias p op pr target id false)), s'))
     (hprop : KatLang.lookupPropDefAny? pr name = some prop)
-    (hacc : memberAccessible? ctx (.alias p op pr target id false) prop = true)
-    (hq : ctx.inputRecord = none) :
+    (hacc : memberAccessible? ctx (.alias p op pr target id false) prop = true) :
     (projectNeedStructuralMember (.dotMember receiver name fb none) ctx).runState s
       = (.ok (some (childOfInContext (.alias p op pr target id false) prop.alg ctx)), s') := by
   show (evalUnbounded (.projectNeedStructuralMember (.dotMember receiver name fb none) ctx)).runState s = _
   rw [← production_unfolds _ s hcomp]
   exact own_member_hit_never_resolves_the_target evalUnbounded receiver name fb ctx _ prop s s' hrecv
-    (production_structure_of_carrier p op pr target id ctx s') hprop hacc hq
+    (production_structure_of_carrier p op pr target id ctx s') hprop hacc
 
 /-- **A non-runtime row is classified with nothing evaluated**: a static path is no runtime step. -/
 theorem static_row_is_no_runtime_step (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx)
@@ -498,14 +494,14 @@ theorem no_origin_names_no_binding (rec : EvalRec) (ctx : EvalCtx) :
 
 /-- **A written carrier projects the carrier** (the CALLABLE of a supplied cell written as a name —
 production: the callee cell of a captured `A(3)`, which `R.Algorithm` exposes): when the name's lexical
-selection (`lookupLexicalPropertyNoted`) selects a carrier, the projection is the carrier itself — its own structure, never its
+selection (`lookupLexicalPropertyRaw`) selects a carrier, the projection is the carrier itself — its own structure, never its
 forwarding target — given the two production chase facts `production_chase_stops_at_carrier` and
 `production_structure_of_carrier` for the recursive answers, with exactly the lookup's state. -/
 theorem written_carrier_projects_the_carrier (rec : EvalRec) (n : Ident) (caller : EvalCtx)
     (owner : Algorithm) (rest : List Algorithm) (hstack : caller.callStack = owner :: rest)
     (resolved : ResolvedProperty) (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef) (target : Expr)
     (id : Option PropertyIdentity) (s s1 : EvalState)
-    (hlook : (lookupLexicalPropertyNoted owner n caller).runState s = (.ok resolved, s1))
+    (hlook : (lookupLexicalPropertyRaw owner n caller).runState s = (.ok resolved, s1))
     (halg : resolved.alg = .alias p op pr target id false)
     (hchase : (rec.resolveAliasChase false false (.alias p op pr target id false) caller [] none).runState s1
       = (.ok (.identity (.alias p op pr target id false) none), s1))
@@ -523,14 +519,12 @@ theorem written_carrier_projects_the_carrier (rec : EvalRec) (n : Ident) (caller
 
 /-- **Static open is stratified** (OD-C): a transparent reference whose target is a static NAME opens
 what DIRECT lookup finds in its own declarations and declaring chain — `lookupLexicalDirect`, never an
-open — read through the same stratified structure, with that structure's admissions and none of its own
-(a direct lookup checks no access; ledger R-1, the `open`-target rule). -/
+open — read through the same stratified structure. -/
 theorem open_structure_reads_direct_lookup (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (n : Ident) (id : Option PropertyIdentity) (found : Algorithm)
     (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found) :
     openStructure (fuel + 1) ctx (.alias p op pr (.resolve n) id true) = openStructure fuel ctx found := by
-  simp only [openStructure, Expr.staticAliasPath?, h, EvalM.pure_bind, openNavigateWith, List.nil_append]
-  exact EvalM.bind_pure' _
+  simp only [openStructure, Expr.staticAliasPath?, h, EvalM.pure_bind, openNavigateWith]
 
 /-- …and a static name that direct lookup does not find is unresolved — an open never resolves an
 open target's reference head. -/
@@ -619,13 +613,12 @@ theorem member_step_selects_the_declaration (structureOf : Algorithm → EvalCtx
     (name member : String) (p : PropDef) (s : EvalState)
     (hs : (structureOf value stepCtx).runState s = (.ok (some receiver), s))
     (hp : Algorithm.lookupPropDefAny? receiver member = some p)
-    (ha : memberAccessible? stepCtx receiver p = true)
-    (hq : stepCtx.inputRecord = none) :
+    (ha : memberAccessible? stepCtx receiver p = true) :
     (aliasStepNavigateWith structureOf stepCtx notStatic value last name [member]).runState s =
       (.ok (some { owner := receiver, binding := p, alg := childOfInContext receiver p.alg stepCtx }), s) := by
   obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? ha
   unfold aliasStepNavigateWith
-  simp only [KatLang.CallPlan.bind_run, hs, hp, hreads, noteMemberAccess_unmarked _ _ _ hq]
+  simp only [KatLang.CallPlan.bind_run, hs, hp, hreads]
   rfl
 
 /-- **Exact transport.** A transparent reference's slice reaches the supply as a direct spread's does:

@@ -66,7 +66,7 @@ def wfCheck (s : EvalState) : Nat → Nat → Bool
        | some cs, some i => cs[i]? == some (item, marker) && wfCheck s fuel marker
        | _, _ => false)
     | some (.applied (.builtin .takenBuiltin) [(limit, none), (own, none), (source, none), (offset, none)]
-        ⟨[], [], 0, none, 0, [], [], false, none⟩ [] "take") =>
+        ⟨[], [], 0, none, false⟩ [] "take") =>
       readyPositive s limit &&
       (match readyCandidates s source, readyIndex? s offset with
        | some cs, some i => (cs[i]?.map Prod.snd) == some own && wfCheck s fuel own

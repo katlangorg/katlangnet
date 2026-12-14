@@ -66,10 +66,9 @@ theorem evalAttempt_run {α : Type} (m : EvalM α) (s : EvalState) :
       (if (m.runState s).1.isIncomplete then (.error .fuelExhausted, (m.runState s).2)
        else (.ok (m.runState s).1, (m.runState s).2)) := rfl
 
-/-- The lookup writes no state but the input records (ledger R-1: `EvalState.noteInput`). -/
+/-- The lookup writes no state. -/
 theorem captured_readonly (name : Ident) (ctx : EvalCtx) (s : EvalState) :
-    ((capturedParameterActivation? name ctx).runState s).2 =
-      { s with cellInputs := ((capturedParameterActivation? name ctx).runState s).2.cellInputs } := by
+    ((capturedParameterActivation? name ctx).runState s).2 = s := by
   rcases KatLang.NeedControl.Allocation.captured_outcome name ctx s with h | ⟨_, t, h, ht, _⟩
   · rw [h]
   · rw [h]; exact ht
@@ -77,14 +76,13 @@ theorem captured_readonly (name : Ident) (ctx : EvalCtx) (s : EvalState) :
 theorem captured_state {name : Ident} {ctx : EvalCtx} {s t : EvalState}
     {o : Except Error (Option ParameterActivation)}
     (h : (capturedParameterActivation? name ctx).runState s = (o, t)) :
-    t = { s with cellInputs := t.cellInputs } := by
+    t = s := by
   have := captured_readonly name ctx s
   rw [h] at this
   exact this
 
 theorem parameter_address_readonly (name : Ident) (ctx : EvalCtx) (s : EvalState) :
-    ((parameterNeedAddress? name ctx).runState s).2 =
-      { s with cellInputs := ((parameterNeedAddress? name ctx).runState s).2.cellInputs } := by
+    ((parameterNeedAddress? name ctx).runState s).2 = s := by
   simp only [parameterNeedAddress?, bind_run]
   split
   · rename_i heq
@@ -98,8 +96,7 @@ theorem collector_slice_readonly (address : Nat) (s : EvalState) :
   repeat' (first | rfl | split)
 
 theorem spread_slice_readonly (operand : Expr) (ctx : EvalCtx) (s : EvalState) :
-    ((spreadCollectorSlice? operand ctx).runState s).2 =
-      { s with cellInputs := ((spreadCollectorSlice? operand ctx).runState s).2.cellInputs } := by
+    ((spreadCollectorSlice? operand ctx).runState s).2 = s := by
   unfold spreadCollectorSlice?
   cases operand
   case param name =>
@@ -123,39 +120,29 @@ theorem spread_slice_needs (operand : Expr) (ctx : EvalCtx) (s : EvalState) :
     ((spreadCollectorSlice? operand ctx).runState s).2.needs = s.needs := by
   rw [spread_slice_readonly]
 
-
-/-- ONE supply: the heap is unchanged (a transport or a refusal) or grows by one suspended cell;
-    beside that only the input records may change (ledger R-1). -/
+/-- ONE supply: the heap is unchanged (a transport or a refusal) or grows by one suspended cell. -/
 theorem supply_cases (source : Expr) (caller : EvalCtx) (values : ValEnv) (s : EvalState) :
+    ((supplyNeed source caller values).runState s).2 = s ∨
     ((supplyNeed source caller values).runState s).2 =
-      { s with cellInputs := ((supplyNeed source caller values).runState s).2.cellInputs } ∨
-    ((supplyNeed source caller values).runState s).2 =
-      { s with needs := s.needs.push { suspension := .expression source caller values },
-               cellInputs := ((supplyNeed source caller values).runState s).2.cellInputs } := by
+      { s with needs := s.needs.push { suspension := .expression source caller values } } := by
   by_cases hp : ∃ name, source = .param name
   · obtain ⟨name, rfl⟩ := hp
     cases h : (capturedParameterActivation? name caller).runState s with
     | mk o t =>
-      have ht := captured_state h
+      obtain rfl := captured_state h
       cases o with
       | error e =>
         left
-        have hrun : (supplyNeed (.param name) caller values).runState s = (.error e, t) := by
-          unfold supplyNeed
-          simp only [bind_run, h]
-        rw [hrun]
-        exact ht
+        unfold supplyNeed
+        simp only [bind_run, h]
       | ok activation =>
         cases hl : lookupAssoc name (activation.map ParameterActivation.needs |>.getD caller.needEnv) with
         | none =>
           right
-          rw [KatLang.NeedControl.Allocation.supply_unbound_param name caller values s t activation h hl]
-          dsimp only
-          rw [ht]
+          rw [KatLang.NeedControl.Allocation.supply_unbound_param name caller values _ _ activation h hl]
         | some a =>
           left
-          rw [KatLang.NeedControl.Allocation.supply_param_transports name caller values s t activation a h hl]
-          exact ht
+          rw [KatLang.NeedControl.Allocation.supply_param_transports name caller values _ _ activation a h hl]
   · right
     have hn : ∀ name, source ≠ .param name := fun name he => hp ⟨name, he⟩
     rw [KatLang.NeedControl.Allocation.supply_nonparameter source caller values s hn]
@@ -1615,13 +1602,6 @@ theorem fresh_plan_is_ordinary_call
         | error e => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
         | ok v => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
 
-
-/-- The plan write commutes with the input records' note (they write different fields). -/
-theorem withPlan_noteInput (a : Nat) (p : NeedPlanSupply) (s : EvalState) (ctx : EvalCtx) (i : Nat) :
-    withPlan a p (s.noteInput ctx i) = (withPlan a p s).noteInput ctx i := by
-  unfold withPlan EvalState.noteInput
-  split <;> rfl
-
 theorem captured_withPlan (name : Ident) (ctx : EvalCtx) (a : Nat) (p : NeedPlanSupply)
     (s : EvalState) :
     (capturedParameterActivation? name ctx).runState (withPlan a p s) =
@@ -1632,33 +1612,9 @@ theorem captured_withPlan (name : Ident) (ctx : EvalCtx) (a : Nat) (p : NeedPlan
   · rfl
   · rfl
   · rename_i id _
-    -- The plan record is no input record: the note refuses (ledger R-1, deferred reads) in both states alike.
-    have hl : (withPlan a p s).lateRefusedFor ctx id = s.lateRefusedFor ctx id := by
-      unfold withPlan EvalState.lateRefusedFor
-      split <;> rfl
-    cases hq : s.lateRefusedFor ctx id with
-    | true =>
-      have h1 : (noteCellInput ctx id (Error.unknownName name)).runState (withPlan a p s) =
-          (.error (Error.unknownName name), withPlan a p s) := by
-        rw [noteCellInput_run, hl, hq]; rfl
-      have h2 : (noteCellInput ctx id (Error.unknownName name)).runState s = (.error (Error.unknownName name), s) := by
-        rw [noteCellInput_run, hq]; rfl
-      simp only [bind_run, h1, h2]
-    | false =>
-      have h1 : (noteCellInput ctx id (Error.unknownName name)).runState (withPlan a p s) =
-          (.ok (), (withPlan a p s).noteInput ctx id) := by
-        rw [noteCellInput_run, hl, hq]; rfl
-      have h2 : (noteCellInput ctx id (Error.unknownName name)).runState s =
-          (.ok (), s.noteInput ctx id) := by
-        rw [noteCellInput_run, hq]; rfl
-      simp only [bind_run, h1, h2]
-      show (Except.ok ((withPlan a p s).noteInput ctx id).lexicalActivations[id]?,
-          (withPlan a p s).noteInput ctx id) =
-        (Except.ok (s.noteInput ctx id).lexicalActivations[id]?,
-          withPlan a p (s.noteInput ctx id))
-      rw [withPlan_noteInput]
-      simp only [EvalState.noteInput_lexicalActivations]
-      rfl
+    show (Except.ok (withPlan a p s).lexicalActivations[id]?, withPlan a p s) =
+      (Except.ok s.lexicalActivations[id]?, withPlan a p s)
+    rfl
 
 /-- **Deliberate sharing.** A fresh plan whose argument is a parameter bound to an existing cell
     `c` prepares exactly `c` itself: nothing is allocated, and the only state change is the plan

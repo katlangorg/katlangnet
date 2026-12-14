@@ -1252,7 +1252,7 @@ theorem algorithm_core_bridge_param_of_repliesIn (E : EvalState → Prop) (X : D
     (hedge : shape.callee = .dotMember (.param name) "Algorithm" fallback none)
     (ha : x.needs[a]? = some ca) (hshape : NeedPlan.ofSuspension? ca.suspension = some shape)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b) (hq : shape.caller.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (rread : ∀ s, E s → ReplyIn X (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
@@ -1281,7 +1281,7 @@ theorem algorithm_core_bridge_param_of_repliesIn (E : EvalState → Prop) (X : D
         ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x) := by
   obtain ⟨S, hg, ⟨hf, hx⟩, hb⟩ := HeapInsertionPrivatePathsBridge.algorithm_core_bridge_param_paths E
     (fun R t => PathsFrame (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) R t ∧ X R t)
-    (fun _ _ h => h.1.2) a shape name fallback x ca b hedge ha hshape hroute hnone hbound hq hbk hinv hE
+    (fun _ _ h => h.1.2) a shape name fallback x ca b hedge ha hshape hroute hnone hbound hbk hinv hE
     (insertedPathsAt_of_replyIn (fun S s h => by obtain ⟨rfl, hs⟩ := h; exact rread s hs))
     kread hmemo hentry
     (fun v => insertedPathsAt_of_replyIn (fun S t h => rtail v S t h.1 h.2.1 h.2.2))
@@ -1294,7 +1294,7 @@ theorem algorithm_core_bridge_param_of_replies (E : EvalState → Prop) (a : Nat
     (hedge : shape.callee = .dotMember (.param name) "Algorithm" fallback none)
     (ha : x.needs[a]? = some ca) (hshape : NeedPlan.ofSuspension? ca.suspension = some shape)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b) (hq : shape.caller.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name shape.caller = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (rread : ∀ s, E s → ReplyAt (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
@@ -1321,7 +1321,7 @@ theorem algorithm_core_bridge_param_of_replies (E : EvalState → Prop) (a : Nat
         ((ordinaryCall productionPlanRoute a shape .algorithm).runState x)
         ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x) := by
   obtain ⟨S, hg, hf, -, hb⟩ := algorithm_core_bridge_param_of_repliesIn E (fun _ _ => True) a shape name fallback x
-    ca b hedge ha hshape hroute hnone hbound hq hbk hinv hE (fun s hs => replyIn_true_iff.2 (rread s hs)) kread hmemo
+    ca b hedge ha hshape hroute hnone hbound hbk hinv hE (fun s hs => replyIn_true_iff.2 (rread s hs)) kread hmemo
     hentry (fun v S t hA hf _ => replyIn_true_iff.2 (rtail v S t hA hf)) ktail hcomp
   exact ⟨S, hg, hf, hb⟩
 
@@ -1335,7 +1335,7 @@ theorem algorithm_bridge_dot_param_of_repliesIn (E : EvalState → Prop) (X : Do
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
     (hprobe : (resolveDotReceiver? (.param name) ctx).runState x = (.ok alg?, x'))
     (hmiss : selectDotEdge ctx (.param name) "Algorithm" alg? = .ok (.miss .algorithm))
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (rread : ∀ s, E s → ReplyIn X
@@ -1370,7 +1370,7 @@ theorem algorithm_bridge_dot_param_of_repliesIn (E : EvalState → Prop) (X : Do
   obtain ⟨S, hg, ⟨hf, hx⟩, hb⟩ := HeapInsertionPrivatePathsBridge.algorithm_bridge_dot_param_paths E
     (fun R t => PathsFrame (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx
       env b) R t ∧ X R t)
-    (fun _ _ h => h.1.2) a name fallback args ctx env x x' alg? ca b ha hsus hroute hnone hprobe hmiss hbound hq
+    (fun _ _ h => h.1.2) a name fallback args ctx env x x' alg? ca b ha hsus hroute hnone hprobe hmiss hbound
     hbk hinv hE
     (insertedPathsAt_of_replyIn (fun S s h => by obtain ⟨rfl, hs⟩ := h; exact rread s hs))
     kread hmemo hentry
@@ -1387,7 +1387,7 @@ theorem algorithm_bridge_dot_param_of_replies (E : EvalState → Prop) (a : Nat)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
     (hprobe : (resolveDotReceiver? (.param name) ctx).runState x = (.ok alg?, x'))
     (hmiss : selectDotEdge ctx (.param name) "Algorithm" alg? = .ok (.miss .algorithm))
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (rread : ∀ s, E s → ReplyAt
@@ -1417,7 +1417,7 @@ theorem algorithm_bridge_dot_param_of_replies (E : EvalState → Prop) (a : Nat)
         ((reCountValueBoundary <$>
           evalCounted (.dotMember (.param name) "Algorithm" fallback (some args)) ctx env).runState x) := by
   obtain ⟨S, hg, hf, -, hb⟩ := algorithm_bridge_dot_param_of_repliesIn E (fun _ _ => True) a name fallback args ctx
-    env x x' alg? ca b ha hsus hroute hnone hprobe hmiss hbound hq hbk hinv hE
+    env x x' alg? ca b ha hsus hroute hnone hprobe hmiss hbound hbk hinv hE
     (fun s hs => replyIn_true_iff.2 (rread s hs)) kread hmemo hentry
     (fun v S t hA hf _ => replyIn_true_iff.2 (rtail v S t hA hf)) ktail hprod
   exact ⟨S, hg, hf, hb⟩
@@ -1431,7 +1431,7 @@ theorem algorithm_bridge_grouped_param_of_repliesIn (E : EvalState → Prop) (X 
     (ha : x.needs[a]? = some ca)
     (hsus : ca.suspension = .expression (.call (.dotMember (.param name) "Algorithm" fallback none) args) ctx env)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (rread : ∀ s, E s → ReplyIn X
@@ -1466,7 +1466,7 @@ theorem algorithm_bridge_grouped_param_of_repliesIn (E : EvalState → Prop) (X 
   obtain ⟨S, hg, ⟨hf, hx⟩, hb⟩ := HeapInsertionPrivatePathsBridge.algorithm_bridge_grouped_param_paths E
     (fun R t => PathsFrame (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx
       env b) R t ∧ X R t)
-    (fun _ _ h => h.1.2) a name fallback args ctx env s x ca b hdecided ha hsus hroute hnone hbound hq hbk hinv hE
+    (fun _ _ h => h.1.2) a name fallback args ctx env s x ca b hdecided ha hsus hroute hnone hbound hbk hinv hE
     (insertedPathsAt_of_replyIn (fun S s h => by obtain ⟨rfl, hs⟩ := h; exact rread s hs))
     kread hmemo hentry
     (fun v => insertedPathsAt_of_replyIn (fun S t h => rtail v S t h.1 h.2.1 h.2.2))
@@ -1481,7 +1481,7 @@ theorem algorithm_bridge_grouped_param_of_replies (E : EvalState → Prop) (a : 
     (ha : x.needs[a]? = some ca)
     (hsus : ca.suspension = .expression (.call (.dotMember (.param name) "Algorithm" fallback none) args) ctx env)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hE : E x)
     (rread : ∀ s, E s → ReplyAt
@@ -1511,7 +1511,7 @@ theorem algorithm_bridge_grouped_param_of_replies (E : EvalState → Prop) (a : 
         ((reCountValueBoundary <$>
           evalCallCountedExpr (.dotMember (.param name) "Algorithm" fallback none) args ctx env).runState s) := by
   obtain ⟨S, hg, hf, -, hb⟩ := algorithm_bridge_grouped_param_of_repliesIn E (fun _ _ => True) a name fallback args
-    ctx env s x ca b hdecided ha hsus hroute hnone hbound hq hbk hinv hE
+    ctx env s x ca b hdecided ha hsus hroute hnone hbound hbk hinv hE
     (fun s hs => replyIn_true_iff.2 (rread s hs)) kread hmemo hentry
     (fun v S t hA hf _ => replyIn_true_iff.2 (rtail v S t hA hf)) ktail hprod
   exact ⟨S, hg, hf, hb⟩

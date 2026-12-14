@@ -73,49 +73,24 @@ theorem supply_literal_one (n : Int) (ctx : EvalCtx) (env : ValEnv) (st : EvalSt
       (.ok st.needs.size,
         {st with needs := st.needs.push {suspension := .expression (.num n) ctx env}}) := rfl
 
-/-- THE LOOKUP'S OUTCOMES (EXPORTED-DETACHED, November 2026: captured reads are lexical-only).
-    `capturedParameterActivation?` writes no evaluator state but the input records (ledger R-1:
-    a read through an activation inside a retained cell's computation is recorded on that cell,
-    `EvalState.noteInput`). It either REFUSES — the name is lexically owned and unavailable at the
-    site (`capturedParameter = .unavailable`), reported as `unknownName` in the state the lookup
-    started from — or it succeeds with no activation (an `own` name) or with one SAVED in
-    `lexicalActivations`, in a state that differs from the start only in its input records. (An
-    invalid activation identifier is an absence here.) -/
+/-- THE LOOKUP'S OUTCOMES (captured reads are lexical-only). `capturedParameterActivation?` writes no
+    evaluator state. It either REFUSES — the name is lexically owned and unavailable at the site
+    (`capturedParameter = .unavailable`), reported as `unknownName` in the state the lookup started
+    from — or it succeeds with no activation (an `own` name) or with one SAVED in
+    `lexicalActivations`, in the state it started from. (An invalid activation identifier is an
+    absence here.) (Until 2026-12-13 a read through an activation inside a retained cell's
+    computation was also noted in that cell's input record, ledger R-1.) -/
 theorem captured_outcome (name : Ident) (ctx : EvalCtx) (st : EvalState) :
     (capturedParameterActivation? name ctx).runState st = (.error (Error.unknownName name), st) ∨
       ∃ activation t, (capturedParameterActivation? name ctx).runState st = (.ok activation, t) ∧
-        t = { st with cellInputs := t.cellInputs } ∧
+        t = st ∧
         ∀ act, activation = some act → ∃ i : Nat, st.lexicalActivations[i]? = some act := by
   unfold capturedParameterActivation?
   split
   · exact .inr ⟨none, st, rfl, rfl, by simp⟩
   · exact .inl rfl
   · rename_i id _
-    rcases noteCellInput_outcome ctx id (Error.unknownName name) st with hn | hn
-    · -- Ledger R-1, deferred reads: refused below an admitted reader, in the starting state.
-      exact .inl (by simp only [bind_run, hn])
-    refine .inr ⟨st.lexicalActivations[id]?, st.noteInput ctx id, ?_,
-      EvalState.noteInput_eq st ctx id, fun act h => ⟨id, h⟩⟩
-    simp only [bind_run, hn]
-    show (Except.ok (st.noteInput ctx id).lexicalActivations[id]?, _) = _
-    simp only [EvalState.noteInput_lexicalActivations]
-
-/-- Outside every retained cell's computation the lookup reads the state only. -/
-theorem captured_outcome_unmarked (name : Ident) (ctx : EvalCtx) (st : EvalState)
-    (h : ctx.inputRecord = none) :
-    (capturedParameterActivation? name ctx).runState st = (.error (Error.unknownName name), st) ∨
-      ∃ activation, (capturedParameterActivation? name ctx).runState st = (.ok activation, st) ∧
-        ∀ act, activation = some act → ∃ i : Nat, st.lexicalActivations[i]? = some act := by
-  unfold capturedParameterActivation?
-  split
-  · exact .inr ⟨none, rfl, by simp⟩
-  · exact .inl rfl
-  · rename_i id _
-    refine .inr ⟨st.lexicalActivations[id]?, ?_, fun act h => ⟨id, h⟩⟩
-    have hn : (noteCellInput ctx id (Error.unknownName name)).runState st = (.ok (), st) := by
-      rw [noteCellInput_run, EvalState.lateRefusedFor_unmarked st ctx id h, EvalState.noteInput_unmarked st ctx id h]; rfl
-    simp only [bind_run, hn]
-    rfl
+    exact .inr ⟨st.lexicalActivations[id]?, st, rfl, rfl, fun act h => ⟨id, h⟩⟩
 
 /-- A refused lookup refuses the DIRECT TRANSPORT of the parameter: nothing is allocated and the
     state is the one the supply started from, whether or not the receiver would ever demand it. -/

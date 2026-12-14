@@ -280,8 +280,6 @@ public class ParameterCalleeNameTests
     private static string NeutralReason(EvalError.LocalOnlyProperty localOnly) => localOnly.Reason switch
     {
         LocalOnlyPropertyReason.Exposure => "",
-        LocalOnlyPropertyReason.UnnamedAliasReuse => " unnamedAliasReuse",
-        LocalOnlyPropertyReason.NamedAliasReuse => " namedAliasReuse",
         var other => $" other {other}",
     };
 }

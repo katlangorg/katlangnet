@@ -53,8 +53,8 @@ def describe : Except Error Result → String
     | _ => "other error"
 
 /-- A resolved target by the value its `P` declares, or its innermost error. -/
-def describeTarget : Except Error (Algorithm × List OpenAdmission) → String
-  | .ok (a, _) =>
+def describeTarget : Except Error Algorithm → String
+  | .ok a =>
     match Algorithm.lookupPropDefAny? a "P" with
     | some p =>
       match p.alg.output with
@@ -64,9 +64,9 @@ def describeTarget : Except Error (Algorithm × List OpenAdmission) → String
   | .error e => describe (.error e)
 
 /-- A walk's end, by the value its `P` declares, the runtime link, or its innermost error. -/
-def describeWalk : Except Error (Option Algorithm × List OpenAdmission) → String
-  | .ok (some a, walked) => describeTarget (.ok (a, walked))
-  | .ok (none, _) => "runtime link"
+def describeWalk : Except Error (Option Algorithm) → String
+  | .ok (some a) => describeTarget (.ok a)
+  | .ok none => "runtime link"
   | .error e => describeTarget (.error e)
 
 /-! ## The programs -/
@@ -196,7 +196,7 @@ def resolveWritten (target : Expr) (mid more : List PropDef) : String :=
 /-- A reference path's walk from `Mid` over its own structure. -/
 def walk (members : List PropDef) (steps : List Ident) : String :=
   let mid := alg [] [] members [.num 0]
-  let structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission) := fun value => pure (value, [])
+  let structureOf : Algorithm → EvalM Algorithm := fun value => pure value
   describeWalk (runEvalM (openNavigateWith structureOf EvalCtx.empty (.unknownName "Mid") mid "Mid" steps))
 
 -- An `.Algorithm` miss is the runtime link.

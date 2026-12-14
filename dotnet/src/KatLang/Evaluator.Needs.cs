@@ -59,7 +59,7 @@ public static partial class Evaluator
         // An UNAVAILABLE parameter has no callable to project: the refusal names the parameter, never
         // a missing callable capability (EXPORTED-DETACHED; Lean `projectParameterWith`).
         if (activation is { IsUnavailable: true })
-            return UnboundParameter(name, span, ctx);
+            return UnboundParameter(name, span);
         if (LookupNeed(activation?.Needs ?? ctx.NeedEnv, name) is { } cell)
         {
             var projected = cell.ProjectCallable();
@@ -207,10 +207,7 @@ public static partial class Evaluator
     private static bool ReferenceReachesRuntimeAlias(Expr expression, EvalCtx caller)
     {
         // Lean supplyNeed suspends a written reference. A static chase here classifies the cell
-        // before either channel is used. Keep the access watermark, but record inputs only when
-        // that channel actually runs in the suspension's original context.
-        if (caller.InputRecord is not null)
-            caller = caller.MarkInputRecord(null);
+        // before either channel is used.
         switch (expression)
         {
             case Expr.Resolve(var name):
@@ -338,16 +335,14 @@ public static partial class Evaluator
     /// its value re-counted at the argument boundary. A cell supplied under an ALIAS head — a
     /// runtime-target alias's binding cell and the cells it establishes (FWD-02, META-S3-2) — is that
     /// alias's PROPERTY BODY: its outcome is the body's own, with property-style provenance and no
-    /// argument slot; the binding cell of an EXPORTED alias, whose row is an exported calculation, named the
-    /// alias on a refusal of an input of its own enclosing calls until the owner decision of 2026-12-12 (option B)
-    /// deleted those refusals (<see cref="FrameExportedAliasRowRefusal"/>, inert since).
+    /// argument slot.
     /// </summary>
     // Keep finishing out of the recursive VALUE frame. Passing EvalCtx by value here made
     // Debug reserve its copies while the child was still evaluating (+704 B per level).
     // The suspension already owns that context; read it only after the child returns.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<CountedResult> FinishSuppliedValue(Expr source, ExpressionSuspension suspension, EvalResult<CountedResult> result)
-        => suspension.Caller.Head is Algorithm.Alias ? (result.IsError ? FrameExportedAliasRowRefusal(suspension, result.Error) : result)
+        => suspension.Caller.Head is Algorithm.Alias ? result
             // A deferred list element is no argument (issue #204): its failure is its own.
             : result.IsError ? (suspension is ElementSuspension ? result : BlameWrittenArgumentSlot(source, result.Error))
             : ReCountValueBoundary(result);
@@ -359,13 +354,6 @@ public static partial class Evaluator
         => FinishSuppliedValue(source, suspension, suspension.Caller.Head is Algorithm.Alias
             ? WithSpanOf(source, WithDotCallCtx((Expr.DotCall)source, suspension.Caller, linked)) : linked);
 
-    // The CALLABLE half of FinishSuppliedValue's alias arm: a failed projection of an exported alias's binding
-    // cell names the alias (FrameExportedAliasRowRefusal); every other outcome is unchanged. Only the failure
-    // leaves the projection's frame, which keeps its shape.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private static EvalResult<Algorithm?> FinishSuppliedCallable(ExpressionSuspension suspension, EvalResult<Algorithm?> projected)
-        => projected.IsError ? FrameExportedAliasRowRefusal(suspension, projected.Error) : projected;
-
     /// <summary>
     /// The CALLABLE projection of a written argument's cell: identity-only resolution in the
     /// caller context, which evaluates nothing and demands no VALUE — except a supplied
@@ -373,8 +361,7 @@ public static partial class Evaluator
     /// the decoded callee cell (<see cref="ProjectLinkCallable"/>, CR-15), and a parameter-rooted
     /// path, which projects its head parameter's cell; both run as the cell's runtime projection.
     /// An exported alias's own suspended row is a dot path (<see cref="AliasTargetRows.IsRuntimeRow"/>).
-    /// Its projection names the alias on a refusal of an input of its own enclosing calls
-    /// (<see cref="FinishSuppliedCallable"/>). The asynchronous projection replays this one.
+    /// The asynchronous projection replays this one.
     /// </summary>
     internal static EvalResult<Algorithm?> ProjectSuspendedCallable(NeedCell cell, Expr expression, ExpressionSuspension suspension)
     {
@@ -383,10 +370,10 @@ public static partial class Evaluator
         // algorithm-capable position, the callee included (DOT-09).
         if (expression is Expr.DotCall edge)
         {
-            if (suspension is LinkSuspension link) return FinishSuppliedCallable(suspension, ProjectLinkCallable(edge, link));
+            if (suspension is LinkSuspension link) return ProjectLinkCallable(edge, link);
             if (caller.Observations?.SuppliedPathProjected is not null && edge.Args is null)
-                return FinishSuppliedCallable(suspension, ProjectDotPathCallableObserved(cell, edge, suspension));
-            return FinishSuppliedCallable(suspension, ProjectDotPathCallable(edge, caller));
+                return ProjectDotPathCallableObserved(cell, edge, suspension);
+            return ProjectDotPathCallable(edge, caller);
         }
         if (ShouldWrapArgExprAsValue(expression)) return EvalResult<Algorithm?>.Ok(null);
         // M4★ whole-algorithm transport (Lean `projectNeedWritten`): a name's or an inline block's
@@ -398,9 +385,7 @@ public static partial class Evaluator
             {
                 if (caller.CallStack.Count == 0)
                     return new EvalError.UnknownName(name) { Span = expression.Span };
-                var raw = caller.Observations?.OpenSelections is null
-                    ? LookupLexicalNoted(caller.CallStack[0], name, caller)
-                    : LookupSuppliedNameObserved(name, caller);
+                var raw = LookupLexicalRaw(caller.CallStack[0], name, caller);
                 if (raw.IsError)
                     return IsLiftableError(raw.Error) ? EvalResult<Algorithm?>.Ok(null) : AtSpanIfMissing(raw.Error, expression.Span);
                 return raw.Value.ResolvedAlgorithm is Algorithm.Alias alias
@@ -436,21 +421,6 @@ public static partial class Evaluator
         var projected = ProjectDotPathCallable(edge, caller);
         caller.Observations!.SuppliedPathProjected!.Invoke(cell, caller, projected.IsError ? projected.Error : null);
         return projected;
-    }
-
-    /// <summary>
-    /// The lookup of a supplied name's projection (<see cref="ProjectSuspendedCallable"/>) in a run that observes its
-    /// consumed <c>open</c> selections (<see cref="OpenSelectionObservations"/>): the same consuming lookup, with the
-    /// selection it consumes attributed to this projection (ledger R-1; the site the host-parent differential
-    /// compares with Lean's <c>projectNeedWritten</c>). Observation only, and never inlined, so the projection's own frame
-    /// gains nothing.
-    /// </summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<ResolvedLexicalProperty> LookupSuppliedNameObserved(string name, EvalCtx caller)
-    {
-        var observations = caller.Observations!;
-        return LookupLexicalNoted(caller.CallStack[0], name, caller, new OpenSelectionObservations.AttributedLookup(
-            OpenSelectionSite.SuppliedName, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount));
     }
 
     /// <summary>
@@ -1798,7 +1768,7 @@ public static partial class Evaluator
         var names = callee.Params;
         // A value view's zero-supply invocation reads its binding cell (L-RUN, M4★): never a rerun of the row.
         var output = ValueViewCell(callee, ctx) is { } viewCell
-            ? RetainedCellValue(viewCell, ctx)
+            ? viewCell.Demand()
             : EvalBoundUserBodyCounted(callee, WithNeedBindings(ctx, env, names), ShadowValEnv(values, names), names, invoked: true);
         return valueBoundary ? ReCountValueBoundary(output) : output;
     }
@@ -1871,7 +1841,7 @@ public static partial class Evaluator
         if (callee.Output.Count == 0) return new EvalError.MissingOutput();
         var names = callee.Params;
         var output = ValueViewCell(callee, ctx) is { } viewCell
-            ? await RetainedCellValueAsync(viewCell, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+            ? await viewCell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext)
             : await EvalBoundUserBodyCountedAsync(callee, WithNeedBindings(ctx, env, names), ShadowValEnv(values, names), names, invoked: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         return valueBoundary ? ReCountValueBoundary(output) : output;
     }

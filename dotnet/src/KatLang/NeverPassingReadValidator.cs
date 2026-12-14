@@ -43,7 +43,7 @@ namespace KatLang;
 /// such read (a deconstruction helper's names are owned by their level, a synthesized <c>load</c> is a builtin).</para>
 /// <para>WHAT STAYS AT RUN TIME: a receiver known only when the program runs (a parameter, a call result, a value
 /// <c>.Algorithm</c>, <c>Cap</c> or another operation produces), a dot edge that selects no declared member (its miss
-/// route), the lexical fallback of an edge (taken only on a miss), a host-built tree, a detached exported evaluation
+/// route), the lexical fallback of an edge (taken only on a miss), a host-built tree, an exported calculation
 /// and a retained alias cell: the evaluator's refusal is the safety net for all of them.</para>
 /// <para>AN ALIAS ROW IS JUDGED WHERE IT IS WRITTEN (owner decision of 2026-12-10, Decision 1). A transparent
 /// reference's own row is a written path like any other, judged in the reference's own scope whatever reads the

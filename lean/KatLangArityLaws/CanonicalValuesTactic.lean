@@ -102,10 +102,6 @@ theorem CSound.withMissingOutputNesting_canon {α : Type} [Canonical α] {m : Ev
     CSound (KatLang.withMissingOutputNesting nested m) (fun a => canon a) :=
   CSound.withMissingOutputNesting nested hm
 
-theorem CSound.servingDetached_canon {α : Type} [Canonical α] {m : EvalM α} (owners : List Nat)
-    (hm : CSound m (fun a => canon a)) : CSound (KatLang.servingDetached owners m) (fun a => canon a) :=
-  CSound.servingDetached owners hm
-
 theorem CSound.tryCatch_canon {α : Type} [Canonical α] {m : EvalM α} {handler : Error → EvalM α}
     (hm : CSound m (fun a => canon a)) (hh : ∀ e, CSound (handler e) (fun a => canon a)) :
     CSound (tryCatchThe Error m handler) (fun a => canon a) :=
@@ -133,10 +129,6 @@ theorem CSound.modify_canon {f : EvalState → EvalState} (hf : ∀ s, canon s �
     CSound (_root_.modify f : EvalM PUnit) (fun a => canon a) :=
   CSound.conseq (CSound.modify hf) (fun _ _ => trivial)
 
-theorem CSound.cellInputsStep_canon {α : Type} (step : CellRecords → Except Error (α × CellRecords)) :
-    CSound (KatLang.cellInputsStep step) (fun a => @canon α instCanonicalDefault a) :=
-  CSound.cellInputsStep step
-
 /-- `mapM` at the type-directed postcondition of its elements; the result keeps the input's
     length (what lets a materialized sequence keep its shape). -/
 theorem CSound.mapM_canon {α β : Type} [Canonical β] {f : α → EvalM β} {xs : List α}
@@ -146,9 +138,9 @@ theorem CSound.mapM_canon {α β : Type} [Canonical β] {f : α → EvalM β} {x
 
 attribute [cs_spec] CSound.attempt_canon CSound.withCtx_canon CSound.withMissingOutputCtx_canon
   CSound.withNestedMissingOutput_canon CSound.withMissingOutputNesting_canon
-  CSound.servingDetached_canon CSound.tryCatch_canon CSound.captureMeta_canon CSound.lift_canon
+  CSound.tryCatch_canon CSound.captureMeta_canon CSound.lift_canon
   CSound.liftM_canon CSound.get_canon CSound.set_canon CSound.modify_canon
-  CSound.cellInputsStep_canon CSound.mapM_canon
+  CSound.mapM_canon
 
 /-! ## The leaf solver -/
 

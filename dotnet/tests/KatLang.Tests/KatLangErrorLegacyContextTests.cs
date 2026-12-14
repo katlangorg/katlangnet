@@ -173,8 +173,9 @@ public class KatLangErrorLegacyContextTests
             "property arity",
             new EvalError.WithContext(new PropertyEvaluationContext("P"), new EvalError.ArityMismatch(2, 1)),
             new EvalError.WithContext("while evaluating property P", new EvalError.ArityMismatch(2, 1)));
-        // The local-only message keeps a property frame directly around it, in either construction (the detached
-        // read's frame, Evaluator.FrameDetachedInputRefusal); every other frame there is absorbed.
+        // The local-only message keeps a property frame directly around it, in either construction (a host may build
+        // one; the evaluator framed its detached reads so until the owner decision of 2026-12-12, option B); every other
+        // frame there is absorbed.
         yield return Pair(
             "property local-only",
             new EvalError.WithContext(new PropertyEvaluationContext("P"), LocalOnlyRefusal()),

@@ -2210,11 +2210,10 @@ def pcnExposure : PropExposure -> String
   | .localCapturedAncestorParams names => "captured [" ++ String.intercalate ", " names ++ "]"
   | other => s!"other {reprStr other}"
 
-/-- A local-only refusal's reason, as the neutral tree spells it: nothing for the default. -/
+/-- A local-only refusal's reason, as the neutral tree spells it: nothing for `.exposure`, the one reason since the
+    two alias reuse reasons were removed on 2026-12-13. -/
 def pcnReason : KatLang.LocalOnlyReason -> String
   | .exposure => ""
-  | .unnamedAliasReuse => " unnamedAliasReuse"
-  | .namedAliasReuse => " namedAliasReuse"
 
 /-- The leaf of the neutral tree: the error kind and its payload. -/
 def pcnNeutralLeaf : Error -> String

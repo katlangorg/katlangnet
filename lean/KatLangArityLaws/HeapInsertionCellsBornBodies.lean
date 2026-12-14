@@ -293,23 +293,20 @@ private theorem option_rows_mem {n : Nat} : ∀ {xs}, ActivationChainMinting.dee
   | none, _ => fun _ h => nomatch h
   | some xs, h => by intro _ eq; cases eq; exact bExprs_mem h
 
-private theorem captured_bsound {P : EvalState → Prop} (name : Ident) (ctx : EvalCtx) (mono : GMono P) :
+private theorem captured_bsound {P : EvalState → Prop} (name : Ident) (ctx : EvalCtx) :
     BSound P (capturedParameterActivation? name ctx) (fun _ _ => True) := by
   unfold capturedParameterActivation?
   split
   · exact BSound.pure _ (fun _ _ => trivial)
   · exact BSound.error _
-  · unfold noteCellInput
-    split <;> refine BSound.bind (Q := fun _ _ => True) ?_ mono (fun _ => ?_) <;>
-      first | exact BSound.pure _ (fun _ _ => trivial) | exact cellInputsStep_bsound |
-        exact BSound.get_bind (fun _ hs _ => (BSound.pure _ (P := fun _ => True) (fun _ _ => trivial)).at hs trivial)
+  · exact BSound.get_bind (fun _ hs _ => (BSound.pure _ (P := fun _ => True) (fun _ _ => trivial)).at hs trivial)
 
 private theorem countedParam {rec : EvalRec} (hr : BoundedRec rec) (name : Ident) (ctx : EvalCtx) (env : ValEnv)
     {P : EvalState → Prop} (mono : GMono P) :
     BSound P (EvalBody.evalCounted rec (.param name) ctx env) (fun _ _ => True ∧ True) := by
   have pctx : BSound P (parameterContext name ctx env) (fun _ _ => True) := by
     unfold parameterContext
-    refine BSound.bind (captured_bsound name ctx mono) mono (fun act => ?_)
+    refine BSound.bind (captured_bsound name ctx) mono (fun act => ?_)
     cases act <;> exact BSound.pure _ (fun _ _ => trivial)
   refine BSound.bind pctx mono (fun (next, vals) => ?_)
   dsimp only
@@ -417,7 +414,7 @@ theorem resolveAlg_keeps : bornContract.BodyAt (fun c => ∃ e ctx, c = .resolve
       exact BSound.pure _ (fun _ h => h.2.2.2)
 
 /-- Both lexical lookups on every route of the selection: a local member, an enclosing level's member and a
-    member an `open` provides (`lookupNoted_bsound`). An alias binding is passed on to its chase. -/
+    member an `open` provides (`lookupRaw_bsound`). An alias binding is passed on to its chase. -/
 theorem lookupLexical_keeps : bornContract.BodyAt (fun c => ∃ a name ctx,
     c = .lookupLexicalProperty a name ctx ∨ c = .lookupLexicalValueProperty a name ctx) := by
   apply bodyAt_of_bounds
@@ -427,7 +424,7 @@ theorem lookupLexical_keeps : bornContract.BodyAt (fun c => ∃ a name ctx,
     have mono := gmono_pre (.lookupLexicalProperty a name ctx)
     show BSound _ (EvalBody.lookupLexicalProperty rec a name ctx) _
     unfold EvalBody.lookupLexicalProperty
-    refine BSound.bind (lookupNoted_bsound mono (fun _ h => h.2)) mono (fun resolved => ?_)
+    refine BSound.bind (lookupRaw_bsound (fun _ h => h.2)) mono (fun resolved => ?_)
     have mr : GMono (fun s => Inputs (.lookupLexicalProperty a name ctx) s ∧
         bnd s.lexicalActivations.size resolved) := mono.and (fun _ _ g h => Bnd.mono g.2 resolved h)
     split
@@ -439,7 +436,7 @@ theorem lookupLexical_keeps : bornContract.BodyAt (fun c => ∃ a name ctx,
     have mono := gmono_pre (.lookupLexicalValueProperty a name ctx)
     show BSound _ (EvalBody.lookupLexicalValueProperty rec a name ctx) _
     unfold EvalBody.lookupLexicalValueProperty
-    refine BSound.bind (lookupNoted_bsound mono (fun _ h => h.2)) mono (fun resolved => ?_)
+    refine BSound.bind (lookupRaw_bsound (fun _ h => h.2)) mono (fun resolved => ?_)
     split
     · exact call_bound hr (.resolveAliasValueTarget resolved.alg ctx) (fun _ h => ⟨h.2.2.2, h.1.2.2⟩)
     · exact BSound.pure _ (fun _ h => h.2)
@@ -1206,7 +1203,7 @@ theorem demandNeedRecursive_keeps : bornContract.BodyAt (fun c => ∃ a, c = .de
 `EvalBody.bindSequenceBuiltinArguments`, restated by `HeapInsertionBinderExits.body_eq`: the arity gate, the
 retained-collector probe, and on a miss the collection item's demand and the remaining exits. The probe reads
 stored suspensions and asks the evaluator for static selections in their stored callers, which
-`Reached.stored` bounds. Its own steps write nothing but input records, so a walk that exhausts the entry
+`Reached.stored` bounds. Its own steps write nothing, so a walk that exhausts the entry
 heap's size leaves a reached state exactly as a hit and a terminal miss do. -/
 
 /-- The structure callback of a path step carries its enclosing chase's visits. -/
@@ -1283,11 +1280,10 @@ private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (project :
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact BSound.error _
-        | some reads =>
+        | some _ =>
           dsimp only
           have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size (some receiver)) :=
             mono.and (fun _ _ g h => Bnd.mono g.2 (some receiver) h)
-          refine bind_keep mr noteMemberAccess_bsound (fun _ => ?_)
           refine navigate_bsound hr project visited stepCtx notStatic rest _ _ _ mr (fun s h => ?_)
           have hrec : BAlg s.lexicalActivations.size receiver := h.2 receiver rfl
           have hb := bnd_lookupPropDefAny hrec hprop
@@ -1323,18 +1319,17 @@ private theorem routeNavigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (visi
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact BSound.error _
-        | some reads =>
+        | some _ =>
           dsimp only
           have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size (some receiver)) :=
             mono.and (fun _ _ g h => Bnd.mono g.2 (some receiver) h)
-          refine bind_keep mr noteMemberAccess_bsound (fun _ => ?_)
           refine routeNavigate_bsound hr visited stepCtx notStatic rest _ _ _ mr (fun s h => ?_)
           have hrec : BAlg s.lexicalActivations.size receiver := h.2 receiver rfl
           have hb := bnd_lookupPropDefAny hrec hprop
           have wired := childOfInContext_bnd hrec hb (hp s h.1).2.2
           exact ⟨wired, fun x e => by cases e; exact ⟨hrec, bProp_of_alg hb, wired⟩, (hp s h.1).2.2⟩
 
-/-- The binding a static path selects: the noted lexical lookup of its head name, or its block head wired to
+/-- The binding a static path selects: the lexical lookup of its head name, or its block head wired to
     the site, then the member steps. -/
 private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (project : Bool) (visited : List AliasChaseKey)
     (owner : Algorithm) (target : Expr)
@@ -1347,7 +1342,7 @@ private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (p
   split
   · exact BSound.error _
   · rename_i name steps hpath
-    refine BSound.bind (lookupNoted_bsound mono (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)) mono (fun resolved => ?_)
+    refine BSound.bind (lookupRaw_bsound (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)) mono (fun resolved => ?_)
     have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size resolved) :=
       mono.and (fun _ _ g h => Bnd.mono g.2 resolved h)
     refine BSound.bind (navigate_bsound hr project visited stepCtx _ steps resolved.alg (some resolved) name mr
@@ -1393,7 +1388,7 @@ private theorem aliasRoute_bsound {rec : EvalRec} (hr : BoundedRec rec) (visited
   · rename_i name steps path
     split
     · rename_i owner rest stack
-      refine BSound.bind (lookupNoted_bsound mono (fun s h => ⟨(hp s h).2.1 owner
+      refine BSound.bind (lookupRaw_bsound (fun s h => ⟨(hp s h).2.1 owner
         (by rw [stack]; exact List.mem_cons_self), (hp s h).2⟩)) mono (fun resolved => ?_)
       have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size resolved) :=
         mono.and (fun _ _ g h => Bnd.mono g.2 resolved h)
@@ -1580,7 +1575,7 @@ theorem projectNeedWritten_keeps : bornContract.BodyAt (fun c =>
     · rename_i name _
       split
       · rename_i owner rest stack
-        refine BSound.bind ((lookupNoted_bsound mono (fun s h => ⟨h.2.2.1 owner
+        refine BSound.bind ((lookupRaw_bsound (fun s h => ⟨h.2.2.1 owner
           (by rw [stack]; exact List.mem_cons_self), h.2.2⟩)).attempt) mono (fun r => ?_)
         cases r with
         | ok resolved =>
@@ -1620,7 +1615,7 @@ theorem projectParameterCallable_keeps : bornContract.BodyAt (fun c =>
   apply bodyAt_of_bounds
   rintro rec hr _ c st ⟨name, ctx, rfl⟩ pre
   apply bounds_from_run (s := st) _ pre
-  refine bind_keep (gmono_pre _) (captured_bsound name ctx (gmono_pre _)) (fun act => ?_)
+  refine bind_keep (gmono_pre _) (captured_bsound name ctx) (fun act => ?_)
   split
   · exact call_bound hr (.projectNeedCallable _) (fun _ _ => trivial)
   · exact BSound.pure _ (fun _ _ _ he => nomatch he)
@@ -1661,8 +1656,7 @@ theorem projectNeedStructuralMember_keeps : bornContract.BodyAt (fun c =>
           dsimp only
           cases admitMember? ctx a p with
           | none => exact BSound.throw _
-          | some reads =>
-            refine bind_keep (ms.and (fun _ _ g h => Bnd.mono g.2 (some a) h)) noteMemberAccess_bsound (fun _ => ?_)
+          | some _ =>
             exact BSound.pure _ (fun _ h x hx => by
               cases hx
               have ha := h.2 a rfl
@@ -1670,36 +1664,13 @@ theorem projectNeedStructuralMember_keeps : bornContract.BodyAt (fun c =>
   · rename_i name _
     split
     · rename_i owner rest stack
-      refine BSound.bind (lookupNoted_bsound mono (fun s h => ⟨h.2.2.1 owner
+      refine BSound.bind (lookupRaw_bsound (fun s h => ⟨h.2.2.1 owner
         (by rw [stack]; exact List.mem_cons_self), h.2.2⟩)) mono (fun r => ?_)
       exact BSound.pure _ (fun _ h x hx => by cases hx; exact h.2.2.2)
     · exact BSound.throw _
   · exact BSound.pure _ (fun _ h x hx => by cases hx; exact wireToCaller_bnd h.2.2 h.2.1)
   · exact call_bound hr (.projectParameterCallable _ ctx) (fun _ h => h.2.2)
   · exact BSound.pure _ (fun _ _ _ he => nomatch he)
-
-/-- Serving a retained cell changes the input records around its channel. The channel's
-    bounded result survives restoration of the reader's serving owners. -/
-private theorem serving_bsound {α : Type} {P : EvalState → Prop} {Q : α → EvalState → Prop}
-    {m : EvalM α} (owners : List Nat) (mono : GMono P) (qm : ∀ x, GMono (Q x)) (h : BSound P m Q) :
-    BSound P (servingDetached owners m) Q := by
-  unfold servingDetached
-  refine BSound.get_bind (fun entered hs ps => ?_)
-  dsimp only
-  apply BSound.at (st := entered) _ hs ps
-  refine bind_keep mono cellInputsStep_bsound (fun _ => ?_)
-  refine BSound.bind h.attempt mono (fun outcome => ?_)
-  have mo : GMono (fun t => P t ∧ ∀ x, outcome = .ok x → Q x t) :=
-    mono.and (fun s t g post x hx => qm x s t g (post x hx))
-  refine bind_keep mo cellInputsStep_bsound (fun _ => ?_)
-  cases outcome with
-  | ok x => exact BSound.pure _ (fun _ post => post.2 _ rfl)
-  | error err => exact BSound.throw err
-
-private theorem reuse_bsound {α : Type} {P : EvalState → Prop} {Q : α → EvalState → Prop}
-    {m : EvalM α} (cell : Nat) (ctx : EvalCtx) (mono : GMono P) (qm : ∀ x, GMono (Q x)) (h : BSound P m Q) :
-    BSound P (reuseRetainedCell cell ctx m) Q :=
-  bind_keep mono cellInputsStep_bsound (fun _ => serving_bsound _ mono qm h)
 
 /-- Visiting a runtime alias projects its actual binding cell. If that cell is fresh,
     the alias, row and caller already satisfy the pre-push bounds. -/
@@ -1794,7 +1765,7 @@ theorem transparentRetainedCell_bsound {rec : EvalRec} (hr : BoundedRec rec) (re
       · split
         · exact BSound.pure _ (fun _ _ => trivial)
         · unfold parameterNeedAddress?
-          exact bind_keep mono (captured_bsound _ _ mono) (fun _ => BSound.pure _ (fun _ _ => trivial))
+          exact bind_keep mono (captured_bsound _ _) (fun _ => BSound.pure _ (fun _ _ => trivial))
       · exact BSound.pure _ (fun _ _ => trivial)
   · exact BSound.pure _ (fun _ _ => trivial)
 
@@ -2318,10 +2289,6 @@ theorem emptySupply_bsound {rec : EvalRec} (hr : BoundedRec rec) (patterns : Lis
       (fun s _ => SourcesV.level (cells := []) (fun _ m => nomatch m) patterns)) (fun state => ?_)
     exact BSound.pure _ (fun _ _ => trivial)
 
-/-- The detached context of an exported evaluation keeps the reader's call stack and head scope. -/
-private theorem detach_bnd {top : Nat} {ctx : EvalCtx} (h : BCtx top ctx) (activations : Nat)
-    (owners : List Nat) : BCtx top (ctx.detach activations owners) := h
-
 /-- A valid and bounded context with valid values and a bounded algorithm: what a zero-argument
     calculation runs in. -/
 private abbrev CalcIn (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) : Prop :=
@@ -2560,8 +2527,7 @@ private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgProperty
       (`EvalCtx.enterExportedCalculation`, owner decision of 2026-12-12). That context keeps the reader's
       call stack and head scope, so it is bounded with the reader's, and its need tier and values are
       empty. Entering it advances only the binding-context counter;
-    * a LOCAL-ONLY request runs the law in the reader's own context. A read first notes its input on an
-      input record, which changes input records only;
+    * a LOCAL-ONLY request runs the law in the reader's own context;
     * in the law (`publication_bsound`), a cache hit returns to a read, and a miss, a re-entrant request
       and an invocation run the calculation (`calculation_bsound`): the property-style demand of a
       parameterless or patterned owner, the ordinary zero-argument demand, or a fresh zero-supply
@@ -2595,26 +2561,7 @@ theorem evalZeroArgPropertyAccessCounted_keeps : bornContract.BodyAt (fun c =>
       exact ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored⟩, Grows.refl _, fun _ eq => by
         cases eq; exact ⟨⟨(fun _ m => nomatch m), VEV.nil⟩, ps.2.2.2.1, ps.2.2.2.2⟩⟩
     exact BSound.bind entry mono (fun entered => (law entered []).weaken (fun _ h => h.2))
-  · have noted : BSound (Inputs c) (if request.isRead then noteLocalOnlyRead binding a ctx else pure ())
-        (fun _ _ => True) := by
-      split
-      · unfold noteLocalOnlyRead
-        split
-        · unfold noteCellInput
-          split
-          · exact BSound.pure _ (fun _ _ => trivial)
-          · exact cellInputsStep_bsound
-        · exact BSound.pure _ (fun _ _ => trivial)
-      · exact BSound.pure _ (fun _ _ => trivial)
-    have hsplit : ((do
-        if request.isRead then noteLocalOnlyRead binding a ctx
-        EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) :
-          EvalM CountedResult)
-        = ((if request.isRead then noteLocalOnlyRead binding a ctx else pure ()) >>= fun _ =>
-            EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) := by
-      split <;> rfl
-    rw [hsplit]
-    exact bind_keep mono noted (fun _ => (law ctx env).weaken (fun _ h => ⟨h.1, h.2.2.2.1, h.2.2.2.2⟩))
+  · exact (law ctx env).weaken (fun _ h => ⟨h.1, h.2.2.2.1, h.2.2.2.2⟩)
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.evalZeroArgPropertyAccessCounted_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms evalZeroArgPropertyAccessCounted_keeps

@@ -54,12 +54,6 @@ $claims = @(
     New-FrozenClaim 'E-29' 'TotalLeaves' 'KatLang.TotalLeaves' @(
         'lookupInParentsDirect_equation'
     )
-    New-FrozenClaim 'E-30' 'MemberAdmission' 'KatLang.MemberAdmission' @(
-        'admitMember?_eq_legacy', 'memberAccessible?_eq_legacy'
-    )
-    New-FrozenClaim 'E-30' 'MemberAdmissionSites' 'KatLang.MemberAdmissionSites' @(
-        'lookupOpenProperties_eq_legacy', 'noteOpenAccess_eq_legacy', 'lookupLexicalPropertyNoted_eq_legacy'
-    )
     New-FrozenClaim 'E-32' 'EvalMapLaws' 'KatLang.EvalMapLaws' @(
         'emptyPolicy_bind', 'prepare_items_bind', 'prepare_items'
     )
@@ -90,7 +84,7 @@ $claims = @(
 
 # The policy section's other code spans: they name no KatLang declaration. Besides these, the section may cite a
 # file of lean/KatLangArityLaws, which must exist, and a commit, which is not checked here.
-$sectionProse = @('lean/KatLang.lean', 'open')
+$sectionProse = @('lean/KatLang.lean')
 
 # The ledger's E-32 and E-33 statements about a collection binding and its stage controls, and the frozen shift
 # table of E-33 with the two theorems that separate it from the current one, are pinned through their supported
@@ -124,7 +118,7 @@ KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b e706ddcc529497b4
 KatLang.StageControlCheck.stageControls? def 62ea23749dcc137a b2a04083936cfc77
 KatLang.StageControlCheck.Witness.adapter_refuses theorem 7cb278402a11ec9a
 KatLang.StageControlCheck.Witness.bound def 5487b7448d217c90 e1aa65e91b11af7a
-KatLang.StageControlCheck.Witness.current_fails theorem a61f17c7b62564aa
+KatLang.StageControlCheck.Witness.current_fails theorem 53aae6360491f649
 KatLang.StageControlCheck.Witness.mapMetadata def 11c4144a975d1a2b 81abbe4cb435268c
 KatLang.StageControlCheck.Witness.noSlot def 11c4144a975d1a2b 3051a7f94565a24f
 KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 0be7b2c758873556

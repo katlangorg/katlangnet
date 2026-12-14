@@ -2,11 +2,11 @@ namespace KatLang.Tests;
 
 /// <summary>
 /// The messages of local-only refusals that the exposure explains. Until the owner decision of 2026-12-12 (option B
-/// with B1 (ii)) this class also pinned the refusals of retained alias cells' reuse — the reasons
-/// <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/> and <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>, their
-/// payloads, frames and messages — and the detached reads of WC1 and HP-29b. Since that decision an exported calculation
-/// inherits nothing from its reader and no retained cell's reuse is judged, so the evaluator gives neither reason; those
-/// pins were retired (the task's report lists them). Both reasons stay in the public enum until a later task removes them.
+/// with B1 (ii)) this class also pinned the refusals of retained alias cells' reuse — their two alias reasons, payloads,
+/// frames and messages — and the detached reads of WC1 and HP-29b. Since that decision an exported calculation inherits
+/// nothing from its reader and no retained cell's reuse is judged, so the evaluator gives neither reason; those pins were
+/// retired, and both reasons were removed from the public API on 2026-12-13 (owner sub-decision B2). These pins also stand
+/// for the public-surface class <c>LocalOnlyReasonPublicContractTests</c>, removed with the reasons.
 /// </summary>
 public class RetainedCellReuseMessageTests
 {

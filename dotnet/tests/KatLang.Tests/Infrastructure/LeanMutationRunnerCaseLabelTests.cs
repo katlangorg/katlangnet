@@ -51,7 +51,8 @@ public class LeanMutationRunnerCaseLabelTests
         """;
 
     /// <summary>
-    /// The comment forms <c>HostParentDifferentialTests</c> writes around a program's guards, in the corpus's own
+    /// The comment forms <c>HostParentDifferentialTests</c> writes around a program's guards, or wrote until 2026-12-13 (the notes
+    /// and evidence blocks of the retired <c>open</c>-consumption traces, which older corpora still carry), in the corpus's own
     /// comment lines (HP-25a's three are those of the corpus at 917ed40f, while HP-25a…h were known
     /// divergences); the programs and most guards are left out. Each case keeps only the guards under the form
     /// it stands for, so its id is a label exactly when THOSE guards carry it: HP-25a under a known divergence's

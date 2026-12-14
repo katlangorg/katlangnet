@@ -20,28 +20,13 @@ namespace KatLang;
 /// </summary>
 internal sealed class ParameterActivation
 {
-    private ParameterActivation(ValEnv values, NeedEnv needs, object valueEnvironmentIdentity, long serial, bool ownsInvocation = false)
+    private ParameterActivation(ValEnv values, NeedEnv needs, object valueEnvironmentIdentity, bool ownsInvocation)
     {
         Values = values;
         Needs = needs;
         ValueEnvironmentIdentity = valueEnvironmentIdentity;
-        _serialAndInvocation = (serial << 1) | (ownsInvocation ? 1L : 0L);
+        OwnsInvocation = ownsInvocation;
     }
-
-    // The activation's serial in the upper bits and whether an actual call recorded it in the lowest
-    // one. One field, so marking an invocation costs no byte per activation (activations are
-    // allocated on every parameterized call, and their size is pinned by the allocation tests).
-    private readonly long _serialAndInvocation;
-
-    /// <summary>
-    /// The activation's position in the run's recording order (<see cref="EvaluationBudget.NextActivationSerial"/>):
-    /// what an exported evaluation's watermark is compared with (<see cref="Evaluator.IsDetached"/>). An
-    /// activation recorded before an exported evaluation started is DETACHED inside it: still this
-    /// identity for cache keys, alias memos, anchoring and declaring-context inheritance, but no
-    /// source of inputs. Runtime-only, like the activation. Lean: the activation's index in
-    /// <c>EvalState.lexicalActivations</c>.
-    /// </summary>
-    internal long Serial => _serialAndInvocation >> 1;
 
     /// <summary>
     /// Whether an ACTUAL CALL recorded this activation (INNER-PROPERTY LIFETIME, November 2026): a
@@ -54,7 +39,7 @@ internal sealed class ParameterActivation
     /// member, CACHE-OWNER-D1 / COLLECT-CACHE-1) owns none: a read gives a binding no new lifetime,
     /// so the search continues above it. Lean: <c>ParameterActivation.ownsInvocation</c>.
     /// </summary>
-    internal bool OwnsInvocation => (_serialAndInvocation & 1) != 0;
+    internal bool OwnsInvocation { get; }
 
     /// <summary>
     /// THE MARKER OF AN UNAVAILABLE PARAMETER (EXPORTED-DETACHED, November 2026: captured reads are
@@ -67,24 +52,16 @@ internal sealed class ParameterActivation
     /// (<see cref="Evaluator.UnboundParameter"/>), and none consults the context's inherited tiers,
     /// which hold whatever a dynamically live caller bound under the same name. It holds no binding
     /// on either tier, so a reader that only LOOKS a cell up (a planner, a retained-slice
-    /// classification) finds none. Never a scope's activation: it owns no memo and has no serial
+    /// classification) finds none. This marker belongs to no scope and owns no memo
     /// (<see cref="IsUnavailable"/>). Lean: <c>CapturedParameter.unavailable</c>, whose lookup
     /// <c>capturedParameterActivation?</c> is the <c>unknownName</c> refusal.
     /// </summary>
-    internal static ParameterActivation Unbound { get; } = new([], [], new object(), serial: 0);
+    internal static ParameterActivation Unbound { get; } = new([], [], new object(), ownsInvocation: false);
 
     /// <summary>
-    /// <see cref="Unbound"/> for an owner whose activation is DETACHED in the reading context
-    /// (<see cref="Evaluator.IsDetached"/>): the same marker, told apart only so the refusal can say
-    /// that the name is an input of the enclosing call (<see cref="Evaluator.UnboundParameter"/>).
+    /// Whether this is the shared marker of an unavailable parameter (<see cref="Unbound"/>).
     /// </summary>
-    internal static ParameterActivation UnboundDetached { get; } = new([], [], new object(), serial: 0);
-
-    /// <summary>
-    /// Whether this is one of the two markers of an unavailable parameter (<see cref="Unbound"/>,
-    /// <see cref="UnboundDetached"/>): the only activations without a serial.
-    /// </summary>
-    internal bool IsUnavailable => _serialAndInvocation == 0;
+    internal bool IsUnavailable => ReferenceEquals(this, Unbound);
 
     public ValEnv Values { get; }
 
@@ -164,7 +141,7 @@ internal sealed class ParameterActivation
     /// </summary>
     internal void PublishKeyFacts(Evaluation.Caching.ScopeKeyFacts facts)
     {
-        if (_serialAndInvocation == 0)
+        if (IsUnavailable)
             throw new InvalidOperationException("An unbound parameter's stand-in activation owns no memo.");
 
         while (true)
@@ -185,12 +162,12 @@ internal sealed class ParameterActivation
     // in one dictionary): an activation that never meets an alias or consults its level's opens pays one null
     // field, and one whose level only memoized its key facts holds those alone until a holder is needed (the
     // holder then carries them).
-    // The two unbound stand-ins (serial 0) are process-wide and must never own a memo.
+    // The process-wide unbound marker must never own a memo.
     private ActivationMemo Memos
     {
         get
         {
-            if (_serialAndInvocation == 0)
+            if (IsUnavailable)
                 throw new InvalidOperationException("An unbound parameter's stand-in activation owns no memo.");
 
             while (true)
@@ -294,7 +271,6 @@ internal sealed class ParameterActivation
             FilterOwned(values, names, static binding => binding.Name),
             FilterOwned(ctx.NeedEnv is Evaluator.LayeredBoundNeedEnv layered ? layered.OwnedPart(names) : ctx.NeedEnv, names, static binding => binding.Name),
             inheritedBindingIdentity ?? Evaluator.BindingContextIdentity(ctx, values),
-            ctx.Budget.NextActivationSerial(),
             invoked);
     }
 
@@ -309,7 +285,6 @@ internal sealed class ParameterActivation
             owned.FilterValues(values),
             OwnedNeedBindings.Filter(ctx.NeedEnv, owned),
             inheritedBindingIdentity ?? Evaluator.BindingContextIdentity(ctx, values),
-            ctx.Budget.NextActivationSerial(),
             invoked);
 
     /// <summary>
@@ -802,14 +777,11 @@ public static partial class Evaluator
     ///   <item><c>null</c> — the head binds <paramref name="name"/> itself, or NO level of its
     ///   lexical chain binds it (a builtin wrapper's argument, a host-built free parameter): the
     ///   read uses the context's own tiers;</item>
-    ///   <item>an activation — the nearest enclosing level binding the name is activated (and, until the
-    ///   owner decision of 2026-12-12, option B, deleted detached evaluation, not detached): the read uses
+    ///   <item>an activation — the nearest enclosing level binding the name is activated: the read uses
     ///   that activation's snapshot;</item>
-    ///   <item><see cref="ParameterActivation.Unbound"/> / <see cref="ParameterActivation.UnboundDetached"/>
-    ///   (<see cref="ParameterActivation.IsUnavailable"/>) — that level is found, but it has no
-    ///   activation (a static owner, reached by navigation from outside its call) or — until 2026-12-12 —
-    ///   its activation was DETACHED (<see cref="IsDetached"/>): the name is lexically OWNED and UNAVAILABLE at this
-    ///   site. Every executed operation on the written occurrence is REFUSED with
+    ///   <item><see cref="ParameterActivation.Unbound"/> (<see cref="ParameterActivation.IsUnavailable"/>) — that
+    ///   level is found, but it has no activation (a static owner, reached by navigation from outside its call):
+    ///   the name is lexically OWNED and UNAVAILABLE at this site. Every executed operation on the written occurrence is REFUSED with
     ///   <see cref="EvalError.UnknownName"/> (<see cref="UnboundParameter"/>): the VALUE read
     ///   (<c>EvalParamCounted</c> and its twin), the CALLABLE projection and callee resolution
     ///   (<c>ResolveNeedParameterAlgorithm</c>) and the direct TRANSPORT of the parameter as a
@@ -817,8 +789,8 @@ public static partial class Evaluator
     ///   refusal <c>FormNeedSupply</c> reports while the supply is formed, whether or not the
     ///   receiving parameter is ever demanded). None of them consults the context's inherited
     ///   tiers, which hold whatever a dynamically live caller bound under the same name (formerly
-    ///   they did: <c>H(y) = G.F(1)</c> read <c>H</c>'s <c>y</c> from inside <c>G</c>). The markers
-    ///   hold no binding, so a reader that only looks a cell up — the loop planner, a
+    ///   they did: <c>H(y) = G.F(1)</c> read <c>H</c>'s <c>y</c> from inside <c>G</c>). The marker
+    ///   holds no binding, so a reader that only looks a cell up — the loop planner, a
     ///   retained-slice classification, a publication origin — finds none and leaves the report to
     ///   the operation that executes.</item>
     /// </list>
@@ -836,24 +808,7 @@ public static partial class Evaluator
 
         if (site.Parent is not { } parent || RequiredParameterOwner(parent, name) is not { } owner)
             return null;
-        if (owner.Activation is not { } activation)
-            return ParameterActivation.Unbound;
-        if (ctx.CallStack is AnnotatedReadOnlyList<Algorithm> annotated)
-        {
-            // Detached: below the watermark AND an enclosing call of a binding being evaluated detached
-            // (Lean `EvalCtx.isDetached`); the level of a callable another computation returned is neither.
-            if (annotated.DetachedBefore != 0 && activation.Serial < annotated.DetachedBefore
-                && annotated.Owners is { } owners && owners.Contains(activation.Serial))
-                return ParameterActivation.UnboundDetached;
-            // Inside a retained cell's computation the read is the cell's INPUT READ (ledger R-1; Lean:
-            // the `noteCellInput` of `capturedParameterActivation?`) — REFUSED instead when it lands below a
-            // reader admitted to the cell while a detached evaluation that detaches the owner is served.
-            // Both refusals are INERT since the owner decision of 2026-12-12 (option B): no context carries a
-            // watermark and no detached evaluation is served.
-            if (annotated.InputRecord is { } record && record.Note(activation.Serial))
-                return ParameterActivation.UnboundDetached;
-        }
-        return activation;
+        return owner.Activation ?? ParameterActivation.Unbound;
     }
 
     /// <summary>
@@ -890,49 +845,12 @@ public static partial class Evaluator
 
     /// <summary>
     /// The failure of an operation on a parameter that no tier binds, or that is UNAVAILABLE at the
-    /// site: <see cref="EvalError.UnknownName"/> at the written occurrence. When the name is
-    /// unavailable because its lexical owner's activation is DETACHED
-    /// (<see cref="ParameterActivation.UnboundDetached"/>), the report says so: the reading property is
-    /// classified self-contained, and the name is an input of the call around it, which the report names
-    /// by its declaration's path (<see cref="EnclosingCallDescription"/>; never the activation's runtime
-    /// identity). The refusal also records that activation's serial on the terminal
-    /// (<see cref="EvalError.UnknownName.DetachedOwnerSerial"/>), so the exported property whose evaluation
-    /// detached it — an exported property's read or an exported runtime alias's row — can add its own name as the
-    /// error leaves it (<see cref="FrameDetachedInputRefusal"/>).
-    /// Kind, payload and span are those of the plain refusal. Decided again here, on the failure path
-    /// only, from the same context the operation used (only its need tier was replaced, which the lookup
-    /// does not read): the owner is the level the lookup found (<see cref="RequiredParameterOwner"/> from
-    /// the head's parent). Never inlined: the operation's frame carries no error construction (frame-size
-    /// discipline).
+    /// site: <see cref="EvalError.UnknownName"/> at the written occurrence. Never inlined: the operation's
+    /// frame carries no error construction (frame-size discipline).
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    internal static EvalError UnboundParameter(string name, SourceSpan? span, EvalCtx ctx)
-    {
-        if (!ReferenceEquals(CapturedParameterActivation(name, ctx), ParameterActivation.UnboundDetached))
-            return new EvalError.UnknownName(name) { Span = span };
-
-        var owner = ctx.Head?.Parent is { } parent ? RequiredParameterOwner(parent, name) : null;
-        var unknown = new EvalError.UnknownName(name) { Span = span, DetachedOwnerSerial = owner?.Activation?.Serial ?? 0 };
-        return new EvalError.WithContext(
-            new TextErrorContext(DetachedParameterMessage(name, EnclosingCallDescription(owner))), unknown) { Span = span };
-    }
-
-    /// <summary>
-    /// The context of a parameter read refused because its owner's activation is detached: the enclosing
-    /// call named by <paramref name="enclosingCall"/>, its declaration's path, or unnamed when it has none.
-    /// </summary>
-    internal static string DetachedParameterMessage(string name, string? enclosingCall)
-        => enclosingCall is null
-            ? $"parameter '{name}' is an input of the enclosing call, not of an exported (self-contained) property"
-            : $"parameter '{name}' is an input of the enclosing call to {enclosingCall}, not of an exported (self-contained) property";
-
-    /// <summary>
-    /// How a detached-input refusal names the call that owns the refused parameter: the path of the
-    /// level's owner (a clause family for its binders), or null when it has none (an unnamed block, a
-    /// host-built level). Presentation only, on the failure path.
-    /// </summary>
-    private static string? EnclosingCallDescription(ScopeCtx? owner)
-        => owner?.Owner is { } algorithm ? TryGetAlgorithmPath(algorithm) : null;
+    internal static EvalError UnboundParameter(string name, SourceSpan? span)
+        => new EvalError.UnknownName(name) { Span = span };
 
     /// <summary>
     /// THE REFUSAL of an executed operation on the written parameter occurrence <paramref name="name"/>
@@ -943,7 +861,7 @@ public static partial class Evaluator
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static EvalError? UnavailableParameterRefusal(string name, SourceSpan? span, EvalCtx ctx)
-        => CapturedParameterActivation(name, ctx) is { IsUnavailable: true } ? UnboundParameter(name, span, ctx) : null;
+        => CapturedParameterActivation(name, ctx) is { IsUnavailable: true } ? UnboundParameter(name, span) : null;
 
     private static EvalCtx ParameterContext(string name, EvalCtx ctx, ref ValEnv values)
     {

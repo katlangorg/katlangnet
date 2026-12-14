@@ -572,32 +572,6 @@ theorem CSound.modify {f : EvalState → EvalState} (hf : ∀ s, CInv s → CInv
     CSound (modify f : EvalM PUnit) (fun _ => True) :=
   fun s vs => ⟨hf s vs, fun _ _ => trivial⟩
 
-theorem CSound.cellInputsStep {α : Type} (step : CellRecords → Except Error (α × CellRecords)) :
-    CSound (cellInputsStep step) (fun _ => True) := by
-  intro s vs
-  rw [cellInputsStep_run]
-  cases step s.cellInputs with
-  | error e => exact ⟨vs, fun _ _ => trivial⟩
-  | ok p => exact ⟨cinv_of_fields vs rfl rfl rfl, fun _ _ => trivial⟩
-
-/-- A SERVED evaluation (ledger R-1, `servingDetached`) keeps the evaluation's contract: the two
-    writes around it change the input records only, which hold no value. -/
-theorem CSound.servingDetached {α : Type} {m : EvalM α} {Q : α → Prop} (owners : List Nat)
-    (hm : CSound m Q) : CSound (servingDetached owners m) Q := by
-  intro s vs
-  rw [servingDetached_runState]
-  split
-  · exact hm s vs
-  · have vs' : CInv { s with cellInputs := { s.cellInputs with serving := owners ++ s.cellInputs.serving } } :=
-      cinv_of_fields vs rfl rfl rfl
-    obtain ⟨vt, rt⟩ := hm _ vs'
-    rcases hrun : m.runState { s with cellInputs := { s.cellInputs with serving := owners ++ s.cellInputs.serving } } with ⟨outcome, t⟩
-    rw [hrun] at vt rt
-    simp only []
-    split
-    · exact ⟨vt, fun x hx => by cases hx⟩
-    · exact ⟨cinv_of_fields vt rfl rfl rfl, rt⟩
-
 /-- `evalAttempt` turns every ordinary failure into a successful `.error` result, keeping the
     state it reached; the incomplete outcome passes unchanged. -/
 theorem CSound.attempt {α : Type} {m : EvalM α} {Q : α → Prop} (hm : CSound m Q) :

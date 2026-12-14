@@ -240,30 +240,7 @@ public closed record EvalError
     }
 
     /// <summary>Name could not be resolved in any scope.</summary>
-    public sealed record UnknownName(string Name) : EvalError
-    {
-        private readonly RuntimeStateSlot<long> _detachedOwnerSerial;
-
-        /// <summary>
-        /// INERT since the owner decision of 2026-12-12 (option B): zero on every refusal, since no activation is
-        /// detached. As it was defined:
-        /// Diagnostic-only: for the refusal of a captured parameter whose lexical owner's activation is
-        /// DETACHED (EXPORTED-DETACHED; <c>Evaluator.UnboundParameter</c>), the serial of that activation —
-        /// the enclosing call whose input the name is; zero for every other unknown name. The detached
-        /// evaluation of an exported property, or of an exported runtime alias's row, reads it on its failure
-        /// path only, to name the property when the refused activation is one of its own enclosing calls
-        /// (<c>Evaluator.FrameDetachedInputRefusal</c>). Never rendered: a serial is a runtime identity,
-        /// and the report names the call by its declaration. C#-side metadata with no Lean counterpart —
-        /// the structured kind and payload are unchanged — carried in an equality-transparent slot like the
-        /// other diagnostic slots, so the span-attaching and context-wrapping copies keep it while record
-        /// equality, hashing and text ignore it.
-        /// </summary>
-        internal long DetachedOwnerSerial
-        {
-            get => _detachedOwnerSerial.Value;
-            init => _detachedOwnerSerial = new(value);
-        }
-    }
+    public sealed record UnknownName(string Name) : EvalError;
 
     /// <summary>Property not found on the target algorithm.</summary>
     public sealed record UnknownProperty(string ObjectDesc, string PropertyName) : EvalError;
@@ -274,25 +251,16 @@ public closed record EvalError
     /// <summary>
     /// Property exists but is local-only and the access site lies outside an owner of what it
     /// captures (structural dot access, an <c>open</c> path step, or an <c>open</c>-provided name),
-    /// or is declared only inside a conditional family's branches. Until the owner decision of 2026-12-12
-    /// (option B) it also refused a detached reader's reuse of a retained runtime-alias binding cell, naming the
-    /// alias with its own declared exposure and the <see cref="Reason"/>
-    /// <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>, or, for an alias with no property of its own,
-    /// the placeholder name <c>alias</c>, exposure <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>
-    /// and <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>; the evaluator makes neither refusal now.
+    /// or is declared only inside a conditional family's branches.
     /// Lean: <c>localOnlyProperty</c> with its <c>LocalOnlyReason</c>.
     /// </summary>
     public sealed record LocalOnlyProperty(string ObjectDesc, string PropertyName, PropertyExposure Exposure) : EvalError
     {
         /// <summary>
         /// Why the refusal was made where <see cref="Exposure"/> does not say (Lean <c>LocalOnlyReason</c>):
-        /// <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/> for the reuse refusal of an alias with a
-        /// property of its own and <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> for an alias with
-        /// none, both set only where the evaluator refused that reuse — which it no longer does since the owner
-        /// decision of 2026-12-12 (option B), so every refusal it makes has
-        /// <see cref="LocalOnlyPropertyReason.Exposure"/>. An error constructed from the other
-        /// fields alone has <see cref="LocalOnlyPropertyReason.Exposure"/>, whatever its names and exposure.
-        /// Part of the error's equality, so a copy keeps it and a reconstruction sets it.
+        /// <see cref="LocalOnlyPropertyReason.Exposure"/>, the enum's only member, on every refusal the evaluator
+        /// makes and on an error constructed from the other fields alone. Part of the error's equality, so a copy
+        /// keeps it and a reconstruction sets it.
         /// </summary>
         public LocalOnlyPropertyReason Reason { get; init; }
 
@@ -303,30 +271,6 @@ public closed record EvalError
         /// Compared by content, so equal refusals of equal declarations are equal errors.
         /// </summary>
         public IReadOnlyList<string>? RequiredParameters { get; init; }
-
-        private readonly RuntimeStateSlot<long> _detachedOwnerSerial;
-
-        /// <summary>
-        /// INERT since the owner decision of 2026-12-12 (option B): zero on every refusal. As it was defined:
-        /// Diagnostic-only, as <see cref="UnknownName.DetachedOwnerSerial"/>: for a refusal a DETACHED activation
-        /// caused (EXPORTED-DETACHED), the serial of that activation — the enclosing call whose input was refused:
-        /// the key of a refused local-only read (<c>Evaluator.DetachedLocalOnlyRead</c>, and the retained cell's
-        /// refused input read in <c>Evaluator.AnnotatedLocalOnlyRead</c>), the required owner of a refused member
-        /// access (<c>Evaluator.AccessOwnersUsable</c>, <c>AliasCellInputs.AdmitMemberAccess</c>) and the recorded
-        /// input a refused reuse of a retained alias's binding depends on (<c>AliasCellInputs.Admit</c>). Zero for
-        /// every other refusal: a member declared only in branches, and an access no detached activation refused.
-        /// The detached evaluation of an exported
-        /// property, or of an exported runtime alias's row, reads it on its failure path only, to name the property
-        /// when the refused activation is one of its own enclosing calls (<c>Evaluator.FrameDetachedInputRefusal</c>).
-        /// Never rendered and never compared: C#-side metadata with no Lean counterpart, carried in an
-        /// equality-transparent slot that the hand-written equality, hashing and text above leave out, while the
-        /// span-attaching and context-wrapping copies keep it.
-        /// </summary>
-        internal long DetachedOwnerSerial
-        {
-            get => _detachedOwnerSerial.Value;
-            init => _detachedOwnerSerial = new(value);
-        }
 
         /// <summary>Formats required names by content, independently of their collection representation.</summary>
         public override string ToString()
@@ -942,41 +886,16 @@ public closed record EvalError
 /// <summary>
 /// Why an <see cref="EvalError.LocalOnlyProperty"/> refusal was made where its
 /// <see cref="EvalError.LocalOnlyProperty.Exposure"/> does not say (Lean <c>LocalOnlyReason</c>; owner
-/// decisions of 2026-12-04 and 2026-12-07). The error code stays <see cref="KatLangErrorCode.LocalOnlyProperty"/>
-/// for every reason, so a host that classifies by code alone handles each the same way.
+/// decisions of 2026-12-04 and 2026-12-07). The error code is <see cref="KatLangErrorCode.LocalOnlyProperty"/>.
+/// One member since the owner decision of 2026-12-12 (option B with B2): the two reasons of the retained alias's
+/// reuse refusal, which no refusal gave after that decision, were removed from the public API on 2026-12-13.
 /// </summary>
 public enum LocalOnlyPropertyReason
 {
     /// <summary>
-    /// The refusal's exposure, with its required parameter names, states the reason. Every refusal the
-    /// evaluator makes has it since the owner decision of 2026-12-12 (option B), which deleted the two alias
-    /// reuse refusals below, and so does an error constructed without a reason: nothing assigns another
-    /// reason from an error's names, exposure or message.
+    /// The refusal's exposure, with its required parameter names, states the reason. Every refusal has it, and so
+    /// does an error constructed without a reason: nothing assigns a reason from an error's names, exposure or
+    /// message.
     /// </summary>
     Exposure = 0,
-
-    /// <summary>
-    /// NO LONGER GIVEN since the owner decision of 2026-12-12 (option B): no reuse is refused. Kept in the
-    /// enum until it is removed. As it was given:
-    /// A detached reader may not reuse the retained binding of an alias that has no property of its
-    /// own (an inline alias block), because the binding depends on an input from an enclosing call
-    /// (ledger R-1). Such an alias has no name or exposure to report, so the refusal carries the
-    /// placeholder name <c>alias</c> and exposure <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>,
-    /// which identify no declaration. A conditional family's member can have the same fields; its
-    /// refusal has the <see cref="Exposure"/> reason.
-    /// </summary>
-    UnnamedAliasReuse = 1,
-
-    /// <summary>
-    /// NO LONGER GIVEN since the owner decision of 2026-12-12 (option B): no reuse is refused. Kept in the
-    /// enum until it is removed. As it was given:
-    /// A detached reader may not reuse the retained binding of an alias that is a property of its
-    /// declaring scope, because the binding depends on an input from an enclosing call (ledger R-1;
-    /// owner decision of 2026-12-07). The refusal carries the alias's actual name and its declared
-    /// exposure, <see cref="PropertyExposure.Exported"/> or local-only, with its required parameter
-    /// names. That exposure describes the declaration and does not explain the refusal: an exported alias is
-    /// refused too. Direct access to a local-only member is no reuse and keeps the
-    /// <see cref="Exposure"/> reason.
-    /// </summary>
-    NamedAliasReuse = 2,
 }

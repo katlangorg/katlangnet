@@ -77,8 +77,7 @@ itself so that the walk never settles.
 namespace KatLang.HeapInsertionProbeSettles
 
 open KatLang.ActivationChainMinting
-open KatLang.HeapInsertionBinderExits (FuelStable Settles fuelStable_of_settles ProbeFuel BinderCalls CellInputsBlind
-  get_bind_run)
+open KatLang.HeapInsertionBinderExits (FuelStable Settles fuelStable_of_settles ProbeFuel BinderCalls get_bind_run)
 open KatLang.HeapInsertionPendingStages (BodyInsertedAt)
 open KatLang.OwnerContextStability (ActivationPrefix)
 open KatLang.CallPlan (HeapKept)
@@ -547,30 +546,25 @@ theorem bnd_wireOpenBlockToGlobalScope {ctx : EvalCtx} {a : Algorithm} (hc : BCt
 
 /-! ### The `open` walk -/
 
-theorem okPost_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)) {ctx : EvalCtx}
-    (hc : BCtx top ctx) (hs : ∀ v, BAlg top v → OkPost (structureOf v) (fun r => BAlg top r.1))
+theorem okPost_openNavigateWith (structureOf : Algorithm → EvalM Algorithm) {ctx : EvalCtx}
+    (hc : BCtx top ctx) (hs : ∀ v, BAlg top v → OkPost (structureOf v) (fun r => BAlg top r))
     (notStatic : Error) :
     ∀ (steps : List Ident) (value : Algorithm) (rn : String), BAlg top value →
-      OkPost (openNavigateWith structureOf ctx notStatic value rn steps) (fun r => ∀ v, r.1 = some v → BAlg top v)
+      OkPost (openNavigateWith structureOf ctx notStatic value rn steps) (fun r => ∀ v, r = some v → BAlg top v)
   | [], value, rn, hv => by
     unfold openNavigateWith
     exact okPost_pure (fun v h => by cases h; exact hv)
   | member :: rest, value, rn, hv => by
     unfold openNavigateWith
-    refine okPost_bind (hs value hv) (fun r hr => ?_)
-    obtain ⟨receiver, walked⟩ := r
-    dsimp only at hr ⊢
+    refine okPost_bind (hs value hv) (fun receiver hr => ?_)
     cases hp : Algorithm.lookupPropDefAny? receiver member with
     | some prop =>
       dsimp only
       cases admitMember? ctx receiver prop with
       | none => exact okPost_error _
-      | some reads =>
-        dsimp only
-        refine okPost_bind (okPost_openNavigateWith structureOf hc hs notStatic rest _ _
-          (childOfInContext_bnd hr (bnd_lookupPropDefAny hr hp) hc)) (fun r hr' => ?_)
-        obtain ⟨endpoint, later⟩ := r
-        exact okPost_pure hr'
+      | some _ =>
+        exact okPost_openNavigateWith structureOf hc hs notStatic rest _ _
+          (childOfInContext_bnd hr (bnd_lookupPropDefAny hr hp) hc)
     | none =>
       dsimp only
       split
@@ -584,7 +578,7 @@ theorem okPost_error_bind {α β : Type} {f : α → EvalM β} {P : β → Prop}
   okPost_bind (Q := fun _ => False) (okPost_error e) (fun _ h => h.elim)
 
 theorem okPost_openStructure {ctx : EvalCtx} (hc : BCtx top ctx) :
-    ∀ (fuel : Nat) (a : Algorithm), BAlg top a → OkPost (openStructure fuel ctx a) (fun r => BAlg top r.1)
+    ∀ (fuel : Nat) (a : Algorithm), BAlg top a → OkPost (openStructure fuel ctx a) (fun r => BAlg top r)
   | 0, a, ha => by
     simp only [openStructure]
     split
@@ -603,7 +597,7 @@ theorem okPost_openStructure {ctx : EvalCtx} (hc : BCtx top ctx) :
         have tail : ∀ start, BAlg top start →
             OkPost (openNavigateWith (fun value => openStructure fuel ctx value) ctx
               (Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName target))) start (openExprName head)
-              steps) (fun r => ∀ v, r.1 = some v → BAlg top v) :=
+              steps) (fun r => ∀ v, r = some v → BAlg top v) :=
           fun start hstart => okPost_openNavigateWith _ hc (fun v hv => okPost_openStructure hc fuel v hv) _ steps
             start _ hstart
         split
@@ -612,25 +606,21 @@ theorem okPost_openStructure {ctx : EvalCtx} (hc : BCtx top ctx) :
           · rename_i found hfound
             refine okPost_bind (okPost_pure (bnd_lookupLexicalDirect ha hfound)) (fun start hstart => ?_)
             refine okPost_bind (tail start hstart) (fun r hr => ?_)
-            obtain ⟨endpoint, walked⟩ := r
-            cases endpoint with
+            cases r with
             | none => exact okPost_pure ha
-            | some value =>
-              exact okPost_bind (okPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
+            | some value => exact okPost_openStructure hc fuel value (hr value rfl)
           · exact okPost_error_bind _
         · rename_i block
           refine okPost_bind (okPost_pure (childOfInContext_bnd ha hhead hc)) (fun start hstart => ?_)
           refine okPost_bind (tail start hstart) (fun r hr => ?_)
-          obtain ⟨endpoint, walked⟩ := r
-          cases endpoint with
+          cases r with
           | none => exact okPost_pure ha
-          | some value =>
-            exact okPost_bind (okPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
+          | some value => exact okPost_openStructure hc fuel value (hr value rfl)
         · exact okPost_error_bind _
     · exact okPost_pure ha
 
 theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
-    ∀ (e : Expr), BExpr top e → OkPost (resolveAlgForOpen e ctx) (fun r => BAlg top r.1)
+    ∀ (e : Expr), BExpr top e → OkPost (resolveAlgForOpen e ctx) (fun r => BAlg top r)
   | .algorithmExpr a, he => by
     unfold resolveAlgForOpen
     exact okPost_pure (bnd_wireOpenBlockToGlobalScope hc he)
@@ -650,12 +640,8 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
     · exact okPost_error _
   | .dotMember o n fb none, he => by
     unfold resolveAlgForOpen
-    refine okPost_bind (okPost_resolveAlgForOpen hc o he.1) (fun r hr => ?_)
-    obtain ⟨receiver, path⟩ := r
-    dsimp only at hr ⊢
-    refine okPost_bind (okPost_openStructure hc _ receiver hr) (fun r' hr' => ?_)
-    obtain ⟨a, crossed⟩ := r'
-    dsimp only at hr' ⊢
+    refine okPost_bind (okPost_resolveAlgForOpen hc o he.1) (fun receiver hr => ?_)
+    refine okPost_bind (okPost_openStructure hc _ receiver hr) (fun a hr' => ?_)
     cases hp : Algorithm.lookupPropDefAny? a n with
     | some p =>
       dsimp only
@@ -665,7 +651,7 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
         · exact okPost_error _
         · cases admitMember? ctx a p with
           | none => exact okPost_error _
-          | some reads =>
+          | some _ =>
             dsimp only
             cases hpub : Algorithm.lookupPublicProp a n with
             | some publicAlg =>
@@ -692,14 +678,10 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
   | .dotMember _ _ _ (some _), _ => by unfold resolveAlgForOpen; exact okPost_throw _
 
 theorem okPost_resolveOpen {ctx : EvalCtx} (hc : BCtx top ctx) (e : Expr) (he : BExpr top e) :
-    OkPost (resolveOpen e ctx) (fun r => BAlg top r.1) := by
+    OkPost (resolveOpen e ctx) (fun r => BAlg top r) := by
   unfold resolveOpen
-  refine okPost_bind (okPost_resolveAlgForOpen hc e he) (fun r hr => ?_)
-  obtain ⟨target, path⟩ := r
-  dsimp only at hr ⊢
-  refine okPost_bind (okPost_openStructure hc _ target hr) (fun r' hr' => ?_)
-  obtain ⟨provider, crossed⟩ := r'
-  dsimp only at hr' ⊢
+  refine okPost_bind (okPost_resolveAlgForOpen hc e he) (fun target hr => ?_)
+  refine okPost_bind (okPost_openStructure hc _ target hr) (fun provider hr' => ?_)
   split
   · exact okPost_error _
   · split
@@ -708,7 +690,7 @@ theorem okPost_resolveOpen {ctx : EvalCtx} (hc : BCtx top ctx) (e : Expr) (he : 
 
 /-- The providers of a level's opens: each one a resolved target. -/
 theorem okPost_resolveAllOpens {a : Algorithm} {ctx : EvalCtx} (ha : BAlg top a) (hc : BCtx top ctx) :
-    OkPost (resolveAllOpens a ctx) (fun r => ∀ p ∈ r.1, BAlg top p.lib) := by
+    OkPost (resolveAllOpens a ctx) (fun r => ∀ p ∈ r, BAlg top p.lib) := by
   unfold resolveAllOpens
   have htag : ∀ x ∈ List.mapIdx (fun idx e =>
       ((match e.openTargetHead with
@@ -734,14 +716,13 @@ theorem okPost_resolveAllOpens {a : Algorithm} {ctx : EvalCtx} (ha : BAlg top a)
     have hacc : ∀ x ∈ st.2.reverse, BExpr top x.2 := fun x hx => hst x (List.mem_reverse.mp hx)
     refine okPost_bind_any (fun _ => ?_)
     refine okPost_bind (okPost_mapM (Q := fun x : String × Expr => BExpr top x.2)
-      (P := fun y : ResolvedOpen × List OpenAdmission => BAlg top y.1.lib) hacc (fun x hx => ?_))
+      (P := fun y : ResolvedOpen => BAlg top y.lib) hacc (fun x hx => ?_))
       (fun resolved hres => ?_)
     · obtain ⟨key, e⟩ := x
-      refine okPost_bind (okPost_withCtx _ (okPost_resolveOpen hc e hx)) (fun r hr => ?_)
-      obtain ⟨lib, admissions⟩ := r
-      exact okPost_pure (P := fun y : ResolvedOpen × List OpenAdmission => BAlg top y.1.lib) hr
+      refine okPost_bind (okPost_withCtx _ (okPost_resolveOpen hc e hx)) (fun lib hr => ?_)
+      exact okPost_pure (P := fun y : ResolvedOpen => BAlg top y.lib) hr
     · refine okPost_pure (fun p hp => ?_)
-      dsimp only at hp
+      try dsimp only at hp
       have hfold : ∀ (xs acc : List ResolvedOpen), (∀ q ∈ acc, BAlg top q.lib) →
           (∀ q ∈ xs, BAlg top q.lib) →
           ∀ q ∈ xs.foldl (fun providers r =>
@@ -762,16 +743,13 @@ theorem okPost_resolveAllOpens {a : Algorithm} {ctx : EvalCtx} (ha : BAlg top a)
             · rw [List.mem_singleton] at hq
               subst hq
               exact hxs _ List.mem_cons_self
-      refine hfold _ [] (fun _ h => nomatch h) (fun q hq => ?_) p hp
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hq
-      exact hres y hy
+      exact hfold _ [] (fun _ h => nomatch h) (fun q hq => hres q hq) p hp
 
 theorem okPost_lookupOpenProperties {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : BAlg top a)
     (hc : BCtx top ctx) :
-    OkPost (lookupOpenProperties a name ctx) (fun r => ∀ p, r.1 = some p → BAlg top p.alg) := by
+    OkPost (lookupOpenProperties a name ctx) (fun r => ∀ p, r = some p → BAlg top p.alg) := by
   unfold lookupOpenProperties
-  refine okPost_bind (okPost_resolveAllOpens ha (openContext_bnd ha hc)) (fun r hr => ?_)
-  obtain ⟨resolvedOpens, admissions⟩ := r
+  refine okPost_bind (okPost_resolveAllOpens ha (openContext_bnd ha hc)) (fun resolvedOpens hr => ?_)
   refine okPost_bind (Q := fun hits : List OpenPropertyHit => ∀ h ∈ hits, BAlg top h.property.alg)
     (okPost_forIn _ _ _ _ (fun _ h => nomatch h) ?_) (fun hits hh => ?_)
   · intro ri hri hits hhits
@@ -800,12 +778,11 @@ theorem okPost_lookupOpenProperties {a : Algorithm} {name : Ident} {ctx : EvalCt
 
 theorem okPost_lookupOpenPropertiesInParentChain {name : Ident} {ctx : EvalCtx} (hc : BCtx top ctx) :
     ∀ (sc : ScopeCtx), BScope top sc →
-      OkPost (lookupOpenPropertiesInParentChain sc name ctx) (fun r => ∀ p, r.1 = some p → BAlg top p.alg)
+      OkPost (lookupOpenPropertiesInParentChain sc name ctx) (fun r => ∀ p, r = some p → BAlg top p.alg)
   | .mk parent ps op props out br act id, h => by
     unfold lookupOpenPropertiesInParentChain
     refine okPost_bind (okPost_lookupOpenProperties (bnd_forOpens h) hc) (fun r hr => ?_)
-    obtain ⟨found, level⟩ := r
-    cases found with
+    cases r with
     | some r' => exact okPost_pure hr
     | none =>
       dsimp only
@@ -813,17 +790,14 @@ theorem okPost_lookupOpenPropertiesInParentChain {name : Ident} {ctx : EvalCtx} 
       | none => exact okPost_pure (fun p hp => by cases hp)
       | some sc' =>
         dsimp only
-        refine okPost_bind (okPost_lookupOpenPropertiesInParentChain hc sc' h.1) (fun r' hr' => ?_)
-        obtain ⟨found', later⟩ := r'
-        exact okPost_pure hr'
+        exact okPost_lookupOpenPropertiesInParentChain hc sc' h.1
 
 theorem okPost_lookupOpenPropertiesInChain {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : BAlg top a)
     (hc : BCtx top ctx) :
     OkPost (lookupOpenPropertiesInChain a name ctx) (fun r => ∀ p, r = some p → BAlg top p.alg) := by
   unfold lookupOpenPropertiesInChain
   refine okPost_bind (okPost_lookupOpenProperties ha hc) (fun r hr => ?_)
-  obtain ⟨found, level⟩ := r
-  cases found with
+  cases r with
   | some r' => exact okPost_pure (fun p hp => by cases hp; exact hr r' rfl)
   | none =>
     dsimp only
@@ -832,11 +806,7 @@ theorem okPost_lookupOpenPropertiesInChain {a : Algorithm} {name : Ident} {ctx :
     | some sc =>
       dsimp only
       have hsc : BScope top sc := by have := ha.parent; rw [hpa] at this; exact this
-      refine okPost_bind (okPost_lookupOpenPropertiesInParentChain hc sc hsc) (fun r' hr' => ?_)
-      obtain ⟨found', later⟩ := r'
-      cases found' with
-      | some r'' => exact okPost_pure (fun p hp => by cases hp; exact hr' r'' rfl)
-      | none => exact okPost_pure (fun p hp => by cases hp)
+      exact okPost_lookupOpenPropertiesInParentChain hc sc hsc
 
 /-! ### The lexical lookup and the static path -/
 
@@ -868,12 +838,6 @@ theorem okPost_lookupLexicalPropertyRaw {a : Algorithm} {name : Ident} {ctx : Ev
       | some r' => exact okPost_pure (hr r' rfl)
       | none => exact okPost_error _
 
-theorem okPost_lookupLexicalPropertyNoted {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : BAlg top a)
-    (hc : BCtx top ctx) : OkPost (lookupLexicalPropertyNoted a name ctx) (fun r => BAlg top r.alg) := by
-  unfold lookupLexicalPropertyNoted
-  refine okPost_bind (okPost_lookupLexicalPropertyRaw ha hc) (fun r hr => ?_)
-  exact okPost_bind_any (fun _ => okPost_pure hr)
-
 theorem okPost_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)) {stepCtx : EvalCtx}
     (hc : BCtx top stepCtx)
     (hs : ∀ v, BAlg top v → OkPost (structureOf v stepCtx) (fun r => ∀ x, r = some x → BAlg top x))
@@ -898,9 +862,8 @@ theorem okPost_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM 
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact okPost_error _
-        | some reads =>
+        | some _ =>
           dsimp only
-          refine okPost_bind_any (fun _ => ?_)
           have hw := childOfInContext_bnd hrec (bnd_lookupPropDefAny hrec hp) hc
           exact okPost_aliasStepNavigate structureOf hc hs notStatic rest _ _ _ hw (fun r h => by cases h; exact hw)
       | none =>
@@ -919,7 +882,7 @@ theorem okPost_staticPathSelect (structureOf : Algorithm → EvalCtx → EvalM (
   split
   · exact okPost_error _
   · rename_i name steps hp
-    refine okPost_bind (okPost_lookupLexicalPropertyNoted ho hc) (fun r hr => ?_)
+    refine okPost_bind (okPost_lookupLexicalPropertyRaw ho hc) (fun r hr => ?_)
     refine okPost_bind (okPost_aliasStepNavigate structureOf hc hs _ steps r.alg (some r) name hr
       (fun x hx => by cases hx; exact hr)) (fun o ho' => ?_)
     cases o with
@@ -1012,7 +975,7 @@ theorem body_valueTarget (a : Algorithm) (ctx : EvalCtx) (ha : BAlg top a) (hc :
 theorem body_valueLookup (a : Algorithm) (name : Ident) (ctx : EvalCtx) (ha : BAlg top a) (hc : BCtx top ctx) :
     OkPost (EvalBody.lookupLexicalValueProperty rec a name ctx) (fun r => BAlg top r.alg) := by
   unfold EvalBody.lookupLexicalValueProperty
-  refine okPost_bind (okPost_lookupLexicalPropertyNoted ha hc) (fun resolved hr => ?_)
+  refine okPost_bind (okPost_lookupLexicalPropertyRaw ha hc) (fun resolved hr => ?_)
   split
   · exact h.valueTarget top _ ctx hr hc
   · exact okPost_pure hr
@@ -1151,56 +1114,13 @@ theorem inert_stateFree {α : Type} {m : EvalM α} (h : MemberSettled.StateFree 
   rw [ho s]
   exact ⟨rfl, rfl⟩
 
-theorem inert_cellInputsStep {α : Type} (step : CellRecords → Except Error (α × CellRecords)) :
-    Inert (cellInputsStep step) := by
-  intro s
-  rw [cellInputsStep_run]
-  cases step s.cellInputs with
-  | error _ => exact ⟨rfl, rfl⟩
-  | ok r => exact ⟨rfl, rfl⟩
-
-theorem inert_noteCellInput (ctx : EvalCtx) (a : Nat) (e : Error) : Inert (noteCellInput ctx a e) := by
-  unfold noteCellInput
-  split
-  · exact inert_pure ()
-  · exact inert_cellInputsStep _
-
-theorem inert_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (e : Error) :
-    Inert (noteMemberAccess ctx reads e) := by
-  unfold noteMemberAccess
-  split
-  · exact inert_pure ()
-  · exact inert_cellInputsStep _
-
-theorem inert_noteOpenAccess (ctx : EvalCtx) (r : ResolvedProperty) : Inert (noteOpenAccess ctx r) := by
-  unfold noteOpenAccess
-  split
-  · refine inert_bind ?_ (fun _ => inert_noteMemberAccess _ _ _)
-    generalize r.openAdmissions = admissions
-    induction admissions with
-    | nil => exact inert_pure _
-    | cons x xs ih =>
-      show Inert (noteOpenAdmission ctx x >>= fun _ => xs.forM (noteOpenAdmission ctx))
-      refine inert_bind ?_ (fun _ => ih)
-      unfold noteOpenAdmission
-      split
-      · exact inert_pure ()
-      · exact inert_cellInputsStep _
-  · exact inert_pure ()
-
-theorem inert_lookupLexicalPropertyNoted (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
-    Inert (lookupLexicalPropertyNoted a name ctx) := by
-  unfold lookupLexicalPropertyNoted
-  exact inert_bind (inert_stateFree (MemberSettled.sf_lookupLexicalPropertyRaw a name ctx))
-    (fun r => inert_bind (inert_noteOpenAccess ctx r) (fun _ => inert_pure r))
-
 theorem inert_parameterNeedAddress (name : Ident) (ctx : EvalCtx) : Inert (parameterNeedAddress? name ctx) := by
   unfold parameterNeedAddress? capturedParameterActivation?
   refine inert_bind ?_ (fun _ => inert_pure _)
   split
   · exact inert_pure _
   · intro s; exact ⟨rfl, rfl⟩
-  · exact inert_bind (inert_noteCellInput _ _ _) (fun _ s => ⟨rfl, rfl⟩)
+  · intro s; exact ⟨rfl, rfl⟩
 
 theorem keepsNF_pure {α : Type} (a : α) : KeepsNF (pure a : EvalM α) := (inert_pure a).keepsNF
 
@@ -1254,8 +1174,7 @@ theorem keepsNF_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM
       split
       · split
         · exact keepsNF_error _
-        · exact keepsNF_bind (inert_noteMemberAccess _ _ _).keepsNF
-            (fun _ => keepsNF_aliasStepNavigate structureOf hs stepCtx notStatic rest _ _ _)
+        · exact keepsNF_aliasStepNavigate structureOf hs stepCtx notStatic rest _ _ _
       · split
         · exact keepsNF_error _
         · exact keepsNF_error _
@@ -1266,7 +1185,7 @@ theorem keepsNF_staticPathSelect (structureOf : Algorithm → EvalCtx → EvalM 
   unfold staticPathSelectWith
   split
   · exact keepsNF_error _
-  · refine keepsNF_bind (inert_lookupLexicalPropertyNoted _ _ _).keepsNF (fun r => ?_)
+  · refine keepsNF_bind (inert_stateFree (MemberSettled.sf_lookupLexicalPropertyRaw _ _ _)).keepsNF (fun r => ?_)
     refine keepsNF_bind (keepsNF_aliasStepNavigate structureOf hs stepCtx _ _ _ _ _) (fun o => ?_)
     cases o with
     | some _ => exact keepsNF_pure _
@@ -1383,7 +1302,7 @@ theorem capturedParameter_push_activation {name : Ident} {ctx : EvalCtx} {A : Al
         | none => .own
         | some owner =>
             match owner.activation with
-            | some id => if (ctx.push A).isDetached id then .unavailable else .activation id
+            | some id => .activation id
             | none => .unavailable) := rfl
   rw [e] at h
   split at h
@@ -1409,12 +1328,10 @@ theorem capturedParameter_push_activation {name : Ident} {ctx : EvalCtx} {A : Al
           cases h
         | some id' =>
           rw [hact] at h
-          dsimp only at h
-          split at h
-          · cases h
-          · cases h
-            have hmem := owner_activation_mem name par hp owner _ ho hact
-            rwa [hp] at hmem
+          try dsimp only at h
+          cases h
+          have hmem := owner_activation_mem name par hp owner _ ho hact
+          rwa [hp] at hmem
 
 /-- **THE CELL A PARAMETER READ FINDS**: in the context's own need tier, or in the snapshot of the activation the
     read captures, recorded at the read's entry state. -/
@@ -1437,34 +1354,21 @@ theorem parameterNeedAddress_cases {name : Ident} {ctx : EvalCtx} {t u : EvalSta
   | activation id =>
     rw [hcp] at h
     dsimp only at h
-    rw [EvalM.bind_runState] at h
-    rcases hn : (noteCellInput ctx id (Error.unknownName name)).runState t with ⟨o, t2⟩
-    have hacts : t2.lexicalActivations = t.lexicalActivations := by
-      have := (inert_noteCellInput ctx id (Error.unknownName name) t).2
-      rw [hn] at this
-      exact this
-    rw [hn] at h
-    cases o with
-    | error e => cases h
-    | ok _ =>
-      dsimp only at h
-      have hval : (get >>= fun st => (pure (st.lexicalActivations[id]?) : EvalM (Option ParameterActivation))).runState
-          t2 = (.ok (t2.lexicalActivations[id]?), t2) := rfl
-      rw [hval] at h
-      dsimp only at h
-      cases hact : t2.lexicalActivations[id]? with
-      | none =>
-        rw [hact] at h
-        have h' := congrArg Prod.fst h
-        simp at h'
-        exact Or.inl (lookupAssoc_mem name h')
-      | some act =>
-        rw [hact] at h
-        have h' := congrArg Prod.fst h
-        simp at h'
-        refine Or.inr ⟨id, act, rfl, ?_, lookupAssoc_mem name h'⟩
-        rw [← hacts]
-        exact hact
+    have hval : (get >>= fun st => (pure (st.lexicalActivations[id]?) : EvalM (Option ParameterActivation))).runState
+        t = (.ok (t.lexicalActivations[id]?), t) := rfl
+    rw [hval] at h
+    dsimp only at h
+    cases hact : t.lexicalActivations[id]? with
+    | none =>
+      rw [hact] at h
+      have h' := congrArg Prod.fst h
+      simp at h'
+      exact Or.inl (lookupAssoc_mem name h')
+    | some act =>
+      rw [hact] at h
+      have h' := congrArg Prod.fst h
+      simp at h'
+      exact Or.inr ⟨id, act, rfl, hact, lookupAssoc_mem name h'⟩
 
 /-- **THE HOP DESCENDS.** From a born suspended written reference at `a`, a hop that answers a next cell answers
     one below `a`: the row's cell is in the caller's own need tier or in the snapshot of an activation below the
@@ -1638,23 +1542,21 @@ theorem probeFuel_evalUnbounded {s : EvalState} (hs : CellsBorn s) (b : Builtin)
     The fuel selection of `HeapInsertionBinderExits.bind_bodyInsertedAt` is discharged. -/
 theorem bind_bodyInsertedAt_born (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => CellsBorn s ∧ RecStatic reco ∧ RecKeeps reco) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  exact HeapInsertionBinderExits.bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb hprobe ι
+  exact HeapInsertionBinderExits.bind_bodyInsertedAt Q P base count plan b metadata args ctx hcalls hb ι
     hbase hc hp recp reco hkeep hrec s ⟨hs.1, probeFuel_of_born hs.2.2.1 hs.2.2.2 hs.2.1 b args count⟩
 
 /-- The same for the evaluator's own recursive answers: every fuel iterate and production. -/
 theorem bind_bodyInsertedAt_production (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hcalls : BinderCalls Q b metadata args ctx) (hb : ∀ s, P s → base ≤ s.needs.size) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
       (fun reco s => CellsBorn s ∧ (reco = evalUnbounded ∨ ∃ n, reco = evalFuel n)) := by
   intro ι hbase hc hp recp reco hkeep hrec s hs
-  refine bind_bodyInsertedAt_born Q P base count plan b metadata args ctx hcalls hb hprobe ι hbase hc hp recp
+  refine bind_bodyInsertedAt_born Q P base count plan b metadata args ctx hcalls hb ι hbase hc hp recp
     reco hkeep hrec s ⟨hs.1, hs.2.1, ?_, ?_⟩
   · rcases hs.2.2 with rfl | ⟨n, rfl⟩
     · exact recStatic_evalUnbounded

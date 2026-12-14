@@ -124,25 +124,23 @@ theorem HeapCore.memo (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
 
 /-! ## Reading a parameter's activation and supplying a cell -/
 
-/-- `capturedParameterActivation?` reads the state and writes nothing but the input records (ledger
-    R-1): the `unknownName` refusal of an UNAVAILABLE parameter (EXPORTED-DETACHED: captured reads are
-    lexical-only) in the state the lookup started from, or the activation the operation uses, in a
-    state that differs from it in its input records only. -/
+/-- `capturedParameterActivation?` reads the state and writes nothing: the `unknownName` refusal of an
+    UNAVAILABLE parameter (captured reads are lexical-only) in the state the lookup started from, or the
+    activation the operation uses, in that state. -/
 theorem activation_read (name : Ident) (ctx : EvalCtx) (s : EvalState) :
     (capturedParameterActivation? name ctx).runState s = (.error (Error.unknownName name), s) ∨
       ∃ activation t, (capturedParameterActivation? name ctx).runState s = (.ok activation, t) ∧
-        t = { s with cellInputs := t.cellInputs } := by
+        t = s := by
   rcases KatLang.NeedControl.Allocation.captured_outcome name ctx s with h | ⟨activation, t, h, ht, _⟩
   · exact .inl h
   · exact .inr ⟨activation, t, h, ht⟩
 
 /-- ONE supply: an unavailable parameter is REFUSED in the state the supply started from; a
-    transported parameter changes no heap cell; every other source pushes one cell (beside them only
-    the input records change, ledger R-1). -/
+    transported parameter changes no state; every other source pushes one cell. -/
 theorem supply_shape (source : Expr) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     (∃ e, (supplyNeed source ctx env).runState s = (.error e, s)) ∨
     ∃ r t, (supplyNeed source ctx env).runState s = (.ok r, t) ∧
-      ((t.needs = s.needs ∧ t = { s with cellInputs := t.cellInputs })
+      ((t.needs = s.needs ∧ t = s)
        ∨ (t.needs = s.needs.push { suspension := .expression source ctx env } ∧ r = s.needs.size)) := by
   cases source with
   | param name =>
@@ -313,8 +311,8 @@ theorem supplyReceiver_heap_core (role : NeedInvocationRole) (source receiver : 
 A role is written only into the cell its supplier allocates. A PARAMETER callee — on every route,
 the `.Algorithm` route included, since a parameter is no link edge — and a PARAMETER receiver — under
 a link of every role — are the ONE supply: the parameter's EXISTING cell (NEED-01), returned
-unchanged. No cell is allocated or replaced and no role is written; the activation read writes only
-the input records (ledger R-1). -/
+unchanged. No cell is allocated or replaced and no role is written; the activation read writes
+nothing. -/
 
 /-- The activation read of a parameter writes no heap cell. -/
 theorem activation_read_needs (name : Ident) (ctx : EvalCtx) (s t : EvalState)
@@ -325,8 +323,7 @@ theorem activation_read_needs (name : Ident) (ctx : EvalCtx) (s t : EvalState)
   · rw [h] at hc; cases hc
   · rw [h'] at hc
     cases hc
-    calc t.needs = ({ s with cellInputs := t.cellInputs } : EvalState).needs := congrArg EvalState.needs ht
-      _ = s.needs := rfl
+    exact congrArg EvalState.needs ht
 
 /-- **D-3, a transported parameter callee.** A parameter callee bound to the supplied cell `p` IS
     `p`, on every route: no cell is allocated, no role written, and the heap is unchanged. -/

@@ -182,15 +182,16 @@ public class HeldMemberCallExecutionTests
     }
 
     /// <summary>
-    /// THE ORDER OF THE READS, through the opened path of the repeated invocation (W's <c>Box</c> provided by
-    /// <c>open Lib.Sub</c>, whose step <c>Sub</c> requires <c>F</c>'s <c>y</c>): the route's classification reads <c>Box</c>
-    /// once, and each of the three executions reads it again (at <c>A(1)</c>, under <c>Q</c>, and after <c>Q</c> has
-    /// published); all four reads are admitted inside <c>F(1)</c>'s activation — on the optimized, generic and asynchronous
-    /// routes that record the reads. (Until 2026-12-12 the read under <c>Q</c> was refused at <c>Sub</c>, and the run ended
-    /// there.)
+    /// THE ORDER OF THE SELECTIONS, through the opened path of the repeated invocation (W's <c>Box</c> provided by
+    /// <c>open Lib.Sub</c>, whose step <c>Sub</c> requires <c>F</c>'s <c>y</c>): the route's classification selects the
+    /// member path once, and each of the three executions selects it again (at <c>A(1)</c>, under <c>Q</c>, and after
+    /// <c>Q</c> has published); all four selections are admitted inside <c>F(1)</c>'s activation — on the optimized, generic
+    /// and asynchronous routes. (Until 2026-12-12 the selection under <c>Q</c> was refused at <c>Sub</c>, and the run ended
+    /// there. Until 2026-12-13 this test read the same order from the record of consumed <c>open</c> selections, removed with
+    /// the bookkeeping of detached evaluation.)
     /// </summary>
     [Fact]
-    public async Task RepeatedInvocation_ReadsTheHeadAgainAtEachExecution_InOrder()
+    public async Task RepeatedInvocation_SelectsTheMemberAgainAtEachExecution_InOrder()
     {
         var source = Repeated(W).Replace("  Box = { public Mk(k) = if(true, k + 1, y + 0) }\n",
             "  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n",
@@ -198,18 +199,22 @@ public class HeldMemberCallExecutionTests
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
         foreach (var route in new[] { "optimized", "generic", "async" })
         {
-            var observer = new OpenSelectionObservations();
-            var observations = new EvaluationObservations { OpenSelections = observer };
+            var selections = new List<(Evaluator.InvocationPlan Plan, bool Execution, EvalError? Error)>();
+            var observations = new EvaluationObservations
+            {
+                PlannedMemberSelected = (plan, execution, error) =>
+                {
+                    if (plan.Source is Expr.DotCall { Name: "Mk" })
+                        selections.Add((plan, execution, error));
+                },
+            };
             var result = route == "async"
                 ? await RunSuspending(program, observations)
                 : Evaluator.RunCountedObserved(program, enableOptimizations: route == "optimized", observations: observations).Result;
             Assert.Equal("ok raw=S[7, L[6], L[6], 6, 6] n=5", AsyncEvaluationHarness.NeutralOf(result));
-            var reads = observer.Consumptions;
-            Assert.Equal(
-                [(OpenSelectionSite.PlainRouteHead, false), (OpenSelectionSite.PlainRouteRepeat, false),
-                    (OpenSelectionSite.PlainRouteRepeat, false), (OpenSelectionSite.PlainRouteRepeat, false)],
-                reads.Select(c => (c.Site, c.TargetStepRefused)));
-            Assert.All(reads, c => Assert.Equal(("A", "Box", reads[0].Receiver), (c.Record, c.Name, c.Receiver)));
+            Assert.Equal([false, true, true, true], selections.Select(selection => selection.Execution));
+            Assert.All(selections, selection => Assert.Same(selections[0].Plan, selection.Plan));
+            Assert.All(selections, selection => Assert.Null(selection.Error));
         }
     }
 }

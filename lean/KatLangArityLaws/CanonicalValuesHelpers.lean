@@ -290,7 +290,7 @@ attribute [cs_spec] CSound.forIn_canon CSound.forM_canon CSound.foldlM_canon
 
 /-! ## 3. Recursive total helpers -/
 
-theorem openNavigateWith_canon {structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)}
+theorem openNavigateWith_canon {structureOf : Algorithm → EvalM Algorithm}
     (hs : ∀ a, CSound (structureOf a) (fun r => canon r))
     {ctx : EvalCtx} {notStatic : Error} {value : Algorithm} {receiverName : String} {steps : List Ident} :
     CSound (openNavigateWith structureOf ctx notStatic value receiverName steps) (fun r => canon r) := by

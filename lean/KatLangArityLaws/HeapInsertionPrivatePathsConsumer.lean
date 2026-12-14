@@ -148,8 +148,7 @@ theorem binder_pathSim (hb : ∀ s, P s → ι.base ≤ s.needs.size) (b : Built
       (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx)))
       (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)) :=
   pathSim_of_simOn_fixed (fun n =>
-    (sim_body ι (answers_grown hans hshrink n) (fun s hs => hb s hs.1) b metadata args ctx hcalls
-      (fun h => absurd (h.symm.trans hprobe) Bool.noConfusion)).mono
+    (sim_body ι (answers_grown hans hshrink n) (fun s hs => hb s hs.1) b metadata args ctx hcalls).mono
       (fun _ hs => ⟨hs, fun _ _ _ _ h => absurd (h.symm.trans hprobe) Bool.noConfusion⟩)) hfixed hrec hrec
 
 /-- **The argument view's read over fixed entry records** (`HeapInsertionConsumerBodies.sim_evalArgumentViewBuiltin`,
@@ -277,8 +276,7 @@ theorem binder_replyAt (ι : Insertion) {Q : EvalCall → Prop} {P : EvalState �
     ReplyAt ι (shiftBound ι.site) (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx)))
       (evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)) K S s :=
   replyAt_of_simOn_fixed (D := P) (P := P) (fun n =>
-    (sim_body ι (answers_grown hans hshrink n) (fun t ht => (hP t ht.1).1.2.1) b metadata args ctx hcalls
-      (fun h => absurd (h.symm.trans hprobe) Bool.noConfusion)).mono
+    (sim_body ι (answers_grown hans hshrink n) (fun t ht => (hP t ht.1).1.2.1) b metadata args ctx hcalls).mono
       (fun _ ht => ⟨ht, fun _ _ _ _ h => absurd (h.symm.trans hprobe) Bool.noConfusion⟩)) hfixed hP hs (hP s hs).2 hnext
 
 /-- **The binder's reply along production**: the binder leaf of `HeapInsertionPrivatePathsCallers.contains_production_at`

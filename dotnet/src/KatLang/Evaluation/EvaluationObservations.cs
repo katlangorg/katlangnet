@@ -186,30 +186,15 @@ internal sealed class EvaluationObservations
     }
 
     /// <summary>
-    /// Number of target-evidence entries retained by successful open-level resolutions.
-    /// Each new admitted step and each reuse of a nonempty remembered walk occupies one entry.
+    /// Optional registry of the run's supplied link receivers (<see cref="LinkReceiverObservations"/>), which the held plan
+    /// events leave out. Supplied by the measuring test; <c>null</c> records nothing.
     /// </summary>
-    public long OpenTargetAdmissionEntryCount { get; private set; }
-
-    /// <summary>
-    /// Number of <c>open</c>-target admissions NOTED on a retained cell's input record (<c>Evaluator.AdmitOpenAccess</c>):
-    /// one per admission a consumed selection replays inside a retained cell's computation, up to and including
-    /// a refused one. A consumption outside every retained cell's computation, a raw re-read and a failed lookup
-    /// add nothing.
-    /// </summary>
-    public long OpenTargetAdmissionNoteCount { get; private set; }
-
-    /// <summary>
-    /// Optional ordered record of the <c>open</c> selections retained cells' computations consume (ledger R-1, the
-    /// <c>open</c>-target rule): each consumption's target evidence and the steps its replay noted
-    /// (<see cref="OpenSelectionObservations"/>). Supplied by the measuring test; <c>null</c> records nothing.
-    /// </summary>
-    public OpenSelectionObservations? OpenSelections { get; init; }
+    public LinkReceiverObservations? LinkReceivers { get; init; }
 
     /// <summary>
     /// A dotted plan's dot-edge selection (<c>Evaluator.SelectPlanDotEdge</c>), at its route's classification (<c>false</c>)
     /// or at an execution of its member route (<c>true</c>), once decided, with its verdict: every selection of a member and
-    /// every failed selection, a refused receiver step included (ledger R-1, the held member call). Test-only; recording
+    /// every failed selection, a refused receiver step included (the held member call). Test-only; recording
     /// changes nothing.
     /// </summary>
     internal Action<Evaluator.InvocationPlan, bool, EvalError?>? PlannedMemberSelected { get; init; }
@@ -218,15 +203,9 @@ internal sealed class EvaluationObservations
     /// The CALLABLE projection of a supplied cell whose written source is an argumentless dot path (<c>Box.Mk</c>; not a
     /// supplied <c>X.Algorithm</c> link), once computed, in the cell's caller context, with its failure if any
     /// (<c>Evaluator.ProjectSuspendedCallable</c>; Lean <c>projectNeedWrittenAt</c>): a member-route plan's callee cell is
-    /// projected here (ledger R-1, the held member call). Test-only; recording changes nothing.
+    /// projected here (the held member call). Test-only; recording changes nothing.
     /// </summary>
     internal Action<Evaluation.NeedCell, Evaluator.EvalCtx, EvalError?>? SuppliedPathProjected { get; init; }
-
-    internal void RecordOpenTargetAdmissions(int entries)
-        => OpenTargetAdmissionEntryCount = checked(OpenTargetAdmissionEntryCount + entries);
-
-    internal void RecordOpenTargetAdmissionNote()
-        => OpenTargetAdmissionNoteCount = checked(OpenTargetAdmissionNoteCount + 1);
 
     /// <summary>
     /// Number of member indexes of WIDE open levels built during this run (<c>Evaluator.OpenLevelMemberIndexCache</c>):

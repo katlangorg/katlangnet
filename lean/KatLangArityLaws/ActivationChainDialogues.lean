@@ -2,8 +2,8 @@ import KatLangArityLaws.HeapInsertionProbeSettles
 
 open KatLang KatLang.EvaluatorCore KatLang.EvaluatorDialogue KatLang.ActivationChainMinting
 open KatLang.HeapInsertionProbeSettles (OkPost okPost_pure okPost_error okPost_throw okPost_bind okPost_bind_any
-  okPost_withCtx okPost_mapM okPost_forIn deepProps_mem deepExprs_mem Inert inert_cellInputsStep
-  inert_noteMemberAccess inert_lookupLexicalPropertyNoted inert_stateFree okPost_attempt)
+  okPost_withCtx okPost_mapM okPost_forIn deepProps_mem deepExprs_mem Inert
+  inert_stateFree okPost_attempt)
 
 /-!
 # Activation chains: the body dialogues of the alias chase (ledger E-37, December 2026)
@@ -679,30 +679,25 @@ theorem deep_wireOpenBlockToGlobalScope [LevelNone c] {ctx : EvalCtx} {a : Algor
 
 /-! ### The `open` walk -/
 
-theorem gPost_openNavigateWith [LevelNone c] (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)) {ctx : EvalCtx}
-    (hc : DCtx c ctx) (hs : ∀ v, deepAlg c v → OkPost (structureOf v) (fun r => deepAlg c r.1))
+theorem gPost_openNavigateWith [LevelNone c] (structureOf : Algorithm → EvalM Algorithm) {ctx : EvalCtx}
+    (hc : DCtx c ctx) (hs : ∀ v, deepAlg c v → OkPost (structureOf v) (fun r => deepAlg c r))
     (notStatic : Error) :
     ∀ (steps : List Ident) (value : Algorithm) (rn : String), deepAlg c value →
-      OkPost (openNavigateWith structureOf ctx notStatic value rn steps) (fun r => ∀ v, r.1 = some v → deepAlg c v)
+      OkPost (openNavigateWith structureOf ctx notStatic value rn steps) (fun r => ∀ v, r = some v → deepAlg c v)
   | [], value, rn, hv => by
     unfold openNavigateWith
     exact okPost_pure (fun v h => by cases h; exact hv)
   | member :: rest, value, rn, hv => by
     unfold openNavigateWith
-    refine okPost_bind (hs value hv) (fun r hr => ?_)
-    obtain ⟨receiver, walked⟩ := r
-    dsimp only at hr ⊢
+    refine okPost_bind (hs value hv) (fun receiver hr => ?_)
     cases hp : Algorithm.lookupPropDefAny? receiver member with
     | some prop =>
       dsimp only
       cases admitMember? ctx receiver prop with
       | none => exact okPost_error _
-      | some reads =>
-        dsimp only
-        refine okPost_bind (gPost_openNavigateWith structureOf hc hs notStatic rest _ _
-          (childOfInContext_deep hr (deep_lookupPropDefAny hr hp) hc)) (fun r hr' => ?_)
-        obtain ⟨endpoint, later⟩ := r
-        exact okPost_pure hr'
+      | some _ =>
+        exact gPost_openNavigateWith structureOf hc hs notStatic rest _ _
+          (childOfInContext_deep hr (deep_lookupPropDefAny hr hp) hc)
     | none =>
       dsimp only
       split
@@ -716,7 +711,7 @@ theorem gPost_error_bind {α β : Type} {f : α → EvalM β} {P : β → Prop} 
   okPost_bind (Q := fun _ => False) (okPost_error e) (fun _ h => h.elim)
 
 theorem gPost_openStructure [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) :
-    ∀ (fuel : Nat) (a : Algorithm), deepAlg c a → OkPost (openStructure fuel ctx a) (fun r => deepAlg c r.1)
+    ∀ (fuel : Nat) (a : Algorithm), deepAlg c a → OkPost (openStructure fuel ctx a) (fun r => deepAlg c r)
   | 0, a, ha => by
     simp only [openStructure]
     split
@@ -735,7 +730,7 @@ theorem gPost_openStructure [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) :
         have tail : ∀ start, deepAlg c start →
             OkPost (openNavigateWith (fun value => openStructure fuel ctx value) ctx
               (Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName target))) start (openExprName head)
-              steps) (fun r => ∀ v, r.1 = some v → deepAlg c v) :=
+              steps) (fun r => ∀ v, r = some v → deepAlg c v) :=
           fun start hstart => gPost_openNavigateWith _ hc (fun v hv => gPost_openStructure hc fuel v hv) _ steps
             start _ hstart
         split
@@ -744,25 +739,21 @@ theorem gPost_openStructure [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) :
           · rename_i found hfound
             refine okPost_bind (okPost_pure (deep_lookupLexicalDirect ha hfound)) (fun start hstart => ?_)
             refine okPost_bind (tail start hstart) (fun r hr => ?_)
-            obtain ⟨endpoint, walked⟩ := r
-            cases endpoint with
+            cases r with
             | none => exact okPost_pure ha
-            | some value =>
-              exact okPost_bind (gPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
+            | some value => exact gPost_openStructure hc fuel value (hr value rfl)
           · exact gPost_error_bind _
         · rename_i block
           refine okPost_bind (okPost_pure (childOfInContext_deep ha hhead hc)) (fun start hstart => ?_)
           refine okPost_bind (tail start hstart) (fun r hr => ?_)
-          obtain ⟨endpoint, walked⟩ := r
-          cases endpoint with
+          cases r with
           | none => exact okPost_pure ha
-          | some value =>
-            exact okPost_bind (gPost_openStructure hc fuel value (hr value rfl)) (fun r' hr' => okPost_pure hr')
+          | some value => exact gPost_openStructure hc fuel value (hr value rfl)
         · exact gPost_error_bind _
     · exact okPost_pure ha
 
 theorem gPost_resolveAlgForOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) :
-    ∀ (e : Expr), deepExpr c e → OkPost (resolveAlgForOpen e ctx) (fun r => deepAlg c r.1)
+    ∀ (e : Expr), deepExpr c e → OkPost (resolveAlgForOpen e ctx) (fun r => deepAlg c r)
   | .algorithmExpr a, he => by
     unfold resolveAlgForOpen
     exact okPost_pure (deep_wireOpenBlockToGlobalScope hc he)
@@ -782,12 +773,8 @@ theorem gPost_resolveAlgForOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) 
     · exact okPost_error _
   | .dotMember o n fb none, he => by
     unfold resolveAlgForOpen
-    refine okPost_bind (gPost_resolveAlgForOpen hc o he.1) (fun r hr => ?_)
-    obtain ⟨receiver, path⟩ := r
-    dsimp only at hr ⊢
-    refine okPost_bind (gPost_openStructure hc _ receiver hr) (fun r' hr' => ?_)
-    obtain ⟨a, crossed⟩ := r'
-    dsimp only at hr' ⊢
+    refine okPost_bind (gPost_resolveAlgForOpen hc o he.1) (fun receiver hr => ?_)
+    refine okPost_bind (gPost_openStructure hc _ receiver hr) (fun a hr' => ?_)
     cases hp : Algorithm.lookupPropDefAny? a n with
     | some p =>
       dsimp only
@@ -797,7 +784,7 @@ theorem gPost_resolveAlgForOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) 
         · exact okPost_error _
         · cases admitMember? ctx a p with
           | none => exact okPost_error _
-          | some reads =>
+          | some _ =>
             dsimp only
             cases hpub : Algorithm.lookupPublicProp a n with
             | some publicAlg =>
@@ -824,14 +811,10 @@ theorem gPost_resolveAlgForOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) 
   | .dotMember _ _ _ (some _), _ => by unfold resolveAlgForOpen; exact okPost_throw _
 
 theorem gPost_resolveOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) (e : Expr) (he : deepExpr c e) :
-    OkPost (resolveOpen e ctx) (fun r => deepAlg c r.1) := by
+    OkPost (resolveOpen e ctx) (fun r => deepAlg c r) := by
   unfold resolveOpen
-  refine okPost_bind (gPost_resolveAlgForOpen hc e he) (fun r hr => ?_)
-  obtain ⟨target, path⟩ := r
-  dsimp only at hr ⊢
-  refine okPost_bind (gPost_openStructure hc _ target hr) (fun r' hr' => ?_)
-  obtain ⟨provider, crossed⟩ := r'
-  dsimp only at hr' ⊢
+  refine okPost_bind (gPost_resolveAlgForOpen hc e he) (fun target hr => ?_)
+  refine okPost_bind (gPost_openStructure hc _ target hr) (fun provider hr' => ?_)
   split
   · exact okPost_error _
   · split
@@ -840,7 +823,7 @@ theorem gPost_resolveOpen [LevelNone c] {ctx : EvalCtx} (hc : DCtx c ctx) (e : E
 
 /-- The providers of a level's opens: each one a resolved target. -/
 theorem gPost_resolveAllOpens [LevelNone c] {a : Algorithm} {ctx : EvalCtx} (ha : deepAlg c a) (hc : DCtx c ctx) :
-    OkPost (resolveAllOpens a ctx) (fun r => ∀ p ∈ r.1, deepAlg c p.lib) := by
+    OkPost (resolveAllOpens a ctx) (fun r => ∀ p ∈ r, deepAlg c p.lib) := by
   unfold resolveAllOpens
   have htag : ∀ x ∈ List.mapIdx (fun idx e =>
       ((match e.openTargetHead with
@@ -866,14 +849,13 @@ theorem gPost_resolveAllOpens [LevelNone c] {a : Algorithm} {ctx : EvalCtx} (ha 
     have hacc : ∀ x ∈ st.2.reverse, deepExpr c x.2 := fun x hx => hst x (List.mem_reverse.mp hx)
     refine okPost_bind_any (fun _ => ?_)
     refine okPost_bind (okPost_mapM (Q := fun x : String × Expr => deepExpr c x.2)
-      (P := fun y : ResolvedOpen × List OpenAdmission => deepAlg c y.1.lib) hacc (fun x hx => ?_))
+      (P := fun y : ResolvedOpen => deepAlg c y.lib) hacc (fun x hx => ?_))
       (fun resolved hres => ?_)
     · obtain ⟨key, e⟩ := x
-      refine okPost_bind (okPost_withCtx _ (gPost_resolveOpen hc e hx)) (fun r hr => ?_)
-      obtain ⟨lib, admissions⟩ := r
-      exact okPost_pure (P := fun y : ResolvedOpen × List OpenAdmission => deepAlg c y.1.lib) hr
+      refine okPost_bind (okPost_withCtx _ (gPost_resolveOpen hc e hx)) (fun lib hr => ?_)
+      exact okPost_pure (P := fun y : ResolvedOpen => deepAlg c y.lib) hr
     · refine okPost_pure (fun p hp => ?_)
-      dsimp only at hp
+      try dsimp only at hp
       have hfold : ∀ (xs acc : List ResolvedOpen), (∀ q ∈ acc, deepAlg c q.lib) →
           (∀ q ∈ xs, deepAlg c q.lib) →
           ∀ q ∈ xs.foldl (fun providers r =>
@@ -894,9 +876,7 @@ theorem gPost_resolveAllOpens [LevelNone c] {a : Algorithm} {ctx : EvalCtx} (ha 
             · rw [List.mem_singleton] at hq
               subst hq
               exact hxs _ List.mem_cons_self
-      refine hfold _ [] (fun _ h => nomatch h) (fun q hq => ?_) p hp
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hq
-      exact hres y hy
+      exact hfold _ [] (fun _ h => nomatch h) (fun q hq => hres q hq) p hp
 
 end Static
 
@@ -928,10 +908,9 @@ theorem dres_lookupInParentsStructuralProperty {sc : ScopeCtx} {name : Ident} {r
 
 theorem dPost_lookupOpenProperties [LevelNone c] {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : deepAlg c a)
     (hc : DCtx c ctx) :
-    OkPost (lookupOpenProperties a name ctx) (fun r => ∀ p, r.1 = some p → DRes c p) := by
+    OkPost (lookupOpenProperties a name ctx) (fun r => ∀ p, r = some p → DRes c p) := by
   unfold lookupOpenProperties
-  refine okPost_bind (gPost_resolveAllOpens ha (openContext_deep ha hc)) (fun r hr => ?_)
-  obtain ⟨resolvedOpens, admissions⟩ := r
+  refine okPost_bind (gPost_resolveAllOpens ha (openContext_deep ha hc)) (fun resolvedOpens hr => ?_)
   refine okPost_bind (Q := fun hits : List OpenPropertyHit => ∀ h ∈ hits, DRes c h.property)
     (okPost_forIn _ _ _ _ (fun _ h => nomatch h) ?_) (fun hits hh => ?_)
   · intro ri hri hits hhits
@@ -961,12 +940,11 @@ theorem dPost_lookupOpenProperties [LevelNone c] {a : Algorithm} {name : Ident} 
 
 theorem dPost_lookupOpenPropertiesInParentChain [LevelNone c] {name : Ident} {ctx : EvalCtx} (hc : DCtx c ctx) :
     ∀ (sc : ScopeCtx), deepScope c sc →
-      OkPost (lookupOpenPropertiesInParentChain sc name ctx) (fun r => ∀ p, r.1 = some p → DRes c p)
+      OkPost (lookupOpenPropertiesInParentChain sc name ctx) (fun r => ∀ p, r = some p → DRes c p)
   | .mk parent ps op props out br act id, h => by
     unfold lookupOpenPropertiesInParentChain
     refine okPost_bind (dPost_lookupOpenProperties (deep_forOpens h) hc) (fun r hr => ?_)
-    obtain ⟨found, level⟩ := r
-    cases found with
+    cases r with
     | some r' => exact okPost_pure hr
     | none =>
       dsimp only
@@ -974,17 +952,14 @@ theorem dPost_lookupOpenPropertiesInParentChain [LevelNone c] {name : Ident} {ct
       | none => exact okPost_pure (fun p hp => by cases hp)
       | some sc' =>
         dsimp only
-        refine okPost_bind (dPost_lookupOpenPropertiesInParentChain hc sc' h.1) (fun r' hr' => ?_)
-        obtain ⟨found', later⟩ := r'
-        exact okPost_pure hr'
+        exact dPost_lookupOpenPropertiesInParentChain hc sc' h.1
 
 theorem dPost_lookupOpenPropertiesInChain [LevelNone c] {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : deepAlg c a)
     (hc : DCtx c ctx) :
     OkPost (lookupOpenPropertiesInChain a name ctx) (fun r => ∀ p, r = some p → DRes c p) := by
   unfold lookupOpenPropertiesInChain
   refine okPost_bind (dPost_lookupOpenProperties ha hc) (fun r hr => ?_)
-  obtain ⟨found, level⟩ := r
-  cases found with
+  cases r with
   | some r' => exact okPost_pure (fun p hp => by cases hp; exact hr r' rfl)
   | none =>
     dsimp only
@@ -993,11 +968,7 @@ theorem dPost_lookupOpenPropertiesInChain [LevelNone c] {a : Algorithm} {name : 
     | some sc =>
       dsimp only
       have hsc : deepScope c sc := by have := DAlg.parent ha; rw [hpa] at this; exact this
-      refine okPost_bind (dPost_lookupOpenPropertiesInParentChain hc sc hsc) (fun r' hr' => ?_)
-      obtain ⟨found', later⟩ := r'
-      cases found' with
-      | some r'' => exact okPost_pure (fun p hp => by cases hp; exact hr' r'' rfl)
-      | none => exact okPost_pure (fun p hp => by cases hp)
+      exact dPost_lookupOpenPropertiesInParentChain hc sc hsc
 
 /-- **THE LEXICAL SELECTION** wires its owner, declaration and algorithm within the condition of the
     head and the context: a local member, an enclosing level's member, a member an `open` provides. -/
@@ -1031,12 +1002,6 @@ theorem dPost_lookupLexicalPropertyRaw [LevelNone c] {a : Algorithm} {name : Ide
       | some r' => exact okPost_pure (hr r' rfl)
       | none => exact okPost_error _
 
-theorem dPost_lookupLexicalPropertyNoted [LevelNone c] {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : deepAlg c a)
-    (hc : DCtx c ctx) : OkPost (lookupLexicalPropertyNoted a name ctx) (DRes c) := by
-  unfold lookupLexicalPropertyNoted
-  refine okPost_bind (dPost_lookupLexicalPropertyRaw ha hc) (fun r hr => ?_)
-  exact okPost_bind_any (fun _ => okPost_pure hr)
-
 theorem gPost_aliasStepNavigate [LevelNone c] (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm)) {stepCtx : EvalCtx}
     (hc : DCtx c stepCtx)
     (hs : ∀ v, deepAlg c v → OkPost (structureOf v stepCtx) (fun r => ∀ x, r = some x → deepAlg c x))
@@ -1061,9 +1026,8 @@ theorem gPost_aliasStepNavigate [LevelNone c] (structureOf : Algorithm → EvalC
         dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact okPost_error _
-        | some reads =>
+        | some _ =>
           dsimp only
-          refine okPost_bind_any (fun _ => ?_)
           have hw := childOfInContext_deep hrec (deep_lookupPropDefAny hrec hp) hc
           exact gPost_aliasStepNavigate structureOf hc hs notStatic rest _ _ _ hw (fun r h => by cases h; exact hw)
       | none =>
@@ -1082,7 +1046,7 @@ theorem gPost_staticPathSelect [LevelNone c] (structureOf : Algorithm → EvalCt
   split
   · exact okPost_error _
   · rename_i name steps hp
-    refine okPost_bind (dPost_lookupLexicalPropertyNoted ho hc) (fun r hr => ?_)
+    refine okPost_bind (dPost_lookupLexicalPropertyRaw ho hc) (fun r hr => ?_)
     refine okPost_bind (gPost_aliasStepNavigate structureOf hc hs _ steps r.alg (some r) name hr.2.2
       (fun x hx => by cases hx; exact hr.2.2)) (fun o ho' => ?_)
     cases o with
@@ -1146,10 +1110,11 @@ theorem msound_keeps {α : Type} {m : EvalM α} {P : α → Prop} (hk : Inert m)
   exact ⟨v, hle, hv, fun x hx => ⟨hq x hx, hp s x (m.runState s).2 (Prod.ext hx rfl)⟩⟩
 
 /-- **THE LEXICAL SELECTION A STEP CONSUMES** keeps the world and selects a minted binding. -/
-theorem lookupNoted_msound {w : MintWorld} {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : MAlg w a)
+theorem lookupRaw_msound {w : MintWorld} {a : Algorithm} {name : Ident} {ctx : EvalCtx} (ha : MAlg w a)
     (hc : MCtx w ctx) :
-    MSound w (lookupLexicalPropertyNoted a name ctx) (fun v r => w = v ∧ minted w r) :=
-  msound_keeps (inert_lookupLexicalPropertyNoted a name ctx) (dPost_lookupLexicalPropertyNoted (c := mintedLevel w) ha hc) w
+    MSound w (lookupLexicalPropertyRaw a name ctx) (fun v r => w = v ∧ minted w r) :=
+  msound_keeps (inert_stateFree (MemberSettled.sf_lookupLexicalPropertyRaw a name ctx))
+    (dPost_lookupLexicalPropertyRaw (c := mintedLevel w) ha hc) w
 
 /-! ## 4. The member steps of a static path -/
 
@@ -1183,14 +1148,10 @@ theorem nav_dialogue_minted (resolve : EvalRec → Algorithm → EvalCtx → Eva
           have hprop : MAlg v p.alg := deep_lookupPropDefAny hrecv hp
           dm_cases hadm
           · exact dm_const ht (MSound.error _)
-          · apply dm_bind (R := fun u _ => v = u)
-            · dm_norm
-              exact dm_const ht (inert_msound (inert_noteMemberAccess _ _ _) v)
-            · rintro u _ t' _ ht' rfl
-              dm_norm
-              have hw := childOfInContext_minted hrecv hprop (hc.mono hle)
-              exact nav_dialogue_minted resolve hr ctx err hres rest v _ _ _ t' (h0.trans hle) ht' hw (hc.mono hle)
-                (fun x hx => by cases hx; exact ⟨hrecv, deepProp_of_alg hprop, hw⟩)
+          · dm_norm
+            have hw := childOfInContext_minted hrecv hprop (hc.mono hle)
+            exact nav_dialogue_minted resolve hr ctx err hres rest v _ _ _ t (h0.trans hle) ht hw (hc.mono hle)
+              (fun x hx => by cases hx; exact ⟨hrecv, deepProp_of_alg hprop, hw⟩)
 
 
 /-! ## 5. The alias chase body
@@ -1299,7 +1260,7 @@ theorem chase_alias_dialogue_minted (fc pr : Bool) (p : Option ScopeCtx) (o : Li
               · rename_i name
                 apply dm_bind (R := fun u r => v = u ∧ minted v r)
                 · dm_norm
-                  exact dm_const hs1 (lookupNoted_msound ha1 (push_minted ha1 hc1))
+                  exact dm_const hs1 (lookupRaw_msound ha1 (push_minted ha1 hc1))
                 · rintro u resolved s2 _ hs2 ⟨rfl, hres⟩
                   dm_norm
                   apply dm_bind (R := fun u o => minted u o)
@@ -1434,7 +1395,7 @@ theorem route_probe_dialogue_minted (step : Algorithm) (target : Expr) (ctx : Ev
                 · rename_i name
                   apply dm_bind (R := fun u r => w = u ∧ minted w r)
                   · dm_norm
-                    exact dm_const hs (lookupNoted_msound ha (push_minted ha hctx))
+                    exact dm_const hs (lookupRaw_msound ha (push_minted ha hctx))
                   · rintro u resolved s2 _ hs2 ⟨rfl, hres⟩
                     dm_norm
                     apply dm_bind (R := fun u o => minted u o)
@@ -1534,7 +1495,7 @@ theorem lookup_dialogue_minted (a : Algorithm) (name : Ident) (ctx : EvalCtx) {w
   dm_norm
   apply dm_bind (R := fun u r => w = u ∧ minted w r)
   · dm_norm
-    exact dm_const hs (lookupNoted_msound ha hctx)
+    exact dm_const hs (lookupRaw_msound ha hctx)
   · rintro u ⟨owner, binding, alg, oa, oadm⟩ t _ ht ⟨rfl, hr⟩
     cases alg
     all_goals dm_norm
@@ -1556,7 +1517,7 @@ theorem value_lookup_dialogue_minted (a : Algorithm) (name : Ident) (ctx : EvalC
   dm_norm
   apply dm_bind (R := fun u r => w = u ∧ minted w r)
   · dm_norm
-    exact dm_const hs (lookupNoted_msound ha hctx)
+    exact dm_const hs (lookupRaw_msound ha hctx)
   · rintro u ⟨owner, binding, alg, oa, oadm⟩ t _ ht ⟨rfl, hr⟩
     cases alg
     all_goals dm_norm
@@ -1931,7 +1892,7 @@ theorem decode_callee_minted (cell : Nat) {v : MintWorld} {t : EvalState} (ht : 
         refine dm_const ht6 ?_
         split
         · exact MSound.error _
-        · exact MSound.bind (inert_msound (inert_noteMemberAccess _ _ _) v6) (fun _ _ _ _ => MSound.pure (Q := fun _ _ => True) _ trivial)
+        · exact MSound.pure _ trivial
         · exact MSound.pure _ trivial
     intro v6 r t6 _ ht6 _
     refine dm_const ht6 (fun s hs => ?_)

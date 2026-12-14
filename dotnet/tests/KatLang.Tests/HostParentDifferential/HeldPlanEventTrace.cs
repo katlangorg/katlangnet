@@ -4,54 +4,49 @@ using KatLang.Tests.AsyncEvaluation;
 namespace KatLang.Tests;
 
 /// <summary>
-/// THE HELD PLAN EVENTS (ledger R-1, the held member call, owner decision 2026-12-05; December 2026): the ordered decisions
-/// one run makes about each HELD plan, a plain supplied dotted plan (an argument-bearing dot edge over a written head path,
-/// <see cref="OpenSelectionObservations.HeadNameOf"/>, supplied in a context a retained cell marked, that is no supplied
-/// link's receiver) on the member route or with no route. Each event is one of:
+/// THE HELD PLAN EVENTS (the held member call, owner decision 2026-12-05; December 2026): the ordered decisions one run
+/// makes about each HELD plan, a plain supplied dotted plan (an argument-bearing dot edge over a written head path,
+/// <see cref="LinkReceiverObservations.HeadNameOf"/>, that is no supplied link's receiver) on the member route or with no
+/// route. Each event is one of:
 /// <list type="bullet">
 /// <item><c>route</c>: its route's classification (<c>Evaluator.ComputePlanRoute</c>; Lean <c>classifyPlanRouteWith</c>);</item>
 /// <item><c>exec</c>: an execution's selection of the member path again, its VALUE or an <c>Invoke()</c>
-/// (<c>Evaluator.ResolvePlannedMember</c>; Lean <c>NeedPlan.calleeAlong</c> → <c>resolveCalleeAlg</c>), the decision C#
-/// also records as <see cref="OpenSelectionSite.PlainRouteRepeat"/> when an <c>open</c> provides the head;</item>
+/// (<c>Evaluator.ResolvePlannedMember</c>; Lean <c>NeedPlan.calleeAlong</c> → <c>resolveCalleeAlg</c>);</item>
 /// <item><c>callee</c>: the CALLABLE projection of its callee cell (<c>Evaluator.ProjectSuspendedCallable</c>; Lean
 /// <c>projectNeedWrittenAt</c>), which <c>.Algorithm</c> and a loop's setup make.</item>
 /// </list>
-/// Each is written <c>&lt;path&gt;#&lt;n&gt; &lt;kind&gt; &lt;attached|served&gt; &lt;verdict&gt; [&lt;name&gt;=&lt;count&gt;,…]</c>: the plan's path and
-/// identity — its rank among the run's held plans in the order of their first events, so two plans of one path text stay
-/// two (December 2026) — whether the run serves a detached evaluation (<see cref="EvaluationBudget.ServingDetached"/>; Lean
-/// <c>CellRecords.serving</c>), the decision's verdict (<c>ok</c>, <c>refused &lt;member&gt;</c> for a <c>LocalOnlyProperty</c>
-/// refusal, otherwise <c>error &lt;category&gt;</c>) and the zero-argument publications per binding name once the decision is
-/// made. C# observes them through <see cref="EvaluationObservations.PlannedMemberSelected"/> and
+/// Each is written <c>&lt;path&gt;#&lt;n&gt; &lt;kind&gt; &lt;verdict&gt; [&lt;name&gt;=&lt;count&gt;,…]</c>: the plan's path and identity —
+/// its rank among the run's held plans in the order of their first events, so two plans of one path text stay two
+/// (December 2026) — the decision's verdict (<c>ok</c>, <c>refused &lt;member&gt;</c> for a <c>LocalOnlyProperty</c> refusal,
+/// otherwise <c>error &lt;category&gt;</c>) and the zero-argument publications per binding name once the decision is made.
+/// C# observes them through <see cref="EvaluationObservations.PlannedMemberSelected"/> and
 /// <see cref="EvaluationObservations.SuppliedPathProjected"/> on the generic, optimized and suspending async routes, which
 /// must agree (the async route without publications per name), and attributes each to its plan by reference: one
 /// <see cref="Evaluator.InvocationPlan"/> per plan cell. Lean observes them with breakpoint replays
 /// (<see cref="LeanDefinitions"/>), attributed to the CELL whose address the innermost enclosing evaluator call names, and
 /// the generated artifact compares the two.
-/// <para><b>The admission evidence of each event</b> (<c>heldPlanConsumptions</c>, December 2026). When an <c>open</c>
-/// provides a held plan's head, each of its events consumes that selection: the route at
-/// <see cref="OpenSelectionSite.PlainRouteHead"/>, each execution at <see cref="OpenSelectionSite.PlainRouteRepeat"/> and the
-/// callee cell's projection at <see cref="OpenSelectionSite.Other"/>. The consumption an event's own lookup recorded is the
-/// last one recorded before its callback (each callback closes a window; route and executions of one plan carry one plain
-/// ordinal), and its evidence is written as <see cref="OpenConsumptionTrace"/> writes it, after the event's identity and
-/// kind, in event order: <c>&lt;path&gt;#&lt;n&gt; &lt;kind&gt;|record|name|provider|exposure@reads|step;…</c>. Lean recomputes each
-/// event's selection, state-free, in the event's own context.</para>
+/// <para>Until 2026-12-13 a held plan was also one supplied in a context a retained cell marked, each event also recorded
+/// whether the run served a detached evaluation (<c>attached</c> or <c>served</c>), and the <c>open</c> selection each event
+/// consumed was compared as its admission evidence (<c>heldPlanConsumptions</c>). The marker, the serving owners and the
+/// admission records were bookkeeping of detached evaluation, removed after the owner decision of 2026-12-12 (option B):
+/// since then every plain supplied dotted plan is held, and an event is its kind, verdict and publications.</para>
 /// </summary>
 public static class HeldPlanEventTrace
 {
-    /// <summary>One run's held plan events and the admission evidence of those that consumed an <c>open</c> selection.</summary>
-    internal sealed record Trace(IReadOnlyList<string> Events, IReadOnlyList<string> Consumptions);
+    /// <summary>One run's held plan events.</summary>
+    internal sealed record Trace(IReadOnlyList<string> Events);
 
     /// <summary>The held plan events of <paramref name="hostCase"/>, required to be the same on every observed C# route.</summary>
     public static IReadOnlyList<string> Observe(HostParentCase hostCase) => ObserveTrace(hostCase.Id, hostCase.Program).Events;
 
-    /// <summary>The held plan events and their admission evidence of <paramref name="hostCase"/> (see the type summary).</summary>
+    /// <summary>The held plan events of <paramref name="hostCase"/> (see the type summary).</summary>
     internal static Trace ObserveTrace(HostParentCase hostCase) => ObserveTrace(hostCase.Id, hostCase.Program);
 
     /// <summary>The held plan events of <paramref name="program"/> (see the type summary); <paramref name="id"/> names it in a disagreement.</summary>
     internal static IReadOnlyList<string> Observe(string id, Expr program) => ObserveTrace(id, program).Events;
 
     /// <summary>
-    /// The held plan events and their admission evidence of <paramref name="program"/>, required to be the same on the generic,
+    /// The held plan events of <paramref name="program"/>, required to be the same on the generic,
     /// optimized and suspending async routes (the async events without publications per name), each route's record checked
     /// (<see cref="Recorder.Violation"/>); <paramref name="id"/> names the program in a disagreement.
     /// </summary>
@@ -76,26 +71,13 @@ public static class HeldPlanEventTrace
         Require(id, cache.SyncAccesses == 0 && cache.SyncInvocations == 0, "the async route used a synchronous cache member");
         Require(id, events.Select(WithoutPublications).SequenceEqual(asynchronous.Events, StringComparer.Ordinal),
             $"generic [{string.Join(", ", events)}] vs async [{string.Join(", ", asynchronous.Events)}]");
-        var consumptions = generic.Consumptions;
-        foreach (var (route, other) in new[] { ("optimized", optimized.Consumptions), ("async", asynchronous.Consumptions) })
-        {
-            Require(id, consumptions.SequenceEqual(other, StringComparer.Ordinal),
-                $"generic consumptions [{string.Join(", ", consumptions)}] vs {route} [{string.Join(", ", other)}]");
-        }
-
-        return new(events, consumptions);
+        return new(events);
     }
 
     /// <summary>The <c>#guard</c> comparing Lean's held plan events of <paramref name="leanName"/> with <paramref name="events"/>.</summary>
     internal static string Guard(string leanName, IReadOnlyList<string> events, bool equal = true)
         => GuardOf("heldPlanEvents", leanName, events, equal);
 
-    /// <summary>
-    /// The <c>#guard</c> comparing Lean's admission evidence of the held plan events of <paramref name="leanName"/>
-    /// (<c>heldPlanConsumptions</c>) with <paramref name="entries"/>.
-    /// </summary>
-    internal static string ConsumptionGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
-        => GuardOf("heldPlanConsumptions", leanName, entries, equal);
 
     /// <summary>
     /// The <c>#guard</c> that Lean's events of <paramref name="leanName"/>, attributed by context and path text alone
@@ -126,7 +108,7 @@ public static class HeldPlanEventTrace
     /// the repeated invocation through an <c>open</c> (HP-25t) and the two plans of one path text (HP-25v): merged into one
     /// plan, or with their executions attributed to each other's plans. (The mutations of a served attachment and of a
     /// refused execution's verdict were retired with detached evaluation, owner decision 2026-12-12, option B: no witness
-    /// has such an event any more.)
+    /// has such an event any more; the attachment itself was removed from the events on 2026-12-13.)
     /// </summary>
     internal static IReadOnlyList<(string Id, string Mutation, Func<IReadOnlyList<string>, IReadOnlyList<string>> Apply)> Mutations { get; } =
     [
@@ -137,20 +119,6 @@ public static class HeldPlanEventTrace
         ("HP-25v", "the two plans merged into one (attributed by path text)", events => Relabel(events, "#2 ", "#1 ")),
         ("HP-25v", "the two executions attributed to each other's plans",
             events => Edit(Edit(events, 2, "#2 ", "#1 "), 3, "#1 ", "#2 ")),
-    ];
-
-    /// <summary>
-    /// One-step mutations of witnesses' admission evidence (<c>heldPlanConsumptions</c>), each emitted as a <c>!=</c> guard
-    /// (<c>HostParentDifferentialTests.AppendHeldPlanEventMutationGuards</c>): the callee projection's consumption left out
-    /// (HP-25c), one consumption per plan instead of one per execution (HP-25t), and the second plan's consumptions
-    /// attributed to the first or the executions' consumptions left out (HP-25w).
-    /// </summary>
-    internal static IReadOnlyList<(string Id, string Mutation, Func<IReadOnlyList<string>, IReadOnlyList<string>> Apply)> ConsumptionMutations { get; } =
-    [
-        ("HP-25c", "the callee projection's consumption left out", entries => [entries[0], entries[2]]),
-        ("HP-25t", "one consumption per plan, not per execution", entries => [entries[0], entries[1]]),
-        ("HP-25w", "the second plan's consumptions attributed to the first", entries => Relabel(entries, "#2 ", "#1 ")),
-        ("HP-25w", "the executions' consumptions left out", entries => [.. entries.Where(entry => !entry.Contains(" exec|", StringComparison.Ordinal))]),
     ];
 
     private static IReadOnlyList<string> Edit(IReadOnlyList<string> events, int index, string from, string to)
@@ -164,7 +132,7 @@ public static class HeldPlanEventTrace
 
     private static IReadOnlyList<string> Relabel(IReadOnlyList<string> events, string from, string to)
     {
-        if (!events.Any(e => e.Contains(from, StringComparison.Ordinal)) && !events.Any(e => e.Contains(from.TrimEnd() + "|", StringComparison.Ordinal)))
+        if (!events.Any(e => e.Contains(from, StringComparison.Ordinal)))
             throw new InvalidOperationException($"No held plan entry has the identity '{from.TrimEnd()}' to mutate.");
         return [.. events.Select(e => e.Replace(from, to, StringComparison.Ordinal))];
     }
@@ -178,16 +146,15 @@ public static class HeldPlanEventTrace
             throw new InvalidOperationException($"Held plan events disagree for '{id}': {what}.");
     }
 
-    /// <summary>One run's recorder. Recording reads the plan, the budget, the cache and the open-selection record and changes nothing.</summary>
+    /// <summary>One run's recorder. Recording reads the plan, the cache and the link-receiver registry and changes nothing.</summary>
     private sealed class Recorder(bool publications)
     {
         private readonly Lock gate = new();
         private readonly List<Event> events = [];
         private readonly List<Evaluator.InvocationPlan> plans = [];
-        private readonly OpenSelectionObservations selections = new();
-        private int seen;
+        private readonly LinkReceiverObservations receivers = new();
 
-        private sealed record Event(Evaluator.InvocationPlan Plan, string Kind, string Text, ObservedOpenSelection? Consumption);
+        private sealed record Event(Evaluator.InvocationPlan Plan, string Text);
 
         internal IReadOnlyList<string> Events
         {
@@ -198,55 +165,21 @@ public static class HeldPlanEventTrace
             }
         }
 
-        /// <summary>The admission evidence of the events whose own lookup consumed an <c>open</c> selection, in event order.</summary>
-        internal IReadOnlyList<string> Consumptions
-        {
-            get
-            {
-                lock (gate)
-                {
-                    var owned = events.Where(e => e.Consumption is not null).ToList();
-                    var ranks = OpenConsumptionTrace.Ranks(owned.Select(e => e.Consumption!));
-                    return [.. owned.Select(e => $"{Label(e.Plan)} {e.Kind}|{OpenConsumptionTrace.Render(e.Consumption!, ranks)}")];
-                }
-            }
-        }
-
-        /// <summary>
-        /// What makes the record unusable, or null: the open-selection record reached its bound; or a plan's events disagree
-        /// on consuming an <c>open</c> selection — the head's selection is state-free in the plan's one context, so either
-        /// each of its events consumed it or none did — or its route and executions consumed it under different plain
-        /// ordinals (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), which would mean a consumption was taken from
-        /// another plan.
-        /// </summary>
+        /// <summary>What makes the record unusable, or null: the link-receiver registry reached its bound.</summary>
         internal string? Violation
         {
             get
             {
                 lock (gate)
-                {
-                    if (selections.Overflowed)
-                        return "the open-selection observation reached its bound";
-                    foreach (var plan in plans)
-                    {
-                        var own = events.Where(e => ReferenceEquals(e.Plan, plan)).ToList();
-                        if (own.Any(e => e.Consumption is null) && own.Any(e => e.Consumption is not null))
-                            return $"{Label(plan)}'s events disagree on consuming its head's open selection: [{string.Join(", ", own.Select(e => $"{e.Kind}:{e.Consumption is not null}"))}]";
-                        if (own.Where(e => e.Kind != "callee" && e.Consumption is not null).Select(e => e.Consumption!.Receiver).Distinct().Count() > 1)
-                            return $"{Label(plan)}'s route and executions consumed under different plain ordinals";
-                    }
-
-                    return null;
-                }
+                    return receivers.Overflowed ? "the link-receiver registry reached its bound" : null;
             }
         }
 
-        // The open-selection record is attached for its registry of supplied link receivers (OpenSelectionObservations
-        // .NoteLinkReceiver), which tells a link's receiver from a held plan, and for the consumptions each event's own lookup
-        // records; it changes no evaluation.
+        // The link-receiver registry (LinkReceiverObservations.NoteLinkReceiver) tells a link's receiver from a held plan; it
+        // changes no evaluation.
         internal EvaluationObservations Observations => new()
         {
-            OpenSelections = selections,
+            LinkReceivers = receivers,
             PlannedMemberSelected = Selected,
             SuppliedPathProjected = Projected,
         };
@@ -255,14 +188,11 @@ public static class HeldPlanEventTrace
         {
             lock (gate)
             {
-                var fresh = TakeFresh();
                 if (!IsHeld(plan))
                     return;
                 if (!plans.Any(known => ReferenceEquals(known, plan)))
                     plans.Add(plan);
-                var kind = execution ? "exec" : "route";
-                events.Add(new(plan, kind, Text(kind, plan.Caller, error),
-                    Own(plan, fresh, execution ? OpenSelectionSite.PlainRouteRepeat : OpenSelectionSite.PlainRouteHead)));
+                events.Add(new(plan, Text(execution ? "exec" : "route", plan.Caller, error)));
             }
         }
 
@@ -270,42 +200,15 @@ public static class HeldPlanEventTrace
         {
             lock (gate)
             {
-                var fresh = TakeFresh();
                 if (plans.FirstOrDefault(plan => ReferenceEquals(plan.EstablishedCalleeCell, cell)) is { } owner)
-                    events.Add(new(owner, "callee", Text("callee", caller, error), Own(owner, fresh, OpenSelectionSite.Other)));
+                    events.Add(new(owner, Text("callee", caller, error)));
             }
-        }
-
-        /// <summary>
-        /// The consumptions recorded since the previous callback. Every member selection or failed selection of a plan and
-        /// every supplied path's projection closes such a window, held or not, so a window holds what one decision consumed
-        /// together with any lookup made between two decisions.
-        /// </summary>
-        private List<ObservedOpenSelection> TakeFresh()
-        {
-            var all = selections.Consumptions;
-            var fresh = all.Skip(seen).ToList();
-            seen = all.Count;
-            return fresh;
-        }
-
-        /// <summary>
-        /// The consumption the event's own lookup recorded: the decision's head lookup is its last consuming step before the
-        /// callback (the receiver path's argumentless edges and the member select structurally), so it is the window's last
-        /// consumption, at <paramref name="site"/> and of the plan's head name; null when the head's selection is no
-        /// <c>open</c> selection.
-        /// </summary>
-        private static ObservedOpenSelection? Own(Evaluator.InvocationPlan plan, List<ObservedOpenSelection> fresh, OpenSelectionSite site)
-        {
-            var head = OpenSelectionObservations.HeadNameOf(((Expr.DotCall)plan.Source).Target);
-            return fresh.Count > 0 && fresh[^1] is { } last && last.Site == site && last.Name == head ? last : null;
         }
 
         private bool IsHeld(Evaluator.InvocationPlan plan)
             => plan.Source is Expr.DotCall { Args: not null } dot
-                && OpenSelectionObservations.HeadNameOf(dot.Target) is not null
-                && plan.Caller.InputRecord is not null
-                && selections.ReceiverHeadOrdinal(plan) is null
+                && LinkReceiverObservations.HeadNameOf(dot.Target) is not null
+                && !receivers.IsLinkReceiver(plan)
                 && plan.RouteState is null or { Kind: Evaluator.PlanRouteKind.Member };
 
         /// <summary>The plan's path and identity: its rank among the held plans in the order of their first events.</summary>
@@ -317,8 +220,7 @@ public static class HeldPlanEventTrace
 
         private string Text(string kind, Evaluator.EvalCtx ctx, EvalError? error)
         {
-            var attachment = ctx.Budget.ServingDetached is null ? "attached" : "served";
-            var text = $"{kind} {attachment} {Verdict(error)}";
+            var text = $"{kind} {Verdict(error)}";
             if (!publications)
                 return text;
             var recorder = ctx.ZeroArgPropertyResultCache as ZeroArgPublicationObserver.PublicationRecorder
@@ -333,16 +235,37 @@ public static class HeldPlanEventTrace
     }
 
     /// <summary>
-    /// The Lean half (emitted into <c>lean/CoreTests/HostParentDifferential.lean</c> after <see cref="OpenConsumptionTrace.LeanDefinitions"/>,
-    /// whose <c>openHeadName?</c>, <c>suppliedLinkReceivers</c>, <c>openConsumptionOf?</c>, <c>openTrace</c> and
-    /// <c>errCategory</c> it reads): the same events, observed with breakpoint replays of the plain run that also carry the
-    /// cells their enclosing calls name, and the admission evidence of each.
+    /// The Lean half (emitted into <c>lean/CoreTests/HostParentDifferential.lean</c> after the shared observation definitions,
+    /// whose <c>errCategory</c> it reads, over the maintained breakpoint replays of <c>KatLangArityLaws/BreakpointReplay.lean</c>):
+    /// the same events, observed with breakpoint replays of the plain run that also carry the cells their enclosing calls name.
     /// </summary>
     internal const string LeanDefinitions = """
-        /-- THE HELD PLAN EVENTS (ledger R-1, the held member call, owner decision 2026-12-05; December 2026). A HELD plan is a
-            plain supplied dotted plan — an argument-bearing dot form over a written head path (`openHeadName?`), supplied in a
-            context a retained cell marked (`EvalCtx.inputRecord`), that is no supplied link's receiver
-            (`suppliedLinkReceivers`) — whose final recorded route is the member route (`call`) or none. Its events are the
+        /-- The receiver cells of the SUPPLIED `X.Algorithm` links of a heap (`NeedLink.receiverCell`): links written as an
+            argument or an alias row — not a planned invocation's callee link (`NeedInvocationRole.link`, whose receiver
+            keeps the invocation receiver evaluator) — whose written receiver is no parameter, so each receiver cell was
+            allocated for that link alone and holds the written receiver itself. C#: `LinkReceiverObservations`. -/
+        def suppliedLinkReceivers (needs : Array NeedCell) : List Nat :=
+          needs.toList.filterMap fun link =>
+            match link.receiver, link.suspension with
+            | some r, .expression source _ _ =>
+                match linkEdge? source with
+                | some (.param _, _) => none
+                | some _ => if link.invocation == .link then none else some r
+                | none => none
+            | _, _ => none
+
+        /-- The written HEAD name of a receiver path: the name itself, or the name a chain of ARGUMENTLESS dot edges starts
+            from (`Lib.Box`: `Lib`); none for every other receiver. C#: `LinkReceiverObservations.HeadNameOf`. -/
+        def openHeadName? : Expr → Option Ident
+          | .resolve name => some name
+          | .dotMember receiver _ _ none => openHeadName? receiver
+          | _ => none
+
+        /-- THE HELD PLAN EVENTS (the held member call, owner decision 2026-12-05; December 2026). A HELD plan is a plain
+            supplied dotted plan — an argument-bearing dot form over a written head path (`openHeadName?`) that is no
+            supplied link's receiver (`suppliedLinkReceivers`) — whose final recorded route is the member route (`call`) or
+            none. (Until 2026-12-13 it was also supplied in a context a retained cell marked, a marker removed with detached
+            evaluation's bookkeeping.) Its events are the
             decisions the run makes about it, each at the entry of the recursive call that makes it:
             * `route` — its route's classification (`NeedPlan.routeOf` → `classifyPlanRouteWith`), entered at its receiver's
               resolution (`resolveDotReceiver?` of the plan's receiver in the plan's own context) while the cell has no route;
@@ -376,21 +299,20 @@ public static class HeldPlanEventTrace
             | some cell =>
               match cell.suspension with
               | .expression (.dotMember receiver member fallback (some args)) caller values =>
-                match openHeadName? receiver, caller.inputRecord with
-                | some _, some _ =>
+                match openHeadName? receiver with
+                | some _ =>
                   if cell.route == none || cell.route == some .call then
                     some { address := a, path := openExprName receiver ++ "." ++ member,
                            shape := ⟨.dotMember receiver member fallback none, args, caller, values, .dot receiver member fallback⟩,
                            callee := cell.callee }
                   else none
-                | _, _ => none
+                | none => none
               | _ => none
             | none => none
 
         /-- A context's fingerprint: what tells the plan's own context from another one at a call entry. -/
         def heldPlanSameCtx (a b : EvalCtx) : Bool :=
-          a.bindingContext == b.bindingContext && a.inputRecord == b.inputRecord &&
-            a.callStack.length == b.callStack.length && a.detachedBefore == b.detachedBefore
+          a.bindingContext == b.bindingContext && a.callStack.length == b.callStack.length
 
         def HeldPlan.receiver (p : HeldPlan) : Expr :=
           match p.shape.form with
@@ -412,7 +334,7 @@ public static class HeldPlanEventTrace
           | .callee, .projectNeedWrittenAt c _ _, _ => p.callee == some c
           | _, _, _ => false
 
-        /-- The monotone clock the events are ordered by (`openDemandOrder`'s). -/
+        /-- The monotone clock the events are ordered by: the cells allocated and the binding contexts minted. -/
         def heldPlanClock (s : EvalState) : Nat := s.needs.size + s.nextBindingContext
 
         /-- CELL IDENTITY AT A CALL ENTRY (December 2026): the need cell an evaluator call is ABOUT — the cell whose VALUE it
@@ -545,15 +467,15 @@ public static class HeldPlanEventTrace
         def heldPlanPublished (cache : ZeroArgPropertyCache) (name : String) : Nat :=
           (cache.filter (·.1.propertyName == name)).length
 
-        /-- One observed event: its plan, its kind, and `<kind> <attached|served> <verdict> [<name>=<count>,…]`. -/
+        /-- One observed event: its plan, its kind, and `<kind> <verdict> [<name>=<count>,…]`. -/
         structure HeldPlanEvent where
           plan : HeldPlan
           kind : HeldPlanEventKind
           text : String
 
-        /-- THE HELD PLAN EVENTS of one plain run, in order, with the run's final state. The attachment is read at the entry
-            (`CellRecords.serving` empty; C# `EvaluationBudget.ServingDetached` null); the verdict (`ok`, `refused <member>` for
-            `localOnlyProperty`, otherwise `error <category>`) and the zero-argument publications per property name
+        /-- THE HELD PLAN EVENTS of one plain run, in order, with the run's final state. The verdict (`ok`,
+            `refused <member>` for `localOnlyProperty`, otherwise `error <category>`) and the zero-argument publications per
+            property name
             (`zeroArgPropertyCache`) are those of the decision run from the entry state (`HeldPlan.decision`), so C# reads them
             once the decision is made. Every value is found with one-bit replays (`heldReplayStops`) among the final run's
             candidates; a verdict outside them is `none`. Each entry is attributed to ONE plan (`heldPlanOwner?`), and an entry
@@ -586,8 +508,6 @@ public static class HeldPlanEventTrace
                   heldPlanClock s == t && p.firesAt k call s && heldPlanOwner? identity plans k e call s == some p.address
                 if !heldReplayStops root hit then continue
                 found := found ++ [(p.address, k)]
-                let attachment :=
-                  if heldReplayStops root (fun e call s => hit e call s && s.cellInputs.serving.isEmpty) then "attached" else "served"
                 let candidates := ["ok"] ++ failure? ++ (p.path.splitOn ".").map ("refused " ++ ·)
                 let some verdict := candidates.find? (fun v => heldReplayStops root (fun e call s => hit e call s && (p.decision k call s).1 == v))
                   | failure
@@ -598,7 +518,7 @@ public static class HeldPlanEventTrace
                     count := count + 1
                   if count > 0 then published := published.push (n ++ "=" ++ toString count)
                 out := out.push { plan := p, kind := k,
-                                  text := k.text ++ " " ++ attachment ++ " " ++ verdict ++ " [" ++ String.intercalate "," published.toList ++ "]" }
+                                  text := k.text ++ " " ++ verdict ++ " [" ++ String.intercalate "," published.toList ++ "]" }
             guard (found.length ≥ 1)
             guard (found.all (·.1 == (found.head?.map (·.1)).getD 0))
             guard (!(found.any (·.2 == .exec) && found.any (·.2 == .callee)))
@@ -610,7 +530,7 @@ public static class HeldPlanEventTrace
           let order := (events.map (·.plan.address)).eraseDups
           events.map fun e => (e, e.plan.path ++ "#" ++ toString ((order.takeWhile (· != e.plan.address)).length + 1))
 
-        /-- The held plan events as `<path>#<n> <kind> <attached|served> <verdict> [<name>=<count>,…]`, attributed by cell
+        /-- The held plan events as `<path>#<n> <kind> <verdict> [<name>=<count>,…]`, attributed by cell
             (`identity`) or by context and path text alone. -/
         def heldPlanEventsWith (identity : Bool) (c : ProgramCase) : Option (List String) := do
           let (_, events) ← heldPlanTrace identity c
@@ -618,42 +538,5 @@ public static class HeldPlanEventTrace
 
         /-- THE HELD PLAN EVENTS each comparable case guards: attributed by cell. -/
         def heldPlanEvents (c : ProgramCase) : Option (List String) := heldPlanEventsWith true c
-
-        /-- The `open` selection an event consumed: its plan's head looked up in the plan's own context for `route` and `exec`
-            (the receiver resolution and the callee phase over the member path begin with it), and in the callee cell's own
-            recorded context for `callee` (its projection resolves the path from its head). The lookup is state-free
-            (`MemberSettled.lookup_admissions_everywhere`), so `openConsumptionOf?` recomputes from the final state exactly the
-            selection the event noted; `some none` for a structural selection, `none` (a failed guard) for an unreadable one. -/
-        def heldPlanEvidence? (state : EvalState) (p : HeldPlan) (k : HeldPlanEventKind) :
-            Option (Option OpenConsumptionObservation) :=
-          let site : Option (Expr × EvalCtx) :=
-            match k with
-            | .callee =>
-              match p.callee.bind (fun c => state.needs[c]?) with
-              | some { suspension := .expression path caller _, .. } => some (path, caller)
-              | _ => none
-            | _ => some (p.receiver, p.shape.caller)
-          match site with
-          | none => none
-          | some (path, caller) =>
-            match openHeadName? path, caller.inputRecord, caller.callStack with
-            | some name, some record, owner :: _ => openConsumptionOf? state record owner name caller
-            | _, _, _ => none
-
-        /-- THE ADMISSION EVIDENCE OF THE HELD PLAN EVENTS (December 2026), in event order: for each event whose head an
-            `open` provides, `<path>#<n> <kind>|` and its consumption as `openTrace` writes it — so the plain plans'
-            member-route executions and the callee cells' projections are compared at their own events. C#: the consumption
-            each event's own lookup recorded (`HeldPlanEventTrace`). -/
-        def heldPlanConsumptions (c : ProgramCase) : Option (List String) := do
-          let (state, events) ← heldPlanTrace true c
-          let mut labels := #[]
-          let mut entries := #[]
-          for (e, label) in heldPlanLabels events do
-            match ← heldPlanEvidence? state e.plan e.kind with
-            | none => continue
-            | some entry =>
-              labels := labels.push (label ++ " " ++ e.kind.text)
-              entries := entries.push entry
-          return (labels.toList.zip (openTrace entries.toList)).map fun (l, t) => l ++ "|" ++ t
         """;
 }

@@ -8,106 +8,28 @@ pure decision, `admitMember? ctx container p : Option (List Nat)`: `none` refuse
 `some reads` admits it with its EVIDENCE — the activation serials of the required owners the
 admission found, one per requirement in requirement order, duplicates kept (`some []` for an
 exported member, or, from a site with a scope, a local-only one that requires nothing). The verdict
-alone is its success (`memberAccessible?`), and a site that records the admitted access
-(`noteMemberAccess`, `openAdmissionOf`, `ResolvedProperty.openAccess`; ledger R-1) records the
-evidence of the admission that dominates it, never a second owner resolution.
+alone is its success (`memberAccessible?`). A selected dot member carries the evidence of its
+admission (`selectDotEdge_member_evidence`); no evaluator site reads it since the input records of
+retained cells were removed on 2026-12-13.
 
-## Old/new equations
+§ 1 proves the shape of the evidence (`admitMember?_evidence_length`: one serial per requirement)
+and what every admitted step checked (`admitMember?_step_positions`, `admitMember?_step_names`).
+§ 2 states every corner as the refusal it is: host metadata that is malformed (a requirement without
+a depth, a depth above the chain), a requirement naming a parameter its owner does not bind, a context
+without a site scope, an owner that was never activated, and a synthetic context whose lexical chain
+does not hold the owner; and the exported and requirement-free admissions as the empty evidence.
+Concrete executions are `MemberAdmissionGuards.lean`.
 
-Before this refactor (HEAD `a21e4336`, 2026-12-03) the verdict `memberAccessible?` and the evidence
-`memberAccessActivations` were two definitions, each resolving the required owners again. § 1
-freezes both verbatim (`legacyMemberAccessible?`, `legacyMemberAccessActivations`; the precedent of
-`BodyAdmission.lean`), and § 2 proves, for EVERY context, container and member — no hypothesis:
-
-* `admitMember?_eq_legacy` — the admission IS the former gate guarding the former evidence:
-  `some (legacyMemberAccessActivations …)` exactly when `legacyMemberAccessible?` holds, `none`
-  otherwise;
-* `memberAccessible?_eq_legacy` — the success predicate IS the former gate;
-* `admitMember?_evidence` — on success the payload IS the former activation list, so the same
-  serials in the same order with the same duplicates; `admitMember?_evidence_length` — one serial
-  per requirement.
-
-Every input is covered, so the corners are too: host metadata that is malformed (a requirement
-without a depth, a depth above the chain), a requirement naming a parameter its owner does not bind,
-a context without a site scope, an unactivated or a DETACHED owner activation, and a synthetic
-context whose lexical chain does not hold the owner. § 3 states each of them as the refusal it is,
-and the exported and requirement-free admissions as the empty evidence. The consumers' old/new
-equations — every site that records an admitted access, as `EvalM` values — are
-`MemberAdmissionSites.lean`; concrete executions are `MemberAdmissionGuards.lean`.
+Until 2026-12-13 this module also froze the former gate and the former evidence, two separate owner
+resolutions (HEAD `a21e4336`), and proved the admission equal to them on every input. The former
+gate read the watermark of detached evaluation, which that change removed; the comparison and the
+consumers' frozen equations (`MemberAdmissionSites.lean`) were retired with it (ledger § Retired
+frozen claims).
 -/
 
 namespace KatLang.MemberAdmission
 
-/-! ## 1. The former definitions, frozen verbatim (HEAD `a21e4336`) -/
-
-/-- The former member-accessibility law `memberAccessible?`, verbatim. -/
-def legacyMemberAccessible? (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : Bool :=
-  match p.exposure with
-  | .exported => true
-  | .localConditional => false
-  | .localCapturedAncestorParams required =>
-      match siteScope? ctx with
-      | none => false
-      | some _ =>
-          let declaringScope := scopeInContext container ctx
-          match p.requiredOwnerDepths with
-          | some requirements => requirements.all fun (name, depth) =>
-              match depth >>= declaringScope.ancestor? with
-              | some owner =>
-                  owner.params.contains name && ctx.usableActivation owner.activation && lexicalChainContains ctx owner
-              | none => false
-          | none => required.all fun name =>
-              match requiredParameterOwner? declaringScope name with
-              | some owner => ctx.usableActivation owner.activation && lexicalChainContains ctx owner
-              | none => false
-
-/-- The former second owner resolution `memberAccessActivations`, verbatim: the activation serials an
-    admitted access used. -/
-def legacyMemberAccessActivations (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : List Nat :=
-  match p.exposure, siteScope? ctx with
-  | .localCapturedAncestorParams required, some _ =>
-      let scope := scopeInContext container ctx
-      match p.requiredOwnerDepths with
-      | some requirements => requirements.filterMap fun (_, depth) => do
-          let owner ← depth >>= scope.ancestor?
-          owner.activation
-      | none => required.filterMap fun name => do
-          let owner ← requiredParameterOwner? scope name
-          owner.activation
-  | _, _ => []
-
-/-! ## 2. One decision: the former verdict guarding the former evidence -/
-
-/-- A usable activation exists (the watermark only ever removes owners). -/
-theorem usable_isSome (ctx : EvalCtx) (activation : Option Nat)
-    (h : ctx.usableActivation activation = true) : activation.isSome = true := by
-  cases activation with
-  | none => simp [EvalCtx.usableActivation] at h
-  | some _ => rfl
-
-/-- An `Option` traversal whose step succeeds exactly where the gate `g` holds, and agrees with `h`
-    there, IS the gate over the whole list guarding the `filterMap` of `h`. -/
-theorem mapM_gate {α : Type} (f : α → Option Nat) (g : α → Bool) (h : α → Option Nat) :
-    ∀ (l : List α), (∀ a ∈ l, (f a).isSome = g a) → (∀ a ∈ l, g a = true → f a = h a) →
-      l.mapM f = if l.all g then some (l.filterMap h) else none
-  | [], _, _ => rfl
-  | a :: l, hg, hh => by
-    have ih := mapM_gate f g h l (fun x hx => hg x (List.mem_cons_of_mem a hx))
-      (fun x hx => hh x (List.mem_cons_of_mem a hx))
-    have hga := hg a List.mem_cons_self
-    have hha := hh a List.mem_cons_self
-    rw [List.mapM_cons, ih]
-    cases hgv : g a with
-    | false =>
-      have hfa : f a = none := by
-        cases hf : f a with
-        | none => rfl
-        | some _ => rw [hf, hgv] at hga; cases hga
-      simp [hfa, hgv]
-    | true =>
-      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hga.trans hgv)
-      have hhb : h a = some b := (hha hgv).symm.trans hb
-      cases hall : l.all g <;> simp [hb, hgv, hhb, hall]
+/-! ## 1. Traversals, and the evidence's shape -/
 
 /-- A traversal fails when one of its steps does. -/
 theorem mapM_none_of_mem {α β : Type} (f : α → Option β) :
@@ -120,6 +42,14 @@ theorem mapM_none_of_mem {α β : Type} (f : α → Option β) :
     · cases hb : f b with
       | none => simp
       | some _ => simp [mapM_none_of_mem f l a hl hf]
+
+/-- Every step of a successful traversal succeeds. -/
+theorem mapM_isSome_of_mem {α β : Type} (f : α → Option β) :
+    ∀ (l : List α) (out : List β), l.mapM f = some out → ∀ a ∈ l, (f a).isSome = true := by
+  intro l out h a ha
+  cases hf : f a with
+  | none => rw [mapM_none_of_mem f l a ha hf] at h; cases h
+  | some _ => rfl
 
 /-- A successful traversal has one result per element. -/
 theorem mapM_length {α β : Type} (f : α → Option β) :
@@ -136,95 +66,6 @@ theorem mapM_length {α β : Type} (f : α → Option β) :
         simp [hf, hl] at h
         subst h
         simp [mapM_length f l rest hl]
-
-/-- **THE ADMISSION IS THE FORMER GATE GUARDING THE FORMER EVIDENCE**, on every input. -/
-theorem admitMember?_eq_legacy (ctx : EvalCtx) (container : Algorithm) (p : PropDef) :
-    admitMember? ctx container p =
-      if legacyMemberAccessible? ctx container p then some (legacyMemberAccessActivations ctx container p)
-      else none := by
-  unfold admitMember? legacyMemberAccessible? legacyMemberAccessActivations
-  cases p.exposure with
-  | exported => rfl
-  | localConditional => rfl
-  | localCapturedAncestorParams required =>
-    cases siteScope? ctx with
-    | none => rfl
-    | some site =>
-      dsimp only
-      cases p.requiredOwnerDepths with
-      | some requirements =>
-        dsimp only
-        apply mapM_gate
-        · rintro ⟨name, depth⟩ -
-          dsimp only
-          cases depth >>= (scopeInContext container ctx).ancestor? with
-          | none => rfl
-          | some owner =>
-            dsimp only
-            cases hc : (owner.params.contains name && ctx.usableActivation owner.activation &&
-                lexicalChainContains ctx owner) with
-            | false => rfl
-            | true =>
-              simp only [Bool.and_eq_true] at hc
-              simpa using usable_isSome ctx _ hc.1.2
-        · rintro ⟨name, depth⟩ - hg
-          dsimp only at hg ⊢
-          cases hd : depth >>= (scopeInContext container ctx).ancestor? with
-          | none => rw [hd] at hg; cases hg
-          | some owner =>
-            rw [hd] at hg
-            dsimp only at hg ⊢
-            simp only [hg, ↓reduceIte]
-            rfl
-      | none =>
-        dsimp only
-        apply mapM_gate
-        · rintro name -
-          cases requiredParameterOwner? (scopeInContext container ctx) name with
-          | none => rfl
-          | some owner =>
-            dsimp only
-            cases hc : (ctx.usableActivation owner.activation && lexicalChainContains ctx owner) with
-            | false => rfl
-            | true =>
-              simp only [Bool.and_eq_true] at hc
-              simpa using usable_isSome ctx _ hc.1
-        · rintro name - hg
-          cases hd : requiredParameterOwner? (scopeInContext container ctx) name with
-          | none => rw [hd] at hg; cases hg
-          | some owner =>
-            rw [hd] at hg
-            dsimp only at hg ⊢
-            simp only [hg, ↓reduceIte]
-            rfl
-
-/-- **The success predicate IS the former gate**, on every input. -/
-theorem memberAccessible?_eq_legacy (ctx : EvalCtx) (container : Algorithm) (p : PropDef) :
-    memberAccessible? ctx container p = legacyMemberAccessible? ctx container p := by
-  unfold memberAccessible?
-  rw [admitMember?_eq_legacy]
-  cases legacyMemberAccessible? ctx container p <;> rfl
-
-/-- The admission refuses exactly where the former gate did. -/
-theorem admitMember?_eq_none_iff (ctx : EvalCtx) (container : Algorithm) (p : PropDef) :
-    admitMember? ctx container p = none ↔ legacyMemberAccessible? ctx container p = false := by
-  rw [admitMember?_eq_legacy]
-  cases legacyMemberAccessible? ctx container p <;> simp
-
-/-- The admission admits with `reads` exactly where the former gate admitted and `reads` is the
-    former evidence. -/
-theorem admitMember?_eq_some_iff (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (reads : List Nat) :
-    admitMember? ctx container p = some reads ↔
-      legacyMemberAccessible? ctx container p = true ∧ legacyMemberAccessActivations ctx container p = reads := by
-  rw [admitMember?_eq_legacy]
-  cases legacyMemberAccessible? ctx container p <;> simp
-
-/-- **On success the payload IS the former activation list** — the same serials, in the same order,
-    with the same duplicates. -/
-theorem admitMember?_evidence {ctx : EvalCtx} {container : Algorithm} {p : PropDef} {reads : List Nat}
-    (h : admitMember? ctx container p = some reads) :
-    reads = legacyMemberAccessActivations ctx container p :=
-  ((admitMember?_eq_some_iff ctx container p reads).mp h).2.symm
 
 /-- An admitted access has one serial per requirement: per positioned requirement, per required name
     without positions, none for an exported member. -/
@@ -254,7 +95,92 @@ theorem admitMember?_evidence_length {ctx : EvalCtx} {container : Algorithm} {p 
         rw [hdep] at h
         exact mapM_length _ required reads h
 
-/-! ## 3. The corners, on the new definition -/
+/-- What an admitted access checked of one positioned requirement: its owner, at the requirement's
+    depth on the container's chain in context, binds the name, is activated and is on the site's
+    lexical chain. -/
+theorem admitMember?_step_positions {ctx : EvalCtx} {container : Algorithm} {p : PropDef}
+    {required : List Ident} {requirements : List (Ident × Option Nat)} {reads : List Nat}
+    (hexp : p.exposure = .localCapturedAncestorParams required)
+    (hdep : p.requiredOwnerDepths = some requirements) (h : admitMember? ctx container p = some reads)
+    {name : Ident} {depth : Option Nat} (hmem : (name, depth) ∈ requirements) :
+    ∃ owner, (depth >>= (scopeInContext container ctx).ancestor?) = some owner ∧
+      owner.params.contains name = true ∧ owner.activation.isSome = true ∧
+      lexicalChainContains ctx owner = true := by
+  unfold admitMember? at h
+  rw [hexp] at h
+  dsimp only at h
+  cases hsite : siteScope? ctx with
+  | none => rw [hsite] at h; cases h
+  | some site =>
+    rw [hsite, hdep] at h
+    dsimp only at h
+    have hstep := mapM_isSome_of_mem _ requirements reads h (name, depth) hmem
+    try dsimp only at hstep
+    cases hown : (depth >>= (scopeInContext container ctx).ancestor?) with
+    | none => rw [hown] at hstep; cases hstep
+    | some owner =>
+      rw [hown] at hstep
+      try dsimp only at hstep
+      cases hc : (owner.params.contains name && owner.activation.isSome && lexicalChainContains ctx owner) with
+      | false => rw [hc] at hstep; cases hstep
+      | true =>
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨owner, rfl, hc.1.1, hc.1.2, hc.2⟩
+
+/-- What an admitted access checked of one required name without positions: its nearest owner on the
+    container's chain in context is activated and on the site's lexical chain. -/
+theorem admitMember?_step_names {ctx : EvalCtx} {container : Algorithm} {p : PropDef}
+    {required : List Ident} {reads : List Nat}
+    (hexp : p.exposure = .localCapturedAncestorParams required)
+    (hdep : p.requiredOwnerDepths = none) (h : admitMember? ctx container p = some reads)
+    {name : Ident} (hmem : name ∈ required) :
+    ∃ owner, requiredParameterOwner? (scopeInContext container ctx) name = some owner ∧
+      owner.activation.isSome = true ∧ lexicalChainContains ctx owner = true := by
+  unfold admitMember? at h
+  rw [hexp] at h
+  dsimp only at h
+  cases hsite : siteScope? ctx with
+  | none => rw [hsite] at h; cases h
+  | some site =>
+    rw [hsite, hdep] at h
+    dsimp only at h
+    have hstep := mapM_isSome_of_mem _ required reads h name hmem
+    try dsimp only at hstep
+    cases hown : requiredParameterOwner? (scopeInContext container ctx) name with
+    | none => rw [hown] at hstep; cases hstep
+    | some owner =>
+      rw [hown] at hstep
+      try dsimp only at hstep
+      cases hc : (owner.activation.isSome && lexicalChainContains ctx owner) with
+      | false => rw [hc] at hstep; cases hstep
+      | true =>
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨owner, rfl, hc.1, hc.2⟩
+
+/-- A selected dot member carries exactly the evidence of its admission. -/
+theorem selectDotEdge_member_evidence {ctx : EvalCtx} {target : Expr} {name : Ident} {t : Option Algorithm}
+    {a : Algorithm} {p : PropDef} {reads : List Nat}
+    (h : selectDotEdge ctx target name t = .ok (.member a p reads)) :
+    admitMember? ctx a p = some reads := by
+  cases t with
+  | none => cases h
+  | some targetAlg =>
+    simp only [selectDotEdge] at h
+    cases hl : Algorithm.lookupPropDefAny? targetAlg name with
+    | none =>
+      rw [hl] at h
+      dsimp only at h
+      split at h <;> cases h
+    | some q =>
+      rw [hl] at h
+      dsimp only at h
+      split at h
+      · cases h
+      · rename_i hadm
+        cases h
+        exact hadm
+
+/-! ## 2. The corners -/
 
 /-- An exported member is admitted with no evidence. -/
 theorem admit_exported (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
@@ -303,18 +229,17 @@ theorem admit_unbound_name (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
   simp only [admitMember?, h, hsite, hdep]
   exact mapM_none_of_mem _ requirements (name, depth) hmem (by simp only [hown, hname]; rfl)
 
-/-- A positioned requirement whose owner activation is not usable — never activated, or DETACHED in
-    this context — refuses the access. -/
-theorem admit_unusable_at_depth (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
+/-- A positioned requirement whose owner was never activated refuses the access. -/
+theorem admit_unactivated_at_depth (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
     {required : List Ident} {site owner : ScopeCtx} {requirements : List (Ident × Option Nat)}
     {name : Ident} {depth : Option Nat}
     (h : p.exposure = .localCapturedAncestorParams required) (hsite : siteScope? ctx = some site)
     (hdep : p.requiredOwnerDepths = some requirements) (hmem : (name, depth) ∈ requirements)
     (hown : (depth >>= (scopeInContext container ctx).ancestor?) = some owner)
-    (hunusable : ctx.usableActivation owner.activation = false) :
+    (hunactivated : owner.activation = none) :
     admitMember? ctx container p = none := by
   simp only [admitMember?, h, hsite, hdep]
-  exact mapM_none_of_mem _ requirements (name, depth) hmem (by simp only [hown, hunusable]; simp)
+  exact mapM_none_of_mem _ requirements (name, depth) hmem (by simp only [hown, hunactivated]; simp)
 
 /-- A positioned requirement whose owner is not on the site's lexical chain — a synthetic context
     inconsistent with the container — refuses the access. -/
@@ -339,17 +264,16 @@ theorem admit_no_owner (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
   simp only [admitMember?, h, hsite, hdep]
   exact mapM_none_of_mem _ required name hmem (by simp only [hnone])
 
-/-- A required name (no positions) whose nearest owner's activation is not usable — never
-    activated, or DETACHED in this context — refuses the access. -/
-theorem admit_unusable_names (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
+/-- A required name (no positions) whose nearest owner was never activated refuses the access. -/
+theorem admit_unactivated_names (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
     {required : List Ident} {site owner : ScopeCtx} {name : Ident}
     (h : p.exposure = .localCapturedAncestorParams required) (hsite : siteScope? ctx = some site)
     (hdep : p.requiredOwnerDepths = none) (hmem : name ∈ required)
     (hown : requiredParameterOwner? (scopeInContext container ctx) name = some owner)
-    (hunusable : ctx.usableActivation owner.activation = false) :
+    (hunactivated : owner.activation = none) :
     admitMember? ctx container p = none := by
   simp only [admitMember?, h, hsite, hdep]
-  exact mapM_none_of_mem _ required name hmem (by simp only [hown, hunusable]; simp)
+  exact mapM_none_of_mem _ required name hmem (by simp only [hown, hunactivated]; simp)
 
 /-- A required name (no positions) whose nearest owner is not on the site's lexical chain refuses
     the access. -/
@@ -362,13 +286,5 @@ theorem admit_off_chain_names (ctx : EvalCtx) (container : Algorithm) (p : PropD
     admitMember? ctx container p = none := by
   simp only [admitMember?, h, hsite, hdep]
   exact mapM_none_of_mem _ required name hmem (by simp only [hown, hchain]; simp)
-
-/-- A DETACHED owner activation is unusable. -/
-theorem detached_unusable (ctx : EvalCtx) (id : Nat) (h : ctx.isDetached id = true) :
-    ctx.usableActivation (some id) = false := by
-  simp [EvalCtx.usableActivation, h]
-
-/-- An owner that was never activated is unusable. -/
-theorem unactivated_unusable (ctx : EvalCtx) : ctx.usableActivation none = false := rfl
 
 end KatLang.MemberAdmission

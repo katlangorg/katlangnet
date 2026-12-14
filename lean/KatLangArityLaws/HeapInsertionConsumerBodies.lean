@@ -32,9 +32,9 @@ evaluator, the supply spread, the route classifier's receiver identity and `.Alg
 callee, normalization and dispatch, an argument view's cells, a cell's CALLABLE projection, and the item demand's
 alias target.
 
-THE PREMISES. `P` survives the bodies' own writes (`WriteClosed`: pushes of cells without a callee record, writes of one
-cell that keep its suspension and callee record and never return a cell to `suspended`, and the input records) and
-bounds the base, and the plan cell lies below the base. The `.Algorithm` execution premise (`AlgorithmExecutionAt`)
+THE PREMISES. `P` survives the bodies' own writes (`WriteClosed`: pushes of cells without a callee record and writes
+of one cell that keep its suspension and callee record and never return a cell to `suspended`) and bounds the base,
+and the plan cell lies below the base. The `.Algorithm` execution premise (`AlgorithmExecutionAt`)
 applies only at states reached when the demand marks its cell evaluating and the cell's actual shape successfully
 selects that route, and only at cells a demand from `P` reads `suspended` (`AlgorithmExecutionReached`). Execution
 reads and records the plan's callee and decodes the link's receiver VALUE. Since `embed` sets the protected plan cell's
@@ -63,31 +63,29 @@ open KatLang.PlanAlgorithmBridge (After Simulates KeepsOn embedCell_suspension e
 open KatLang.PlanConservativity (Keeps)
 open KatLang.HeapInsertionPendingStages (embed_size embed_push allocateNeedAs_inserted)
 open KatLang.HeapInsertionBinderExits (SimOn Sim Answers sim_pure sim_error sim_pure_eq sim_throw sim_get
-  sim_mapM_loop CellInputsBlind)
+  sim_mapM_loop)
 open KatLang.HeapInsertionConsumerExits (AnyState)
-open KatLang.HeapInsertionInvariant (Framed framed_push framed_of_recorded cellInputsBlind_framed RecHeapKept)
+open KatLang.HeapInsertionInvariant (Framed framed_push framed_of_recorded RecHeapKept)
 
 /-! ## 1. The kit -/
 
-/-- **`P` survives the writes these bodies make themselves**: the push of a cell without a callee record, a write of
-    one cell that keeps its suspension and its callee record and never returns a demanded cell to `suspended` (a
-    VALUE state `evaluating` or `completed`, a route, a prepared supply, a receiver record), and any write of the input
-    records. Among these bodies the VALUE shell alone writes a cell's state, and it writes only those two states, so
-    a cell that has been demanded stays demanded (`HeapInsertionAlgorithmExecution` relies on that for the plan
-    cell; `HeapInsertionAlgorithmExecutionGuards.resuspend_undemanded` shows the unrestricted clause fails). -/
+/-- **`P` survives the writes these bodies make themselves**: the push of a cell without a callee record and a write
+    of one cell that keeps its suspension and its callee record and never returns a demanded cell to `suspended` (a
+    VALUE state `evaluating` or `completed`, a route, a prepared supply, a receiver record). Among these bodies the
+    VALUE shell alone writes a cell's state, and it writes only those two states, so a cell that has been demanded
+    stays demanded (`HeapInsertionAlgorithmExecution` relies on that for the plan cell;
+    `HeapInsertionAlgorithmExecutionGuards.resuspend_undemanded` shows the unrestricted clause fails). -/
 structure WriteClosed (P : EvalState → Prop) : Prop where
   push : ∀ s (c : NeedCell), c.callee = none → P s → P { s with needs := s.needs.push c }
   frame : ∀ s a (g : NeedCell → NeedCell), (∀ c, (g c).suspension = c.suspension) →
     (∀ c, (g c).callee = c.callee) → (∀ c : NeedCell, c.state ≠ .suspended → (g c).state ≠ .suspended) → P s →
     P { s with needs := s.needs.modify a g }
-  inputs : CellInputsBlind P
 
 /-- The heap insertion's invariant survives them. -/
 theorem writeClosed_framed (base plan : Nat) : WriteClosed (Framed base plan) where
   push _ c hc hs := framed_push c hc hs
   frame _ a g hsusp hcal _ hs :=
     framed_of_recorded (W := fun _ => False) hs (RecHeapKept.frame _ _ a g hsusp hcal) (fun h => h)
-  inputs := cellInputsBlind_framed base plan
 
 /-- A production cell at its shifted address on the plan side. -/
 theorem embed_cell (ι : Insertion) (s : EvalState) (hb : ι.base ≤ s.needs.size) (a : Nat) :
@@ -524,7 +522,7 @@ theorem sim_supplyNeed (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
   unfold supplyNeed
   split
   · rename_i name
-    refine (KatLang.HeapInsertionBinderExits.sim_capturedParameterActivation ι hw.inputs name ctx).bind
+    refine (KatLang.HeapInsertionBinderExits.sim_capturedParameterActivation ι name ctx).bind
       (fun act => ?_)
     have hl : lookupAssoc name ((Option.map ParameterActivation.needs (act.map (shiftActivation ι.site))).getD
         (shiftCtx ι.site ctx).needEnv) =
@@ -558,7 +556,7 @@ theorem sim_collectorSliceAt (address : Nat) :
       exact (sim_pure ι (Option.map (List.map ι.site.addr)) (some slice)).mono (fun t ht => ht ▸ hs)
     | _ => exact (sim_pure ι (Option.map (List.map ι.site.addr)) none).mono (fun t ht => ht ▸ hs)
 
-omit hplan in
+omit hw hplan in
 /-- The known collector slice a spread operand transports. -/
 theorem sim_spreadCollectorSlice (operand : Expr) (ctx : EvalCtx) :
     Sim P ι (Option.map (List.map ι.site.addr)) (spreadCollectorSlice? operand (shiftCtx ι.site ctx))
@@ -566,7 +564,7 @@ theorem sim_spreadCollectorSlice (operand : Expr) (ctx : EvalCtx) :
   unfold spreadCollectorSlice?
   cases operand with
   | param name =>
-    refine (KatLang.HeapInsertionBinderExits.sim_parameterNeedAddress ι hw.inputs name ctx).bind (fun x => ?_)
+    refine (KatLang.HeapInsertionBinderExits.sim_parameterNeedAddress ι name ctx).bind (fun x => ?_)
     cases x with
     | some address => exact sim_collectorSliceAt ι hb address
     | none => exact sim_pure ι _ none
@@ -604,7 +602,7 @@ theorem sim_slot (hspread : ∀ e ctx env, Q (.evalSupplySpread e ctx env)) (ctx
   unfold NeedSupply.slot
   split
   · rename_i operand
-    refine (sim_spreadCollectorSlice ι hw hb operand ctx).bind (fun x => ?_)
+    refine (sim_spreadCollectorSlice ι hb operand ctx).bind (fun x => ?_)
     cases x with
     | some slice =>
       exact sim_mapM_loop ι (f := fun p : Nat × Option Expr => (ι.site.addr p.1, p.2)) ι.site.addr
@@ -686,7 +684,7 @@ section Route
 variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
   (hans : Answers Q P ι recp reco) (hw : WriteClosed P) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
 
-include hans hw in
+include hans in
 /-- **The route classification** (`classifyPlanRouteWith`) of a shifted shape: the same route. Its requests are the
     receiver's identity and the `.Algorithm` intrinsic's route decision, at the shifted caller context. -/
 theorem sim_classify (hrecv : ∀ e ctx, Q (.resolveDotReceiver? e ctx))
@@ -715,9 +713,7 @@ theorem sim_classify (hrecv : ∀ e ctx, Q (.resolveDotReceiver? e ctx))
     rw [id_eq, selectDotEdge_shift]
     split
     · exact sim_throw ι id _
-    · rw [KatLang.HeapInsertionBinderExits.noteMemberAccess_shift]
-      exact (KatLang.HeapInsertionBinderExits.sim_noteMemberAccess ι hw.inputs caller _ _).bind
-        (fun _ => sim_pure ι id PlanRoute.call)
+    · exact sim_pure ι id PlanRoute.call
     · exact sim_pure ι id _
 
 include hw hb in
@@ -778,7 +774,7 @@ theorem sim_argumentViewCells_body (hspread : ∀ e ctx env, Q (.evalSupplySprea
     (a : Nat) :
     Sim P ι (shiftRet ι.site (.argumentViewCells a)) (evalStep recp (shiftCall ι.site (.argumentViewCells a)))
       (evalStep reco (.argumentViewCells a)) :=
-  sim_viewCells ι hans hw hb hplan hspread (sim_classify ι hans hw hrecv halg) a
+  sim_viewCells ι hans hw hb hplan hspread (sim_classify ι hans hrecv halg) a
 
 end Route
 
@@ -942,7 +938,7 @@ theorem sim_suspendedValue (dc : DemandCalls Q) (a : Nat)
     | some shape =>
       simp only [Option.map_some]
       have hroute := SimOn.withCtx shape.ctxMsg
-        (sim_routeOf ι hw hb (sim_classify ι hans hw dc.receiver dc.algorithmRoute) a shape)
+        (sim_routeOf ι hw hb (sim_classify ι hans dc.receiver dc.algorithmRoute) a shape)
       refine (hroute.mono (fun _ hs => hs.1)).bindAfter (fun _ hs => hs) (fun r => ?_)
       cases r with
       | intrinsic => exact (SimOn.reCount (hans _ (dc.supplied a e ctx env))).mono (fun _ hs => hs.1)
@@ -1091,18 +1087,17 @@ theorem consumer_after_bodies (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-    (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P) :
     SimOn (fun s => P s ∧ KatLang.HeapInsertionBinderExits.ProbeFuel reco b args ι.cells.length s) AnyState ι
       (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
   KatLang.HeapInsertionConsumerExits.consumer_after_bind ι Q (BodyReach b metadata ctx env) P recp reco hkeep hrec
     (answers_bodies ι (KatLang.HeapInsertionBinderExits.answers_of hkeep hrec) hw hb hplan bc hexec b metadata ctx env)
-    b metadata args ctx env hbinder (consumerCalls_bodyReach b metadata ctx env) hplan hb hadm hprobe
+    b metadata args ctx env hbinder (consumerCalls_bodyReach b metadata ctx env) hplan hb hadm
 
-/-- The same at the invariant `Framed ι.base ι.plan`: its write closure, base bound, admissibility and input
-    blindness are discharged. -/
+/-- The same at the invariant `Framed ι.base ι.plan`: its write closure, base bound and admissibility are
+    discharged. -/
 theorem consumer_after_bodies_framed (ι : Insertion) (Q : EvalCall → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps (Framed ι.base ι.plan) (reco c))
     (hrec : ∀ c, Q c → Simulates (Framed ι.base ι.plan) (embed ι)
@@ -1119,7 +1114,6 @@ theorem consumer_after_bodies_framed (ι : Insertion) (Q : EvalCall → Prop) (r
   consumer_after_bodies ι Q (Framed ι.base ι.plan) recp reco hkeep hrec bc hexec.reached
     (writeClosed_framed ι.base ι.plan) b metadata args ctx env hbinder hplan (fun _ hs => hs.base_le)
     (KatLang.HeapInsertionInvariant.consumerAdmissible_framed ι.base ι.plan)
-    (fun _ => cellInputsBlind_framed ι.base ι.plan)
 
 /-- On born entry states the evaluator's own recursive answers discharge the retained-collector probe's fuel
     premise. `BornPass.public_entries_reached` supplies cell birth at public request entries. -/

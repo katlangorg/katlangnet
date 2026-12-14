@@ -155,6 +155,27 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void EmptyActivations_KeepTheirOwnershipAndMemosSeparateFromTheUnboundMarker()
+    {
+        var read = ParameterActivation.Capture([], Evaluator.EvalCtx.Empty, []);
+        var call = ParameterActivation.Capture([], Evaluator.EvalCtx.Empty, [], invoked: true);
+        Assert.False(read.IsUnavailable);
+        Assert.False(call.IsUnavailable);
+        Assert.False(read.OwnsInvocation);
+        Assert.True(call.OwnsInvocation);
+        Assert.NotSame(read.AliasTargets, call.AliasTargets);
+
+        var marker = ParameterActivation.Unbound;
+        Assert.True(marker.IsUnavailable);
+        Assert.False(marker.OwnsInvocation);
+        Assert.Throws<InvalidOperationException>(() => marker.AliasTargets);
+        var facts = ScopeKeyFacts.Of(new ScopeCtx(null, [], []) { Owner = NewAlgorithm(), Activation = read });
+        Assert.Same(facts, read.KeyFacts);
+        Assert.Throws<InvalidOperationException>(() => marker.PublishKeyFacts(facts));
+        Assert.Null(marker.KeyFacts);
+    }
+
+    [Fact]
     public void ActivationLookups_CrossHostLevelsWithoutBuildingStructuralKeys()
     {
         var activation = ParameterActivation.Capture(["x"], Evaluator.EvalCtx.Empty, [], invoked: true);
@@ -169,7 +190,7 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
         {
             Assert.Same(activation.ValueEnvironmentIdentity, Evaluator.DeclaringInvocationIdentity(parent));
             Assert.Same(activation, Evaluator.DeclaringActivation(parent));
-            Assert.Equal(activation.Serial, ScopeKeyFacts.ForActivationLookup(parent).OldestActivationSerial);
+            Assert.Same(activation, ScopeKeyFacts.ForActivationLookup(parent).BindingActivation);
         }
         finally
         {
@@ -917,15 +938,7 @@ public sealed class PropertyKeyDepthTests(ITestOutputHelper output)
             Assert.Same(WalkActivation(level, invocation: true)?.ValueEnvironmentIdentity, Evaluator.DeclaringInvocationIdentity(level));
             Assert.Same(WalkActivation(level, invocation: false)?.ValueEnvironmentIdentity, Evaluator.DeclaringBindingIdentity(level));
             Assert.Same(WalkActivation(level, invocation: false), Evaluator.DeclaringActivation(level));
-            var oldest = long.MaxValue;
-            for (var current = level; current is not null; current = current.Parent)
-            {
-                if (current.Activation is { } activation)
-                    oldest = Math.Min(oldest, activation.Serial);
-            }
-
             var facts = ScopeKeyFacts.Describe(level);
-            Assert.Equal(oldest, facts.OldestActivationSerial);
             Assert.Same(WalkActivation(level, invocation: true), facts.InvocationActivation);
             Assert.Same(WalkActivation(level, invocation: false), facts.BindingActivation);
         }

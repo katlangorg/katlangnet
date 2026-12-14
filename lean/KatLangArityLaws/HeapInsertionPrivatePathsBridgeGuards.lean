@@ -58,8 +58,8 @@ def formComposedWith (form : Form) (records : FormRun → List PathCell) : Bool 
     let bridge := match form with
       | .dot => dotBridgePathsAt nestedEq [.num 0] S
       | .grouped => groupedBridgePathsAt nestedEq [.num 0] S
-      | .paramDot => r.shape.caller.inputRecord.isNone && paramBridgePathsAt nestedEq false S
-      | .paramGrouped => r.shape.caller.inputRecord.isNone && paramBridgePathsAt nestedEq true S
+      | .paramDot => paramBridgePathsAt nestedEq false S
+      | .paramGrouped => paramBridgePathsAt nestedEq true S
     S.all (fun c => decide (r.x.needs.size ≤ c.cell)) && bridge &&
       receiverEndsIn r S && !insertedB r.final r.planned.2 r.produced.2
 

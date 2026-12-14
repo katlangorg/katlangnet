@@ -19,14 +19,11 @@ internal static class DifferentialErrorContracts
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.Exported), "(.localOnlyProperty \"object\" \"x\" .exported)", ErrorComparison.Partial, new("localOnlyProperty", ["x", "exported"], [])),
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"object\" \"x\" .localConditional)", ErrorComparison.Partial, new("localOnlyProperty", ["x", "conditional"], [])),
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.LocalOnlyCapturedAncestorParameters) { RequiredParameters = ["a"] }, "(.localOnlyProperty \"object\" \"x\" (.localCapturedAncestorParams [\"a\"]))", ErrorComparison.Partial, new("localOnlyProperty", ["x", "captured"], [])),
-        // R-1's refusal of an alias with no property of its own and a conditional member with the same fields:
-        // only the reason tells them apart, and the default reason adds no name.
-        new(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm) { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse }, "(.localOnlyProperty \"an enclosing call\" \"alias\" .localConditional .unnamedAliasReuse)", ErrorComparison.Partial, new("localOnlyProperty", ["alias", "conditional", "unnamedAliasReuse"], [])),
+        // A conditional member with the fields of R-1's former refusal of an alias with no property of its own (until the owner
+        // decision of 2026-12-12, option B; its reason was removed on 2026-12-13): the default reason adds no name.
         new(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"an enclosing call\" \"alias\" .localConditional .exposure)", ErrorComparison.Partial, new("localOnlyProperty", ["alias", "conditional"], [])),
-        // R-1's refusal of a named alias (owner decision of 2026-12-07): its actual name and declared exposure, exported or
-        // local-only, with the reason, and the same fields without it, which a refusal its exposure explains has.
-        new(new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.Exported) { Reason = LocalOnlyPropertyReason.NamedAliasReuse }, "(.localOnlyProperty \"an enclosing call\" \"A\" .exported .namedAliasReuse)", ErrorComparison.Partial, new("localOnlyProperty", ["A", "exported", "namedAliasReuse"], [])),
-        new(new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.LocalOnlyCapturedAncestorParameters) { RequiredParameters = ["y"], Reason = LocalOnlyPropertyReason.NamedAliasReuse }, "(.localOnlyProperty \"an enclosing call\" \"A\" (.localCapturedAncestorParams [\"y\"]) .namedAliasReuse)", ErrorComparison.Partial, new("localOnlyProperty", ["A", "captured", "namedAliasReuse"], [])),
+        // The fields of R-1's former refusal of a named alias (owner decision of 2026-12-07, until option B; its reason was
+        // removed on 2026-12-13): the default reason adds no name.
         new(new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.Exported), "(.localOnlyProperty \"an enclosing call\" \"A\" .exported .exposure)", ErrorComparison.Partial, new("localOnlyProperty", ["A", "exported"], [])),
         new(new EvalError.AmbiguousOpen("x", ["M", "N"]), "(.ambiguousOpen \"x\" [\"M\", \"N\"])", ErrorComparison.Partial, new("ambiguousOpen", ["x"], [])),
         new(new EvalError.DuplicateProperty("x"), "(.duplicateProperty \"x\")", ErrorComparison.Comparable, new("duplicateProperty", ["x"], [])),

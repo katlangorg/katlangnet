@@ -637,24 +637,6 @@ def GMono (P : EvalState → Prop) : Prop := ∀ s t, Grows s t → P s → P t
 theorem GMono.and {P R : EvalState → Prop} (hp : GMono P) (hr : GMono R) : GMono (fun s => P s ∧ R s) :=
   fun s t g v => ⟨hp s t g v.1, hr s t g v.2⟩
 
-/-- A state that differs from a reached state in its input records only is reached. -/
-theorem Reached.of_inputsOnly {s t : EvalState} (hs : Reached s) (ht : t = { s with cellInputs := t.cellInputs }) :
-    Reached t := by
-  have hn : t.needs = s.needs := by rw [ht]
-  have ha : t.lexicalActivations = s.lexicalActivations := by rw [ht]
-  refine ⟨AddressInvariant.Inv.of_inputsOnly hs.inv ht, fun a c h => ?_, fun a c h => ?_⟩
-  · rw [hn] at h
-    rw [ha]
-    exact hs.born a c h
-  · rw [hn] at h
-    rw [ha]
-    exact hs.stored a c h
-
-theorem grows_of_inputsOnly {s t : EvalState} (ht : t = { s with cellInputs := t.cellInputs }) : Grows s t := by
-  have hn : t.needs = s.needs := by rw [ht]
-  have ha : t.lexicalActivations = s.lexicalActivations := by rw [ht]
-  exact ⟨by rw [hn]; exact Nat.le_refl _, by rw [ha]; exact Nat.le_refl _⟩
-
 /-- **A PUSHED CELL IS BORN** when E-5's allocation premise holds of its suspension in the heap BEFORE the push
     (`AddressInvariant.SuspV`, the premise of `AddressInvariant.allocateAs_spec`) and the suspension is bounded by
     the count of recorded activations. For a suspended expression these are `bornSusp_fresh`'s four premises: the
@@ -840,8 +822,8 @@ theorem supply_bsound {P : EvalState → Prop} {source : Expr} {caller : EvalCtx
     rcases HeapAddressValidity.captured_run name caller s with hrefused | ⟨act?, t, hc, ht, hact⟩
     · rw [NeedControl.Allocation.supply_param_refused name caller values s _ hrefused]
       exact ⟨hs, Grows.refl s, fun _ h => by cases h⟩
-    have ht' : Reached t := hs.of_inputsOnly ht
-    have hg : Grows s t := grows_of_inputsOnly ht
+    have ht' : Reached t := by rw [ht]; exact hs
+    have hg : Grows s t := by rw [ht]; exact Grows.refl s
     have hn : t.needs = s.needs := by rw [ht]
     have ha : t.lexicalActivations = s.lexicalActivations := by rw [ht]
     cases hl : lookupAssoc name (act?.map ParameterActivation.needs |>.getD caller.needEnv) with
@@ -921,7 +903,7 @@ theorem slice_bsound {P : EvalState → Prop} (operand : Expr) (caller : EvalCtx
   intro s hs _
   obtain ⟨r, t, hr, ht, hfound⟩ := HeapAddressValidity.slice_run operand caller s
   rw [hr]
-  refine ⟨hs.of_inputsOnly ht, grows_of_inputsOnly ht, fun x hx slice hslice => ?_⟩
+  refine ⟨(by rw [ht]; exact hs), (by rw [ht]; exact Grows.refl s), fun x hx slice hslice => ?_⟩
   subst hx hslice
   obtain ⟨a, cell, hc, hsusp⟩ := hfound slice rfl
   have hn : t.needs = s.needs := by rw [ht]
@@ -1670,25 +1652,6 @@ theorem calleeCell_bsound {P : EvalState → Prop} {classify : NeedPlan.CallShap
 
 /-! ### The production route classifier -/
 
-/-- An operation that writes nothing but the input records (ledger R-1) keeps the state reached. -/
-theorem bsound_inputsOnly {α : Type} {P : EvalState → Prop} {m : EvalM α}
-    (h : ∀ s, (m.runState s).2 = { s with cellInputs := (m.runState s).2.cellInputs }) :
-    BSound P m (fun _ _ => True) :=
-  fun s hs _ => ⟨hs.of_inputsOnly (h s), grows_of_inputsOnly (h s), fun _ _ => trivial⟩
-
-theorem cellInputsStep_bsound {P : EvalState → Prop} {α : Type}
-    {step : CellRecords → Except Error (α × CellRecords)} : BSound P (cellInputsStep step) (fun _ _ => True) :=
-  bsound_inputsOnly (fun s => by
-    rw [cellInputsStep_run]
-    cases step s.cellInputs <;> rfl)
-
-theorem noteMemberAccess_bsound {P : EvalState → Prop} {ctx : EvalCtx} {reads : List Nat} {refusal : Error} :
-    BSound P (noteMemberAccess ctx reads refusal) (fun _ _ => True) := by
-  unfold noteMemberAccess
-  split
-  · exact BSound.pure () (fun _ _ => trivial)
-  · exact cellInputsStep_bsound
-
 /-- **THE EVALUATOR'S ROUTE CLASSIFIER KEEPS THE COMBINED CONTRACT** whenever its recursive answer does: it asks
     for the receiver of a link edge or of a dot form, each a part of the shape, in the shape's caller. -/
 theorem classifyB_rec {rec : EvalRec} (hrec : bornContract.Rec rec) : ClassifyB rec.planRoute.classify := by
@@ -1711,8 +1674,7 @@ theorem classifyB_rec {rec : EvalRec} (hrec : bornContract.Rec rec) : ClassifyB 
         exact this.1, ps.2.2.2.1⟩)) hP (fun resolved => ?_)
     split
     · exact BSound.throw _
-    · exact BSound.bind noteMemberAccess_bsound (hP.and (gmono_post (.resolveDotReceiver? receiver shape.caller) resolved))
-        (fun _ => BSound.pure _ (fun _ _ => trivial))
+    · exact BSound.pure _ (fun _ _ => trivial)
     · exact BSound.pure _ (fun _ _ => trivial)
 
 /-- The callee cell of a plan under the evaluator's own classifier. -/
@@ -1846,10 +1808,10 @@ theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {ta
       have hu : CellsBorn u := fun a cell h =>
         BornSusp.mono hprefix (hs.born a cell (by rw [← hneeds]; exact h))
       have hborn : BornSusp u.lexicalActivations u.needs.size
-          (.expression target { c with inputRecord := some u.needs.size } []) :=
+          (.expression target c []) :=
         bornSusp_fresh (henter.2.2 c rfl) (fun i act h => (henter.1.activations i act h).1) (BExpr.mono hle ht) hbc
       refine ⟨⟨hspec.1, fun a cell h => cellsBorn_push
-          (c := { suspension := .expression target { c with inputRecord := some u.needs.size } [] }) hu hborn a cell h,
+          (c := { suspension := .expression target c [] }) hu hborn a cell h,
         fun a cell h => ?_⟩, ⟨?_, hle⟩, hspec.2.2⟩
       · change (u.needs.push _)[a]? = some cell at h
         rw [Array.getElem?_push] at h

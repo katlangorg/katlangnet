@@ -2,7 +2,7 @@
 
 **Status.** On 2026-12-10 the owner approved Option C1-c2 of the [rule consolidation review](rule-consolidation-review-2026-12.md) (§4.3–§4.5) as the DIRECTION for detached reuse, model first. This document states the rule, describes the executable model and reports what the model does on the witnesses. It changes nothing in the language: ledger R-1 stays in force until an implementation lands, the live Lean evaluator and the C# evaluator are unchanged, and every existing Lean/C# comparison still runs the live evaluator. Measured over `main` @ `f0bf90a7` (the triage baseline is `9697cb6d`). `main` moved to `2d8f1734` before this work landed; the replay was run again over that commit and gave the same results (§3.1).
 
-- The model: [`lean/KatLangArityLaws/OwnerEstablishmentModel.lean`](../../lean/KatLangArityLaws/OwnerEstablishmentModel.lean) (its own module of the `KatLangArityLaws` target; it imports `KatLang` only, edits no frozen module, states no theorem and builds no bridge to `RetainedCellReuse.lean` or `CellInputsErasure.lean`).
+- The model: [`OwnerEstablishmentModel.lean`](experiments/owner-establishment/OwnerEstablishmentModel.lean) (until 2026-12-13 `lean/KatLangArityLaws/OwnerEstablishmentModel.lean`, its own module of the `KatLangArityLaws` target, which the removal of the bookkeeping of detached evaluation moved out of the build, see the [kit's README](experiments/owner-establishment/README.md); it imports `KatLang` only, edits no frozen module, states no theorem and builds no bridge to `RetainedCellReuse.lean` or `CellInputsErasure.lean`).
 - The replay: [`docs/design/experiments/owner-establishment/`](experiments/owner-establishment/README.md), which runs every witness through today's C#, today's Lean and the model.
 
 **Findings.**

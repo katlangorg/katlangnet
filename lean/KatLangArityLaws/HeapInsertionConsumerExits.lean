@@ -65,7 +65,7 @@ VALUE demands (including the materialized application) and `reduce`'s initial de
 `HeapInsertionAlgorithmExecution.lean` proves it for other cells from the answer, receiver and origin premises and
 discharges it for a demanded plan cell (`consumer_after_bodies_demanded`). The open
 obligations in E-18.11 include the preservation of the invariant `P` on production runs. `HeapInsertionInvariant.lean` states
-`P` as `Framed base plan`, proves `Frame`, `ConsumerAdmissible` and `CellInputsBlind` for it
+`P` as `Framed base plan`, proves `Frame` and `ConsumerAdmissible` for it
 (`collection_bodyInsertedAt_framed` is this module's fragment at that invariant), proves that the consumer's and the
 binder's bodies keep it whenever their recursive answers do, and reduces its preservation on production runs to that
 of `Unrecorded plan`. The shift tables, the frozen layers and the evaluator are unchanged.
@@ -297,7 +297,7 @@ structure ConsumerAdmissible (P : EvalState → Prop) : Prop where
   materialize : ∀ s v, P s → v.isLazy = true → P (matAlloc s v [])
 
 theorem consumerAdmissible_of_pushClosed {P : EvalState → Prop} (h : PushClosed P) : ConsumerAdmissible P where
-  materialize _ _ hs _ := h.1 _ _ (h.1 _ _ (h.1 _ _ hs))
+  materialize _ _ hs _ := h _ _ (h _ _ (h _ _ hs))
 
 /-- The allocated path holds an empty visiting list. Its singleton path record therefore gives the same embedding
     of the three fresh cells as ordinary `embed`. -/
@@ -777,7 +777,7 @@ end Consumer
 
 /-! ## 8. The fragments and their composition -/
 
-open KatLang.HeapInsertionBinderExits (BinderCalls ProbeFuel CellInputsBlind sim_body bind_bodyInsertedAt)
+open KatLang.HeapInsertionBinderExits (BinderCalls ProbeFuel sim_body bind_bodyInsertedAt)
 
 /-- **The binder's failure**: the consumer fails with the binder's error, in the binder's final state. -/
 theorem failure_run (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
@@ -813,12 +813,11 @@ theorem collection_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Pro
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
     (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q b metadata ctx env)
-    (hframe : ∀ s, P s → Frame base plan s) (hadm : ConsumerAdmissible P)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hframe : ∀ s, P s → Frame base plan s) (hadm : ConsumerAdmissible P) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
         (fun reco s => ProbeFuel reco b args count s) ∧
       BodyInsertedAt Q P base count plan (.applyBuiltinCountedSequence b metadata args ctx env) (fun _ _ => True) :=
-  ⟨bind_bodyInsertedAt Q P base count plan b metadata args ctx hbinder (fun s hs => (hframe s hs).2.1) hprobe,
+  ⟨bind_bodyInsertedAt Q P base count plan b metadata args ctx hbinder (fun s hs => (hframe s hs).2.1),
     consumer_bodyInsertedAt Q P base count plan b metadata args ctx env hQ hcalls hframe hadm⟩
 
 /-- **THE CONSUMER OVER THE BINDER'S BODY.** One evaluator step more: the consumer's binder request is answered by
@@ -834,12 +833,11 @@ theorem consumer_after_bind (ι : Insertion) (Q Q' : EvalCall → Prop) (P : Eva
     (hbodies : Answers Q' P ι (evalStep recp) (evalStep reco))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q' b metadata ctx env)
-    (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) (hadm : ConsumerAdmissible P)
-    (hprobe : b.readsRetainedCollector = true → CellInputsBlind P) :
+    (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) (hadm : ConsumerAdmissible P) :
     SimOn (fun s => P s ∧ ProbeFuel reco b args ι.cells.length s) AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
   sim_consumer ι hbodies b metadata args ctx env hcalls hplan hb hadm
-    (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hbinder hprobe)
+    (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hbinder)
 
 end KatLang.HeapInsertionConsumerExits

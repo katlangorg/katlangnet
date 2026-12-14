@@ -23,9 +23,10 @@ public class DifferentialObservationTests
     [Fact]
     public void EveryErrorConstructorHasAnExplicitReviewedPolicy()
     {
-        // Independent inventory, including C#-only host variants. Adding a new variant requires review.
+        // Independent inventory, including C#-only host variants. Adding a new variant requires review. (33 until
+        // 2026-12-13, when the three contracts of the removed alias reuse reasons went with them.)
         var contracts = DifferentialErrorContracts.All;
-        Assert.Equal(33, contracts.Count);
+        Assert.Equal(30, contracts.Count);
         var hostNames = new[] { "EvaluationDepthExceeded", "EvaluationLoopNestingExceeded", "EvaluationStepLimitExceeded", "EvaluationStackExhausted",
             "CollectionSizeLimitExceeded", "MaterializationLimitExceeded", "StringSizeLimitExceeded", "StringMaterializationLimitExceeded",
             "DisplayLengthLimitExceeded", "AstDepthLimitExceeded", "AstCycleDetected", "ModuleRegionMaterializationFailed" };

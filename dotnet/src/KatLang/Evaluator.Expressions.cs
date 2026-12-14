@@ -921,7 +921,7 @@ public static partial class Evaluator
         if (val is not null)
             return EvalResult<CountedResult>.Ok(new CountedResult(val, val.ValueCount()));
 
-        return UnboundParameter(name, span, ctx);
+        return UnboundParameter(name, span);
     }
 
     /// <summary>

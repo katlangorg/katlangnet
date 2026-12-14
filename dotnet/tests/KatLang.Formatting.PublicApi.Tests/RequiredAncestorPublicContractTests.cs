@@ -46,7 +46,6 @@ public class RequiredAncestorPublicContractTests
         Assert.False(error == (error with { RequiredParameters = null }));
         Assert.False(error == (error with { PropertyName = "Q" }));
         Assert.Contains("RequiredParameters = []", (error with { RequiredParameters = Array.Empty<string>() }).ToString());
-        Assert.False(error == (error with { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse }));
         Assert.Contains("RequiredParameters = , Reason = Exposure }", (error with { RequiredParameters = null }).ToString());
     }
 }

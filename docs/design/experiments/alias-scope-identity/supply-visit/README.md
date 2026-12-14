@@ -14,7 +14,7 @@ Each program ends with `{ public X = Apply(A.D) ⏎ X }.X`, with `A = L` and `Ap
 | `wrapped-outer/name-list`, `…/alias-inside-member`, `…/alias-outside-argument`, `…/qualified-argument` | `m` | yes |
 | `wrapped-both/name-list`, `wrapped-both/qualified-argument` (controls) | `z + m` | no |
 
-The kit traces `d016854f`. The 6 December census traced the visits on `53606aeb`. The brief's triage baseline was `a02e20c7`. In `61e70712` (Option S, owner decision of 7 December 2026), `DotPathReachesRuntimeAlias` switched its receiver chase from `AliasChase.StaticStructure` to `AliasChase.SupplyClassification`. Both modes take the same static name step for `A = L`. The gate and that step are also present at `a02e20c7` by code inspection.
+The kit traces `d016854f`. Since 2026-12-13 it no longer compiles against `main`: `SupplyVisitProbeTests.cs` prints `EvaluationBudget.ActivationWatermark`, which the removal of the bookkeeping of detached evaluation deleted (over `96fdabb3`, the last commit that has it; the kit was not run there). The 6 December census traced the visits on `53606aeb`. The brief's triage baseline was `a02e20c7`. In `61e70712` (Option S, owner decision of 7 December 2026), `DotPathReachesRuntimeAlias` switched its receiver chase from `AliasChase.StaticStructure` to `AliasChase.SupplyClassification`. Both modes take the same static name step for `A = L`. The gate and that step are also present at `a02e20c7` by code inspection.
 
 ## The C# call path
 

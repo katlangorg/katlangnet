@@ -4,7 +4,7 @@
 >
 > - `ScopeIdentity.lean`, and the `CrossExposure.lean` of the [preceding experiment](../alias-chase-key/README.md) that this kit also replays, were changed in `0b3f0295` (7 December) for option D. Both compile up to `f0bf90a7` (11 December).
 > - The next commit, `2d8f1734`, removed the two admission diagnostics they expect, `propertyIdentityConflict` and `ownerViewConflict`. `e03032f0` removed the view tokens (`PropertyIdentity.sharedView`) and `PropertyIdentity.callableDeclaration`, which `instrument.py` also uses. The constructor `AliasBindingCellKey.key` went on 13 December ([ledger § Retired frozen claims](../../formal-correspondence-ledger.md#retired-frozen-claims)).
-> - The study in [supply-visit](supply-visit/README.md) uses none of these names.
+> - The study in [supply-visit](supply-visit/README.md) uses none of these names. Since 2026-12-13 it uses one removed name of its own, `EvaluationBudget.ActivationWatermark` (its README).
 
 Before option D, an admitted, hand-built Lean input could use the same binding cell for two reads of one alias declaration through different owner views. The two reads returned `(10, 10)`. Giving the views fresh property identities or distinct component tokens produced two cells and `(10, 100)`. The C# control that permutes the same declarations produces two cells. Its actual Lean encoding does too.
 

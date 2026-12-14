@@ -661,21 +661,25 @@ public class MaintainedDocumentationConsistencyTests
             @"\b(?:reuses|executes\s+over)\s+the\s+(?:selected\s+)?member\s+(?:its|the)\s+route\s+selected\b|\bPlanRoute\.Wired\b|\bLean-only\s+(?:head\s+)?repeat\b",
             "a held member call executing over the member its route selected, its second head read Lean-only (superseded by the owner decision of 2026-12-05: every execution selects the member again)"
         },
-        // THE UNNAMED ALIAS'S REUSE REASON (owner decision of 2026-12-04, ledger R-1; Lean `LocalOnlyReason`): the refused
-        // reuse of an alias with no property of its own carries the public reason `UnnamedAliasReuse`, which only the
-        // refusal site sets. So no current text names the removed internal hint `IsUnnamedAliasReuse`, says that C# marks
-        // that fallback at the refusal site for rendering, or leaves a structured reason of its own to the owner.
+        // THE UNNAMED ALIAS'S REUSE REASON (owner decision of 2026-12-04, ledger R-1; Lean `LocalOnlyReason`): from that
+        // decision until the owner decision of 2026-12-12 (option B) the refused reuse of an alias with no property of its
+        // own carried a public reason of its own, set only at the refusal site; the refusal ended with option B and the
+        // reason was removed from the public API on 2026-12-13 (B2). So no current text names the removed internal hint
+        // `IsUnnamedAliasReuse`, says that C# marks that fallback at the refusal site for rendering, or leaves a structured
+        // reason of its own to the owner.
         {
             @"\bIsUnnamedAliasReuse\b|\bmarks\s+the\s+fallback\s+at\s+the\s+refusal\s+site\s+for\s+rendering\b|\bstructured\s+reason\s+of\s+its\s+own\s+would\s+change\b",
             "the unnamed alias's reuse refusal told apart by an internal presentation hint, a structured reason left to the owner (superseded by the owner decision of 2026-12-04: a public reason, set at the refusal)"
         },
-        // THE NAMED ALIAS'S REUSE REASON (owner decision of 2026-12-07, ledger R-1; Lean `LocalOnlyReason.namedAliasReuse`):
-        // the refused reuse of an alias with a property of its own carries the reason `NamedAliasReuse` with its actual name
-        // and declared exposure, and its message states the failed reuse. So no current text says that such a refusal has
-        // the default reason, or that its message keeps a local-only alias's local-only (access) explanation.
+        // THE NAMED ALIAS'S REUSE REASON (owner decision of 2026-12-07, ledger R-1; Lean `LocalOnlyReason`): from that
+        // decision until the owner decision of 2026-12-12 (option B) the refused reuse of an alias with a property of its own
+        // carried a reason of its own with its actual name and declared exposure, and its message stated the failed reuse;
+        // the refusal ended with option B and the reason was removed from the public API on 2026-12-13 (B2). So no current
+        // text says that such a refusal has the default reason, or that its message keeps a local-only alias's local-only
+        // (access) explanation.
         {
             @"\bmessage\s+keeps\s+a\s+local-only\s+alias's\s+local-only\s+explanation\b|\bnamed\s+alias's\s+(?:reuse\s+)?refusal\s+(?:has|keeps|carries)\s+the\s+default\s+reason\b",
-            "a named alias's reuse refusal with the default reason, its message an access explanation (superseded by the owner decision of 2026-12-07: the reason `NamedAliasReuse`, set at the refusal)"
+            "a named alias's reuse refusal with the default reason, its message an access explanation (superseded by the owner decision of 2026-12-07: a reason of its own, set at the refusal)"
         },
         // STATIC EXPOSURE AND RETURNED CALLABLES (Option K, owner decision recorded 2026-12-06; ledger R-1, Constitution
         // RES-08 and PROP-08): a declaration is classified from what it statically selects, a call result or a returned

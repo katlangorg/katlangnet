@@ -12,14 +12,6 @@ namespace KatLang.Tests;
 /// A successful run also carries the <c>kl-struct-v1</c> identity of its typed value
 /// (<see cref="MetamorphicStructuralIdentity.Encode"/>, KL-07), which the generated guards compare
 /// with the Lean exporter's text: unlike <see cref="Neutral"/>, it never writes two values alike.
-/// A case of an R-1 family (<see cref="HostParentDifferentialCorpus.ObservesOpenConsumptions"/>) also carries
-/// the consumed <c>open</c> selections of its retained cells' computations at a supplied name's projection, at a
-/// supplied link receiver's callee, at a planned <c>.Algorithm</c> invocation's receiver, at a supplied link's dotted
-/// receiver's head and again at its member route's execution, at a plain supplied call's callee, at a plain supplied
-/// dotted plan's route head and at each <c>Invoke()</c> execution's callee (<see cref="OpenConsumptionTrace"/>), which the
-/// generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
-/// <c>openReceiverHeadConsumptions</c>, <c>openReceiverHeadRepeats</c>, <c>openPlainCallConsumptions</c>,
-/// <c>openPlainRouteConsumptions</c> and <c>openInvokeCalleeConsumptions</c> guards compare with Lean's.
 /// Every observation also carries the run's <c>tick()</c> count on each route that hands back its budget
 /// (<see cref="Ticks"/>): the harness has already required the three counts to be equal, and the generator requires
 /// them to be a case's reviewed tick count before it emits that case's <c>tickCounter</c> guard. A case whose routes
@@ -29,8 +21,7 @@ public sealed record HostParentObservation(
     string Neutral,
     SharedErrorPayload? ErrorPayload,
     CachePublications Publications,
-    string? StructuralIdentity,
-    OpenConsumptionTrace.Observation? OpenConsumptions = null)
+    string? StructuralIdentity)
 {
     public bool IsSuccess => Neutral.StartsWith("ok ", StringComparison.Ordinal);
     public IReadOnlyDictionary<string, int> PublishedByName => Publications.ByName;
@@ -78,9 +69,6 @@ public sealed record HostParentTickCounts(long Generic, long Optimized, long Asy
 /// The three routes that hand back their budget — generic, optimized and suspending async — must also end with ONE
 /// <c>tick()</c> count on every case, on success and on failure alike and whether or not the case has a reviewed count
 /// (<see cref="RequireTickAgreement"/>).
-/// A case of an R-1 family also observes, on those three routes, the <c>open</c> selections its retained cells'
-/// computations consume (<see cref="OpenConsumptionTrace.Normalize"/>, which checks each route's record against its own
-/// production replay), and the three must observe the same.
 /// The harness reports one observation only after these checks. A disagreement throws, naming the case: the corpus can never
 /// pin one route's behaviour as "the C# observation". The three routes' agreed <c>tick()</c> counts are reported side
 /// by side (<see cref="HostParentObservation.Ticks"/>); the generator requires them to be the reviewed count of a case
@@ -98,12 +86,7 @@ public static class HostParentDifferentialHarness
 
         // The cache-recording routes, shared with the other generated corpora (KL-06 pilots): they
         // must agree on the published entries before this harness compares them with plain/counted.
-        // An R-1 family's case also observes its consumed open selections on each of them.
-        var observesOpenConsumptions = HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase);
-        var observed = ZeroArgPublicationObserver.Observe("Host-parent differential", id, program,
-            observations: observesOpenConsumptions
-                ? () => new EvaluationObservations { OpenSelections = new OpenSelectionObservations() }
-                : null);
+        var observed = ZeroArgPublicationObserver.Observe("Host-parent differential", id, program);
         var (generic, optimized, asynchronous, publications) = observed;
 
         var routes = new (string Name, EvalResult<Evaluator.CountedResult> Result)[]
@@ -128,17 +111,16 @@ public static class HostParentDifferentialHarness
             observed.Budgets.Generic.TickCount, observed.Budgets.Optimized.TickCount, observed.AsynchronousBudget.TickCount);
         RequireTickAgreement(id, ticks);
 
-        var openConsumptions = observesOpenConsumptions ? ObserveOpenConsumptions(id, observed, !plain.IsError) : null;
         if (plain.IsError)
         {
             var failure = DifferentialErrors.Observe(plain.Error);
-            return new($"err {failure.Category}", failure.Payload, publications, StructuralIdentity: null, openConsumptions) { Ticks = ticks };
+            return new($"err {failure.Category}", failure.Payload, publications, StructuralIdentity: null) { Ticks = ticks };
         }
 
         // KL-07: the identity of the TYPED value, encoded directly. Rebuilding it from the neutral
         // text would lose exactly the distinction it exists for (strings between unescaped quotes).
         return new($"ok raw={SemanticExplorerHarness.Neutral(counted.Value.Value)} n={counted.Value.EmittedCount}",
-            null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value), openConsumptions) { Ticks = ticks };
+            null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value)) { Ticks = ticks };
     }
 
     /// <summary>
@@ -150,45 +132,6 @@ public static class HostParentDifferentialHarness
     /// </summary>
     internal static void RequireTickAgreement(string caseId, HostParentTickCounts ticks)
         => Require(caseId, ticks.Agree, $"the routes ended with different tick() counts: {ticks}");
-
-    /// <summary>
-    /// The consumed <c>open</c> selections the three observed routes recorded (<see cref="OpenConsumptionTrace.Normalize"/>,
-    /// which checks each route's record), required to be the same normalized observation on every route.
-    /// </summary>
-    private static OpenConsumptionTrace.Observation ObserveOpenConsumptions(
-        string id, ZeroArgPublicationObserver.Routes routes, bool succeeded)
-    {
-        var (genericObservations, optimizedObservations, asyncObservations) = routes.Observations;
-        var generic = OpenConsumptionTrace.Normalize(id, genericObservations!.OpenSelections!, succeeded);
-        foreach (var (name, observations) in new[] { ("optimized", optimizedObservations), ("async", asyncObservations) })
-        {
-            var other = OpenConsumptionTrace.Normalize(id, observations!.OpenSelections!, succeeded);
-            Require(id, generic.Entries.SequenceEqual(other.Entries, StringComparer.Ordinal)
-                    && generic.ReceiverEntries.SequenceEqual(other.ReceiverEntries, StringComparer.Ordinal)
-                    && generic.InvocationReceiverEntries.SequenceEqual(other.InvocationReceiverEntries, StringComparer.Ordinal)
-                    && generic.ReceiverHeadEntries.SequenceEqual(other.ReceiverHeadEntries, StringComparer.Ordinal)
-                    && generic.ReceiverHeadRepeatEntries.SequenceEqual(other.ReceiverHeadRepeatEntries, StringComparer.Ordinal)
-                    && generic.PlainCallEntries.SequenceEqual(other.PlainCallEntries, StringComparer.Ordinal)
-                    && generic.PlainRouteEntries.SequenceEqual(other.PlainRouteEntries, StringComparer.Ordinal)
-                    && generic.InvokeCalleeEntries.SequenceEqual(other.InvokeCalleeEntries, StringComparer.Ordinal)
-                    && generic.InvokeTicks.SequenceEqual(other.InvokeTicks)
-                    && generic.OtherNames.SequenceEqual(other.OtherNames, StringComparer.Ordinal)
-                    && generic.PlainRouteRepeatNames.SequenceEqual(other.PlainRouteRepeatNames, StringComparer.Ordinal)
-                    && generic.PlainRouteReclassificationNames.SequenceEqual(other.PlainRouteReclassificationNames, StringComparer.Ordinal),
-                $"generic and {name} routes observed different open consumptions: {Describe(generic)} vs {Describe(other)}");
-        }
-
-        return generic;
-    }
-
-    private static string Describe(OpenConsumptionTrace.Observation observed)
-        => $"[{string.Join(", ", observed.Entries)}] receivers [{string.Join(", ", observed.ReceiverEntries)}] " +
-            $"invocation receivers [{string.Join(", ", observed.InvocationReceiverEntries)}] " +
-            $"receiver heads [{string.Join(", ", observed.ReceiverHeadEntries)}] again [{string.Join(", ", observed.ReceiverHeadRepeatEntries)}] " +
-            $"plain calls [{string.Join(", ", observed.PlainCallEntries)}] " +
-            $"plain routes [{string.Join(", ", observed.PlainRouteEntries)}] invoke callees [{string.Join(", ", observed.InvokeCalleeEntries)}] " +
-            $"(+[{string.Join(", ", observed.OtherNames)}] at other sites, [{string.Join(", ", observed.PlainRouteRepeatNames)}] plain member-route executions, " +
-            $"[{string.Join(", ", observed.PlainRouteReclassificationNames)}] plain route reclassifications)";
 
     private static void Require(string caseId, bool condition, string what)
     {

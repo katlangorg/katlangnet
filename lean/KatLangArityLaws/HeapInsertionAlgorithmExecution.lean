@@ -75,7 +75,6 @@ theorem WriteClosed.unsuspended {P : EvalState → Prop} (hw : WriteClosed P) (p
     WriteClosed (fun s => P s ∧ Unsuspended plan s.needs) where
   push s c hc hs := ⟨hw.push s c hc hs.1, hs.2.push c⟩
   frame s a g hsusp hcal hst hs := ⟨hw.frame s a g hsusp hcal hst hs.1, hs.2.modify a g hst⟩
-  inputs _ inputs hs := ⟨hw.inputs _ inputs hs.1, hs.2⟩
 
 /-- `SimOn` from an empty domain. -/
 theorem SimOn.vacuous {α β : Type} {D P : EvalState → Prop} {ι : Insertion} {f : α → β} {mp : EvalM β}
@@ -139,7 +138,6 @@ theorem WriteClosed.planCellAt {P : EvalState → Prop} (hw : WriteClosed P) (x 
     WriteClosed (fun s => P s ∧ PlanCellAt x s) where
   push s c hc hs := ⟨hw.push s c hc hs.1, hs.2.push c⟩
   frame s a g hsusp hcal hst hs := ⟨hw.frame s a g hsusp hcal hst hs.1, hs.2.modify a g hsusp⟩
-  inputs _ inputs hs := ⟨hw.inputs _ inputs hs.1, hs.2⟩
 
 /-- **Answers that keep every cell's suspension** on their completed runs (production:
     `HeapInsertionInvariant.evalUnbounded_recorded`, `evalFuel_recorded`) keep a written invocation where it is. -/
@@ -584,13 +582,13 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
   (hproj : ∀ a, Q (.projectNeedCallable a))
 include hans hw hb hplan hrc hrecs rc halg
 
-omit hb hplan hrc in
+omit hw hb hplan hrc in
 /-- The route classification keeps a written invocation where it is. -/
 theorem sim_classify_at (x : Nat) (shape : NeedPlan.CallShape) :
     SimOn (fun s => P s ∧ PlanCellAt x s) (fun s => P s ∧ PlanCellAt x s) ι (id : PlanRoute → PlanRoute)
       (classifyPlanRouteWith recp.resolveDotReceiver? recp.algorithmIntrinsicRoute (shiftShape ι.site shape))
       (classifyPlanRouteWith reco.resolveDotReceiver? reco.algorithmIntrinsicRoute shape) :=
-  sim_classify ι (answers_planCellAt hans hrecs x) (WriteClosed.planCellAt hw x) rc.receiver halg shape
+  sim_classify ι (answers_planCellAt hans hrecs x) rc.receiver halg shape
 
 include hproj in
 /-- **THE PLANNED CALLEE READ** (`EvalBody.plannedLinkCallable`) of any link: its receiver cell, its receiver VALUE,
@@ -617,7 +615,7 @@ theorem sim_plannedLinkCallable (l : Nat) {D : EvalState → Prop} (hD : ∀ s, 
         obtain ⟨_, _, hrun⟩ := ht.2
         exact hn p (decodeCallRef_ok hrun) hp
       · refine SimOn.mono (D := P) ?_ (fun _ h => h.1)
-        refine (sim_calleeCell ι hw hb hplan hrc hp (sim_classify_at ι hans hw hrecs rc halg p)).bind (fun k => ?_)
+        refine (sim_calleeCell ι hw hb hplan hrc hp (sim_classify_at ι hans hrecs rc halg p)).bind (fun k => ?_)
         exact hans _ (hproj k)
     · refine SimOn.vacuous (fun t ht => ?_)
       obtain ⟨readState, hreadState, hrun⟩ := ht.2
@@ -636,7 +634,7 @@ theorem sim_calleeAlong_algorithm {a : Nat} (ha : a ≠ ι.plan) (eff : NeedPlan
       (NeedPlan.calleeAlong recp.planRoute (ι.site.addr a) (shiftShape ι.site eff) .algorithm)
       (NeedPlan.calleeAlong reco.planRoute a eff .algorithm) := by
   unfold NeedPlan.calleeAlong
-  refine ((sim_calleeCell ι hw hb hplan hrc ha (sim_classify_at ι hans hw hrecs rc halg a)).mono hD).bindAfter
+  refine ((sim_calleeCell ι hw hb hplan hrc ha (sim_classify_at ι hans hrecs rc halg a)).mono hD).bindAfter
     (fun _ h => h) (fun l => ?_)
   refine (sim_plannedLinkCallable ι hans hw hb hplan hrc hrecs rc halg hproj l (fun _ h => h.1)
     (fun t ht => by obtain ⟨s, hs, hrun⟩ := ht.2; exact hsafe s hs l t hrun)).bind (fun o => ?_)
@@ -802,7 +800,7 @@ theorem consumer_after_bodies_demanded (ι : Insertion) (Q : EvalCall → Prop) 
   exact KatLang.HeapInsertionConsumerBodies.consumer_after_bodies ι Q P recp reco
     (fun c hc => (hans c hc).2) (fun c hc => (hans c hc).1) ec.toBodyCalls
     (algorithmExecutionReached_of ι hans hw hb hplan hrc hrecs ec hdem hsafe horigin)
-    hw b metadata args ctx env hbinder hplan hb hadm (fun _ => hw.inputs)
+    hw b metadata args ctx env hbinder hplan hb hadm
 
 /-- On born entry states, with the evaluator's own answers: the retained-collector probe's fuel premise and `hrecs`
     are discharged (`HeapInsertionInvariant.evalUnbounded_recorded`, `evalFuel_recorded`). -/

@@ -15,16 +15,15 @@ they ask:
 * `P` implies `HeapInsertion.Frame base plan`: the plan cell lies below the insertion base, the heap reaches
   the base, and production holds no callee record for the plan cell (`PlanAlgorithmBridge.Unrecorded`);
 * `P` implies `PlanAlgorithmBridge.PlanCallees`: a recorded callee belongs to a written invocation;
-* `P` does not constrain the input records (`HeapInsertionBinderExits.CellInputsBlind`);
 * `P` survives the consumer's own allocations (`HeapInsertionConsumerExits.ConsumerAdmissible`);
 * `P` is kept by the production runs of the call domain (`PlanConservativity.BodyKeeps`).
 
 THE INVARIANT is `Framed base plan`: `Frame base plan` and `PlanCallees`, nothing else. This module proves:
 
 1. **The closure facts** (§ 3): `Framed` implies both facts by definition, places the base within the heap
-   (`Framed.base_le`), is blind to the input records (`cellInputsBlind_framed`), and survives every push of a
-   cell without a callee record (`framed_push`), hence the consumer's allocations
-   (`consumerAdmissible_framed`). It is NOT closed under arbitrary pushes (`not_pushClosed_framed`).
+   (`Framed.base_le`), and survives every push of a cell without a callee record (`framed_push`), hence the
+   consumer's allocations (`consumerAdmissible_framed`). It is NOT closed under arbitrary pushes
+   (`not_pushClosed_framed`).
 2. **WHOLE-RUN, with no premise** (§ 4): every production operation and every completed fuel run relates its
    entry heap to its exit heap by `RecHeapKept` (`evalUnbounded_recorded`, `evalFuel_recorded`): every cell
    stays at its address with its suspension, a callee record present at the entry is the same at the exit, a
@@ -82,7 +81,7 @@ open KatLang.CalleeRecords (Records Disc RecordFree recordsCallee evalStep_disc_
 open KatLang.EvaluatorDialogue
 open KatLang.HeapInsertionCellsBorn (Contract Asks override override_at override_off asks_or_stops PublicEntry
   public_entry)
-open KatLang.HeapInsertionBinderExits (CellInputsBlind BinderCalls ProbeFuel isIncomplete_eq_false)
+open KatLang.HeapInsertionBinderExits (BinderCalls ProbeFuel isIncomplete_eq_false)
 open KatLang.HeapInsertionConsumerExits (ConsumerAdmissible ConsumerCalls collection_bodyInsertedAt)
 open KatLang.HeapInsertionPendingStages (BodyInsertedAt)
 open KatLang.RecursiveMapWholeRead (matAlloc)
@@ -293,10 +292,6 @@ theorem framed_iff_unrecorded {W : Nat → Prop} {base plan : Nat} {s t : EvalSt
   ⟨fun h => h.unrecorded,
     fun hu => ⟨⟨hs.1.1, Nat.le_trans hs.1.2.1 k.size_le, hu⟩, planCallees_of_recorded k hs.2⟩⟩
 
-/-- **The invariant does not constrain the input records.** -/
-theorem cellInputsBlind_framed (base plan : Nat) : CellInputsBlind (Framed base plan) :=
-  fun _ _ hs => framed_of_needs rfl hs
-
 /-- **The invariant survives every allocation**: a pushed cell holds no callee record. -/
 theorem framed_push {base plan : Nat} {s : EvalState} (c : NeedCell) (hc : c.callee = none)
     (hs : Framed base plan s) : Framed base plan { s with needs := s.needs.push c } :=
@@ -317,7 +312,7 @@ def strayCell : NeedCell := { suspension := .ready (.atom 0, 1), callee := some 
     premises it meets are the ones stated for cells the evaluator allocates. -/
 theorem not_pushClosed_framed {base plan : Nat} {s : EvalState} (hs : Framed base plan s) :
     ¬ PushClosed (Framed base plan) := fun h => by
-  have hpush := (h.1 s strayCell hs).2 s.needs.size strayCell (by simp) rfl
+  have hpush := (h s strayCell hs).2 s.needs.size strayCell (by simp) rfl
   cases hpush
 
 /-! ## 4. Whole runs: what every production operation keeps, with no premise -/
@@ -645,8 +640,8 @@ theorem collection_bodyKeepsAt (base plan : Nat) (rec : EvalRec) (hrec : ∀ c, 
     framed_bodyKeepsAt base plan rec hrec _ (collection_recordFree b metadata args ctx env).2⟩
 
 /-- **A COLLECTION BUILTIN'S TWO FRAGMENTS OF THE INSERTION OBLIGATION, AT THE INVARIANT**
-    (`HeapInsertionConsumerExits.collection_bodyInsertedAt` with `P := Framed base plan`): the frame, the
-    consumer's allocations and the input records are discharged. What remains is the call domain and, for the
+    (`HeapInsertionConsumerExits.collection_bodyInsertedAt` with `P := Framed base plan`): the frame and the
+    consumer's allocations are discharged. What remains is the call domain and, for the
     binder, the fuel selection of its retained-collector probe. -/
 theorem collection_bodyInsertedAt_framed (Q : EvalCall → Prop) (base count plan : Nat) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -657,7 +652,7 @@ theorem collection_bodyInsertedAt_framed (Q : EvalCall → Prop) (base count pla
       BodyInsertedAt Q (Framed base plan) base count plan (.applyBuiltinCountedSequence b metadata args ctx env)
         (fun _ _ => True) :=
   collection_bodyInsertedAt Q (Framed base plan) base count plan b metadata args ctx env hQ hbinder hcalls
-    (fun _ hs => hs.frame) (consumerAdmissible_framed base plan) (fun _ => cellInputsBlind_framed base plan)
+    (fun _ hs => hs.frame) (consumerAdmissible_framed base plan)
 
 /-- The binder's fragment at the invariant on every born state, for the evaluator's own recursive answers
     (`HeapInsertionProbeSettles.bind_bodyInsertedAt_production`): no fuel selection remains. -/
@@ -668,7 +663,7 @@ theorem bind_bodyInsertedAt_born_framed (Q : EvalCall → Prop) (base count plan
       (fun reco s => KatLang.HeapInsertionProbeSettles.CellsBorn s ∧
         (reco = evalUnbounded ∨ ∃ n, reco = evalFuel n)) :=
   KatLang.HeapInsertionProbeSettles.bind_bodyInsertedAt_production Q (Framed base plan) base count plan b metadata
-    args ctx hbinder (fun _ hs => hs.base_le) (fun _ => cellInputsBlind_framed base plan)
+    args ctx hbinder (fun _ hs => hs.base_le)
 
 /-! ### The recording bodies, in relational form -/
 
@@ -892,7 +887,7 @@ theorem algorithm_bridge_dot_param_framed (a : Nat) (name : Ident) (fallback : E
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
     (hprobe : (resolveDotReceiver? (.param name) ctx).runState x = (.ok alg?, x'))
     (hmiss : selectDotEdge ctx (.param name) "Algorithm" alg? = .ok (.miss .algorithm))
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hplans : PlanCallees x)
     (kread : KeepsOn (Framed x.needs.size a) (Unrecorded a) (invocationReceiverValue (.param name) ctx env))
@@ -915,7 +910,7 @@ theorem algorithm_bridge_dot_param_framed (a : Nat) (name : Ident) (fallback : E
         evalCounted (.dotMember (.param name) "Algorithm" fallback (some args)) ctx env).runState x) :=
   have hk := keeps_framed_receiverRead (.param name) ctx env kread
   algorithm_bridge_dot_param_of_invariant (Framed x.needs.size a) a name fallback args ctx env x x' alg? ca b ha hsus
-    hroute hnone hprobe hmiss hbound hq hbk hinv (framed_at_flight ha hnone hplans) (fun _ h => h.frame)
+    hroute hnone hprobe hmiss hbound hbk hinv (framed_at_flight ha hnone hplans) (fun _ h => h.frame)
     (fun _ h => h.planCallees) hk cread hmemo
     (fun v => keepsOn_framed_tail (fun _ hs => hs.keeps hk) v args ctx env (ktail v)) ctail hprod
 
@@ -928,7 +923,7 @@ theorem algorithm_bridge_grouped_param_framed (a : Nat) (name : Ident) (fallback
     (ha : x.needs[a]? = some ca)
     (hsus : ca.suspension = .expression (.call (.dotMember (.param name) "Algorithm" fallback none) args) ctx env)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
-    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b) (hq : ctx.inputRecord = none)
+    (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x) (hplans : PlanCallees x)
     (kread : KeepsOn (Framed x.needs.size a) (Unrecorded a) (invocationReceiverValue (.param name) ctx env))
@@ -951,7 +946,7 @@ theorem algorithm_bridge_grouped_param_framed (a : Nat) (name : Ident) (fallback
         evalCallCountedExpr (.dotMember (.param name) "Algorithm" fallback none) args ctx env).runState s) :=
   have hk := keeps_framed_receiverRead (.param name) ctx env kread
   algorithm_bridge_grouped_param_of_invariant (Framed x.needs.size a) a name fallback args ctx env s x ca b hdecided
-    ha hsus hroute hnone hbound hq hbk hinv (framed_at_flight ha hnone hplans) (fun _ h => h.frame)
+    ha hsus hroute hnone hbound hbk hinv (framed_at_flight ha hnone hplans) (fun _ h => h.frame)
     (fun _ h => h.planCallees) hk cread hmemo
     (fun v => keepsOn_framed_tail (fun _ hs => hs.keeps hk) v args ctx env (ktail v)) ctail hprod
 
