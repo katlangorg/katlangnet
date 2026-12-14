@@ -398,6 +398,7 @@ public sealed class TransportAnalysisCancellationTests
         public int Count => items.Length;
         public Property this[int i] => Read(items[i], enumerated: false);
         public bool Armed { get; set; }
+        public bool IsEnumerating { get; private set; }
         public int Reads { get; private set; }
 
         private Property Read(Property property, bool enumerated)
@@ -409,8 +410,16 @@ public sealed class TransportAnalysisCancellationTests
 
         public IEnumerator<Property> GetEnumerator()
         {
-            foreach (var property in items)
-                yield return Read(property, enumerated: true);
+            IsEnumerating = true;
+            try
+            {
+                foreach (var property in items)
+                    yield return Read(property, enumerated: true);
+            }
+            finally
+            {
+                IsEnumerating = false;
+            }
         }
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -426,15 +435,27 @@ public sealed class TransportAnalysisCancellationTests
         var root = SourceProvenance.ParseValid(Core + "F(x) = count(x)\nF(Inc(1))").Root;
         root = root with { Properties = [.. root.Properties.Select(p => p.Name == "F"
             ? p with { Value = ((Algorithm.User)p.Value) with { Properties = properties } } : p)] };
-        var traversal = new FrontEndTraversalObservations { CheckpointReached = (kind, _) => properties.Armed |= kind == Kind };
+        // Release can inline Lookup. Observe the token poll while the cold index still holds the enumerator.
+        var readsAtCancellationCheckpoint = 0;
+        var traversal = new FrontEndTraversalObservations
+        {
+            CheckpointReached = (kind, _) =>
+            {
+                if (kind != Kind)
+                    return;
+                properties.Armed = true;
+                if (source.IsCancellationRequested && properties.IsEnumerating)
+                    readsAtCancellationCheckpoint = properties.Reads;
+            },
+        };
         var engine = asynchronous ? Engine.Twin : Engine.Sync;
         var observations = new EvaluationObservations { TransportAnalysisTraversal = traversal };
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             Run(engine, new Expr.AlgorithmExpr(root), new Wait().Operations(engine), observations, source.Token));
 
         Assert.Equal(source.Token, error.CancellationToken);
-        Assert.Contains(nameof(PropertyBindingIndexCache.Lookup), error.StackTrace, StringComparison.Ordinal);
         Assert.InRange(properties.Reads, 10, 10 + Block);
+        Assert.Equal(readsAtCancellationCheckpoint, properties.Reads);
     }
 
     [Theory]
