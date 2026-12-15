@@ -32,7 +32,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 ## SUP — Item supply: slots, spread, and capture
 
 - **[SUP-01](constitution.md#law-sup-01)** A supply is built slot by slot: each non-spread slot supplies exactly one item, each spread slot supplies its spread items
-- **[SUP-02](constitution.md#law-sup-02)** Spread opens exactly one boundary of its operand's value; any other value supplies itself
+- **[SUP-02](constitution.md#law-sup-02)** Spread supplies one item per immediate position, including one for a scalar. An argument view spreads only into argument or selector cells
 - **[SUP-03](constitution.md#law-sup-03)** Spread-produced items are established items: no receiver ever reopens them
 - **[SUP-04](constitution.md#law-sup-04)** Stacked spread is composition through capture, never recursive flattening: `E**` means `(E*)*`
 - **[SUP-05](constitution.md#law-sup-05)** A spread is a slot-level construct, not a value: legal only as a whole slot, as a spread operand, or as the fluent receiver *(C#-only)*
@@ -44,10 +44,10 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[CALL-01](constitution.md#law-call-01)** A call selects one callee identity first and binds against that callee's signature only
 - **[CALL-02](constitution.md#law-call-02)** A user call forms one argument supply before any binding decision: each non-spread slot supplies a suspended computation of the caller, evaluated only if its value is demanded
-- **[CALL-03](constitution.md#law-call-03)** A builtin callee forms its supply like every call; the builtin decides which non-spread slots it demands, and in what order
+- **[CALL-03](constitution.md#law-call-03)** A builtin forms its supply like every call and decides which supplied cells it demands and in what order
 - **[CALL-04](constitution.md#law-call-04)** Arity counts supplied items, and a fixed parameter binds its item unchanged in every call form
 - **[CALL-05](constitution.md#law-call-05)** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable
-- **[CALL-06](constitution.md#law-call-06)** A written argument slot is evaluated at most once, on its first value demand, and that outcome is final for the call; a slot whose value is never demanded is never evaluated
+- **[CALL-06](constitution.md#law-call-06)** Each suspended argument computation runs at most once, on first VALUE demand, and its cell keeps the outcome
 - **[PAR-01](constitution.md#law-par-01)** A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel
 - **[PAR-02](constitution.md#law-par-02)** (retired: merged into RES-07)
 - **[PAR-03](constitution.md#law-par-03)** A free name that nothing binds becomes an inferred parameter of the outermost inferring level whose own rows use it *(C#-only)*
@@ -94,14 +94,14 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[VAR-01](constitution.md#law-var-01)** A collecting binding collects exactly its allocated items as one exact list
 - **[VAR-02](constitution.md#law-var-02)** One collector per pattern level; fixed positions bind from both ends first and the collector takes the exact middle
-- **[VAR-03](constitution.md#law-var-03)** A collecting binding preserves its cells for re-spread, selective reads demand only the needed cells, and a whole read demands every cell
+- **[VAR-03](constitution.md#law-var-03)** A retained collector slice preserves cells for re-spread and selective reads. A whole read demands every cell
 - **[VAR-04](constitution.md#law-var-04)** No binder carries supply provenance: binding sees only the supplied items
 - **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver
-- **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm; its right-hand side is one row of that body, successfully evaluated at most once *(Open Q-70)*
+- **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation *(Open Q-70)*
 - **[FWD-01](constitution.md#law-fwd-01)** Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S
 - **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)*
 - **[FWD-03](constitution.md#law-fwd-03)** Whole-algorithm transport: an open body whose one row is a bare algorithm reference is a transparent reference when unbraced and a structural forwarding carrier when braced, and neither owns a zero-argument entry
-- **[FWD-04](constitution.md#law-fwd-04)** A runtime-target alias takes its callable from one binding cell per declaring activation: an identity of any arity is invoked freshly, absence leaves a value view, and a failure stays a failure
+- **[FWD-04](constitution.md#law-fwd-04)** A runtime-target alias takes its callable from one binding cell in its declaring context. An identity of any arity is invoked freshly, absence leaves a value view, and a failure stays a failure
 
 ## DOT — Dot syntax: member access, the `.string` intrinsic, and extension calls
 
@@ -140,14 +140,14 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[MOD-08](constitution.md#law-mod-08)** A module has hygiene of its own: its free names resolve against the module itself and the prelude, never at the load site
 - **[MOD-09](constitution.md#law-mod-09)** One module per canonical URL per compiled program: every load and every open of it is the same declaration *(C#-only)*
 - **[MOD-10](constitution.md#law-mod-10)** A clause branch that owns a load defers module acquisition until selection and must pass admission before its body runs *(C#-only)*
-- **[MOD-11](constitution.md#law-mod-11)** A module that is not loaded never becomes a value, and a program with a missing module is never evaluated *(C#-only)*
+- **[MOD-11](constitution.md#law-mod-11)** A missing module supplies no value. Eager refusal blocks evaluation and deferred refusal ends the run when the unit is required *(C#-only)*
 
 ## PROP — Properties: declarations, demand, and one value per binding per owning invocation
 
 - **[PROP-01](constitution.md#law-prop-01)** Each name is bound once per algorithm; a property is never redefined or reassigned
 - **[PROP-02](constitution.md#law-prop-02)** A declaration evaluates nothing: a property body runs only when demanded
 - **[PROP-03](constitution.md#law-prop-03)** (retired: merged into RES-10)
-- **[PROP-04](constitution.md#law-prop-04)** A zero-parameter property is evaluated at most once for each resolved binding in its owning invocation: once per actual call of the owner around it, once per run where no call owns it
+- **[PROP-04](constitution.md#law-prop-04)** A property accepting zero arguments can publish one result per binding in each owning invocation, or once per run where no call owns it
 - **[PROP-05](constitution.md#law-prop-05)** How a property's value is consumed never causes its body to run again
 - **[PROP-06](constitution.md#law-prop-06)** Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local *(Open)*
 - **[PROP-07](constitution.md#law-prop-07)** Cache identity is the resolved binding, never the spelling or the access path
@@ -175,7 +175,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[OP-04](constitution.md#law-op-04)** Arithmetic operators and Math functions take numeric scalars only: no vectorization, no identity element, no concatenation, no coercion
 - **[OP-05](constitution.md#law-op-05)** A number is a 34-digit decimal floating-point value, and every arithmetic result is rounded once *(C#-only)*
 - **[OP-06](constitution.md#law-op-06)** Division, `div` and `mod` by an evaluated zero-valued divisor is an error, never an IEEE infinity or NaN
-- **[OP-07](constitution.md#law-op-07)** A violation of a numeric domain yields an IEEE value, not an error; IEEE special values are ordinary numbers *(C#-only)*
+- **[OP-07](constitution.md#law-op-07)** IEEE special values are ordinary numbers. KatLang specifies exceptions to IEEE domain results *(C#-only)*
 - **[OP-08](constitution.md#law-op-08)** `div` truncates the exact quotient toward zero, and `mod` is the matching remainder
 - **[OP-09](constitution.md#law-op-09)** `^`, `pow` and `Math.Pow` are one operation; a zero base with any negative exponent is an error
 - **[OP-10](constitution.md#law-op-10)** Numeric literals round to Decimal128. Overflow and rounding a written nonzero to zero are source errors *(C#-only)*
@@ -223,7 +223,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[PAT-04](constitution.md#law-pat-04)** A clause head is the complete input specification of its branch
 - **[PAT-05](constitution.md#law-pat-05)** A literal pattern matches only an equal value of its own kind
 - **[PAT-06](constitution.md#law-pat-06)** Structural pattern delimiters select the value kind they destructure: a parenthesized pattern matches sequence values only, a bracketed pattern list values only, and a one-item sequence pattern is invalid
-- **[PAT-07](constitution.md#law-pat-07)** A clause family demands only what its patterns inspect, and its binders keep both channels of their cells
+- **[PAT-07](constitution.md#law-pat-07)** A clause family demands what its attempted patterns inspect and its selected body reads. Binders keep both channels of their cells
 - **[PAT-08](constitution.md#law-pat-08)** An ordinary structural parameter pattern consumes one argument and opens that argument's value exactly one level, through its own kind
 - **[PAT-09](constitution.md#law-pat-09)** A repeated name is a compatibility constraint over independently supplied arguments, never a merge or a rebinding *(Open)*
 - **[PAT-10](constitution.md#law-pat-10)** A pattern list is inspected in written order after its cardinality check, and the first failure or conflict that inspection meets is reported
@@ -242,7 +242,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 ## SYN — Syntax and layout: vocabulary, rows, delimiters, separators, lines, and markers
 
-- **[SYN-01](constitution.md#law-syn-01)** Exactly ten words are reserved; every other identifier-shaped word is an ordinary name, and names are exact *(C#-only)*
+- **[SYN-01](constitution.md#law-syn-01)** Exactly ten words are keywords. Names are exact and source cannot declare `load` *(C#-only)*
 - **[SYN-02](constitution.md#law-syn-02)** Literal forms: unsigned decimal numbers, raw single-quoted strings, and the two Boolean keywords *(C#-only)*
 - **[SYN-03](constitution.md#law-syn-03)** `#` comments are invisible to the grammar, and a physical line ends only at a line feed *(C#-only)*
 - **[SYN-04](constitution.md#law-syn-04)** An algorithm body is a set of declarations plus an ordered list of output rows; there is no output keyword
@@ -263,9 +263,9 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[RUN-01](constitution.md#law-run-01)** The meaning of a program is independent of the execution route *(C#-only)*
 - **[RUN-02](constitution.md#law-run-02)** The run is the unit of evaluation state
 - **[RUN-03](constitution.md#law-run-03)** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-82)*
-- **[RUN-04](constitution.md#law-run-04)** A source with any front-end error is never evaluated, and recovery gives malformed text no meaning *(C#-only)*
+- **[RUN-04](constitution.md#law-run-04)** Initial front-end errors block evaluation. Deferred errors stop the run at materialization. Recovery gives malformed text no meaning *(C#-only)*
 - **[RUN-05](constitution.md#law-run-05)** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
-- **[RUN-06](constitution.md#law-run-06)** Presentation is not meaning: display settings change only rendered text *(C#-only)*
+- **[RUN-06](constitution.md#law-run-06)** Rendering affects only presentation. Reading and checking source display settings can affect the run *(C#-only)*
 - **[RUN-07](constitution.md#law-run-07)** A run yields its output or exactly one error: errors are not values, cannot be caught, and end the run; the outcome is the first RAISED failure in the evaluation order the rules fix
 - **[RUN-08](constitution.md#law-run-08)** Evaluation is strict except at a closed set of demand points, and "exactly once" has enumerated exceptions
 - **[RUN-09](constitution.md#law-run-09)** `tick()` counts actual executions: one counter per run, advanced only when the primitive executes
