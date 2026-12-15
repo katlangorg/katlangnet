@@ -2980,3 +2980,11 @@ The Constitution keeps the outcomes, effects and failure order of the laws at `2
 [TransientSupplyBoundTests](../../dotnet/tests/KatLang.Tests/TransientSupplyBoundTests.cs) supplies the oversized-call examples. The demanded variant of the seeded RUN-03 example now spells out the draw before the recursion, the order used in [ResourceLimitTerminalityTests](../../dotnet/tests/KatLang.Tests/ResourceLimitTerminalityTests.cs).
 
 The internal-operation paragraphs now refer to the order in THE ONE DECLARATION RULE. [DeclarationStructure.lean](../../lean/CoreTests/DeclarationStructure.lean) records both directions in `internalStepAndDeclarations` and `internalStepAndBody`. The fold description now agrees with the loop-nesting rule for a loop waiting on its accumulator. No owner decision, implementation, proof or test changed.
+
+## The one-level view and repeated names — 2026-12-16
+
+[SEQ-03](constitution.md#law-seq-03) now defines the positions of a value in hand for spread (SUP-02), selection (SEQ-04 and SEQ-05), collection builtins (COLL-03), element count (VAL-08) and deconstruction (VAR-05). The laws `positional_view_is_shared` and `spread_view_is_the_positional_view` in [KatLangArityLaws.lean](../../lean/KatLangArityLaws.lean) establish the shared shape. Each operation still controls demand. See [OneLevelPositionalViewTests](../../dotnet/tests/KatLang.Tests/OneLevelPositionalViewTests.cs) for the distinction between a call reference and its argument view, [ArgumentViewDeconstructionTests](../../dotnet/tests/KatLang.Tests/ArgumentViewDeconstructionTests.cs) for the first target read and [NEED-07](constitution.md#law-need-07) for retained collector slices.
+
+[PAT-09](constitution.md#law-pat-09) now directs readers to NEED-04 for repeated-name binding, PAT-02 for duplicate heads and VAR-02 and CR-1 for binder restrictions. The interpretation of repeated names remains open. [GroupAwareRepeatedNameTests](../../dotnet/tests/KatLang.Tests/GroupAwareRepeatedNameTests.cs) records the current inspection order and failure cases. [ClauseFamilyScalabilityTests](../../dotnet/tests/KatLang.Tests/ClauseFamilyScalabilityTests.cs) covers consistent renaming.
+
+This editorial change preserves the index, examples and decision status at `97341d98`.

@@ -232,7 +232,7 @@ B.count
 ### VAL-08 — Element count, supplied items and emitted count are distinct measures
 
 - Three different numbers answer "how many", and no consumer derives one from another implicitly:
-  - (a) A value's **element count**, which `count(v)` reports: the number of elements in v's one-level collection view. A scalar counts 1; `()` and `[]` count 0 (COLL).
+  - (a) A value's **element count**, which `count(v)` reports: the number of positions in v's one-level view ([SEQ-03](#law-seq-03)). A scalar counts 1; `()` and `[]` count 0 (COLL-03).
   - (b) The number of **items a written slot supplies** to a receiver. A non-spread slot supplies exactly 1, whatever its value; a slot supplies the value's elements only when explicitly spread (SUP).
   - (c) An expression's **emitted count**: the count its counted evaluation yields beside its value (FORMAL-05). It is 0 or 1 at every value boundary (VAL-06), and 0 exactly when the value is `()`. It exceeds 1 only for a spread and for row accumulation (VAL-07). It is not the number of items a non-spread slot contributes (VAL-04).
 - Argument arity is checked against (b), never against (a) (CALL). "Arity" is metalanguage only: KatLang has no `arity` construct, so `arity` is an ordinary name.
@@ -399,10 +399,13 @@ A = 1, 2
 
 - A list is one opaque value everywhere outside the explicit openers, exactly as a sequence value is (values stay values, SUP-03, VAR). A call argument, fixed parameter, collected item, dot receiver, callback element, stored property, root row, loop-state slot and selected element each keep a list whole.
 - A list never coerces to a number (`[5] + 1` is `TypeMismatch`) and never has a truth value (BOOL).
-- The in-language openers are exactly: the spread marker `v*` (SUP-02); assignment deconstruction's unpacking receiver (VAR-05); the selection receiver's position view, which only chooses positions (SEQ-05); the post-binding view of a collection builtin's bound `collection` argument (COLL); and structural parameter patterns (PAT-06, PAT-08). `atoms` (COLL) is a separate recursive numeric projection, not an opener.
-- Each opener opens exactly one boundary. The first four are kind-blind: they share one one-level view in which a sequence value or a list offers its immediate elements and any other value is itself, one item. They expose the same one-level shape for a sequence and a list with the same elements. A list may still have deferred positions (SEQ-02).
-- A structural pattern is kind-specific: a sequence pattern opens only a sequence value and a list pattern only a list, and neither treats a scalar as a one-item structure (PAT-06).
-- An argument view `R.Arguments` is not read as one item: selection, `count`, `first` and `last` read its argument cells as positions (SEQ-05), assignment deconstruction unpacks those positions into its targets (VAR-05, Q-84), a spread transports or refuses it (SUP-02), and every other collection builtin refuses it as its whole collection (`TypeMismatch`).
+- The **one-level view** gives the ordered positions of an ordinary value already in hand. A sequence or list offers its immediate items. Each nested sequence or list occupies one position. `()` and `[]` offer none. A number, Boolean, string (including `''`) or call reference offers itself once.
+- Knowing the positions does not require eagerly reading every value. Each operation determines which positions it discovers or reads and when (SEQ-02, COLL-04).
+- The only openers are the spread marker `v*` ([SUP-02](#law-sup-02)), assignment deconstruction's unpacking receiver ([VAR-05](#law-var-05)), selection of positions on a receiver ([SEQ-05](#law-seq-05)), a collection builtin's post-binding view of its `collection` argument ([COLL-03](#law-coll-03)) and structural parameter patterns ([PAT-06](#law-pat-06), [PAT-08](#law-pat-08)). Each opens exactly one boundary.
+- The first four share the one-level view. A sequence and a list with the same items offer the same positions. Equality compares whole values without opening them and distinguishes the two kinds (SEQ-01, CMP-03).
+- A sequence pattern opens only a sequence and a list pattern only a list. Neither treats a scalar as a one-item structure.
+- The argument view `R.Arguments` is distinct from its call reference (VAL-01). An opener never treats the view itself as one position. See [CR-10](#law-cr-10) for selection and collection builtins, [VAR-05](#law-var-05) for deconstruction (Q-84) and [CR-11](#law-cr-11) for spread.
+- The recursive numeric projection by `atoms` ([COLL-10](#law-coll-10)) is separate from all five openers.
 
 **Qualifications**
 - Opening is never recursive: `count([1, [2], 3])` is `3`, and `Coll([[1, 2]]*)` supplies the one list `[1, 2]`.
@@ -434,7 +437,7 @@ With `Add(x, y) = x + y`, `Add([1, 2])` is `ArityMismatch` while `Add([1, 2]*)` 
 - `first(())`, `first([])`, `last(())`, `last([])` and `().first` are `BadIndex`, exactly as `()[0]` and `[][0]` are.
 
 **Qualifications**
-- `first`/`last` read their bound collection through the builtin one-level view and selection reads its receiver through the position view; these are the same function, so they agree on every kind, scalars and strings included: `first(7)` is `7[0]` is `7`, and `first('abc')` is `'abc'[0]`.
+- `first`/`last` read their bound collection (COLL-03) and selection reads its receiver (SEQ-05) through the same one-level view ([SEQ-03](#law-seq-03)). They agree on every kind, scalars and strings included. `first(7)` is `7[0]` is `7`, and `first('abc')` is `'abc'[0]`.
 - A selected `()` written as a non-spread root row or loop-state slot still occupies one visible slot, because those receivers count every non-spread row as one slot (VAL-07), not because of a selection-specific count. `count(A[0])` opens the selected value one level because `count` is an opener (COLL), not because selection opens.
 
 ```katlang
@@ -452,10 +455,10 @@ With `Data = [10, 20, 30]`, `Data[2, 0, 2]` is `(30, 10, 30)` and `Data[]` is `(
 
 ### SEQ-05 — Selection positions are the target's zero-based one-level positions, and a missing position is an error
 
-- **Evaluation order.** When `T[s1, …, sn]` is demanded: (1) the receiver `T` supplies its retained collector slice (NEED-07) or is demanded once through its ordinary value path (`Data` is the ordinary cached read; `Data()` is one fresh invocation that never reads or replaces the entry, though its owning success may establish an empty entry, PROP-05, PROP-06), and a receiver failure stops the selection before any selector runs, even for `T[]`; (2) the selector list forms its supply exactly like a call's argument list (CALL, NEED-07): explicit spread selectors run during formation in written order, ordinary selectors stay suspended; (3) the supplied indices are demanded, validated and selected left to right, and the first failure ends the selection; (4) the chosen elements are normalized (SEQ-04). Formation precedes validation.
-- **Positions.** A sequence value or a list offers its immediate elements, in order. Any other value (number, string, Boolean) is one position, position 0: `7[0]` is `7`, `'ab'[0]` is `'ab'`, the empty string too (`''[0]` is `''`), and a string is never its characters. `()` and `[]` have no positions. An argument view `R.Arguments` offers the captured call's effective argument cells: each selector is validated before the view's supply is read, and only the selected cells are demanded (`R.Arguments[]` reads nothing).
+- **Evaluation order.** When `T[s1, …, sn]` is demanded: (1) the receiver `T` supplies its retained collector slice (NEED-07) or is demanded once through its ordinary value path (`Data` is the ordinary cached read; `Data()` is one fresh invocation that never reads or replaces the entry, though its owning success may establish an empty entry, PROP-05, PROP-06), and a receiver failure stops the selection before any selector runs, even for `T[]`; (2) the selector list forms its supply exactly like a call's argument list (CALL, NEED-07): explicit spread selectors run during formation in written order, ordinary selectors stay suspended; (3) the supplied indices are demanded, validated and selected left to right, and the first failure ends the selection; (4) only the result grouping is normalized ([SEQ-04](#law-seq-04)). Formation precedes validation.
+- **Positions.** The receiver's positions are those of its one-level view ([SEQ-03](#law-seq-03)), numbered from zero. A scalar is therefore position 0 of itself: `7[0]` is `7`, `'ab'[0]` is `'ab'`, the empty string too (`''[0]` is `''`), and a string is never its characters. An argument view `R.Arguments` offers the captured call's effective argument cells: each selector is validated before the view's supply is read, and only the selected cells are demanded (`R.Arguments[]` reads nothing).
 - **List positions are read on demand.** Over a list, a selection reads only the positions it names, in written order, each through its one VALUE demand (SEQ-02). A selector's bound is checked first, against the known cardinality or by discovering positions up to the one it names (a `filter` stage, COLL-04), and a repeated selector reads the position's completed value: `[10, 1 / 0][0]` is `10`, `[1, 1 / 0][5]` is `BadIndex`, and `[trace(1), trace(2), trace(3)][2, 0]` is `S[3, 1]` after `[trace(3), trace(1)]`.
-- `count`, `first`, `last` and selection read this one immediate positional view (COLL): `count('abc')` is `1` and `'abc'[1]` is `BadIndex`. The view is distinct from argument cardinality, emitted count and explicit-spread supply.
+- `count`, `first`, `last` and selection read the same one-level view (COLL-03): `count('abc')` is `1` and `'abc'[1]` is `BadIndex`. The view is distinct from argument cardinality, emitted count and explicit-spread supply.
 - Positions are zero-based and counted from the front only. A numeric selector that names no position is `BadIndex`, never a default or empty value; in C# this covers negative, fractional, non-finite and beyond-int-range selectors. A selector whose value is not numeric (string, Boolean, `()`, sequence, list) is `TypeMismatch`.
 - A selector is a whole expression slot of the selector list: `A[i + 1]`, `A[B.I]` and `A[f(1)]` select the positions those expressions name, and `A[-1]` is `BadIndex`. There is no negative indexing, slicing, string-character indexing, mutation or user-defined indexing, and `[…]` never resolves a user-visible name.
 - Grammar: the `[` stands on the receiver's physical line (spaces and tabs allowed); once open, the list may span lines like a list literal. Commas select siblings and chained brackets descend: `Grid[0, 1]` is two elements of `Grid`, `Grid[0][1]` one element of one. The colon form `A:i` is retired and is the parse error `RetiredColonSelection`.
@@ -510,7 +513,8 @@ The same `A*` becomes a captured sequence (the property body), list elements, co
 
 ### SUP-02 — Spread opens exactly one boundary of its operand's value; any other value supplies itself
 
-- `E*` evaluates `E` exactly once and supplies the items of its value `v`: a sequence value its immediate items, a list its immediate elements, every other value (number, string, Boolean, call reference) itself as one item. Only that one boundary is opened: nested sequences and lists stay intact as items. `()*` and `[]*` supply zero items, and inserting them anywhere in a supply changes nothing.
+- Each star opens one boundary (SUP-04). To open a value, `E*` evaluates `E` exactly once and supplies one item per position of its one-level view ([SEQ-03](#law-seq-03)), in order. `()*` and `[]*` supply zero items, and inserting them anywhere in a supply changes nothing.
+- In an argument or selector supply, re-spreading a retained collector slice transfers its cells without demanding the collector's VALUE ([NEED-07](#law-need-07)).
 - Spread is total with one exception: an argument view `R.Arguments` is never opened into values. In an argument or selector supply a spread whose last star opens a view transports the captured call's original argument cells, undemanded (CALL-02); any other star that would open a view (`[R.Arguments*]`, an inner star of `F(R.Arguments**)`) is `TypeMismatch`.
 - A missing output is never an empty supply. A failure that originates within the operand's dependencies or arguments is preserved with its category, cause and blame. Only the operand's own missing output becomes `SpreadMissingOutput`, at the operand's span, retaining the property, call and argument context. The own missing output is the output check of the computation the operand directly denotes or invokes: `{}*`, `G*`, `G()*`, and through a parameter or alias, which denote the supplied computation (`P(x) = x*` / `P({})`).
 - A `MissingOutput` met inside the operand's evaluation is nested and keeps its kind, context frames, blame and location; the spread adds one frame, `while evaluating spread operand …`. Nested places include a dependency (`H = G + 1` / `H*`), an argument (`F({})*`), a written output row (`{ G }*`), a constructed value or operator operand (`(G, 1)*`, `[G]*`, `(G + 1)*`), a collector element, a builtin's argument or callback, an argument a pattern or clause inspects, and a dot intrinsic's receiver. Every other error, an inner spread's own `SpreadMissingOutput` included, passes through unchanged. This holds for every operand shape, and the failure's origin is part of the completed failure, so it survives memoization for every consumer.
@@ -2514,7 +2518,7 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 
 - This rule covers `t1, …, tn = RHS` (flat targets, at most one of them `*name`) and the lone form `*name = RHS`. Binding happens in three steps:
   1. The right-hand side's rows are captured into one value by ordinary capture.
-  2. That one value is opened by exactly one level. A sequence value or list value opens to its immediate items. An argument view opens to its effective argument positions, in index order. Any other value (number, string, Boolean) supplies itself as one item.
+  2. The captured value is opened once to the positions of its one-level view ([SEQ-03](#law-seq-03)). An argument view opens to its effective argument positions, in index order.
   3. The opened items are allocated by VAR-02. Without a collector the count must match exactly. Fixed targets take items from both ends, and a collecting target collects the rest exactly, never reopening an item.
 - This opening belongs to deconstruction alone. A call never unpacks an argument this way: `Coll(A)` collects `[A]`, while `*all = A` binds A's items.
 - The receiver is its own construct: each target elaborates to a helper whose one parameter is the unpacking receiver, one receiver shared by every target of the deconstruction, never a written sequence pattern. So the structural kind law (PAT-06) does not apply to it: it opens a lone sequence or list and takes a scalar as one item.
@@ -5693,11 +5697,8 @@ sum((A*, B*)), sum((1, 2, 3)), [1, 2, 3].sum, A.count, count(A)
 
 ### COLL-03 — The bound collection is read through ONE post-binding level; `count` counts exactly those items
 
-- After binding, a collection builtin reads the bound `collection` value through one view:
-  - a sequence or list value supplies its immediate elements;
-  - `()` and `[]` are empty;
-  - any other value (a number, a string, a Boolean, a call reference) is a one-element collection.
-- The view opens exactly one boundary and is never recursive: a nested sequence or list is a single item. `count(c)` is the number of items in the view. There is no `arity` or `length` builtin, and count is not arity (VAL).
+- After binding, a collection builtin reads the positions of its `collection` argument through the one-level view ([SEQ-03](#law-seq-03)). For a retained collector, [NEED-07](#law-need-07) specifies which builtins read the slice directly.
+- `count(c)` is the number of those positions, so a nested sequence or list counts once. There is no `arity` or `length` builtin, and count is not arity (VAL).
 - The view applies only to the bound collection. It is never applied to an argument before binding, to a control, or to a user parameter: a parameter receives the value whole, and only its later use as a builtin's collection is viewed.
 - An argument view `R.Arguments` (a lazy, read-only view of a captured call's supply) is no collection value. As the whole collection, `count` counts the effective supplied arguments and demands none, and `first` and `last` select and demand only that argument. Every other collection builtin, and `atoms`, refuses it with `TypeMismatch`. A collection that merely contains a view is ordinary.
 
@@ -6205,13 +6206,9 @@ Split((1, 2, 3)), Split((1, (2, 3))), LSplit([1, 2, 3]), LSplit([1])
 
 *Open: repeated-parameter interpretation, `Same(x, x)` and structural equivalence are deferred with the NEED-04 design area. This rule restates NEED-04 by reference and settles nothing.*
 
-- NEED-04 owns repeated names: the order at each occurrence, the comparison, and which contribution is bound. Every occurrence of a repeated name is an inspecting pattern, including its first.
-- The binding is one original contribution, never a splice of one contribution's identity with another's VALUE.
-- In an ordinary binder an incompatibility is a binding error. In a family it is a non-match, and an executed CALLABLE or VALUE failure stays the dispatch's failure (PAT-07).
-
-**Qualifications**
-- Repeated collecting names and repeated `meta` binders stay invalid. Fixed repeated names beside collectors use the same group state (VAR-02, CR-1).
-- Duplicate-clause detection reads repeated-binder positions (PAT-02).
+- [NEED-04](#law-need-04) governs inspection, compatibility, which original contribution is bound and how a mismatch affects ordinary and family calls.
+- [PAT-02](#law-pat-02) governs how repeated positions affect duplicate clause heads.
+- For restrictions on collecting and `meta` names, see [VAR-02](#law-var-02) and [CR-1](#law-cr-1).
 
 <a id="law-pat-10"></a>
 
