@@ -238,7 +238,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **MOD-07** `load('url')` is a static source directive that splices a separately parsed module as the one prelude-rooted declaration of its canonical URL, and module elaboration transforms nothing else; `open 'url'` is `open load('url')` *(C#-only)*
 - **MOD-08** A module has hygiene of its own: its free names resolve against the module itself and the prelude, never at the load site
 - **MOD-09** One module per canonical URL per compiled program: every load and every open of it is the same declaration *(C#-only)*
-- **MOD-10** A clause branch that owns a load materializes its modules only when selected, and then means exactly what eager elaboration would have produced *(C#-only)*
+- **MOD-10** A clause branch that owns a load defers module acquisition until selection and must pass admission before its body runs *(C#-only)*
 - **MOD-11** A module that is not loaded never becomes a value, and a program with a missing module is never evaluated *(C#-only)*
 
 ## PROP — Properties: declarations, demand, and one value per binding per owning invocation
