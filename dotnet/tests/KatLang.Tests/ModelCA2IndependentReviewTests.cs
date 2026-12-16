@@ -25,7 +25,13 @@ public class ModelCA2IndependentReviewTests
     [InlineData("I14-catchall-outputless", "F(x, 0) = 7\nF(a, b) = b\nF({}, trace(0))", "ok 7", "trace(0)")]
     [InlineData("I15-alias-independent", "P(x, x) = x\nA = P\nA(tock(), tock())", "err ArityMismatch", "tock#1 | tock#2")]
     [InlineData("I16-forwarding-one-cell", "P(x, x) = x\nA = P\nThrough(x) = A(x, x)\nThrough(tock())", "ok 1", "tock#1")]
-    [InlineData("I17-richest-representation", "A = 1.50\nP(x, x) = x.string, x().string\nP(1.5, A), P(A, 1.5)", "ok S[S['1.50', '1.50'], S['1.50', '1.50']]", "")]
+    // NEED-04 (Option C): the definition A beside the equal plain value 1.5 is a mixture in either
+    // order (until December 2026 A outranked the value: S[S['1.50', '1.50'], S['1.50', '1.50']]);
+    // the call A() is a value, and A twice is one identity that keeps both channels.
+    [InlineData("I17-definition-beside-value", "A = 1.50\nP(x, x) = x.string, x().string\nP(1.5, A), P(A, 1.5)", "err TypeMismatch", "")]
+    [InlineData("I17a-definition-beside-value-reversed", "A = 1.50\nP(x, x) = x.string, x().string\nP(A, 1.5)", "err TypeMismatch", "")]
+    [InlineData("I17b-call-is-a-value", "A = 1.50\nP(x, x) = x.string\nP(1.5, A()), P(A(), 1.5)", "ok S['1.5', '1.50']", "")]
+    [InlineData("I17c-one-definition-both-channels", "A = 1.50\nP(x, x) = x.string, x().string\nP(A, A)", "ok S['1.50', '1.50']", "")]
     [InlineData("I18-family-first-representation", "F(x, x, 0) = x.string\nF(a, b, c) = 'miss'\nF(1.50, 1.5, 0), F(1.5, 1.50, 0)", "ok S['1.50', '1.5']", "")]
     [InlineData("I19-family-callable-conflict", "A = 5\nB = 5\nF(x, x, 0) = 7\nF(a, b, c) = 9\nF(A, B, 1 / 0)", "ok 9", "")]
     [InlineData("I20-dot-known-slice", "Third(a, b, c) = c\nThrough(*xs) = xs*.Third(trace(9))\nThrough(1 / 0, 2 / 0)", "ok 9", "trace(9)")]

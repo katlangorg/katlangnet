@@ -7,11 +7,13 @@ namespace KatLang.Tests;
 
 /// <summary>
 /// <c>order</c> and <c>orderDesc</c> over dense whole numbers take a stable counting sort (November 2026,
-/// implementation-only). Every other input keeps the comparison sort. Both must return the stable ascending
-/// order of <see cref="Decimal128.CompareTo(Decimal128)"/>, or its exact reverse, as fresh atoms that keep
-/// each input number's exact encoding (quantum and zero sign included), and reserve one materialized item
-/// per result item. The selection rule is pinned at its boundaries. Both paths are compared with LINQ's
-/// stable <c>OrderBy</c> on inputs full of equal-comparing values with different encodings.
+/// implementation-only). Every other input keeps the comparison sort. Both must return the stable order of
+/// <see cref="Decimal128.CompareTo(Decimal128)"/> in the requested direction, equal-comparing numbers in input
+/// order either way (COLL-06), as fresh atoms that keep each input number's exact encoding (quantum, zero sign
+/// and NaN sign included), and reserve one materialized item per result item. The selection rule is pinned at
+/// its boundaries. Both paths are compared with LINQ's stable <c>OrderBy</c> and <c>OrderByDescending</c> on
+/// inputs full of equal-comparing values with different encodings. Encodings are compared because list equality
+/// misses a swap of two equal numbers, and <c>.string</c> misses one of <c>1e3</c> and <c>1000</c>.
 /// </summary>
 public class OrderBucketSortTests
 {
@@ -102,6 +104,13 @@ public class OrderBucketSortTests
         yield return ("outlier last", Atoms(Permutation(1_000).Select(static v => (v + 1).ToString(CultureInfo.InvariantCulture)).Append("1E+20")));
         yield return ("descending run", Atoms(Enumerable.Range(0, 1_000).Select(static i => 1_000 - i)));
         yield return ("ascending run", Atoms(Enumerable.Range(0, 1_000)));
+        yield return ("no items", []);
+        yield return ("one item", Atoms(["-0.0"]));
+        yield return ("alternating whole spellings", Atoms(Enumerable.Range(0, 100).Select(static i => i % 2 == 0 ? "1.0" : "1")));
+        yield return ("alternating fraction spellings", Atoms(Enumerable.Range(0, 100).Select(static i => i % 2 == 0 ? "0.50" : "0.5")));
+        yield return ("one value, quantum exponents that text hides", Atoms(Enumerable.Range(0, 60).Select(static i => i % 3 == 0 ? "1E+3" : "1000")));
+        yield return ("one value, NaN signs that text hides",
+            [.. Enumerable.Range(0, 60).Select(static i => new Result.Atom(i % 3 == 0 ? Decimal128.NaN : -Decimal128.NaN))]);
 
         var random = new Random(20261121);
         string[] pool =
@@ -126,38 +135,60 @@ public class OrderBucketSortTests
         }
     }
 
-    [Fact]
-    public void OrderAndOrderDesc_ReturnTheStableComparisonOrder_AsFreshAtoms_OnBothSorts()
+    private static UInt128[] Encodings(IEnumerable<Decimal128> values) => [.. values.Select(Decimal128.EncodeBinary)];
+
+    /// <summary>Applies the sort and checks that it returns fresh atoms and reserves exactly one item per input.</summary>
+    private static Result.Atom[] Sorted(string name, BuiltinId builtin, Result.Atom[] items)
     {
-        int bucketed = 0, compared = 0;
+        var seen = new HashSet<Result>(items, ReferenceEqualityComparer.Instance);
+        var ctx = Evaluator.EvalCtx.Empty;
+        var result = Apply(builtin, [new(NeedCell.Ready(new(new Result.ListValue(items), 1)))], ctx, []);
+        Assert.True(result.IsOk, $"{name}, {builtin}: {(result.IsError ? result.Error.ToString() : null)}");
+        Assert.Equal(1, result.Value.EmittedCount);
+        var sorted = Assert.IsType<Result.ListValue>(result.Value.Value).Items;
+        foreach (var item in sorted)
+            Assert.True(seen.Add(item), $"{name}, {builtin}: an input or a previous output atom was reused.");
+        Assert.Equal(items.Length, ctx.Budget.MaterializedItems);
+        return [.. sorted.Select(static item => Assert.IsType<Result.Atom>(item))];
+    }
+
+    /// <summary>
+    /// The oracle sorts the original input in each direction. Sorting a result again in its own direction changes no
+    /// position's encoding. Inputs whose descending order differs from the reversed ascending one are counted on
+    /// each path, so neither path can pass by never meeting a tie that tells the two apart.
+    /// </summary>
+    [Fact]
+    public void OrderAndOrderDesc_ReturnTheStableOrderOfTheirDirection_AsFreshAtoms_OnBothSorts()
+    {
+        int bucketed = 0, compared = 0, bucketedTies = 0, comparedTies = 0;
         foreach (var (name, items) in Inputs())
         {
             var numbers = Activator.CreateInstance(NumbersType, new object[] { items });
-            if (BucketStarts.Invoke(null, [numbers, 0]) is null)
-                compared++;
+            var dense = BucketStarts.Invoke(null, [numbers, 0]) is not null;
+            var values = items.Select(static atom => atom.Value).ToArray();
+            var ascending = Encodings(values.OrderBy(static value => value, Comparer<Decimal128>.Default));
+            var descending = Encodings(values.OrderByDescending(static value => value, Comparer<Decimal128>.Default));
+            var tells = !descending.SequenceEqual(Enumerable.Reverse(ascending));
+            if (dense)
+                (bucketed, bucketedTies) = (bucketed + 1, bucketedTies + (tells ? 1 : 0));
             else
-                bucketed++;
+                (compared, comparedTies) = (compared + 1, comparedTies + (tells ? 1 : 0));
 
-            var stable = items.Select(static atom => atom.Value).OrderBy(static value => value, Comparer<Decimal128>.Default)
-                .Select(Decimal128.EncodeBinary).ToArray();
-            var inputs = new HashSet<Result>(items, ReferenceEqualityComparer.Instance);
-            foreach (var (builtin, descending) in new[] { (BuiltinId.order, false), (BuiltinId.orderDesc, true) })
+            foreach (var (builtin, expected) in new[] { (BuiltinId.order, ascending), (BuiltinId.orderDesc, descending) })
             {
-                var ctx = Evaluator.EvalCtx.Empty;
-                var collection = new Result.ListValue(items);
-                var result = Apply(builtin, [new(NeedCell.Ready(new(collection, 1)))], ctx, []);
-                Assert.True(result.IsOk, $"{name}, {builtin}: {(result.IsError ? result.Error.ToString() : null)}");
-                var sorted = Assert.IsType<Result.ListValue>(result.Value.Value).Items;
-
-                var expected = descending ? Enumerable.Reverse(stable).ToArray() : stable;
-                var actual = sorted.Select(static item => Decimal128.EncodeBinary(Assert.IsType<Result.Atom>(item).Value)).ToArray();
-                Assert.True(expected.SequenceEqual(actual), $"{name}, {builtin}: not the stable order of the input encodings.");
-                Assert.True(sorted.All(item => !inputs.Contains(item)), $"{name}, {builtin}: an input atom was returned instead of a fresh one.");
-                Assert.Equal(items.Length, ctx.Budget.MaterializedItems);
+                var once = Sorted(name, builtin, items);
+                Assert.True(
+                    expected.SequenceEqual(Encodings(once.Select(static atom => atom.Value))),
+                    $"{name}, {builtin}: not the stable order of the input encodings.");
+                var again = Sorted(name, builtin, once);
+                Assert.True(
+                    expected.SequenceEqual(Encodings(again.Select(static atom => atom.Value))),
+                    $"{name}, {builtin}: sorting the result again moved an equal-comparing number.");
             }
         }
 
-        // Both sorts were exercised many times.
+        // Both sorts were exercised many times, ties with different encodings included.
         Assert.True(bucketed >= 10 && compared >= 10, $"{bucketed} inputs bucketed, {compared} compared.");
+        Assert.True(bucketedTies >= 4 && comparedTies >= 4, $"Telling ties: {bucketedTies} bucketed, {comparedTies} compared.");
     }
 }

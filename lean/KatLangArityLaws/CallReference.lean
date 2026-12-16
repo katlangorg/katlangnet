@@ -287,21 +287,12 @@ mutual
     | p :: ps => p.metaFree && metaFreeList ps
 end
 
-/-- NEED-04's data-anchor check reads only the VALUE capability. -/
-theorem checkAnchor_ignores_reference (k : NeedCapabilities EvalM) (r : Nat → EvalM Nat) (name : Ident)
-    (anchor : CountedResult) (family : Bool) :
-    ∀ cells, NeedBinder.checkAnchor { k with reference := r } name anchor family cells
-      = NeedBinder.checkAnchor k name anchor family cells
-  | [] => rfl
-  | cell :: rest => by
-    simp only [NeedBinder.checkAnchor, checkAnchor_ignores_reference k r name anchor family rest]
-
-/-- A name occurrence reads only the VALUE and CALLABLE capabilities. -/
+/-- A name occurrence reads only the CALLABLE and whole-VALUE capabilities. -/
 theorem name_ignores_reference (k : NeedCapabilities EvalM) (r : Nat → EvalM Nat) (name : Ident)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) :
     NeedBinder.bindName { k with reference := r } name address repeated bound family
       = NeedBinder.bindName k name address repeated bound family := by
-  simp only [NeedBinder.bindName, checkAnchor_ignores_reference]
+  simp only [NeedBinder.bindName]
 
 mutual
   theorem one_ignores_reference (k : NeedCapabilities EvalM) (r : Nat → EvalM Nat) (p : NeedPattern)

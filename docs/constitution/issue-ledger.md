@@ -892,7 +892,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 
 **Steps:** bebee03 (04-09) avg = decimal total/count in C# (Lean Int quotient) -> 1fe689e (04-17) CHANGES the C# avg to Math.Floor to match Lean -> a6aaa80 (06-15) REVERSES that to the decimal mean and declares Lean truncation a model limitation -> 7f0bab0 (08-20) re-implements: min/max via Decimal128.Min/Max (NaN propagates), order via CompareTo, div=Truncate(x/y) -> bbca492/G-3 (09-13) FIXES a regression: div truncates the EXACT quotient (IntegerDivide) -> e4c7973 (09-15) order becomes STABLE -> 7c66530 audit #6 (09-24) REFINES avg to the correctly rounded exact mean (avg((1,1e34,-1e34)) was 0) -> 38b5918 (09-27) PINS signed-zero extrema (min((0,-0)) is -0, max((-0,0)) is 0; the quantum tie stays unspecified)
 
-**Surviving semantics:** div/mod truncate toward zero (-7 div 2 = -3, -7 mod 2 = -1; shared with Lean tdiv/tmod), and div is exact whenever representable. sum is the left-to-right Decimal128 sum; avg is the exact mean rounded once (bit-identical to total/count while every addition was exact). min/max are IEEE minimum/maximum (NaN propagates, signed-zero rule). order is stable and orderDesc reverses it. Lean keeps Int truncation for / and avg, a documented tier limitation.
+**Surviving semantics:** div/mod truncate toward zero (-7 div 2 = -3, -7 mod 2 = -1; shared with Lean tdiv/tmod), and div is exact whenever representable. sum is the left-to-right Decimal128 sum; avg is the exact mean rounded once (bit-identical to total/count while every addition was exact). min/max are IEEE minimum/maximum (NaN propagates, signed-zero rule). order and orderDesc are both stable: equal numbers keep their input order in either direction (COLL-06, owner decision of 2026-12-16; until then orderDesc reversed order, ties included). Lean keeps Int truncation for / and avg, a documented tier limitation.
 
 #### Math surface: prefix-only -> prelude aliases; Math.E -> Math.Exp; Atan2; Round
 
@@ -1160,7 +1160,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 
 **Steps:** #40 (04-08) REJECTS foreach -> #45 comment 2 (04-11) DECIDES SQL/C# names (order not sort), no range syntax 1..10, no laziness in language/Lean, no range(start,finish,transform) -> 27d3f57/3b0dad3/c410c2f/902e530/aa4ce72 IMPLEMENT (order = stable insertion sort, orderDesc = reverse) -> #127 structural equality for distinct/contains -> #165 contains Boolean -> e4c7973 (09-15) PINS order-is-stable -> 874625a first/last selection; #87 020b7ec fusions implementation-only (#135 h: never make an invalid form valid)
 
-**Surviving semantics:** Named, non-lazy utility builtins; range stays 2-ary; distinct/contains use the one structural equality of ==; order stable ascending, orderDesc its reverse; take/skip counts whole numbers (<=0 gives [] / all, oversize saturates); first/last need non-empty collections.
+**Surviving semantics:** Named, non-lazy utility builtins; range stays 2-ary; distinct/contains use the one structural equality of ==; order stable ascending, orderDesc stable descending (COLL-06, owner decision of 2026-12-16; until then the reverse of order); take/skip counts whole numbers (<=0 gives [] / all, oversize saturates); first/last need non-empty collections.
 
 #### Numeric aggregation semantics
 

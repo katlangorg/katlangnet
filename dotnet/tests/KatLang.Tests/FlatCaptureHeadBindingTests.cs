@@ -82,7 +82,7 @@ public class FlatCaptureHeadBindingTests(ITestOutputHelper output)
             {
                 // Flat plain capture heads: the direct path.
                 "", "a", "a|b", "a|A", "x|y|z", "a|b|c|d|e|f|g|h|i",
-                // A repeated name keeps NEED-04's group-aware agreement.
+                // A repeated name keeps NEED-04's agreement.
                 "a|a", "a|b|a", "a|b|c|b",
                 // Collecting, META and structural items keep their own rules.
                 "*xs", "a|*rest", "*rest|a", "a|*mid|b", "meta:op", "meta:op|k", "k|meta:op",

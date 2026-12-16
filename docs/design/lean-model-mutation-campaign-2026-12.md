@@ -19,7 +19,8 @@ owner-parameter fact through the property access, section 21 the runner's select
 retirement of the hand-run label check, both of 2026-12-08, section 22 the incoming check of 2026-12-09,
 section 23 the duplicate name rule of 2026-12-10, under which three entries lose their corpus killers, and
 section 24 the removal of 2026-12-12 of the arms those entries mutated, with the entries.
-Section 25 covers the second weekly run and the change to corpus scheduling. Where the two
+Section 25 covers the second weekly run and the change to corpus scheduling, and section 26 the two
+NEED-04 entries re-derived on 2026-12-16 for the repeated-name rule of that date. Where the two
 disagree about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -1734,3 +1735,47 @@ of section 21. `ContinuousIntegrationPolicyTests` pins the workflow invocation a
 `WeeklyCampaign_OverlapsReaders_PreservingOrderDeadlinesAndImportFailures` uses simulated Lake
 processes and a barrier to check overlap and verdicts. The timings above describe the sequential
 run. The time saved depends on contention on the hosted runner.
+
+## 26. The NEED-04 entries after Option C (2026-12-16)
+
+The owner decision of 2026-12-16 (NEED-04 and PAT-09, Option C) replaced the repeated-name binder.
+The arguments of one repeated name are all the same callable identity or all equal values, and a
+definition beside a value is refused. `NeedBinder.bindName` keeps one `RepeatedGroup` per name, a
+callable identity or a counted value. `checkAnchor` and the list of pending contributions are
+deleted, so the anchors of both NEED-04 entries matched nothing. Sections 3 and 6 and the pilot
+report describe the entries as they stood on their dates.
+
+| Entry | Rule | Substitution | Witness |
+| --- | --- | --- | --- |
+| `need04-reference-value-at-once`, name kept | a callable-bearing occurrence is compared by identity alone and its VALUE is never demanded | the arm that records a first callable-bearing occurrence also reads `capabilities.whole` | `need04_reference_group_demands_no_value`, unchanged: `Same(x, x) = 0` / `P = tick()` / `Same(P, P)` is `0` with no tick |
+| `need04-mixture-after-value-demand`, replacing `need04-pending-before-anchor` | a value-only occurrence of a callable group is refused after its projection, before its own VALUE is demanded | the arm that refuses it reads `capabilities.whole` first | `need04_mixture_refused_before_value_demand`, replacing `need04_anchor_value_before_pending`: `Same(x, x) = x` / `P = tick() * 0 + 5` / `Same(P, tick() + 4)` is a type failure with no tick |
+
+`RequiredKillers` of the second entry stays `hunt-need-repeated-name-value-contribution-anchors`.
+That case now reads `Same(x, x) = true` / `Same(x, y) = false` / `P = tick() * 0 + 5` /
+`Same(P, tick() + 4), tick()` and gives `S[false, 1]`: the refused argument's tick never runs, so the
+row's own tick is the first.
+
+The runner was not run for this change. Both entries were measured by hand in a scratch Lake
+workspace outside the tracked tree. It held the configuration, the model, the three corpora that
+import the model alone and the witness module. Each substitution was applied to the LF-normalized
+model with a script that requires exactly one match of the anchor, and `lake build KatLang` was
+followed by one `lake env lean` per module. The unmodified model was clean on all four.
+
+| Candidate | LanguageSpec | SemanticExplorer | SEM-2C | Witnesses |
+| --- | --- | --- | --- | --- |
+| unmodified model | clean (23 s) | clean (52 s) | clean (25 s) | clean |
+| `need04-reference-value-at-once` | no guard reported: Lean aborted the module after 3 min 28 s | 6 failing guards | 0 | 2 failing guards, both NEED-04 witnesses |
+| `need04-mixture-after-value-demand` | 1 failing guard, `hunt-need-repeated-name-value-contribution-anchors` | 0 | 0 | 1 failing guard, its witness |
+
+The six SemanticExplorer guards are the specials `repeatedNameCallableThenValue`,
+`repeatedNameFailedThenValue`, `repeatedNameAcrossCollectorCallable`,
+`repeatedNameAcrossNestedGroupFailed`, `repeatedNameDotReceiverFailed` and
+`repeatedNameValuelessBeforeVerdict`. Each writes a definition before a value, so the mutant's
+demand runs or fails where the model refuses the mixture. The earlier substitution of this entry
+also ended the specification corpus without a guard, and its note attributed that to the two
+`reference-cycle-…` cases, where demanding a cyclic reference never ends in the model. The cause
+was not re-examined here.
+
+Not measured: the host-parent corpus, which imports laws modules, and the verdict the runner itself
+gives each entry. `-CheckCatalog` over the six groups accepts all 24 entries. The weekly campaign
+runs both entries against every corpus.

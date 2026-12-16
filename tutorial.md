@@ -1650,7 +1650,7 @@ true
 
 [Open in Playground](https://katlang.org/#1/_qBLGoxwTjzfB6p)
 
-The last row chains two operations to find the three best scores. In the same way, `min`, `first`, and `last` give the smallest, the first, and the last item, `distinct` drops later duplicates, and `skip(n)` drops the first `n` items. Each operation can also be written as an ordinary call, such as `count(Scores)` or `take(Scores, 3)`. The test given to `filter` must return a Boolean: `{n mod 2 == 0}` is right, while `{n mod 2}` is an error. `min`, `max`, `avg`, `first`, and `last` need at least one item, and the `sum` of an empty collection is `0`. [Built-in Operations](#built-in-operations) lists every operation.
+The last row chains two operations to find the three best scores. In the same way, `min`, `first`, and `last` give the smallest, the first, and the last item, `distinct` drops later duplicates, and `skip(n)` drops the first `n` items. Sorting keeps equal numbers in the order you gave them, in both directions: `[2.0, 1, 2.00].orderDesc` is `[2.0, 2.00, 1]`. Each operation can also be written as an ordinary call, such as `count(Scores)` or `take(Scores, 3)`. The test given to `filter` must return a Boolean: `{n mod 2 == 0}` is right, while `{n mod 2}` is an error. `min`, `max`, `avg`, `first`, and `last` need at least one item, and the `sum` of an empty collection is `0`. [Built-in Operations](#built-in-operations) lists every operation.
 
 ### One Collection Argument
 
@@ -2328,7 +2328,7 @@ Kind([5, 6])
 
 ### Equal Arguments
 
-Using the same name twice in one clause requires the two arguments to be equal:
+Parameter names establish binding relationships between argument positions. Different names establish independent bindings. Repeated names establish a single binding constrained by all corresponding arguments.
 
 ```
 Same(x, x) = true
@@ -2346,7 +2346,39 @@ false
 
 [Open in Playground](https://katlang.org/#1/-ITWhnuXd5Pa)
 
-`_` is an ordinary name, not a wildcard, so `F(_, _)` also requires two equal arguments. Values are equal when `==` says so, so `1.5` and `1.50` are one number. Two names of definitions, however, match only when they name the same definition: with `A = 3` and `B = 3`, `Same(A, B)` is `false`, while `Same(A, 3)` and `Same(A(), B())` are `true`.
+The second clause returns `false` when the first clause fails to match. The name `_` works like any other name, so `F(_, _)` also requires two arguments that agree. In `G(x, y, x)` only the first and third arguments must agree. The middle argument can be anything, including the same argument again. Plain values agree when `==` says they are equal and they emit the same number of items. For example, `1.5` and `1.50` agree.
+
+Two names of definitions agree only when they name the same definition. A definition and a plain value never agree, in either order, even when the definition calculates that value.
+
+```
+A = 7
+B = 7
+
+Same(x, x) = true
+Same(x, y) = false
+Equal(x, y) = x == y
+
+Same(A, A)
+Same(A, B)
+Same(A, 7)
+Same(A(), 7)
+Equal(A, B)
+```
+
+**Results:**
+```
+true
+false
+false
+true
+true
+```
+
+[Open in Playground](https://katlang.org/#1/_vyjnZn_giysBZ3vUPABJcGrSsotIyEbWxh-w7FRNDMj)
+
+`Same(A, A)` names one definition twice. The first clause matches without calculating `A`. With `Same(A, B)` the definitions differ, and with `Same(A, 7)` a definition sits beside a value. Both calls reach the second clause. The call `A()` supplies a result on demand, so `Same(A(), 7)` compares two values. To compare what two arguments calculate, give them different names and use `==`, as `Equal` does.
+
+The pattern decides what to inspect. In `Same(A, 7)`, the `7` is an argument. In `IsSeven(7) = true` followed by `IsSeven(x) = false`, the `7` is a pattern that asks for a value, so `IsSeven(A)` gives `true`. When repeated arguments agree, the body gets the first one intact. With `Pick(x, x) = x.string`, `Pick(1.50, 1.5)` gives `'1.50'`.
 
 ### Rules for Clauses
 
@@ -3631,7 +3663,7 @@ Postfix forms bind tighter than every operator above them, `^` included.
 | `filter` | `xs.filter(p)` | The items for which `p(item)` is `true` |
 | `map` | `xs.map(f)` | `f(item)` for every item |
 | `reduce` | `xs.reduce(f, initial)` | The items combined from left to right by `f(item, accumulator)`, starting from `initial` |
-| `order`, `orderDesc` | `xs.order`, `xs.orderDesc` | The items in ascending or descending order; the items must be numbers |
+| `order`, `orderDesc` | `xs.order`, `xs.orderDesc` | The items in ascending or descending order, with equal items in their original order; the items must be numbers |
 | `distinct` | `xs.distinct` | The items without later duplicates |
 | `take`, `skip` | `xs.take(n)`, `xs.skip(n)` | The first `n` items; the items after the first `n` |
 | `atoms` | `atoms(value)` | Every number in a nested structure, in one flat list |

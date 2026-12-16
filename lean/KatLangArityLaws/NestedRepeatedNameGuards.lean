@@ -16,7 +16,8 @@ demanded cell is in the stable domain, which is exactly what the theorems cover.
 The matrix: a repeated name at the top level and nested, in sibling structures, through
 sequence / list / unpack patterns; literals, fixed names, a collector and META beside it; equal
 values with different counts; a value-only contribution between conflicting identities and its
-permutations; fresh-child provenance and preserved cells; published `some`/`none`, a fresh Ready
+permutations; a mixture of a reference and value-only data at one depth and across depths;
+fresh-child provenance and preserved cells; published `some`/`none`, a fresh Ready
 projection and a repeated observation after publication; ordinary versus family outcomes and the
 retained state at the stop; the walk agreeing with the production run; mixed identity profiles.
 Executable checks, not theorems. End-to-end KatLang programs over nested repeated names stay in
@@ -71,6 +72,13 @@ def valueConflict (r : Except Error (Option NeedEnv) × EvalState) (name : Ident
 def callableConflict (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
   match r.1 with
   | .error (.typeMismatch message) => message == "Repeated bind equality requires the same callable identity"
+  | _ => false
+
+/-- NEED-04's refusal of a group that mixes a callable identity with a value-only contribution. -/
+def mixedConflict (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
+  match r.1 with
+  | .error (.typeMismatch message) =>
+      message == "Repeated bind equality cannot mix a callable identity with a value"
   | _ => false
 
 /-- The binder-level META refusal of the parameter `m` (META-DIAG-1): the canonical refusal inside
@@ -217,7 +225,7 @@ def seven := NeedPattern.literal (.litInt 7)
 #guard bound (run [.metaRef "m", .sequence [x, y], x] [plan (n 5), ready (sq [1, 2]), ready (n 1)]) "m" == some 3
 #guard bound (run [.metaRef "m", .sequence [x, y], x] [plan (n 5), ready (sq [1, 2]), ready (n 1)]) "x" == some 4
 
-/-! ### Counted values, callable identities, first richest -/
+/-! ### Counted values, callable identities, the first contribution -/
 
 -- A nested child's count is its OWN `valueCount`, not its parent's: `[1]` with count 2 still opens to
 -- a child `(1, 1)` equal to the top-level `x`...
@@ -226,29 +234,49 @@ def seven := NeedPattern.literal (.litInt 7)
 #guard valueConflict (run [x, x] [ready (n 1), ready (.atom 1, 2)])
 #guard agrees [x, x] [ready (n 1), ready (.atom 1, 2)]
 
--- A value-only nested contribution between two conflicting identities cannot hide the conflict.
-#guard callableConflict (run [x, .list [x], x] [done (n 1) (some mapA), ready (li [1]), done (n 1) (some filterA)])
+-- A value-only nested contribution between two conflicting identities cannot hide the conflict:
+-- the group never binds, and the nested child is itself refused by the callable group.
+#guard mixedConflict (run [x, .list [x], x] [done (n 1) (some mapA), ready (li [1]), done (n 1) (some filterA)])
 #guard agrees [x, .list [x], x] [done (n 1) (some mapA), ready (li [1]), done (n 1) (some filterA)]
--- Permutations: the FIRST richest contribution is retained, whatever comes first.
-#guard bound (run [.list [x], x, x] [ready (li [1]), done (n 1) (some mapA), done (n 1) (some mapA)]) "x" == some 1
-#guard bound (run [x, .list [x], x] [done (n 1) (some mapA), ready (li [1]), done (n 1) (some mapA)]) "x" == some 0
-#guard bound (run [x, x, .list [x]] [done (n 1) none, done (n 1) (some mapA), ready (li [1])]) "x" == some 1
+#guard callableConflict (run [x, x, .list [x]] [done (n 1) (some mapA), done (n 1) (some filterA), ready (li [1])])
+-- A MIXTURE is refused in every position, whatever comes first and though every VALUE is equal.
+#guard mixedConflict (run [.list [x], x, x] [ready (li [1]), done (n 1) (some mapA), done (n 1) (some mapA)])
+#guard mixedConflict (run [x, .list [x], x] [done (n 1) (some mapA), ready (li [1]), done (n 1) (some mapA)])
+#guard mixedConflict (run [x, x, .list [x]] [done (n 1) none, done (n 1) (some mapA), ready (li [1])])
+#guard agrees [.list [x], x, x] [ready (li [1]), done (n 1) (some mapA), done (n 1) (some mapA)]
+#guard agrees [x, x, .list [x]] [done (n 1) none, done (n 1) (some mapA), ready (li [1])]
+-- Permutations of a homogeneous group: the FIRST contribution is retained, whatever comes first.
+#guard bound (run [.list [x], x, x] [ready (li [1]), done (n 1) none, done (n 1) none]) "x" == some 3
+#guard bound (run [x, .list [x], x] [done (n 1) none, ready (li [1]), done (n 1) none]) "x" == some 0
+#guard bound (run [x, x, .list [x]] [done (n 1) none, done (n 1) none, ready (li [1])]) "x" == some 0
+#guard bound (run [x, x, x] [done (n 1) (some mapA), done (n 2) (some mapA), done (n 3) (some mapA)]) "x" == some 0
 -- A name contributed only by fresh children retains no identity (they are Ready data).
 #guard bound (run [.list [x], .list [x]] [ready (li [1]), ready (li [1])]) "x" == some 2
 
--- NEED-04 GROUP ACROSS DEPTHS: a supplied reference and an opened Ready child form a MIXED group.
--- The reference waits (its VALUE is not demanded at its occurrence); the child is the data anchor
--- and then checks the reference's own VALUE; the reference stays the representative.
-#guard bound (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])]) "x" == some 0
+-- NEED-04 ACROSS DEPTHS: a supplied reference and an opened Ready child are a MIXTURE. The child
+-- is refused right after its projection — its VALUE is not compared, equal (7) or not (8) — and
+-- in a clause family the head does not match.
+#guard mixedConflict (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])])
 #guard agrees [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])]
-#guard valueConflict (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [8, 9])])
+#guard mixedConflict (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [8, 9])])
 #guard agrees [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [8, 9])]
+#guard nonMatch (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])] true)
+#guard agrees [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])] true
+-- The refused child was allocated and projected, never demanded.
+#guard !completed (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])]) 2
+#guard projectedNone (run [x, .sequence [x, y]] [done (n 7) (some mapA), ready (sq [7, 9])]) 2
 -- Two references of one identity bind by identity alone, whatever their completed VALUEs.
 #guard bound (run [x, x] [done (n 1) (some mapA), done (n 2) (some mapA)]) "x" == some 0
 #guard agrees [x, x] [done (n 1) (some mapA), done (n 2) (some mapA)]
--- …but a value-only contribution then checks EVERY reference's own VALUE.
-#guard valueConflict (run [x, x, x] [done (n 1) (some mapA), done (n 2) (some mapA), ready (n 1)])
+-- …and a value-only contribution after them is refused as a mixture, with no VALUE comparison.
+#guard mixedConflict (run [x, x, x] [done (n 1) (some mapA), done (n 2) (some mapA), ready (n 1)])
 #guard agrees [x, x, x] [done (n 1) (some mapA), done (n 2) (some mapA), ready (n 1)]
+#guard !completed (run [x, x, x] [done (n 1) (some mapA), done (n 2) (some mapA), ready (n 1)]) 2
+-- A value-only first contribution demands its VALUE at its turn; the reference after it is
+-- refused with no VALUE comparison.
+#guard mixedConflict (run [x, x] [ready (n 1), done (n 2) (some mapA)])
+#guard completed (run [x, x] [ready (n 1), done (n 2) (some mapA)]) 0
+#guard agrees [x, x] [ready (n 1), done (n 2) (some mapA)]
 
 /-! ### Provenance, publication and repeated observation -/
 
@@ -263,9 +291,12 @@ def seven := NeedPattern.literal (.litInt 7)
 #guard projectedNone (run [.list [x], .list [x]] [ready (li [1]), ready (li [1])]) 3
 -- A first-only occurrence projects nothing (the plain child `y` stays unprojected).
 #guard unprojected (run [.sequence [x, y], .list [x]] [ready (sq [1, 2]), ready (li [1])]) 3
--- Published `some` and `none` outcomes are reused unchanged.
-#guard bound (run [x, x] [done (n 1) (some mapA), done (n 1) none]) "x" == some 0
+-- Published `some` and `none` outcomes are reused unchanged: together they are a mixture, each
+-- with its own kind a group.
+#guard mixedConflict (run [x, x] [done (n 1) (some mapA), done (n 1) none])
 #guard agrees [x, x] [done (n 1) (some mapA), done (n 1) none]
+#guard bound (run [x, x] [done (n 1) (some mapA), done (n 1) (some mapA)]) "x" == some 0
+#guard bound (run [x, x] [done (n 1) none, done (n 1) none]) "x" == some 0
 -- Repeated observation after publication: binding again over the published heap agrees.
 #guard let r1 := run [x, x] [ready (n 1), ready (n 1)]
   let r2 := (bindNeedPatterns bindingChannels [x, x] [0, 1]).runState r1.2

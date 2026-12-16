@@ -2158,23 +2158,6 @@ private theorem wholeChannel_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : N
     (fun _ h => h.2)).post (fun _ _ _ => trivial)) (mono.and (fun _ _ g h => CRV.mono g.1 h)) (fun r => ?_)
   exact BSound.pure _ (fun _ _ => trivial)
 
-/-- NEED-04's data-anchor check demands whole values only. -/
-private theorem checkAnchor_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Ident) (anchor : CountedResult)
-    (family : Bool) {P : EvalState → Prop} (mono : GMono P) :
-    ∀ cells : List Nat, BSound P
-      (NeedBinder.checkAnchor rec.bindingChannels.capabilities name anchor family cells) (fun _ _ => True)
-  | [] => by
-    rw [NeedBinder.checkAnchor]
-    exact BSound.pure _ (fun _ _ => trivial)
-  | cell :: rest => by
-    rw [NeedBinder.checkAnchor]
-    refine bind_keep mono (wholeChannel_bsound hr cell mono) (fun own => ?_)
-    split
-    · exact checkAnchor_bsound hr name anchor family mono rest
-    · split
-      · exact BSound.pure _ (fun _ _ => trivial)
-      · exact BSound.throw _
-
 /-- One occurrence of a binder name, repeated or not: the binder's own state holds no scope, and its
     channels keep the contract from every address. -/
 private theorem bindName_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Ident) (address : Nat)
@@ -2189,29 +2172,26 @@ private theorem bindName_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Id
     · exact BSound.throw _
   unfold NeedBinder.bindName
   split
-  · dsimp only
-    refine bind_keep mono (callableChannel_bsound hr address) (fun identity? => ?_)
+  · refine bind_keep mono (callableChannel_bsound hr address) (fun identity? => ?_)
     cases identity? with
     | some identity =>
       dsimp only
       split
-      · exact mismatch _
-      · have tail (agreed : Bool) : BSound P
-            (if agreed = true then pure (some (bound.withCallable name address identity))
-              else (pure none : EvalM (Option NeedBindState))) (fun _ _ => True) := by
-          split <;> exact BSound.pure _ (fun _ _ => trivial)
-        split
-        · exact bind_keep mono (checkAnchor_bsound hr name _ family mono [address]) tail
-        · exact bind_keep mono (BSound.pure _ (fun _ _ => trivial)) tail
-    | none =>
-      dsimp only
-      refine bind_keep mono (wholeChannel_bsound hr address mono) (fun own => ?_)
-      split
+      · exact BSound.pure _ (fun _ _ => trivial)
       · split
         · exact BSound.pure _ (fun _ _ => trivial)
         · exact mismatch _
-      · refine bind_keep mono (checkAnchor_bsound hr name own family mono _) (fun agreed => ?_)
-        split <;> exact BSound.pure _ (fun _ _ => trivial)
+      · exact mismatch _
+    | none =>
+      dsimp only
+      split
+      · exact mismatch _
+      · refine bind_keep mono (wholeChannel_bsound hr address mono) (fun own => ?_)
+        split
+        · exact BSound.pure _ (fun _ _ => trivial)
+        · exact mismatch _
+      · refine bind_keep mono (wholeChannel_bsound hr address mono) (fun own => ?_)
+        exact BSound.pure _ (fun _ _ => trivial)
   · exact BSound.pure _ (fun _ _ => trivial)
 
 /-- A pattern that binds one name: a fixed or a collecting binding. -/

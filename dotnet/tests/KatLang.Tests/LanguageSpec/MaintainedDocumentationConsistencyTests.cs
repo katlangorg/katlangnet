@@ -830,7 +830,132 @@ public class MaintainedDocumentationConsistencyTests
             @"\b(?:by-shape\s+forwarding|forwarding\s+by\s+shape)\s+reaches\b|\bby-shape\s+forwarding\b.{0,120}\b(?:applies|belongs)\s+to\s+formulas\s+only\b|\bby\s+name\s+or\s+by\s+shape\b|\bsupply\s+its\s+collector\s+by\s+shape\b|\bby-shape\s+supply\s+is\s+the\s+language's\s+rule\b|\b(?:TryGetSingleCollectingForwarding|CanForwardSingleCollectingStream|TryGetSingleForwardableCalleeStream|TryGetSingleTopLevelCollectingCapture)\b",
             "a formula's lone top-level collector supplying a differently named grouped collector by shape (removed by the owner decision of 2026-12-16: every formula input is selected by its binding name, PAR-07)"
         },
+        // THE ARGUMENTS OF A REPEATED NAME AGREE IN ONE KIND (owner decision of 2026-12-16, Option C; NEED-04, PAT-09):
+        // all the same callable identity, or all values that are equal, and a successful group binds its first
+        // occurrence. So no current text states the superseded group-aware rule, its pending contributions, its
+        // representative or the removed Lean check `checkAnchor`. A loop step inherits both mismatch categories.
+        { SupersededRepeatedNameRules[0].Pattern, SupersededRepeatedNameRules[0].Rule },
+        { SupersededRepeatedNameRules[1].Pattern, SupersededRepeatedNameRules[1].Rule },
+        { SupersededRepeatedNameRules[2].Pattern, SupersededRepeatedNameRules[2].Rule },
+        { SupersededRepeatedNameRules[3].Pattern, SupersededRepeatedNameRules[3].Rule },
+        { SupersededRepeatedNameRules[4].Pattern, SupersededRepeatedNameRules[4].Rule },
+        // BOTH SORTS ARE STABLE (owner decision of 2026-12-16, Option B; COLL-06): `orderDesc` keeps equal numbers in
+        // input order, as `order` does. So no current text calls it the reverse of `order`, reverses the ascending
+        // sort in Lean or names the owner `SortStable`, which no longer exists.
+        { SupersededDescendingOrder, "`orderDesc` as the exact reverse of `order`, ties included (superseded by the owner decision of 2026-12-16, Option B: a stable descending sort, COLL-06)" },
     };
+
+    private const string SupersededDescendingOrder =
+        @"\borderDesc(?:`|</c>)?\s+(?:is\s+)?(?:its|the)\s+(?:exact\s+)?reverse\b|\borderDesc(?:`|</c>)?\s+reverses\b|\bsortIntsDesc(?:`|</c>)?:?\s+(?:is\s+)?(?:(?:as\s+)?its|the)\s+reverse\b|\bdescending\s+reverses\s+those\s+groups\b|\breverse\s+of\s+the\s+stable\s+ascending\b|\(sortIntsAsc\s+\w+\)\.reverse\b|\bSortStable\b";
+
+    /// <summary>
+    /// The shape above matches the sentences the rules, the model and the evaluator's notes held while <c>orderDesc</c>
+    /// reversed <c>order</c>, and none of the sentences that replaced them.
+    /// </summary>
+    [Theory]
+    [InlineData("`order` is a STABLE sort and `orderDesc` its reverse (Lean `sortIntsAsc`/`sortIntsDesc`).", true)]
+    [InlineData("`order` is stable and keeps every input representative, `orderDesc` its exact reverse.", true)]
+    [InlineData("`orderDesc` is the reverse of that stable ascending order.", true)]
+    [InlineData("`orderDesc` reverses the complete result of `order`, including ties.", true)]
+    [InlineData("// Lean `sortIntsDesc`: the reverse of the stable ascending order.", true)]
+    [InlineData("  (sortIntsAsc xs).reverse", true)]
+    [InlineData("under `Decimal128.CompareTo` (`Evaluator.SortStable`)", true)]
+    [InlineData("`order` sorts ascending and `orderDesc` descending, both STABLE: equal numbers keep their input order in either direction.", false)]
+    [InlineData("Equal items keep their input order in this direction too, which reversing `sortIntsAsc` would not.", false)]
+    [InlineData("For <c>orderDesc</c> that index is mirrored, which reverses the order of the buckets.", false)]
+    public void SupersededDescendingOrder_MatchesTheSentencesItWasWrittenFor(string sentence, bool stale)
+        => Assert.Equal(stale, Regex.IsMatch(sentence, SupersededDescendingOrder, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+
+    /// <summary>
+    /// The shapes of the repeated-name rule that Option C superseded (owner decision of 2026-12-16). Under that rule a
+    /// definition beside a plain value was compared through its computed value.
+    /// </summary>
+    private static readonly (string Pattern, string Rule)[] SupersededRepeatedNameRules =
+    [
+        (
+            @"\brepeated\s+names?\s+(?:are|is)\s+group-aware\b",
+            "the group-aware repeated-name rule (superseded 2026-12-16 by Option C: all the same callable, or all equal values)"),
+        (
+            @"\bfirst\s+callable-bearing\s+(?:original\s+)?contribution(?:\s+when\s+the\s+group\s+has\s+one)?,?\s+otherwise\b",
+            "a repeated name binding its first callable-bearing contribution before an earlier value (superseded 2026-12-16 by Option C: the group's first occurrence)"),
+        (
+            @"\bpending\s+(?:callable-bearing\s+)?contributions?\b|\bpending\s+callable\s+VALUEs?\b|\bwaits?\s+as\s+a\s+pending\s+obligation\b",
+            "a callable-bearing occurrence of a repeated name waiting for a value to be compared with (superseded 2026-12-16 by Option C: a callable is never compared with a value)"),
+        (
+            @"\bcheckAnchor\b",
+            "the removed Lean check of a callable-bearing occurrence's value against the group's value (Option C, 2026-12-16)"),
+        (
+            @"\ba\s+repeated-name\s+conflict\s+(?:is\s+)?(?:the\s+ordinary\s+)?`?(?:BadArity|ArityMismatch)\b",
+            "classifying every repeated-name conflict as an arity error (NEED-04 and LOOP-02 reserve it for unequal counted values)"),
+    ];
+
+    /// <summary>
+    /// What the Constitution and its law index must not state about repeated names: the superseded shapes above, and
+    /// the split between an approved change and the evaluator's behavior that NEED-04 and the index carried between
+    /// the decision and its implementation.
+    /// </summary>
+    public static TheoryData<string, string> SupersededRepeatedNameShapesOfTheConstitution()
+    {
+        var shapes = new TheoryData<string, string>();
+        foreach (var (pattern, rule) in SupersededRepeatedNameRules)
+            shapes.Add(pattern, rule);
+        shapes.Add(
+            @"\bapproved\s+change\s+awaiting\s+implementation\b|\bcurrent\s+evaluator\s+behavior\b",
+            "the temporary split of NEED-04 into an approved change and the evaluator's behavior (recorded with the decision of 2026-12-16, replaced by one current rule when Lean and C# implemented it)");
+        return shapes;
+    }
+
+    /// <summary>
+    /// The Constitution and its law index state ONE current repeated-name rule. The stale-shape theory below does not
+    /// read them, and the structural checks of <c>ConstitutionConsistencyTests</c> do not read wording. The dated
+    /// records (the review log, the decision lineages, the registry) narrate the superseded rule on purpose and are
+    /// not scanned.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SupersededRepeatedNameShapesOfTheConstitution))]
+    public void Constitution_StatesOneCurrentRepeatedNameRule(string pattern, string supersededRule)
+    {
+        var regex = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var root = RepoRoot.Find();
+        var hits = new List<string>();
+        foreach (var relativePath in new[] { "docs/constitution/constitution.md", "docs/constitution/constitution-summary.md" })
+        {
+            var lines = File.ReadAllText(Path.Combine(root, relativePath)).ReplaceLineEndings("\n").Split('\n');
+            Assert.True(lines.Length > 100, $"{relativePath} holds only {lines.Length} lines.");
+            for (var index = 0; index < lines.Length; index++)
+            {
+                if (regex.Match(lines[index]) is { Success: true } match)
+                    hits.Add($"{relativePath}:{index + 1}: '{match.Value}'");
+            }
+        }
+
+        Assert.True(
+            hits.Count == 0,
+            $"The Constitution states a superseded repeated-name rule ({supersededRule}):\n" + string.Join("\n", hits));
+    }
+
+    /// <summary>
+    /// The shapes above match the text they were written for: the sentences NEED-04, the language rules and the
+    /// binder's notes held before Option C, and none of the sentences that replaced them.
+    /// </summary>
+    [Theory]
+    [InlineData(0, "**Repeated names are group-aware.** Every occurrence of a repeated name is an inspecting pattern.", true)]
+    [InlineData(0, "REPEATED NAMES AGREE IN ONE KIND (Option C, owner decision of 2026-12-16).", false)]
+    [InlineData(1, "The binding is the first callable-bearing original contribution when the group has one, otherwise the first value-only one.", true)]
+    [InlineData(1, "A repeated name binds one complete original contribution: its first callable-bearing contribution, otherwise its first value-only one.", true)]
+    [InlineData(1, "A callable-bearing first occurrence demands no VALUE.", false)]
+    [InlineData(2, "Without an anchor the contribution becomes pending: the pending contributions are demanded in occurrence order.", true)]
+    [InlineData(2, "The first value-only occurrence's VALUE is demanded before the earlier pending callable VALUEs.", true)]
+    [InlineData(2, "A classification failure is pending until the route is read.", false)]
+    [InlineData(3, "A value-only occurrence and `checkAnchor` read `capabilities.whole`.", true)]
+    [InlineData(3, "The fuzz runner's CheckAnchors compares anchor findings.", false)]
+    [InlineData(4, "a repeated-name conflict the ordinary `BadArity`, a wrong structural kind `TypeMismatch`.", true)]
+    [InlineData(4, "In a user step, unequal counted values for one repeated name give `BadArity` (public `ArityMismatch`).", false)]
+    public void SupersededRepeatedNameShapes_MatchTheSentencesTheyWereWrittenFor(int shape, string sentence, bool stale)
+    {
+        var regex = new Regex(SupersededRepeatedNameRules[shape].Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        Assert.Equal(stale, regex.IsMatch(sentence));
+    }
 
     [Theory]
     [MemberData(nameof(StaleShapes))]

@@ -1289,8 +1289,8 @@ def repeatedNameConstraintsRunLeftToRight : Bool :=
   -- ...and P(f, f, x, x) with P(A, B, 1, 2) reports the unequal x first.
   (match precedenceRun ffxx (.num 0) (callP [.resolve "A", .resolve "B", .num 1, .num 2]) with
    | .error err => innermostIsTypeMismatch "Repeated bind equality requires the same callable identity" err | _ => false) &&
-  -- Two references to ONE callable match by identity without any VALUE demand (NEED-04,
-  -- group-aware): `Inc` twice binds f, so the unequal x is the failure in either position.
+  -- Two references to ONE callable match by identity without any VALUE demand (NEED-04):
+  -- `Inc` twice binds f, so the unequal x is the failure in either position.
   (match precedenceRun xxff (.num 0) (callP [.num 1, .num 2, .resolve "Inc", .resolve "Inc"]) with
    | .error err => innermostIsBadArity err | _ => false) &&
   (match precedenceRun ffxx (.num 0) (callP [.resolve "Inc", .resolve "Inc", .num 1, .num 2]) with
@@ -1298,14 +1298,15 @@ def repeatedNameConstraintsRunLeftToRight : Bool :=
 
 #guard repeatedNameConstraintsRunLeftToRight
 
--- Model-C repeated-name compatibility constrains the whole group; NEED-04 (group-aware,
--- ALIAS-UNIFY-1) projects every occurrence's CALLABLE first, compares identities with the
--- first one, and checks every occurrence's OWN value against the first value-only one.
--- Satisfiability is invariant, while the first violated contract determines the reported
--- failure (owner follow-up, 2026-10-07): for P(f, f, f) = f, (Inc, 5, A) fails in every
--- permutation — with Inc's value-demand rejection where the anchor meets Inc before A, and
--- with the identity mismatch where Inc and A meet first — and (A, A, 5) succeeds in every
--- permutation. No failure is repaired; distinct callable identities always conflict.
+-- Model-C repeated-name compatibility constrains the whole group; NEED-04 (owner decision of
+-- 2026-12-16, Option C) projects every occurrence's CALLABLE first. The first occurrence
+-- chooses the comparison — one callable identity, or one value — and an occurrence of the
+-- other kind is a mixture. Satisfiability is invariant under reordering, while the first
+-- incompatible occurrence reached determines the reported failure (owner follow-up,
+-- 2026-10-07): for P(f, f, f) = f, (Inc, 5, A) fails in every permutation — with the
+-- identity mismatch where Inc and A meet first, and with the mixture where 5 meets a
+-- callable first — and so does (A, A, 5), although A computes 5. (A, A, A) and
+-- (A(), 5, 5) succeed in every order. No value is demanded from a definition.
 def repeatedRun (patterns : List KatLang.ParameterPattern) (output : KatLang.Expr) (args : List KatLang.Expr)
     : Except Error Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
@@ -1321,13 +1322,6 @@ def repeatedPermutations (a b c : KatLang.Expr) : List (List KatLang.Expr) :=
 def repeatedThreeCaptures : List KatLang.ParameterPattern :=
   [precedenceCap "f", precedenceCap "f", precedenceCap "f"]
 
-/-- A repeated name's callable-only contribution `Inc` (Q-05): its own value demand, the
-    arity rejection of `Inc(y)` called with nothing — never an "algorithm-only" verdict. -/
-def isCallableOnlyContribution (result : Except Error Result) : Bool :=
-  match result with
-  | .error err => innermostIsArityMismatch 1 0 err
-  | _ => false
-
 /-- The identity mismatch of two different callables in one repeated name. -/
 def isIdentityConflict (result : Except Error Result) : Bool :=
   match result with
@@ -1340,41 +1334,56 @@ def isValueConflict (result : Except Error Result) : Bool :=
   | .error err => innermostIsBadArity err
   | _ => false
 
+/-- A callable identity beside a value-only argument in one repeated name, in either order. -/
+def isMixedConflict (result : Except Error Result) : Bool :=
+  match result with
+  | .error err => innermostIsTypeMismatch "Repeated bind equality cannot mix a callable identity with a value" err
+  | _ => false
+
 def repeatedNameCompatibilityAndFirstFailure : Bool :=
   let three (args : List KatLang.Expr) := repeatedRun repeatedThreeCaptures (.param "f") args
   let inc : KatLang.Expr := .resolve "Inc"
   let a : KatLang.Expr := .resolve "A"
   let b : KatLang.Expr := .resolve "B"
   let five : KatLang.Expr := .num 5
-  -- (Inc, 5, A): every permutation fails. Where the value anchor meets Inc before A, Inc's own
-  -- VALUE is demanded (its arity rejection); wherever Inc and A meet first, their identities
-  -- conflict before any VALUE.
-  isCallableOnlyContribution (three [inc, five, a]) && isIdentityConflict (three [inc, a, five]) &&
-  isCallableOnlyContribution (three [five, inc, a]) && isIdentityConflict (three [five, a, inc]) &&
-  isIdentityConflict (three [a, inc, five]) && isIdentityConflict (three [a, five, inc]) &&
-  -- (A, A, 5): the group is compatible in every permutation.
-  (repeatedPermutations a a five).all (fun args =>
-    match three args with | .ok (.atom 5) => true | _ => false) &&
+  let callA : KatLang.Expr := .call (.resolve "A") []
+  let binds (result : Except Error Result) : Bool :=
+    match result with | .ok (.atom 5) => true | _ => false
+  -- (Inc, 5, A): every permutation fails, and Inc's VALUE is never demanded. Where Inc and A
+  -- meet first their identities conflict; where 5 meets a callable first it is the mixture.
+  isMixedConflict (three [inc, five, a]) && isIdentityConflict (three [inc, a, five]) &&
+  isMixedConflict (three [five, inc, a]) && isMixedConflict (three [five, a, inc]) &&
+  isIdentityConflict (three [a, inc, five]) && isMixedConflict (three [a, five, inc]) &&
+  -- (A, A, 5): a mixture in every permutation, although A computes 5.
+  (repeatedPermutations a a five).all (fun args => isMixedConflict (three args)) &&
+  -- The homogeneous groups bind in every order: one callable identity throughout, or equal
+  -- values throughout (an explicit call supplies a value with no callable identity).
+  binds (three [a, a, a]) &&
+  (repeatedPermutations callA five five).all (fun args => binds (three args)) &&
   -- (A, B, 5) with A = 5 and B = 6: every permutation fails — by identity where A and B meet
-  -- (before B's value is checked), by value where B meets the anchor 5 first.
-  isIdentityConflict (three [a, b, five]) && isIdentityConflict (three [a, five, b]) &&
-  isIdentityConflict (three [b, a, five]) && isValueConflict (three [b, five, a]) &&
-  isIdentityConflict (three [five, a, b]) && isValueConflict (three [five, b, a]) &&
+  -- first, by the mixture where 5 meets a callable first. B's value is never compared.
+  isIdentityConflict (three [a, b, five]) && isMixedConflict (three [a, five, b]) &&
+  isIdentityConflict (three [b, a, five]) && isMixedConflict (three [b, five, a]) &&
+  isMixedConflict (three [five, a, b]) && isMixedConflict (three [five, b, a]) &&
+  -- Unequal values of a value group are the value conflict, in every order.
+  (repeatedPermutations callA five (.call (.resolve "B") [])).all (fun args => isValueConflict (three args)) &&
   -- (A, B, Inc): three different identities — the identity mismatch in every permutation.
   (repeatedPermutations a b inc).all (fun args => isIdentityConflict (three args)) &&
-  -- Four occurrences: (A, 5, 5, Inc) fails wherever Inc stands.
+  -- Four occurrences: (A, 5, 5, Inc) fails in every order, by the first incompatibility reached.
   (let four (args : List KatLang.Expr) :=
     repeatedRun [precedenceCap "f", precedenceCap "f", precedenceCap "f", precedenceCap "f"] (.param "f") args
-   isIdentityConflict (four [inc, a, five, five]) && isIdentityConflict (four [a, five, five, inc]) &&
-   isCallableOnlyContribution (four [five, inc, five, a]) && isIdentityConflict (four [a, inc, five, five])) &&
+   isIdentityConflict (four [inc, a, five, five]) && isMixedConflict (four [a, five, five, inc]) &&
+   isMixedConflict (four [five, inc, five, a]) && isIdentityConflict (four [a, inc, five, five]) &&
+   isMixedConflict (four [five, five, five, a]) && binds (four [a, a, a, a])) &&
   -- Across a collector: P(f, *r, f, f) with (Inc, 5, A) around the collected 9 — the same
   -- verdicts as without it (the collector's cell is never inspected).
   (let across (x y z : KatLang.Expr) :=
     repeatedRun [precedenceCap "f", precedenceColl "r", precedenceCap "f", precedenceCap "f"] (.param "f")
       [x, .num 9, y, z]
-   isCallableOnlyContribution (across inc five a) && isIdentityConflict (across inc a five) &&
-   isCallableOnlyContribution (across five inc a) && isIdentityConflict (across five a inc) &&
-   isIdentityConflict (across a inc five) && isIdentityConflict (across a five inc))
+   isMixedConflict (across inc five a) && isIdentityConflict (across inc a five) &&
+   isMixedConflict (across five inc a) && isMixedConflict (across five a inc) &&
+   isIdentityConflict (across a inc five) && isMixedConflict (across a five inc) &&
+   binds (across a a a) && binds (across five callA five))
 
 #guard repeatedNameCompatibilityAndFirstFailure
 
@@ -1397,18 +1406,27 @@ def repeatedNameConflictStopsAtFirstIncompatibleContribution : Bool :=
 
 #guard repeatedNameConflictStopsAtFirstIncompatibleContribution
 
--- The two-occurrence cases: (A, A) and (A, 5) bind; Inc beside A is the identity mismatch in
--- both orders, and Inc beside a plain value is Inc's own value failure in both orders — (5, Inc)
--- formerly bound the value 5 with Inc's algorithm, a binding neither argument supplied (Q-05).
+-- The two-occurrence cases: (A, A) binds, and so do an explicit call beside its equal value
+-- and two plain values; Inc beside A is the identity mismatch in both orders; and a definition
+-- beside a plain value is the mixture in both orders, whether it would compute that value
+-- (A) or has none (Inc) — (5, Inc) formerly bound the value 5 with Inc's algorithm, a binding
+-- neither argument supplied (Q-05), and (A, 5) matched through A's computed value until
+-- Option C.
 def twoOccurrenceRepeatsKeepThePairwiseRule : Bool :=
   let two (args : List KatLang.Expr) := repeatedRun [precedenceCap "f", precedenceCap "f"] (.param "f") args
+  let callA : KatLang.Expr := .call (.resolve "A") []
   isIdentityConflict (two [.resolve "Inc", .resolve "A"]) &&
   isIdentityConflict (two [.resolve "A", .resolve "Inc"]) &&
   (match two [.resolve "A", .resolve "A"] with | .ok (.atom 5) => true | _ => false) &&
-  (match two [.resolve "A", .num 5] with | .ok (.atom 5) => true | _ => false) &&
-  (match two [.num 5, .resolve "A"] with | .ok (.atom 5) => true | _ => false) &&
-  isCallableOnlyContribution (two [.num 5, .resolve "Inc"]) &&
-  isCallableOnlyContribution (two [.resolve "Inc", .num 5])
+  (match two [callA, .num 5] with | .ok (.atom 5) => true | _ => false) &&
+  (match two [.num 5, callA] with | .ok (.atom 5) => true | _ => false) &&
+  (match two [.num 5, .num 5] with | .ok (.atom 5) => true | _ => false) &&
+  isMixedConflict (two [.resolve "A", .num 5]) &&
+  isMixedConflict (two [.num 5, .resolve "A"]) &&
+  isMixedConflict (two [.resolve "A", callA]) &&
+  isMixedConflict (two [callA, .resolve "A"]) &&
+  isMixedConflict (two [.num 5, .resolve "Inc"]) &&
+  isMixedConflict (two [.resolve "Inc", .num 5])
 
 #guard twoOccurrenceRepeatsKeepThePairwiseRule
 
@@ -1424,22 +1442,33 @@ def repeatedCallableIdentityRun (args : List KatLang.Expr) (output : KatLang.Exp
   ] [.call (resolve "P") args]))
 
 def repeatedDistinctCallableIdentitiesReject : Bool :=
-  let rejected (args : List KatLang.Expr) :=
-    match repeatedCallableIdentityRun args (.call (.param "f") [.num 1]) with
-    | .error error => innermostIsTypeMismatch "Repeated bind equality requires the same callable identity" error
-    | _ => false
-  rejected [.resolve "A", .resolve "B"] && rejected [.resolve "B", .resolve "A"] &&
-    (repeatedPermutations (.resolve "A") (.resolve "B") (.num 5)).all rejected
+  let run (args : List KatLang.Expr) := repeatedCallableIdentityRun args (.call (.param "f") [.num 1])
+  let a : KatLang.Expr := .resolve "A"
+  let b : KatLang.Expr := .resolve "B"
+  let five : KatLang.Expr := .num 5
+  isIdentityConflict (run [a, b]) && isIdentityConflict (run [b, a]) &&
+  -- Beside the plain value 5 every order still rejects: by identity where A and B meet first,
+  -- by the mixture where 5 meets a callable first.
+  isIdentityConflict (run [a, b, five]) && isMixedConflict (run [a, five, b]) &&
+  isIdentityConflict (run [b, a, five]) && isMixedConflict (run [b, five, a]) &&
+  isMixedConflict (run [five, a, b]) && isMixedConflict (run [five, b, a])
 
 #guard repeatedDistinctCallableIdentitiesReject
 
-def repeatedSuccessfulCallablePermutationsKeepBothChannels : Bool :=
-  (repeatedPermutations (.resolve "B") (.resolve "B") (.num 5)).all (fun args =>
-    match repeatedCallableIdentityRun args (.listLiteral [.param "f", .call (.param "f") [.num 1]]) with
+-- One callable identity throughout binds the first occurrence's own cell, which keeps both
+-- of its channels: f reads B's value 5 and f(1) invokes B. A plain 5 anywhere in the group is
+-- a mixture — the callable and the value are never combined into one binding.
+def repeatedCallableGroupKeepsBothChannels : Bool :=
+  let run (args : List KatLang.Expr) :=
+    repeatedCallableIdentityRun args (.listLiteral [.param "f", .call (.param "f") [.num 1]])
+  let b : KatLang.Expr := .resolve "B"
+  [[b, b], [b, b, b]].all (fun args =>
+    match run args with
     | .ok (.listValue [.atom 5, .atom 6]) => true
-    | _ => false)
+    | _ => false) &&
+  (repeatedPermutations b b (.num 5)).all (fun args => isMixedConflict (run args))
 
-#guard repeatedSuccessfulCallablePermutationsKeepBothChannels
+#guard repeatedCallableGroupKeepsBothChannels
 
 -- Two names for the SAME identified callable are genuine aliases, not two
 -- independently declared algorithms that happen to return an equal value.
@@ -1457,9 +1486,12 @@ def repeatedGenuineAliasesKeepCompleteBinding : Bool :=
     | _ => false
   successful [.resolve "A", .resolve "A"] &&
   successful [.resolve "A", .resolve "Alias"] && successful [.resolve "Alias", .resolve "A"] &&
-  (repeatedPermutations (.resolve "A") (.resolve "Alias") (.num 5)).all successful &&
+  (repeatedPermutations (.resolve "A") (.resolve "Alias") (.resolve "A")).all successful &&
+  (repeatedPermutations (.resolve "Alias") (.resolve "A") (.resolve "Alias")).all
+    (fun args => successful (args ++ [.resolve "A", .resolve "Alias"])) &&
+  -- The plain value 5 beside the aliases is a mixture in every order.
   (repeatedPermutations (.resolve "A") (.resolve "Alias") (.num 5)).all
-    (fun args => successful (args ++ [.num 5, .num 5]))
+    (fun args => isMixedConflict (run args))
 
 #guard repeatedGenuineAliasesKeepCompleteBinding
 
@@ -1467,10 +1499,10 @@ def repeatedGenuineAliasesKeepCompleteBinding : Bool :=
 -- repeated occurrence's complete counted value (`bindNeedName`: `before == value` over
 -- `CountedResult`; C# `Evaluator.BindNeedPatterns` compares the emitted count and the value).
 -- Equal values with different counts conflict in every order with the repeated-parameter
--- `badArity`, while equal pairs bind the name to the FIRST occurrence's cell (two Ready cells
--- project no callable, so neither contribution is richer). The cells are hand-built Ready
--- cells: a source program's cell count follows its value, so this is a unit check of the
--- binder's comparison.
+-- `badArity`, while equal pairs bind the name to the FIRST occurrence's cell (Ready cells
+-- project no callable, so this is a value group). The cells are hand-built Ready cells: a
+-- source program's cell count follows its value, so this is a unit check of the binder's
+-- comparison.
 def repeatedCountedBindingChecksTheCompletePairM : KatLang.EvalM Bool := do
   let channels : KatLang.NeedChannels := ⟨KatLang.demandNeed, KatLang.projectNeedCallable⟩
   let bindF (cells : List Nat) : KatLang.EvalM (Except Error (Option KatLang.NeedEnv)) :=
@@ -1541,7 +1573,7 @@ def repeatedPatternProducesOneBinding : Bool :=
 
 #guard repeatedPatternProducesOneBinding
 
--- Two references to ONE callable match by identity alone (NEED-04, group-aware, ALIAS-UNIFY-1):
+-- Two references to ONE callable match by identity alone (NEED-04):
 -- `ApplySame(Inc, Inc)` binds f to Inc without demanding its value, and the body's `f(1)` is 2.
 -- (Until October 2026 the binder demanded each occurrence's VALUE first, so this was Inc's own
 -- arity rejection.)

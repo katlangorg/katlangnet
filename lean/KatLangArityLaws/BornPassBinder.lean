@@ -64,28 +64,8 @@ theorem CapsSpec.reference_app {P : EvalState → Prop} {caps : NeedCapabilities
 attribute [bp_spec] CapsSpec.value_app CapsSpec.callable_app CapsSpec.allocate_app CapsSpec.reference_app
   CapsSpec.positions_app CapsSpec.whole_app CapsSpec.structuralRead_app
 
-/-- NEED-04's data-anchor check demands only the cells it is given. -/
-theorem checkAnchor_spec {P : EvalState → Prop} {caps : NeedCapabilities EvalM} (hc : CapsSpec caps)
-    {name : Ident} {anchor : CountedResult} {family : Bool} {cells : List Nat}
-    (hreq : ∀ h, P h → ValidAddresses h cells) :
-    CSound P (NeedBinder.checkAnchor caps name anchor family cells) (fun _ _ => True) := by
-  induction cells generalizing P with
-  | nil => exact CSound.pure _ (fun _ _ => trivial)
-  | cons c rest ih =>
-    unfold NeedBinder.checkAnchor
-    refine CSound.bind (hc.whole_app (fun h ph => (hreq h ph) c List.mem_cons_self)) (by bp_pmono) ?_
-    intro own
-    split
-    · exact ih (fun h ph b m => (hreq h ph.1) b (List.mem_cons_of_mem _ m))
-    · split
-      · exact CSound.pure _ (fun _ _ => trivial)
-      · exact CSound.throw _
-
-attribute [bp_spec] checkAnchor_spec
-
-/-- One name occurrence (NEED-04, group-aware): the state gains a representative and pending
-    obligations from `address` only; the channels touch only `address` and the name's valid
-    pending cells. -/
+/-- One name occurrence (NEED-04, Option C): the state gains a representative from `address`
+    only; the channels touch only `address`. -/
 theorem bindName_spec {P : EvalState → Prop} {caps : NeedCapabilities EvalM} (hc : CapsSpec caps)
     {name : Ident} {address : Nat} {repeated : List Ident} {bound : NeedBindState} {family : Bool}
     (hreq : ∀ h, P h → address < h.needs.size ∧ HeapAddressValidity.ValidBindState h.needs bound) :
@@ -100,41 +80,31 @@ theorem bindName_spec {P : EvalState → Prop} {caps : NeedCapabilities EvalM} (
     · exact CSound.throw _
   unfold NeedBinder.bindName
   split
-  · dsimp only
-    refine CSound.bind (CSound.true_post (hc.callable_app (fun h ph => (hreq h ph).1))) PMono.true ?_
+  · refine CSound.bind (CSound.true_post (hc.callable_app (fun h ph => (hreq h ph).1))) PMono.true ?_
     intro identity?
     cases identity? with
     | some identity =>
       dsimp only
       split
+      · exact CSound.pure _ (fun h ph st he => by
+          cases he; exact (hreq h ph.1).2.withFirst name (hreq h ph.1).1 _)
+      · split
+        · exact CSound.pure _ (fun h ph st he => by cases he; exact (hreq h ph.1).2)
+        · exact mismatch _
       · exact mismatch _
-      · have tail : ∀ agreed : Bool, CSound (fun h => (P h ∧ True) ∧ True)
-            (if agreed = true then pure (some (bound.withCallable name address identity))
-              else (pure none : EvalM (Option NeedBindState))) (fun r h => HeapAddressValidity.OptStateValid r h.needs) := by
-          intro agreed
-          split
-          · exact CSound.pure _ (fun h ph st he => by
-              cases he; exact (hreq h ph.1.1).2.withCallable name (hreq h ph.1.1).1 identity)
-          · exact CSound.pure _ (fun _ _ => AddressInvariant.OptStateValid.nothing)
-        split
-        · exact CSound.bind (checkAnchor_spec hc (fun h ph a m => by
-            simp only [List.mem_singleton] at m; subst m; exact (hreq h ph.1).1)) PMono.true tail
-        · exact CSound.bind (CSound.pure _ (fun _ _ => trivial)) PMono.true tail
     | none =>
       dsimp only
-      refine CSound.bind (hc.whole_app (fun h ph => (hreq h ph.1).1)) (by bp_pmono) ?_
-      intro own
       split
-      · split
+      · exact mismatch _
+      · refine CSound.bind (hc.whole_app (fun h ph => (hreq h ph.1).1)) (by bp_pmono) ?_
+        intro own
+        split
         · exact CSound.pure _ (fun h ph st he => by cases he; exact (hreq h ph.1.1).2)
         · exact mismatch _
-      · refine CSound.bind (checkAnchor_spec hc (fun h ph => (hreq h ph.1.1).2.groupOf_pending name))
-          PMono.true ?_
-        intro agreed
-        split
-        · exact CSound.pure _ (fun h ph st he => by
-            cases he; exact (hreq h ph.1.1.1).2.withAnchor name (hreq h ph.1.1.1).1 own)
-        · exact CSound.pure _ (fun _ _ => AddressInvariant.OptStateValid.nothing)
+      · refine CSound.bind (hc.whole_app (fun h ph => (hreq h ph.1).1)) (by bp_pmono) ?_
+        intro own
+        exact CSound.pure _ (fun h ph st he => by
+          cases he; exact (hreq h ph.1.1).2.withFirst name (hreq h ph.1.1).1 _)
   · exact CSound.pure _ (fun h ph st he => by cases he; exact (hreq h ph).2.withPlain name (hreq h ph).1)
 
 attribute [bp_spec] bindName_spec

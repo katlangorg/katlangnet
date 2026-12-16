@@ -152,7 +152,7 @@ public class FamilyLiteralHeadBindingTests
         Assert.False(Recognizes([Name("x")], Cells(1)));
         Assert.False(Recognizes([Name("x"), Name("y")], Cells(2)));
         Assert.False(Recognizes([], Cells(0)));
-        // A repeated name keeps NEED-04's group-aware agreement; a collector, META and structure keep theirs.
+        // A repeated name keeps NEED-04's agreement; a collector, META and structure keep theirs.
         Assert.False(Recognizes([Lit(0), Name("x"), Name("x")], Cells(3)));
         Assert.False(Recognizes([Lit(0), new Evaluator.NeedPattern("rest", Collecting: true)], Cells(3)));
         Assert.False(Recognizes([Lit(0), new Evaluator.NeedPattern("m", Meta: true)], Cells(2)));

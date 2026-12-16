@@ -47,8 +47,9 @@ RESULTS.
    `success_aligned_of_walk_aligned` connect both sufficient domains to it.
    `CallableIdentityProvenance` derives the printer-free domain from construction provenance.
 
-No identity semantics changed. The optional-callable trap is independent of all of this: under the
-group-aware NEED-04 fold it follows from `gfold_ok_iff_compatible` (`RepeatedNameLaws`) and is guarded in
+No identity semantics changed. The optional-callable trap is independent of all of this: under
+NEED-04's Option C fold a value-only contribution never joins a callable group at all
+(`gfold_ok_homogeneous`, `gfold_ok_iff_compatible` in `RepeatedNameLaws`), and it is guarded in
 `RepeatedNameGuards` § The optional-callable trap (the former `retain` fold and its
 `retain_value_only_cannot_hide_a_conflict` were superseded, ALIAS-UNIFY-1).
 -/
@@ -409,11 +410,10 @@ theorem intransitive_identity_breaks_permutation (v : CountedResult) (x y z : Na
     (hac : sameRepeatedCallableIdentity a c = false) :
     gfold {} [⟨x, v, some a⟩, ⟨y, v, some b⟩, ⟨z, v, some c⟩] = .error .callable ∧
     gfold {} [⟨y, v, some b⟩, ⟨x, v, some a⟩, ⟨z, v, some c⟩] =
-      .ok { rep := some ⟨y, v, some b⟩, identity := some b, anchor := none,
-            pending := [⟨y, v, some b⟩, ⟨x, v, some a⟩, ⟨z, v, some c⟩] } := by
+      .ok { rep := some ⟨y, v, some b⟩, group := some (.callable b) } := by
   have hba : sameRepeatedCallableIdentity b a = true := by rw [same_identity_symm]; exact hab
   constructor
-  · simp [gfold, gstep, GState.conflictsWith, GState.withCallable, hab, hac]
-  · simp [gfold, gstep, GState.conflictsWith, GState.withCallable, hba, hbc]
+  · simp [gfold, gstep, hab, hac]
+  · simp [gfold, gstep, hba, hbc]
 
 end KatLang.CallableIdentityDomain

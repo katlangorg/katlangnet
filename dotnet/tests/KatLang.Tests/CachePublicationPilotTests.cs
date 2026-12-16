@@ -141,8 +141,8 @@ public class CachePublicationPilotTests
         "#guard cacheTotal case_root__p12 == some 0")]
     [InlineData(Explorer, "indexBig__p12", CachePilotCase.FailureAfterPublication, "err index",
         "#guard cacheEntries case_indexBig__p12 \"x\" == some 1|#guard cacheTotal case_indexBig__p12 == some 1")]
-    [InlineData(Explorer, "special__repeatedNameFailedThenValue", CachePilotCase.FailureBeforePublication, "err div0",
-        "#guard cacheEntries case_special__repeatedNameFailedThenValue \"Bad\" == some 0|#guard cacheTotal case_special__repeatedNameFailedThenValue == some 0")]
+    [InlineData(Explorer, "special__forwardByNameFailedArgument", CachePilotCase.FailureBeforePublication, "err div0",
+        "#guard cacheEntries case_special__forwardByNameFailedArgument \"Bad\" == some 0|#guard cacheTotal case_special__forwardByNameFailedArgument == some 0")]
     // Canonical language specification (hand-written expectations on the corpus cases).
     [InlineData(Spec, "property-value-boundary", CachePilotCase.SuccessWithEntries, "ok raw=S[S[10, 20], 10, 20, 997] n=4",
         "#guard cacheEntries case_property_value_boundary \"Coordinates\" == some 1|#guard cacheTotal case_property_value_boundary == some 1")]

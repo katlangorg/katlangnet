@@ -55,43 +55,69 @@ public sealed class NumericDisplayIndependentReviewTests
     }
 
     [Fact]
-    public async Task NestedCollectorSuffixes_KeepWrittenFirstOrLaterRichestWholeContribution()
+    public async Task NestedCollectorSuffixes_KeepTheFirstWrittenWholeContribution()
     {
+        const string definitions = "A = 1.000\nP((x, [x, *rest], x), x) = x.string\n" +
+            "T(x, x, x) = x.string\nN(x, x, x) = x\n";
         foreach (var (call, expected) in new[]
         {
             ("P((1.00, [1.0, 9, 8], 1), 1.000)", "'1.00'"),
-            ("P((1.00, [1.0, 9, 8], 1), A)", "'1.000'"),
-            ("T(1.0, A, 1.00)", "'1.000'"),
-            ("T(A, 1.0, A)", "'1.000'"),
+            // The explicit call passes A's value, so it joins the value group; the first written
+            // contribution is retained whole, wherever the call stands.
+            ("P((1.00, [1.0, 9, 8], 1), A())", "'1.00'"),
+            ("T(1.0, A(), 1.00)", "'1.0'"),
+            ("T(A(), 1.0, A())", "'1.000'"),
+            // One definition throughout is one identity.
+            ("T(A, A, A)", "'1.000'"),
             ("T(1.00, 1.0, 1)", "'1.00'"),
             ("N([(1.0, [2]), 7], [(1, [2.0]), 7.0], [(1.00, [2.00]), 7.00])",
                 "L[S[1.0, L[2]], 7]"),
         })
         {
-            var source = "A = 1.000\nP((x, [x, *rest], x), x) = x.string\n" +
-                "T(x, x, x) = x.string\nN(x, x, x) = x\n" + call;
+            var source = definitions + call;
             SourceProvenance.ParseValid(source);
             var observed = await SixRouteAgreement.OnEveryRouteAsync(source, NumericRepresentativeSelectionTests.Exact);
             Assert.Equal("ok", observed.Kind);
             Assert.Equal(expected, observed.Value);
         }
+
+        // The definition A beside the equal plain values is a mixture (NEED-04, Option C; until
+        // December 2026 A outranked them and supplied '1.000').
+        foreach (var call in new[] { "P((1.00, [1.0, 9, 8], 1), A)", "T(1.0, A, 1.00)", "T(A, 1.0, A)" })
+        {
+            var source = definitions + call;
+            SourceProvenance.ParseValid(source);
+            var observed = await SixRouteAgreement.OnEveryRouteAsync(source, NumericRepresentativeSelectionTests.Exact);
+            Assert.Equal("err", observed.Kind);
+            Assert.StartsWith(KatLangErrorCode.TypeMismatch + ":", Assert.Single(observed.Errors), StringComparison.Ordinal);
+        }
     }
 
-    // Owner follow-up: all permutations of this contribution set fail, while
+    // Owner follow-up: all permutations of a contribution set fail, while
     // NEED-04 reports the first violated contract in each written order. Each fixed
     // program must agree exactly across routes, including error details and effects.
+    // Under Option C (2026-12-16) the set {1, 2, A} shows both categories: two unequal
+    // values are ArityMismatch, and the definition A beside a value is TypeMismatch.
+    // The follow-up's original set {A, B, 2} now reports TypeMismatch in every order:
+    // the two identities conflict, or a definition stands beside the value 2.
     [Fact]
     public async Task MixedThreeContributionConflicts_ReportTheFirstExecutedContract()
     {
         const string prefix = "A = 1.0\nB = 1.00\nP(x, x, x) = x\n";
         foreach (var (arguments, code) in new[]
         {
+            ("1, 2, A", KatLangErrorCode.ArityMismatch),
+            ("2, 1, A", KatLangErrorCode.ArityMismatch),
+            ("1, A, 2", KatLangErrorCode.TypeMismatch),
+            ("2, A, 1", KatLangErrorCode.TypeMismatch),
+            ("A, 1, 2", KatLangErrorCode.TypeMismatch),
+            ("A, 2, 1", KatLangErrorCode.TypeMismatch),
             ("A, B, 2", KatLangErrorCode.TypeMismatch),
             ("B, A, 2", KatLangErrorCode.TypeMismatch),
-            ("A, 2, B", KatLangErrorCode.ArityMismatch),
-            ("B, 2, A", KatLangErrorCode.ArityMismatch),
-            ("2, A, B", KatLangErrorCode.ArityMismatch),
-            ("2, B, A", KatLangErrorCode.ArityMismatch),
+            ("A, 2, B", KatLangErrorCode.TypeMismatch),
+            ("B, 2, A", KatLangErrorCode.TypeMismatch),
+            ("2, A, B", KatLangErrorCode.TypeMismatch),
+            ("2, B, A", KatLangErrorCode.TypeMismatch),
         })
         {
             var source = prefix + "P(" + arguments + ")";

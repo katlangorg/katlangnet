@@ -33,9 +33,9 @@ work inside a channel (nested demands, cache publication, host effects) is not o
 Nothing here touches production: `EvalState` has no trace field, the evaluator never runs
 `TraceM`, and C# is unaffected.
 
-THE ORDERING BEHAVIOURS the schedule establishes (the numbers cited by the laws below; NEED-04
-is GROUP-AWARE since ALIAS-UNIFY-1, October 2026: a repeated occurrence projects CALLABLE first and
-demands VALUE only as its group requires, § Repeated names):
+THE ORDERING BEHAVIOURS the schedule establishes (the numbers cited by the laws below; under
+NEED-04 a repeated occurrence projects CALLABLE first and demands its own VALUE only when it is
+value-only in a group that compares values, § Repeated names):
 (1) a level's cardinality is checked before any of its patterns is inspected;
 (2) a level's sources are visited in written order;
 (3) a collector source is allocated before its pattern is bound;
@@ -252,45 +252,23 @@ state alone, never on the prefix. -/
 def TracesAs {α : Type} (x : TraceM α) (y : EvalM α) (events : EvalState → List NeedEvent) : Prop :=
   ∀ s tr, runTrace x ⟨s, tr⟩ = ((runEval y s).1, ⟨(runEval y s).2, tr ++ events s⟩)
 
-/-- THE EVENTS OF NEED-04's DATA-ANCHOR CHECK (`NeedBinder.checkAnchor`) over `cells`: the VALUE
-    demand of each cell in order, ended by a failed demand or the first disagreement with
-    `anchor`. -/
-def anchorEvents (k : NeedCapabilities EvalM) (anchor : CountedResult) : List Nat → EvalState → List NeedEvent
-  | [], _ => []
-  | cell :: rest, s =>
-    .value cell ::
-      match runEval (k.whole cell) s with
-      | (.error _, _) => []
-      | (.ok own, s1) => if own == anchor then anchorEvents k anchor rest s1 else []
-
-/-- THE SCHEDULE OF ONE REPEATED-NAME OCCURRENCE (NEED-04, group-aware), in the order the binder
-    invokes the capabilities, against the group's agreement state `group`: CALLABLE of the current
-    cell first; then
-    * for a callable-bearing contribution: nothing more on an identity conflict or without a data
-      anchor (the contribution waits), otherwise the anchor check of its own VALUE;
-    * for a value-only contribution: its own VALUE; then, only without an anchor, the anchor check
-      of every pending callable contribution, in occurrence order.
-    Every later event is conditional on the earlier outcomes — a failure or a disagreement ends the
-    occurrence's events. -/
-def repeatedNameEvents (k : NeedCapabilities EvalM) (address : Nat) (group : RepeatedGroup)
+/-- THE SCHEDULE OF ONE REPEATED-NAME OCCURRENCE (NEED-04, Option C), in the order the binder
+    invokes the capabilities, against the group's agreement state `group` (`none` at the name's
+    first occurrence): CALLABLE of the current cell first; then
+    * for a callable occurrence, and after a failed projection: nothing more — no VALUE of any
+      cell is demanded for a callable, whatever the group holds;
+    * for a value-only occurrence: nothing more when the group compares callable identities (the
+      mixed pair is rejected before the demand), otherwise its own VALUE.
+    No occurrence invokes a capability on another cell. -/
+def repeatedNameEvents (k : NeedCapabilities EvalM) (address : Nat) (group : Option RepeatedGroup)
     (s : EvalState) : List NeedEvent :=
   .callable address ::
     match runEval (k.callable address) s with
-    | (.error _, _) => []
-    | (.ok (some identity), s1) =>
-      if group.conflictsWith identity then []
-      else
-        match group.anchor with
-        | some anchor => anchorEvents k anchor [address] s1
-        | none => []
-    | (.ok none, s1) =>
-      .value address ::
-        match runEval (k.whole address) s1 with
-        | (.error _, _) => []
-        | (.ok own, s2) =>
-          match group.anchor with
-          | some _ => []
-          | none => anchorEvents k own group.pending s2
+    | (.ok none, _) =>
+      match group with
+      | some (.callable _) => []
+      | _ => [.value address]
+    | _ => []
 
 /-- One name occurrence: a non-repeated name emits NOTHING; a repeated one follows
     `repeatedNameEvents` against its group's agreement state in the binding so far. -/
@@ -439,26 +417,6 @@ theorem traced_ready (k : NeedCapabilities EvalM) (items : List Result) :
       (readyCells k items) (readyEvents k items) :=
   traced_ready_loop k items []
 
-/-- The data-anchor check traced: exactly `anchorEvents`. -/
-theorem traced_checkAnchor (k : NeedCapabilities EvalM) (name : Ident) (anchor : CountedResult)
-    (family : Bool) (cells : List Nat) :
-    TracesAs (NeedBinder.checkAnchor (traced k) name anchor family cells)
-      (NeedBinder.checkAnchor k name anchor family cells) (anchorEvents k anchor cells) := by
-  induction cells with
-  | nil => intro s tr; simp [NeedBinder.checkAnchor, anchorEvents]
-  | cons cell rest ih =>
-    intro s tr
-    simp only [NeedBinder.checkAnchor, anchorEvents, runTrace_bind, runEval_bind, runTrace_whole]
-    rcases h1 : runEval (k.whole cell) s with ⟨_ | own, s1⟩
-    · simp
-    · simp only [thenRun_ok]
-      by_cases hagree : (own == anchor) = true
-      · simp only [hagree, ↓reduceIte]
-        rw [ih s1 (tr ++ [NeedEvent.value cell])]
-        simp
-      · simp only [hagree, Bool.false_eq_true, ↓reduceIte]
-        cases family <;> simp
-
 theorem traced_name (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (repeated : List Ident)
     (bound : NeedBindState) (family : Bool) :
     TracesAs (NeedBinder.bindName (traced k) name address repeated bound family)
@@ -470,34 +428,27 @@ theorem traced_name (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) 
       runEval_bind, runTrace_callable]
     rcases h1 : runEval (k.callable address) s with ⟨_ | (_ | identity), s1⟩
     · simp
-    · simp only [thenRun_ok, runTrace_bind, runEval_bind, runTrace_whole]
-      rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩
-      · simp
-      · simp only [thenRun_ok]
-        cases ha : (bound.groupOf name).anchor with
-        | some anchor =>
+    · simp only [thenRun_ok]
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · simp only [runTrace_bind, runEval_bind, runTrace_whole]
+        rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩ <;> simp
+      · cases family <;> simp [NeedBinder.repeatedMismatch]
+      · simp only [runTrace_bind, runEval_bind, runTrace_whole]
+        rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩
+        · simp
+        · simp only [thenRun_ok]
           by_cases hagree : (own == anchor) = true
           · simp [hagree]
           · simp only [hagree, Bool.false_eq_true, ↓reduceIte]
             cases family <;> simp [NeedBinder.repeatedMismatch]
-        | none =>
-          simp only [runTrace_bind, runEval_bind]
-          rw [traced_checkAnchor k name own family (bound.groupOf name).pending s2
-            (tr ++ [NeedEvent.callable address] ++ [NeedEvent.value address])]
-          rcases h3 : runEval (NeedBinder.checkAnchor k name own family (bound.groupOf name).pending) s2
-            with ⟨_ | (_ | _), s3⟩ <;> simp
     · simp only [thenRun_ok]
-      by_cases hc : (bound.groupOf name).conflictsWith identity = true
-      · simp only [hc, ↓reduceIte]
-        cases family <;> simp [NeedBinder.repeatedMismatch]
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        cases ha : (bound.groupOf name).anchor with
-        | some anchor =>
-          simp only [runTrace_bind, runEval_bind]
-          rw [traced_checkAnchor k name anchor family [address] s1 (tr ++ [NeedEvent.callable address])]
-          rcases h3 : runEval (NeedBinder.checkAnchor k name anchor family [address]) s1
-            with ⟨_ | (_ | _), s3⟩ <;> simp
-        | none => simp
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · simp
+      · by_cases hc : sameRepeatedCallableIdentity earlier identity = true
+        · simp [hc]
+        · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+          cases family <;> simp [NeedBinder.repeatedMismatch]
+      · cases family <;> simp [NeedBinder.repeatedMismatch]
   · have hr' : repeated.contains name = false := by simpa using hr
     simp only [NeedBinder.bindName, hr', Bool.false_eq_true, ↓reduceIte, nameEvents]
     simp
@@ -868,8 +819,8 @@ theorem literal_mismatch_is_none_in_both_modes (k : NeedCapabilities EvalM) (lit
   simp [NeedBinder.bindOne, hv, hm]
 
 /-- Whether an occurrence INSPECTS its cell by demanding its VALUE FIRST: every literal and
-    structural pattern. A repeated name's occurrence projects its CALLABLE first (NEED-04,
-    group-aware; § Repeated names), and a META capture (CallReference S1) reifies its cell without
+    structural pattern. A repeated name's occurrence projects its CALLABLE first (NEED-04;
+    § Repeated names), and a META capture (CallReference S1) reifies its cell without
     demanding it, so neither is an inspection in this sense. `repeated` is kept for the callers'
     uniform shape. -/
 def inspectsAt (_repeated : List Ident) : NeedPattern → Bool
@@ -1007,76 +958,66 @@ theorem traced_nested_count_rejected_after_ready_allocation (k : NeedCapabilitie
     | (subst hk; cases family <;>
         simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, ha, NeedBinder.cardinalityGate, hrej])
 
-/-! ### Repeated names: the order, the representative, the verdict (NEED-04, group-aware) -/
+/-! ### Repeated names: the order, the representative, the verdict (NEED-04, Option C) -/
 
 /-- EVERY REPEATED OCCURRENCE PROJECTS ITS CELL'S CALLABLE FIRST: its events begin with that one
     CALLABLE event, before any VALUE demand of any cell. -/
 theorem repeated_occurrence_projects_its_cell_first (k : NeedCapabilities EvalM) (address : Nat)
-    (group : RepeatedGroup) (s : EvalState) :
+    (group : Option RepeatedGroup) (s : EvalState) :
     ∃ rest, repeatedNameEvents k address group s = .callable address :: rest :=
   ⟨_, rfl⟩
 
-/-- REFERENCE-GROUP INERTNESS (NEED-04): a callable-bearing contribution to a group without a data
-    anchor is ONE CALLABLE event — no VALUE capability is invoked on any cell. -/
-theorem reference_contribution_without_anchor_demands_nothing (k : NeedCapabilities EvalM)
-    (address : Nat) (group : RepeatedGroup) (s s1 : EvalState) (identity : Algorithm)
-    (hp : runEval (k.callable address) s = (.ok (some identity), s1)) (ha : group.anchor = none) :
+/-- A CALLABLE OCCURRENCE DEMANDS NOTHING (NEED-04): whatever the group holds — the name's first
+    occurrence, an agreeing identity, an identity conflict or a mixed pair — a callable occurrence
+    is ONE CALLABLE event. No VALUE capability is invoked on any cell. -/
+theorem callable_occurrence_demands_nothing (k : NeedCapabilities EvalM)
+    (address : Nat) (group : Option RepeatedGroup) (s s1 : EvalState) (identity : Algorithm)
+    (hp : runEval (k.callable address) s = (.ok (some identity), s1)) :
     repeatedNameEvents k address group s = [.callable address] := by
-  simp only [repeatedNameEvents, hp, ha]
-  split <;> rfl
+  simp only [repeatedNameEvents, hp]
 
-/-- An anchor check's events are a PREFIX of the cells' VALUE events in order. -/
-theorem anchorEvents_prefix (k : NeedCapabilities EvalM) (anchor : CountedResult) (cells : List Nat)
-    (s : EvalState) : anchorEvents k anchor cells s <+: cells.map NeedEvent.value := by
-  induction cells generalizing s with
-  | nil => exact List.prefix_refl _
-  | cons cell rest ih =>
-    simp only [anchorEvents, List.map_cons]
-    rcases runEval (k.whole cell) s with ⟨_ | own, s1⟩
-    · exact ⟨rest.map NeedEvent.value, rfl⟩
-    · dsimp only
-      by_cases h : (own == anchor) = true
-      · rw [ite_eq_left h]
-        exact (List.prefix_cons_inj _).mpr (ih s1)
-      · rw [ite_eq_right h]
-        exact ⟨rest.map NeedEvent.value, rfl⟩
+/-- A MIXED PAIR IS REJECTED BEFORE ITS VALUE DEMAND (NEED-04): a value-only occurrence of a group
+    that compares callable identities is ONE CALLABLE event — its own VALUE is not demanded, and
+    neither is the callable's. -/
+theorem value_occurrence_of_a_callable_group_demands_nothing (k : NeedCapabilities EvalM)
+    (address : Nat) (earlier : Algorithm) (s s1 : EvalState)
+    (hp : runEval (k.callable address) s = (.ok none, s1)) :
+    repeatedNameEvents k address (some (.callable earlier)) s = [.callable address] := by
+  simp only [repeatedNameEvents, hp]
+
+/-- A VALUE-ONLY OCCURRENCE OF A VALUE GROUP, the name's first occurrence included, demands its
+    own VALUE at its turn, directly after its projection, and nothing else. -/
+theorem value_occurrence_demands_its_own_value (k : NeedCapabilities EvalM)
+    (address : Nat) (group : Option RepeatedGroup) (s s1 : EvalState)
+    (hp : runEval (k.callable address) s = (.ok none, s1))
+    (hg : ∀ earlier, group ≠ some (.callable earlier)) :
+    repeatedNameEvents k address group s = [.callable address, .value address] := by
+  simp only [repeatedNameEvents, hp]
 
 /-- A repeated occurrence's events are always a PREFIX of the one canonical order
-    CALLABLE(current), VALUE(current), then the VALUE of each pending callable contribution in
-    occurrence order: never reordered, never repeated, cut short only by an earlier outcome. -/
+    CALLABLE(current), VALUE(current): never reordered, never repeated, never about another
+    cell, cut short only by an earlier outcome. -/
 theorem repeated_events_are_a_prefix_of_the_canonical_order (k : NeedCapabilities EvalM)
-    (address : Nat) (group : RepeatedGroup) (s : EvalState) :
-    repeatedNameEvents k address group s <+:
-      .callable address :: .value address :: group.pending.map NeedEvent.value := by
+    (address : Nat) (group : Option RepeatedGroup) (s : EvalState) :
+    repeatedNameEvents k address group s <+: [.callable address, .value address] := by
   unfold repeatedNameEvents
   refine (List.prefix_cons_inj _).mpr ?_
   rcases runEval (k.callable address) s with ⟨_ | (_ | identity), s1⟩
   · exact List.nil_prefix
-  · dsimp only
-    refine (List.prefix_cons_inj _).mpr ?_
-    rcases runEval (k.whole address) s1 with ⟨_ | own, s2⟩
+  · rcases group with _ | (earlier | anchor)
+    · exact List.prefix_refl _
     · exact List.nil_prefix
-    · dsimp only
-      cases group.anchor with
-      | some _ => exact List.nil_prefix
-      | none => exact anchorEvents_prefix k own group.pending s2
-  · dsimp only
-    split
-    · exact List.nil_prefix
-    · cases hanc : group.anchor with
-      | none => exact List.nil_prefix
-      | some anchor =>
-        have hp := anchorEvents_prefix k anchor [address] s1
-        simp only [List.map_cons, List.map_nil] at hp
-        exact hp.trans (List.prefix_cons_inj _ |>.mpr List.nil_prefix)
+    · exact List.prefix_refl _
+  · exact List.nil_prefix
 
-/-- THE REPEATED-NAME BINDING LAW (NEED-04, group-aware), production: an occurrence of a repeated
-    name projects its own CALLABLE; a callable-bearing contribution is compared with the group's
-    identity (a conflict: the family non-match or the type error, with no VALUE demand) and, only
-    once the group has a data anchor, its own VALUE is checked against the anchor; a value-only
-    contribution demands its own VALUE, compares it with the anchor or, as the group's first one,
-    checks every pending callable contribution's own VALUE against it in occurrence order. Every
-    failure is final, in the state it left. `sameRepeatedCallableIdentity` stays symbolic. -/
+/-- THE REPEATED-NAME BINDING LAW (NEED-04, Option C), production: an occurrence of a repeated
+    name projects its own CALLABLE. The name's FIRST occurrence is the binding and chooses the
+    comparison: a callable one records its identity with no VALUE demand, a value-only one
+    demands its own VALUE and records it. A later callable occurrence must carry the recorded
+    identity, a later value-only one must demand a VALUE equal to the recorded one, and an
+    occurrence of the other kind is the mixed-pair incompatibility with no VALUE demand. An
+    incompatibility is the family non-match or its own error. Every failure is final, in the
+    state it left. `sameRepeatedCallableIdentity` stays symbolic. -/
 theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (address : Nat)
     (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s : EvalState)
     (hr : repeated.contains name = true) :
@@ -1084,98 +1025,88 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
       = match runEval (k.callable address) s with
         | (.error e, t) => (.error e, t)
         | (.ok (some identity), s1) =>
-          if (bound.groupOf name).conflictsWith identity = true then
-            (if family then .ok none
+          match bound.groupOf name with
+          | none => (.ok (some (bound.withFirst name address (.callable identity))), s1)
+          | some (.callable earlier) =>
+            if sameRepeatedCallableIdentity earlier identity = true then (.ok (some bound), s1)
+            else (if family then .ok none
               else .error (Error.typeMismatch "Repeated bind equality requires the same callable identity"), s1)
-          else
-            match (bound.groupOf name).anchor with
-            | some anchor =>
-              match runEval (NeedBinder.checkAnchor k name anchor family [address]) s1 with
-              | (.error e, t) => (.error e, t)
-              | (.ok agreed, t) =>
-                (.ok (if agreed then some (bound.withCallable name address identity) else none), t)
-            | none => (.ok (some (bound.withCallable name address identity)), s1)
+          | some (.value _) =>
+            (if family then .ok none
+              else .error (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value"), s1)
         | (.ok none, s1) =>
-          match runEval (k.whole address) s1 with
-          | (.error e, t) => (.error e, t)
-          | (.ok own, s2) =>
-            match (bound.groupOf name).anchor with
-            | some anchor =>
+          match bound.groupOf name with
+          | some (.callable _) =>
+            (if family then .ok none
+              else .error (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value"), s1)
+          | some (.value anchor) =>
+            match runEval (k.whole address) s1 with
+            | (.error e, t) => (.error e, t)
+            | (.ok own, s2) =>
               if (own == anchor) = true then (.ok (some bound), s2)
               else (if family then .ok none
                 else .error (Error.withContext (repeatedParameterContext name) Error.badArity), s2)
-            | none =>
-              match runEval (NeedBinder.checkAnchor k name own family (bound.groupOf name).pending) s2 with
-              | (.error e, t) => (.error e, t)
-              | (.ok agreed, t) =>
-                (.ok (if agreed then some (bound.withAnchor name address own) else none), t) := by
+          | none =>
+            match runEval (k.whole address) s1 with
+            | (.error e, t) => (.error e, t)
+            | (.ok own, s2) => (.ok (some (bound.withFirst name address (.value own))), s2) := by
   simp only [NeedBinder.bindName, hr, ↓reduceIte, runEval_bind]
   rcases h1 : runEval (k.callable address) s with ⟨_ | (_ | identity), s1⟩
   · simp
-  · simp only [thenRun_ok, runEval_bind]
-    rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩
-    · simp
-    · simp only [thenRun_ok]
-      cases ha : (bound.groupOf name).anchor with
-      | some anchor =>
+  · simp only [thenRun_ok]
+    rcases hg : bound.groupOf name with _ | (earlier | anchor)
+    · simp only [runEval_bind]
+      rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩ <;> simp
+    · cases family <;> simp [NeedBinder.repeatedMismatch]
+    · simp only [runEval_bind]
+      rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩
+      · simp
+      · simp only [thenRun_ok]
         by_cases hagree : (own == anchor) = true
         · simp [hagree]
         · simp only [hagree, Bool.false_eq_true, ↓reduceIte]
           cases family <;> simp [NeedBinder.repeatedMismatch]
-      | none =>
-        simp only [runEval_bind]
-        rcases h3 : runEval (NeedBinder.checkAnchor k name own family (bound.groupOf name).pending) s2
-          with ⟨_ | (_ | _), s3⟩ <;> simp
   · simp only [thenRun_ok]
-    by_cases hc : (bound.groupOf name).conflictsWith identity = true
-    · simp only [hc, ↓reduceIte]
-      cases family <;> simp [NeedBinder.repeatedMismatch]
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      cases ha : (bound.groupOf name).anchor with
-      | some anchor =>
-        simp only [runEval_bind]
-        rcases h3 : runEval (NeedBinder.checkAnchor k name anchor family [address]) s1
-          with ⟨_ | (_ | _), s3⟩ <;> simp
-      | none => simp
-
-/-- THE DATA-ANCHOR CHECK, production: over cells whose VALUE demands succeed, `true` exactly when
-    every one agrees with the anchor; otherwise the first disagreement is the family's `false` or
-    the repeated-parameter `badArity`; the first failed demand is final. -/
-theorem checkAnchor_run (k : NeedCapabilities EvalM) (name : Ident) (anchor : CountedResult)
-    (family : Bool) (cell : Nat) (rest : List Nat) (s : EvalState) :
-    runEval (NeedBinder.checkAnchor k name anchor family (cell :: rest)) s
-      = match runEval (k.whole cell) s with
-        | (.error e, t) => (.error e, t)
-        | (.ok own, t) =>
-          if (own == anchor) = true then runEval (NeedBinder.checkAnchor k name anchor family rest) t
-          else (if family then .ok false
-            else .error (Error.withContext (repeatedParameterContext name) Error.badArity), t) := by
-  simp only [NeedBinder.checkAnchor, runEval_bind]
-  rcases runEval (k.whole cell) s with ⟨_ | own, t⟩
-  · simp
-  · simp only [thenRun_ok]
-    by_cases h : (own == anchor) = true
-    · simp [h]
-    · simp only [h, Bool.false_eq_true, ↓reduceIte]
-      cases family <;> simp
+    rcases hg : bound.groupOf name with _ | (earlier | anchor)
+    · simp
+    · by_cases hc : sameRepeatedCallableIdentity earlier identity = true
+      · simp [hc]
+      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+        cases family <;> simp [NeedBinder.repeatedMismatch]
+    · cases family <;> simp [NeedBinder.repeatedMismatch]
 
 /-- THE FAILURE POINTS OF A REPEATED OCCURRENCE: a failed CALLABLE projection is final after its one
-    CALLABLE event (never absence); an identity conflict ends the occurrence after that event,
-    before any VALUE demand, as the family non-match or the type error; a value-only contribution's
-    failed VALUE demand is final after its CALLABLE and VALUE events. -/
+    CALLABLE event (never absence); an identity conflict and a mixed pair, in either order, end the
+    occurrence after that event, before any VALUE demand, as the family non-match or the type
+    error; a value-only occurrence's failed VALUE demand is final after its CALLABLE and VALUE
+    events. -/
 theorem traced_repeated_failure_points (k : NeedCapabilities EvalM) (name : Ident) (address : Nat)
     (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s : EvalState) (tr : List NeedEvent)
     (hr : repeated.contains name = true) :
     (∀ e t, runEval (k.callable address) s = (.error e, t) →
       runTrace (NeedBinder.bindName (traced k) name address repeated bound family) ⟨s, tr⟩
         = (.error e, ⟨t, tr ++ [.callable address]⟩))
-    ∧ (∀ identity s1, runEval (k.callable address) s = (.ok (some identity), s1) →
-      (bound.groupOf name).conflictsWith identity = true →
+    ∧ (∀ identity earlier s1, runEval (k.callable address) s = (.ok (some identity), s1) →
+      bound.groupOf name = some (.callable earlier) →
+      sameRepeatedCallableIdentity earlier identity = false →
       runTrace (NeedBinder.bindName (traced k) name address repeated bound family) ⟨s, tr⟩
         = (if family then .ok none
             else .error (Error.typeMismatch "Repeated bind equality requires the same callable identity"),
           ⟨s1, tr ++ [.callable address]⟩))
+    ∧ (∀ identity anchor s1, runEval (k.callable address) s = (.ok (some identity), s1) →
+      bound.groupOf name = some (.value anchor) →
+      runTrace (NeedBinder.bindName (traced k) name address repeated bound family) ⟨s, tr⟩
+        = (if family then .ok none
+            else .error (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value"),
+          ⟨s1, tr ++ [.callable address]⟩))
+    ∧ (∀ earlier s1, runEval (k.callable address) s = (.ok none, s1) →
+      bound.groupOf name = some (.callable earlier) →
+      runTrace (NeedBinder.bindName (traced k) name address repeated bound family) ⟨s, tr⟩
+        = (if family then .ok none
+            else .error (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value"),
+          ⟨s1, tr ++ [.callable address]⟩))
     ∧ (∀ s1 e t, runEval (k.callable address) s = (.ok none, s1) →
+      (∀ earlier, bound.groupOf name ≠ some (.callable earlier)) →
       runEval (k.whole address) s1 = (.error e, t) →
       runTrace (NeedBinder.bindName (traced k) name address repeated bound family) ⟨s, tr⟩
         = (.error e, ⟨t, tr ++ [.callable address, .value address]⟩)) := by
@@ -1184,13 +1115,21 @@ theorem traced_repeated_failure_points (k : NeedCapabilities EvalM) (name : Iden
       = repeatedNameEvents k address (bound.groupOf name) s := by
     simp only [nameEvents, hr, ↓reduceIte]
   rw [hn, repeated_name_binding k name address repeated bound family s hr] at base
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro e t h1
     rw [base]; simp [repeatedNameEvents, h1]
-  · intro identity s1 h1 hc
-    rw [base]; cases family <;> simp [repeatedNameEvents, h1, hc]
-  · intro s1 e t h1 h2
-    rw [base]; simp [repeatedNameEvents, h1, h2]
+  · intro identity earlier s1 h1 hg hc
+    rw [base]; cases family <;> simp [repeatedNameEvents, h1, hg, hc]
+  · intro identity anchor s1 h1 hg
+    rw [base]; cases family <;> simp [repeatedNameEvents, h1, hg]
+  · intro earlier s1 h1 hg
+    rw [base]; cases family <;> simp [repeatedNameEvents, h1, hg]
+  · intro s1 e t h1 hg h2
+    rw [base]
+    rcases hgr : bound.groupOf name with _ | (earlier | anchor)
+    · simp [repeatedNameEvents, h1, h2]
+    · exact absurd hgr (hg earlier)
+    · simp [repeatedNameEvents, h1, h2]
 
 /-- A MISSING SOURCE is the binder's own `badArity`, before any event and with no state change
     (unreachable on validated signatures: the cardinality gate excludes it). -/

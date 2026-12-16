@@ -5277,23 +5277,32 @@ def inclusiveRange (start stop : Int) : List Int :=
   else
     (List.range (Int.toNat (start - stop + 1))).map (fun i => start - Int.ofNat i)
 
-/-- Insert an integer into an ascending sorted list, preserving duplicates. -/
-def insertIntAsc (value : Int) : List Int -> List Int
+/-- Insert an integer into a sorted list, before the first item it `mayPrecede`, preserving
+    duplicates. Both directions let an integer precede an equal one, so it goes before every
+    equal item. -/
+def insertIntBy (mayPrecede : Int -> Int -> Bool) (value : Int) : List Int -> List Int
   | [] => [value]
   | head :: tail =>
-      if value <= head then
+      if mayPrecede value head then
         value :: head :: tail
       else
-        head :: insertIntAsc value tail
+        head :: insertIntBy mayPrecede value tail
 
-/-- Ascending numeric sort used by `order` and `orderDesc`. -/
-def sortIntsAsc : List Int -> List Int
+/-- The stable insertion sort of both directions. Each item is inserted into the sorted items
+    that follow it in the input, so the earlier of two equal items comes first. -/
+def sortIntsBy (mayPrecede : Int -> Int -> Bool) : List Int -> List Int
   | [] => []
-  | head :: tail => insertIntAsc head (sortIntsAsc tail)
+  | head :: tail => insertIntBy mayPrecede head (sortIntsBy mayPrecede tail)
 
-/-- Descending numeric sort used by `orderDesc`. -/
+/-- Stable ascending numeric sort used by `order`. -/
+def sortIntsAsc (xs : List Int) : List Int :=
+  sortIntsBy (fun value item => decide (value <= item)) xs
+
+/-- Stable descending numeric sort used by `orderDesc` (COLL-06). Equal items keep their input
+    order in this direction too, which reversing `sortIntsAsc` would not. Equal integers are
+    indistinguishable in this model: only the runtime's Decimal128 representations show it. -/
 def sortIntsDesc (xs : List Int) : List Int :=
-  (sortIntsAsc xs).reverse
+  sortIntsBy (fun value item => decide (value >= item)) xs
 
 /-- One call item of a collection builtin: the supplied cell it reads, its written slot, and what
     its VALUE demand established. C#: `Evaluator.VariadicCallItem`. -/
@@ -7303,8 +7312,8 @@ def expectPreparedNumericItems (b : Builtin)
 
 /-- Evaluate `order(collection)`.
     `order` eagerly evaluates the full top-level collection, sorts its numeric
-    items ascending, preserves duplicates, and materializes the sorted items
-    as one list value.
+    items ascending, preserves duplicates, keeps equal items in input order, and
+    materializes the sorted items as one list value.
 
     Each top-level collection element must be exactly one atomic numeric
     value. Sequence values are not flattened or recursively inspected, and
@@ -7315,8 +7324,8 @@ def evalOrderCounted (numbers : List Int) : EvalM CountedResult := do
 
 /-- Evaluate `orderDesc(collection)`.
     `orderDesc` eagerly evaluates the full top-level collection, sorts its
-    numeric items descending, preserves duplicates, and materializes the
-    sorted items as one list value.
+    numeric items descending, preserves duplicates, keeps equal items in input
+    order, and materializes the sorted items as one list value.
 
     Each top-level collection element must be exactly one atomic numeric
     value. Sequence values are not flattened or recursively inspected, and
@@ -9074,23 +9083,17 @@ def needRepeatedNames (patterns : List NeedPattern) : List Ident :=
   let names := patterns.flatMap NeedPattern.names
   names.eraseDups.filter (fun name => (names.filter (· == name)).length > 1)
 
-/-- NEED-04 (group-aware, ALIAS-UNIFY-1, October 2026): the binder-local AGREEMENT STATE of one
+/-- NEED-04 (owner decision of 2026-12-16, Option C): the binder-local AGREEMENT STATE of one
     repeated name during ONE binding — never a parameter, a `Result`, an `EvalState` field or a
-    second cell. `identity` is the normalized structural identity of the group's FIRST
-    callable-bearing contribution, `anchor` the counted VALUE of its FIRST value-only contribution,
-    and `pending` the earlier callable-bearing contributions whose own counted VALUE no anchor has
-    checked yet, in occurrence order (empty once an anchor exists). C#: `Evaluator.RepeatedGroup`. -/
-structure RepeatedGroup where
-  identity : Option Algorithm := none
-  anchor : Option CountedResult := none
-  pending : List Nat := []
+    second cell. The group's FIRST occurrence chooses the one comparison every later occurrence
+    must pass: `callable identity` when that occurrence carries a callable identity (its
+    normalized structural identity; no VALUE is demanded for the group), `value anchor` when it is
+    value-only (its whole counted VALUE). A group never holds both, and an occurrence of the other
+    kind is incompatible. C#: `Evaluator.RepeatedGroup`. -/
+inductive RepeatedGroup where
+  | callable (identity : Algorithm)
+  | value (anchor : CountedResult)
   deriving Repr
-
-/-- Whether a callable-bearing contribution conflicts with the group's first identity. -/
-def RepeatedGroup.conflictsWith (group : RepeatedGroup) (identity : Algorithm) : Bool :=
-  match group.identity with
-  | some earlier => !sameRepeatedCallableIdentity earlier identity
-  | none => false
 
 /-- What the binder threads through one head: the bound REPRESENTATIVES (original addresses — the
     production `NeedEnv` a binding returns) and the agreement state of the head's repeated names.
@@ -9104,37 +9107,21 @@ structure NeedBindState where
 def NeedEnv.rebind (bound : NeedEnv) (name : Ident) (address : Nat) : NeedEnv :=
   bound.filter (fun entry => entry.fst != name) ++ [(name, address)]
 
-/-- The agreement state of `name` so far (empty before its first occurrence). -/
-def NeedBindState.groupOf (state : NeedBindState) (name : Ident) : RepeatedGroup :=
-  (lookupAssoc name state.groups).getD {}
-
-/-- The state with `name`'s group replaced. -/
-def NeedBindState.setGroup (state : NeedBindState) (name : Ident) (group : RepeatedGroup) : NeedBindState :=
-  { state with groups := state.groups.filter (fun entry => entry.fst != name) ++ [(name, group)] }
+/-- The agreement state of `name` so far (`none` before its first occurrence). -/
+def NeedBindState.groupOf (state : NeedBindState) (name : Ident) : Option RepeatedGroup :=
+  lookupAssoc name state.groups
 
 /-- A non-repeated name: its one cell is its binding. -/
 def NeedBindState.withPlain (state : NeedBindState) (name : Ident) (address : Nat) : NeedBindState :=
   { state with bound := state.bound.rebind name address }
 
-/-- An agreed callable-bearing contribution at `address` with identity `identity`: the group's
-    first callable contribution becomes the representative (it outranks a value-only one) and
-    records the identity; without an anchor the cell waits as a pending VALUE obligation. -/
-def NeedBindState.withCallable (state : NeedBindState) (name : Ident) (address : Nat)
-    (identity : Algorithm) : NeedBindState :=
-  let group := state.groupOf name
-  let bound := if group.identity.isSome then state.bound else state.bound.rebind name address
-  let pending := if group.anchor.isSome then group.pending else group.pending ++ [address]
-  { state with bound := bound }.setGroup name
-    { group with identity := group.identity <|> some identity, pending := pending }
-
-/-- The group's FIRST value-only contribution at `address`, of counted VALUE `anchor`, after every
-    pending callable contribution agreed with it: it anchors the group, the pending obligations are
-    released, and it is the representative unless an earlier callable contribution is. -/
-def NeedBindState.withAnchor (state : NeedBindState) (name : Ident) (address : Nat)
-    (anchor : CountedResult) : NeedBindState :=
-  let group := state.groupOf name
-  let bound := if group.identity.isSome then state.bound else state.bound.rebind name address
-  { state with bound := bound }.setGroup name { group with anchor := some anchor, pending := [] }
+/-- The FIRST occurrence of a repeated name, at `address`: its original cell is the name's
+    binding — every later agreeing occurrence leaves it in place — and `group` records the
+    comparison it chose. -/
+def NeedBindState.withFirst (state : NeedBindState) (name : Ident) (address : Nat)
+    (group : RepeatedGroup) : NeedBindState :=
+  { bound := state.bound.rebind name address
+    groups := state.groups.filter (fun entry => entry.fst != name) ++ [(name, group)] }
 
 /-! The generic Model-C binder core (R3). Every definition here is the ONE implementation of
     its production namesake below (`chooseBranch`, the clause search, has none: it is reached
@@ -9175,58 +9162,46 @@ def cardinalityGate {β : Type} (patterns : List NeedPattern) (count : Nat) (fam
 def repeatedMismatch (family : Bool) (error : Error) : m (Option NeedBindState) :=
   if family then pure none else throw error
 
-/-- NEED-04's DATA-ANCHOR CHECK: the own counted VALUE of each cell of `cells`, demanded in
-    order, against the group's anchor `anchor` (value AND emitted count). `true` when every one
-    agrees; the first disagreement is the agreement's `badArity` under the repeated-parameter
-    context (a family attempt's `false`, its non-match); the first demand failure propagates and
-    nothing after it is demanded. -/
-def checkAnchor (capabilities : NeedCapabilities m) (name : Ident) (anchor : CountedResult)
-    (family : Bool) : List Nat → m Bool
-  | [] => pure true
-  | cell :: rest => do
-      let own <- capabilities.whole cell
-      if own == anchor then checkAnchor capabilities name anchor family rest
-      else if family then pure false
-      else throw (Error.withContext (repeatedParameterContext name) Error.badArity)
-
-/-- One occurrence of a binder name (NEED-04, group-aware: ALIAS-UNIFY-1, October 2026). A
+/-- One occurrence of a binder name (NEED-04; owner decision of 2026-12-16, Option C). A
     non-repeated name transports its cell and invokes nothing. At EVERY occurrence of a REPEATED
     name, the first included, the binder projects that cell's CALLABLE first (a projection
-    failure propagates — it is never absence):
-    * a CALLABLE-BEARING contribution is compared by its normalized structural identity with the
-      group's first one (a conflict is the `typeMismatch` before any VALUE demand); while the group
-      has no value-only contribution its own VALUE is NOT demanded — it waits as a pending
-      obligation — and once the group has a data anchor its own counted VALUE is demanded and
-      compared with the anchor at once;
-    * a VALUE-ONLY contribution demands its own counted VALUE: the first one is the group's ANCHOR
-      and then checks every pending callable contribution's own counted VALUE in occurrence order
-      (`checkAnchor`), a later one is compared with the anchor.
-    The binding is the FIRST callable-bearing original cell when there is one, otherwise the first
-    value-only one — an original supplied or allocated cell, never a synthesized pairing.
-    Successful incompatibility is a family's non-match; every failure propagates. Production:
+    failure propagates — it is never absence). The group's FIRST occurrence chooses the
+    comparison and is the binding, an original supplied or allocated cell with everything it
+    carries:
+    * a CALLABLE first occurrence records its normalized structural identity and demands no
+      VALUE; a later callable occurrence must carry the same identity (a conflict is the
+      `typeMismatch`), and no occurrence's VALUE is demanded for the group;
+    * a VALUE-ONLY first occurrence demands its own whole counted VALUE at its turn and records
+      it; a later value-only occurrence demands its own and must equal it (the `badArity` under
+      the repeated-parameter context);
+    * an occurrence of the OTHER kind is incompatible as soon as its projection shows it — the
+      `typeMismatch`, before any VALUE demand of that occurrence. A callable is never compared
+      with a value, whatever the callable would compute.
+    An incompatibility is a family's non-match; every failure propagates. Production:
     `bindNeedName`. C#: `Evaluator.BindAcceptedNeedPatterns`. -/
 def bindName (capabilities : NeedCapabilities m) (name : Ident) (address : Nat)
     (repeated : List Ident) (state : NeedBindState) (family : Bool) : m (Option NeedBindState) :=
   if repeated.contains name then do
-    let group := state.groupOf name
     match <- capabilities.callable address with
     | some identity =>
-        if group.conflictsWith identity then
-          repeatedMismatch family (Error.typeMismatch "Repeated bind equality requires the same callable identity")
-        else do
-          let agreed <- match group.anchor with
-            | some anchor => checkAnchor capabilities name anchor family [address]
-            | none => pure true
-          if agreed then pure (some (state.withCallable name address identity)) else pure none
-    | none => do
-        let own <- capabilities.whole address
-        match group.anchor with
-        | some anchor =>
+        match state.groupOf name with
+        | none => pure (some (state.withFirst name address (.callable identity)))
+        | some (.callable earlier) =>
+            if sameRepeatedCallableIdentity earlier identity then pure (some state)
+            else repeatedMismatch family (Error.typeMismatch "Repeated bind equality requires the same callable identity")
+        | some (.value _) =>
+            repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
+    | none =>
+        match state.groupOf name with
+        | some (.callable _) =>
+            repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
+        | some (.value anchor) => do
+            let own <- capabilities.whole address
             if own == anchor then pure (some state)
             else repeatedMismatch family (Error.withContext (repeatedParameterContext name) Error.badArity)
         | none => do
-            let agreed <- checkAnchor capabilities name own family group.pending
-            if agreed then pure (some (state.withAnchor name address own)) else pure none
+            let own <- capabilities.whole address
+            pure (some (state.withFirst name address (.value own)))
   else pure (some (state.withPlain name address))
 
 /-- THE READ A STRUCTURAL PATTERN OPENS ITS CELL THROUGH (issue #204): a LIST pattern and the
@@ -9340,7 +9315,7 @@ def needCardinalityGate {β : Type} (patterns : List NeedPattern) (count : Nat) 
   NeedBinder.cardinalityGate patterns count family accepted
 
 /-- One occurrence of a binder name (`NeedBinder.bindName` at the production capabilities;
-    NEED-04 group-aware, Q-28). C#: `Evaluator.BindAcceptedNeedPatterns`. -/
+    NEED-04, Q-28). C#: `Evaluator.BindAcceptedNeedPatterns`. -/
 def bindNeedName (channels : NeedChannels) (name : Ident) (address : Nat) (repeated : List Ident)
     (bound : NeedBindState) (family : Bool) : EvalM (Option NeedBindState) :=
   NeedBinder.bindName channels.capabilities name address repeated bound family

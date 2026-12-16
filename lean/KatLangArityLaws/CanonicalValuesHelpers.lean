@@ -534,16 +534,6 @@ theorem CapsC.structuralRead_app {caps : NeedCapabilities EvalM} (hc : CapsC cap
 attribute [cs_spec] CapsC.value_app CapsC.callable_app CapsC.positions_app CapsC.whole_app
   CapsC.allocate_app CapsC.reference_app CapsC.structuralRead_app
 
-/-- NEED-04's data-anchor check demands cells and compares; it stores nothing. -/
-theorem checkAnchor_canon {caps : NeedCapabilities EvalM} (hc : CapsC caps) {name : Ident}
-    {anchor : CountedResult} {family : Bool} {cells : List Nat} :
-    CSound (NeedBinder.checkAnchor caps name anchor family cells) (fun r => canon r) := by
-  induction cells with
-  | nil => unfold NeedBinder.checkAnchor; cs_tac
-  | cons c rest ih => unfold NeedBinder.checkAnchor; cs_tac
-
-attribute [cs_spec] checkAnchor_canon
-
 theorem bindName_canon {caps : NeedCapabilities EvalM} (hc : CapsC caps) {name : Ident} {address : Nat}
     {repeated : List Ident} {bound : NeedBindState} {family : Bool} :
     CSound (NeedBinder.bindName caps name address repeated bound family) (fun r => canon r) := by

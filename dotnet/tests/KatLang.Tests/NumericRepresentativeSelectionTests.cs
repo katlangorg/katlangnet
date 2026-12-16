@@ -9,17 +9,20 @@ namespace KatLang.Tests;
 /// Q-28, decided N-F (2026-10-07): "the same numeric value" is <c>==</c> — <c>Decimal128.Equals</c>
 /// at numeric leaves, recursively structural over sequences and lists — for every consumer, and a
 /// number's Decimal128 REPRESENTATION (quantum, zero sign, NaN sign) is data the value carries,
-/// never part of its equality and never provenance. A repeated name keeps ONE richest compatible
-/// complete contribution (NEED-04: VALUE + CALLABLE outranks VALUE only, in either order); among
-/// equally rich contributions the FIRST in written pattern traversal order (left to right, depth
-/// first) supplies the complete retained value, representation included — nothing is synthesized,
-/// canonicalized, or merged from several arguments. Permutation preserves satisfiability and,
-/// on success, callable identity, channel availability and the bound value up to <c>==</c>, but
-/// may change the retained representation. Coexisting incompatibilities follow ordinary failure
+/// never part of its equality and never provenance. A repeated name keeps ONE original
+/// contribution, complete: its FIRST in written pattern traversal order (left to right, depth
+/// first), representation included — nothing is synthesized, canonicalized, or merged from
+/// several arguments. NEED-04 (Option C, owner decision of 2026-12-16) decides compatibility
+/// first: value-only arguments agree by <c>==</c>, arguments carrying one callable identity agree
+/// by that identity alone, and a callable beside a value is refused in either order, even when
+/// the values are <c>==</c>; the explicit call <c>A()</c> passes A's value, representation
+/// included. Permutation preserves satisfiability and, for value-only arguments, the bound value
+/// up to <c>==</c>, but may change the retained representation. Coexisting incompatibilities follow ordinary failure
 /// order, so their reported categories may differ. Collections keep their own representative rules
 /// (<c>distinct</c> the first of each class, <c>contains</c> membership by <c>==</c>, <c>order</c>
-/// stable and representation-preserving, <c>orderDesc</c> its exact reverse under COLL-06's current
-/// rule). Numeric literal patterns match by <c>==</c>, so equal literals are one clause head.
+/// and <c>orderDesc</c> every input, equal ones in input order in both directions: COLL-06, owner
+/// decision of 2026-12-16). Numeric literal patterns match by <c>==</c>, so equal literals are one
+/// clause head.
 /// <para>The route comparisons (<see cref="SixRouteAgreement"/>) render
 /// numbers REPRESENTATION-EXACTLY (<see cref="Exact"/>): the canonical text plus what that text
 /// cannot show — the NaN sign and a positive quantum exponent — so route agreement and every
@@ -162,11 +165,11 @@ public sealed class NumericRepresentativeSelectionTests
             await AgreedAsync("sqrt(-1) == sign(sqrt(-1)), sqrt(-1) == ln(-1), sqrt(-1).string, sign(sqrt(-1)).string, sqrt(-1).string == (-sqrt(-1)).string"));
     }
 
-    // ── Repeated names: the first equally rich complete contribution ────────────
+    // ── Repeated names: the first complete contribution ─────────────────────────
 
     [Theory]
     [MemberData(nameof(Pairs))]
-    public async Task RepeatedName_KeepsTheFirstEquallyRichContribution_OverEveryOriginAndShape(string label, string a, string b, bool equal)
+    public async Task RepeatedName_KeepsTheFirstContribution_OverEveryOriginAndShape(string label, string a, string b, bool equal)
     {
         _ = label;
         foreach (var shape in Shapes)
@@ -203,7 +206,7 @@ public sealed class NumericRepresentativeSelectionTests
 
     /// <summary>
     /// Successful compatible contributions remain successful when swapped and preserve the bound
-    /// value up to <c>==</c>; the first equally rich representation may differ. This does not
+    /// value up to <c>==</c>; the first one's representation may differ. This does not
     /// assert error-category invariance for arbitrary failing contribution sets.
     /// </summary>
     [Theory]
@@ -222,8 +225,8 @@ public sealed class NumericRepresentativeSelectionTests
     [Fact]
     public async Task RepeatedName_StringObservesTheRetainedRepresentative()
     {
-        // The canonical N-F examples: argument order may decide the representative of equally
-        // rich contributions — the first written one — and nothing else.
+        // The canonical N-F examples: argument order may decide the representative of equal
+        // values — the first written one — and nothing else.
         Assert.Equal(
             "ok S['1.5', '1.50', '0', '-0']",
             await AgreedAsync("P(x, x) = x.string\nP(1.5, 1.50), P(1.50, 1.5), P(0, -0), P(-0, 0)"));
@@ -244,23 +247,34 @@ public sealed class NumericRepresentativeSelectionTests
     }
 
     [Fact]
-    public async Task RicherContribution_WinsInEitherOrder_WithoutSplicing()
+    public async Task DefinitionBesideAnEqualValue_IsAMixture_AndItsCallIsAValue()
     {
-        // NEED-04 decides first: a contribution carrying VALUE and CALLABLE (a named property)
-        // outranks a VALUE-only one in either order; N-F only breaks the equally rich tie.
+        // NEED-04 decides before N-F: a named property carries a callable identity, and a callable
+        // never agrees with a plain value, in either order and at any position, although the two
+        // are ==. (Until Option C the property outranked the plain value and supplied '1.50'.)
+        const string definitions =
+            "A = 1.50\nZ = -0\nOnly(*xs) = 1.50 + xs.count\nP(x, x) = x.string\nP3(x, x, x) = x.string\nFwd(a, b) = P(a, b)\n";
+        foreach (var call in new[]
+        {
+            "P(1.5, A)", "P(A, 1.5)", "P3(1.5, 1.500, A)", "P3(A, 1.5, 1.500)", "P3(1.5, A, 1.500)",
+            "P(1.5, Only)", "P(Only, 1.5)", "P(0, Z)", "P(Z, 0)", "Fwd(1.5, A)", "Fwd(A, 1.5)",
+        })
+            Assert.Equal("err TypeMismatch", await AgreedAsync(definitions + call));
+
+        // The explicit call passes the value, representation included, so N-F's rule applies to
+        // it: the first written value is the one retained.
         Assert.Equal(
-            "ok S['1.50', '1.50', '1.50']",
-            await AgreedAsync("A = 1.50\nP(x, x) = x.string\nP(1.5, A), P(A, 1.5), P3(1.5, 1.500, A)\nP3(x, x, x) = x.string"));
-        Assert.Equal(
-            "ok S[S['1.50', '1.50'], S['1.50', '1.50']]",
-            await AgreedAsync("A = 1.50\nP(f, f) = f.string, f().string\nP(1.5, A), P(A, 1.5)"));
+            "ok S['1.5', '1.50', '1.5', '1.50']",
+            await AgreedAsync(definitions + "P(1.5, A()), P(A(), 1.5), P3(1.5, 1.500, A()), P3(A(), 1.5, 1.500)"));
+        Assert.Equal("ok S['1.5', '1.50']", await AgreedAsync(definitions + "P(1.5, Only()), P(Only(), 1.5)"));
+        Assert.Equal("ok S['0', '-0']", await AgreedAsync(definitions + "P(0, Z()), P(Z(), 0)"));
+        Assert.Equal("ok S['1.5', '1.50']", await AgreedAsync(definitions + "Fwd(1.5, 1.50), Fwd(1.50, 1.5)"));
+
+        // One definition throughout is one identity, and the binding keeps both channels.
+        Assert.Equal("ok S['1.50', '1.50', '-0', '1.50']", await AgreedAsync(definitions + "P(A, A), P(Only, Only), P(Z, Z), Fwd(A, A)"));
         Assert.Equal(
             "ok S['1.50', '1.50']",
-            await AgreedAsync("Only(*xs) = 1.50 + xs.count\nP(x, x) = x.string\nP(1.5, Only), P(Only, 1.5)"));
-        Assert.Equal("ok S['-0', '-0']", await AgreedAsync("Z = -0\nP(x, x) = x.string\nP(0, Z), P(Z, 0)"));
-        Assert.Equal(
-            "ok S['1.5', '1.50', '1.50', '1.50']",
-            await AgreedAsync("A = 1.50\nP(x, x) = x.string\nFwd(a, b) = P(a, b)\nFwd(1.5, 1.50), Fwd(1.50, 1.5), Fwd(1.5, A), Fwd(A, 1.5)"));
+            await AgreedAsync("A = 1.50\nP(f, f) = f.string, f().string\nP(A, A)"));
 
         // Two different callable identities with == values never merge (NEED-04), whatever the order.
         Assert.Equal("err TypeMismatch", await AgreedAsync("A = 1.50\nB = 1.5\nP(x, x) = x\nP(A, B)"));
@@ -268,7 +282,7 @@ public sealed class NumericRepresentativeSelectionTests
     }
 
     [Fact]
-    public async Task Family_ComparesByValue_AndKeepsTheFirstEquallyRichRepresentative()
+    public async Task Family_ComparesByValue_AndKeepsTheFirstRepresentative()
     {
         Assert.Equal(
             "ok S['1.5', '1.50', '0', '-0', 'diff']",
@@ -276,9 +290,11 @@ public sealed class NumericRepresentativeSelectionTests
         Assert.Equal(
             "ok S['zeros', 'zeros', '1.5']",
             await AgreedAsync("F(0, 0) = 'zeros'\nF(x, x) = x.string\nF(x, y) = 'diff'\nF(0, -0), F(0.0, -0.0), F(1.5, 1.50)"));
+        // A definition beside an equal plain value does not match the repeated clause, in either
+        // order; its explicit call is a value, and the definition twice is one identity.
         Assert.Equal(
-            "ok S['1.50', '1.50']",
-            await AgreedAsync("A = 1.50\nE(x, x) = x.string\nE(x, y) = 'diff'\nE(1.5, A), E(A, 1.5)"));
+            "ok S['diff', 'diff', '1.5', '1.50', '1.50']",
+            await AgreedAsync("A = 1.50\nE(x, x) = x.string\nE(x, y) = 'diff'\nE(1.5, A), E(A, 1.5), E(1.5, A()), E(A(), 1.5), E(A, A)"));
     }
 
     // ── Literal patterns: matching by value ─────────────────────────────────────
@@ -342,19 +358,39 @@ public sealed class NumericRepresentativeSelectionTests
         => Assert.Equal("ok L[NaN(+)]", await AgreedAsync("distinct((sqrt(-1), sign(sqrt(-1)), ln(-1)))"));
 
     /// <summary>
-    /// <c>order</c> keeps every input element and its representation, equal items in written
-    /// order (a stable sort); <c>orderDesc</c> is the exact reverse of that ascending result — the
-    /// current COLL-06 rule, whose equal-item question Q-28 does not decide.
+    /// <c>order</c> and <c>orderDesc</c> keep every input element and its representation, and both
+    /// are stable: an equal pair stays in input order in either direction, and sorting the
+    /// descending result again moves nothing (COLL-06). The unequal control is ascending as written
+    /// (1.5 &lt; 1.6), so only the descending sort exchanges it.
     /// </summary>
     [Theory]
     [MemberData(nameof(Pairs))]
-    public async Task Order_KeepsEveryRepresentative_TiesInWrittenOrder_AndOrderDescIsTheExactReverse(string label, string a, string b, bool equal)
+    public async Task OrderAndOrderDesc_KeepEveryRepresentative_AndEqualItemsInInputOrder(string label, string a, string b, bool equal)
     {
-        _ = (label, equal);   // the unequal control is ascending as written (1.5 < 1.6), so one expectation covers it
+        _ = label;
         var (leftValue, rightValue) = (await ValueAsync(a), await ValueAsync(b));
+        var ascending = $"L[{leftValue}, {rightValue}]";
+        var descending = equal ? ascending : $"L[{rightValue}, {leftValue}]";
         Assert.Equal(
-            $"ok S[L[{leftValue}, {rightValue}], L[{rightValue}, {leftValue}], {leftValue}]",
-            await AgreedAsync($"order(({a}, {b})), orderDesc(({a}, {b})), first(order(({a}, {b})))"));
+            $"ok S[{ascending}, {descending}, {descending}, {leftValue}]",
+            await AgreedAsync($"order(({a}, {b})), orderDesc(({a}, {b})), orderDesc(orderDesc(({a}, {b}))), first(order(({a}, {b})))"));
+    }
+
+    /// <summary>
+    /// The program of the COLL-06 decision (owner, 2026-12-16): the first maximum is the first one
+    /// supplied, <c>2.0</c>, and sorting the descending result again changes nothing.
+    /// </summary>
+    [Fact]
+    public async Task OrderDesc_KeepsEqualMaximaInInputOrder_OnEveryRoute()
+    {
+        Assert.Equal(
+            "ok S[L[1, 2.0, 2.00, 3], L[3, 2.0, 2.00, 1], L[3, 2.0, 2.00, 1], '2.0']",
+            await AgreedAsync(
+                "Numbers = [2.0, 1, 2.00, 3]\nOnce = orderDesc(Numbers)\norder(Numbers)\nOnce\norderDesc(Once)\n" +
+                "first(orderDesc([2.0, 1, 2.00])).string"));
+        Assert.Equal(
+            "ok S[L[0, -0], L[-0, 0], L[2.5, 0.50, 0.5, 0.25, 0.250]]",
+            await AgreedAsync("orderDesc((0, -0)), orderDesc((-0, 0)), [0.50, 2.5, 0.5, 0.25, 0.250].orderDesc"));
     }
 
     // ── Representation is data: .string observes it, provenance is not kept ────
@@ -471,25 +507,25 @@ public sealed class NumericRepresentativeSelectionTests
     /// <summary>
     /// The identity callback hands every position's own representative to the operation that consumes
     /// the mapped list, and each operation keeps the representative its contract names: <c>order</c>
-    /// every input, equal ones in written order; <c>orderDesc</c> the exact reverse, ties included;
-    /// <c>distinct</c> the first of each equality class. List equality would accept a swap of any two
+    /// and <c>orderDesc</c> every input, equal ones in input order, also when the descending result is
+    /// sorted again; <c>distinct</c> the first of each equality class. List equality would accept a swap of any two
     /// equal entries, so every leaf is compared exactly. The dense whole-number lists reach
     /// <c>order</c>'s counting sort and the list with <c>0.5</c> its comparison sort (the selection rule
     /// <see cref="OrderBucketSortTests"/> pins); in the last four rows only the host value differs.
     /// </summary>
     [Theory]
-    [InlineData("[1.00, -0.0, 1, 0, 1.0]", "L[1.00, -0.0, 1, 0, 1.0]", "L[-0.0, 0, 1.00, 1, 1.0]", "L[1.0, 1, 1.00, 0, -0.0]", "L[1.00, -0.0]")]
-    [InlineData("[1.00, 0, 1, -0.0, 1.0]", "L[1.00, 0, 1, -0.0, 1.0]", "L[0, -0.0, 1.00, 1, 1.0]", "L[1.0, 1, 1.00, -0.0, 0]", "L[1.00, 0]")]
-    [InlineData("[1.00, -0.0, 1, 0, 1.0, 0.5]", "L[1.00, -0.0, 1, 0, 1.0, 0.5]", "L[-0.0, 0, 0.5, 1.00, 1, 1.0]", "L[1.0, 1, 1.00, 0.5, 0, -0.0]", "L[1.00, -0.0, 0.5]")]
-    [InlineData("[1e3, 1000]", "L[1000{q=+3}, 1000]", "L[1000{q=+3}, 1000]", "L[1000, 1000{q=+3}]", "L[1000{q=+3}]")]
-    [InlineData("[1000, 1e3]", "L[1000, 1000{q=+3}]", "L[1000, 1000{q=+3}]", "L[1000{q=+3}, 1000]", "L[1000]")]
-    [InlineData("[sqrt(-1), sign(sqrt(-1))]", "L[NaN(+), NaN(-)]", "L[NaN(+), NaN(-)]", "L[NaN(-), NaN(+)]", "L[NaN(+)]")]
-    [InlineData("[sign(sqrt(-1)), sqrt(-1)]", "L[NaN(-), NaN(+)]", "L[NaN(-), NaN(+)]", "L[NaN(+), NaN(-)]", "L[NaN(-)]")]
+    [InlineData("[1.00, -0.0, 1, 0, 1.0]", "L[1.00, -0.0, 1, 0, 1.0]", "L[-0.0, 0, 1.00, 1, 1.0]", "L[1.00, 1, 1.0, -0.0, 0]", "L[1.00, -0.0]")]
+    [InlineData("[1.00, 0, 1, -0.0, 1.0]", "L[1.00, 0, 1, -0.0, 1.0]", "L[0, -0.0, 1.00, 1, 1.0]", "L[1.00, 1, 1.0, 0, -0.0]", "L[1.00, 0]")]
+    [InlineData("[1.00, -0.0, 1, 0, 1.0, 0.5]", "L[1.00, -0.0, 1, 0, 1.0, 0.5]", "L[-0.0, 0, 0.5, 1.00, 1, 1.0]", "L[1.00, 1, 1.0, 0.5, -0.0, 0]", "L[1.00, -0.0, 0.5]")]
+    [InlineData("[1e3, 1000]", "L[1000{q=+3}, 1000]", "L[1000{q=+3}, 1000]", "L[1000{q=+3}, 1000]", "L[1000{q=+3}]")]
+    [InlineData("[1000, 1e3]", "L[1000, 1000{q=+3}]", "L[1000, 1000{q=+3}]", "L[1000, 1000{q=+3}]", "L[1000]")]
+    [InlineData("[sqrt(-1), sign(sqrt(-1))]", "L[NaN(+), NaN(-)]", "L[NaN(+), NaN(-)]", "L[NaN(+), NaN(-)]", "L[NaN(+)]")]
+    [InlineData("[sign(sqrt(-1)), sqrt(-1)]", "L[NaN(-), NaN(+)]", "L[NaN(-), NaN(+)]", "L[NaN(-), NaN(+)]", "L[NaN(-)]")]
     public async Task IdentityMappedList_EachCollectionOperationKeepsItsStatedRepresentative(
         string list, string mapped, string ascending, string descending, string distinct)
         => Assert.Equal(
-            $"ok S[{mapped}, {ascending}, {descending}, {distinct}]",
-            await AgreedAsync($"Id(x) = x\nV = {list}.map(Id)\nV, order(V), orderDesc(V), distinct(V)"));
+            $"ok S[{mapped}, {ascending}, {descending}, {descending}, {distinct}]",
+            await AgreedAsync($"Id(x) = x\nV = {list}.map(Id)\nV, order(V), orderDesc(V), orderDesc(orderDesc(V)), distinct(V)"));
 
     /// <summary>
     /// Where even <c>.string</c> reads one text, the identity callback and a selection still carry each

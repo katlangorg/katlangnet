@@ -13058,63 +13058,52 @@ def case_special__formulaLiftingKeepsUserArguments : Expr :=
 -- special__repeatedNameCallableThenValue: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n P(Inc, 1)
 def case_special__repeatedNameCallableThenValue : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.resolve "Inc", .num 1])])
-#guard obs case_special__repeatedNameCallableThenValue == "err arity"
+#guard obs case_special__repeatedNameCallableThenValue == "err type"
 
-#guard errorObs case_special__repeatedNameCallableThenValue == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- special__repeatedNameValueThenCallable: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n P(1, Inc)
 def case_special__repeatedNameValueThenCallable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.num 1, .resolve "Inc"])])
-#guard obs case_special__repeatedNameValueThenCallable == "err arity"
+#guard obs case_special__repeatedNameValueThenCallable == "err type"
 
-#guard errorObs case_special__repeatedNameValueThenCallable == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- special__repeatedNameFailedThenValue: Bad = 1 / 0 \n Q(x, x) = x \n Q(Bad, 7)
 def case_special__repeatedNameFailedThenValue : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.resolve "Bad", .num 7])])
-#guard obs case_special__repeatedNameFailedThenValue == "err div0"
+#guard obs case_special__repeatedNameFailedThenValue == "err type"
 
-#guard errorObs case_special__repeatedNameFailedThenValue == .matched (some { kind := "div0", names := [], counts := [] })
-#guard cacheEntries case_special__repeatedNameFailedThenValue "Bad" == some 0
-#guard cacheTotal case_special__repeatedNameFailedThenValue == some 0
 -- special__repeatedNameValueThenFailed: Bad = 1 / 0 \n Q(x, x) = x \n Q(7, Bad)
 def case_special__repeatedNameValueThenFailed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.num 7, .resolve "Bad"])])
-#guard obs case_special__repeatedNameValueThenFailed == "err div0"
+#guard obs case_special__repeatedNameValueThenFailed == "err type"
 
-#guard errorObs case_special__repeatedNameValueThenFailed == .matched (some { kind := "div0", names := [], counts := [] })
 -- special__repeatedNameAcrossCollectorCallable: Inc(y) = y + 1 \n C(x, *r, x) = x \n C(Inc, 9, 1)
 def case_special__repeatedNameAcrossCollectorCallable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "C" (algWithParameters [{ name := "x" }, { name := "r", kind := .collecting }, { name := "x" }] [] [] [.param "x"])] [(.call (.resolve "C") [.resolve "Inc", .num 9, .num 1])])
-#guard obs case_special__repeatedNameAcrossCollectorCallable == "err arity"
+#guard obs case_special__repeatedNameAcrossCollectorCallable == "err type"
 
-#guard errorObs case_special__repeatedNameAcrossCollectorCallable == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- special__repeatedNameAcrossNestedGroupFailed: Bad = 1 / 0 \n N(x, (x, y)) = y \n N(Bad, (7, 8))
 def case_special__repeatedNameAcrossNestedGroupFailed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "N" (algWithParameterPatterns [.capture { name := "x" }, .sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])] [(.call (.resolve "N") [.resolve "Bad", (.capture [.num 7, .num 8])])])
-#guard obs case_special__repeatedNameAcrossNestedGroupFailed == "err div0"
+#guard obs case_special__repeatedNameAcrossNestedGroupFailed == "err type"
 
-#guard errorObs case_special__repeatedNameAcrossNestedGroupFailed == .matched (some { kind := "div0", names := [], counts := [] })
 -- special__repeatedNameForwardedCallable: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n Fwd(a, b) = P(a, b) \n Fwd(1, Inc)
 def case_special__repeatedNameForwardedCallable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])]), privateProp "Fwd" (alg ["a", "b"] [] [] [(.call (.resolve "P") [.param "a", .param "b"])])] [(.call (.resolve "Fwd") [.num 1, .resolve "Inc"])])
-#guard obs case_special__repeatedNameForwardedCallable == "err arity"
+#guard obs case_special__repeatedNameForwardedCallable == "err type"
 
-#guard errorObs case_special__repeatedNameForwardedCallable == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- special__repeatedNameDotReceiverFailed: Bad = 1 / 0 \n Q(x, x) = x \n Bad.Q(7)
 def case_special__repeatedNameDotReceiverFailed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.dotCall (.resolve "Bad") "Q" (some [.num 7]))])
-#guard obs case_special__repeatedNameDotReceiverFailed == "err div0"
+#guard obs case_special__repeatedNameDotReceiverFailed == "err type"
 
-#guard errorObs case_special__repeatedNameDotReceiverFailed == .matched (some { kind := "div0", names := [], counts := [] })
 -- special__repeatedNameValuelessBeforeVerdict: Bad = 1 / 0 \n Q2(x, x, y, y) = 0 \n Q2(Bad, 7, 1, 2)
 def case_special__repeatedNameValuelessBeforeVerdict : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q2" (alg ["x", "x", "y", "y"] [] [] [.num 0])] [(.call (.resolve "Q2") [.resolve "Bad", .num 7, .num 1, .num 2])])
-#guard obs case_special__repeatedNameValuelessBeforeVerdict == "err div0"
+#guard obs case_special__repeatedNameValuelessBeforeVerdict == "err type"
 
-#guard errorObs case_special__repeatedNameValuelessBeforeVerdict == .matched (some { kind := "div0", names := [], counts := [] })
 -- special__repeatedNameAccompanyingChannel: A = 5 \n P(f, f) = f, f() \n P(5, A)
 def case_special__repeatedNameAccompanyingChannel : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f"] [] [] [.param "f", (.call (.param "f") [])])] [(.call (.resolve "P") [.num 5, .resolve "A"])])
-#guard obs case_special__repeatedNameAccompanyingChannel == "ok raw=S[5, 5] n=1"
+#guard obs case_special__repeatedNameAccompanyingChannel == "err type"
 
 -- special__forwardByNameAlias: P(x, x) = x \n Some = [P][0] \n Some(7)
 def case_special__forwardByNameAlias : Expr :=
@@ -13162,6 +13151,8 @@ def case_special__forwardByNameFailedArgument : Expr :=
 #guard obs case_special__forwardByNameFailedArgument == "err div0"
 
 #guard errorObs case_special__forwardByNameFailedArgument == .matched (some { kind := "div0", names := [], counts := [] })
+#guard cacheEntries case_special__forwardByNameFailedArgument "Bad" == some 0
+#guard cacheTotal case_special__forwardByNameFailedArgument == some 0
 -- special__forwardByNameCallableArgument: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n Some = [P][0] \n Some(Inc)
 def case_special__forwardByNameCallableArgument : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Some" (alg ["x"] [] [] [(.index (.listLiteral [(.call (.resolve "P") [.param "x", .param "x"])]) [.num 0])]), privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "Some") [.resolve "Inc"])])
@@ -17464,7 +17455,7 @@ def cachePilotCaseIds : List String := [
   "root__p12",
   "indexBig__p12",
   "special__listSpreadConcat",
-  "special__repeatedNameFailedThenValue"
+  "special__forwardByNameFailedArgument"
 ]
 #guard cachePilotCaseIds.length == 4
 

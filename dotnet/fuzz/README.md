@@ -2866,7 +2866,7 @@ by any subset — the third level included — each collector placed first, in t
 choice, rotated per level), with two or no collected items, an extra item at the deepest
 non-collecting level or the deepest level's last item missing. `repeated`: one name written twice in
 nested positions (the deepest head and the outer tail, the deepest tail and its parent's tail, or the
-deepest head and tail; NEED-04's group-aware repeated names, ALIAS-UNIFY-1) with equal or unequal data,
+deepest head and tail; NEED-04's repeated names, ALIAS-UNIFY-1) with equal or unequal data,
 as a single pattern, a parameter list (the plain repeated parameter demands its own value) and a
 clause family with a catch-all (written with fixed levels only). `spread`: one level's data written through a
 spread — the whole level `((items)*)`, a leading pair `((i0, i1)*, …)` or an inserted `()*` — optionally

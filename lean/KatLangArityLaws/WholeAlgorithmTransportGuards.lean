@@ -9,7 +9,7 @@ open KatLang KatLang.CallReferenceGuards KatLang.AlgorithmProjectionGuards
 Executable evidence, through the authoritative `runResult`, for what `WholeAlgorithmTransport.lean`
 states over the evaluator's definitions: the holder example of the selected contract (a braced
 CARRIER with own members whose one row forwards to a member), its transparent REFERENCE, passing,
-the group-aware repeated-name match over identities, META's structural callee, the elaboration
+the repeated-name match over identities, META's structural callee, the elaboration
 boundary of a raw host-built body, own-member laziness, VALUE delegation without alias entries, and
 static open through a reference. The shared declarations are `AlgorithmProjectionGuards`' (`Id`,
 `Sq`, `Capture(meta op) = op`, …).
@@ -61,7 +61,7 @@ def isUnknownName (r : Except Error Result) (name : Ident) : Bool :=
 #guard valueIs (run holderDecls [getQ (.resolve "A")]) (.atom 99)
 #guard valueIs (run holderDecls [callN "GetQ" [.resolve "A"]]) (.atom 99)
 
-/-! ## Repeated names match identities (group-aware NEED-04)
+/-! ## Repeated names match identities (NEED-04)
 
 `PickQ(B, B)` and `PickQ(A, B)` match by callable identity without requesting B's
 argument-requiring output (a VALUE demand of B would be F's arity rejection); a different structure

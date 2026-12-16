@@ -102,10 +102,12 @@ def atoms (xs : List Int) : Result := .sequenceValue (xs.map Result.atom)
 
 def same (body : Expr) : PropDef := privateProp "Same" (alg ["x", "x"] [] [] [body])
 
--- need04_anchor_value_before_pending: Same(x, x) = x / P = tick() * 0 + 5 / Same(P, tick() + 4)
-#guard givesTicks (programOf
+-- need04_mixture_refused_before_value_demand: Same(x, x) = x / P = tick() * 0 + 5 / Same(P, tick() + 4)
+#guard match runTicks (programOf
     [privateProp "P" (alg [] [] [] [.binary .add (.binary .mul tick (.num 0)) (.num 5)]), same (.param "x")]
-    [.call (.resolve "Same") [.resolve "P", .binary .add tick (.num 4)]]) (.atom 5) 2
+    [.call (.resolve "Same") [.resolve "P", .binary .add tick (.num 4)]]) with
+  | (.error err, ticks) => typeFailure err && ticks == 0
+  | (.ok _, _) => false
 
 -- need04_reference_group_demands_no_value: Same(x, x) = 0 / P = tick() / Same(P, P)
 #guard givesTicks (programOf [privateProp "P" (alg [] [] [] [tick]), same (.num 0)]

@@ -233,7 +233,15 @@
       },
       {
         "source": "Bad = 1 / 0\nP(x, x, y, y) = 0\nP(Bad, 7, 1, 2)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Bad = 1 / 0\nP(x, x, y, y) = 0\nP(Bad(), 7, 1, 2)",
         "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Bad = 1 / 0\nP(x, x, y, y) = 0\nP(1, 2, Bad, 7)",
+        "expectedNeutral": "err arity"
       },
       {
         "source": "Bad = 1 / 0\nP((x, x), (a, b)) = a\nP((1, 2), Bad)",
@@ -244,7 +252,7 @@
         "expectedNeutral": "ok raw=3 n=1"
       }
     ],
-    "explanation": "Repeated names are checked occurrence by occurrence in written pattern order. The second unequal `x` is an arity conflict, so the later structural argument `Bad` is never demanded. A demanded failure still aborts binding, and two distinct callable identities conflict at the occurrence that reveals the difference, before either value is needed. Nested patterns follow the same order. Callbacks and loop state use this binder too."
+    "explanation": "Repeated names are checked occurrence by occurrence in written pattern order. The second unequal `x` is an arity conflict, so the later structural argument `Bad` is never demanded. A demanded failure still aborts binding (`P(Bad(), 7, 1, 2)` divides by zero), two distinct callable identities conflict at the occurrence that reveals the difference, and a definition beside a value conflicts at the occurrence that reveals the other kind (`P(Bad, 7, 1, 2)` is a type mismatch) — in both cases without computing either. Nested patterns follow the same order. Callbacks and loop state use this binder too."
   },
   {
     "id": "repeated-name-binding-is-order-independent",
@@ -263,48 +271,84 @@
       },
       {
         "source": "A = 5\nP(f, f, f) = f\nP(A, A, 5)",
-        "expectedNeutral": "ok raw=5 n=1"
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 5\nP(f, f, f) = f\nP(A, 5, A)",
+        "expectedNeutral": "err type"
       },
       {
         "source": "A = 5\nP(f, f, f) = f\nP(5, A, A)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 5\nP(f, f, f) = f\nP(A, A, A)",
         "expectedNeutral": "ok raw=5 n=1"
       },
       {
+        "source": "A = 5\nP(f, f, f) = f\nP(A(), 5, 5), P(5, A(), 5), P(5, 5, A())",
+        "expectedNeutral": "ok raw=S[5, 5, 5] n=3"
+      },
+      {
         "source": "A = 5\nB = 6\nP(f, f, f) = f\nP(B, 5, A)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 5\nB = 6\nP(f, f, f) = f\nP(B(), 5, A())",
         "expectedNeutral": "err arity"
       },
       {
         "source": "Bad = 1 / 0\nP(f, f, f) = f\nP(5, Bad, 5)",
-        "expectedNeutral": "err div0"
+        "expectedNeutral": "err type"
       },
       {
         "source": "Bad = 1 / 0\nP(f, f, f) = f\nP(5, 5, Bad)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Bad = 1 / 0\nP(f, f, f) = f\nP(5, Bad(), 5)",
         "expectedNeutral": "err div0"
       },
       {
-        "source": "Inc(y) = y + 1\nP(f, f) = f\nP(5, Inc)",
+        "source": "Bad = 1 / 0\nP(f, f, f) = f\nP(5, 6, Bad())",
         "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Inc(y) = y + 1\nP(f, f) = f\nP(5, Inc)",
+        "expectedNeutral": "err type"
       }
     ],
-    "explanation": "Each repeated occurrence is inspected when it is reached: a callable contribution's identity is compared with the group's at once, and values are compared as soon as a plain value takes part — the first plain value is checked against every earlier callable contribution's own value, in written order. Compatible values and callable identities succeed regardless of order; conflicts or demand failures stop at their first occurrence. Equal values from distinct named callables conflict, while a ready scalar has no callable channel. A failing value is never replaced by another occurrence's value or callable."
+    "explanation": "Whether a repeated name's arguments agree does not depend on their order: they agree exactly when they all name one definition, or are all plain values that are equal. `P(A, A, A)` binds, and so does every arrangement of the equal values `A()`, 5 and 5. A definition among plain values never agrees, wherever it stands and whatever it would compute — `P(A, A, 5)`, `P(A, 5, A)` and `P(5, A, A)` are all type mismatches although `A` is 5, and `P(5, Bad, 5)` is one too, without dividing. Which error is reported does depend on the order, because each occurrence is inspected when it is reached and the first conflict or demand failure stops the binding: `P(5, 6, Bad())` reports the unequal values before the failing call is reached, and `P(5, Bad(), 5)` reports the division. A failing value is never replaced by another occurrence's value or callable."
   },
   {
     "id": "repeated-name-is-a-constraint-not-a-merge",
     "category": "variadic-calls",
     "source": "Inc(y) = y + 1\nP(x, x) = x, x(5)\n\nP(Inc, 1)",
     "outcome": "EvalError",
-    "expectedErrorCategory": "arity",
+    "expectedErrorCategory": "type",
     "probes": [
       {
         "source": "Inc(y) = y + 1\nP(x, x) = x, x(5)\nP(1, Inc)",
-        "expectedNeutral": "err arity"
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Inc(y) = y + 1\nP(x, x) = x(5)\nP(Inc, Inc)",
+        "expectedNeutral": "ok raw=6 n=1"
       },
       {
         "source": "Bad = 1 / 0\nQ(x, x) = x\nQ(Bad, 7)",
-        "expectedNeutral": "err div0"
+        "expectedNeutral": "err type"
       },
       {
         "source": "Bad = 1 / 0\nQ(x, x) = x\nQ(7, Bad)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Bad = 1 / 0\nQ(x, x) = x\nQ(Bad(), 7)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Bad = 1 / 0\nQ(x, x) = x\nQ(7, Bad())",
         "expectedNeutral": "err div0"
       },
       {
@@ -317,14 +361,22 @@
       },
       {
         "source": "A = 5\nP(f, f) = f, f()\nP(5, A)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 5\nP(f, f) = f, f()\nP(A, A)",
         "expectedNeutral": "ok raw=S[5, 5] n=1"
       },
       {
         "source": "Bad = 1 / 0\nE(x, x) = true\nE(x, y) = false\nE(Bad, 7)",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "Bad = 1 / 0\nE(x, x) = true\nE(x, y) = false\nE(Bad(), 7)",
         "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "A repeated parameter name is a constraint over arguments that are each supplied independently, never a way to combine them. Arguments that name an algorithm must name the same one; as soon as one occurrence is a plain value, every occurrence must supply its own value, and the values must be equal. `Inc` passed without arguments has no value (reading it as one is an arity error), so `P(Inc, 1)` and `P(1, Inc)` both fail with that error: the value 1 is never paired with Inc's callable. An argument whose evaluation fails reports its own error, and another occurrence's value never stands in for it. When equal values arrive together with a callable, the callable accompanies its own argument's value.",
+    "explanation": "A repeated parameter name is a constraint over arguments that are each supplied independently, never a way to combine them. Arguments that name an algorithm must all name the same one, and arguments that are plain values must all be equal. An algorithm and a plain value never agree: `P(Inc, 1)` and `P(1, Inc)` are type mismatches, so the value 1 is never paired with Inc's callable, and `Q(Bad, 7)` is a type mismatch that never runs `Bad`. Where a second clause exists, such a pair simply does not match the first (`E(Bad, 7)` is false). A call result is a plain value, and an argument whose evaluation fails reports its own error — `Q(Bad(), 7)` divides by zero — which another occurrence's value never replaces. The binding of a successful repeated name is its first argument, complete: `P(Inc, Inc)` can call it, and `P(A, A)` reads A's value and calls A.",
     "includeInGeneratorPrompt": true
   },
   {
@@ -347,7 +399,7 @@
         "expectedNeutral": "err type"
       }
     ],
-    "explanation": "Repeated callable contributions must have the same callable identity (declaration and captured lexical activations), and as soon as a plain value takes part, every contribution's own value must be equal to it. Equal zero-argument values do not make A and B interchangeable: A(1) is 5 while B(1) is 6. Both argument orders therefore reject, including with just two occurrences. One callable plus an equal value remains valid.",
+    "explanation": "Repeated callable contributions must have the same callable identity (declaration and captured lexical activations). Equal zero-argument values do not make A and B interchangeable: A(1) is 5 while B(1) is 6. Both argument orders therefore reject, including with just two occurrences and around a collector. A callable is never compared through its value, so one callable beside an equal plain value rejects as well.",
     "includeInGeneratorPrompt": true
   },
   {

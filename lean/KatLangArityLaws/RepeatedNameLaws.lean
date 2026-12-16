@@ -4,16 +4,18 @@ import KatLangArityLaws.NeedControl
 open KatLang KatLang.BinderTrace
 
 /-!
-# Repeated-name group laws (NEED-04 group-aware, ALIAS-UNIFY-1, October 2026)
+# Repeated-name group laws (NEED-04, Option C, owner decision of 2026-12-16)
 
 R3 proved the production binder's per-occurrence repeated-name order and verdict
 (`KatLangArityLaws/BinderTrace.lean`: `repeated_name_binding`, `traced_repeated_failure_points`,
-`repeated_events_are_a_prefix_of_the_canonical_order`). Since ALIAS-UNIFY-1 (superseding FU2's
-VALUE-first rule and S5's `retain` fold) each occurrence of a repeated name projects its CALLABLE
-first: a callable-bearing contribution is compared by identity and checked against a data anchor
-only once the group has one, a value-only contribution demands its own counted VALUE and anchors
-the group. This module proves the group's DECLARATIVE laws on an explicit domain and connects them
-to that same production traversal.
+`repeated_events_are_a_prefix_of_the_canonical_order`). Under Option C (superseding ALIAS-UNIFY-1's
+group-aware rule, FU2's VALUE-first rule and S5's `retain` fold) each occurrence of a repeated
+name projects its CALLABLE first, and the group's FIRST occurrence chooses the comparison: a
+callable-bearing first occurrence makes the group a REFERENCE group, compared by identity alone
+with no VALUE demand; a value-only first occurrence makes it a VALUE group, compared by whole
+counted VALUE. An occurrence of the opposite kind is refused as a mixture right after its
+projection. This module proves the group's DECLARATIVE laws on an explicit domain and connects
+them to that same production traversal.
 
 THE DOMAIN. A REPEATED NAME's contributions are a nonempty finite list of STABLE COMPLETED
 observations (`Contribution`): the address the binder would bind, the contribution's complete
@@ -35,35 +37,38 @@ THE EQUALITY LAWS THE PROOFS USE, and where they come from:
   `CallableIdentityDomain.lean` proves transitivity whenever no compared level is decided by such
   a mixed fallback.
 
-RESULTS (for `gfold`, the group-aware agreement fold, proved to be the production traversal):
+RESULTS (for `gfold`, the agreement fold, proved to be the production traversal):
 
-1. STABLE-DOMAIN CORRECTNESS (§6 statement 6): success ⇔ `GroupCompatible` — every two PRESENT
-   callable identities agree, and only when some contribution is value-only, every
-   contribution's own counted VALUE agrees (`gfold_ok_iff_compatible`);
-2. STABLE SATISFIABILITY PERMUTATION (§6 statement 7): acceptance is permutation invariant
-   (`gfold_satisfiable_perm`) — never the schedule, the effects or which failure is first;
-3. THE ORIGINAL REPRESENTATIVE (§6 statement 8): the first callable-bearing contribution if any,
-   otherwise the first one — ONE supplied contribution, never a synthesized pairing
-   (`gfold_rep_first_richest`, `gfold_rep_mem`);
-4. CONDITIONAL VALUE PRESERVATION (§6 statement 9, the approved change to Q-28): a MIXED group
-   binds the same counted VALUE in every successful order (`gfold_perm_preserves_value_mixed`);
-   a reference-only group needs the explicit `Coherent` premise
-   (`gfold_perm_preserves_value_of_coherent`); identity and availability are preserved in every
-   case (`gfold_perm_preserves_identity`); a value anchor checks EVERY reference's own VALUE
-   (`gfold_anchor_checks_every_reference`, the pairwise-shortcut counterexample);
-5. THE PRODUCTION BRIDGE (§6 statement 13): over a flat level of name patterns with stable
-   capabilities, the production binder returns exactly the pure `flatBind`, and each repeated
-   name's binding is its own `gfold` over its own occurrences in written order
-   (`production_flat_head_is_flatBind`, `production_flat_binding_is_gfold`,
-   `production_flat_binding_succeeds_iff_compatible`).
+1. STABLE-DOMAIN CORRECTNESS: success ⇔ `GroupCompatible`, the HOMOGENEOUS criterion — every
+   contribution carries the same callable identity (`ReferenceGroup`), or every contribution is
+   value-only with an equal counted VALUE (`ValueGroup`) (`gfold_ok_iff_compatible`). A mixture
+   never succeeds, for every identity whatever its domain, in either order and at any number of
+   occurrences (`gfold_ok_homogeneous`, `gfold_mixture_is_refused`), even when the callable would
+   compute the other contribution's VALUE; two references to one callable agree whatever their
+   VALUEs are (`gfold_same_identity_ignores_value`);
+2. STABLE SATISFIABILITY PERMUTATION: acceptance is permutation invariant
+   (`gfold_satisfiable_perm`) — never the schedule, the effects, which failure is first or its
+   category;
+3. THE ORIGINAL REPRESENTATIVE: the FIRST contribution — ONE supplied contribution, never a
+   synthesized pairing (`gfold_rep_first`, `gfold_rep_mem`);
+4. CONDITIONAL VALUE PRESERVATION: a VALUE group binds the same counted VALUE in every successful
+   order (`gfold_perm_preserves_value_of_value_group`, with no identity premise); a reference
+   group needs the explicit `Coherent` premise (`gfold_perm_preserves_value_of_coherent`);
+   identity and availability are preserved in every case (`gfold_perm_preserves_identity`);
+5. THE PRODUCTION BRIDGE: over a flat level of name patterns with stable capabilities, the
+   production binder returns exactly the pure `flatBind`, and each repeated name's binding is its
+   own `gfold` over its own occurrences in written order (`production_flat_head_is_flatBind`,
+   `production_flat_binding_is_gfold`, `production_flat_binding_succeeds_iff_compatible`).
 
-REFERENCE-GROUP INERTNESS (§6 statement 5) is an event law and lives with the schedule
-(`BinderTrace.reference_contribution_without_anchor_demands_nothing`; `BinderGuards`, the
-`groupChannels` witnesses). NESTED and mixed heads, with fresh-cell provenance, are
-`NestedRepeatedNames.lean`. Repeated collecting names and repeated META binders are invalid
-signatures. Lean numbers are `Int`: "the original representative" is results 3 and 5 (an original
-contribution by address); Decimal128 representation is C# evidence
-(`NumericRepresentativeSelectionTests`, `GroupAwareRepeatedNameTests`).
+WHAT AN OCCURRENCE DEMANDS is an event law and lives with the schedule
+(`BinderTrace.callable_occurrence_demands_nothing`,
+`BinderTrace.value_occurrence_of_a_callable_group_demands_nothing`,
+`BinderTrace.value_occurrence_demands_its_own_value`; `BinderGuards`, the `groupChannels`
+witnesses). NESTED and mixed heads, with fresh-cell provenance, are `NestedRepeatedNames.lean`.
+Repeated collecting names and repeated META binders are invalid signatures. Lean numbers are
+`Int`: "the original representative" is results 3 and 5 (an original contribution by address);
+Decimal128 representation is C# evidence (`NumericRepresentativeSelectionTests`,
+`GroupAwareRepeatedNameTests`).
 -/
 
 namespace KatLang.RepeatedNameLaws
@@ -363,7 +368,7 @@ theorem same_identity_trans (a b c : Algorithm)
     simp_all [beq_iff_eq]
   exact identity_core_trans a b c (h1.trans h2.symm) h2 hab hbc
 
-/-! ## The group-aware agreement fold over stable completed contributions (NEED-04, ALIAS-UNIFY-1) -/
+/-! ## The agreement fold over stable completed contributions (NEED-04, Option C) -/
 
 /-- One STABLE COMPLETED contribution to a repeated name: the address the binder would bind,
     its complete counted VALUE and its CALLABLE identity, if any. -/
@@ -372,62 +377,58 @@ structure Contribution where
   value : CountedResult
   callable : Option Algorithm
 
-/-- Which comparison of NEED-04 refused a contribution: the counted VALUE (the binder's
-    `badArity` under the repeated-parameter context) or the CALLABLE identity (its
-    `typeMismatch`); in family mode either is a non-match. -/
+/-- Which comparison of NEED-04 refused a contribution: two unequal counted VALUEs (the binder's
+    `badArity` under the repeated-parameter context), two different CALLABLE identities (its
+    `typeMismatch`), or a callable identity MIXED with a value-only contribution (its own
+    `typeMismatch`); in family mode each is a non-match. -/
 inductive Conflict where
   | value
   | callable
+  | mixed
   deriving DecidableEq, Repr
 
 /-- THE PURE AGREEMENT STATE of one repeated name — the observation-level twin of the binder's
-    `RepeatedGroup` plus the name's representative: the representative so far, the FIRST callable
-    identity, the data ANCHOR (the first value-only contribution's counted VALUE) and the
-    callable-bearing contributions still waiting for an anchor, in occurrence order. -/
+    per-name state: the representative so far and the comparison the group's FIRST contribution
+    chose (the binder's own `RepeatedGroup`). -/
 structure GState where
   rep : Option Contribution := none
-  identity : Option Algorithm := none
-  anchor : Option CountedResult := none
-  pending : List Contribution := []
-
-/-- Whether a callable-bearing contribution conflicts with the group's first identity. -/
-def GState.conflictsWith (g : GState) (a : Algorithm) : Bool :=
-  match g.identity with
-  | some i => !sameRepeatedCallableIdentity i a
-  | none => false
-
-/-- An agreed callable-bearing contribution (`NeedBindState.withCallable`). -/
-def GState.withCallable (g : GState) (c : Contribution) (a : Algorithm) : GState :=
-  { rep := if g.identity.isSome then g.rep else some c
-    identity := g.identity <|> some a
-    anchor := g.anchor
-    pending := if g.anchor.isSome then g.pending else g.pending ++ [c] }
-
-/-- The group's first value-only contribution, after the pending ones agreed
-    (`NeedBindState.withAnchor`). -/
-def GState.withAnchor (g : GState) (c : Contribution) : GState :=
-  { rep := if g.identity.isSome then g.rep else some c
-    identity := g.identity
-    anchor := some c.value
-    pending := [] }
+  group : Option RepeatedGroup := none
 
 /-- ONE OCCURRENCE against the agreement state, exactly as `NeedBinder.bindName` decides it
-    (proved below: `nameStep_view`): a callable-bearing contribution is compared by identity with
-    the group's first one, and by its own counted VALUE only once the group has an anchor; a
-    value-only contribution is compared with the anchor or, as the group's first one, checks every
-    pending contribution's own counted VALUE and becomes the anchor. -/
+    (proved below: `nameStep_view`): the group's first contribution becomes its representative and
+    chooses the comparison; a later callable-bearing contribution of a callable group is compared
+    by identity alone, a later value-only contribution of a value group by its own counted VALUE,
+    and a contribution of the opposite kind is refused as a mixture. -/
 def gstep (g : GState) (c : Contribution) : Except Conflict GState :=
   match c.callable with
   | some a =>
-    if g.conflictsWith a then .error .callable
-    else
-      match g.anchor with
-      | some v => if c.value == v then .ok (g.withCallable c a) else .error .value
-      | none => .ok (g.withCallable c a)
+    match g.group with
+    | none => .ok { rep := some c, group := some (.callable a) }
+    | some (.callable earlier) =>
+      if sameRepeatedCallableIdentity earlier a then .ok g else .error .callable
+    | some (.value _) => .error .mixed
   | none =>
-    match g.anchor with
-    | some v => if c.value == v then .ok g else .error .value
-    | none => if g.pending.all (fun p => p.value == c.value) then .ok (g.withAnchor c) else .error .value
+    match g.group with
+    | some (.callable _) => .error .mixed
+    | some (.value anchor) => if c.value == anchor then .ok g else .error .value
+    | none => .ok { rep := some c, group := some (.value c.value) }
+
+/-- A callable-bearing occurrence against the agreement state. -/
+theorem gstep_callable (g : GState) (c : Contribution) (a : Algorithm) (hc : c.callable = some a) :
+    gstep g c = match g.group with
+      | none => .ok { rep := some c, group := some (.callable a) }
+      | some (.callable earlier) =>
+        if sameRepeatedCallableIdentity earlier a then .ok g else .error .callable
+      | some (.value _) => .error .mixed := by
+  simp only [gstep, hc]
+
+/-- A value-only occurrence against the agreement state. -/
+theorem gstep_value (g : GState) (c : Contribution) (hc : c.callable = none) :
+    gstep g c = match g.group with
+      | some (.callable _) => .error .mixed
+      | some (.value anchor) => if c.value == anchor then .ok g else .error .value
+      | none => .ok { rep := some c, group := some (.value c.value) } := by
+  simp only [gstep, hc]
 
 /-- The agreement state after the contributions `cs`, in written order; the first refused
     contribution ends the fold. -/
@@ -441,14 +442,53 @@ def gfold (g : GState) : List Contribution → Except Conflict GState
 /-- A callable identity some contribution of `l` carries. -/
 def Present (l : List Contribution) (a : Algorithm) : Prop := ∃ x ∈ l, x.callable = some a
 
-/-- NEED-04's DECLARATIVE GROUP PREDICATE (ALIAS-UNIFY-1 §5.4): every two PRESENT callable
-    identities are the same identity, AND — only when some contribution has no callable identity —
-    every contribution's own counted value (value and emitted count) is equal. A reference-only
-    group needs no VALUE premise. -/
-def GroupCompatible (l : List Contribution) : Prop :=
-  (∀ x ∈ l, ∀ y ∈ l, ∀ a b, x.callable = some a → y.callable = some b →
-    sameRepeatedCallableIdentity a b = true) ∧
-  ((∃ x ∈ l, x.callable = none) → ∀ x ∈ l, ∀ y ∈ l, x.value = y.value)
+/-- A REFERENCE group: every contribution carries a callable identity, and every two of them carry
+    the same identity. No VALUE is compared. -/
+def ReferenceGroup (l : List Contribution) : Prop :=
+  (∀ x ∈ l, x.callable.isSome = true) ∧
+  ∀ x ∈ l, ∀ y ∈ l, ∀ a b, x.callable = some a → y.callable = some b →
+    sameRepeatedCallableIdentity a b = true
+
+/-- A VALUE group: no contribution carries a callable identity, and every two counted values
+    (value and emitted count) are equal. -/
+def ValueGroup (l : List Contribution) : Prop :=
+  (∀ x ∈ l, x.callable = none) ∧ ∀ x ∈ l, ∀ y ∈ l, x.value = y.value
+
+/-- NEED-04's DECLARATIVE GROUP PREDICATE (Option C, owner decision of 2026-12-16): the group is
+    HOMOGENEOUS — either every contribution carries the same callable identity, or every
+    contribution is value-only with an equal counted value. A group that mixes a callable identity
+    with a value-only contribution is not compatible, whatever VALUE the callable would compute. -/
+def GroupCompatible (l : List Contribution) : Prop := ReferenceGroup l ∨ ValueGroup l
+
+/-- Every two present callable identities of a compatible group are the same identity. -/
+theorem GroupCompatible.identities {l : List Contribution} (h : GroupCompatible l) :
+    ∀ x ∈ l, ∀ y ∈ l, ∀ a b, x.callable = some a → y.callable = some b →
+      sameRepeatedCallableIdentity a b = true := by
+  rcases h with h | h
+  · exact h.2
+  · intro x hx y hy a b ha hb
+    rw [h.1 x hx] at ha
+    cases ha
+
+/-- A compatible group with a value-only contribution has one counted VALUE. -/
+theorem GroupCompatible.values {l : List Contribution} (h : GroupCompatible l)
+    (hv : ∃ x ∈ l, x.callable = none) : ∀ x ∈ l, ∀ y ∈ l, x.value = y.value := by
+  rcases h with h | h
+  · obtain ⟨w, hw, hwn⟩ := hv
+    have hs := h.1 w hw
+    rw [hwn] at hs
+    cases hs
+  · exact h.2
+
+/-- A compatible group is HOMOGENEOUS: its contributions all carry a callable identity, or none
+    does. -/
+theorem GroupCompatible.homogeneous {l : List Contribution} (h : GroupCompatible l) :
+    ∀ x ∈ l, ∀ y ∈ l, x.callable.isSome = y.callable.isSome := by
+  rcases h with h | h
+  · intro x hx y hy
+    rw [h.1 x hx, h.1 y hy]
+  · intro x hx y hy
+    rw [h.1 x hx, h.1 y hy]
 
 /-- TRANSITIVITY of callable identity among the identities present in `l` (the premise the
     laws need; `callable_trans_on_of_profiles` discharges it on the identity domain). -/
@@ -467,246 +507,140 @@ theorem callable_trans_on_of_profiles (l : List Contribution) (profile : Option 
 
 /-! ### The fold invariant -/
 
-/-- THE FOLD INVARIANT after the contributions `seen`: the representative is the first richest of
-    them; the identity is present and agrees with every identity seen, and it exists exactly when a
-    callable-bearing contribution was seen; the anchor exists exactly when a value-only one was seen,
-    is the value of one, and every contribution seen has it; without an anchor every contribution
-    seen is still pending. -/
+/-- THE FOLD INVARIANT after the contributions `seen`: the representative is the FIRST of them; the
+    group has no comparison exactly when nothing was seen; a callable group's identity is present,
+    and every contribution seen carries an identity the same as it; every contribution seen of a
+    value group is value-only with the group's counted VALUE. -/
 structure GInv (seen : List Contribution) (g : GState) : Prop where
-  rep : g.rep = (seen.find? (fun x => x.callable.isSome)).or seen.head?
-  idPresent : ∀ i, g.identity = some i → Present seen i
-  idAgrees : ∀ x ∈ seen, ∀ a, x.callable = some a →
-    ∃ i, g.identity = some i ∧ sameRepeatedCallableIdentity i a = true
-  idSome : g.identity.isSome = seen.any (fun x => x.callable.isSome)
-  anchorNone : g.anchor = none ↔ ∀ x ∈ seen, x.callable.isSome = true
-  anchorWitness : ∀ v, g.anchor = some v → ∃ x ∈ seen, x.callable = none ∧ x.value = v
-  anchorAll : ∀ v, g.anchor = some v → ∀ x ∈ seen, x.value = v
-  pendingNone : g.anchor = none → g.pending = seen
-  pendingSome : g.anchor.isSome = true → g.pending = []
+  rep : g.rep = seen.head?
+  groupNone : g.group = none ↔ seen = []
+  callablePresent : ∀ i, g.group = some (.callable i) → Present seen i
+  callableAll : ∀ i, g.group = some (.callable i) → ∀ x ∈ seen,
+    ∃ a, x.callable = some a ∧ sameRepeatedCallableIdentity i a = true
+  valueAll : ∀ v, g.group = some (.value v) → ∀ x ∈ seen, x.callable = none ∧ x.value = v
 
 theorem ginv_empty : GInv [] {} where
   rep := rfl
-  idPresent := fun _ h => by cases h
-  idAgrees := fun _ hx => by cases hx
-  idSome := rfl
-  anchorNone := by simp
-  anchorWitness := fun _ h => by cases h
-  anchorAll := fun _ h => by cases h
-  pendingNone := fun _ => rfl
-  pendingSome := fun h => by cases h
+  groupNone := by simp
+  callablePresent := fun _ h => by cases h
+  callableAll := fun _ h => by cases h
+  valueAll := fun _ h => by cases h
 
-theorem find?_some_of_any {l : List Contribution} (h : l.any (fun x => x.callable.isSome) = true) :
-    ∃ x, l.find? (fun x => x.callable.isSome) = some x := by
-  obtain ⟨x, hx, hp⟩ := List.any_eq_true.mp h
-  cases hf : l.find? (fun x => x.callable.isSome) with
-  | some y => exact ⟨y, rfl⟩
-  | none => exact absurd hp (by simpa using List.find?_eq_none.mp hf x hx)
+/-- A group that has its comparison has seen a contribution. -/
+theorem GInv.seen_ne_nil {seen : List Contribution} {g : GState} (hinv : GInv seen g) {gr : RepeatedGroup}
+    (hgr : g.group = some gr) : seen ≠ [] := by
+  intro hnil
+  rw [hinv.groupNone.mpr hnil] at hgr
+  cases hgr
 
-theorem find?_none_of_not_any {l : List Contribution} (h : l.any (fun x => x.callable.isSome) = false) :
-    l.find? (fun x => x.callable.isSome) = none := by
-  apply List.find?_eq_none.mpr
-  intro x hx
-  have := List.any_eq_false.mp h x hx
-  simpa using this
+theorem head?_append_of_ne_nil {seen : List Contribution} (hne : seen ≠ []) (c : Contribution) :
+    (seen ++ [c]).head? = seen.head? := by
+  cases seen with
+  | nil => exact absurd rfl hne
+  | cons h0 t0 => rfl
 
 /-- One successful step keeps the invariant. -/
 theorem ginv_step {seen : List Contribution} {g g' : GState} {c : Contribution} (hinv : GInv seen g)
     (hstep : gstep g c = .ok g') : GInv (seen ++ [c]) g' := by
-  unfold gstep at hstep
   cases hc : c.callable with
   | some a =>
-    rw [hc] at hstep
-    simp only at hstep
-    by_cases hcf : g.conflictsWith a = true
-    · simp [hcf] at hstep
-    · simp only [hcf, Bool.false_eq_true, ↓reduceIte] at hstep
-      have hcs : c.callable.isSome = true := by simp [hc]
-      have agreeNew : ∃ i, (g.identity <|> some a) = some i ∧ sameRepeatedCallableIdentity i a = true := by
-        cases hid : g.identity with
-        | none => exact ⟨a, rfl, same_identity_refl a⟩
-        | some i =>
-          refine ⟨i, rfl, ?_⟩
-          simp only [GState.conflictsWith, hid] at hcf
-          simpa using hcf
-      have idKeep : ∀ i, g.identity = some i → (g.identity <|> some a) = some i := by
-        intro i hi; simp [hi]
-      have common : ∀ (pend : List Contribution) (g2 : GState),
-          g2 = { rep := if g.identity.isSome then g.rep else some c
-                 identity := g.identity <|> some a, anchor := g.anchor, pending := pend } →
-          (g.anchor = none → pend = seen ++ [c]) → (g.anchor.isSome = true → pend = []) →
-          (∀ v, g.anchor = some v → c.value = v) → GInv (seen ++ [c]) g2 := by
-        intro pend g2 hg2 hpn hps hcv
-        subst hg2
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · -- rep
-          simp only [List.find?_append, List.head?_append]
-          cases hany : seen.any (fun x => x.callable.isSome) with
-          | true =>
-            obtain ⟨x, hx⟩ := find?_some_of_any hany
-            have hids : g.identity.isSome = true := by rw [hinv.idSome]; exact hany
-            simp only [hids, ↓reduceIte, hinv.rep, hx, Option.some_or]
-          | false =>
-            have hx := find?_none_of_not_any hany
-            have hids : g.identity.isSome = false := by rw [hinv.idSome]; exact hany
-            simp only [hids, Bool.false_eq_true, ↓reduceIte, hx, Option.none_or, List.find?_singleton, hcs,
-              Option.some_or]
+    rw [gstep_callable g c a hc] at hstep
+    rcases hgr : g.group with _ | (earlier | anchor)
+    · -- the group's first contribution
+      rw [hgr] at hstep
+      simp only [Except.ok.injEq] at hstep
+      subst hstep
+      have hnil : seen = [] := hinv.groupNone.mp hgr
+      subst hnil
+      refine ⟨rfl, by simp, ?_, ?_, ?_⟩
+      · intro i hi
+        simp only [Option.some.injEq, RepeatedGroup.callable.injEq] at hi
+        subst hi
+        exact ⟨c, by simp, hc⟩
+      · intro i hi x hx
+        simp only [Option.some.injEq, RepeatedGroup.callable.injEq] at hi
+        subst hi
+        simp only [List.nil_append, List.mem_singleton] at hx
+        subst hx
+        exact ⟨a, hc, same_identity_refl a⟩
+      · intro v hv
+        simp at hv
+    · -- a later contribution of a callable group
+      rw [hgr] at hstep
+      simp only at hstep
+      by_cases hs : sameRepeatedCallableIdentity earlier a = true
+      · simp only [hs, ↓reduceIte, Except.ok.injEq] at hstep
+        subst hstep
+        have hne := hinv.seen_ne_nil hgr
+        refine ⟨by rw [hinv.rep, head?_append_of_ne_nil hne], ?_, ?_, ?_, ?_⟩
+        · rw [hgr]; simp
         · intro i hi
-          cases hid : g.identity with
-          | none =>
-            rw [hid] at hi
-            have hai : a = i := by simpa using hi
-            subst hai
-            exact ⟨c, List.mem_append_right _ List.mem_cons_self, hc⟩
-          | some j =>
-            rw [hid] at hi
-            have hji : j = i := by simpa using hi
-            subst hji
-            obtain ⟨x, hx, hxa⟩ := hinv.idPresent j hid
-            exact ⟨x, List.mem_append_left _ hx, hxa⟩
-        · intro x hx b hb
+          obtain ⟨x, hx, hxa⟩ := hinv.callablePresent i hi
+          exact ⟨x, List.mem_append_left _ hx, hxa⟩
+        · intro i hi x hx
           rcases List.mem_append.mp hx with hx | hx
-          · obtain ⟨i, hi, hs⟩ := hinv.idAgrees x hx b hb
-            exact ⟨i, idKeep i hi, hs⟩
+          · exact hinv.callableAll i hi x hx
           · simp only [List.mem_singleton] at hx
             subst hx
-            rw [hc] at hb
-            cases hb
-            exact agreeNew
-        · simp only [List.any_append, List.any_cons, List.any_nil, hcs, Bool.or_false, Bool.or_true]
-          cases hid : g.identity <;> simp
-        · constructor
-          · intro hn x hx
-            rcases List.mem_append.mp hx with hx | hx
-            · exact (hinv.anchorNone.mp hn) x hx
-            · simp only [List.mem_singleton] at hx; subst hx; exact hcs
-          · intro hall
-            exact hinv.anchorNone.mpr (fun x hx => hall x (List.mem_append_left _ hx))
+            rw [hgr] at hi
+            simp only [Option.some.injEq, RepeatedGroup.callable.injEq] at hi
+            subst hi
+            exact ⟨a, hc, hs⟩
         · intro v hv
-          obtain ⟨x, hx, h1, h2⟩ := hinv.anchorWitness v hv
-          exact ⟨x, List.mem_append_left _ hx, h1, h2⟩
-        · intro v hv x hx
-          rcases List.mem_append.mp hx with hx | hx
-          · exact hinv.anchorAll v hv x hx
-          · simp only [List.mem_singleton] at hx; subst hx; exact hcv v hv
-        · exact hpn
-        · exact hps
-      cases han : g.anchor with
-      | some v =>
-        rw [han] at hstep
-        simp only at hstep
-        by_cases hcv : (c.value == v) = true
-        · simp only [hcv, ↓reduceIte, Except.ok.injEq] at hstep
-          subst hstep
-          refine common g.pending _ ?_ (by simp [han]) (by intro _; exact hinv.pendingSome (by simp [han]))
-            (by intro w hw; rw [han] at hw; cases hw; simpa using hcv)
-          simp [GState.withCallable, han]
-        · simp [hcv] at hstep
-      | none =>
-        rw [han] at hstep
-        simp only [Except.ok.injEq] at hstep
-        subst hstep
-        refine common (g.pending ++ [c]) _ ?_ (by intro _; rw [hinv.pendingNone han]) (by simp [han])
-          (by intro w hw; rw [han] at hw; cases hw)
-        simp [GState.withCallable, han]
+          rw [hgr] at hv
+          simp at hv
+      · simp [hs] at hstep
+    · -- a callable identity never joins a value group
+      rw [hgr] at hstep
+      simp at hstep
   | none =>
-    rw [hc] at hstep
-    simp only at hstep
-    have hcn : c.callable.isSome = false := by simp [hc]
-    cases han : g.anchor with
-    | some v =>
-      rw [han] at hstep
+    rw [gstep_value g c hc] at hstep
+    rcases hgr : g.group with _ | (earlier | anchor)
+    · -- the group's first contribution
+      rw [hgr] at hstep
+      simp only [Except.ok.injEq] at hstep
+      subst hstep
+      have hnil : seen = [] := hinv.groupNone.mp hgr
+      subst hnil
+      refine ⟨rfl, by simp, ?_, ?_, ?_⟩
+      · intro i hi
+        simp at hi
+      · intro i hi
+        simp at hi
+      · intro v hv x hx
+        simp only [Option.some.injEq, RepeatedGroup.value.injEq] at hv
+        subst hv
+        simp only [List.nil_append, List.mem_singleton] at hx
+        subst hx
+        exact ⟨hc, rfl⟩
+    · -- a value-only contribution never joins a callable group
+      rw [hgr] at hstep
+      simp at hstep
+    · -- a later contribution of a value group
+      rw [hgr] at hstep
       simp only at hstep
-      by_cases hcv : (c.value == v) = true
-      · simp only [hcv, ↓reduceIte, Except.ok.injEq] at hstep
+      by_cases hv : (c.value == anchor) = true
+      · simp only [hv, ↓reduceIte, Except.ok.injEq] at hstep
         subst hstep
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · -- the representative stays: `seen` is nonempty (the anchor's witness)
-          obtain ⟨w, hw, -, -⟩ := hinv.anchorWitness v han
-          obtain ⟨h0, t0, rfl⟩ : ∃ h0 t0, seen = h0 :: t0 := by
-            cases seen with
-            | nil => cases hw
-            | cons h0 t0 => exact ⟨h0, t0, rfl⟩
-          simp only [hinv.rep, List.find?_append, List.head?_append, List.find?_singleton, hcn,
-            Bool.false_eq_true, ↓reduceIte, Option.or_none, List.head?_cons, Option.some_or]
+        have hne := hinv.seen_ne_nil hgr
+        refine ⟨by rw [hinv.rep, head?_append_of_ne_nil hne], ?_, ?_, ?_, ?_⟩
+        · rw [hgr]; simp
         · intro i hi
-          obtain ⟨x, hx, hxa⟩ := hinv.idPresent i hi
-          exact ⟨x, List.mem_append_left _ hx, hxa⟩
-        · intro x hx b hb
-          rcases List.mem_append.mp hx with hx | hx
-          · exact hinv.idAgrees x hx b hb
-          · simp only [List.mem_singleton] at hx; subst hx; rw [hc] at hb; cases hb
-        · simp [List.any_append, hinv.idSome, hcn]
-        · constructor
-          · intro hn; rw [han] at hn; cases hn
-          · intro hall
-            have := hall c (List.mem_append_right _ List.mem_cons_self)
-            rw [hcn] at this; cases this
-        · intro w hw
-          obtain ⟨x, hx, h1, h2⟩ := hinv.anchorWitness w hw
-          exact ⟨x, List.mem_append_left _ hx, h1, h2⟩
-        · intro w hw x hx
-          rw [han] at hw; cases hw
-          rcases List.mem_append.mp hx with hx | hx
-          · exact hinv.anchorAll v han x hx
-          · simp only [List.mem_singleton] at hx; subst hx; simpa using hcv
-        · intro hn; rw [han] at hn; cases hn
-        · intro _; exact hinv.pendingSome (by simp [han])
-      · simp [hcv] at hstep
-    | none =>
-      rw [han] at hstep
-      simp only at hstep
-      by_cases hall : (g.pending.all (fun p => p.value == c.value)) = true
-      · simp only [hall, ↓reduceIte, Except.ok.injEq] at hstep
-        subst hstep
-        have hpend := hinv.pendingNone han
-        have allCallable := hinv.anchorNone.mp han
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simp only [GState.withAnchor]
-          cases hany : seen.any (fun x => x.callable.isSome) with
-          | true =>
-            obtain ⟨x, hx⟩ := find?_some_of_any hany
-            have hids : g.identity.isSome = true := by rw [hinv.idSome]; exact hany
-            simp only [hids, ↓reduceIte, hinv.rep, List.find?_append, List.head?_append, hx, Option.some_or]
-          | false =>
-            -- every contribution seen is callable-bearing and none is: nothing was seen
-            have hnil : seen = [] := by
-              cases seen with
-              | nil => rfl
-              | cons x xs =>
-                have h1 := allCallable x List.mem_cons_self
-                have h2 := List.any_eq_false.mp hany x List.mem_cons_self
-                simp [h1] at h2
-            subst hnil
-            have hids : g.identity.isSome = false := by rw [hinv.idSome]; rfl
-            simp [hids, hcn]
+          rw [hgr] at hi
+          simp at hi
         · intro i hi
-          obtain ⟨x, hx, hxa⟩ := hinv.idPresent i hi
-          exact ⟨x, List.mem_append_left _ hx, hxa⟩
-        · intro x hx b hb
-          rcases List.mem_append.mp hx with hx | hx
-          · exact hinv.idAgrees x hx b hb
-          · simp only [List.mem_singleton] at hx; subst hx; rw [hc] at hb; cases hb
-        · simp [GState.withAnchor, List.any_append, hinv.idSome, hcn]
-        · constructor
-          · intro hn; cases hn
-          · intro hall'
-            have := hall' c (List.mem_append_right _ List.mem_cons_self)
-            rw [hcn] at this; cases this
-        · intro w hw
-          simp only [GState.withAnchor, Option.some.injEq] at hw
-          subst hw
-          exact ⟨c, List.mem_append_right _ List.mem_cons_self, hc, rfl⟩
+          rw [hgr] at hi
+          simp at hi
         · intro w hw x hx
-          simp only [GState.withAnchor, Option.some.injEq] at hw
-          subst hw
           rcases List.mem_append.mp hx with hx | hx
-          · rw [hpend] at hall
-            have := List.all_eq_true.mp hall x hx
-            simpa using this
-          · simp only [List.mem_singleton] at hx; subst hx; rfl
-        · intro hn; cases hn
-        · intro _; rfl
-      · simp [hall] at hstep
+          · exact hinv.valueAll w hw x hx
+          · simp only [List.mem_singleton] at hx
+            subst hx
+            rw [hgr] at hw
+            simp only [Option.some.injEq, RepeatedGroup.value.injEq] at hw
+            subst hw
+            exact ⟨hc, by simpa using hv⟩
+      · simp [hv] at hstep
 
 /-- The fold keeps the invariant. -/
 theorem ginv_fold : ∀ (seen : List Contribution) (g : GState) (cs : List Contribution) (r : GState),
@@ -722,26 +656,68 @@ theorem ginv_fold : ∀ (seen : List Contribution) (g : GState) (cs : List Contr
 
 /-! ### The laws on the stable domain -/
 
-/-- RESULT 1 (§6 statement 6, the forward half): a successful fold is a compatible group, on the
-    identity domain `CallableTransOn`. -/
+/-- A SUCCESSFUL FOLD IS HOMOGENEOUS, for every identity whatever its domain: the contributions all
+    carry a callable identity, or none does. A mixture never binds, in any order and at any number
+    of occurrences. -/
+theorem gfold_ok_homogeneous (L : List Contribution) (r : GState) (h : gfold {} L = .ok r) :
+    ∀ x ∈ L, ∀ y ∈ L, x.callable.isSome = y.callable.isSome := by
+  have hinv := ginv_fold [] {} L r ginv_empty h
+  simp only [List.nil_append] at hinv
+  intro x hx y hy
+  rcases hgr : r.group with _ | (i | v)
+  · have hnil := hinv.groupNone.mp hgr
+    subst hnil
+    cases hx
+  · obtain ⟨a, ha, -⟩ := hinv.callableAll i hgr x hx
+    obtain ⟨b, hb, -⟩ := hinv.callableAll i hgr y hy
+    rw [ha, hb]
+    rfl
+  · rw [(hinv.valueAll v hgr x hx).1, (hinv.valueAll v hgr y hy).1]
+
+/-- A successful fold over a group with a value-only contribution is a VALUE group — no identity
+    premise is needed, for no identity is compared. -/
+theorem gfold_ok_value_group (L : List Contribution) (r : GState) (h : gfold {} L = .ok r)
+    (hv : ∃ x ∈ L, x.callable = none) : ValueGroup L := by
+  have hinv := ginv_fold [] {} L r ginv_empty h
+  simp only [List.nil_append] at hinv
+  obtain ⟨w, hw, hwn⟩ := hv
+  rcases hgr : r.group with _ | (i | v)
+  · have hnil := hinv.groupNone.mp hgr
+    subst hnil
+    cases hw
+  · obtain ⟨a, ha, -⟩ := hinv.callableAll i hgr w hw
+    rw [hwn] at ha
+    cases ha
+  · exact ⟨fun x hx => (hinv.valueAll v hgr x hx).1,
+      fun x hx y hy => (hinv.valueAll v hgr x hx).2.trans (hinv.valueAll v hgr y hy).2.symm⟩
+
+/-- RESULT 1 (the forward half): a successful fold is a compatible group, on the identity domain
+    `CallableTransOn`. -/
 theorem gfold_ok_compatible (L : List Contribution) (hT : CallableTransOn L) (r : GState)
     (h : gfold {} L = .ok r) : GroupCompatible L := by
   have hinv := ginv_fold [] {} L r ginv_empty h
   simp only [List.nil_append] at hinv
-  refine ⟨?_, ?_⟩
-  · intro x hx y hy a b ha hb
-    obtain ⟨i, hi, hsa⟩ := hinv.idAgrees x hx a ha
-    obtain ⟨j, hj, hsb⟩ := hinv.idAgrees y hy b hb
-    rw [hi] at hj; cases hj
-    have hpi : Present L i := hinv.idPresent i hi
-    exact hT a i b ⟨x, hx, ha⟩ hpi ⟨y, hy, hb⟩ (by rw [same_identity_symm]; exact hsa) hsb
-  · rintro ⟨w, hw, hwn⟩ x hx y hy
-    cases han : r.anchor with
-    | none =>
-      have := hinv.anchorNone.mp han w hw
-      rw [hwn] at this; cases this
-    | some v =>
-      exact (hinv.anchorAll v han x hx).trans (hinv.anchorAll v han y hy).symm
+  rcases hgr : r.group with _ | (i | v)
+  · have hnil := hinv.groupNone.mp hgr
+    subst hnil
+    exact Or.inl ⟨fun _ hx => (by cases hx), fun _ hx => (by cases hx)⟩
+  · left
+    have hpi := hinv.callablePresent i hgr
+    refine ⟨?_, ?_⟩
+    · intro x hx
+      obtain ⟨a, ha, -⟩ := hinv.callableAll i hgr x hx
+      simp [ha]
+    · intro x hx y hy a b ha hb
+      obtain ⟨a', ha', hsa⟩ := hinv.callableAll i hgr x hx
+      obtain ⟨b', hb', hsb⟩ := hinv.callableAll i hgr y hy
+      rw [ha] at ha'
+      cases ha'
+      rw [hb] at hb'
+      cases hb'
+      exact hT a i b ⟨x, hx, ha⟩ hpi ⟨y, hy, hb⟩ (by rw [same_identity_symm]; exact hsa) hsb
+  · right
+    exact ⟨fun x hx => (hinv.valueAll v hgr x hx).1,
+      fun x hx y hy => (hinv.valueAll v hgr x hx).2.trans (hinv.valueAll v hgr y hy).2.symm⟩
 
 /-- Success from a compatible group: every step of the fold succeeds. -/
 theorem gfold_ok_of_compatible (L : List Contribution) (hL : GroupCompatible L) :
@@ -751,41 +727,36 @@ theorem gfold_ok_of_compatible (L : List Contribution) (hL : GroupCompatible L) 
   | seen, g, c :: cs, hinv, hseen, hcs => by
     have hcL : c ∈ L := hcs c List.mem_cons_self
     have step : ∃ next, gstep g c = .ok next := by
-      unfold gstep
       cases hc : c.callable with
       | some a =>
-        simp only
-        have hnc : g.conflictsWith a = false := by
-          cases hid : g.identity with
-          | none => simp [GState.conflictsWith, hid]
-          | some i =>
-            obtain ⟨x, hx, hxi⟩ := hinv.idPresent i hid
-            have := hL.1 x (hseen x hx) c hcL i a hxi hc
-            simp [GState.conflictsWith, hid, this]
-        simp only [hnc, Bool.false_eq_true, ↓reduceIte]
-        cases han : g.anchor with
-        | none => exact ⟨_, rfl⟩
-        | some v =>
-          obtain ⟨w, hw, hwn, hwv⟩ := hinv.anchorWitness v han
-          have heq := hL.2 ⟨w, hseen w hw, hwn⟩ c hcL w (hseen w hw)
-          simp only [heq, hwv, beq_self_eq_true, ↓reduceIte]
+        rw [gstep_callable g c a hc]
+        rcases hgr : g.group with _ | (earlier | anchor)
+        · exact ⟨_, rfl⟩
+        · obtain ⟨x, hx, hxa⟩ := hinv.callablePresent earlier hgr
+          have hsame := hL.identities x (hseen x hx) c hcL earlier a hxa hc
+          simp only [hsame, ↓reduceIte]
           exact ⟨_, rfl⟩
+        · -- a value group saw a value-only contribution; a compatible group with `c` has none
+          exfalso
+          obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil seen (hinv.seen_ne_nil hgr)
+          have h1 := (hinv.valueAll anchor hgr x hx).1
+          have h2 := hL.homogeneous x (hseen x hx) c hcL
+          rw [h1, hc] at h2
+          simp at h2
       | none =>
-        simp only
-        cases han : g.anchor with
-        | some v =>
-          obtain ⟨w, hw, hwn, hwv⟩ := hinv.anchorWitness v han
-          have heq := hL.2 ⟨c, hcL, hc⟩ c hcL w (hseen w hw)
-          simp only [heq, hwv, beq_self_eq_true, ↓reduceIte]
-          exact ⟨_, rfl⟩
-        | none =>
-          have hall : g.pending.all (fun p => p.value == c.value) = true := by
-            rw [hinv.pendingNone han]
-            apply List.all_eq_true.mpr
-            intro x hx
-            have := hL.2 ⟨c, hcL, hc⟩ x (hseen x hx) c hcL
-            simp [this]
-          simp only [hall, ↓reduceIte]
+        rw [gstep_value g c hc]
+        rcases hgr : g.group with _ | (earlier | anchor)
+        · exact ⟨_, rfl⟩
+        · -- a callable group saw an identity; a compatible group with `c` has none
+          exfalso
+          obtain ⟨x, hx, hxa⟩ := hinv.callablePresent earlier hgr
+          have h2 := hL.homogeneous x (hseen x hx) c hcL
+          rw [hxa, hc] at h2
+          simp at h2
+        · obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil seen (hinv.seen_ne_nil hgr)
+          have hxv := (hinv.valueAll anchor hgr x hx).2
+          have heq := hL.values ⟨c, hcL, hc⟩ c hcL x (hseen x hx)
+          simp only [heq, hxv, beq_self_eq_true, ↓reduceIte]
           exact ⟨_, rfl⟩
     obtain ⟨next, hnext⟩ := step
     obtain ⟨r, hr⟩ := gfold_ok_of_compatible L hL (seen ++ [c]) next cs (ginv_step hinv hnext)
@@ -796,17 +767,20 @@ theorem gfold_ok_of_compatible (L : List Contribution) (hL : GroupCompatible L) 
       (fun x hx => hcs x (List.mem_cons_of_mem _ hx))
     exact ⟨r, by simp only [gfold, hnext]; exact hr⟩
 
-/-- RESULT 1 (§6 statement 6): NEED-04 STABLE-DOMAIN CORRECTNESS — the group-aware fold succeeds
-    exactly when the declarative group predicate holds, on the identity domain. -/
+/-- RESULT 1: NEED-04 STABLE-DOMAIN CORRECTNESS — the agreement fold succeeds exactly when the
+    declarative HOMOGENEOUS group predicate holds, on the identity domain. -/
 theorem gfold_ok_iff_compatible (L : List Contribution) (hT : CallableTransOn L) :
     (∃ r, gfold {} L = .ok r) ↔ GroupCompatible L :=
   ⟨fun ⟨r, hr⟩ => gfold_ok_compatible L hT r hr,
    fun h => gfold_ok_of_compatible L h [] {} L ginv_empty (fun _ hx => by cases hx) (fun _ hx => hx)⟩
 
 theorem group_compatible_perm {l l' : List Contribution} (hp : l.Perm l') (h : GroupCompatible l) :
-    GroupCompatible l' :=
-  ⟨fun x hx y hy => h.1 x (hp.mem_iff.mpr hx) y (hp.mem_iff.mpr hy),
-   fun ⟨w, hw, hwn⟩ x hx y hy => h.2 ⟨w, hp.mem_iff.mpr hw, hwn⟩ x (hp.mem_iff.mpr hx) y (hp.mem_iff.mpr hy)⟩
+    GroupCompatible l' := by
+  rcases h with h | h
+  · exact Or.inl ⟨fun x hx => h.1 x (hp.mem_iff.mpr hx),
+      fun x hx y hy => h.2 x (hp.mem_iff.mpr hx) y (hp.mem_iff.mpr hy)⟩
+  · exact Or.inr ⟨fun x hx => h.1 x (hp.mem_iff.mpr hx),
+      fun x hx y hy => h.2 x (hp.mem_iff.mpr hx) y (hp.mem_iff.mpr hy)⟩
 
 theorem callable_trans_on_perm {l l' : List Contribution} (hp : l.Perm l') (h : CallableTransOn l) :
     CallableTransOn l' := by
@@ -814,92 +788,80 @@ theorem callable_trans_on_perm {l l' : List Contribution} (hp : l.Perm l') (h : 
   have pres : ∀ x, Present l' x → Present l x := fun x ⟨y, hy, hyx⟩ => ⟨y, hp.mem_iff.mpr hy, hyx⟩
   exact h a b c (pres a ha) (pres b hb) (pres c hc)
 
-/-- RESULT 2 (§6 statement 7): STABLE SATISFIABILITY IS PERMUTATION INVARIANT — a permutation of
-    the same stable contributions succeeds exactly when the original does. Nothing more: the
-    demand schedule, which failure is reached first and its category are not invariant. -/
+/-- RESULT 2: STABLE SATISFIABILITY IS PERMUTATION INVARIANT — a permutation of the same stable
+    contributions succeeds exactly when the original does. Nothing more: the demand schedule,
+    which failure is reached first and its category are not invariant. -/
 theorem gfold_satisfiable_perm (L L' : List Contribution) (hp : L.Perm L') (hT : CallableTransOn L) :
     (∃ r, gfold {} L = .ok r) ↔ (∃ r, gfold {} L' = .ok r) := by
   rw [gfold_ok_iff_compatible L hT, gfold_ok_iff_compatible L' (callable_trans_on_perm hp hT)]
   exact ⟨group_compatible_perm hp, group_compatible_perm hp.symm⟩
 
-/-- RESULT 3 (§6 statement 8): THE ORIGINAL REPRESENTATIVE — for a fixed written order the
-    representative is the FIRST callable-bearing contribution if there is one, otherwise the first
-    contribution: one supplied contribution, carrying its own address, counted VALUE and CALLABLE
-    together — never a pairing of one contribution's identity with another's VALUE. -/
-theorem gfold_rep_first_richest (c : Contribution) (cs : List Contribution) (r : GState)
-    (h : gfold {} (c :: cs) = .ok r) :
-    r.rep = some (((c :: cs).find? (fun x => x.callable.isSome)).getD c) := by
+/-- RESULT 3: THE ORIGINAL REPRESENTATIVE — for a fixed written order the representative is the
+    FIRST contribution: one supplied contribution, carrying its own address, counted VALUE and
+    CALLABLE together — never a pairing of one contribution's identity with another's VALUE. -/
+theorem gfold_rep_first (c : Contribution) (cs : List Contribution) (r : GState)
+    (h : gfold {} (c :: cs) = .ok r) : r.rep = some c := by
   have hinv := ginv_fold [] {} (c :: cs) r ginv_empty h
   simp only [List.nil_append] at hinv
-  rw [hinv.rep, List.head?_cons, Option.or_some]
+  rw [hinv.rep]
+  rfl
 
 theorem gfold_rep_mem (c : Contribution) (cs : List Contribution) (r : GState)
-    (h : gfold {} (c :: cs) = .ok r) : ∃ x ∈ c :: cs, r.rep = some x := by
-  refine ⟨_, ?_, gfold_rep_first_richest c cs r h⟩
-  cases hf : (c :: cs).find? (fun x => x.callable.isSome) with
-  | none => exact List.mem_cons_self
-  | some x => exact List.mem_of_find?_eq_some hf
+    (h : gfold {} (c :: cs) = .ok r) : ∃ x ∈ c :: cs, r.rep = some x :=
+  ⟨c, List.mem_cons_self, gfold_rep_first c cs r h⟩
 
-/-- The representative has a callable identity iff some contribution has. -/
+/-- The representative has a callable identity iff some contribution has — and then, the group
+    being homogeneous, every contribution has (`gfold_ok_homogeneous`). -/
 theorem gfold_rep_callable_isSome_iff (c : Contribution) (cs : List Contribution) (r : GState)
     (h : gfold {} (c :: cs) = .ok r) (x : Contribution) (hx : r.rep = some x) :
     x.callable.isSome = true ↔ ∃ y ∈ c :: cs, y.callable.isSome = true := by
-  rw [gfold_rep_first_richest c cs r h] at hx
+  rw [gfold_rep_first c cs r h] at hx
   cases hx
   constructor
   · intro hs
-    cases hf : (c :: cs).find? (fun x => x.callable.isSome) with
-    | none =>
-      rw [hf] at hs
-      exact ⟨c, List.mem_cons_self, hs⟩
-    | some y =>
-      exact ⟨y, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf⟩
+    exact ⟨c, List.mem_cons_self, hs⟩
   · rintro ⟨y, hy, hys⟩
-    obtain ⟨z, hz⟩ := find?_some_of_any (List.any_eq_true.mpr ⟨y, hy, hys⟩)
-    rw [hz]
-    simpa using List.find?_some hz
+    rw [gfold_ok_homogeneous (c :: cs) r h c List.mem_cons_self y hy]
+    exact hys
 
-/-- RESULT 4 (§6 statement 9, mixed half): CONDITIONAL VALUE PRESERVATION — when some
-    contribution is value-only, every successful order binds a representative of the SAME counted
-    VALUE. -/
-theorem gfold_perm_preserves_value_mixed (c d : Contribution) (cs ds : List Contribution)
-    (hp : (c :: cs).Perm (d :: ds)) (hT : CallableTransOn (c :: cs))
-    (hmix : ∃ x ∈ c :: cs, x.callable = none) (r r' : GState)
+/-- RESULT 4 (the value half): VALUE PRESERVATION OF A VALUE GROUP — when some contribution is
+    value-only, every successful order binds a representative of the SAME counted VALUE. No
+    identity premise is needed: such a group compares no identity. -/
+theorem gfold_perm_preserves_value_of_value_group (c d : Contribution) (cs ds : List Contribution)
+    (hp : (c :: cs).Perm (d :: ds)) (hv : ∃ x ∈ c :: cs, x.callable = none) (r r' : GState)
     (h : gfold {} (c :: cs) = .ok r) (h' : gfold {} (d :: ds) = .ok r') :
     ∃ x y, r.rep = some x ∧ r'.rep = some y ∧ x.value = y.value := by
-  have hcomp := gfold_ok_compatible (c :: cs) hT r h
-  obtain ⟨x, hx, hrx⟩ := gfold_rep_mem c cs r h
-  obtain ⟨y, hy, hry⟩ := gfold_rep_mem d ds r' h'
-  exact ⟨x, y, hrx, hry, hcomp.2 hmix x hx y (hp.mem_iff.mpr hy)⟩
+  have hgroup := gfold_ok_value_group (c :: cs) r h hv
+  exact ⟨c, d, gfold_rep_first c cs r h, gfold_rep_first d ds r' h',
+    hgroup.2 c List.mem_cons_self d (hp.mem_iff.mpr List.mem_cons_self)⟩
 
-/-- The explicit COHERENCE premise a reference-only group needs for VALUE preservation:
-    contributions of the same identity have the same counted VALUE. NEED-04 never checks it. -/
+/-- The explicit COHERENCE premise a reference group needs for VALUE preservation: contributions of
+    the same identity have the same counted VALUE. NEED-04 never checks it. -/
 def Coherent (l : List Contribution) : Prop :=
   ∀ x ∈ l, ∀ y ∈ l, ∀ a b, x.callable = some a → y.callable = some b →
     sameRepeatedCallableIdentity a b = true → x.value = y.value
 
-/-- RESULT 4 (§6 statement 9, reference half): under the COHERENCE premise every successful order
-    binds a representative of the same counted VALUE; without it a reference-only group may bind
+/-- RESULT 4 (the reference half): under the COHERENCE premise every successful order binds a
+    representative of the same counted VALUE; without it a reference group may bind
     representatives of different VALUEs (`RepeatedNameGuards`: the equal-identity, unequal-VALUE
     witness). -/
 theorem gfold_perm_preserves_value_of_coherent (c d : Contribution) (cs ds : List Contribution)
     (hp : (c :: cs).Perm (d :: ds)) (hT : CallableTransOn (c :: cs)) (hcoh : Coherent (c :: cs))
     (r r' : GState) (h : gfold {} (c :: cs) = .ok r) (h' : gfold {} (d :: ds) = .ok r') :
     ∃ x y, r.rep = some x ∧ r'.rep = some y ∧ x.value = y.value := by
-  by_cases hmix : ∃ x ∈ c :: cs, x.callable = none
-  · exact gfold_perm_preserves_value_mixed c d cs ds hp hT hmix r r' h h'
+  by_cases hv : ∃ x ∈ c :: cs, x.callable = none
+  · exact gfold_perm_preserves_value_of_value_group c d cs ds hp hv r r' h h'
   · have hcomp := gfold_ok_compatible (c :: cs) hT r h
-    obtain ⟨x, hx, hrx⟩ := gfold_rep_mem c cs r h
-    obtain ⟨y, hy, hry⟩ := gfold_rep_mem d ds r' h'
-    have hy' := hp.mem_iff.mpr hy
+    have hd : d ∈ c :: cs := hp.mem_iff.mpr List.mem_cons_self
     have callableOf : ∀ z ∈ c :: cs, ∃ a, z.callable = some a := by
       intro z hz
       cases hzc : z.callable with
-      | none => exact absurd ⟨z, hz, hzc⟩ hmix
+      | none => exact absurd ⟨z, hz, hzc⟩ hv
       | some a => exact ⟨a, rfl⟩
-    obtain ⟨a, ha⟩ := callableOf x hx
-    obtain ⟨b, hb⟩ := callableOf y hy'
-    exact ⟨x, y, hrx, hry, hcoh x hx y hy' a b ha hb (hcomp.1 x hx y hy' a b ha hb)⟩
+    obtain ⟨a, ha⟩ := callableOf c List.mem_cons_self
+    obtain ⟨b, hb⟩ := callableOf d hd
+    exact ⟨c, d, gfold_rep_first c cs r h, gfold_rep_first d ds r' h',
+      hcoh c List.mem_cons_self d hd a b ha hb (hcomp.identities c List.mem_cons_self d hd a b ha hb)⟩
 
 /-- PERMUTATION PRESERVES IDENTITY AND AVAILABILITY of a successful binding's representative:
     callable availability and callable identity (up to `sameRepeatedCallableIdentity`). -/
@@ -909,29 +871,27 @@ theorem gfold_perm_preserves_identity (c d : Contribution) (cs ds : List Contrib
     ∃ x y, r.rep = some x ∧ r'.rep = some y ∧ x.callable.isSome = y.callable.isSome ∧
       (∀ a b, x.callable = some a → y.callable = some b → sameRepeatedCallableIdentity a b = true) := by
   have hcomp := gfold_ok_compatible (c :: cs) hT r h
-  obtain ⟨x, hx, hrx⟩ := gfold_rep_mem c cs r h
-  obtain ⟨y, hy, hry⟩ := gfold_rep_mem d ds r' h'
-  refine ⟨x, y, hrx, hry, ?_, fun a b ha hb => hcomp.1 x hx y (hp.mem_iff.mpr hy) a b ha hb⟩
-  have e1 := gfold_rep_callable_isSome_iff c cs r h x hrx
-  have e2 := gfold_rep_callable_isSome_iff d ds r' h' y hry
-  have e3 : (∃ z ∈ c :: cs, z.callable.isSome = true) ↔ (∃ z ∈ d :: ds, z.callable.isSome = true) :=
-    ⟨fun ⟨z, hz, h⟩ => ⟨z, hp.mem_iff.mp hz, h⟩, fun ⟨z, hz, h⟩ => ⟨z, hp.mem_iff.mpr hz, h⟩⟩
-  rw [Bool.eq_iff_iff, e1, e2]
-  exact e3
+  have hd : d ∈ c :: cs := hp.mem_iff.mpr List.mem_cons_self
+  exact ⟨c, d, gfold_rep_first c cs r h, gfold_rep_first d ds r' h',
+    hcomp.homogeneous c List.mem_cons_self d hd,
+    fun a b ha hb => hcomp.identities c List.mem_cons_self d hd a b ha hb⟩
 
-/-- THE PAIRWISE SHORTCUT IS WRONG: a value-only contribution must check EVERY callable
-    contribution's own VALUE, so two equal identities with different VALUEs never agree with a
-    value anchor, whichever of them the anchor would meet first. -/
-theorem gfold_anchor_checks_every_reference (x y z : Contribution) (a : Algorithm)
-    (hx : x.callable = some a) (hy : y.callable = some a) (hz : z.callable = none)
-    (hxz : x.value = z.value) (hyz : y.value ≠ z.value) :
-    gfold {} [x, y, z] = .error .value ∧ gfold {} [y, x, z] = .error .value := by
-  have hya : (y.value == z.value) = false := by simpa using hyz
-  constructor
-  · simp [gfold, gstep, GState.conflictsWith, GState.withCallable, hx, hy, hz, same_identity_refl, hxz, hya]
-  · simp [gfold, gstep, GState.conflictsWith, GState.withCallable, hx, hy, hz, same_identity_refl, hya]
+/-- A MIXTURE IS REFUSED IN EITHER ORDER, whatever the two VALUEs are: a callable identity and a
+    value-only contribution never agree, even when the callable would compute the very counted
+    VALUE the other one has. No premise relates `x.value` and `z.value`. -/
+theorem gfold_mixture_is_refused (x z : Contribution) (a : Algorithm)
+    (hx : x.callable = some a) (hz : z.callable = none) :
+    gfold {} [x, z] = .error .mixed ∧ gfold {} [z, x] = .error .mixed := by
+  constructor <;> simp [gfold, gstep, hx, hz]
 
-/-! ## The production traversal computes the fold (§6 statement 13) -/
+/-- TWO REFERENCES TO ONE CALLABLE COMPARE IDENTITY ALONE: they agree whatever their two VALUEs
+    are, and the group binds the FIRST of them. No premise relates `x.value` and `y.value`. -/
+theorem gfold_same_identity_ignores_value (x y : Contribution) (a : Algorithm)
+    (hx : x.callable = some a) (hy : y.callable = some a) :
+    gfold {} [x, y] = .ok { rep := some x, group := some (.callable a) } := by
+  simp [gfold, gstep, hx, hy, same_identity_refl]
+
+/-! ## The production traversal computes the fold -/
 
 /-- STABLE OBSERVATIONS of a capability record on the cells `cells`, along an invariant `Inv` of
     the semantic state: every VALUE demand and CALLABLE projection of such a cell returns the
@@ -950,140 +910,42 @@ structure Stable (k : NeedCapabilities EvalM) (Inv : EvalState → Prop)
 def contrib (obs : Nat → CountedResult × Option Algorithm) (a : Nat) : Contribution :=
   ⟨a, (obs a).1, (obs a).2⟩
 
-/-- LOCAL pure form of NEED-04's data-anchor check over fixed observations. -/
-def checkAnchorPure (obs : Nat → CountedResult × Option Algorithm) (name : Ident) (anchor : CountedResult)
-    (family : Bool) : List Nat → Except Error Bool
-  | [] => .ok true
-  | cell :: rest =>
-    if ((obs cell).1 == anchor) = true then checkAnchorPure obs name anchor family rest
-    else if family then .ok false
-    else .error (Error.withContext (repeatedParameterContext name) Error.badArity)
-
-/-- The pure check agrees exactly when every cell's VALUE equals the anchor. -/
-theorem checkAnchorPure_eq (obs : Nat → CountedResult × Option Algorithm) (name : Ident)
-    (anchor : CountedResult) (family : Bool) : ∀ cells : List Nat,
-    checkAnchorPure obs name anchor family cells
-      = if cells.all (fun c => (obs c).1 == anchor) then .ok true
-        else if family then .ok false
-        else .error (Error.withContext (repeatedParameterContext name) Error.badArity)
-  | [] => rfl
-  | cell :: rest => by
-    simp only [checkAnchorPure, List.all_cons]
-    by_cases h : ((obs cell).1 == anchor) = true
-    · simp only [h, ↓reduceIte, Bool.true_and]
-      exact checkAnchorPure_eq obs name anchor family rest
-    · simp [h]
-
-/-- The data-anchor check, production: on stable cells it returns `checkAnchorPure`. -/
-theorem checkAnchor_production (k : NeedCapabilities EvalM) (Inv : EvalState → Prop)
-    (obs : Nat → CountedResult × Option Algorithm) (cells : List Nat) (hk : Stable k Inv obs cells)
-    (name : Ident) (anchor : CountedResult) (family : Bool) :
-    ∀ (cs : List Nat) (s : EvalState), (∀ a ∈ cs, a ∈ cells) → Inv s →
-      ∃ t, Inv t ∧ runEval (NeedBinder.checkAnchor k name anchor family cs) s
-        = (checkAnchorPure obs name anchor family cs, t)
-  | [], s, _, hs => ⟨s, hs, rfl⟩
-  | cell :: rest, s, hc, hs => by
-    rw [checkAnchor_run k name anchor family cell rest s]
-    obtain ⟨t1, h1, i1⟩ := hk.whole cell (hc cell List.mem_cons_self) s hs
-    simp only [h1]
-    by_cases h : ((obs cell).1 == anchor) = true
-    · simp only [h, ↓reduceIte, checkAnchorPure]
-      exact checkAnchor_production k Inv obs cells hk name anchor family rest t1
-        (fun a ha => hc a (List.mem_cons_of_mem _ ha)) i1
-    · exact ⟨t1, i1, by simp only [h, checkAnchorPure, Bool.false_eq_true, ↓reduceIte]⟩
+/-- How a mismatch surfaces: the family's non-match, or the refusing comparison's ordinary error. -/
+def conflictOutcome (name : Ident) (c : Conflict) (family : Bool) : Except Error (Option NeedBindState) :=
+  if family then .ok none
+  else match c with
+    | .value => .error (Error.withContext (repeatedParameterContext name) Error.badArity)
+    | .callable => .error (Error.typeMismatch "Repeated bind equality requires the same callable identity")
+    | .mixed => .error (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
 
 /-- LOCAL pure form of one `NeedBinder.bindName` occurrence over fixed observations (NEED-04,
-    group-aware); proved to be the production run by `name_step_production`. -/
+    Option C); proved to be the production run by `name_step_production`. -/
 def nameStep (obs : Nat → CountedResult × Option Algorithm) (repeated : List Ident) (family : Bool)
     (state : NeedBindState) (name : Ident) (address : Nat) : Except Error (Option NeedBindState) :=
   if repeated.contains name then
     match (obs address).2 with
     | some identity =>
-      if (state.groupOf name).conflictsWith identity = true then
-        (if family then .ok none
-          else .error (Error.typeMismatch "Repeated bind equality requires the same callable identity"))
-      else
-        match (state.groupOf name).anchor with
-        | some anchor =>
-          match checkAnchorPure obs name anchor family [address] with
-          | .error e => .error e
-          | .ok agreed => .ok (if agreed then some (state.withCallable name address identity) else none)
-        | none => .ok (some (state.withCallable name address identity))
+      match state.groupOf name with
+      | none => .ok (some (state.withFirst name address (.callable identity)))
+      | some (.callable earlier) =>
+        if sameRepeatedCallableIdentity earlier identity = true then .ok (some state)
+        else conflictOutcome name .callable family
+      | some (.value _) => conflictOutcome name .mixed family
     | none =>
-      match (state.groupOf name).anchor with
-      | some anchor =>
+      match state.groupOf name with
+      | some (.callable _) => conflictOutcome name .mixed family
+      | some (.value anchor) =>
         if ((obs address).1 == anchor) = true then .ok (some state)
-        else (if family then .ok none
-          else .error (Error.withContext (repeatedParameterContext name) Error.badArity))
-      | none =>
-        match checkAnchorPure obs name (obs address).1 family (state.groupOf name).pending with
-        | .error e => .error e
-        | .ok agreed => .ok (if agreed then some (state.withAnchor name address (obs address).1) else none)
+        else conflictOutcome name .value family
+      | none => .ok (some (state.withFirst name address (.value (obs address).1)))
   else .ok (some (state.withPlain name address))
-
-/-- The cells a binder state holds: its representatives and its pending obligations. -/
-def StateIn (cells : List Nat) (state : NeedBindState) : Prop :=
-  (∀ e ∈ state.bound, e.2 ∈ cells) ∧ ∀ name, ∀ a ∈ (state.groupOf name).pending, a ∈ cells
-
-theorem stateIn_empty (cells : List Nat) : StateIn cells {} :=
-  ⟨fun _ h => (by cases h), fun name a ha => (by simp [NeedBindState.groupOf, lookupAssoc] at ha)⟩
-
-theorem rebind_cells (cells : List Nat) (bound : NeedEnv) (name : Ident) (address : Nat)
-    (ha : address ∈ cells) (hb : ∀ e ∈ bound, e.2 ∈ cells) : ∀ e ∈ bound.rebind name address, e.2 ∈ cells := by
-  intro e he
-  rcases List.mem_append.mp he with he | he
-  · exact hb e (List.mem_filter.mp he).1
-  · simp at he; subst he; exact ha
-
-theorem stateIn_withPlain {cells : List Nat} {state : NeedBindState} (h : StateIn cells state) (name : Ident)
-    {address : Nat} (ha : address ∈ cells) : StateIn cells (state.withPlain name address) :=
-  ⟨rebind_cells cells _ name address ha h.1, h.2⟩
-
-theorem stateIn_withCallable {cells : List Nat} {state : NeedBindState} (h : StateIn cells state) (name : Ident)
-    {address : Nat} (ha : address ∈ cells) (identity : Algorithm) :
-    StateIn cells (state.withCallable name address identity) := by
-  refine ⟨?_, ?_⟩
-  · unfold NeedBindState.withCallable
-    dsimp only
-    show ∀ e ∈ (if (state.groupOf name).identity.isSome then state.bound else state.bound.rebind name address),
-      e.2 ∈ cells
-    split
-    · exact h.1
-    · exact rebind_cells cells _ name address ha h.1
-  · intro n a hmem
-    rw [BinderCorrespondence.groupOf_withCallable] at hmem
-    split at hmem
-    · dsimp only at hmem
-      split at hmem
-      · exact h.2 name a hmem
-      · rcases List.mem_append.mp hmem with hmem | hmem
-        · exact h.2 name a hmem
-        · simp only [List.mem_singleton] at hmem; subst hmem; exact ha
-    · exact h.2 n a hmem
-
-theorem stateIn_withAnchor {cells : List Nat} {state : NeedBindState} (h : StateIn cells state) (name : Ident)
-    {address : Nat} (ha : address ∈ cells) (anchor : CountedResult) :
-    StateIn cells (state.withAnchor name address anchor) := by
-  refine ⟨?_, ?_⟩
-  · unfold NeedBindState.withAnchor
-    dsimp only
-    show ∀ e ∈ (if (state.groupOf name).identity.isSome then state.bound else state.bound.rebind name address),
-      e.2 ∈ cells
-    split
-    · exact h.1
-    · exact rebind_cells cells _ name address ha h.1
-  · intro n a hmem
-    rw [BinderCorrespondence.groupOf_withAnchor] at hmem
-    split at hmem
-    · simp at hmem
-    · exact h.2 n a hmem
 
 /-- ONE OCCURRENCE, production: on stable cells the generic core's `bindName` (hence the
     production `bindNeedName`) returns exactly `nameStep`. -/
 theorem name_step_production (k : NeedCapabilities EvalM) (Inv : EvalState → Prop)
     (obs : Nat → CountedResult × Option Algorithm) (cells : List Nat) (hk : Stable k Inv obs cells)
     (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool)
-    (s : EvalState) (ha : address ∈ cells) (hb : StateIn cells bound) (hs : Inv s) :
+    (s : EvalState) (ha : address ∈ cells) (hs : Inv s) :
     ∃ t, Inv t ∧ runEval (NeedBinder.bindName k name address repeated bound family) s
       = (nameStep obs repeated family bound name address, t) := by
   by_cases hr : repeated.contains name = true
@@ -1092,64 +954,25 @@ theorem name_step_production (k : NeedCapabilities EvalM) (Inv : EvalState → P
     rw [h1]
     cases hc : (obs address).2 with
     | some identity =>
-      simp only
-      by_cases hcf : (bound.groupOf name).conflictsWith identity = true
-      · exact ⟨t1, i1, by simp only [hcf, ↓reduceIte, nameStep, hr, hc]⟩
-      · cases hanc : (bound.groupOf name).anchor with
-        | none => exact ⟨t1, i1, by simp only [hcf, Bool.false_eq_true, ↓reduceIte, hanc, nameStep, hr, hc]⟩
-        | some anchor =>
-          obtain ⟨t2, i2, h2⟩ := checkAnchor_production k Inv obs cells hk name anchor family [address] t1
-            (by simpa using ha) i1
-          refine ⟨t2, i2, ?_⟩
-          simp only [hcf, Bool.false_eq_true, ↓reduceIte, hanc, h2, nameStep, hr, hc]
-          cases checkAnchorPure obs name anchor family [address] <;> rfl
+      refine ⟨t1, i1, ?_⟩
+      simp only [nameStep, hr, hc, ↓reduceIte, conflictOutcome]
+      rcases bound.groupOf name with _ | (earlier | anchor)
+      · rfl
+      · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true <;> simp [hsame]
+      · rfl
     | none =>
       simp only
-      obtain ⟨t2, h2, i2⟩ := hk.whole address ha t1 i1
-      rw [h2]
-      simp only
-      cases hanc : (bound.groupOf name).anchor with
-      | some anchor =>
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · obtain ⟨t2, h2, i2⟩ := hk.whole address ha t1 i1
+        exact ⟨t2, i2, by simp only [h2, nameStep, hr, hc, hg, ↓reduceIte]⟩
+      · exact ⟨t1, i1, by simp only [nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]⟩
+      · obtain ⟨t2, h2, i2⟩ := hk.whole address ha t1 i1
         refine ⟨t2, i2, ?_⟩
-        simp only [hanc, nameStep, hr, hc, ↓reduceIte]
-        by_cases hv : ((obs address).fst == anchor) = true <;> simp [hv]
-      | none =>
-        obtain ⟨t3, i3, h3⟩ := checkAnchor_production k Inv obs cells hk name (obs address).1 family
-          (bound.groupOf name).pending t2 (hb.2 name) i2
-        refine ⟨t3, i3, ?_⟩
-        simp only [hanc, h3, nameStep, hr, hc, ↓reduceIte]
-        cases checkAnchorPure obs name (obs address).1 family (bound.groupOf name).pending <;> rfl
+        simp only [h2, nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]
+        by_cases hv : ((obs address).1 == anchor) = true <;> simp [hv]
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound family hr']
     exact ⟨s, hs, by simp only [runEval_pure, nameStep, hr', Bool.false_eq_true, ↓reduceIte]⟩
-
-/-- A successful occurrence keeps the binder state's cells among `cells`. -/
-theorem nameStep_cells (obs : Nat → CountedResult × Option Algorithm) (cells : List Nat)
-    (repeated : List Ident) (family : Bool) (bound : NeedBindState) (name : Ident) (address : Nat)
-    (next : NeedBindState) (ha : address ∈ cells) (hb : StateIn cells bound)
-    (h : nameStep obs repeated family bound name address = .ok (some next)) : StateIn cells next := by
-  unfold nameStep at h
-  split at h
-  · split at h
-    · split at h
-      · cases family <;> simp at h
-      · split at h
-        · split at h
-          · cases h
-          · split at h
-            · cases h; exact stateIn_withCallable hb name ha _
-            · cases h
-        · cases h; exact stateIn_withCallable hb name ha _
-    · split at h
-      · split at h
-        · cases h; exact hb
-        · cases family <;> simp at h
-      · split at h
-        · cases h
-        · split at h
-          · cases h; exact stateIn_withAnchor hb name ha _
-          · cases h
-  · cases h; exact stateIn_withPlain hb name ha
 
 /-- LOCAL pure form of a flat level of name patterns over fixed observations: the occurrences
     in written order, the first non-match or failure ending the level. -/
@@ -1173,13 +996,13 @@ theorem flat_level_is_flatBind (k : NeedCapabilities EvalM) (Inv : EvalState →
     (obs : Nat → CountedResult × Option Algorithm) (cells : List Nat) (hk : Stable k Inv obs cells)
     (repeated : List Ident) (family : Bool) :
     ∀ (pairs : List (Ident × Nat)) (bound : NeedBindState) (s : EvalState),
-      (∀ p ∈ pairs, p.2 ∈ cells) → StateIn cells bound → Inv s →
+      (∀ p ∈ pairs, p.2 ∈ cells) → Inv s →
       ∃ t, Inv t ∧ runEval (NeedBinder.bindSources k (namePatterns pairs) (cellSources pairs) repeated bound family) s
         = (flatBind obs repeated family bound pairs, t)
-  | [], bound, s, _, _, hs => ⟨s, hs, rfl⟩
-  | (n, a) :: rest, bound, s, hp, hb, hs => by
+  | [], bound, s, _, hs => ⟨s, hs, rfl⟩
+  | (n, a) :: rest, bound, s, hp, hs => by
       have ha : a ∈ cells := hp (n, a) List.mem_cons_self
-      obtain ⟨t1, i1, h1⟩ := name_step_production k Inv obs cells hk n a repeated bound family s ha hb hs
+      obtain ⟨t1, i1, h1⟩ := name_step_production k Inv obs cells hk n a repeated bound family s ha hs
       simp only [namePatterns, cellSources, List.map_cons, NeedBinder.bindSources, List.headD_cons,
         List.tail_cons, NeedBinder.sourceAddress, runEval_bind, runEval_pure, thenRun_ok, NeedBinder.bindOne]
       rw [h1]
@@ -1189,9 +1012,8 @@ theorem flat_level_is_flatBind (k : NeedCapabilities EvalM) (Inv : EvalState →
         cases r with
         | none => exact ⟨t1, i1, by simp [flatBind, hns]⟩
         | some next =>
-          have hnext := nameStep_cells obs cells repeated family bound n a next ha hb hns
           obtain ⟨t, it, ht⟩ := flat_level_is_flatBind k Inv obs cells hk repeated family rest next t1
-            (fun p hp' => hp p (List.mem_cons_of_mem _ hp')) hnext i1
+            (fun p hp' => hp p (List.mem_cons_of_mem _ hp')) i1
           refine ⟨t, it, ?_⟩
           simp only [namePatterns, cellSources] at ht
           simp only [thenRun_ok]
@@ -1209,69 +1031,28 @@ theorem occ_cons (X n : Ident) (a : Nat) (rest : List (Ident × Nat)) :
   by_cases h : n = X <;> simp [occ, h]
 
 /-- The observation-level VIEW of a binder state at one name: its representative's contribution
-    and its agreement state, pending cells as contributions. -/
+    and the comparison its group chose. -/
 def view (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState) (X : Ident) : GState where
   rep := (lookupAssoc X state.bound).map (contrib obs)
-  identity := (state.groupOf X).identity
-  anchor := (state.groupOf X).anchor
-  pending := (state.groupOf X).pending.map (contrib obs)
+  group := state.groupOf X
 
 theorem view_empty (obs : Nat → CountedResult × Option Algorithm) (X : Ident) : view obs {} X = {} := rfl
 
-/-- How a mismatch surfaces: the family's non-match, or the refusing comparison's ordinary error. -/
-def conflictOutcome (name : Ident) (c : Conflict) (family : Bool) : Except Error (Option NeedBindState) :=
-  if family then .ok none
-  else match c with
-    | .value => .error (Error.withContext (repeatedParameterContext name) Error.badArity)
-    | .callable => .error (Error.typeMismatch "Repeated bind equality requires the same callable identity")
+theorem withFirst_bound (state : NeedBindState) (n : Ident) (a : Nat) (group : RepeatedGroup) :
+    (state.withFirst n a group).bound = state.bound.rebind n a := rfl
 
-@[simp] theorem setGroup_bound (state : NeedBindState) (n : Ident) (g : RepeatedGroup) :
-    (state.setGroup n g).bound = state.bound := rfl
+/-- The view of a name whose group just received its first contribution. -/
+theorem view_withFirst_self (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
+    (n : Ident) (a : Nat) (group : RepeatedGroup) :
+    view obs (state.withFirst n a group) n = { rep := some (contrib obs a), group := some group } := by
+  simp [view, withFirst_bound, NeedEnv.rebind, BinderCorrespondence.lookupAssoc_rebind,
+    BinderCorrespondence.groupOf_withFirst]
 
-theorem withCallable_bound (state : NeedBindState) (n : Ident) (a : Nat) (identity : Algorithm) :
-    (state.withCallable n a identity).bound
-      = if (state.groupOf n).identity.isSome then state.bound else state.bound.rebind n a := rfl
-
-theorem withAnchor_bound (state : NeedBindState) (n : Ident) (a : Nat) (anchor : CountedResult) :
-    (state.withAnchor n a anchor).bound
-      = if (state.groupOf n).identity.isSome then state.bound else state.bound.rebind n a := rfl
-
-theorem view_withCallable_self (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
-    (n : Ident) (a : Nat) (identity : Algorithm) :
-    view obs (state.withCallable n a identity) n = (view obs state n).withCallable (contrib obs a) identity := by
-  have hg := BinderCorrespondence.groupOf_withCallable state n n a identity
-  rw [ite_eq_left rfl] at hg
-  simp only [view, GState.withCallable, withCallable_bound, hg]
-  by_cases h1 : (state.groupOf n).identity.isSome = true <;>
-    by_cases h2 : (state.groupOf n).anchor.isSome = true <;>
-    simp [h1, h2, NeedEnv.rebind, BinderCorrespondence.lookupAssoc_rebind]
-
-theorem view_withAnchor_self (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
-    (n : Ident) (a : Nat) :
-    view obs (state.withAnchor n a (obs a).1) n = (view obs state n).withAnchor (contrib obs a) := by
-  have hg := BinderCorrespondence.groupOf_withAnchor state n n a (obs a).1
-  rw [ite_eq_left rfl] at hg
-  simp only [view, GState.withAnchor, withAnchor_bound, hg]
-  by_cases h1 : (state.groupOf n).identity.isSome = true <;>
-    simp [h1, NeedEnv.rebind, BinderCorrespondence.lookupAssoc_rebind, contrib]
-
-theorem view_withCallable_other (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
-    (n X : Ident) (a : Nat) (identity : Algorithm) (hX : X ≠ n) :
-    view obs (state.withCallable n a identity) X = view obs state X := by
-  have hg := BinderCorrespondence.groupOf_withCallable state n X a identity
-  rw [ite_eq_right hX] at hg
-  simp only [view, withCallable_bound, hg]
-  by_cases h1 : (state.groupOf n).identity.isSome = true <;>
-    simp [h1, NeedEnv.rebind, BinderCorrespondence.lookupAssoc_rebind, hX]
-
-theorem view_withAnchor_other (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
-    (n X : Ident) (a : Nat) (anchor : CountedResult) (hX : X ≠ n) :
-    view obs (state.withAnchor n a anchor) X = view obs state X := by
-  have hg := BinderCorrespondence.groupOf_withAnchor state n X a anchor
-  rw [ite_eq_right hX] at hg
-  simp only [view, withAnchor_bound, hg]
-  by_cases h1 : (state.groupOf n).identity.isSome = true <;>
-    simp [h1, NeedEnv.rebind, BinderCorrespondence.lookupAssoc_rebind, hX]
+theorem view_withFirst_other (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
+    (n X : Ident) (a : Nat) (group : RepeatedGroup) (hX : X ≠ n) :
+    view obs (state.withFirst n a group) X = view obs state X := by
+  simp [view, withFirst_bound, NeedEnv.rebind, BinderCorrespondence.lookupAssoc_rebind,
+    BinderCorrespondence.groupOf_withFirst, hX]
 
 theorem view_withPlain_other (obs : Nat → CountedResult × Option Algorithm) (state : NeedBindState)
     (n X : Ident) (a : Nat) (hX : X ≠ n) : view obs (state.withPlain n a) X = view obs state X := by
@@ -1288,128 +1069,65 @@ theorem nameStep_view (obs : Nat → CountedResult × Option Algorithm) (repeate
         ∀ X, X ≠ n → view obs next X = view obs state X) ∧
     (∀ c, gstep (view obs state n) (contrib obs a) = .error c →
       nameStep obs repeated family state n a = conflictOutcome n c family) := by
-  have hrm : n ∈ repeated := by simpa using hr
-  have hconf : ∀ i, (view obs state n).conflictsWith i = (state.groupOf n).conflictsWith i := by
-    intro i
-    simp only [GState.conflictsWith, RepeatedGroup.conflictsWith, view]
-    cases (state.groupOf n).identity <;> rfl
-  have hpend : ((view obs state n).pending.all (fun p => p.value == (contrib obs a).value))
-      = ((state.groupOf n).pending.all (fun c => (obs c).1 == (obs a).1)) := by
-    simp [view, contrib, List.all_map]
-    rfl
-  constructor
-  · intro g' hg
-    unfold gstep at hg
-    cases hc : (obs a).2 with
-    | some identity =>
-      have hca : (contrib obs a).callable = some identity := by simp [contrib, hc]
-      rw [hca] at hg
-      simp only [hconf] at hg
-      by_cases hcf : (state.groupOf n).conflictsWith identity = true
-      · simp [hcf] at hg
-      · simp only [hcf, Bool.false_eq_true, ↓reduceIte] at hg
-        cases hanc : (state.groupOf n).anchor with
-        | none =>
-          have hva : (view obs state n).anchor = none := by simp [view, hanc]
-          rw [hva] at hg
-          simp only [Except.ok.injEq] at hg
-          subst hg
-          refine ⟨state.withCallable n a identity, ?_, view_withCallable_self obs state n a identity,
-            fun X hX => view_withCallable_other obs state n X a identity hX⟩
-          simp [nameStep, hrm, hc, hcf, hanc]
-        | some anchor =>
-          have hva : (view obs state n).anchor = some anchor := by simp [view, hanc]
-          rw [hva] at hg
-          simp only at hg
-          by_cases hv : ((contrib obs a).value == anchor) = true
-          · simp only [hv, ↓reduceIte, Except.ok.injEq] at hg
-            subst hg
-            have hv' : ((obs a).1 == anchor) = true := by simpa [contrib] using hv
-            refine ⟨state.withCallable n a identity, ?_, view_withCallable_self obs state n a identity,
-              fun X hX => view_withCallable_other obs state n X a identity hX⟩
-            simp [nameStep, hrm, hc, hcf, hanc, checkAnchorPure, hv']
-          · simp [hv] at hg
-    | none =>
-      have hca : (contrib obs a).callable = none := by simp [contrib, hc]
-      rw [hca] at hg
-      simp only at hg
-      cases hanc : (state.groupOf n).anchor with
-      | some anchor =>
-        have hva : (view obs state n).anchor = some anchor := by simp [view, hanc]
-        rw [hva] at hg
-        simp only at hg
-        by_cases hv : ((contrib obs a).value == anchor) = true
-        · simp only [hv, ↓reduceIte, Except.ok.injEq] at hg
-          subst hg
-          have hv' : ((obs a).1 == anchor) = true := by simpa [contrib] using hv
-          exact ⟨state, by simp [nameStep, hrm, hc, hanc, hv'], rfl, fun _ _ => rfl⟩
-        · simp [hv] at hg
-      | none =>
-        have hva : (view obs state n).anchor = none := by simp [view, hanc]
-        rw [hva] at hg
-        simp only at hg
-        rw [hpend] at hg
-        by_cases hall : ((state.groupOf n).pending.all (fun c => (obs c).1 == (obs a).1)) = true
-        · simp only [hall, ↓reduceIte, Except.ok.injEq] at hg
-          subst hg
-          refine ⟨state.withAnchor n a (obs a).1, ?_, view_withAnchor_self obs state n a,
-            fun X hX => view_withAnchor_other obs state n X a _ hX⟩
-          simp [nameStep, hrm, hc, hanc, checkAnchorPure_eq, hall]
-        · simp [hall] at hg
-  · intro c hg
-    unfold gstep at hg
-    cases hc : (obs a).2 with
-    | some identity =>
-      have hca : (contrib obs a).callable = some identity := by simp [contrib, hc]
-      rw [hca] at hg
-      simp only [hconf] at hg
-      by_cases hcf : (state.groupOf n).conflictsWith identity = true
-      · simp only [hcf, ↓reduceIte, Except.error.injEq] at hg
-        subst hg
-        cases family <;> simp [nameStep, hrm, hc, hcf, conflictOutcome]
-      · simp only [hcf, Bool.false_eq_true, ↓reduceIte] at hg
-        cases hanc : (state.groupOf n).anchor with
-        | none =>
-          have hva : (view obs state n).anchor = none := by simp [view, hanc]
-          rw [hva] at hg
-          simp at hg
-        | some anchor =>
-          have hva : (view obs state n).anchor = some anchor := by simp [view, hanc]
-          rw [hva] at hg
-          simp only at hg
-          by_cases hv : ((contrib obs a).value == anchor) = true
-          · simp [hv] at hg
-          · simp only [hv, Bool.false_eq_true, ↓reduceIte, Except.error.injEq] at hg
-            subst hg
-            have hv' : ((obs a).1 == anchor) = false := by simpa [contrib] using hv
-            cases family <;> simp [nameStep, hrm, hc, hcf, hanc, checkAnchorPure, hv', conflictOutcome]
-    | none =>
-      have hca : (contrib obs a).callable = none := by simp [contrib, hc]
-      rw [hca] at hg
-      simp only at hg
-      cases hanc : (state.groupOf n).anchor with
-      | some anchor =>
-        have hva : (view obs state n).anchor = some anchor := by simp [view, hanc]
-        rw [hva] at hg
-        simp only at hg
-        by_cases hv : ((contrib obs a).value == anchor) = true
-        · simp [hv] at hg
-        · simp only [hv, Bool.false_eq_true, ↓reduceIte, Except.error.injEq] at hg
-          subst hg
-          have hv' : ((obs a).1 == anchor) = false := by simpa [contrib] using hv
-          cases family <;> simp [nameStep, hrm, hc, hanc, hv', conflictOutcome]
-      | none =>
-        have hva : (view obs state n).anchor = none := by simp [view, hanc]
-        rw [hva] at hg
-        simp only at hg
-        rw [hpend] at hg
-        by_cases hall : ((state.groupOf n).pending.all (fun c => (obs c).1 == (obs a).1)) = true
-        · simp [hall] at hg
-        · simp only [hall, Bool.false_eq_true, ↓reduceIte, Except.error.injEq] at hg
-          subst hg
-          have hall' : ((state.groupOf n).pending.all (fun c => (obs c).1 == (obs a).1)) = false := by
-            simpa using hall
-          cases family <;> simp [nameStep, hrm, hc, hanc, checkAnchorPure_eq, hall', conflictOutcome]
+  have hgroup : (view obs state n).group = state.groupOf n := rfl
+  have hvalue : (contrib obs a).value = (obs a).1 := rfl
+  cases hc : (obs a).2 with
+  | some identity =>
+    have hca : (contrib obs a).callable = some identity := hc
+    rw [gstep_callable _ _ identity hca, hgroup]
+    simp only [nameStep, hr, hc, ↓reduceIte]
+    rcases hg : state.groupOf n with _ | (earlier | anchor)
+    · refine ⟨?_, fun c h => by simp at h⟩
+      intro g' hg'
+      simp only [Except.ok.injEq] at hg'
+      subst hg'
+      exact ⟨_, rfl, view_withFirst_self obs state n a _, fun X hX => view_withFirst_other obs state n X a _ hX⟩
+    · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true
+      · simp only [hsame, ↓reduceIte]
+        refine ⟨?_, fun c h => by simp at h⟩
+        intro g' hg'
+        simp only [Except.ok.injEq] at hg'
+        subst hg'
+        exact ⟨state, rfl, rfl, fun _ _ => rfl⟩
+      · simp only [hsame, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨fun g' h => by simp at h, ?_⟩
+        intro c h
+        simp only [Except.error.injEq] at h
+        subst h
+        rfl
+    · refine ⟨fun g' h => by simp at h, ?_⟩
+      intro c h
+      simp only [Except.error.injEq] at h
+      subst h
+      rfl
+  | none =>
+    have hca : (contrib obs a).callable = none := hc
+    rw [gstep_value _ _ hca, hgroup, hvalue]
+    simp only [nameStep, hr, hc, ↓reduceIte]
+    rcases hg : state.groupOf n with _ | (earlier | anchor)
+    · refine ⟨?_, fun c h => by simp at h⟩
+      intro g' hg'
+      simp only [Except.ok.injEq] at hg'
+      subst hg'
+      exact ⟨_, rfl, view_withFirst_self obs state n a _, fun X hX => view_withFirst_other obs state n X a _ hX⟩
+    · refine ⟨fun g' h => by simp at h, ?_⟩
+      intro c h
+      simp only [Except.error.injEq] at h
+      subst h
+      rfl
+    · by_cases hv : ((obs a).1 == anchor) = true
+      · simp only [hv, ↓reduceIte]
+        refine ⟨?_, fun c h => by simp at h⟩
+        intro g' hg'
+        simp only [Except.ok.injEq] at hg'
+        subst hg'
+        exact ⟨state, rfl, rfl, fun _ _ => rfl⟩
+      · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨fun g' h => by simp at h, ?_⟩
+        intro c h
+        simp only [Except.error.injEq] at h
+        subst h
+        rfl
 
 /-- A conflict outcome never continues the level. -/
 theorem conflictOutcome_stops (name : Ident) (c : Conflict) (family : Bool) (next : NeedBindState) :
@@ -1535,10 +1253,10 @@ theorem flat_head_shape (names : List Ident) (cells : List Nat) (hlen : cells.le
       obtain ⟨h1, h2⟩ := ih cs (by simpa using hlen)
       exact ⟨by simp [namePatterns] at h1 ⊢; exact h1, by simp [cellSources] at h2 ⊢; exact h2⟩
 
-/-- THE PRODUCTION BRIDGE (§6 statement 13): the generic core's `bindPatterns` (by definition the
-    production `bindNeedPatterns` at `NeedChannels.capabilities`) over a flat head of name
-    patterns and its stable supplied cells returns exactly `flatBind` over the written
-    (name, cell) pairs, projected to its representatives. -/
+/-- THE PRODUCTION BRIDGE: the generic core's `bindPatterns` (by definition the production
+    `bindNeedPatterns` at `NeedChannels.capabilities`) over a flat head of name patterns and its
+    stable supplied cells returns exactly `flatBind` over the written (name, cell) pairs,
+    projected to its representatives. -/
 theorem production_flat_head_is_flatBind (k : NeedCapabilities EvalM) (Inv : EvalState → Prop)
     (obs : Nat → CountedResult × Option Algorithm) (names : List Ident) (cells : List Nat)
     (hk : Stable k Inv obs cells) (hlen : cells.length = names.length) (family : Bool)
@@ -1551,7 +1269,7 @@ theorem production_flat_head_is_flatBind (k : NeedCapabilities EvalM) (Inv : Eva
   rw [← hlen] at hacc
   obtain ⟨t, it, ht⟩ := flat_level_is_flatBind k Inv obs cells hk
     (needRepeatedNames (names.map (fun n => NeedPattern.bind n))) family (names.zip cells) {} s
-    (fun p hp => (List.of_mem_zip hp).2) (stateIn_empty cells) hs
+    (fun p hp => (List.of_mem_zip hp).2) hs
   refine ⟨t, it, ?_⟩
   simp only [NeedBinder.bindPatterns, NeedBinder.bindLevel, NeedBinder.cardinalityGate, hacc,
     Bool.not_true, Bool.false_eq_true, ↓reduceIte, flat_head_sources names cells hlen, hsrc, runEval_bind]
@@ -1616,7 +1334,7 @@ theorem production_flat_binding_succeeds_iff (k : NeedCapabilities EvalM) (Inv :
 
 /-- THE PRODUCTION BINDING AGREES WITH THE DECLARATIVE PREDICATE: on stable cells, the production
     binding of a flat head succeeds exactly when every repeated name's contributions are a
-    `GroupCompatible` group, on the identity domain. -/
+    `GroupCompatible` (homogeneous) group, on the identity domain. -/
 theorem production_flat_binding_succeeds_iff_compatible (k : NeedCapabilities EvalM) (Inv : EvalState → Prop)
     (obs : Nat → CountedResult × Option Algorithm) (names : List Ident) (cells : List Nat)
     (hk : Stable k Inv obs cells) (hlen : cells.length = names.length) (family : Bool)

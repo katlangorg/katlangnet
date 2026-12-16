@@ -621,7 +621,7 @@ public class LanguageSpecRunnerTests
             "negative-near-one-base-power-is-sign-symmetric",
             // The signed-zero extremum freeze (September 2026): Lean's Int has one zero.
             "min-max-signed-zero",
-            // Q-28 N-F (October 2026): which equally rich contribution's representation a
+            // Q-28 N-F (October 2026): which equal value's representation a
             // repeated name retains, and decimal / signed-zero literal patterns, are
             // Decimal128-tier observations; Int has one representation per value.
             "repeated-name-keeps-first-equally-rich-representative",

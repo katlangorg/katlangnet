@@ -122,7 +122,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
     [InlineData("I = if\nB = I\nApply(f) = f(true, trace(1), trace(2) / 0)\nApply(B)", "ok 1 [trace(1)]")]
     [InlineData("Inc(x) = trace(x) + 1\nR = repeat\nB = R\nApply(f) = f(Inc(0), 3)\nApply(B)", "ok 3 [trace(0),trace(1),trace(2)]")]
     [InlineData("U((0, x)) = x\nU([x, 0]) = x\nA = U\nB = A\nmap([(0, 4), [5, 0]], B)", "ok L[4, 5]")]
-    // NEED-04 (group-aware): the alias and its target are ONE callable identity, so they match by
+    // NEED-04: the alias and its target are ONE callable identity, so they match by
     // identity without reading either value, and `f()` runs Only once (formerly both bare values
     // were demanded and disagreed: `[tock#1,tock#2]`).
     [InlineData("Only(*xs) = tock()\nA = Only\nP(f, f) = f()\nP(A, Only)", "ok 1 [tock#1]")]
@@ -194,7 +194,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
     {
         // The last row: a bare `count` passed as an argument and `C`, an alias, are both count's
         // callable — ONE identity, so they match by identity without demanding count's value (a
-        // value-less builtin) and `f(1)` is count(1). (Until NEED-04's group-aware rule the two
+        // value-less builtin) and `f(1)` is count(1). (Until NEED-04's identity rule of October 2026 the two
         // value demands were made first and the binding failed.)
         Assert.Equal(expected, await Outcome(source));
     }

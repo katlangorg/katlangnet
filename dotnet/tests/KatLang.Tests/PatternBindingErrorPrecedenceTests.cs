@@ -54,24 +54,33 @@ public class PatternBindingErrorPrecedenceTests
         { Distinct + "P(x, f, *r, f, x) = 0\nP(1, A, B, 2)", Identity },
         // ...and a callable-identity conflict across the collector is the type mismatch.
         { Distinct + "P(f, *r, f) = 0\nP(A, 9, B)", Identity },
-        // NEED-04 (group-aware, ALIAS-UNIFY-1): a repeated name's REFERENCE contributions are
-        // matched by identity without any VALUE demand, so two references to Inc bind f and the
-        // unequal x is the failure wherever it stands; a reference's own VALUE is demanded only
-        // against a value-only anchor, and then its failure is the binding's.
+        // NEED-04 (Option C): a repeated name's REFERENCE contributions are matched by identity
+        // without any VALUE demand, so two references to Inc bind f and the unequal x is the
+        // failure wherever it stands; a reference beside a value is the mixture, in either order
+        // and across a collector, and the reference's VALUE is never demanded (formerly Bad's
+        // division by zero and Inc's own value demand). The explicit call passes a value, so its
+        // failure is the binding's.
         { "P(x, x, f, f) = 0\nP(1, 2, Inc, Inc)", "BadArity in []" },
         { "P(f, f, x, x) = 0\nP(Inc, Inc, 1, 2)", "BadArity in []" },
         { "P(x, x, (a, b), f, f) = 0\nP(1, 2, (3, 4), Inc, Inc)", "BadArity in []" },
         { "P(x, x, f, f) = 0\nP(1, 2, Bad, 7)", "BadArity in []" },
-        { "P(f, f, (a, b)) = a\nP(7, Bad, 5)", "DivByZero in []" },
+        { "P(f, f, (a, b)) = a\nP(7, Bad, 5)", Mixture },
+        { "P(f, f, (a, b)) = a\nP(Bad, 7, 5)", Mixture },
+        { "P(f, f, (a, b)) = a\nP(7, Bad(), 5)", "DivByZero in []" },
         { "P(x, f, *r, f, x) = 0\nP(1, Inc, Inc, 2)", "BadArity in []" },
-        { "P(f, *r, f) = 0\nP(7, 9, Bad)", "DivByZero in []" },
-        { "P(f, *r, f) = 0\nP(Inc, 9, 7)", IncValueDemand },
+        { "P(f, *r, f) = 0\nP(7, 9, Bad)", Mixture },
+        { "P(f, *r, f) = 0\nP(7, 9, Bad())", "DivByZero in []" },
+        { "P(f, *r, f) = 0\nP(Inc, 9, 7)", Mixture },
+        // The first incompatibility in written order decides: the mixture of f precedes the unequal
+        // x behind it, and the unequal x precedes the mixture of f behind it.
+        { Distinct + "P(f, f, x, x) = 0\nP(A, 5, 1, 2)", Mixture },
+        { Distinct + "P(x, x, f, f) = 0\nP(1, 2, A, 5)", "BadArity in []" },
     };
 
     /// <summary>
-    /// NEED-04 (group-aware): a group of references to ONE callable matches by identity alone —
-    /// no VALUE is demanded, so a body that ignores the name succeeds whatever the target's value
-    /// would be (formerly each reference's own value demand failed the binding).
+    /// NEED-04: a group of references to ONE callable matches by identity alone — no VALUE is
+    /// demanded, so a body that ignores the name succeeds whatever the target's value would be
+    /// (formerly each reference's own value demand failed the binding).
     /// </summary>
     [Theory]
     [InlineData("P(f, *r, f) = 0\nP(Inc, 9, Inc)")]
@@ -92,6 +101,9 @@ public class PatternBindingErrorPrecedenceTests
         "TypeMismatch(sequence pattern `(a, b)` expects a sequence value, but received numeric value 7) in []";
 
     private const string Identity = "TypeMismatch(Repeated bind equality requires the same callable identity) in []";
+
+    /// <summary>A callable identity beside a value-only argument of one repeated name, in either order.</summary>
+    private const string Mixture = "TypeMismatch(Repeated bind equality cannot mix a callable identity with a value) in []";
 
     /// <summary><c>Inc</c> passed bare: its own value demand, the arity rejection of <c>Inc(y)</c>.</summary>
     private const string IncValueDemand = "ArityMismatch(1, 0) in []";
@@ -241,32 +253,38 @@ public class PatternBindingErrorPrecedenceTests
 
     /// <summary>
     /// Argument multisets for one repeated name, with the ordered outcome of the listed spelling.
-    /// NEED-04 (group-aware, ALIAS-UNIFY-1): every occurrence projects its CALLABLE first;
-    /// identities must agree with the first one (before any VALUE), and every contribution's own
-    /// value must agree with the first value-only one (the anchor), references included; a group of
-    /// references alone demands no value. <c>Inc</c>, <c>Bad</c>, <c>A = 5</c> and <c>B = 6</c> are
-    /// references (four different identities), <c>5</c>/<c>6</c> values only.
+    /// NEED-04 (Option C): every occurrence projects its CALLABLE first, and the first occurrence
+    /// chooses the comparison. References must carry the first one's identity and no VALUE is
+    /// demanded; value-only arguments must equal the first one's value; an occurrence of the other
+    /// kind is the mixture, before any VALUE of it is demanded. <c>Inc</c>, <c>Bad</c>,
+    /// <c>A = 5</c> and <c>B = 6</c> are references (four different identities), <c>5</c>/<c>6</c>
+    /// values only.
     /// </summary>
     public static TheoryData<string[], string> RepeatedNameMultisets => new()
     {
-        // Inc beside a value: its own value demand fails where the anchor meets it; beside A the
-        // two identities conflict first.
-        { ["Inc", "5", "A"], IncValueDemand },
+        // Inc beside a value is the mixture, and Inc's value is never demanded; beside A the two
+        // identities conflict first.
+        { ["Inc", "5", "A"], Mixture },
         { ["Inc", "A", "A"], Identity },
-        { ["Inc", "5", "5", "A"], IncValueDemand },
+        { ["Inc", "5", "5", "A"], Mixture },
         // Unsatisfiable mixed sets: the ordered oracle below selects the first violated contract.
         { ["A", "B", "Inc"], Identity },
         { ["5", "6", "Inc"], "BadArity in []" },
         { ["5", "6", "Bad"], "BadArity in []" },
-        // Never repaired: a reference's failing value is demanded against the anchor.
-        { ["5", "Inc", "5"], IncValueDemand },
-        { ["5", "Bad", "5"], "DivByZero in []" },
+        // Never repaired, and never computed: a failing reference between two equal values.
+        { ["5", "Inc", "5"], Mixture },
+        { ["5", "Bad", "5"], Mixture },
         { ["A", "Bad", "A"], Identity },
-        // Different identities, or values disagreeing with the anchor.
+        // Different identities before the value is reached.
         { ["A", "B", "5"], Identity },
-        // Every contribution compatible: binds, in every order, to A (the first reference).
-        { ["A", "A", "5"], "ok 5" },
-        { ["5", "5", "A"], "ok 5" },
+        // A definition beside its own equal value: a mixture in every order (formerly bound to A).
+        { ["A", "A", "5"], Mixture },
+        { ["5", "5", "A"], Mixture },
+        // Homogeneous groups bind in every order, and the body reads the first occurrence.
+        { ["A", "A", "A"], "ok 5" },
+        { ["5", "5", "5"], "ok 5" },
+        { ["Bad", "Bad", "Bad"], "DivByZero in []" },
+        { ["Inc", "Inc", "Inc"], IncValueDemand },
     };
 
     [Theory]
@@ -281,6 +299,8 @@ public class PatternBindingErrorPrecedenceTests
         foreach (var permutation in Permutations(arguments))
         {
             var currentExpected = FirstConstraintOutcome(permutation);
+            // Satisfiability is permutation invariant; the first failure and its category are not.
+            Assert.Equal(expected == "ok 5", currentExpected == "ok 5");
             var call = $"P({string.Join(", ", permutation)})";
             Assert.Equal(currentExpected, Outcome(Run($"{definitions}P({captures}) = f\n{call}")));
 
@@ -293,8 +313,8 @@ public class PatternBindingErrorPrecedenceTests
     }
 
     /// <summary>
-    /// The ordered oracle: NEED-04's group-aware transitions over the written occurrences, then the
-    /// body's read of the representative (the first reference, else the first value).
+    /// The ordered oracle: NEED-04's transitions over the written occurrences, then the body's read
+    /// of the representative, which is the first occurrence.
     /// </summary>
     private static string FirstConstraintOutcome(string[] supplied)
     {
@@ -308,39 +328,25 @@ public class PatternBindingErrorPrecedenceTests
         static bool IsReference(string item) => item is "Inc" or "Bad" or "A" or "B";
         string? identity = null;
         int? anchor = null;
-        var pending = new List<string>();
         foreach (var item in supplied)
         {
             if (IsReference(item))
             {
+                // A reference in a value group: refused from its projection alone.
+                if (anchor is not null) return Mixture;
                 if (identity is { } earlier && earlier != item) return Identity;
                 identity ??= item;
-                if (anchor is { } v)
-                {
-                    var own = Demand(item);
-                    if (own.Error is { } error) return error;
-                    if (own.Value != v) return "BadArity in []";
-                }
-                else pending.Add(item);
                 continue;
             }
+
+            // A value in a reference group: refused before its value is demanded.
+            if (identity is not null) return Mixture;
             var value = Demand(item).Value;
-            if (anchor is { } established)
-            {
-                if (value != established) return "BadArity in []";
-                continue;
-            }
-            anchor = value;
-            foreach (var waiting in pending)
-            {
-                var own = Demand(waiting);
-                if (own.Error is { } error) return error;
-                if (own.Value != value) return "BadArity in []";
-            }
-            pending.Clear();
+            if (anchor is { } established && value != established) return "BadArity in []";
+            anchor ??= value;
         }
-        var representative = supplied.FirstOrDefault(IsReference) ?? supplied[0];
-        var read = Demand(representative);
+
+        var read = Demand(supplied[0]);
         return read.Error ?? $"ok {read.Value}";
     }
 
@@ -365,21 +371,23 @@ public class PatternBindingErrorPrecedenceTests
     // Two references to Inc match by identity; the BODY's read of f then demands Inc's value.
     [InlineData("P(f, f) = f\nP(Inc, Inc)", IncValueDemand)]
     [InlineData("P(f, f) = f\nP(A, A)", "ok 5")]
-    [InlineData("P(f, f) = f\nP(A, 5)", "ok 5")]
-    [InlineData("P(f, f) = f\nP(5, A)", "ok 5")]
-    [InlineData("P(f, f) = f\nP(5, Inc)", IncValueDemand)]
-    [InlineData("P(f, f) = f\nP(Inc, 5)", IncValueDemand)]
+    [InlineData("P(f, f) = f\nP(A, 5)", Mixture)]
+    [InlineData("P(f, f) = f\nP(5, A)", Mixture)]
+    [InlineData("P(f, f) = f\nP(A(), 5)", "ok 5")]
+    [InlineData("P(f, f) = f\nP(5, A())", "ok 5")]
+    [InlineData("P(f, f) = f\nP(5, Inc)", Mixture)]
+    [InlineData("P(f, f) = f\nP(Inc, 5)", Mixture)]
     // The binding itself fails, before the body runs: formerly (Inc, 5) was combined into
     // the value 5 with Inc's algorithm, so a body ignoring f gave 0 and `f(1)` invoked Inc.
-    [InlineData("P(f, f) = 0\nP(Inc, 5)", IncValueDemand)]
-    [InlineData("P(f, f) = f(1)\nP(5, Inc)", IncValueDemand)]
-    [InlineData("P(f, f) = f()\nP(Inc, 5)", IncValueDemand)]
-    public void TwoOccurrenceNames_RequireEachArgumentsOwnValue(string program, string expected)
+    [InlineData("P(f, f) = 0\nP(Inc, 5)", Mixture)]
+    [InlineData("P(f, f) = f(1)\nP(5, Inc)", Mixture)]
+    [InlineData("P(f, f) = f()\nP(Inc, 5)", Mixture)]
+    public void TwoOccurrenceNames_AgreeInOneKind(string program, string expected)
     {
-        // One algorithm channel may ACCOMPANY an equal value its own argument supplied
-        // (`P(A, 5)`, `P(5, A)`): beside a value-only occurrence, a reference's OWN value is
-        // demanded and the other occurrence's value never completes it (Q-05). Distinct callable
-        // identities conflict before any value (NEED-04, group-aware).
+        // A definition never agrees with a plain value, even its own (`P(A, 5)`, `P(5, A)`): the
+        // other occurrence's value never completes it (Q-05), and since Option C it is not
+        // compared with it either. The explicit call `A()` passes the value. Distinct callable
+        // identities conflict without any value demand.
         Assert.Equal(expected, Outcome(Run("A = 5\nInc(y) = y + 1\n" + program)));
     }
 
@@ -391,7 +399,9 @@ public class PatternBindingErrorPrecedenceTests
     public void EqualValuesWithDifferentCallableIdentities_RejectEveryPermutation(int count)
     {
         // Both zero-argument values are 5. Invoking the first callable used to yield 5 or 6
-        // according to argument order, even though the binding verdict was invariant.
+        // according to argument order, even though the binding verdict was invariant. Every
+        // permutation is refused by the first incompatibility it reaches: the two identities when
+        // A and B lead, otherwise a callable beside the value 5.
         var arguments = new[] { "A", "B" }.Concat(Enumerable.Repeat("5", count - 2)).ToArray();
         var captures = string.Join(", ", Enumerable.Repeat("f", count));
         foreach (var permutation in Permutations(arguments))
@@ -400,8 +410,8 @@ public class PatternBindingErrorPrecedenceTests
                 + $"P({captures}) = f(1)\nP({string.Join(", ", permutation)})";
             var result = Run(source);
             Assert.True(result.IsError, source);
-            Assert.Equal("TypeMismatch(Repeated bind equality requires the same callable identity) in []",
-                BindingReason(result.Error));
+            var expected = permutation[0] != "5" && permutation[1] != "5" ? Identity : Mixture;
+            Assert.True(expected == BindingReason(result.Error), $"{source}\nexpected: {expected}\nactual:   {BindingReason(result.Error)}");
         }
     }
 
@@ -412,17 +422,39 @@ public class PatternBindingErrorPrecedenceTests
     [InlineData(8)]
     public void SuccessfulPermutations_PreserveValueCallableAndCallbackChannels(int count)
     {
-        var arguments = new[] { "B", "B" }.Concat(Enumerable.Repeat("5", count - 2)).ToArray();
-        // Every possible pair of callable positions, including both fold directions.
+        // A successful group is one callable throughout: B itself, with the transparent alias
+        // spelling at no position and then at each one, the first included.
+        var captures = string.Join(", ", Enumerable.Repeat("f", count));
+        for (var aliased = -1; aliased < count; aliased++)
+        {
+            var arguments = Enumerable.Repeat("B", count).ToArray();
+            if (aliased >= 0) arguments[aliased] = "Alias";
+            AssertDisplay("B(*xs) = 5 + xs.count\nAlias = B\n"
+                + $"P({captures}) = [f, f.count, f(1), map([7], f)]\nP({string.Join(", ", arguments)})",
+                "[5, 1, 6, [6]]");
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void CallablesBesideEqualValues_AreRefusedWhereverTheyStand(int count)
+    {
+        // Until Option C these groups bound B: its value 5 equals every plain 5. Every pair of
+        // callable positions is now the mixture, whichever kind comes first.
+        var captures = string.Join(", ", Enumerable.Repeat("f", count));
+        var arguments = new string[count];
         for (var first = 0; first < count; first++)
         for (var second = first + 1; second < count; second++)
         {
             Array.Fill(arguments, "5");
             arguments[first] = arguments[second] = "B";
-            var captures = string.Join(", ", Enumerable.Repeat("f", count));
-            AssertDisplay("B(*xs) = 5 + xs.count\n"
-                + $"P({captures}) = [f, f.count, f(1), map([7], f)]\nP({string.Join(", ", arguments)})",
-                "[5, 1, 6, [6]]");
+            var source = "B(*xs) = 5 + xs.count\n"
+                + $"P({captures}) = [f, f.count, f(1), map([7], f)]\nP({string.Join(", ", arguments)})";
+            var result = Run(source);
+            Assert.True(result.IsError, source);
+            Assert.True(Mixture == BindingReason(result.Error), $"{source}\nactual: {BindingReason(result.Error)}");
         }
     }
 
@@ -438,7 +470,8 @@ public class PatternBindingErrorPrecedenceTests
         for (var second = 0; second < count; second++)
         {
             if (first == second) continue;
-            var supplied = Enumerable.Repeat("5", count).ToArray();
+            // Every other position holds one of the two spellings as well: a group is one kind.
+            var supplied = Enumerable.Repeat((first + second) % 2 == 0 ? "A" : "Alias", count).ToArray();
             supplied[first] = "A";
             supplied[second] = "Alias";
             var root = EvaluatorTestSupport.ParseValidRoot("A(*xs) = 5 + xs.count\nAlias(*xs) = 5 + xs.count\n"
@@ -461,7 +494,8 @@ public class PatternBindingErrorPrecedenceTests
     public async Task ForwardedAliases_PreserveCompleteBindingAcrossExecutionStrategies(int count)
     {
         var captures = string.Join(", ", Enumerable.Repeat("f", count));
-        var middle = string.Concat(Enumerable.Repeat(", 5", count - 2));
+        // The middle occurrences are forwarded references too: a group is one kind.
+        var middle = string.Concat(Enumerable.Repeat(", left", count - 2));
         var ast = AsyncEvaluationHarness.Ast("A(*xs) = 5 + xs.count\n"
             + $"P({captures}) = [f, f.count, f(1), map([7], f)]\n"
             + $"Both(left, right) = [P(left{middle}, right), P(right{middle}, left)]\n"
@@ -504,18 +538,20 @@ public class PatternBindingErrorPrecedenceTests
     }
 
     [Theory]
-    [InlineData("P(f, *r, f) = f(1)\nP(A, 9, B)")]
-    [InlineData("P(f, *r, f) = f(1)\nP(B, 9, A)")]
-    [InlineData("P(f, f, *r, f) = f(1)\nP(A, B, 9, 5)")]
-    [InlineData("P(f, *r, f, f) = f(1)\nP(5, 9, B, A)")]
-    public async Task DifferentCallableIdentities_AreCheckedAcrossCollectorsAndAsync(string program)
+    [InlineData("P(f, *r, f) = f(1)\nP(A, 9, B)", Identity)]
+    [InlineData("P(f, *r, f) = f(1)\nP(B, 9, A)", Identity)]
+    [InlineData("P(f, f, *r, f) = f(1)\nP(A, B, 9, 5)", Identity)]
+    [InlineData("P(f, *r, f, f) = f(1)\nP(A, 9, B, 5)", Identity)]
+    // A value leads: the first callable behind the collector is the mixture, before B meets A.
+    [InlineData("P(f, *r, f, f) = f(1)\nP(5, 9, B, A)", Mixture)]
+    [InlineData("P(f, *r, f, f) = f(1)\nP(A, 9, 5, B)", Mixture)]
+    public async Task DifferentCallableIdentities_AreCheckedAcrossCollectorsAndAsync(string program, string expected)
     {
         var ast = AsyncEvaluationHarness.Ast("A(*xs) = 5\nB(*xs) = 5 + xs.count\n" + program);
         var (generic, _) = Evaluator.RunCountedObserved(ast, enableOptimizations: false);
         var (optimized, _) = Evaluator.RunCountedObserved(ast);
         var asyncResult = await AsyncEvaluationHarness.Complete(Evaluator.RunCountedAsync(
             ast, new PassThroughAsyncZeroArgPropertyResultCache()));
-        const string expected = "TypeMismatch(Repeated bind equality requires the same callable identity) in []";
         Assert.Equal(expected, BindingReason(generic.Error));
         Assert.Equal(expected, BindingReason(optimized.Error));
         Assert.Equal(expected, BindingReason(asyncResult.Error));

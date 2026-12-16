@@ -73,6 +73,17 @@ def callableConflict : Except Error Result → Bool
   | .error err => isCallableConflict err
   | .ok _ => false
 
+/-- The binder's mixture verdict (a callable identity with a value-only contribution), through its
+    call-context wrappers. -/
+def isMixedConflict : Error → Bool
+  | .withContext _ inner => isMixedConflict inner
+  | .typeMismatch message => message == "Repeated bind equality cannot mix a callable identity with a value"
+  | _ => false
+
+def mixedConflict : Except Error Result → Bool
+  | .error err => isMixedConflict err
+  | .ok _ => false
+
 def yields (r : Except Error Result) (expected : Result) : Bool :=
   match r with
   | .ok value => value == expected
@@ -155,14 +166,16 @@ def builtins (a b c : String) : Expr := program [] [callName "Same" [.resolve a,
 #guard callableConflict (run (builtins "map" "filter" "map")).1
 #guard callableConflict (run (builtins "map" "map" "filter")).1
 
--- Mixed value/callable group: the value-only contribution neither supplies nor hides an identity.
+-- Mixed value/callable group: the value-only contribution neither supplies nor hides an identity —
+-- it is refused as a mixture where it is reached, though `One` would compute the very value `1`,
+-- and the third contribution is never inspected.
 def mixedGroup (a b : String) : Expr :=
   program [publicProp "One" (alg [] [] [] [.num 1]), publicProp "Uno" (alg [] [] [] [.num 1])]
     [callName "Same" [.resolve a, .num 1, .resolve b]]
-#guard yields (run (mixedGroup "One" "One")).1 (.atom 1)
-#guard callableConflict (run (mixedGroup "One" "Uno")).1
+#guard mixedConflict (run (mixedGroup "One" "One")).1
+#guard mixedConflict (run (mixedGroup "One" "Uno")).1
 #guard inDomain (run (mixedGroup "One" "One")).2 1
-#guard inDomain (run (mixedGroup "One" "Uno")).2 2
+#guard (published (run (mixedGroup "One" "Uno")).2).length == 1
 
 -- An anonymous ANCESTOR, with the identified member at a different depth from a local callable:
 -- an inline `open` block is wired under the anonymous prelude level.

@@ -845,11 +845,12 @@ public static class SemanticExplorerCorpus
         Special("formulaLiftingNestedInUserArgument", "Inc(x) = x + 1\nId(v) = v\nG = Id(Inc + 0)\nG(4)"),
         Special("formulaLiftingKeepsCallbacks", "Inc(x) = x + 1\nG = map([1, 2], Inc)\nG"),
         Special("formulaLiftingKeepsUserArguments", "Inc(x) = x + 1\nApply(f) = f(10)\nG = Apply(Inc)\nG"),
-        // Q-05 (September 29 2026): REPEATED NAMES ARE CONSTRAINTS, NOT MERGES. Every occurrence
-        // of a repeated parameter name supplies its own value, so a callable-only or failed
-        // argument is its own failure in either position — never a binding that pairs one
-        // argument's value with another's callable — while a callable still accompanies an
-        // equal value its own argument supplied. Pinned against Lean on the parsed trees.
+        // Q-05 (September 29 2026): REPEATED NAMES ARE CONSTRAINTS, NOT MERGES — never a binding
+        // that pairs one argument's value with another's callable. Since Option C (NEED-04,
+        // December 16 2026) the arguments of one name agree in ONE kind: all the same callable, or
+        // all values that are equal. Every program below writes a definition beside a value, so
+        // each is refused as a mixture in either position and neither the definition nor a value
+        // written after it is run. Pinned against Lean on the parsed trees.
         Special("repeatedNameCallableThenValue", "Inc(y) = y + 1\nP(x, x) = x, x(5)\nP(Inc, 1)"),
         Special("repeatedNameValueThenCallable", "Inc(y) = y + 1\nP(x, x) = x, x(5)\nP(1, Inc)"),
         Special("repeatedNameFailedThenValue", "Bad = 1 / 0\nQ(x, x) = x\nQ(Bad, 7)"),

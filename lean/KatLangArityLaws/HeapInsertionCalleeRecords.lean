@@ -965,15 +965,6 @@ theorem cr_capabilities (channels : NeedChannels) (hv : ∀ a, Disc R (channels.
       pure (<- materializeVia channels.value value, count))
     cr_tac_base
 
-/-- NEED-04's data-anchor check demands only through the VALUE capability. -/
-theorem cr_checkAnchor (caps : NeedCapabilities EvalM) (hc : CapsDisc R caps) (name : Ident)
-    (anchor : CountedResult) (family : Bool) (cells : List Nat) :
-    Disc R (NeedBinder.checkAnchor caps name anchor family cells) := by
-  have hv := hc.whole
-  induction cells with
-  | nil => unfold NeedBinder.checkAnchor; cr_tac_base
-  | cons c rest ih => unfold NeedBinder.checkAnchor; cr_tac_base
-
 theorem cr_binder (caps : NeedCapabilities EvalM) (hc : CapsDisc R caps) (repeated : List Ident)
     (family : Bool) :
     (∀ pattern address bound,
@@ -982,7 +973,6 @@ theorem cr_binder (caps : NeedCapabilities EvalM) (hc : CapsDisc R caps) (repeat
       Disc R (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
   have hwh := hc.whole; have hread := cr_structuralRead caps hc
-  have hck := cr_checkAnchor caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       Disc R (NeedBinder.bindOne caps pattern address repeated bound family))

@@ -77,7 +77,7 @@ theorem ValidNeedEnv.singleton {h : Array NeedCell} {name : Ident} {a : Nat} (v 
 theorem ValidNeedEnv.nil {h : Array NeedCell} : ValidNeedEnv h [] := fun _ m => by cases m
 attribute [ht_lemmas] ValidNeedEnv.singleton ValidNeedEnv.nil
 
-/-! ### NEED-04's binder state (group-aware, ALIAS-UNIFY-1) -/
+/-! ### NEED-04's binder state (Option C) -/
 
 theorem OptStateValid.mono {h h' : Array NeedCell} (g : h.size ≤ h'.size) {r : Option NeedBindState}
     (v : OptStateValid r h) : OptStateValid r h' := fun st e => ValidBindState.mono g (v st e)
@@ -92,7 +92,7 @@ theorem OptStateValid.map_bound {h : Array NeedCell} {r : Option NeedBindState} 
   intro env he
   cases r with
   | none => cases he
-  | some st => cases he; exact (v st rfl).1
+  | some st => cases he; exact v st rfl
 attribute [ht_lemmas] OptStateValid.get_some OptStateValid.nothing OptStateValid.of_valid OptStateValid.map_bound
   ValidBindState.empty
 attribute [ht_fwd] OptStateValid.get_some
@@ -100,28 +100,8 @@ attribute [ht_fwd] OptStateValid.get_some
 set_option hygiene false in
 macro_rules | `(tactic| ht_pmono) => `(tactic| (intro _ _ _ g v; exact OptStateValid.mono g v))
 
-/-- NEED-04's data-anchor check demands only the cells it is given. -/
-theorem checkAnchor_spec {P : Array NeedCell → Prop} {caps : NeedCapabilities EvalM} (hc : CapsSpec caps)
-    {name : Ident} {anchor : CountedResult} {family : Bool} {cells : List Nat}
-    (hreq : ∀ h, P h → ValidAddresses h cells) :
-    SoundI P (NeedBinder.checkAnchor caps name anchor family cells) (fun _ _ => True) := by
-  induction cells generalizing P with
-  | nil => exact SoundI.pure _ (fun _ _ => trivial)
-  | cons c rest ih =>
-    unfold NeedBinder.checkAnchor
-    refine SoundI.bind (hc.whole_app (fun h ph => (hreq h ph) c List.mem_cons_self)) (fun _ _ _ g v => CRV.mono g v) ?_
-    intro own
-    split
-    · exact ih (fun h ph b m => (hreq h ph.1) b (List.mem_cons_of_mem _ m))
-    · split
-      · exact SoundI.pure _ (fun _ _ => trivial)
-      · exact SoundI.throw _
-
-attribute [ht_spec] checkAnchor_spec
-
-/-- One name occurrence (NEED-04, group-aware): the state gains a representative and pending
-    obligations from `address` only; the channels touch only `address` and the name's valid
-    pending cells. -/
+/-- One name occurrence (NEED-04, Option C): the state gains a representative from `address`
+    only; the channels touch only `address`. -/
 theorem bindName_spec {P : Array NeedCell → Prop} {caps : NeedCapabilities EvalM} (hc : CapsSpec caps)
     {name : Ident} {address : Nat} {repeated : List Ident} {bound : NeedBindState} {family : Bool}
     (hreq : ∀ h, P h → address < h.size ∧ ValidBindState h bound) :
@@ -136,41 +116,31 @@ theorem bindName_spec {P : Array NeedCell → Prop} {caps : NeedCapabilities Eva
     · exact SoundI.throw _
   unfold NeedBinder.bindName
   split
-  · dsimp only
-    refine SoundI.bind (hc.callable_app (fun h ph => (hreq h ph).1)) (fun _ _ _ _ _ => trivial) ?_
+  · refine SoundI.bind (hc.callable_app (fun h ph => (hreq h ph).1)) (fun _ _ _ _ _ => trivial) ?_
     intro identity?
     cases identity? with
     | some identity =>
       dsimp only
       split
+      · exact SoundI.pure _ (fun h ph st he => by
+          cases he; exact (hreq h ph.1).2.withFirst name (hreq h ph.1).1 _)
+      · split
+        · exact SoundI.pure _ (fun h ph st he => by cases he; exact (hreq h ph.1).2)
+        · exact mismatch _
       · exact mismatch _
-      · have tail : ∀ agreed : Bool, SoundI (fun h => (P h ∧ True) ∧ True)
-            (if agreed = true then pure (some (bound.withCallable name address identity))
-              else (pure none : EvalM (Option NeedBindState))) (fun r h => OptStateValid r h) := by
-          intro agreed
-          split
-          · exact SoundI.pure _ (fun h ph st he => by
-              cases he; exact (hreq h ph.1.1).2.withCallable name (hreq h ph.1.1).1 identity)
-          · exact SoundI.pure _ (fun _ _ => OptStateValid.nothing)
-        split
-        · exact SoundI.bind (checkAnchor_spec hc (fun h ph a m => by
-            simp only [List.mem_singleton] at m; subst m; exact (hreq h ph.1).1)) PMono.true tail
-        · exact SoundI.bind (SoundI.pure _ (fun _ _ => trivial)) PMono.true tail
     | none =>
       dsimp only
-      refine SoundI.bind (hc.whole_app (fun h ph => (hreq h ph.1).1)) (fun _ _ _ g v => CRV.mono g v) ?_
-      intro own
       split
-      · split
+      · exact mismatch _
+      · refine SoundI.bind (hc.whole_app (fun h ph => (hreq h ph.1).1)) (fun _ _ _ g v => CRV.mono g v) ?_
+        intro own
+        split
         · exact SoundI.pure _ (fun h ph st he => by cases he; exact (hreq h ph.1.1).2)
         · exact mismatch _
-      · refine SoundI.bind (checkAnchor_spec hc (fun h ph => (hreq h ph.1.1).2.groupOf_pending name))
-          PMono.true ?_
-        intro agreed
-        split
-        · exact SoundI.pure _ (fun h ph st he => by
-            cases he; exact (hreq h ph.1.1.1).2.withAnchor name (hreq h ph.1.1.1).1 own)
-        · exact SoundI.pure _ (fun _ _ => OptStateValid.nothing)
+      · refine SoundI.bind (hc.whole_app (fun h ph => (hreq h ph.1).1)) (fun _ _ _ g v => CRV.mono g v) ?_
+        intro own
+        exact SoundI.pure _ (fun h ph st he => by
+          cases he; exact (hreq h ph.1.1).2.withFirst name (hreq h ph.1.1).1 _)
   · exact SoundI.pure _ (fun h ph st he => by cases he; exact (hreq h ph).2.withPlain name (hreq h ph).1)
 
 attribute [ht_spec] bindName_spec

@@ -253,7 +253,7 @@ internal static partial class LoopOptimizer
     /// (<c>Evaluator.SupplyCell</c> reuses a parameter's own cell): each parameter is a plain,
     /// non-collecting capture with a distinct name, and each name is a step state parameter or
     /// a parameter whose need cell the step context already holds. A repeated name would make
-    /// the generic binder demand both arguments at binding time, and an argument the step
+    /// the generic binder inspect both arguments at binding time (NEED-04), and an argument the step
     /// holds only as a value would be a NEW cell whose first demand records its own dispatch
     /// checkpoint — either would put budget charges or VALUE demand somewhere the planned call
     /// does not, so such a call stays generic. (The front end never produces either: a temp

@@ -462,6 +462,10 @@
       },
       {
         "source": "Bad = 1 / 0\nP(x, x) = x\nAlias(a, b) = P(a, b)\nAlias(Bad, 7)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Bad = 1 / 0\nP(x, x) = x\nAlias(a, b) = P(a, b)\nAlias(Bad(), 7)",
         "expectedNeutral": "err div0"
       },
       {
@@ -470,6 +474,10 @@
       },
       {
         "source": "Bad = 1 / 0\nP(x, x) = x\nSome = P\nSome(Bad, 7)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Bad = 1 / 0\nP(x, x) = x\nSome = P\nSome(Bad(), 7)",
         "expectedNeutral": "err div0"
       },
       {
@@ -489,7 +497,7 @@
         "expectedNeutral": "ok raw=5 n=1"
       }
     ],
-    "explanation": "Who supplies the occurrences of a repeated name decides what is checked. `Both(a, b) = Common(a, b)` passes two independently supplied arguments, so Common still checks them: `Both(7, 7)` is 7 and `Both(7, 8)` fails as `Common(7, 8)` does. `Some = Common` is a callable alias: calling Some calls Common itself, with its own two independent arguments, so `Some(9, 9)` is 9 and `Some(9, 8)` fails the same way. `Twice(v) = Common(v, v)` writes one binding into both occurrences, and a formula such as `[Common][0]` forwards one binding by name in exactly the same way, so `Twice(8)` is 8.",
+    "explanation": "Who supplies the occurrences of a repeated name decides what is checked. `Both(a, b) = Common(a, b)` passes two independently supplied arguments, so Common still checks them: `Both(7, 7)` is 7 and `Both(7, 8)` fails as `Common(7, 8)` does. `Some = Common` is a callable alias: calling Some calls Common itself, with its own two independent arguments, so `Some(9, 9)` is 9 and `Some(9, 8)` fails the same way. `Twice(v) = Common(v, v)` writes one binding into both occurrences, and a formula such as `[Common][0]` forwards one binding by name in exactly the same way, so `Twice(8)` is 8. Forwarding keeps what each argument is: a definition handed on beside a number is still a definition beside a value, which never agree (`Alias(Bad, 7)` is a type mismatch and never divides), while a call result handed on is a value (`Alias(Bad(), 7)` divides by zero).",
     "includeInGeneratorPrompt": true
   },
   {
@@ -1024,39 +1032,87 @@
   {
     "id": "repeated-name-matches-definitions-by-identity",
     "category": "name-resolution",
-    "source": "A = 7\nD = 7\nSame(x, x) = true\nSame(x, y) = false\n\nSame(A, A)\nSame(A, D)\nSame(A, 7)",
+    "source": "A = 7\nB = 7\nAlias = A\nCarrier = { A }\n\nSame(x, x) = true\nSame(x, y) = false\nIsSeven(7) = true\nIsSeven(x) = false\nEqual(x, y) = x == y\nAdd(x, y) = x + y\n\nSame(A, 7)\nSame(7, A)\nSame(A, A())\nSame(A(), 7)\nSame(A, A)\nSame(A, B)\nSame(A, Alias)\nSame(A, Carrier)\nSame(7, 7)\nSame(7, 8)\nIsSeven(A)\nEqual(A, B)\nAdd(1, 1)\nAdd(A, A)",
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "true\nfalse\ntrue"
+        "text": "false\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\n2\n14"
       }
     ],
-    "expectedRaw": "S[true, false, true]",
-    "expectedEmittedCount": 3,
+    "expectedRaw": "S[false, false, false, true, true, false, true, false, true, false, true, true, 2, 14]",
+    "expectedEmittedCount": 14,
     "probes": [
+      {
+        "source": "Numbers = [10, 20]\nSum([a, b]) = a + b\nSum(Numbers)",
+        "expectedNeutral": "ok raw=30 n=1"
+      },
+      {
+        "source": "Bad = 1 / 0\nSame(x, x) = true\nSame(x, y) = false\nSame(Bad, Bad)",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "Bad = 1 / 0\nSame(x, x) = true\nSame(x, y) = false\nSame(Bad, 7)",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "Bad = 1 / 0\nSame(x, x) = true\nSame(x, y) = false\nSame(7, Bad)",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "Bad = 1 / 0\nSame(x, x) = true\nSame(x, y) = false\nSame(Bad(), Bad())",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Bad = 1 / 0\nIsSeven(7) = true\nIsSeven(x) = false\nIsSeven(Bad)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "A = 7\nBad = 1 / 0\nSame(x, x) = true\nSame(x, y) = false\nSame(A, Bad())",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "A = 7\nBad = 1 / 0\nSame(x, x) = true\nSame(x, y) = false\nSame(Bad(), A)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "A = 7\nP(x, x) = x\nP(A, 7)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 7\nP(x, x) = x\nP(7, A)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 7\nB = 7\nP(x, x) = x\nP(A, B)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "P(x, x) = x\nP(7, 8)",
+        "expectedNeutral": "err arity"
+      },
       {
         "source": "Bad = 1 / 0\nSame(x, x) = 0\nSame(Bad, Bad)",
         "expectedNeutral": "ok raw=0 n=1"
       },
       {
-        "source": "Bad = 1 / 0\nSame(x, x) = 0\nSame(Bad(), Bad())",
-        "expectedNeutral": "err div0"
-      },
-      {
         "source": "Bad = 1 / 0\nSame(x, x) = 0\nSame(Bad, 7)",
-        "expectedNeutral": "err div0"
+        "expectedNeutral": "err type"
       },
       {
         "source": "Bad = 1 / 0\nSame(x, x) = 0\nSame(7, Bad)",
-        "expectedNeutral": "err div0"
+        "expectedNeutral": "err type"
       },
       {
-        "source": "A = 7\nD = 7\nP(x, x) = x\nP(A, D)",
-        "expectedNeutral": "err type"
+        "source": "A = 7\nG(x, y, x) = y\nG(A, A, A), G(7, A, 7), G(A, 9, A)",
+        "expectedNeutral": "ok raw=S[7, 7, 9] n=3"
+      },
+      {
+        "source": "A = 7\nSame(x, x, x) = true\nSame(x, y, z) = false\nSame(A, A, A), Same(7, A(), 7), Same(A, A, 7), Same(A, 7, A), Same(7, A, A), Same(7, 7, A)",
+        "expectedNeutral": "ok raw=S[true, true, false, false, false, false] n=6"
       }
     ],
-    "explanation": "A repeated parameter name first asks each argument for the definition it names. Two arguments naming the SAME definition match by identity, without computing it (`Same(A, A)`, and even `Same(Bad, Bad)` with `Bad = 1 / 0`). Two DIFFERENT definitions never match, even when their values are equal (`Same(A, D)` is not the first clause, so the family takes the second). Once a plain value takes part, every argument's own value must equal it: `Same(A, 7)` computes `A` and compares, and `Same(Bad, 7)` fails with Bad's own division by zero.",
-    "notes": "Group-aware NEED-04 (ALIAS-UNIFY-1, October 2026), superseding the VALUE-first repeated-name rule.",
+    "explanation": "Parameter names say how argument positions are related. Different names are independent bindings (`Add(A, A)` is 14), and a repeated name is ONE binding that every argument given for it must agree with. They agree in one of two ways. Either every argument names the SAME definition, which is decided without computing it (`Same(A, A)`, the transparent reference `Same(A, Alias)`, and even `Same(Bad, Bad)` with `Bad = 1 / 0`), or every argument is a plain value and the values are equal (`Same(7, 7)`). A call such as `A()` is its result, a plain value, so `Same(A(), 7)` matches. A definition and a value never agree, in either order, even when the definition would compute that value: `Same(A, 7)`, `Same(7, A)` and `Same(A, A())` fall through to the second clause, and with `Bad = 1 / 0` so do `Same(Bad, 7)` and `Same(7, Bad)`, without dividing. Two DIFFERENT definitions never match either, however equal their values (`Same(A, B)`), and a braced carrier is a definition of its own (`Same(A, Carrier)`). To compare what two definitions compute, compare values: `Equal(A, B)` is true, and the literal pattern in `IsSeven(A)` asks for A's value. With only `P(x, x) = x` there is no second clause, so `P(A, 7)` and `P(A, B)` are type mismatches and `P(7, 8)` is an arity mismatch.",
+    "notes": "NEED-04 and PAT-09, Option C (owner decision of 2026-12-16), superseding the group-aware rule of October 2026, under which a definition beside a plain value was compared through its computed value.",
     "includeInGeneratorPrompt": true
   },
   {
@@ -1188,7 +1244,7 @@
   {
     "id": "repeated-callable-success-preserves-both-channels",
     "category": "variadic-calls",
-    "source": "B(*xs) = 5 + xs.count\nP(f, f, f, f, f) = [f, f(1), map([7], f)]\nP(B, 5, B, 5, 5)\nP(5, B, 5, 5, B)",
+    "source": "B(*xs) = 5 + xs.count\nAlias = B\nP(f, f, f, f, f) = [f, f(1), map([7], f)]\nP(B, B, B, B, B)\nP(Alias, B, B, Alias, B)",
     "outcome": "Evaluates",
     "displayChecks": [
       {
@@ -1197,7 +1253,21 @@
     ],
     "expectedRaw": "S[L[5, 6, L[6]], L[5, 6, L[6]]]",
     "expectedEmittedCount": 2,
-    "explanation": "Successful permutations retain the same value and callable channels. Repeated references to B are the same callable, so f reads its bound value 5 while f(1) and the mapper invoke B and produce 6. The rule applies uniformly to five occurrences as well as one, two, or three."
+    "probes": [
+      {
+        "source": "B(*xs) = 5 + xs.count\nP(f, f, f, f, f) = [f, f(1), map([7], f)]\nP(B, 5, B, 5, 5)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "B(*xs) = 5 + xs.count\nP(f, f, f, f, f) = [f, f(1), map([7], f)]\nP(5, B, 5, 5, B)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "B(*xs) = 5 + xs.count\nP(f, f, f, f, f) = f\nP(5, B(), 5, 5, B())",
+        "expectedNeutral": "ok raw=5 n=1"
+      }
+    ],
+    "explanation": "A repeated name whose arguments all name one callable binds that callable with both of its channels. Repeated references to B, and to its transparent reference Alias, are the same callable, so f reads its value 5 while f(1) and the mapper invoke B and produce 6. The rule applies uniformly to five occurrences as well as two or three. A plain 5 among the references is a different kind of argument: the group is rejected with a type mismatch wherever the 5 stands, although B computes 5. Calls of B are values, so five equal values bind too, with no callable to invoke."
   },
   {
     "id": "repeated-genuine-aliases-preserve-complete-binding",

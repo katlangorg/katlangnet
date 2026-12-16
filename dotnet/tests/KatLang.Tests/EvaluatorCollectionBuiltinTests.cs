@@ -1277,10 +1277,11 @@ public class EvaluatorCollectionBuiltinTests
     /// so above its 16-element insertion-sort threshold equal-comparing values could
     /// change places — observable because display keeps the quantum and the zero sign
     /// (<c>1.0</c> and <c>1</c>, <c>0</c> and <c>-0</c> compare equal under
-    /// <c>Decimal128.CompareTo</c> yet display differently). Lean's <c>sortIntsAsc</c> is
-    /// an insertion sort and <c>sortIntsDesc</c> its reverse, so the C# sort is stable
-    /// and the descending order is the reverse of the ascending one, however long the
-    /// input.
+    /// <c>Decimal128.CompareTo</c> yet display differently). Both directions are stable
+    /// sorts, like Lean's one insertion sort behind <c>sortIntsAsc</c> and
+    /// <c>sortIntsDesc</c>: the direction orders unequal values only, and equal-comparing
+    /// values keep their input order however long the input (COLL-06, owner decision of
+    /// 2026-12-16).
     /// </summary>
     [Fact]
     public void Eval_Order_IsStable_ForEqualComparingValues_BeyondTheIntrosortThreshold()
@@ -1304,46 +1305,76 @@ public class EvaluatorCollectionBuiltinTests
     }
 
     [Fact]
-    public void Eval_OrderDesc_IsTheReverseOfTheStableAscendingOrder()
+    public void Eval_OrderDesc_IsStable_ForEqualComparingValues_BeyondTheIntrosortThreshold()
     {
+        // Neither tie group reads the same backwards, so a reversed ascending result fails.
         var spellings = Enumerable.Range(0, 40).Select(static i => i % 2 == 0 ? "1.0" : "1").ToList();
-        var source = $"orderDesc((0, -0, {string.Join(", ", spellings)}, -0, 0))";
+        var source = $"orderDesc((0, -0, {string.Join(", ", spellings)}, 0, -0))";
 
-        var result = EvalFull(source);
-        if (result.IsError)
-            Assert.Fail($"Expected a list but got: {result.Error}");
-        var list = Assert.IsType<Result.ListValue>(result.Value);
-
-        var ascending = new List<string> { "0", "-0", "-0", "0" };
-        ascending.AddRange(spellings);
-        ascending.Reverse();
-        Assert.Equal(ascending, list.Items.Select(Spelling));
+        // The forty ones come first, then the four zeros, each group in WRITTEN order.
+        Assert.Equal([.. spellings, "0", "-0", "0", "-0"], Spellings(source));
     }
 
     /// <summary>
     /// The two tests above sort dense whole numbers, which take the counting sort
     /// (November 2026, implementation-only). Fractions take the comparison sort, which
-    /// must keep the same stable order and the same reverse for <c>orderDesc</c>.
+    /// must keep the same stable order in each direction.
     /// </summary>
     [Theory]
     [InlineData("order")]
     [InlineData("orderDesc")]
-    public void Eval_OrderOfFractions_IsStable_AndOrderDescIsItsReverse(string builtin)
+    public void Eval_OrderOfFractions_IsStable_InBothDirections(string builtin)
     {
         var spellings = Enumerable.Range(0, 40).Select(static i => i % 2 == 0 ? "0.50" : "0.5").ToList();
         var source = $"{builtin}((2.5, 0.25, {string.Join(", ", spellings)}, 0.250))";
 
+        string[] expected = builtin == "order"
+            ? ["0.25", "0.250", .. spellings, "2.5"]
+            : ["2.5", .. spellings, "0.25", "0.250"];
+        Assert.Equal(expected, Spellings(source));
+    }
+
+    /// <summary>
+    /// The decided results of COLL-06: descending order keeps equal numbers as they were
+    /// supplied, by the direct call and the dot call, and sorting the result again in the
+    /// same direction changes nothing. Both written orders of the two zeros are kept, so
+    /// neither sign is preferred. The rows with a fraction take the comparison sort.
+    /// </summary>
+    [Theory]
+    [InlineData("[2.0, 1, 2.00, 3]", "3, 2.0, 2.00, 1")]
+    [InlineData("(1.0, 1, 1.00)", "1.0, 1, 1.00")]
+    [InlineData("(0, -0)", "0, -0")]
+    [InlineData("(-0, 0)", "-0, 0")]
+    [InlineData("[0.50, 2.5, 0.5, 0.25, 0.250]", "2.5, 0.50, 0.5, 0.25, 0.250")]
+    [InlineData("(0.5, 0.50, 0.500)", "0.5, 0.50, 0.500")]
+    [InlineData("()", "")]
+    [InlineData("[]", "")]
+    [InlineData("7.0", "7.0")]
+    [InlineData("[-0]", "-0")]
+    public void Eval_OrderDesc_KeepsEqualValuesInInputOrder_AndIsIdempotent(string collection, string expected)
+    {
+        foreach (var call in new[] { $"orderDesc({collection})", $"({collection}).orderDesc" })
+        {
+            Assert.Equal(expected, string.Join(", ", Spellings(call)));
+            Assert.Equal(expected, string.Join(", ", Spellings($"orderDesc({call})")));
+        }
+    }
+
+    /// <summary>Input order is the order in which the sort receives the elements, here as <c>map</c> returns them.</summary>
+    [Fact]
+    public void Eval_OrderDesc_InputOrderIsTheOrderATransformationPresents()
+    {
+        const string program = "Same(i) = if(i mod 2 == 0, 1.0, 1)\n";
+        Assert.Equal(["1", "1.0", "1", "1.0"], Spellings(program + "range(1, 4).map(Same).orderDesc"));
+        Assert.Equal(["1.0", "1", "1.0", "1"], Spellings(program + "range(4, 1).map(Same).orderDesc"));
+    }
+
+    private static List<string> Spellings(string source)
+    {
         var result = EvalFull(source);
         if (result.IsError)
             Assert.Fail($"Expected a list but got: {result.Error}");
-        var list = Assert.IsType<Result.ListValue>(result.Value);
-
-        var expected = new List<string> { "0.25", "0.250" };
-        expected.AddRange(spellings);
-        expected.Add("2.5");
-        if (builtin == "orderDesc")
-            expected.Reverse();
-        Assert.Equal(expected, list.Items.Select(Spelling));
+        return [.. Assert.IsType<Result.ListValue>(result.Value).Items.Select(Spelling)];
     }
 
     private static string Spelling(Result item)

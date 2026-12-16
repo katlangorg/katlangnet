@@ -9,7 +9,7 @@ namespace KatLang.ParserFuzz;
 /// The WIDER nested-pattern production of the <c>seed-nested-wider</c> recipe (dotnet/fuzz/README.md
 /// § Families and interactions). It writes what <see cref="SemanticNestedWide"/> does not:
 /// collectors at every level including the third, each collecting level's collector placed first,
-/// in the middle or last; repeated names in nested positions (NEED-04's group-aware repeated names,
+/// in the middle or last; repeated names in nested positions (NEED-04's repeated names,
 /// ALIAS-UNIFY-1) in a single pattern, a parameter list and a clause family; spreads inside nested
 /// data (a whole level, a leading pair, an empty spread); and META parameters over nested patterns —
 /// a META parameter beside a nested structural parameter, and a META capture of a call whose target

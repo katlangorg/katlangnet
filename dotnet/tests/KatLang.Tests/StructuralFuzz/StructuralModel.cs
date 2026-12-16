@@ -137,7 +137,7 @@ public abstract record MPattern
     public sealed record ParameterList(IReadOnlyList<MPattern> Items) : MPattern;
 
     /// <summary>A LATER occurrence of a binder already written earlier in the same head (SEM-2B
-    /// wider recipe, NEED-04's group-aware repeated names): <c>F(((a, t), a))</c>. It declares
+    /// wider recipe, NEED-04's repeated names): <c>F(((a, t), a))</c>. It declares
     /// nothing — the name binds once, at its first written occurrence — and renders as that name.</summary>
     public sealed record Repeat(Sym Symbol) : MPattern;
 

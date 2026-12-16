@@ -716,15 +716,6 @@ theorem pres_capabilities (channels : NeedChannels) (hv : ∀ a, Preserves R (ch
       pure (<- materializeVia channels.value value, count))
     pres_tac_mid
 
-/-- NEED-04's data-anchor check demands only through the VALUE capability. -/
-theorem pres_checkAnchor (caps : NeedCapabilities EvalM) (hc : CapsPres R caps) (name : Ident)
-    (anchor : CountedResult) (family : Bool) (cells : List Nat) :
-    Preserves R (NeedBinder.checkAnchor caps name anchor family cells) := by
-  have hv := hc.whole
-  induction cells with
-  | nil => unfold NeedBinder.checkAnchor; pres_tac_mid
-  | cons c rest ih => unfold NeedBinder.checkAnchor; pres_tac_mid
-
 theorem pres_binder (caps : NeedCapabilities EvalM) (hc : CapsPres R caps) (repeated : List Ident)
     (family : Bool) :
     (∀ pattern address bound,
@@ -733,7 +724,6 @@ theorem pres_binder (caps : NeedCapabilities EvalM) (hc : CapsPres R caps) (repe
       Preserves R (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
   have hwh := hc.whole; have hread := pres_structuralRead caps hc
-  have hck := pres_checkAnchor caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       Preserves R (NeedBinder.bindOne caps pattern address repeated bound family))

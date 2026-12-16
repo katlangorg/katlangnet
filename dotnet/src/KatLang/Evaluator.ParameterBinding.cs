@@ -354,10 +354,18 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// NEED-04's COUNTED agreement of one contribution with its group's data anchor: the emitted
-    /// counts first, then the charged VALUE comparison (<see cref="RepeatedValueEquals"/>, whose
-    /// refusal is returned as the terminal error it is — never as disagreement). Lean: the
-    /// <c>CountedResult</c> comparison of <c>NeedBinder.checkAnchor</c> / <c>bindName</c>.
+    /// NEED-04's refusal of a repeated-name group that mixes the two kinds of occurrence: one
+    /// carries a callable identity and another is value-only, in either order. A callable is never
+    /// compared with a value, whatever the callable would compute. Lean: the same text in
+    /// <c>NeedBinder.bindName</c>.
+    /// </summary>
+    private const string RepeatedMixedGroupMessage = "Repeated bind equality cannot mix a callable identity with a value";
+
+    /// <summary>
+    /// NEED-04's COUNTED agreement of one value-only occurrence with its value group's anchor: the
+    /// emitted counts first, then the charged VALUE comparison (<see cref="RepeatedValueEquals"/>,
+    /// whose refusal is returned as the terminal error it is — never as disagreement). Lean: the
+    /// <c>CountedResult</c> comparison of <c>NeedBinder.bindName</c>.
     /// </summary>
     private static EvalResult<bool> RepeatedCountedValueAgrees(
         ref Result.ValueSemanticComparer? session, CountedResult anchor, CountedResult own, EvalCtx ctx)
@@ -366,25 +374,27 @@ public static partial class Evaluator
             : RepeatedValueEquals(ref session, anchor.Value, own.Value, ctx);
 
     /// <summary>
-    /// NEED-04 (group-aware, ALIAS-UNIFY-1, October 2026): the binder-local agreement state of ONE
+    /// NEED-04 (owner decision of 2026-12-16, Option C): the binder-local agreement state of ONE
     /// repeated name during one binding of a head (<see cref="BindAcceptedNeedPatterns"/>) — never a
-    /// parameter, a value or a cell. <see cref="Identity"/> is the structural identity of the
-    /// group's FIRST callable-bearing contribution; <see cref="Anchor"/> the counted VALUE of its
-    /// FIRST value-only contribution, once one occurred (<see cref="HasAnchor"/>); and
-    /// <see cref="Pending"/> the earlier callable-bearing contributions whose own counted VALUE no
-    /// anchor has checked yet, in occurrence order (always empty once the group is anchored).
-    /// Lean: <c>RepeatedGroup</c>.
+    /// parameter, a value or a cell. The group's FIRST occurrence chooses the one comparison every
+    /// later occurrence must pass, and a group never holds both: a CALLABLE group keeps that
+    /// occurrence's structural <see cref="Identity"/> and demands no VALUE; a VALUE group
+    /// (<see cref="Identity"/> is <c>null</c>) keeps its whole counted VALUE, <see cref="Anchor"/>.
+    /// An occurrence of the other kind is incompatible. Lean: <c>RepeatedGroup</c>.
     /// </summary>
     private sealed class RepeatedGroup
     {
-        internal Algorithm? Identity;
-        internal CountedResult Anchor;
-        internal bool HasAnchor;
-        internal List<NeedCell>? Pending;
+        /// <summary>The first occurrence's callable identity; <c>null</c> for a value group.</summary>
+        internal readonly Algorithm? Identity;
+        /// <summary>The first occurrence's whole counted VALUE; read only for a value group.</summary>
+        internal readonly CountedResult Anchor;
+
+        internal RepeatedGroup(Algorithm identity) => Identity = identity;
+        internal RepeatedGroup(CountedResult anchor) => Anchor = anchor;
     }
 
     /// <summary>
-    /// NEED-04's callable-identity agreement between two contributions of one repeated name that
+    /// NEED-04's callable-identity agreement between two occurrences of one repeated name that
     /// both carry CALLABLE identity. They must be the same builtin, or the same declaration in the
     /// same declaring scope with compatible captured activations. Comparing identities evaluates
     /// neither algorithm and consults no value cache. Lean: <c>sameRepeatedCallableIdentity</c>.

@@ -18,7 +18,7 @@ Partition (machine-checked by the `specCaseIds.length` guard below):
 - excluded parse-level cases (Lean has no surface parser): 188
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
 - Lean-guarded cases: 793
-- probe observations (checked by surface runners): 1845
+- probe observations (checked by surface runners): 1882
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
@@ -1230,7 +1230,7 @@ def case_repeated_name_binding_is_order_independent : Expr :=
 -- repeated-name-is-a-constraint-not-a-merge [variadic-calls]: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n  \n P(Inc, 1)
 def case_repeated_name_is_a_constraint_not_a_merge : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.resolve "Inc", .num 1])])
-#guard obs case_repeated_name_is_a_constraint_not_a_merge == "err arity"
+#guard obs case_repeated_name_is_a_constraint_not_a_merge == "err type"
 
 -- repeated-equal-values-require-one-callable-identity [variadic-calls]: A(*xs) = 5 \n B(*xs) = 5 + xs.count \n P(f, f) = f(1) \n P(A, B)
 def case_repeated_equal_values_require_one_callable_identity : Expr :=
@@ -1363,10 +1363,10 @@ def case_reference_and_carrier_transport_the_whole_definition : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Box" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 99]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] (.resolve "F") none false), privateProp "A" (.alias none [] [] (.resolve "Box")), privateProp "B" (.alias none [] [] (.resolve "Box") none false), privateProp "GetQ" (alg ["f"] [] [] [(.dotCall (.param "f") "Q" none)])] [(.dotCall (.resolve "A") "Q" none), (.call (.resolve "GetQ") [.resolve "A"]), (.call (.resolve "A") [.num 3]), (.call (.resolve "B") [.num 3])])
 #guard obs case_reference_and_carrier_transport_the_whole_definition == "ok raw=S[99, 99, 9, 9] n=4"
 
--- repeated-name-matches-definitions-by-identity [name-resolution]: A = 7 \n D = 7 \n Same(x, x) = true \n Same(x, y) = false \n  \n Same(A, A) \n Same(A, D) \n Same(A, 7)
+-- repeated-name-matches-definitions-by-identity [name-resolution]: A = 7 \n B = 7 \n Alias = A \n Carrier = { A } \n  \n Same(x, x) = true \n Same(x, y) = false \n IsSeven(7) = true \n IsSeven(x) = false \n Equal(x, y) = x == y \n Add(x, y) = x + y \n  \n Same(A, 7) \n Same(7, A) \n Same(A, A()) \n Same(A(), 7) \n Same(A, A) \n Same(A, B) \n Same(A, Alias) \n Same(A, Carrier) \n Same(7, 7) \n Same(7, 8) \n IsSeven(A) \n Equal(A, B) \n Add(1, 1) \n Add(A, A)
 def case_repeated_name_matches_definitions_by_identity : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "D" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "A", .resolve "A"]), (.call (.resolve "Same") [.resolve "A", .resolve "D"]), (.call (.resolve "Same") [.resolve "A", .num 7])])
-#guard obs case_repeated_name_matches_definitions_by_identity == "ok raw=S[true, false, true] n=3"
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "B" (alg [] [] [] [.num 7]), privateProp "Alias" (.alias none [] [] (.resolve "A")), privateProp "Carrier" (.alias none [] [] (.resolve "A") none false), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "IsSeven" (.conditional none [] [⟨.litInt 7, (alg [] [] [] [.boolLiteral true])⟩, ⟨.bind "x", (alg [] [] [] [.boolLiteral false])⟩]), privateProp "Equal" (alg ["x", "y"] [] [] [(.comparison (.param "x") [{ op := .eq, operand := (.param "y") }])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "Same") [.resolve "A", .num 7]), (.call (.resolve "Same") [.num 7, .resolve "A"]), (.call (.resolve "Same") [.resolve "A", (.call (.resolve "A") [])]), (.call (.resolve "Same") [(.call (.resolve "A") []), .num 7]), (.call (.resolve "Same") [.resolve "A", .resolve "A"]), (.call (.resolve "Same") [.resolve "A", .resolve "B"]), (.call (.resolve "Same") [.resolve "A", .resolve "Alias"]), (.call (.resolve "Same") [.resolve "A", .resolve "Carrier"]), (.call (.resolve "Same") [.num 7, .num 7]), (.call (.resolve "Same") [.num 7, .num 8]), (.call (.resolve "IsSeven") [.resolve "A"]), (.call (.resolve "Equal") [.resolve "A", .resolve "B"]), (.call (.resolve "Add") [.num 1, .num 1]), (.call (.resolve "Add") [.resolve "A", .resolve "A"])])
+#guard obs case_repeated_name_matches_definitions_by_identity == "ok raw=S[false, false, false, true, true, false, true, false, true, false, true, true, 2, 14] n=14"
 
 -- open-through-a-reference-opens-the-target [name-resolution]: Lib = { \n     public K = 7 \n     0 \n } \n Alias = Lib \n P = { \n     open Alias, Lib \n     K \n } \n  \n P
 def case_open_through_a_reference_opens_the_target : Expr :=
@@ -1388,9 +1388,9 @@ def case_written_call_infers_its_written_names : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x", "y"] [] [] [(.call (.resolve "Add") [(.capture [.param "x", .param "y"])])]), privateProp "Construct" (alg ["x"] [] [] [(.call (.resolve "Single") [(.listLiteral [.param "x"])])]), privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "a" }]] [] [] [.param "a"])] [(.call (.resolve "G") [.num 2, .num 3]), (.call (.resolve "Construct") [.num 7])])
 #guard obs case_written_call_infers_its_written_names == "ok raw=S[5, 7] n=2"
 
--- repeated-callable-success-preserves-both-channels [variadic-calls]: B(*xs) = 5 + xs.count \n P(f, f, f, f, f) = [f, f(1), map([7], f)] \n P(B, 5, B, 5, 5) \n P(5, B, 5, 5, B)
+-- repeated-callable-success-preserves-both-channels [variadic-calls]: B(*xs) = 5 + xs.count \n Alias = B \n P(f, f, f, f, f) = [f, f(1), map([7], f)] \n P(B, B, B, B, B) \n P(Alias, B, B, Alias, B)
 def case_repeated_callable_success_preserves_both_channels : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f", "f", "f", "f"] [] [] [(.listLiteral [.param "f", (.call (.param "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .param "f"])])])] [(.call (.resolve "P") [.resolve "B", .num 5, .resolve "B", .num 5, .num 5]), (.call (.resolve "P") [.num 5, .resolve "B", .num 5, .num 5, .resolve "B"])])
+  .algorithmExpr (alg [] [] [privateProp "Alias" (.alias none [] [] (.resolve "B")), privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f", "f", "f", "f"] [] [] [(.listLiteral [.param "f", (.call (.param "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .param "f"])])])] [(.call (.resolve "P") [.resolve "B", .resolve "B", .resolve "B", .resolve "B", .resolve "B"]), (.call (.resolve "P") [.resolve "Alias", .resolve "B", .resolve "B", .resolve "Alias", .resolve "B"])])
 #guard obs case_repeated_callable_success_preserves_both_channels == "ok raw=S[L[5, 6, L[6]], L[5, 6, L[6]]] n=2"
 
 -- repeated-genuine-aliases-preserve-complete-binding [variadic-calls]: A(*xs) = 5 + xs.count \n P(f, f) = [f, f.count, f(1), map([7], f)] \n Both(left, right) = [P(left, right), P(right, left)] \n Share(original) = Both(original, original) \n Share(A)
@@ -3491,10 +3491,10 @@ def case_hunt_need_collector_selection_demands_one_cell_once : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.param "xs") [.num 1]), (.index (.param "xs") [.num 1])])] [(.call (.resolve "F") [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])])
 #guard obs case_hunt_need_collector_selection_demands_one_cell_once == "ok raw=S[1, 1] n=1"
 
--- hunt-need-repeated-name-value-contribution-anchors [variadic-calls]: Same(x, x) = x \n P = tick() * 0 + 5 \n Same(P, tick() + 4)
+-- hunt-need-repeated-name-value-contribution-anchors [variadic-calls]: Same(x, x) = true \n Same(x, y) = false \n P = tick() * 0 + 5 \n Same(P, tick() + 4), tick()
 def case_hunt_need_repeated_name_value_contribution_anchors : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Same") [.resolve "P", (.binary .add (.call (.resolve "tick") []) (.num 4))])])
-#guard obs case_hunt_need_repeated_name_value_contribution_anchors == "ok raw=5 n=1"
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "P", (.binary .add (.call (.resolve "tick") []) (.num 4))]), (.call (.resolve "tick") [])])
+#guard obs case_hunt_need_repeated_name_value_contribution_anchors == "ok raw=S[false, 1] n=2"
 
 -- hunt-need-family-shares-one-supply-across-clauses [variadic-calls]: K(0, y) = 100 \n K(x, y) = x + y \n K(tick() - 1, tick())
 def case_hunt_need_family_shares_one_supply_across_clauses : Expr :=

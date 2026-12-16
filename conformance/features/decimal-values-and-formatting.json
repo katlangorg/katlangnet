@@ -13,23 +13,23 @@
     "expectedEmittedCount": 1,
     "probes": [
       {
-        "source": "orderDesc((1.0, 1, 1.00))",
-        "expectedNeutral": "ok raw=L[1.00, 1, 1.0] n=1"
+        "source": "Numbers = [2.0, 1, 2.00, 3]\nOnce = orderDesc(Numbers)\norder(Numbers)\nOnce\norderDesc(Once)\nfirst(orderDesc([2.0, 1, 2.00])).string",
+        "expectedNeutral": "ok raw=S[L[1, 2.0, 2.00, 3], L[3, 2.0, 2.00, 1], L[3, 2.0, 2.00, 1], '2.0'] n=4"
       },
       {
-        "source": "order((0, -0))",
-        "expectedNeutral": "ok raw=L[0, -0] n=1"
+        "source": "order((0, -0))\norder((-0, 0))\norderDesc((0, -0))\norderDesc((-0, 0))\norderDesc((1.0, 1, 1.00))",
+        "expectedNeutral": "ok raw=S[L[0, -0], L[-0, 0], L[0, -0], L[-0, 0], L[1.0, 1, 1.00]] n=5"
       },
       {
-        "source": "orderDesc((0, -0))",
-        "expectedNeutral": "ok raw=L[-0, 0] n=1"
+        "source": "[0.50, 2.5, 0.5, 0.25, 0.250].orderDesc",
+        "expectedNeutral": "ok raw=L[2.5, 0.50, 0.5, 0.25, 0.250] n=1"
       },
       {
-        "source": "order((2, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 0))",
-        "expectedNeutral": "ok raw=L[0, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 2] n=1"
+        "source": "Numbers = [2, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 0]\norder(Numbers)\norderDesc(Numbers)",
+        "expectedNeutral": "ok raw=S[L[0, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 2], L[2, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 1.0, 1, 0]] n=2"
       }
     ],
-    "explanation": "`order` is a stable sort: values that compare equal keep their written order, so the spellings `1.0`, `1`, `1.00` come back as written however long the input. `orderDesc` is the reverse of that stable ascending order (Lean `sortIntsDesc`), so equal-comparing values reverse too. The arrangement never depends on the runtime's sort algorithm.",
+    "explanation": "`order` sorts ascending and `orderDesc` descending, and both are stable (COLL-06, Lean `sortIntsAsc` and `sortIntsDesc`): values that compare equal keep the order in which the collection presents them, so the spellings `1.0`, `1`, `1.00` come back as written in either direction, however long the input. The direction orders unequal values only. Sorting a result again in the same direction changes nothing, and neither sign of zero is preferred. The arrangement never depends on the runtime's sort algorithm.",
     "leanExclusionReason": "Decimal128 quantum and signed zero are outside the Lean Int numeric model: two spellings of one value (`1.0` and `1`, `0` and `-0`) compare equal yet display differently, which is what makes sort stability observable in the runtime; the Lean Int core has one spelling per value, so stability is unobservable there."
   },
   {
@@ -89,11 +89,23 @@
     "probes": [
       {
         "source": "A = 1.50\nP(x, x) = x.string\nP(1.5, A)",
-        "expectedNeutral": "ok raw='1.50' n=1"
+        "expectedNeutral": "err type"
       },
       {
         "source": "A = 1.50\nP(x, x) = x.string\nP(A, 1.5)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "A = 1.50\nP(x, x) = x.string\nP(1.5, A())",
+        "expectedNeutral": "ok raw='1.5' n=1"
+      },
+      {
+        "source": "A = 1.50\nP(x, x) = x.string\nP(A(), 1.5)",
         "expectedNeutral": "ok raw='1.50' n=1"
+      },
+      {
+        "source": "A = 1.50\nAlias = A\nP(x, x) = x.string\nP(A, Alias), P(Alias, A)",
+        "expectedNeutral": "ok raw=S['1.50', '1.50'] n=2"
       },
       {
         "source": "P3(x, x, x) = x.string\nP3(1.50, 1.5, 1.500)",
@@ -120,9 +132,9 @@
         "expectedNeutral": "err arity"
       }
     ],
-    "explanation": "A repeated name binds ONE complete contribution. `==` decides compatibility — Decimal128 equality ignores the quantum and the zero sign, so `1.5` and `1.50`, `0` and `-0`, bind. NEED-04 keeps the richest compatible contribution (a named property, which carries a callable, outranks a plain value in either order), and among equally rich contributions the FIRST in written pattern order supplies the retained value with its exact representation. `.string` shows that representation, so `P(1.5, 1.50)` is `'1.5'` and `P(1.50, 1.5)` is `'1.50'`; for these arguments the verdict and the value up to `==` never depend on the argument order.",
-    "notes": "C#-only Decimal128 rule decided by Q-28 (N-F, 2026-10-07): `==` (Decimal128.Equals at numeric leaves) decides compatibility; the retained contribution is NEED-04's richest, the first in written pattern order among equally rich ones — `Evaluator.BindNeedPatterns` in C#, `bindNeedName` in Lean. `NumericRepresentativeSelectionTests` holds the six-route representation-exact matrix (22 representation pairs, four shapes, five origins, families and callbacks).",
-    "leanExclusionReason": "Decimal128 quantum and signed zero are outside the Lean Int numeric model: Int has one representation per value, so which of several equal contributions supplies the retained representation is unobservable there. Lean's `bindNeedName` keeps the earlier complete contribution unless a later one is strictly richer — the same rule — so the runtime agrees with Lean on every Int value (Q-28, N-F)."
+    "explanation": "A repeated name binds ONE complete contribution. For plain values `==` decides compatibility — Decimal128 equality ignores the quantum and the zero sign, so `1.5` and `1.50`, `0` and `-0`, bind — and the FIRST in written pattern order supplies the retained value with its exact representation. `.string` shows that representation, so `P(1.5, 1.50)` is `'1.5'` and `P(1.50, 1.5)` is `'1.50'`; for these arguments the verdict and the value up to `==` never depend on the argument order. A named definition is not a plain value: `P(1.5, A)` and `P(A, 1.5)` are type mismatches although `A` is `1.50`, while the call result `A()` is a value like any other and takes its turn (`P(1.5, A())` is `'1.5'`, `P(A(), 1.5)` is `'1.50'`).",
+    "notes": "C#-only Decimal128 rule decided by Q-28 (N-F, 2026-10-07): `==` (Decimal128.Equals at numeric leaves) decides compatibility; the retained contribution is NEED-04's first occurrence — `Evaluator.BindAcceptedNeedPatterns` in C#, `NeedBinder.bindName` in Lean. Since Option C (owner decision of 2026-12-16) a callable never joins a value group, so no contribution outranks another. `NumericRepresentativeSelectionTests` holds the six-route representation-exact matrix.",
+    "leanExclusionReason": "Decimal128 quantum and signed zero are outside the Lean Int numeric model: Int has one representation per value, so which of several equal contributions supplies the retained representation is unobservable there. Lean's `NeedBinder.bindName` keeps the first occurrence — the same rule — so the runtime agrees with Lean on every Int value (Q-28, N-F)."
   },
   {
     "id": "decimal-literal-patterns-match-by-value",

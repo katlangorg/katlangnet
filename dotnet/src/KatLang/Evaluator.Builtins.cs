@@ -2173,16 +2173,17 @@ public static partial class Evaluator
         // specials: NaN sorts before every other value (mirroring double), the
         // infinities take the extremes, and -0 compares equal to 0. The sort is STABLE
         // like Lean's insertion sort (`sortIntsAsc`): equal-comparing values keep their
-        // written order, which is observable through the quantum and zero sign that
+        // input order, which is observable through the quantum and zero sign that
         // display preserves (`order((1.0, 1))` is `[1.0, 1]` however long the input) and
         // must not depend on the runtime sort algorithm.
         return MakeSortedNumberListResult(ctx, numbers, descending: false);
     }
 
     /// <summary>
-    /// Sort the input positions by the validated numbers, breaking ties by position.
-    /// Reserve the result after sorting, where the budget also checks for cancellation,
-    /// then write one fresh atom per item in the ascending order or its exact reverse.
+    /// Sort the input positions by the validated numbers in the requested direction. Equal
+    /// numbers keep their input order in both directions (COLL-06). Reserve the result after
+    /// sorting, where the budget also checks for cancellation, then write one fresh atom per
+    /// sorted position.
     /// Dense whole numbers take a counting sort instead (<see cref="DenseWholeNumberBucketStarts"/>),
     /// with the same order, reservation point and result.
     /// </summary>
@@ -2198,15 +2199,12 @@ public static partial class Evaluator
         for (var i = 0; i < positions.Length; i++)
             positions[i] = i;
         if (positions.Length > 1)
-            Array.Sort(positions, new StableNumberOrder(numbers));
+            Array.Sort(positions, new StableNumberOrder(numbers, descending));
 
         if (ReserveExactListItems(ctx, positions.Length, out var items) is { } error)
             return error;
         for (var i = 0; i < positions.Length; i++)
-        {
-            var position = positions[descending ? positions.Length - 1 - i : i];
-            items[i] = new Result.Atom(numbers[position]);
-        }
+            items[i] = new Result.Atom(numbers[positions[i]]);
         return HandOverListResult(items);
     }
 
@@ -2217,8 +2215,8 @@ public static partial class Evaluator
     /// value <c>lowest + k</c> and starts at the result index stored for it.
     /// <see cref="Decimal128.CompareTo(Decimal128)"/> orders whole numbers by their integer values
     /// and makes equal values compare equal (<c>1</c> and <c>1.0</c>, <c>0</c> and <c>-0</c>), so
-    /// filling each bucket in input order is exactly the stable order. The bucket array is never
-    /// longer than the position array of the comparison sort.
+    /// keeping input order within each bucket is exactly the stable order, in either direction. The
+    /// bucket array is never longer than the position array of the comparison sort.
     /// <para>Implementation-only (November 2026). Over 100,000 dense whole numbers (sorted,
     /// reversed, permuted, or repeated, some spelled like <c>1.0</c>) the comparison sort took
     /// 23–47 ms and this takes 2.5–4.5 ms. Other inputs pay for the check until it fails, at
@@ -2263,9 +2261,10 @@ public static partial class Evaluator
 
     /// <summary>
     /// The counting sort's result, reserved where the comparison sort reserves it: after every
-    /// number has been read for the order. Each input atom takes its bucket's next ascending
-    /// index (mirrored for <c>orderDesc</c>), then one fresh atom of the same number replaces it in
-    /// result order, as the comparison sort writes them.
+    /// number has been read for the order. Each input atom takes its bucket's next ascending index.
+    /// For <c>orderDesc</c> that index is mirrored, which reverses the order of the buckets, and the
+    /// input is read from its end, which keeps input order within each bucket. Then one fresh atom
+    /// of the same number replaces each atom in result order, as the comparison sort writes them.
     /// </summary>
     private static EvalResult<CountedResult> MakeBucketSortedNumberListResult(
         EvalCtx ctx,
@@ -2281,7 +2280,7 @@ public static partial class Evaluator
         var slots = items.AsSpan();
         for (var i = 0; i < count; i++)
         {
-            var atom = numbers.AtomAt(i);
+            var atom = numbers.AtomAt(descending ? count - 1 - i : i);
             var slot = bucketStarts[(int)atom.Value - lowest]++;
             slots[descending ? count - 1 - slot : slot] = atom;
         }
@@ -2290,11 +2289,17 @@ public static partial class Evaluator
         return HandOverListResult(items);
     }
 
-    private sealed class StableNumberOrder(SingleAtomicNumberItems numbers) : IComparer<int>
+    /// <summary>
+    /// Orders input positions by their numbers in the requested direction. The direction swaps the
+    /// compared numbers only: equal numbers always order by increasing input position.
+    /// </summary>
+    private sealed class StableNumberOrder(SingleAtomicNumberItems numbers, bool descending) : IComparer<int>
     {
         public int Compare(int left, int right)
         {
-            var order = numbers.AtomAt(left).Value.CompareTo(numbers.AtomAt(right).Value);
+            var leftValue = numbers.AtomAt(left).Value;
+            var rightValue = numbers.AtomAt(right).Value;
+            var order = descending ? rightValue.CompareTo(leftValue) : leftValue.CompareTo(rightValue);
             return order != 0 ? order : left.CompareTo(right);
         }
     }
@@ -2310,7 +2315,9 @@ public static partial class Evaluator
         EvalCtx ctx,
         SingleAtomicNumberItems numbers)
     {
-        // Lean `sortIntsDesc`: the reverse of the stable ascending order.
+        // The relation of EvalOrderCounted with its direction swapped, so NaN sorts last. The sort
+        // is STABLE like Lean's `sortIntsDesc`: equal-comparing values keep their input order in
+        // this direction too (`orderDesc((1.0, 1))` is `[1.0, 1]`).
         return MakeSortedNumberListResult(ctx, numbers, descending: true);
     }
 

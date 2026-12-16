@@ -29,11 +29,16 @@ def mixedRepeatedConflicts (arguments : OutputBundle) : Expr :=
   | .error error => innermostIsTypeMismatch "Repeated bind equality requires the same callable identity" error
   | _ => false
 #guard match runResult (mixedRepeatedConflicts [.resolve "A", .num 2, .resolve "B"]) with
+  | .error error => innermostIsTypeMismatch "Repeated bind equality cannot mix a callable identity with a value" error
+  | _ => false
+#guard match runResult (mixedRepeatedConflicts [.num 1, .num 2, .resolve "B"]) with
   | .error error => innermostIsBadArity error
   | _ => false
 
--- The complete six-permutation table remains unsatisfiable. The two guards above
--- independently pin the intentionally different innermost Error constructors.
+-- The complete six-permutation table remains unsatisfiable. The guards above
+-- independently pin the intentionally different innermost errors: two different
+-- callables, a callable beside a value (2 is never compared with A's 1), and two
+-- unequal values.
 #guard ([[.resolve "A", .resolve "B", .num 2],
          [.resolve "B", .resolve "A", .num 2],
          [.resolve "A", .num 2, .resolve "B"],
@@ -289,14 +294,30 @@ def callXY : Algorithm := alg ["x", "y"] [] [] [.call (.param "x") [.param "y"]]
 
 -- FORMAL-07: direct production channels, successful callable projection and
 -- nonempty binding contexts. These inspect cells and contexts, not only values.
-def repeatedBindingKeepsTheCallableContribution : EvalM Bool := do
+def repeatedBindingKeepsTheFirstCallableCell : EvalM Bool := do
   let a := Algorithm.withDeclarationId (some (.shared 701)) (alg [] [] [] [.num 1])
+  let ctx := { EvalCtx.empty with callStack := [algPrivate [] [] [("A", a)] []] }
+  let first <- supplyNeed (.resolve "A") ctx []
+  let second <- supplyNeed (.resolve "A") ctx []
+  let bound <- bindNeedPatterns ⟨demandNeed, projectNeedCallable⟩ [.bind "x", .bind "x"] [first, second]
+  pure (first != second && bound == some [("x", first)] && (<- projectNeedCallable first).isSome
+    && (<- isSuspended first) && (<- isSuspended second))
+#guard (runEvalM repeatedBindingKeepsTheFirstCallableCell).toOption == some true
+
+-- A callable beside a value is refused in either order, and the callable's cell is never
+-- demanded: the two are not compared, although A computes the same 1.
+def callableBesideValueIsRefusedWithoutDemand (callableFirst : Bool) : EvalM Bool := do
+  let a := Algorithm.withDeclarationId (some (.shared 704)) (alg [] [] [] [.num 1])
   let ctx := { EvalCtx.empty with callStack := [algPrivate [] [] [("A", a)] []] }
   let data <- readyNeed (.atom 1, 1)
   let callable <- supplyNeed (.resolve "A") ctx []
-  let bound <- bindNeedPatterns ⟨demandNeed, projectNeedCallable⟩ [.bind "x", .bind "x"] [data, callable]
-  pure (bound == some [("x", callable)] && (<- projectNeedCallable callable).isSome)
-#guard (runEvalM repeatedBindingKeepsTheCallableContribution).toOption == some true
+  let outcome <- evalAttempt (bindNeedPatterns ⟨demandNeed, projectNeedCallable⟩
+    [.bind "x", .bind "x"] (if callableFirst then [callable, data] else [data, callable]))
+  pure ((match outcome with
+      | .error (.typeMismatch "Repeated bind equality cannot mix a callable identity with a value") => true
+      | _ => false) && (<- isSuspended callable))
+#guard (runEvalM (callableBesideValueIsRefusedWithoutDemand true)).toOption == some true
+#guard (runEvalM (callableBesideValueIsRefusedWithoutDemand false)).toOption == some true
 
 def differentCallablePairStopsBeforeTheLaterFailure : EvalM Bool := do
   let a := Algorithm.withDeclarationId (some (.shared 702)) (alg [] [] [] [.num 1])

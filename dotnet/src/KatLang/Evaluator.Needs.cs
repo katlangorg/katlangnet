@@ -1207,9 +1207,10 @@ public static partial class Evaluator
     /// first: a unique plain name transports its cell (a flat level of unique plain names binds
     /// directly, <see cref="FlatUniqueNameBindings"/>, and so does a wider flat level of distinct names
     /// whose translation decided it once, <see cref="WideDistinctNameBindings"/>); every occurrence of a repeated name projects
-    /// its cell's CALLABLE when reached and demands VALUE only as NEED-04's group-aware rule requires
-    /// (a value-only contribution, or a callable one once its group has a data anchor; Lean
-    /// <c>NeedBinder.bindName</c>); a literal or a structural pattern demands its cell when reached;
+    /// its cell's CALLABLE when reached and demands VALUE only as NEED-04 requires (a value-only
+    /// occurrence of a group whose first occurrence was value-only; a group that began with a
+    /// callable identity demands none, and an occurrence of the other kind is refused at its
+    /// projection; Lean <c>NeedBinder.bindName</c>); a literal or a structural pattern demands its cell when reached;
     /// and a collecting capture binds a lazy exact slice.
     /// <paramref name="occurrences"/>, when the caller knows them, are the supply's WRITTEN slots at
     /// this call (parallel to <paramref name="supply"/>; an opened spread's items keep their original
@@ -1253,9 +1254,9 @@ public static partial class Evaluator
                 foreach (var child in children) counting.Push(child);
         }
         var bound = new Dictionary<string, NeedCell>(StringComparer.Ordinal);
-        // NEED-04 (group-aware): the binder-local agreement state of each REPEATED name, created at
-        // its first occurrence and discarded with this activation (never a binding, a value or a
-        // cell). Lean: `RepeatedGroup` / `NeedBindState.groups`.
+        // NEED-04: the binder-local agreement state of each REPEATED name, created at its first
+        // occurrence and discarded with this activation (never a binding, a value or a cell).
+        // Lean: `RepeatedGroup` / `NeedBindState.groups`.
         Dictionary<string, RepeatedGroup>? groups = null;
         // A top-level item keeps its supply slot (only a top-level capture can be META); -1 otherwise.
         var pending = new Stack<(NeedPattern Pattern, NeedCell Cell, int Slot)>();
@@ -1311,80 +1312,52 @@ public static partial class Evaluator
             {
                 if (names[name] > 1)
                 {
-                    // NEED-04 (group-aware, ALIAS-UNIFY-1): at EVERY occurrence of a repeated name,
-                    // the first included, the cell's CALLABLE is projected first — a projection
-                    // failure is its own error, never absence (META-S3-0b: the async binder awaits
-                    // the projection's outcome directly).
+                    // NEED-04 (Option C, owner decision of 2026-12-16): at EVERY occurrence of a
+                    // repeated name, the first included, the cell's CALLABLE is projected first — a
+                    // projection failure is its own error, never absence (META-S3-0b: the async
+                    // binder awaits the projection's outcome directly). The group's FIRST occurrence
+                    // chooses its one comparison and is the binding; an occurrence of the other
+                    // kind is refused as soon as its projection shows it.
                     groups ??= new Dictionary<string, RepeatedGroup>(StringComparer.Ordinal);
-                    if (!groups.TryGetValue(name, out var group))
-                        groups.Add(name, group = new RepeatedGroup());
+                    groups.TryGetValue(name, out var group);
                     var projected = asynchronous ? await cell.ProjectCallableAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext) : cell.ProjectCallable();
                     if (projected.IsError) return projected.Error;
                     if (projected.Value is { } identity)
                     {
-                        // A callable-bearing contribution: its STRUCTURAL identity against the group's
-                        // first one, before any VALUE demand.
-                        if (group.Identity is { } earlier && !SameRepeatedCallableIdentity(earlier, identity))
-                            return Mismatch(new EvalError.TypeMismatch("Repeated bind equality requires the same callable identity"));
-                        if (group.HasAnchor)
+                        // A callable-bearing occurrence: no VALUE is demanded, whatever its group.
+                        // Its STRUCTURAL identity must be the one the group's first occurrence carried.
+                        if (group is null)
                         {
-                            // Once the group has a data anchor, its own counted VALUE must agree.
-                            var own = await DemandWhole(cell, ctx, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                            if (own.IsError) return own.Error;
-                            var agreed = RepeatedCountedValueAgrees(ref repeatedValues, group.Anchor, own.Value, ctx);
-                            if (agreed.IsError) return agreed.Error;
-                            if (!agreed.Value)
-                                return Mismatch(new EvalError.WithContext(RepeatedParameterContext(name), new EvalError.BadArity()));
-                        }
-                        else
-                        {
-                            // Without an anchor its VALUE is NOT demanded: it waits as an obligation.
-                            (group.Pending ??= []).Add(cell);
-                        }
-                        // The group's FIRST callable contribution is the representative.
-                        if (group.Identity is null)
-                        {
-                            group.Identity = identity;
+                            groups.Add(name, new RepeatedGroup(identity));
                             bound[name] = cell;
                         }
+                        else if (group.Identity is not { } earlier)
+                            return Mismatch(new EvalError.TypeMismatch(RepeatedMixedGroupMessage));
+                        else if (!SameRepeatedCallableIdentity(earlier, identity))
+                            return Mismatch(new EvalError.TypeMismatch("Repeated bind equality requires the same callable identity"));
                         continue;
                     }
 
-                    // A value-only contribution demands its own counted VALUE — the WHOLE value
-                    // (issue #204): agreement compares it, so a list evaluated on demand is
-                    // materialized first.
+                    // A value-only occurrence of a callable group: refused BEFORE its VALUE is demanded.
+                    if (group is { Identity: not null })
+                        return Mismatch(new EvalError.TypeMismatch(RepeatedMixedGroupMessage));
+
+                    // A value-only occurrence of a value group demands its own counted VALUE — the
+                    // WHOLE value (issue #204): agreement compares it, so a list evaluated on demand
+                    // is materialized first.
                     var value = await DemandWhole(cell, ctx, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                     if (value.IsError) return value.Error;
-                    if (group.HasAnchor)
+                    if (group is null)
                     {
-                        var agreed = RepeatedCountedValueAgrees(ref repeatedValues, group.Anchor, value.Value, ctx);
-                        if (agreed.IsError) return agreed.Error;
-                        if (!agreed.Value)
-                            return Mismatch(new EvalError.WithContext(RepeatedParameterContext(name), new EvalError.BadArity()));
+                        // The group's first occurrence: its counted VALUE is what every later one must equal.
+                        groups.Add(name, new RepeatedGroup(value.Value));
+                        bound[name] = cell;
                         continue;
                     }
-
-                    // The group's first value-only contribution is its ANCHOR: every pending callable
-                    // contribution's own counted VALUE is checked against it, in occurrence order,
-                    // and the first failure or disagreement ends the binding.
-                    group.Anchor = value.Value;
-                    group.HasAnchor = true;
-                    if (group.Pending is { } waiting)
-                    {
-                        group.Pending = null;
-                        foreach (var earlier in waiting)
-                        {
-                            var own = await DemandWhole(earlier, ctx, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                            if (own.IsError) return own.Error;
-                            var agreed = RepeatedCountedValueAgrees(ref repeatedValues, value.Value, own.Value, ctx);
-                            if (agreed.IsError) return agreed.Error;
-                            if (!agreed.Value)
-                                return Mismatch(new EvalError.WithContext(RepeatedParameterContext(name), new EvalError.BadArity()));
-                        }
-                    }
-                    // The first value-only contribution is the representative only when no callable
-                    // contribution came first.
-                    bound.TryAdd(name, cell);
+                    var agreed = RepeatedCountedValueAgrees(ref repeatedValues, group.Anchor, value.Value, ctx);
+                    if (agreed.IsError) return agreed.Error;
+                    if (!agreed.Value)
+                        return Mismatch(new EvalError.WithContext(RepeatedParameterContext(name), new EvalError.BadArity()));
                     continue;
                 }
                 bound[name] = cell;

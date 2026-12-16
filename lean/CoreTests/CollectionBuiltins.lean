@@ -1613,6 +1613,36 @@ def test151v : Bool :=
 
 #guard test151v
 
+-- Sorting a descending result again yields one list per call, with all duplicates intact.
+def test151vAgain : Bool :=
+  match runResult (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3])] [
+    .call (resolve "orderDesc") [.call (resolve "orderDesc") [.resolve "Values"]],
+    .dotCall (.dotCall (.resolve "Values") "orderDesc" none) "orderDesc" none
+  ])) with
+  | Except.ok (.sequenceValue [
+      .listValue [.atom 4, .atom 3, .atom 3, .atom 3, .atom 2, .atom 1],
+      .listValue [.atom 4, .atom 3, .atom 3, .atom 3, .atom 2, .atom 1]
+    ]) => true
+  | _ => false
+
+#guard test151vAgain
+
+/-! The two sorts of COLL-06 directly: descending order, every duplicate kept. Equal integers are
+    indistinguishable, so no guard here shows that `orderDesc` keeps equal numbers with different
+    Decimal128 representations in input order. The C# tests show that. -/
+
+#guard KatLang.sortIntsDesc [] == []
+#guard KatLang.sortIntsDesc [7] == [7]
+#guard KatLang.sortIntsDesc [5, 5, 5] == [5, 5, 5]
+#guard KatLang.sortIntsDesc [3, 4, 2, 1, 3, 3] == [4, 3, 3, 3, 2, 1]
+#guard KatLang.sortIntsDesc [0, -2, 1, 0, -2] == [1, 0, 0, -2, -2]
+#guard KatLang.sortIntsAsc [0, -2, 1, 0, -2] == [-2, -2, 0, 0, 1]
+
+-- The shared insertion sort is stable. Comparing only the tens makes ties visible, which no KatLang
+-- operation does: each direction keeps `21` before `22` and `12` before `11`, as supplied.
+#guard KatLang.sortIntsBy (fun value item => decide (value / 10 <= item / 10)) [21, 12, 22, 30, 11] == [12, 11, 21, 22, 30]
+#guard KatLang.sortIntsBy (fun value item => decide (value / 10 >= item / 10)) [21, 12, 22, 30, 11] == [30, 21, 22, 12, 11]
+
 def test151w : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") [

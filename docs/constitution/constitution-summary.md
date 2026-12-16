@@ -16,7 +16,6 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **Upkeep.** Keep titles and both suffixes in sync with the Constitution in the same edit. Links use the stable identifier, so a change of title leaves the link intact.
 - **History.** The [review log](constitution-review-log.md) includes the [former opening notes](constitution-review-log.md#history-moved-2026-12-15). The companion records refer to this index as the summary.
-- **Repeated names.** The owner has settled [NEED-04](constitution.md#law-need-04) and [PAT-09](constitution.md#law-pat-09). NEED-04 distinguishes the current evaluator behavior from the approved change awaiting implementation.
 
 ## VAL — Value model: kinds, canonical forms, value boundaries and counts
 
@@ -221,7 +220,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[COLL-03](constitution.md#law-coll-03)** The bound collection is read through ONE post-binding level; `count` counts exactly those items
 - **[COLL-04](constitution.md#law-coll-04)** Collection-producing builtins return one exact list. Each consumer determines which positions it needs
 - **[COLL-05](constitution.md#law-coll-05)** Numeric collection builtins accept only single numbers; the empty-collection policy is fixed per builtin
-- **[COLL-06](constitution.md#law-coll-06)** Aggregates and sorts are defined over the viewed numbers: `order` is a stable ascending sort in which equal numbers tie, and `orderDesc` is its exact reverse *(Open)*
+- **[COLL-06](constitution.md#law-coll-06)** Aggregates and sorts are defined over the viewed numbers: `order` sorts ascending, `orderDesc` sorts descending, and both keep equal numbers in input order
 - **[COLL-07](constitution.md#law-coll-07)** `distinct` and `contains` use the one structural equality of `==`, at the top level of the view
 - **[COLL-08](constitution.md#law-coll-08)** `take`/`skip` split the view at a whole-number count and saturate at both ends
 - **[COLL-09](constitution.md#law-coll-09)** `range(start, stop)` is the inclusive run of integers in either direction, as one exact list

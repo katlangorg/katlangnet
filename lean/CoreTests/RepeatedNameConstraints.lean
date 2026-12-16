@@ -9,22 +9,26 @@ open KatLang (resolve param num)
 --------------------------------------------------------------------------------
 -- Repeated names are constraints, not merges (Q-05, September 2026)
 --------------------------------------------------------------------------------
--- THE RULE: a repeated parameter name is a compatibility constraint over
--- INDEPENDENTLY supplied arguments (NEED-04, group-aware since ALIAS-UNIFY-1,
--- October 2026). At every occurrence the binder projects that cell's CALLABLE
--- first (`bindNeedName`): every two callable identities must be the same identity
--- (a conflict is rejected before any VALUE demand); a value-only argument demands
--- its own value, the first one being the group's DATA ANCHOR, against which every
--- other occurrence's OWN value — references included — is then checked. A group
--- of references alone matches by identity and demands no VALUE. A failed required
--- value propagates as the slot's own completed outcome; channels from different
--- occurrences are never spliced together. Repeated-name matching may RESTRICT a
--- binding; it never manufactures one no individual argument supplied.
+-- THE RULE: a repeated parameter name is ONE binding constrained by all its
+-- INDEPENDENTLY supplied arguments (NEED-04 and PAT-09, owner decision of
+-- 2026-12-16, Option C). At every occurrence the binder projects that cell's
+-- CALLABLE first (`bindNeedName`). The group's FIRST occurrence chooses the one
+-- comparison: when it carries a callable identity, every later occurrence must
+-- carry the same identity and no VALUE is demanded for the group; when it is
+-- value-only, it demands its own whole value and every later occurrence must be
+-- value-only with an equal value. An occurrence of the OTHER kind is
+-- incompatible as soon as its projection shows it — a callable is never compared
+-- with a value, whatever the callable would compute. The binding is the first
+-- occurrence's own cell; channels from different occurrences are never spliced
+-- together. Repeated-name matching may RESTRICT a binding; it never manufactures
+-- one no individual argument supplied.
 --
--- Before Q-05 the verdict ignored valueless contributions unless TWO of them met:
--- `PC(x, x) = [x, x(5)]` with `PC(Inc, 1)` bound x to the value 1 AND the
--- algorithm Inc (a chimera, `[1, 6]`), `P(Bad, 7)` repaired Bad's failure with
--- 7, and `P(Bad, Bad)` masked the division by zero with a type mismatch.
+-- History. Before Q-05 the verdict ignored valueless contributions unless TWO of
+-- them met: `PC(x, x) = [x, x(5)]` with `PC(Inc, 1)` bound x to the value 1 AND
+-- the algorithm Inc (a chimera, `[1, 6]`), `P(Bad, 7)` repaired Bad's failure
+-- with 7, and `P(Bad, Bad)` masked the division by zero with a type mismatch.
+-- From October 2026 until Option C a callable beside a plain value was compared
+-- through its computed value (`P(A, 5)` matched and `P(Bad, 7)` divided by zero).
 --
 -- Evaluation-count evidence without host operations (as in
 -- `ArgumentValueOutcome.lean`): `Bad = Id(1) / 0`, `Missing = [Id(1)][5]`,
@@ -145,6 +149,10 @@ def rnSomeGAlg : Algorithm := rnAlias "G"
 def rnLiftedGAlg : Algorithm :=
   alg ["x"] [] [] (rnLifted (.call (resolve "G") [.capture [param "x", param "x"]]))
 
+/-- `Dup(x, x) = x + 1, x + 1`: a loop step whose two state slots share one name. -/
+def rnDupAlg : Algorithm :=
+  alg ["x", "x"] [] [] [.binary .add (param "x") (num 1), .binary .add (param "x") (num 1)]
+
 /-- `E(x, x) = true` / `E(x, y) = false`: a clause family. -/
 def rnEAlg : Algorithm :=
   Algorithm.elaborateClauseGroup [
@@ -161,7 +169,7 @@ def rnRoot (out : List KatLang.Expr) : KatLang.Expr :=
     , ("Same", rnSameAlg), ("NW", rnNWAlg), ("Suffix", rnSuffixAlg), ("Prefix", rnPrefixAlg)
     , ("Some", rnSomeAlg), ("SomeN", rnSomeNAlg), ("SomeC", rnSomeCAlg)
     , ("Lifted", rnLiftedAlg), ("LiftedN", rnLiftedNAlg), ("LiftedC", rnLiftedCAlg)
-    , ("G", rnGAlg), ("SomeG", rnSomeGAlg), ("LiftedG", rnLiftedGAlg) ]
+    , ("G", rnGAlg), ("SomeG", rnSomeGAlg), ("LiftedG", rnLiftedGAlg), ("Dup", rnDupAlg) ]
     out)
 
 /-- The outcome of a run AND the binding contexts it opened, kept for a FAILED run too. -/
@@ -189,6 +197,10 @@ def rnIncFailure : Error -> Bool := innermostIsArityMismatch 1 0
 def rnIdentityFailure : Error -> Bool :=
   innermostIsTypeMismatch "Repeated bind equality requires the same callable identity"
 
+/-- A callable identity beside a value-only argument, in either order. -/
+def rnMixFailure : Error -> Bool :=
+  innermostIsTypeMismatch "Repeated bind equality cannot mix a callable identity with a value"
+
 -- The references: each property body opens exactly one context, and each read of the exported
 -- property the entry of its calculation (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`).
 #guard rnContexts [resolve "Bad"] == 2
@@ -201,23 +213,31 @@ def rnIdentityFailure : Error -> Bool :=
 #guard rnSucceedsWith [rnCall "P" [num 7, num 7]] (.atom 7)
 #guard rnFailsWith innermostIsBadArity [rnCall "P" [num 7, num 8]]
 
--- 2. A callable-only argument is not a value, and no value beside it borrows its
---    algorithm: both orders are Inc's own failure (formerly the chimera `[1, 6]`).
-#guard rnFailsWith rnIncFailure [rnCall "PC" [resolve "Inc", num 1]]
-#guard rnFailsWith rnIncFailure [rnCall "PC" [num 1, resolve "Inc"]]
+-- 2. A callable argument is never compared with a value, and no value beside it borrows
+--    its algorithm: both orders are the mixture's type mismatch, and Inc's value is never
+--    demanded (formerly the chimera `[1, 6]`, then Inc's own failure). The same callable
+--    twice binds by identity; the body's value read is then Inc's own failure.
+#guard rnFailsWith rnMixFailure [rnCall "PC" [resolve "Inc", num 1]]
+#guard rnFailsWith rnMixFailure [rnCall "PC" [num 1, resolve "Inc"]]
 #guard rnFailsWith rnIncFailure [rnCall "PC" [resolve "Inc", resolve "Inc"]]
-#guard rnFailsWith rnIncFailure [rnCall "PF" [num 5, resolve "Inc"]]
+#guard rnFailsWith rnMixFailure [rnCall "PF" [num 5, resolve "Inc"]]
 
--- 3. A failed argument's failure propagates; the other occurrence's value never
---    stands in for it (formerly `ok 7`). Bad's body ran exactly ONCE (its one Id
---    context, beside its read's entry) and P never bound (no context of its own) — matching adds
---    no evaluation.
-#guard rnFailsWith innermostIsDivByZero [rnCall "P" [resolve "Bad", num 7]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "P" [num 7, resolve "Bad"]]
-#guard rnContexts [rnCall "P" [resolve "Bad", num 7]] == 2
-#guard rnContexts [rnCall "P" [num 7, resolve "Bad"]] == 2
+-- 3. A failing definition beside a plain value is the same mixture: the type mismatch in
+--    both orders, and Bad's body never runs (no binding context at all). An EXPLICIT call
+--    supplies a result with no callable identity, so its failure is the slot's own
+--    failure, wherever it stands: Bad ran exactly ONCE (its one Id context, beside its
+--    read's entry) and P never bound.
+#guard rnFailsWith rnMixFailure [rnCall "P" [resolve "Bad", num 7]]
+#guard rnFailsWith rnMixFailure [rnCall "P" [num 7, resolve "Bad"]]
+#guard rnContexts [rnCall "P" [resolve "Bad", num 7]] == 0
+#guard rnContexts [rnCall "P" [num 7, resolve "Bad"]] == 0
+#guard rnFailsWith innermostIsDivByZero [rnCall "P" [rnCall "Bad" [], num 7]]
+#guard rnFailsWith innermostIsDivByZero [rnCall "P" [num 7, rnCall "Bad" []]]
+#guard rnContexts [rnCall "Bad" []] > 0
+#guard rnContexts [rnCall "P" [rnCall "Bad" [], num 7]] == rnContexts [rnCall "Bad" []]
+#guard rnContexts [rnCall "P" [num 7, rnCall "Bad" []]] == rnContexts [rnCall "Bad" []]
 
--- 4. Two REFERENCES: their identities are compared before any VALUE (NEED-04, group-aware):
+-- 4. Two REFERENCES: their identities are compared and no VALUE is demanded (NEED-04):
 --    two different properties are the identity mismatch and neither body runs (no context);
 --    one property twice matches by identity, and P's body then demands its value — Bad's
 --    own failure, raised by the body, not by the binder.
@@ -226,53 +246,73 @@ def rnIdentityFailure : Error -> Bool :=
 #guard rnContexts [rnCall "P" [resolve "Bad", resolve "Missing"]] == 0
 #guard rnFailsWith innermostIsDivByZero [rnCall "P" [resolve "Bad", resolve "Bad"]]
 
--- 5. Arguments that each carry BOTH channels: equal values and one callable identity
---    bind (and invoke that callable); equal values with two identities reject. One
---    algorithm channel beside an equal plain value accompanies its OWN argument's value,
---    in both orders.
+-- 5. One callable identity twice binds (and invokes that callable); equal values with two
+--    identities reject. A callable beside an equal plain value is a mixture in both
+--    orders, even though the callable would compute that value; an explicit call beside
+--    it compares values and binds a value with no callable identity — so `f()` in the
+--    body has nothing to invoke.
 #guard rnSucceedsWith [rnCall "PF" [resolve "A", resolve "A"]] (.listValue [.atom 5, .atom 5])
 #guard rnFailsWith rnIdentityFailure [rnCall "PF" [resolve "A", resolve "B"]]
 #guard rnFailsWith rnIdentityFailure [rnCall "PF" [resolve "B", resolve "A"]]
-#guard rnSucceedsWith [rnCall "PF" [resolve "A", num 5]] (.listValue [.atom 5, .atom 5])
-#guard rnSucceedsWith [rnCall "PF" [num 5, resolve "A"]] (.listValue [.atom 5, .atom 5])
+#guard rnFailsWith rnMixFailure [rnCall "PF" [resolve "A", num 5]]
+#guard rnFailsWith rnMixFailure [rnCall "PF" [num 5, resolve "A"]]
+#guard rnFailsWith rnMixFailure [rnCall "P" [resolve "A", rnCall "A" []]]
+#guard rnSucceedsWith [rnCall "P" [rnCall "A" [], num 5]] (.atom 5)
+#guard rnSucceedsWith [rnCall "P" [rnCall "A" [], rnCall "B" []]] (.atom 5)
 
--- 6. Across a nested group: the nested occurrence's value never completes a top-level
---    callable-only or failed occurrence (formerly Inc's chimera bound `y = 8`).
+-- 6. Across a nested group: a structural pattern opens VALUES, so its nested occurrence is
+--    value-only. A top-level definition beside it is a mixture, reported when the nested
+--    occurrence is reached and without running the definition (formerly Inc's chimera
+--    bound `y = 8`).
 #guard rnSucceedsWith [rnCall "N" [num 7, .capture [num 7, num 8]]] (.atom 8)
 #guard rnFailsWith innermostIsBadArity [rnCall "N" [num 6, .capture [num 7, num 8]]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "N" [resolve "Bad", .capture [num 7, num 8]]]
-#guard rnFailsWith rnIncFailure [rnCall "N" [resolve "Inc", .capture [num 7, num 8]]]
+#guard rnFailsWith rnMixFailure [rnCall "N" [resolve "Bad", .capture [num 7, num 8]]]
+#guard rnContexts [rnCall "N" [resolve "Bad", .capture [num 7, num 8]]] == 0
+#guard rnFailsWith rnMixFailure [rnCall "N" [resolve "Inc", .capture [num 7, num 8]]]
+#guard rnFailsWith innermostIsDivByZero [rnCall "N" [rnCall "Bad" [], .capture [num 7, num 8]]]
 
 -- 7. Across a collector.
 #guard rnSucceedsWith [rnCall "C" [num 7, num 9, num 7]] (.atom 7)
 #guard rnFailsWith innermostIsBadArity [rnCall "C" [num 7, num 9, num 8]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "C" [resolve "Bad", num 9, num 7]]
-#guard rnFailsWith rnIncFailure [rnCall "C" [num 7, num 9, resolve "Inc"]]
+#guard rnFailsWith rnMixFailure [rnCall "C" [resolve "Bad", num 9, num 7]]
+#guard rnFailsWith rnMixFailure [rnCall "C" [num 7, num 9, resolve "Inc"]]
+#guard rnSucceedsWith [rnCall "C" [resolve "A", resolve "Bad", resolve "A"]] (.atom 5)
 
 -- "First failure" means the ordinary inspection order (NEED-04, PAT-10), not a global
 -- scan: the collector binds its slice without demanding it, the suffix's repeated `x`
--- demands its cells as they are visited, and a prefix's repeated-name conflict ends
--- the binding before the suffix is visited.
-#guard rnFailsWith innermostIsBadIndex [rnCall "Suffix" [resolve "Bad", resolve "Missing", num 7]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "Suffix" [resolve "Missing", resolve "Bad", num 7]]
-#guard rnContexts [rnCall "Suffix" [resolve "Bad", resolve "Missing", num 7]] == 2
+-- demands its value-only cells as they are visited, and a prefix's repeated-name conflict
+-- ends the binding before the suffix is visited.
+#guard rnFailsWith innermostIsBadIndex [rnCall "Suffix" [resolve "Bad", rnCall "Missing" [], num 7]]
+#guard rnFailsWith innermostIsDivByZero [rnCall "Suffix" [resolve "Missing", rnCall "Bad" [], num 7]]
+#guard rnContexts [rnCall "Suffix" [resolve "Bad", rnCall "Missing" [], num 7]]
+  == rnContexts [rnCall "Missing" []]
+#guard rnFailsWith rnMixFailure [rnCall "Suffix" [num 9, resolve "Missing", rnCall "Bad" []]]
+#guard rnContexts [rnCall "Suffix" [num 9, resolve "Missing", rnCall "Bad" []]] == 0
 #guard rnFailsWith innermostIsBadArity [rnCall "Prefix" [num 1, num 2, resolve "Bad", num 7]]
 #guard rnContexts [rnCall "Prefix" [num 1, num 2, resolve "Bad", num 7]] == 0
 
--- 8. Clause families: a clause inspects only what its patterns need, and a repeated name
---    demands each occurrence when it is visited (NEED-04), so a failed or callable-only
---    argument a clause inspects is its own failure — it ends dispatch, never a
---    fall-through; equal values select the repeated clause. Family binders keep both
---    channels (PAT-07 as restated 2026-10-09), so two distinct callables with equal values
---    are incompatible identities: a non-match, and the next clause answers (`E(A, B)` is
---    `false`; before Model C, family binders carried values only and such callables matched
---    the repeated clause, PV-43).
+-- 8. Clause families: a clause inspects only what its patterns need. Every repeated-name
+--    incompatibility is that clause's non-match, and the next clause answers: unequal
+--    values, two different callables (`E(A, B)`), and a callable beside a value in either
+--    order (`E(Bad, 7)`, `E(7, Bad)`, `E(Inc, 1)` — no definition runs). A FAILED demand
+--    is different: an explicit call's failure, reached by a clause, ends dispatch and is
+--    never a fall-through. (Before Model C, family binders carried values only and two
+--    equal-valued callables matched the repeated clause, PV-43.)
 #guard rnSucceedsWith [rnCall "E" [num 7, num 7]] (.bool true)
 #guard rnSucceedsWith [rnCall "E" [num 7, num 8]] (.bool false)
-#guard rnFailsWith innermostIsDivByZero [rnCall "E" [resolve "Bad", num 7]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "E" [num 7, resolve "Bad"]]
-#guard rnFailsWith rnIncFailure [rnCall "E" [resolve "Inc", num 1]]
+#guard rnSucceedsWith [rnCall "E" [resolve "Bad", num 7]] (.bool false)
+#guard rnSucceedsWith [rnCall "E" [num 7, resolve "Bad"]] (.bool false)
+#guard rnContexts [rnCall "E" [resolve "Bad", num 7]] == rnContexts [rnCall "E" [num 7, num 8]]
+#guard rnSucceedsWith [rnCall "E" [resolve "Inc", num 1]] (.bool false)
 #guard rnSucceedsWith [rnCall "E" [resolve "A", resolve "B"]] (.bool false)
+#guard rnSucceedsWith [rnCall "E" [resolve "A", resolve "A"]] (.bool true)
+#guard rnSucceedsWith [rnCall "E" [resolve "Bad", resolve "Bad"]] (.bool true)
+#guard rnSucceedsWith [rnCall "E" [resolve "A", rnCall "A" []]] (.bool false)
+#guard rnSucceedsWith [rnCall "E" [rnCall "A" [], num 5]] (.bool true)
+#guard rnFailsWith innermostIsDivByZero [rnCall "E" [rnCall "Bad" [], num 7]]
+#guard rnFailsWith innermostIsDivByZero [rnCall "E" [num 7, rnCall "Bad" []]]
+#guard rnSucceedsWith [rnCall "E" [resolve "A", rnCall "Bad" []]] (.bool false)
+#guard rnFailsWith innermostIsDivByZero [rnCall "E" [rnCall "Bad" [], resolve "A"]]
 
 -- 9. Lists and sequences: the ONE structural, kind-sensitive value equality.
 #guard rnSucceedsWith [rnCall "P" [.listLiteral [num 1], .listLiteral [num 1]]] (.listValue [.atom 1])
@@ -283,42 +323,57 @@ def rnIdentityFailure : Error -> Bool :=
 #guard rnSucceedsWith [rnCall "E" [.listLiteral [num 1], num 1]] (.bool false)
 
 -- 10. Forwarding transports each parameter's supplied cell into the repeated name
---     (NEED-08): it never reconstructs a combined binding. Bad ran once (when P's binder
---     demanded it: its read's entry and its body's call), Fwd bound (one context), and P never
+--     (NEED-08): it never reconstructs a combined binding, so a forwarded definition is
+--     still a callable beside a value. Fwd bound (one context), Bad never ran and P never
 --     bound.
-#guard rnFailsWith rnIncFailure [rnCall "Fwd" [resolve "Inc", num 1]]
-#guard rnFailsWith rnIncFailure [rnCall "Fwd" [num 1, resolve "Inc"]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "Fwd" [resolve "Bad", num 7]]
-#guard rnContexts [rnCall "Fwd" [resolve "Bad", num 7]] == 3
+#guard rnFailsWith rnMixFailure [rnCall "Fwd" [resolve "Inc", num 1]]
+#guard rnFailsWith rnMixFailure [rnCall "Fwd" [num 1, resolve "Inc"]]
+#guard rnFailsWith rnMixFailure [rnCall "Fwd" [resolve "Bad", num 7]]
+#guard rnContexts [rnCall "Fwd" [resolve "Bad", num 7]] == 1
 #guard rnSucceedsWith [rnCall "Fwd" [num 7, num 7]] (.atom 7)
+#guard rnSucceedsWith [rnCall "Fwd" [resolve "A", resolve "A"]] (.atom 5)
+#guard rnFailsWith rnIdentityFailure [rnCall "Fwd" [resolve "A", resolve "B"]]
 
 -- 11. Dot-call is the ordinary call with the receiver as the leading argument.
-#guard rnFailsWith rnIncFailure [.dotCall (resolve "Inc") "PC" (some [num 1])]
-#guard rnFailsWith rnIncFailure [.dotCall (num 1) "PC" (some [resolve "Inc"])]
-#guard rnFailsWith innermostIsDivByZero [.dotCall (num 7) "P" (some [resolve "Bad"])]
+#guard rnFailsWith rnMixFailure [.dotCall (resolve "Inc") "PC" (some [num 1])]
+#guard rnFailsWith rnMixFailure [.dotCall (num 1) "PC" (some [resolve "Inc"])]
+#guard rnFailsWith rnMixFailure [.dotCall (num 7) "P" (some [resolve "Bad"])]
+#guard rnSucceedsWith [.dotCall (num 7) "P" (some [num 7])] (.atom 7)
 
--- 12. Three occurrences: two different callables conflict by identity wherever they stand,
---     before Inc's value is ever demanded; equal identities agreeing with the value bind.
-#guard rnFailsWith rnIdentityFailure [rnCall "T" [resolve "A", num 5, resolve "Inc"]]
+-- 12. Three occurrences: the FIRST occurrence chooses the comparison, and the first
+--     incompatible occurrence reached in written order decides the report. A value after a
+--     callable is the mixture before the third occurrence is looked at; two different
+--     callables conflict by identity before the value is reached; a callable after two
+--     equal values is the mixture. A homogeneous group binds in every order.
+#guard rnFailsWith rnMixFailure [rnCall "T" [resolve "A", num 5, resolve "Inc"]]
 #guard rnFailsWith rnIdentityFailure [rnCall "T" [resolve "Inc", resolve "A", num 5]]
-#guard rnSucceedsWith [rnCall "T" [num 5, resolve "A", resolve "A"]] (.atom 5)
+#guard rnFailsWith rnMixFailure [rnCall "T" [num 5, resolve "A", resolve "A"]]
+#guard rnFailsWith rnMixFailure [rnCall "T" [num 5, num 5, resolve "A"]]
+#guard rnFailsWith rnMixFailure [rnCall "T" [resolve "A", resolve "A", num 5]]
+#guard rnFailsWith innermostIsBadArity [rnCall "T" [num 5, num 6, resolve "A"]]
+#guard rnSucceedsWith [rnCall "T" [resolve "A", resolve "A", resolve "A"]] (.atom 5)
+#guard rnSucceedsWith [rnCall "T" [num 5, rnCall "A" [], rnCall "B" []]] (.atom 5)
+#guard rnSucceedsWith [rnCall "T" [rnCall "B" [], num 5, rnCall "A" []]] (.atom 5)
 
--- 13. Inspection order decides between a valueless occurrence and an unequal repeated
---     name (NEED-04, PAT-10): the first failure or conflict met in written order is
---     reported — `Q2(Bad, 7, 1, 2)` is Bad's own failure, while `Q2(1, 2, Bad, 7)` is the
+-- 13. Inspection order decides between two names (NEED-04, PAT-10): the first failure or
+--     conflict met in written order is reported — `Q2(Bad, 7, 1, 2)` is the mixture of
+--     `x`, `Q2(Bad(), 7, 1, 2)` is Bad's own failure, while `Q2(1, 2, Bad, 7)` is the
 --     unequal `x` (`badArity`) before `y` is visited. (Formerly D1's binding-before-verdict
 --     order reported a valueless occurrence first wherever the unequal name stood.)
-#guard rnFailsWith innermostIsDivByZero [rnCall "Q2" [resolve "Bad", num 7, num 1, num 2]]
+#guard rnFailsWith rnMixFailure [rnCall "Q2" [resolve "Bad", num 7, num 1, num 2]]
+#guard rnFailsWith innermostIsDivByZero [rnCall "Q2" [rnCall "Bad" [], num 7, num 1, num 2]]
 #guard rnFailsWith innermostIsBadArity [rnCall "Q2" [num 1, num 2, resolve "Bad", num 7]]
 #guard rnFailsWith innermostIsBadArity [rnCall "Q2" [num 1, num 2, resolve "Inc", resolve "Inc"]]
 #guard rnFailsWith innermostIsBadArity [rnCall "Q2" [num 1, num 2, num 3, num 3]]
+#guard rnFailsWith rnMixFailure [rnCall "Q2" [num 1, num 1, resolve "Bad", num 7]]
+#guard rnSucceedsWith [rnCall "Q2" [num 1, num 1, resolve "Bad", resolve "Bad"]] (.atom 0)
 
 -- 14. The binder itself (the production `bindNeedPatterns` over `P(x, x)`'s two argument cells,
---     formed exactly as a call forms them): the kept binding of a successful repeated name is the
---     RICHEST contribution — an argument with a value AND a callable (`A`) beats a value-only one,
---     in either position (NEED-04, Q-28) — and a valueless contribution (a failing value, or a
---     callable-only `Inc` whose value demand is its own arity rejection) fails the binding with
---     ITS OWN outcome in either position; the other occurrence's value never stands in (Q-05).
+--     formed exactly as a call forms them): the kept binding of a successful repeated name is its
+--     FIRST occurrence's own cell — a callable's cell with its callable, and a value-only cell
+--     with none, never a later equal one (NEED-04, Q-28) — and a callable beside a value is the
+--     mixture in either position, whatever the callable would compute or fail with (Q-05: the
+--     other occurrence's value never stands in).
 def rnBindCtx : KatLang.EvalCtx :=
   { KatLang.EvalCtx.empty with callStack :=
       [algPrivate [] [] [("Id", rnIdAlg), ("A", rnAAlg), ("Bad", rnBadAlg), ("Inc", rnIncAlg)] []] }
@@ -333,15 +388,16 @@ def rnNeedBind (arguments : List KatLang.Expr) :
   pure (outcome, addresses)
 
 /-- The repeated name binds the cell of argument `keptIndex`, whose value is `5` and which
-    projects a callable. -/
-def rnNeedKeeps (arguments : List KatLang.Expr) (keptIndex : Nat) : Bool :=
+    projects a callable exactly when `callable`. -/
+def rnNeedKeeps (arguments : List KatLang.Expr) (keptIndex : Nat) (callable : Bool) : Bool :=
   match KatLang.runEvalM (do
       let (outcome, addresses) <- rnNeedBind arguments
       match outcome with
       | .ok (some [("x", address)]) =>
           let value <- KatLang.demandNeed address
-          let callable <- KatLang.projectNeedCallable address
-          pure (addresses[keptIndex]? == some address && value == (.atom 5, 1) && callable.isSome)
+          let projected <- KatLang.projectNeedCallable address
+          pure (addresses[keptIndex]? == some address && value == (.atom 5, 1)
+            && projected.isSome == callable)
       | _ => pure false) with
   | .ok kept => kept
   | .error _ => false
@@ -351,12 +407,18 @@ def rnNeedFails (arguments : List KatLang.Expr) (check : Error -> Bool) : Bool :
   | .ok (.error err) => check err
   | _ => false
 
-#guard rnNeedKeeps [resolve "A", num 5] 0
-#guard rnNeedKeeps [num 5, resolve "A"] 1
-#guard rnNeedFails [resolve "Bad", num 1] innermostIsDivByZero
-#guard rnNeedFails [num 1, resolve "Bad"] innermostIsDivByZero
-#guard rnNeedFails [resolve "Inc", num 1] rnIncFailure
-#guard rnNeedFails [num 1, resolve "Inc"] rnIncFailure
+#guard rnNeedKeeps [resolve "A", resolve "A"] 0 true
+#guard !rnNeedKeeps [resolve "A", resolve "A"] 1 true
+#guard rnNeedKeeps [num 5, rnCall "A" []] 0 false
+#guard rnNeedKeeps [rnCall "A" [], num 5] 0 false
+#guard rnNeedFails [resolve "A", num 5] rnMixFailure
+#guard rnNeedFails [num 5, resolve "A"] rnMixFailure
+#guard rnNeedFails [resolve "Bad", num 1] rnMixFailure
+#guard rnNeedFails [num 1, resolve "Bad"] rnMixFailure
+#guard rnNeedFails [resolve "Inc", num 1] rnMixFailure
+#guard rnNeedFails [num 1, resolve "Inc"] rnMixFailure
+#guard rnNeedFails [rnCall "Bad" [], num 1] innermostIsDivByZero
+#guard rnNeedFails [num 1, rnCall "Bad" []] innermostIsDivByZero
 
 --------------------------------------------------------------------------------
 -- Formula lifting is by binding name; an alias IS its callee
@@ -373,9 +435,11 @@ def rnNeedFails (arguments : List KatLang.Expr) (check : Error -> Bool) : Bool :
 -- evaluates the ELABORATED trees (the aliases as `Algorithm.alias`, the formulas
 -- `rnLiftedAlg`, `rnLiftedNAlg`, `rnLiftedCAlg`, `rnLiftedGAlg`), and the Lean
 -- programs of the corresponding spec cases are derived from the C# elaboration.
--- Each forwarded occurrence is an ordinary argument slot reading the one
--- binding, so the occurrences agree by construction on a value, and a
--- callable-only or failed argument is its own failure: nothing is merged.
+-- Each forwarded occurrence is an ordinary argument slot transporting the one
+-- binding, so the occurrences agree by construction — on the one callable
+-- identity, or on the one value — and the callee's body then reads that
+-- binding: a callable-only or failed argument is its own failure there.
+-- Nothing is merged.
 
 -- 15. The callable alias IS its callee: it takes P's two independent arguments, with
 --     P's constraint and P's failures, and adds NO binding context — an alias is no
@@ -383,14 +447,18 @@ def rnNeedFails (arguments : List KatLang.Expr) (check : Error -> Bool) : Bool :
 #guard rnSucceedsWith [rnCall "Some" [num 7, num 7]] (.atom 7)
 #guard rnFailsWith innermostIsBadArity [rnCall "Some" [num 7, num 8]]
 #guard rnFailsWith (innermostIsArityMismatch 2 1) [rnCall "Some" [num 7]]
-#guard rnFailsWith innermostIsDivByZero [rnCall "Some" [resolve "Bad", num 7]]
-#guard rnFailsWith rnIncFailure [rnCall "Some" [resolve "Inc", num 1]]
+#guard rnFailsWith rnMixFailure [rnCall "Some" [resolve "Bad", num 7]]
+#guard rnFailsWith rnMixFailure [rnCall "Some" [resolve "Inc", num 1]]
+#guard rnFailsWith innermostIsDivByZero [rnCall "Some" [rnCall "Bad" [], num 7]]
 #guard rnContexts [rnCall "Some" [num 7, num 7]] == rnContexts [rnCall "P" [num 7, num 7]]
--- A failed argument lets neither the alias nor P bind: no context beyond Bad's own.
+-- A refused or failed argument lets neither the alias nor P bind: no context beyond the
+-- argument's own.
 #guard rnContexts [rnCall "Some" [resolve "Bad", num 7]] == rnContexts [rnCall "P" [resolve "Bad", num 7]]
+#guard rnContexts [rnCall "Some" [rnCall "Bad" [], num 7]] == rnContexts [rnCall "P" [rnCall "Bad" [], num 7]]
 -- The formula is the written same-binding call, observation for observation: the
 -- value, the failures, and the binding contexts (Lifted binds — one context — then P
--- binds — one more; a failed argument never lets P bind).
+-- binds — one more). A definition forwarded to both occurrences is ONE callable identity,
+-- so P binds it without computing it and P's body reads it: Bad's and Inc's own failures.
 #guard rnSucceedsWith [rnCall "Lifted" [num 7]] (.atom 7)
 #guard rnContexts [rnCall "Lifted" [num 7]] == 2
 #guard rnContexts [rnCall "Lifted" [num 7]] == rnContexts [rnCall "Same" [num 7]]
@@ -449,5 +517,23 @@ def rnNeedFails (arguments : List KatLang.Expr) (check : Error -> Bool) : Bool :
 #guard rnSucceedsWith [rnCall "SomeG" [.capture [num 7, num 7]]] (.atom 7)
 #guard rnFailsWith innermostIsBadArity [rnCall "SomeG" [.capture [num 7, num 8]]]
 #guard rnFailsWith innermostIsAnyTypeMismatch [rnCall "SomeG" [num 7]]
+
+-- 19. A loop step binds its state as the direct call does (LOOP-02). The first round's cells are
+--     the captured call's own arguments, so a definition keeps its identity there: beside a value
+--     it is the mixture, beside another definition the identity conflict, and one definition twice
+--     binds. Every later round receives the values the rows produced, which are compared as values.
+--     Zero rounds bind nothing.
+def rnRepeat (args : List KatLang.Expr) (count : Int) : KatLang.Expr :=
+  rnCall "repeat" [rnCall "Dup" args, num count]
+
+#guard rnFailsWith rnMixFailure [rnRepeat [resolve "A", num 5] 1]
+#guard rnFailsWith rnMixFailure [rnRepeat [num 5, resolve "A"] 1]
+#guard rnFailsWith rnMixFailure [rnRepeat [resolve "Bad", num 5] 1]
+#guard rnFailsWith rnIdentityFailure [rnRepeat [resolve "A", resolve "B"] 1]
+#guard rnSucceedsWith [rnRepeat [resolve "A", resolve "A"] 2] (.sequenceValue [.atom 7, .atom 7])
+#guard rnFailsWith innermostIsDivByZero [rnRepeat [resolve "Bad", resolve "Bad"] 1]
+#guard rnSucceedsWith [rnRepeat [rnCall "A" [], num 5] 2] (.sequenceValue [.atom 7, .atom 7])
+#guard rnFailsWith innermostIsBadArity [rnRepeat [num 5, num 6] 1]
+#guard rnSucceedsWith [rnRepeat [resolve "A", num 5] 0] (.sequenceValue [.atom 5, .atom 5])
 
 end KatLangTests

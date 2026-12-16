@@ -119,9 +119,9 @@ public class EvaluatorConditionalTests
     [Fact]
     public void Eval_RepeatedBinder_ReferencesToOneCallableMatchByIdentity()
     {
-        // NEED-04 (group-aware, ALIAS-UNIFY-1): two references to ONE callable match by identity
-        // without demanding a value, so `ApplySame(Inc, Inc)` binds f to Inc and invokes it. (Until
-        // October 2026 each occurrence's value was demanded first — Inc's own arity rejection.)
+        // NEED-04: two references to ONE callable match by identity without demanding a value, so
+        // `ApplySame(Inc, Inc)` binds f to Inc and invokes it. (Until October 2026 each
+        // occurrence's value was demanded first — Inc's own arity rejection.)
         AssertEval(
             """
             Inc(x) = x + 1
@@ -132,18 +132,18 @@ public class EvaluatorConditionalTests
     }
 
     [Fact]
-    public void Eval_RepeatedBinder_ACallableOnlyReferenceBesideAValueReportsItsOwnValueDemand()
+    public void Eval_RepeatedBinder_AReferenceBesideAValueIsAMixture()
     {
-        // Beside a value-only occurrence a reference's OWN value is demanded: Inc's arity rejection.
-        var error = GetEvalError(
-            """
-            Inc(x) = x + 1
-            ApplySame(f, f) = f(1)
-            ApplySame(Inc, 2)
-            """);
+        // A reference never agrees with a plain value (NEED-04, Option C): the binding is refused
+        // from the two projections, in either order, and Inc's value is never demanded. (Until
+        // December 2026 the reference's own value was demanded — Inc's arity rejection.)
+        foreach (var call in new[] { "ApplySame(Inc, 2)", "ApplySame(2, Inc)" })
+        {
+            var error = GetEvalError("Inc(x) = x + 1\nApplySame(f, f) = f(1)\n" + call);
 
-        var arity = Assert.IsType<EvalError.ArityMismatch>(Innermost(error!));
-        Assert.Equal((1, 0), (arity.Expected, arity.Actual));
+            var mismatch = Assert.IsType<EvalError.TypeMismatch>(Innermost(error!));
+            Assert.Equal("Repeated bind equality cannot mix a callable identity with a value", mismatch.Message);
+        }
     }
 
     [Fact]

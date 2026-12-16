@@ -44,7 +44,7 @@ core's `EvalM` runs, not trace theorems; they read the schedule functions of `Bi
   heap-preservation assumptions.
 * (c) MODE CORRESPONDENCE, every head — a clause attempt (`family = true`) and an ordinary
   binding (`family = false`) perform the same invocations in the same order and reach the same
-  final state; their outcomes differ ONLY where the ordinary binding raises one of four
+  final state; their outcomes differ ONLY where the ordinary binding raises one of five
   incompatibility errors, and there the attempt is a non-match (`family_attempt_is_the_ordinary_binding`,
   `modes_differ_only_at_an_incompatibility`). A literal mismatch is a non-match in BOTH modes.
   For a LITERAL-FREE head (every ordinary signature: `ordinary_heads_are_literal_free`) the
@@ -175,33 +175,6 @@ theorem bindOne_literal_shape (k : NeedCapabilities EvalM) (literal : Pattern) (
       let (value, _) <- k.value address
       pure (if (matchPattern literal value).isSome then some bound else none)) := rfl
 
-/-- CHANNEL SUBSTITUTION, NEED-04's data-anchor check. -/
-theorem checkAnchor_substitution (V C : Nat → Prop) (k₁ k₂ : NeedCapabilities EvalM)
-    (hk : AgreeOutside V C k₁ k₂) (name : Ident) (anchor : CountedResult) (family : Bool) :
-    ∀ (cells : List Nat) (s : EvalState), Avoids V C (anchorEvents k₁ anchor cells s) →
-      runEval (NeedBinder.checkAnchor k₁ name anchor family cells) s
-        = runEval (NeedBinder.checkAnchor k₂ name anchor family cells) s
-      ∧ anchorEvents k₁ anchor cells s = anchorEvents k₂ anchor cells s
-  | [], _, _ => ⟨rfl, rfl⟩
-  | cell :: rest, s, havoid => by
-    rw [checkAnchor_run k₁ name anchor family cell rest s, checkAnchor_run k₂ name anchor family cell rest s]
-    simp only [anchorEvents] at havoid ⊢
-    have hva := hk.whole cell (avoids_cons havoid).1
-    rcases h1 : runEval (k₁.whole cell) s with ⟨e | own, s1⟩
-    · have h1' : runEval (k₂.whole cell) s = (.error e, s1) := by rw [← hva, h1]
-      simp only [h1']
-      exact ⟨by trivial, by trivial⟩
-    · have h1' : runEval (k₂.whole cell) s = (.ok own, s1) := by rw [← hva, h1]
-      simp only [h1] at havoid
-      simp only [h1']
-      by_cases hag : (own == anchor) = true
-      · simp only [hag, ↓reduceIte] at havoid ⊢
-        obtain ⟨hrun, hev⟩ :=
-          checkAnchor_substitution V C k₁ k₂ hk name anchor family rest s1 (avoids_cons havoid).2
-        exact ⟨hrun, by rw [hev]⟩
-      · simp only [hag, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨by trivial, by trivial⟩
-
 /-- CHANNEL SUBSTITUTION, one name occurrence. -/
 theorem name_substitution (V C : Nat → Prop) (k₁ k₂ : NeedCapabilities EvalM) (hk : AgreeOutside V C k₁ k₂)
     (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s : EvalState)
@@ -222,38 +195,19 @@ theorem name_substitution (V C : Nat → Prop) (k₁ k₂ : NeedCapabilities Eva
     · have h1' : runEval (k₂.callable address) s = (.ok none, s1) := by rw [← hca, h1]
       simp only [h1] at havoid
       simp only [h1']
-      have hva := hk.whole address (avoids_cons (avoids_cons havoid).2).1
-      rcases h2 : runEval (k₁.whole address) s1 with ⟨e | own, s2⟩
-      · have h2' : runEval (k₂.whole address) s1 = (.error e, s2) := by rw [← hva, h2]
-        simp only [h2']
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · simp only [hg] at havoid
+        have hva := hk.whole address (avoids_cons (avoids_cons havoid).2).1
+        rw [← hva]
         exact ⟨by trivial, by trivial⟩
-      · have h2' : runEval (k₂.whole address) s1 = (.ok own, s2) := by rw [← hva, h2]
-        simp only [h2] at havoid
-        simp only [h2']
-        cases ha : (bound.groupOf name).anchor with
-        | some anchor => exact ⟨by trivial, by trivial⟩
-        | none =>
-          simp only [ha] at havoid
-          obtain ⟨hrun, hev⟩ := checkAnchor_substitution V C k₁ k₂ hk name own family _ s2
-            (avoids_cons (avoids_cons havoid).2).2
-          rw [hrun, hev]
-          exact ⟨by trivial, by trivial⟩
+      · exact ⟨by trivial, by trivial⟩
+      · simp only [hg] at havoid
+        have hva := hk.whole address (avoids_cons (avoids_cons havoid).2).1
+        rw [← hva]
+        exact ⟨by trivial, by trivial⟩
     · have h1' : runEval (k₂.callable address) s = (.ok (some identity), s1) := by rw [← hca, h1]
-      simp only [h1] at havoid
       simp only [h1']
-      by_cases hc : (bound.groupOf name).conflictsWith identity = true
-      · simp only [hc, ↓reduceIte]
-        exact ⟨by trivial, by trivial⟩
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte] at havoid ⊢
-        cases ha : (bound.groupOf name).anchor with
-        | none => exact ⟨by trivial, by trivial⟩
-        | some anchor =>
-          simp only [ha] at havoid
-          simp only
-          obtain ⟨hrun, hev⟩ := checkAnchor_substitution V C k₁ k₂ hk name anchor family [address] s1
-            (avoids_cons havoid).2
-          rw [hrun, hev]
-          exact ⟨by trivial, by trivial⟩
+      exact ⟨by trivial, by trivial⟩
   · have hr' : repeated.contains name = false := by simpa using hr
     constructor
     · rw [BinderCore.core_plain_name_is_pure k₁ name address repeated bound family hr',
@@ -483,11 +437,6 @@ def _root_.KatLang.BinderTrace.NeedEvent.allocated? : NeedEvent → Option Nat
 def Allocated (events : List NeedEvent) (a : Nat) : Prop :=
   ∃ ev ∈ events, ev.allocated? = some a
 
-/-- A PENDING repeated-name obligation of the binding so far holds cell `a` (NEED-04, group-aware:
-    the earlier callable-bearing contributions whose own VALUE a later data anchor demands). -/
-def RepeatedAt (repeated : List Ident) (bound : NeedBindState) (a : Nat) : Prop :=
-  ∃ name, repeated.contains name = true ∧ a ∈ (bound.groupOf name).pending
-
 theorem allocated_append_left {l₁ l₂ : List NeedEvent} {a : Nat} (h : Allocated l₁ a) :
     Allocated (l₁ ++ l₂) a := by
   obtain ⟨ev, hev, ha⟩ := h
@@ -521,147 +470,32 @@ theorem lookupAssoc_rebind {α : Type} (n name : Ident) (address : α) (bound : 
       · subst hn; simp [hk]
       · simp [hn]
 
-/-- The agreement state of `n` after `name`'s group is replaced. -/
-theorem groupOf_setGroup (state : NeedBindState) (name n : Ident) (group : RepeatedGroup) :
-    (state.setGroup name group).groupOf n = if n = name then group else state.groupOf n := by
-  unfold NeedBindState.setGroup NeedBindState.groupOf
+/-- The agreement state of `n` after `name`'s first occurrence. -/
+theorem groupOf_withFirst (state : NeedBindState) (name n : Ident) (address : Nat) (group : RepeatedGroup) :
+    (state.withFirst name address group).groupOf n = if n = name then some group else state.groupOf n := by
+  unfold NeedBindState.withFirst NeedBindState.groupOf
   rw [lookupAssoc_rebind]
-  split <;> rfl
 
-theorem groupOf_withCallable (state : NeedBindState) (name n : Ident) (address : Nat) (identity : Algorithm) :
-    (state.withCallable name address identity).groupOf n
-      = if n = name then
-          { state.groupOf name with
-            identity := (state.groupOf name).identity <|> some identity,
-            pending := if (state.groupOf name).anchor.isSome then (state.groupOf name).pending
-              else (state.groupOf name).pending ++ [address] }
-        else state.groupOf n := by
-  unfold NeedBindState.withCallable
-  rw [groupOf_setGroup]
-  rfl
+/-- A non-repeated name changes no agreement state. -/
+theorem groupOf_withPlain (state : NeedBindState) (name n : Ident) (address : Nat) :
+    (state.withPlain name address).groupOf n = state.groupOf n := rfl
 
-theorem groupOf_withAnchor (state : NeedBindState) (name n : Ident) (address : Nat) (anchor : CountedResult) :
-    (state.withAnchor name address anchor).groupOf n
-      = if n = name then { state.groupOf name with anchor := some anchor, pending := [] }
-        else state.groupOf n := by
-  unfold NeedBindState.withAnchor
-  rw [groupOf_setGroup]
-  rfl
-
-theorem repeatedAt_withPlain {repeated : List Ident} {state : NeedBindState} {name : Ident} {address a : Nat}
-    (h : RepeatedAt repeated (state.withPlain name address) a) : RepeatedAt repeated state a := h
-
-/-- A callable-bearing contribution adds at most its own cell to its name's pending obligations. -/
-theorem repeatedAt_withCallable {repeated : List Ident} {state : NeedBindState} {name : Ident}
-    {address : Nat} {identity : Algorithm} {a : Nat}
-    (h : RepeatedAt repeated (state.withCallable name address identity) a) :
-    RepeatedAt repeated state a ∨ (repeated.contains name = true ∧ a = address) := by
-  obtain ⟨n, hn, ha⟩ := h
-  rw [groupOf_withCallable] at ha
-  by_cases he : n = name
-  · subst he
-    rw [ite_eq_left rfl] at ha
-    dsimp only at ha
-    split at ha
-    · exact Or.inl ⟨n, hn, ha⟩
-    · rcases List.mem_append.mp ha with ha | ha
-      · exact Or.inl ⟨n, hn, ha⟩
-      · exact Or.inr ⟨hn, List.mem_singleton.mp ha⟩
-  · rw [ite_eq_right he] at ha
-    exact Or.inl ⟨n, hn, ha⟩
-
-/-- A data anchor releases its name's pending obligations. -/
-theorem repeatedAt_withAnchor {repeated : List Ident} {state : NeedBindState} {name : Ident}
-    {address : Nat} {anchor : CountedResult} {a : Nat}
-    (h : RepeatedAt repeated (state.withAnchor name address anchor) a) : RepeatedAt repeated state a := by
-  obtain ⟨n, hn, ha⟩ := h
-  rw [groupOf_withAnchor] at ha
-  by_cases he : n = name
-  · subst he
-    rw [ite_eq_left rfl] at ha
-    exact absurd ha List.not_mem_nil
-  · rw [ite_eq_right he] at ha
-    exact ⟨n, hn, ha⟩
-
-theorem repeatedAt_nil {repeated : List Ident} {a : Nat} : ¬ RepeatedAt repeated {} a := by
-  rintro ⟨n, -, ha⟩
-  simp [NeedBindState.groupOf, lookupAssoc] at ha
-
-/-- Every event of a repeated occurrence is on the occurrence's own cell or on one of its name's
-    pending cells (NEED-04, group-aware: `repeated_events_are_a_prefix_of_the_canonical_order`). -/
-theorem repeatedNameEvents_addresses (k : NeedCapabilities EvalM) (address : Nat) (group : RepeatedGroup)
-    (s : EvalState) : ∀ ev ∈ repeatedNameEvents k address group s,
-      ev.address = address ∨ ev.address ∈ group.pending := by
+/-- Every event of a repeated occurrence is on the occurrence's own cell (NEED-04:
+    `repeated_events_are_a_prefix_of_the_canonical_order`). No occurrence invokes a capability on
+    a cell another occurrence supplied. -/
+theorem repeatedNameEvents_addresses (k : NeedCapabilities EvalM) (address : Nat)
+    (group : Option RepeatedGroup) (s : EvalState) :
+    ∀ ev ∈ repeatedNameEvents k address group s, ev.address = address := by
   intro ev hev
   obtain ⟨tail, htail⟩ := repeated_events_are_a_prefix_of_the_canonical_order k address group s
-  have hm : ev ∈ NeedEvent.callable address :: NeedEvent.value address :: group.pending.map NeedEvent.value := by
+  have hm : ev ∈ [NeedEvent.callable address, NeedEvent.value address] := by
     rw [← htail]
     exact List.mem_append_left _ hev
   rcases List.mem_cons.mp hm with rfl | hm
-  · exact Or.inl rfl
+  · rfl
   rcases List.mem_cons.mp hm with rfl | hm
-  · exact Or.inl rfl
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hm
-  exact Or.inr hc
-
-/-- A name occurrence's result leaves every pending cell pending, releases them, or adds the
-    occurrence's own cell to its repeated name's pending obligations. -/
-theorem bindName_pending (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (repeated : List Ident)
-    (bound : NeedBindState) (family : Bool) (s : EvalState) (next : NeedBindState) (s' : EvalState)
-    (h : runEval (NeedBinder.bindName k name address repeated bound family) s = (.ok (some next), s')) :
-    ∀ a, RepeatedAt repeated next a → RepeatedAt repeated bound a ∨ (repeated.contains name = true ∧ a = address) := by
-  intro a ha
-  by_cases hr : repeated.contains name = true
-  · rw [repeated_name_binding k name address repeated bound family s hr] at h
-    rcases h1 : runEval (k.callable address) s with ⟨e | (_ | identity), s1⟩
-    · simp [h1] at h
-    · simp only [h1] at h
-      rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
-      · simp [h2] at h
-      · simp only [h2] at h
-        cases hanc : (bound.groupOf name).anchor with
-        | some anchor =>
-          simp only [hanc] at h
-          split at h
-          · simp only [Prod.mk.injEq, Except.ok.injEq, Option.some.injEq] at h
-            rw [← h.1] at ha
-            exact Or.inl ha
-          · cases family <;> simp at h
-        | none =>
-          simp only [hanc] at h
-          rcases h3 : runEval (NeedBinder.checkAnchor k name own family (bound.groupOf name).pending) s2
-            with ⟨e | agreed, s3⟩
-          · simp [h3] at h
-          · simp only [h3] at h
-            cases agreed
-            · simp at h
-            · simp at h
-              rw [← h.1] at ha
-              exact Or.inl (repeatedAt_withAnchor ha)
-    · simp only [h1] at h
-      split at h
-      · cases family <;> simp at h
-      · cases hanc : (bound.groupOf name).anchor with
-        | some anchor =>
-          simp only [hanc] at h
-          rcases h3 : runEval (NeedBinder.checkAnchor k name anchor family [address]) s1
-            with ⟨e | agreed, s3⟩
-          · simp [h3] at h
-          · simp only [h3] at h
-            cases agreed
-            · simp at h
-            · simp at h
-              rw [← h.1] at ha
-              exact repeatedAt_withCallable ha
-        | none =>
-          simp only [hanc, Prod.mk.injEq, Except.ok.injEq, Option.some.injEq] at h
-          rw [← h.1] at ha
-          exact repeatedAt_withCallable ha
-  · have hr' : repeated.contains name = false := by simpa using hr
-    rw [BinderCore.core_plain_name_is_pure k name address repeated bound family hr'] at h
-    simp only [runEval_pure, Prod.mk.injEq, Except.ok.injEq, Option.some.injEq] at h
-    rw [← h.1] at ha
-    exact Or.inl (repeatedAt_withPlain ha)
+  · rfl
+  · exact absurd hm List.not_mem_nil
 
 /-- A ready allocation event exists for every cell a structural pattern's items received. -/
 theorem ready_loop_cells (k : NeedCapabilities EvalM) (items : List Result) (acc : List Nat)
@@ -805,139 +639,75 @@ theorem structural_origin (k : NeedCapabilities EvalM) (p : NeedPattern) (ps : L
     (hp : p = .sequence ps ∨ p = .list ps ∨ p = .unpack ps) (address : Nat) (repeated : List Ident)
     (bound : NeedBindState) (family : Bool) (s : EvalState)
     (ih : ∀ (cells : List Nat) (s2 : EvalState),
-      (∀ ev ∈ sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2, ev.isInvocation = true →
-          ev.address ∈ inspectedCells repeated ps (needLevelSources ps cells)
-          ∨ Allocated (sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2) ev.address
-          ∨ RepeatedAt repeated bound ev.address)
-      ∧ (∀ next s', runEval (NeedBinder.bindSources k ps (needLevelSources ps cells) repeated bound family) s2
-            = (.ok (some next), s') →
-          ∀ a, RepeatedAt repeated next a →
-            RepeatedAt repeated bound a ∨ a ∈ inspectedCells repeated ps (needLevelSources ps cells)
-            ∨ Allocated (sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2) a)) :
-    (∀ ev ∈ oneEvents k p address repeated bound family s, ev.isInvocation = true →
-        (p.inspects repeated = true ∧ ev.address = address)
-        ∨ Allocated (oneEvents k p address repeated bound family s) ev.address
-        ∨ RepeatedAt repeated bound ev.address)
-    ∧ (∀ next s', runEval (NeedBinder.bindOne k p address repeated bound family) s = (.ok (some next), s') →
-        ∀ a, RepeatedAt repeated next a →
-          RepeatedAt repeated bound a ∨ (p.inspects repeated = true ∧ a = address)
-          ∨ Allocated (oneEvents k p address repeated bound family s) a) := by
+      ∀ ev ∈ sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2, ev.isInvocation = true →
+        ev.address ∈ inspectedCells repeated ps (needLevelSources ps cells)
+        ∨ Allocated (sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2) ev.address) :
+    ∀ ev ∈ oneEvents k p address repeated bound family s, ev.isInvocation = true →
+      (p.inspects repeated = true ∧ ev.address = address)
+      ∨ Allocated (oneEvents k p address repeated bound family s) ev.address := by
   have hins : p.inspects repeated = true := by rcases hp with rfl | rfl | rfl <;> rfl
   rw [oneEvents_structural_shape k p ps hp]
-  constructor
-  · intro ev hev hinv
-    rcases List.mem_cons.mp hev with rfl | hev'
-    · exact Or.inl ⟨hins, rfl⟩
-    · refine Or.inr ?_
-      rcases h1 : runEval (NeedBinder.structuralRead k p address) s with ⟨e | ⟨value, count⟩, s1⟩
-      · simp [h1] at hev'
-      · simp only [h1] at hev' ⊢
-        cases hi : structuralItems p value with
-        | none => simp [hi] at hev'
-        | some items =>
-          simp only [hi] at hev' ⊢
-          rcases List.mem_append.mp hev' with hr | hs
-          · simp [readyEvents_are_allocations k items s1 ev hr] at hinv
-          · rcases h2 : runEval (readyCells k items) s1 with ⟨e | cells, s2⟩
-            · simp [h2] at hs
-            · simp only [h2] at hs ⊢
-              by_cases hacc : needAcceptsCardinality ps cells.length = true
-              · simp only [hacc, ↓reduceIte] at hs ⊢
-                rcases (ih cells s2).1 ev hs hinv with hc | hc | hc
-                · exact Or.inl (allocated_cons (allocated_append_left
-                    (nested_inspected_cells_are_allocated k repeated ps items s1 cells s2 h2 _ hc)))
-                · exact Or.inl (allocated_cons (allocated_append_right hc))
-                · exact Or.inr hc
-              · simp [hacc] at hs
-  · intro next s' h a ha
-    rw [bindOne_structural_shape k p ps hp] at h
-    simp only [runEval_bind] at h
+  intro ev hev hinv
+  rcases List.mem_cons.mp hev with rfl | hev'
+  · exact Or.inl ⟨hins, rfl⟩
+  · refine Or.inr ?_
     rcases h1 : runEval (NeedBinder.structuralRead k p address) s with ⟨e | ⟨value, count⟩, s1⟩
-    · simp [h1] at h
-    · simp only [h1, thenRun_ok] at h ⊢
+    · simp [h1] at hev'
+    · simp only [h1] at hev' ⊢
       cases hi : structuralItems p value with
-      | none => cases family <;> simp [hi] at h
+      | none => simp [hi] at hev'
       | some items =>
-        simp only [hi, runEval_bind] at h ⊢
-        rcases h2 : runEval (readyCells k items) s1 with ⟨e | cells, s2⟩
-        · simp [h2] at h
-        · simp only [h2, thenRun_ok, NeedBinder.cardinalityGate] at h ⊢
-          by_cases hacc : needAcceptsCardinality ps cells.length = true
-          · simp only [hacc, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
-            rcases (ih cells s2).2 next s' h a ha with hb | hc | hc
-            · exact Or.inl hb
-            · exact Or.inr (Or.inr (allocated_cons (allocated_append_left
-                (nested_inspected_cells_are_allocated k repeated ps items s1 cells s2 h2 _ hc))))
-            · exact Or.inr (Or.inr (allocated_cons (allocated_append_right hc)))
-          · have hf : needAcceptsCardinality ps cells.length = false := by simpa using hacc
-            cases family <;> simp [hf] at h
+        simp only [hi] at hev' ⊢
+        rcases List.mem_append.mp hev' with hr | hs
+        · simp [readyEvents_are_allocations k items s1 ev hr] at hinv
+        · rcases h2 : runEval (readyCells k items) s1 with ⟨e | cells, s2⟩
+          · simp [h2] at hs
+          · simp only [h2] at hs ⊢
+            by_cases hacc : needAcceptsCardinality ps cells.length = true
+            · simp only [hacc, ↓reduceIte] at hs ⊢
+              rcases ih cells s2 ev hs hinv with hc | hc
+              · exact allocated_cons (allocated_append_left
+                  (nested_inspected_cells_are_allocated k repeated ps items s1 cells s2 h2 _ hc))
+              · exact allocated_cons (allocated_append_right hc)
+            · simp [hacc] at hs
 
 mutual
   /-- THE ORIGIN OF AN INVOCATION, one pattern: every VALUE or CALLABLE invocation is on the
-      pattern's own cell (when it inspects it), on a cell its run allocated, or on a cell the
-      binding so far holds for a repeated name; and its result binds a repeated name only to such
-      a cell. -/
+      pattern's own cell (when it inspects it) or on a cell its run allocated. A repeated name's
+      occurrence invokes its capabilities on its own cell only (NEED-04), so the binding so far
+      adds no other cell. -/
   theorem one_origin (k : NeedCapabilities EvalM) (p : NeedPattern) (address : Nat) (repeated : List Ident)
       (bound : NeedBindState) (family : Bool) (s : EvalState) :
-      (∀ ev ∈ oneEvents k p address repeated bound family s, ev.isInvocation = true →
-          (p.inspects repeated = true ∧ ev.address = address)
-          ∨ Allocated (oneEvents k p address repeated bound family s) ev.address
-          ∨ RepeatedAt repeated bound ev.address)
-      ∧ (∀ next s', runEval (NeedBinder.bindOne k p address repeated bound family) s = (.ok (some next), s') →
-          ∀ a, RepeatedAt repeated next a →
-            RepeatedAt repeated bound a ∨ (p.inspects repeated = true ∧ a = address)
-            ∨ Allocated (oneEvents k p address repeated bound family s) a) := by
+      ∀ ev ∈ oneEvents k p address repeated bound family s, ev.isInvocation = true →
+        (p.inspects repeated = true ∧ ev.address = address)
+        ∨ Allocated (oneEvents k p address repeated bound family s) ev.address := by
     cases p with
     | bind name collecting =>
-      constructor
-      · intro ev hev _
-        simp only [oneEvents, nameEvents] at hev
-        split at hev
-        · rename_i hr
-          rcases repeatedNameEvents_addresses k address _ s ev hev with ha | ha
-          · exact Or.inl ⟨hr, ha⟩
-          · exact Or.inr (Or.inr ⟨name, hr, ha⟩)
-        · simp at hev
-      · intro next s' h a ha
-        rw [bindOne_bind_shape] at h
-        rcases bindName_pending k name address repeated bound family s next s' h a ha with ha | ⟨hr, rfl⟩
-        · exact Or.inl ha
-        · exact Or.inr (Or.inl ⟨hr, rfl⟩)
+      intro ev hev _
+      simp only [oneEvents, nameEvents] at hev
+      split at hev
+      · rename_i hr
+        exact Or.inl ⟨hr, repeatedNameEvents_addresses k address _ s ev hev⟩
+      · simp at hev
     | literal literal =>
-      constructor
-      · intro ev hev _
-        simp only [oneEvents, List.mem_singleton] at hev
-        subst hev
-        exact Or.inl ⟨rfl, rfl⟩
-      · intro next s' h a ha
-        rw [bindOne_literal_result k literal address repeated bound family s next s' h] at ha
-        exact Or.inl ha
+      intro ev hev _
+      simp only [oneEvents, List.mem_singleton] at hev
+      subst hev
+      exact Or.inl ⟨rfl, rfl⟩
     | metaRef name =>
-      constructor
-      · intro ev hev hinv
-        simp only [oneEvents] at hev ⊢
-        rcases h1 : runEval (k.reference address) s with ⟨e | adapter, s1⟩
-        · simp [h1] at hev
-        · simp only [h1] at hev ⊢
-          rcases List.mem_cons.mp hev with rfl | hev
-          · simp [NeedEvent.isInvocation] at hinv
-          · simp only [nameEvents] at hev
-            split at hev
-            · rename_i hr
-              rcases repeatedNameEvents_addresses k adapter _ s1 ev hev with ha | ha
-              · exact Or.inr (Or.inl ⟨.reference address adapter, List.mem_cons_self,
-                  by simp [ha, NeedEvent.allocated?]⟩)
-              · exact Or.inr (Or.inr ⟨name, hr, ha⟩)
-            · simp at hev
-      · intro next s' h a ha
-        simp only [NeedBinder.bindOne, runEval_bind, runEval_captureMeta] at h
-        simp only [oneEvents]
-        rcases h1 : runEval (k.reference address) s with ⟨e | adapter, s1⟩
-        · simp [h1] at h
-        · simp only [h1, thenRun_ok] at h ⊢
-          rcases bindName_pending k name adapter repeated bound family s1 next s' h a ha with ha | ⟨hr, rfl⟩
-          · exact Or.inl ha
-          · exact Or.inr (Or.inr ⟨.reference address a, List.mem_cons_self, rfl⟩)
+      intro ev hev hinv
+      simp only [oneEvents] at hev ⊢
+      rcases h1 : runEval (k.reference address) s with ⟨e | adapter, s1⟩
+      · simp [h1] at hev
+      · simp only [h1] at hev ⊢
+        rcases List.mem_cons.mp hev with rfl | hev
+        · simp [NeedEvent.isInvocation] at hinv
+        · simp only [nameEvents] at hev
+          split at hev
+          · have ha := repeatedNameEvents_addresses k adapter _ s1 ev hev
+            exact Or.inr ⟨.reference address adapter, List.mem_cons_self,
+              by simp [ha, NeedEvent.allocated?]⟩
+          · simp at hev
     | sequence ps =>
       exact structural_origin k _ ps (Or.inl rfl) address repeated bound family s
         (fun cells s2 => sources_origin k ps (needLevelSources ps cells) repeated bound family s2)
@@ -951,24 +721,13 @@ mutual
   /-- THE ORIGIN OF AN INVOCATION, one level's patterns over their sources. -/
   theorem sources_origin (k : NeedCapabilities EvalM) (ps : List NeedPattern) (sources : List (NeedSource Nat))
       (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s : EvalState) :
-      (∀ ev ∈ sourcesEvents k ps sources repeated bound family s, ev.isInvocation = true →
-          ev.address ∈ inspectedCells repeated ps sources
-          ∨ Allocated (sourcesEvents k ps sources repeated bound family s) ev.address
-          ∨ RepeatedAt repeated bound ev.address)
-      ∧ (∀ next s', runEval (NeedBinder.bindSources k ps sources repeated bound family) s = (.ok (some next), s') →
-          ∀ a, RepeatedAt repeated next a →
-            RepeatedAt repeated bound a ∨ a ∈ inspectedCells repeated ps sources
-            ∨ Allocated (sourcesEvents k ps sources repeated bound family s) a) := by
+      ∀ ev ∈ sourcesEvents k ps sources repeated bound family s, ev.isInvocation = true →
+        ev.address ∈ inspectedCells repeated ps sources
+        ∨ Allocated (sourcesEvents k ps sources repeated bound family s) ev.address := by
     cases ps with
     | nil =>
-      constructor
-      · intro ev hev
-        simp [sourcesEvents] at hev
-      · intro next s' h a ha
-        simp only [NeedBinder.bindSources, runEval_pure, Prod.mk.injEq, Except.ok.injEq,
-          Option.some.injEq] at h
-        rw [← h.1] at ha
-        exact Or.inl ha
+      intro ev hev
+      simp [sourcesEvents] at hev
     | cons p rest =>
       have haddr : ∀ address s1,
           runEval (NeedBinder.sourceAddress k.allocate (sources.headD .missing)) s = (.ok address, s1) →
@@ -990,63 +749,30 @@ mutual
         | missing =>
           rw [hsrc] at h
           simp [NeedBinder.sourceAddress] at h
-      constructor
-      · intro ev hev hinv
-        simp only [sourcesEvents] at hev ⊢
-        rcases List.mem_append.mp hev with hev | hev
-        · simp [addressEvents_are_allocations k _ s ev hev] at hinv
-        · rcases h1 : runEval (NeedBinder.sourceAddress k.allocate (sources.headD .missing)) s
-            with ⟨e | address, s1⟩
-          · simp only [h1, List.not_mem_nil] at hev
-          · simp only [h1] at hev ⊢
-            have hA := haddr address s1 h1
-            rcases List.mem_append.mp hev with hev | hev
-            · rcases (one_origin k p address repeated bound family s1).1 ev hev hinv with ⟨hp, hea⟩ | hc | hc
-              · rw [hea]
-                rcases hA with hA | hA
-                · exact Or.inl (hA hp)
-                · exact Or.inr (Or.inl (allocated_append_left hA))
-              · exact Or.inr (Or.inl (allocated_append_right (allocated_append_left hc)))
-              · exact Or.inr (Or.inr hc)
-            · rcases h2 : runEval (NeedBinder.bindOne k p address repeated bound family) s1
-                with ⟨e | (_ | mid), s2⟩
-              · simp [h2] at hev
-              · simp [h2] at hev
-              · simp only [h2] at hev ⊢
-                rcases (sources_origin k rest sources.tail repeated mid family s2).1 ev hev hinv with hc | hc | hc
-                · exact Or.inl (mem_inspected_tail hc)
-                · exact Or.inr (Or.inl (allocated_append_right (allocated_append_right hc)))
-                · rcases (one_origin k p address repeated bound family s1).2 mid s2 h2 _ hc
-                    with hb | ⟨hp, hea⟩ | hc'
-                  · exact Or.inr (Or.inr hb)
-                  · rw [hea]
-                    rcases hA with hA | hA
-                    · exact Or.inl (hA hp)
-                    · exact Or.inr (Or.inl (allocated_append_left hA))
-                  · exact Or.inr (Or.inl (allocated_append_right (allocated_append_left hc')))
-      · intro next s' h a ha
-        simp only [NeedBinder.bindSources, runEval_bind] at h
-        simp only [sourcesEvents]
-        rcases h1 : runEval (NeedBinder.sourceAddress k.allocate (sources.headD .missing)) s
+      intro ev hev hinv
+      simp only [sourcesEvents] at hev ⊢
+      rcases List.mem_append.mp hev with hev | hev
+      · simp [addressEvents_are_allocations k _ s ev hev] at hinv
+      · rcases h1 : runEval (NeedBinder.sourceAddress k.allocate (sources.headD .missing)) s
           with ⟨e | address, s1⟩
-        · simp only [h1, thenRun_error] at h <;> simp at h
-        · simp only [h1, thenRun_ok] at h ⊢
+        · simp only [h1, List.not_mem_nil] at hev
+        · simp only [h1] at hev ⊢
           have hA := haddr address s1 h1
-          rcases h2 : runEval (NeedBinder.bindOne k p address repeated bound family) s1
-            with ⟨e | (_ | mid), s2⟩
-          · simp [h2] at h
-          · simp [h2] at h
-          · simp only [h2, thenRun_ok] at h ⊢
-            rcases (sources_origin k rest sources.tail repeated mid family s2).2 next s' h a ha with hb | hc | hc
-            · rcases (one_origin k p address repeated bound family s1).2 mid s2 h2 a hb with hb' | ⟨hp, hea⟩ | hc'
-              · exact Or.inl hb'
-              · subst hea
-                rcases hA with hA | hA
-                · exact Or.inr (Or.inl (hA hp))
-                · exact Or.inr (Or.inr (allocated_append_left hA))
-              · exact Or.inr (Or.inr (allocated_append_right (allocated_append_left hc')))
-            · exact Or.inr (Or.inl (mem_inspected_tail hc))
-            · exact Or.inr (Or.inr (allocated_append_right (allocated_append_right hc)))
+          rcases List.mem_append.mp hev with hev | hev
+          · rcases one_origin k p address repeated bound family s1 ev hev hinv with ⟨hp, hea⟩ | hc
+            · rw [hea]
+              rcases hA with hA | hA
+              · exact Or.inl (hA hp)
+              · exact Or.inr (allocated_append_left hA)
+            · exact Or.inr (allocated_append_right (allocated_append_left hc))
+          · rcases h2 : runEval (NeedBinder.bindOne k p address repeated bound family) s1
+              with ⟨e | (_ | mid), s2⟩
+            · simp [h2] at hev
+            · simp [h2] at hev
+            · simp only [h2] at hev ⊢
+              rcases sources_origin k rest sources.tail repeated mid family s2 ev hev hinv with hc | hc
+              · exact Or.inl (mem_inspected_tail hc)
+              · exact Or.inr (allocated_append_right (allocated_append_right hc))
 end
 
 /-- (b′) THE STATIC FORM — WHERE A HEAD INVOKES ITS CHANNELS: every VALUE demand and CALLABLE
@@ -1063,11 +789,7 @@ theorem invoked_cells_are_inspected_or_allocated (k : NeedCapabilities EvalM) (p
   simp only [patternsEvents, levelEvents] at hev ⊢
   by_cases hacc : needAcceptsCardinality ps cells.length = true
   · simp only [hacc, ↓reduceIte] at hev ⊢
-    rcases (sources_origin k ps (needLevelSources ps cells) (needRepeatedNames ps) {} family s).1 ev hev hinv
-      with hc | hc | hc
-    · exact Or.inl hc
-    · exact Or.inr hc
-    · exact absurd hc repeatedAt_nil
+    exact sources_origin k ps (needLevelSources ps cells) (needRepeatedNames ps) {} family s ev hev hinv
   · simp [hacc] at hev
 
 /-- (b′) MIXED-HEAD NONINTERFERENCE, static form: the VALUE and CALLABLE channels at a set of
@@ -1126,13 +848,15 @@ mutual
     | p :: ps => p.literalFree && literalFreeList ps
 end
 
-/-- The four incompatibility errors of an ordinary binding, classified by VALUE: unequal repeated
-    values, incompatible repeated callable identities, a structural value of the wrong kind, and
-    a level's unaccepted count (top-level or nested). A channel may raise an error of the same
-    value; the relation `ModeAgree` then records it as a raised error, the same in both modes. -/
+/-- The five incompatibility errors of an ordinary binding, classified by VALUE: unequal repeated
+    values, incompatible repeated callable identities, a repeated name supplied a callable and a
+    value, a structural value of the wrong kind, and a level's unaccepted count (top-level or
+    nested). A channel may raise an error of the same value; the relation `ModeAgree` then records
+    it as a raised error, the same in both modes. -/
 inductive Incompatibility : Error → Prop
   | repeatedValue (name : Ident) : Incompatibility (Error.withContext (repeatedParameterContext name) Error.badArity)
   | repeatedIdentity : Incompatibility (Error.typeMismatch "Repeated bind equality requires the same callable identity")
+  | repeatedMix : Incompatibility (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
   | kind (pattern : ParameterPattern) (value : Result) : Incompatibility (structuralPatternKindMismatch pattern value)
   | count (minimum supplied : Nat) : Incompatibility (Error.arityMismatch minimum supplied)
 
@@ -1151,32 +875,6 @@ theorem ModeAgree.refl {β : Type} : ∀ r : Except Error (Option β), ModeAgree
   | .ok none => .nonMatch
   | .error e => .raised e
 
-/-- The two modes of NEED-04's data-anchor check: the same invocations and final state; `true` in
-    both, or the attempt's `false` against the ordinary repeated-parameter `badArity`, or the same
-    raised error. -/
-theorem checkAnchor_modes (k : NeedCapabilities EvalM) (name : Ident) (anchor : CountedResult) :
-    ∀ (cells : List Nat) (s : EvalState),
-      (runEval (NeedBinder.checkAnchor k name anchor true cells) s).2
-        = (runEval (NeedBinder.checkAnchor k name anchor false cells) s).2
-      ∧ (((runEval (NeedBinder.checkAnchor k name anchor true cells) s).1 = .ok true
-            ∧ (runEval (NeedBinder.checkAnchor k name anchor false cells) s).1 = .ok true)
-        ∨ ((runEval (NeedBinder.checkAnchor k name anchor true cells) s).1 = .ok false
-            ∧ (runEval (NeedBinder.checkAnchor k name anchor false cells) s).1
-              = .error (Error.withContext (repeatedParameterContext name) Error.badArity))
-        ∨ ∃ e, (runEval (NeedBinder.checkAnchor k name anchor true cells) s).1 = .error e
-            ∧ (runEval (NeedBinder.checkAnchor k name anchor false cells) s).1 = .error e)
-  | [], s => ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
-  | cell :: rest, s => by
-    rw [checkAnchor_run k name anchor true cell rest s, checkAnchor_run k name anchor false cell rest s]
-    rcases h1 : runEval (k.whole cell) s with ⟨e | own, s1⟩
-    · exact ⟨rfl, Or.inr (Or.inr ⟨e, rfl, rfl⟩)⟩
-    · simp only
-      by_cases hag : (own == anchor) = true
-      · simp only [hag, ↓reduceIte]
-        exact checkAnchor_modes k name anchor rest s1
-      · simp only [hag, Bool.false_eq_true, ↓reduceIte]
-        simp
-
 /-- The two modes of one name occurrence. -/
 theorem name_modes (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (repeated : List Ident)
     (bound : NeedBindState) (s : EvalState) :
@@ -1184,57 +882,37 @@ theorem name_modes (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (
       = (runEval (NeedBinder.bindName k name address repeated bound false) s).2
     ∧ ModeAgree (runEval (NeedBinder.bindName k name address repeated bound true) s).1
         (runEval (NeedBinder.bindName k name address repeated bound false) s).1 := by
-  have anchorCase : ∀ (anchor : CountedResult) (cells : List Nat) (t : EvalState) (next : NeedBindState),
-      (match runEval (NeedBinder.checkAnchor k name anchor true cells) t with
-        | (.error e, t') => ((.error e : Except Error (Option NeedBindState)), t')
-        | (.ok agreed, t') => (.ok (if agreed then some next else none), t')).2
-      = (match runEval (NeedBinder.checkAnchor k name anchor false cells) t with
-        | (.error e, t') => ((.error e : Except Error (Option NeedBindState)), t')
-        | (.ok agreed, t') => (.ok (if agreed then some next else none), t')).2
-      ∧ ModeAgree
-        (match runEval (NeedBinder.checkAnchor k name anchor true cells) t with
-          | (.error e, t') => ((.error e : Except Error (Option NeedBindState)), t')
-          | (.ok agreed, t') => (.ok (if agreed then some next else none), t')).1
-        (match runEval (NeedBinder.checkAnchor k name anchor false cells) t with
-          | (.error e, t') => ((.error e : Except Error (Option NeedBindState)), t')
-          | (.ok agreed, t') => (.ok (if agreed then some next else none), t')).1 := by
-    intro anchor cells t next
-    obtain ⟨hs, hc⟩ := checkAnchor_modes k name anchor cells t
-    rcases hT : runEval (NeedBinder.checkAnchor k name anchor true cells) t with ⟨rT, sT⟩
-    rcases hF : runEval (NeedBinder.checkAnchor k name anchor false cells) t with ⟨rF, sF⟩
-    rw [hT, hF] at hs hc
-    simp only at hs hc
-    subst hs
-    rcases hc with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨e, rfl, rfl⟩
-    · exact ⟨by trivial, ModeAgree.refl _⟩
-    · exact ⟨by trivial, .incompatible _ (.repeatedValue name)⟩
-    · exact ⟨by trivial, .raised e⟩
   by_cases hr : repeated.contains name = true
   · rw [repeated_name_binding k name address repeated bound true s hr,
       repeated_name_binding k name address repeated bound false s hr]
     rcases h1 : runEval (k.callable address) s with ⟨e | (_ | identity), s1⟩
     · exact ⟨by trivial, .raised e⟩
     · simp only
-      rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
-      · exact ⟨by trivial, .raised e⟩
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
       · simp only
-        cases ha : (bound.groupOf name).anchor with
-        | some anchor =>
-          simp only
+        rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
+        · exact ⟨by trivial, .raised e⟩
+        · exact ⟨by trivial, .bound _⟩
+      · exact ⟨by trivial, .incompatible _ .repeatedMix⟩
+      · simp only
+        rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
+        · exact ⟨by trivial, .raised e⟩
+        · simp only
           by_cases hag : (own == anchor) = true
           · simp only [hag, ↓reduceIte]
             exact ⟨by trivial, .bound _⟩
           · simp only [hag, Bool.false_eq_true, ↓reduceIte]
             exact ⟨by trivial, .incompatible _ (.repeatedValue name)⟩
-        | none => exact anchorCase own _ s2 _
     · simp only
-      by_cases hc : (bound.groupOf name).conflictsWith identity = true
-      · simp only [hc, ↓reduceIte, Bool.false_eq_true]
-        exact ⟨by trivial, .incompatible _ .repeatedIdentity⟩
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        cases ha : (bound.groupOf name).anchor with
-        | none => exact ⟨by trivial, .bound _⟩
-        | some anchor => exact anchorCase anchor [address] s1 _
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · exact ⟨by trivial, .bound _⟩
+      · simp only
+        by_cases hc : sameRepeatedCallableIdentity earlier identity = true
+        · simp only [hc, ↓reduceIte]
+          exact ⟨by trivial, .bound _⟩
+        · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨by trivial, .incompatible _ .repeatedIdentity⟩
+      · exact ⟨by trivial, .incompatible _ .repeatedMix⟩
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound true hr',
       BinderCore.core_plain_name_is_pure k name address repeated bound false hr']
@@ -1378,7 +1056,7 @@ theorem ModeAgree.of_differing {β : Type} {a b : Except Error (Option β)} (h :
     obligation (c), whole head, EVERY head): binding in family mode and in ordinary mode performs
     the same invocations in the same order (equal schedules), reaches the same final state, and
     gives related outcomes — the same binding, the same raised error, the same non-match (a
-    literal mismatch), or a non-match where the ordinary binding raises one of the four
+    literal mismatch), or a non-match where the ordinary binding raises one of the five
     incompatibility errors. The outcomes differ ONLY in that last case
     (`production_modes_differ_only_at_an_incompatibility`). -/
 theorem level_modes (k : NeedCapabilities EvalM) (ps : List NeedPattern) (cells : List Nat) (s : EvalState) :
@@ -1417,7 +1095,7 @@ theorem family_attempt_is_the_ordinary_binding (k : NeedCapabilities EvalM) (ps 
     | nonMatch => simp only [thenRun_ok, runEval_pure]; exact .nonMatch
 
 /-- At the production binder, for EVERY head: when a clause attempt and the ordinary binding
-    disagree, the attempt is a non-match and the ordinary binding raised one of the four
+    disagree, the attempt is a non-match and the ordinary binding raised one of the five
     incompatibility errors, in the same final state. -/
 theorem production_modes_differ_only_at_an_incompatibility (c : NeedChannels) (ps : List NeedPattern)
     (cells : List Nat) (s : EvalState)
@@ -1434,34 +1112,26 @@ theorem production_modes_differ_only_at_an_incompatibility (c : NeedChannels) (p
 theorem name_ordinary_is_never_a_non_match (k : NeedCapabilities EvalM) (name : Ident) (address : Nat)
     (repeated : List Ident) (bound : NeedBindState) (s : EvalState) :
     (runEval (NeedBinder.bindName k name address repeated bound false) s).1 ≠ .ok none := by
-  have anchorCase : ∀ (anchor : CountedResult) (cells : List Nat) (t : EvalState) (next : NeedBindState),
-      (match runEval (NeedBinder.checkAnchor k name anchor false cells) t with
-        | (.error e, t') => ((.error e : Except Error (Option NeedBindState)), t')
-        | (.ok agreed, t') => (.ok (if agreed then some next else none), t')).1 ≠ .ok none := by
-    intro anchor cells t next
-    have hc := (checkAnchor_modes k name anchor cells t).2
-    rcases hF : runEval (NeedBinder.checkAnchor k name anchor false cells) t with ⟨rF, sF⟩
-    rw [hF] at hc
-    simp only at hc
-    rcases hc with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨e, -, rfl⟩ <;> simp
   by_cases hr : repeated.contains name = true
   · rw [repeated_name_binding k name address repeated bound false s hr]
     rcases h1 : runEval (k.callable address) s with ⟨e | (_ | identity), s1⟩
     · simp
     · simp only
-      rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · simp only
+        rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩ <;> simp
       · simp
       · simp only
-        cases ha : (bound.groupOf name).anchor with
-        | some anchor => by_cases hag : (own == anchor) = true <;> simp [hag]
-        | none => exact anchorCase own _ s2 _
+        rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
+        · simp
+        · simp only
+          by_cases hag : (own == anchor) = true <;> simp [hag]
     · simp only
-      by_cases hc : (bound.groupOf name).conflictsWith identity = true
-      · simp [hc]
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        cases ha : (bound.groupOf name).anchor with
-        | none => simp
-        | some anchor => exact anchorCase anchor [address] s1 _
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · simp
+      · simp only
+        by_cases hc : sameRepeatedCallableIdentity earlier identity = true <;> simp [hc]
+      · simp
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound false hr']
     simp

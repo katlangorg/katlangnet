@@ -403,11 +403,14 @@ owner satisfies is refused with or without a depth, both at `memberAccessible?`
 and through the structural read `Box.L`.
 
 **Pilots.** Four existing cases per corpus, one per class. No corpus case was
-added, so no program text and no other artifact changed.
+added, so no program text and no other artifact changed. The explorer's control
+was `special__repeatedNameFailedThenValue` until 2026-12-16: since NEED-04's
+Option C that program refuses the definition beside the value without evaluating
+`Bad`, so the control is a case that still demands it.
 
 | Corpus | Success with entries | Success, empty cache | Failure after a publication | Failure before any (control) |
 | --- | --- | --- | --- | --- |
-| `SemanticExplorerCases.lean` | `special__listSpreadConcat`: `A=1 B=1` | `root__p12`: nothing | `indexBig__p12`: `err index`, `x=1` | `special__repeatedNameFailedThenValue`: `err div0`, `Bad=0` |
+| `SemanticExplorerCases.lean` | `special__listSpreadConcat`: `A=1 B=1` | `root__p12`: nothing | `indexBig__p12`: `err index`, `x=1` | `special__forwardByNameFailedArgument`: `err div0`, `Bad=0` |
 | `LanguageSpecCases.lean` | `property-value-boundary`: `Coordinates=1` | `expanded-map-calls-may-skip-indexed-arguments`: `L=0` | `index-out-of-range`: `err index`, `x=1` | `if-spread-builds-values-before-branch-selection`: `err div0`, `Risky=0` |
 | `CoreTests/SemanticGeneratedCases.lean` | `sem2b/v2/sys/cache/0`: `v1=1` | `sem2b/v2/sys/cache/2`: nothing | `sem2b/v2/sys/select-fail/3`: `err index`, `v1=1` | `sem2b/v2/sys/cache-fail/0`: `err div0`, `v1=0` |
 

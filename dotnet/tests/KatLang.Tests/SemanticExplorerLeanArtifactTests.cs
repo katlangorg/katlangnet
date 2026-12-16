@@ -85,13 +85,16 @@ public class SemanticExplorerLeanArtifactTests
     /// success with an empty cache, a failure AFTER a publication, and the pre-publication control
     /// (a failure whose only property never completed). Every other case has NO cache observation
     /// (no guard), which is not an empty cache. The neutral guards are unchanged.
+    /// <para>The control is a case whose property IS demanded and fails. Until NEED-04's Option C
+    /// (2026-12-16) it was <c>special__repeatedNameFailedThenValue</c>, <c>Q(Bad, 7)</c>, which now
+    /// refuses the definition beside the value without evaluating it.</para>
     /// </summary>
     internal static readonly IReadOnlyList<(string CaseId, string Entries)> CachePublicationPilot =
     [
         ("root__p12", ""),                                 // (1, 2)
         ("indexBig__p12", "x=1"),                          // x = (1, 2) / x[9]
         ("special__listSpreadConcat", "A=1 B=1"),          // A = [1, 2] / B = [3, 4] / [A*, B*]
-        ("special__repeatedNameFailedThenValue", "Bad=0"), // Bad = 1 / 0 / Q(x, x) = x / Q(Bad, 7)
+        ("special__forwardByNameFailedArgument", "Bad=0"), // Bad = 1 / 0 / P(x, x) = x / Some = [P][0] / Some(Bad)
     ];
 
     /// <summary>The pilot cases with their neutral observation and Lean definition name, in corpus order.</summary>

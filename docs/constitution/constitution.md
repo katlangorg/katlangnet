@@ -179,7 +179,7 @@ E, count(E), (E, 5), (E*, 5), E == [], Coll(E), Coll(E*), [E]
 ### VAL-05 — An output-less algorithm is a container, not a value: "no output" is never the empty value
 
 - An algorithm whose body has no output rows, such as `{}` or `{ X = 1 }`, is a container. It has no value.
-- Demanding its value anywhere fails with `MissingOutput`, and spreading it fails with `SpreadMissingOutput`. Demands include reading, comparing, counting, a builtin value slot, a literal or structural pattern, a repeated name only when it requires VALUE agreement (NEED-04), a whole read of a collector that holds it, and calling it with no arguments (`A()`).
+- Demanding its value anywhere fails with `MissingOutput`, and spreading it fails with `SpreadMissingOutput`. Demands include reading, comparing, counting, a builtin value slot, a literal or structural pattern, a whole read of a collector that holds it, and calling it with no arguments (`A()`). A repeated name compares a definition by its identity and never demands its value (NEED-04).
 - Merely passing it to a parameter or collecting parameter demands nothing (CALL-02, VAR-03). A call that supplies arguments is first an arity verdict (NEED-05): `A(6)` is `ArityMismatch`.
 - It is never silently treated as `()` or as an omitted argument. A program whose root has no output rows likewise has no result, and that is not an empty success.
 - An algorithm with rows that supply zero items (`{ []* }`, or `F(*a) = a*` called as `F()`) DOES have output: the value `()`.
@@ -353,7 +353,7 @@ Ignore(Bad), if(false, Bad, 2)
 - **One value relation.** Numeric equality (`==`) is the language's ONE value relation: `Decimal128.Equals` at numeric leaves (NaN equals NaN, `-0 == 0`, the quantum is ignored, so `1 == 1.0 == 1.00`) and recursive structural equality over sequences and lists, kinds kept (CMP-03, CMP-05). It is "the same value" for every consumer: `==`/`!=`, `contains`, the classes of `distinct`, numeric literal patterns (PAT-05), duplicate clause heads (PAT-02) and repeated-name compatibility (PAT-09, NEED-04). There is no second, representation-sensitive numeric equality.
 - **Representation is data, not provenance.** A number carries its exact Decimal128 representation: quantum, zero sign, NaN sign. It is produced by the operation from its operands' representations, never a record of the route, the source spelling or the evaluation path (VAL-09). Two `==`-equal data may carry different representations, and no `==` class has a canonical representation: the computed `0.5 + 0.5` and the literal `1.0` are bit-identical.
 - **Representation-preserving operations.** Every value-carrying operation (binding, storage, selection, passing, collecting, sorting) carries the representation unchanged. Only an operation whose own contract says so normalizes it (transcendental Math results, `range` bounds; OP).
-- **Collapsing operations state their representative.** An operation that collapses several `==`-equal inputs into one result states which input's representation survives, or states explicitly that the choice is unspecified. A repeated name binds one complete original contribution, never a splice: its first callable-bearing contribution, otherwise its first value-only one (PAT-09, NEED-04). `distinct` keeps the first occurrence (COLL-07). `order` keeps every input in a stable arrangement and `orderDesc` is its exact reverse (COLL-06). `min`/`max` follow OP-13, which fixes the signed-zero tie and leaves explicitly unspecified which of several same-signed `==`-equal inputs is returned. There is no global normalization and no synthesized representative.
+- **Collapsing operations state their representative.** An operation that collapses several `==`-equal inputs into one result states which input's representation survives, or states explicitly that the choice is unspecified. A repeated name binds one complete original contribution, never a splice: its first occurrence's (PAT-09, NEED-04). `distinct` keeps the first occurrence (COLL-07). `order` and `orderDesc` collapse nothing: each keeps every input, equal ones in input order (COLL-06). `min`/`max` follow OP-13, which fixes the signed-zero tie and leaves explicitly unspecified which of several same-signed `==`-equal inputs is returned. There is no global normalization and no synthesized representative.
 - **Observers.** `.string` (OP-14) is the in-language observer of the quantum and among the observers of the zero sign: `1.50.string == 1.5.string` is `false`. IEEE-sign-sensitive Math results also see the zero sign (`atan2(0 * -1, -1) == atan2(0, -1)` is `false`; DOT-08, OP-14). Display and the host API's Decimal128 values observe the representation outside the language.
 - **Presentation never feeds back.** Presentation (the decimal-places settings, RUN-06) may round, trim and pad the displayed digits, but never changes a value, a representation, `.string`, or any comparison, pattern, collection or arithmetic result.
 
@@ -367,10 +367,10 @@ Ignore(Bad), if(false, Bad, 2)
 P(x, x) = x.string
 A = 1.50
 1.50 == 1.5, 1.50.string == 1.5.string, 0 == -0, 0.string == (-0).string
-P(1.5, 1.50), P(1.50, 1.5), P(0, -0), P(-0, 0), P(1.5, A), P(A, 1.5)
+P(1.5, 1.50), P(1.50, 1.5), P(0, -0), P(-0, 0), P(1.5, A()), P(A(), 1.5)
 distinct((1.0, 1)), order((1.0, 1)), (0.5 + 0.5).string
 ```
-⇒ `S[true, false, true, false, '1.5', '1.50', '0', '-0', '1.50', '1.50', L[1.0], L[1.0, 1], '1.0']`
+⇒ `S[true, false, true, false, '1.5', '1.50', '0', '-0', '1.5', '1.50', L[1.0], L[1.0, 1], '1.0']`
 
 <a id="law-val-12"></a>
 
@@ -1023,7 +1023,7 @@ An invoking slot does not demand: `Only(*xs) = xs.count` / `map([1, 2], Only)` i
 
 - Reading a parameter again reuses its completed VALUE outcome. The read repeats none of the argument's effects or random draws and cannot turn a failure into success ([NEED-02](#law-need-02)). Overlapping and cyclic demands follow [NEED-09](#law-need-09).
 - The first VALUE demand follows the written argument in its caller's environment. A named property uses ordinary property access, a brace block its own evaluation and a dot expression ordinary dot resolution. A builtin value demand preserves a parameter's established failure, with its original kind, before considering the independent callable channel's signature.
-- Reading a parameter in value position demands its VALUE, including as the `.string` receiver or an argument to a Math function, random function or host operation. Builtin value slots follow CALL-03, including the selective reads of retained slices (NEED-07). Materializing a collector demands its elements (VAR-03). Literal and structural patterns demand the slot they inspect, as does a repeated name when VALUE agreement is required (PAT-09, NEED-04). The same uses demand a forwarded cell.
+- Reading a parameter in value position demands its VALUE, including as the `.string` receiver or an argument to a Math function, random function or host operation. Builtin value slots follow CALL-03, including the selective reads of retained slices (NEED-07). Materializing a collector demands its elements (VAR-03). Literal and structural patterns demand the slot they inspect, as does a repeated name at a value-only occurrence whose group compares values (PAT-09, NEED-04). The same uses demand a forwarded cell.
 - Binding a plain parameter, transporting or forwarding a cell, collecting it and projecting its CALLABLE identity do not demand that cell's VALUE (NEED-01, NEED-07, NEED-08). A runtime projection can demand other cells and its own failure propagates ([NEED-06](#law-need-06)).
 - META capture and obtaining the argument view do not demand the captured call's VALUE. Counting the view or spreading it into another supply can require preparation, which demands no ordinary argument VALUE ([CR-9](#law-cr-9)). Selection (`R.Arguments[i]`, `first`, `last`) demands only the selected argument (CR-10). The original VALUE, each fresh `R.Invoke()` and a rebuilt `R.Algorithm(R.Arguments*)` use the same argument cells (CR-3, CR-5, CR-11).
 - An invocation through the parameter (`f(x)`, `f()`, an invoking builtin slot) is fresh (PROP-06). Structural member access through the parameter (`o.X`) navigates the algorithm (DOT-02). Invocation never reads, repairs or replaces the slot's VALUE outcome.
@@ -1033,7 +1033,7 @@ An invoking slot does not demand: `Only(*xs) = xs.count` / `map([1, 2], Only)` i
 - "At most once" is per supplied cell, including when forwarded or shared across clause attempts. Two slots naming one property are two computations, each demanding the property under PROP-04: `Bad = trace(1) / 0` / `I(f) = 0` / `I(Bad), I(Bad)` is `S[0, 0]` with no trace, because neither slot is demanded.
 - A clause family demands what its attempted patterns inspect and what the selected body reads (NEED-04, [PAT-07](#law-pat-07)).
 - `0.Div` and `Div(0)` are both suspended computations with no callable identity (DOT-09), so as unused arguments they behave alike.
-- A repeated name can demand a slot during binding ([NEED-04](#law-need-04), PAT-09). `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(Bad, 7)` is `DivisionByZero` after one trace, and so is `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(7, Bad)`.
+- A repeated name can demand a value-only slot during binding ([NEED-04](#law-need-04), PAT-09). `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(Bad(), 7)` is `DivisionByZero` after one trace, and so is `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(7, Bad())`. A slot that names a definition is compared by identity and never demanded there: `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(Bad, 7)` is `TypeMismatch` with no trace.
 - A builtin decides which of its slots it demands, and in what order (CALL-03). A parameter reaching a builtin value slot is read through this rule ([HO-04](#law-ho-04)).
 - With `NoOut = { X = 1 }` and `F(a) = sum(a)`, both `F(NoOut)` and `sum(NoOut)` propagate `MissingOutput` from `NoOut`. See [Blame for an output-less written argument](../design/language-rules/evaluator-and-hosting.md#blame-for-an-output-less-written-argument).
 
@@ -1715,25 +1715,6 @@ Swap(tick(), tick()), Ignore(tick()), tick()
 
 ### NEED-04 — Ordered pattern inspection and shared clause supply
 
-**Approved change awaiting implementation (Option C).** All occurrences of a repeated name ([PAT-09](#law-pat-09)) must agree in one of two ways.
-
-- They all carry the same callable identity. The binder compares identities without demanding the callables' outputs.
-- They are all value-only arguments. Their values must be equal under `==` and their emitted counts must agree.
-
-A mixed group is incompatible, even if the callable would produce the supplied value. A successful group keeps the first argument's complete original binding.
-
-Consider `A = 7` / `B = 7` / `Bad = 1 / 0` / `Same(x, x) = true` / `Same(x, y) = false`. When the first clause fails to match, the second returns `false`. Each row is a separate call.
-
-| Call | Current evaluator | Approved Option C | What the first clause compares under Option C |
-| --- | --- | --- | --- |
-| `Same(A, 7)` or `Same(7, A)` | `true` | `false` | A callable and a plain value cannot agree. |
-| `Same(A(), 7)` | `true` | `true` | The call result and the number are equal values. |
-| `Same(A, A)` | `true` | `true` | Both arguments name the same definition. |
-| `Same(A, B)` | `false` | `false` | The definitions have different identities. |
-| `Same(Bad, 7)` or `Same(7, Bad)` | `DivisionByZero` | `false` | The mixed pair fails to match without evaluating `Bad`. |
-
-**Current evaluator behavior.** The following rules apply until Lean and C# implement the change.
-
 - After cardinality validation, patterns are traversed left to right, recursively in written order.
 - A non-repeated plain binder retains its complete cell: it neither projects CALLABLE nor demands VALUE.
 - A literal demands its position.
@@ -1741,32 +1722,86 @@ Consider `A = 7` / `B = 7` / `Bad = 1 / 0` / `Same(x, x) = true` / `Same(x, y) =
 - Collector positions establish exact slice boundaries without reading slice elements. The same traversal rule applies to their fixed prefix and suffix and to nested patterns.
 - Each clause attempt uses the same supply cells. A non-match may try the next clause and retains previous outcomes. A runtime failure during required inspection aborts dispatch and is never a non-match. A successful branch retains both channels of its bound cells.
 
-**Repeated names are group-aware.** Every occurrence of a repeated name is an inspecting pattern, including its first.
+**Repeated names agree in one kind.** Every occurrence of a repeated name ([PAT-09](#law-pat-09)) is an inspecting pattern, including its first. All occurrences must agree in one of two ways (owner decision of 2026-12-16, Option C).
+
+- They all carry the same callable identity. The binder compares identities and demands no occurrence's VALUE.
+- They are all value-only arguments. Their whole values must be equal under `==` and their emitted counts must agree.
+
+A mixed group is incompatible in either order, even if the callable would produce the supplied value. A callable is never compared with a value. A successful group keeps its first occurrence's complete original binding.
+
+Consider `A = 7` / `B = 7` / `Bad = 1 / 0` / `Same(x, x) = true` / `Same(x, y) = false`. When the first clause fails to match, the second returns `false`. Each row is a separate call.
+
+| Call | Result | What the first clause compares |
+| --- | --- | --- |
+| `Same(A, 7)` or `Same(7, A)` | `false` | A callable and a plain value cannot agree. |
+| `Same(A, A())` | `false` | A callable and a call result cannot agree either. |
+| `Same(A(), 7)` | `true` | The call result and the number are equal values. |
+| `Same(A, A)` | `true` | Both arguments name the same definition. |
+| `Same(A, B)` | `false` | The definitions have different identities. |
+| `Same(Bad, Bad)` | `true` | Both arguments name the same definition, which is not evaluated. |
+| `Same(Bad, 7)` or `Same(7, Bad)` | `false` | The mixed pair fails to match without evaluating `Bad`. |
+| `Same(A, Bad())` | `false` | The mixed pair fails to match before the call is evaluated. |
+| `Same(Bad(), A)` or `Same(Bad(), Bad())` | `DivisionByZero` | The first argument is a call result, so its value is demanded. |
+
+With only `P(x, x) = x` there is no second clause: `P(A, 7)`, `P(7, A)` and `P(A, B)` are `TypeMismatch`, and `P(7, 8)` is `ArityMismatch`.
 
 - At each visited occurrence the binder first projects that original cell's CALLABLE through the ordinary protocol, single flights and cycle detection included. A successful identity makes the occurrence **callable-bearing**, contributing its normalized full structural identity (through transparent references, stopping at structural carriers). A successful absence makes it **value-only**. A projection failure propagates unchanged, and is never absence, a mismatch or a family non-match.
-- Per repeated name, binder activation and clause attempt, the binder keeps the group's first callable identity, the first value-only contribution's counted VALUE (the **anchor**), and the earlier callable-bearing contributions whose own VALUE no anchor has checked yet (the **pending** contributions, in occurrence order).
-- A callable-bearing contribution is compared with the group's identity first. A conflict rejects the ordinary binding with `TypeMismatch` before demanding that contribution's VALUE or inspecting later patterns. Earlier checks may already have demanded other values. Without an anchor the contribution becomes pending and its output is not demanded. With an anchor its own counted VALUE is demanded and compared with the anchor.
-- A value-only contribution demands its own counted VALUE first. The first one becomes the anchor, and then every pending contribution's own counted VALUE is demanded and compared in occurrence order, stopping at the first failure or incompatibility. A later one is compared with the anchor.
-- Counted-value inequality (the value up to `==`, and its emitted count) is ordinary binding `BadArity`, public `ArityMismatch`. In a family either incompatibility is a non-match. An executed CALLABLE or VALUE failure stays the dispatch's failure.
-- The binding is the first callable-bearing original contribution when the group has one, otherwise the first value-only one: one original cell with its own address, owner, VALUE and CALLABLE, never a splice of one contribution's identity with another's VALUE. On the Decimal128 tier the representative keeps its exact representation: `A = 1.50` / `P(x, x) = x.string` / `P(1.5, A), P(A, 1.5)` is `S['1.50', '1.50']`.
-- The first value-only occurrence's VALUE is demanded before the earlier pending VALUEs, which are then demanded in occurrence order.
-- The binder never inspects a future occurrence, projects through an unopened structural value or passes an intervening pattern speculatively. A non-matching literal between two occurrences ends the attempt before the waiting reference is demanded.
+- The group's first occurrence chooses the comparison. Per repeated name, binder activation and clause attempt, the binder keeps that occurrence's callable identity or its counted VALUE, never both.
+- A callable-bearing first occurrence demands no VALUE. A later callable-bearing occurrence is compared with its identity, and a conflict rejects the ordinary binding with `TypeMismatch`. No VALUE is demanded for the group.
+- A value-only first occurrence demands its own whole counted VALUE at its turn. A later value-only occurrence demands its own and is compared with it. Counted-value inequality (the value up to `==`, and its emitted count) is ordinary binding `BadArity`, public `ArityMismatch`.
+- An occurrence of the other kind rejects the ordinary binding with `TypeMismatch` immediately after its projection, before that occurrence's VALUE is demanded and before later patterns are inspected. Earlier checks may already have demanded other values.
+- In a family each incompatibility is a non-match. An executed CALLABLE or VALUE failure stays the dispatch's failure.
+- The binding is the group's first occurrence: one original cell with its own address, owner, VALUE and CALLABLE, never a splice of one contribution's identity with another's VALUE. On the Decimal128 tier the first of several equal plain values keeps its exact representation: `P(x, x) = x.string` / `P(1.50, 1.5), P(1.5, 1.50)` is `S['1.50', '1.5']`.
+- The binder never inspects a future occurrence, projects through an unopened structural value or passes an intervening pattern speculatively. A non-matching literal between two occurrences ends the attempt before the later occurrence is projected.
 
 **What follows**
 - See [Ordered pattern inspection and shared clause supply](../design/language-rules/call-by-need.md#need-04--ordered-pattern-inspection-and-shared-clause-supply) for the worked consequences.
-- Failure reporting is ordered: `A = 1.0` / `B = 1.00` / `P(x, x, x) = x` / `P(A, B, 2)` is `TypeMismatch`, while `A = 1.0` / `B = 1.00` / `P(x, x, x) = x` / `P(A, 2, B)` is `ArityMismatch`. Both are unsatisfiable.
+- The pattern decides what it inspects. A plain name keeps its binding without evaluating it, a literal or structural pattern inspects a value ([PAT-05](#law-pat-05), PAT-06), an explicit call supplies a result with no callable identity, and `==` compares values (CMP-03).
+- Failure reporting is ordered: `A = 1.0` / `P(x, x, x) = x` / `P(1, 2, A)` is `ArityMismatch`, while `A = 1.0` / `P(x, x, x) = x` / `P(1, A, 2)` is `TypeMismatch`. Both are unsatisfiable.
 
 **Permutation**
-- On the stable domain (successful, stable channel observations under the identity domain's stated premises), a group succeeds exactly when all present identities agree and, if any contribution is value-only, every contribution's own counted VALUE agrees. That acceptance is invariant under permuting the group's contributions.
-- A successful mixed group also preserves the bound counted VALUE up to `==`.
-- A successful reference-only group preserves identity, callable availability and the first original representative, not counted VALUE. Two cells of one identity may hold different completed VALUEs, and a later body read sees the first callable contribution's.
+- On the stable domain (successful, stable channel observations under the identity domain's stated premises), a group succeeds exactly when every contribution carries the same callable identity, or every contribution is value-only with the same counted VALUE. That acceptance is invariant under permuting the group's contributions.
+- A successful value-only group also preserves the bound counted VALUE up to `==`. It keeps the representation of whichever contribution comes first.
+- A successful callable group preserves identity and callable availability, and binds whichever contribution comes first. It does not preserve counted VALUE: two cells of one identity may hold different completed VALUEs, and a later body read sees the first contribution's.
 - A permutation can change which contribution fails first, the error kind and the order of effects.
 
 **Qualifications**
-- The pending list is matching state only: no parameter, value, cache domain or spliced cell. It is released on success, mismatch, exception and cancellation.
+- The group state is matching state only: no parameter, value, cache domain or spliced cell. It is released on success, mismatch, exception and cancellation.
 - Sharing one cell twice reuses its memo. Independent equal spellings do not share.
-- Cancellation and reached resource limits stay terminal for reference-only groups too.
+- Cancellation and reached resource limits stay terminal for callable groups too.
 - Repeated collecting names and repeated `meta` binders stay invalid. Fixed repeated names beside collectors use the same group state.
+
+**Examples**
+
+```katlang
+A = 7
+B = 7
+Alias = A
+Carrier = { A }
+
+Same(x, x) = true
+Same(x, y) = false
+IsSeven(7) = true
+IsSeven(x) = false
+Equal(x, y) = x == y
+Add(x, y) = x + y
+
+Same(A, 7)
+Same(7, A)
+Same(A, A())
+Same(A(), 7)
+Same(A, A)
+Same(A, B)
+Same(A, Alias)
+Same(A, Carrier)
+Same(7, 7)
+Same(7, 8)
+IsSeven(A)
+Equal(A, B)
+Add(1, 1)
+Add(A, A)
+```
+⇒ `S[false, false, false, true, true, false, true, false, true, false, true, true, 2, 14]`
 
 <a id="law-need-05"></a>
 
@@ -5720,7 +5755,7 @@ A(), B(), C(), F
 - A call through a parameter uses its CALLABLE channel alone. The projected callable binds the invoking consumer's supply ([NEED-05](#law-need-05)).
 - **Whole-algorithm transport.** A written reference passes the whole algorithm it denotes, not just its value. The receiver can navigate its members (`p.X`), read its output structure (`p` in a value position) and invoke it (`p(args)`), all under its original lexical ownership (RES-07).
 - **Aliases.** Passing a transparent reference passes its target: the receiver sees the target's identity and members, and `p(args)` is the target's call. Passing a carrier passes the carrier: the receiver sees the carrier's identity and only its own declarations as members, and `p(args)` forwards the exact supply freshly to the target (FWD-03).
-- A plain binding of a callable demands nothing: the parameter receives the supplied computation with its independent CALLABLE channel (NEED-01, NEED-06, NEED-08). An inspecting pattern observes its cell as NEED-04 and CALL-06 specify: a literal or structural pattern demands VALUE, and a repeated name follows NEED-04's group-aware order.
+- A plain binding of a callable demands nothing: the parameter receives the supplied computation with its independent CALLABLE channel (NEED-01, NEED-06, NEED-08). An inspecting pattern observes its cell as NEED-04 and CALL-06 specify: a literal or structural pattern demands VALUE, and a repeated name follows NEED-04's order.
 - A VALUE read of the parameter is the zero-argument VALUE demand of the written argument (CALL-05): for a named callable that accepts zero supplied arguments its ordinary cached read (NEED-10), for a written block its output, and for a callable that cannot accept zero supplied arguments the ordinary rejection of that demand. It is made at most once, at the first read (CALL-06).
 
 **Qualifications**
@@ -6082,23 +6117,23 @@ sum(()), sum([]), count([]), order(()), orderDesc([]), distinct(()), take([], 3)
 
 <a id="law-coll-06"></a>
 
-### COLL-06 — Aggregates and sorts are defined over the viewed numbers: `order` is a stable ascending sort in which equal numbers tie, and `orderDesc` is its exact reverse
-
-*Open: whether reversing equal items is intended law or a consequence of defining `orderDesc` as the reverse of `order`. No decision records it. The reverse is the current contract, pinned by spec `order-is-stable`.*
+### COLL-06 — Aggregates and sorts are defined over the viewed numbers: `order` sorts ascending, `orderDesc` sorts descending, and both keep equal numbers in input order
 
 - Over the numeric items of the view (COLL-05):
   - `sum` is their total, accumulated left to right from `0`;
   - `avg` is their mean (OP-12);
   - `min` and `max` return the smallest and the largest item, always an item of the collection (OP-13);
-  - `order` sorts the items in ascending order, preserving input order among ties.
-  - `orderDesc` reverses the complete result of `order`, including ties.
-- Both sorts keep duplicates and every input element with its exact representation (VAL-11): a tie never replaces or canonicalizes a representative. The arrangement never depends on the host's sort algorithm.
+  - `order` sorts the items in ascending order;
+  - `orderDesc` sorts the items in descending order.
+- Both sorts preserve the original relative order of equal-valued items. That is the order in which the collection presents its items to the sort, including after a transformation such as `map`. Of two positions that compare equal, the earlier one always comes first.
+- The direction changes only the ordering of unequal values. Sorting a result again in the same direction preserves every position's representation.
+- Both sorts keep duplicates and every input element with its exact numeric representation (VAL-11): a tie never replaces or canonicalizes a representative. The arrangement never depends on the host's sort algorithm.
 - The comparison relation of `order` and `orderDesc` is a total preorder on numbers (not the IEEE `totalOrder` predicate). `-Infinity` and `Infinity` take the extremes. `0` and `-0`, and equal values written with different quanta (`1`, `1.0`, `1.00`), compare equal and so tie. NaN sorts before every other value: first in `order`, last in `orderDesc`.
 - This relation is neither the ordering operators' (IEEE, where every comparison with NaN is `false`; CMP-05) nor `min`/`max`'s (IEEE minimum and maximum with the zero-sign rule; OP-13). So `min`/`max` are not always `first(order(…))`/`last(order(…))` on signed zeros and NaN.
 
 **Qualifications**
-- Equal numbers are those equal under `==` (VAL-11). Q-28 settled this equality and the preservation of each input's representation. The intent behind the order of descending ties remains open.
-- Zero sign, quantum ties and NaN exist only on the Decimal128 tier (C#-only; spec `order-is-stable`, `nan-equality-vs-ordering`). Lean models the integer shadow (`sortIntsAsc`, a stable insertion sort, and `sortIntsDesc` as its reverse), where ties and NaN are unobservable.
+- Equal numbers are those equal under `==` (VAL-11). No representation is preferred among them: `orderDesc((0, -0))` is `[0, -0]` and `orderDesc((-0, 0))` is `[-0, 0]`.
+- Zero sign, quantum ties and NaN exist only on the Decimal128 tier (C#-only; spec `order-is-stable`, `nan-equality-vs-ordering`). Lean models the integer shadow (`sortIntsAsc` and `sortIntsDesc`, one stable insertion sort in two directions), where ties and NaN are unobservable.
 - The position of NaN is the comparison convention of the C# numeric type and is not a chosen language law.
 
 **Examples**
@@ -6107,7 +6142,14 @@ sum(()), sum([]), count([]), order(()), orderDesc([]), distinct(()), take([], 3)
 N = (1e6144 * 10) - (1e6144 * 10)
 order((1.0, 1, 0.5)), orderDesc((1.0, 1)), order((0, -0)), orderDesc((0, -0)), order((1, N, -1)), orderDesc((1, N, -1))
 ```
-⇒ `S[L[0.5, 1.0, 1], L[1, 1.0], L[0, -0], L[-0, 0], L[NaN, -1, 1], L[1, -1, NaN]]`
+⇒ `S[L[0.5, 1.0, 1], L[1.0, 1], L[0, -0], L[0, -0], L[NaN, -1, 1], L[1, -1, NaN]]`
+
+```katlang
+Numbers = [2.0, 1, 2.00, 3]
+Once = orderDesc(Numbers)
+order(Numbers), Once, orderDesc(Once), first(orderDesc([2.0, 1, 2.00])).string
+```
+⇒ `S[L[1, 2.0, 2.00, 3], L[3, 2.0, 2.00, 1], L[3, 2.0, 2.00, 1], '2.0']`
 
 <a id="law-coll-07"></a>
 
@@ -6530,9 +6572,9 @@ Parameter names establish binding relationships between argument positions. Diff
 
 In `F(x, y) = x + y`, the two positions are independent. With `A = 1`, both `F(1, 1)` and `F(A, A)` give `2`. In the head `G(x, y, x)`, only the first and third positions must agree. The middle position may receive the very same argument.
 
-The pattern determines what it inspects. With `A = 7` / `IsSeven(7) = true` / `IsSeven(x) = false`, the [literal pattern](#law-pat-05) asks for a value, so `IsSeven(A)` gives `true`. In the [NEED-04 example](#law-need-04), the `7` in `Same(A, 7)` supplies an argument. The repeated `x` in the first clause determines how the two arguments must agree. To compare calculated values directly, use `Equal(x, y) = x == y`.
+The pattern determines what it inspects. With `A = 7` / `IsSeven(7) = true` / `IsSeven(x) = false`, the [literal pattern](#law-pat-05) asks for a value, so `IsSeven(A)` gives `true`. In the [NEED-04 example](#law-need-04), the `7` in `Same(A, 7)` supplies an argument. The repeated `x` in the first clause determines how the two arguments must agree: the definition `A` and the number `7` do not, so the call gives `false`. To compare calculated values, pass the result (`Same(A(), 7)` gives `true`) or use `Equal(x, y) = x == y`.
 
-- [NEED-04](#law-need-04) distinguishes the approved change from current behavior and governs inspection, compatibility, the retained binding and the consequences of a mismatch.
+- [NEED-04](#law-need-04) governs inspection, compatibility, the retained binding and the consequences of a mismatch.
 - [PAT-02](#law-pat-02) governs structural equivalence of clause heads. Consistent renaming preserves repeated positions, so `F(x, x)` and `F(y, y)` are duplicates, while `F(x, x)` and `F(x, y)` are distinct.
 - For restrictions on collecting and `meta` names, see [VAR-02](#law-var-02) and [CR-1](#law-cr-1).
 
@@ -6679,8 +6721,8 @@ With `.repeat(2)` the second iteration is `NotAnAlgorithm`: the state is then `S
 
 - Each round invokes the projected step exactly once in a fresh activation (HO-05, LOOP-08). Its ordered supply is the current state, one argument per slot. The loop passes those cells on without reopening, re-counting or demanding them.
 - The step binds the slots as in `Step(s1, …, sk)` with that supply ([NEED-05](#law-need-05)). For example, `S([a, b]) = [b, a]` / `S([3, 4]).repeat(1)` is `L[4, 3]` (PAT-06).
-- A user step's wrong count is the loop-state `ArityMismatch`. Unequal values for a repeated name in a user step keep the binder's `ArityMismatch`. In a family they reject only that clause (NEED-04, PAT-07).
-- Initial cells may carry CALLABLE identity (LOOP-01). Later rounds receive values only (LOOP-03). The step's parameter names shadow every inherited binding on every channel (PAR-01, HO-05), so a same-named outer callback or caller binding is never visible inside the step.
+- A user step's wrong count is the loop-state `ArityMismatch`. Arguments of a repeated name that do not agree in a user step keep the binder's own error: `ArityMismatch` for unequal values, `TypeMismatch` for two different definitions or a definition beside a value. In a family they reject only that clause (NEED-04, PAT-07).
+- Initial cells may carry CALLABLE identity (LOOP-01). Later rounds receive values only (LOOP-03), so only the first round can compare a repeated name by identity. With `A = 1` / `Dup(x, x) = x + 1, x + 1`, `Dup(A, A).repeat(2)` is `S[3, 3]` and `Dup(A, 1).repeat(1)` is `TypeMismatch`. The step's parameter names shadow every inherited binding on every channel (PAR-01, HO-05), so a same-named outer callback or caller binding is never visible inside the step.
 - The step body uses its lexical environment (RES-07). Each round is an actual call with fresh step-local bindings, whether or not they depend on the state. A property runs on demand, and subsequent reads in that round reuse its published value ([PROP-08](#law-prop-08), PROP-09). A property declared outside the step keeps its own owner. A root property's entry lasts for the run.
 
 **Qualifications**

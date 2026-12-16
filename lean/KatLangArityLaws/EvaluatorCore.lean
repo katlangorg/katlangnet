@@ -165,10 +165,10 @@ These lemmas describe how selected helpers vary with monotone families of callba
 a partial order `γ`. They support the proofs for the production binder and family dispatcher
 (`monotone_bindNeedPatterns`, `monotone_selectNeedFamilyBranch`). The registered lemmas also
 let the `monotonicity` tactic cross helper calls in the loop activation proofs
-(`FiniteLoopCorrespondence.lean`). Five lemmas are not registered, because their only users name
+(`FiniteLoopCorrespondence.lean`). Four lemmas are not registered, because their only users name
 them: `monotone_projectionSuspended` and `monotone_projectionStep` (`bindingCaps_mono`),
-`monotone_demandMaterialize` (`monotone_suspendedValue`), `monotone_sourceAddress`
-(`monotone_binder`) and `monotone_checkAnchor` (`monotone_bindName`).
+`monotone_demandMaterialize` (`monotone_suspendedValue`) and `monotone_sourceAddress`
+(`monotone_binder`).
 
 The dialogue proof of `evalStep_monotone` compares the answers of a whole evaluator body as
 its recursive oracle varies. Monotonicity of a helper in arbitrary callbacks requires a
@@ -373,20 +373,10 @@ theorem monotone_sourceAddress (allocate : γ → NeedSuspension → EvalM Nat) 
   · left; unfold EvalM.IsIncompleteAt at hs; rw [hs]; rfl
   · right; rw [hs]
 
-/-- NEED-04's data-anchor check is monotone in the WHOLE-VALUE capability it demands through. -/
-theorem monotone_checkAnchor (caps : γ → NeedCapabilities EvalM)
-    (hv : monotone (fun x => (caps x).whole)) (name : Ident) (anchor : CountedResult) (family : Bool)
-    (cells : List Nat) :
-    monotone (fun x => NeedBinder.checkAnchor (caps x) name anchor family cells) := by
-  induction cells with
-  | nil => unfold NeedBinder.checkAnchor; mono_cb_tac
-  | cons cell rest ih => unfold NeedBinder.checkAnchor; mono_tac
-
 theorem monotone_bindName (caps : γ → NeedCapabilities EvalM) (hc : CapsMono caps)
     (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) :
     monotone (fun x => NeedBinder.bindName (caps x) name address repeated bound family) := by
   have hv := hc.whole; have hcl := hc.callable
-  have hck := fun anchor cells => monotone_checkAnchor caps hv name anchor family cells
   unfold NeedBinder.bindName; mono_tac
 
 /-- The read a structural pattern opens its cell through (issue #204) is one of two monotone

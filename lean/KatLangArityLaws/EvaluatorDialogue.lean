@@ -484,12 +484,6 @@ def Proofs.KatLang.EvalBody.applyBuiltinCounted.repeatLoop (ctx : EvalCtx) (env 
     Sequential (fun r => EvalBody.applyBuiltinCounted.repeatLoop r ctx env step stepName remaining cells) := by
   induction remaining generalizing cells <;> unfold _root_.KatLang.EvalBody.applyBuiltinCounted.repeatLoop <;> dialogue
 
-def Proofs.KatLang.NeedBinder.checkAnchor (caps : EvalRec → NeedCapabilities EvalM)
-    (hv : ∀ a, Sequential (fun r => (caps r).whole a)) (name : Ident)
-    (anchor : CountedResult) (family : Bool) (cells : List Nat) :
-    Sequential (fun r => NeedBinder.checkAnchor (caps r) name anchor family cells) := by
-  induction cells <;> unfold _root_.KatLang.NeedBinder.checkAnchor <;> dialogue
-
 def Proofs.KatLang.NeedBinder.bindSources (ps : List NeedPattern) (sources : List (NeedSource Nat))
     (repeated : List Ident) (current : NeedBindState) (family : Bool) :
     Sequential (fun r => _root_.KatLang.NeedBinder.bindSources r.bindingChannels.capabilities ps sources repeated current family) := by

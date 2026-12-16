@@ -5,8 +5,9 @@ namespace KatLang.Tests;
 /// <summary>
 /// ALIAS-UNIFY-1-IMPL R12 through a GENUINELY SUSPENDED run: an asynchronous host operation
 /// <c>gate(x)</c> held on an externally completed gate, so each test asserts what has — and has not —
-/// happened while the run is incomplete, then releases it. Pins the group-aware NEED-04 anchor-first
-/// schedule (a pending reference's VALUE is not demanded while its value-only anchor is suspended), OD-E
+/// happened while the run is incomplete, then releases it. Pins NEED-04's schedule (a value-only
+/// occurrence of a repeated name is demanded at its own turn, never while an earlier one is suspended,
+/// and a definition beside a value is refused without running either; Option C, 2026-12-16), OD-E
 /// publication through a carrier and a reference (the explicit call publishes under the TARGET's entry,
 /// which later bare reads reuse) and the runtime target lifetime (a computed target is established once,
 /// even when establishing it suspends).
@@ -80,25 +81,55 @@ public sealed class AliasUnifyHeldGateTests
         Assert.Equal(expected.Select(static n => (Decimal128)n).ToArray(), success.HostAtoms().ToArray());
     }
 
-    // ── NEED-04: the anchor is demanded first; the pending reference waits ──
+    // ── NEED-04: each value-only occurrence is demanded at its own turn; nothing is read ahead ──
 
     [Fact]
-    public async Task APendingReference_IsNotDemandedWhileItsValueAnchorIsSuspended()
+    public async Task ALaterValueOccurrence_IsNotDemandedWhileAnEarlierOneIsSuspended()
     {
         var fixture = new Fixture();
-        var result = await RunHeld(fixture, "A = trace(10) - 3\nSame(x, x) = 0\nSame(A, gate(7))", "gate 7");
+        var result = await RunHeld(fixture, "Same(x, x) = 0\nSame(gate(7), trace(7))", "gate 7");
         AssertValues(result, 0);
-        Assert.Equal(["gate 7", "trace 10"], fixture.Log());
+        Assert.Equal(["gate 7", "trace 7"], fixture.Log());
     }
 
     [Fact]
-    public async Task APendingReferencesOwnValue_IsCheckedAfterTheAnchorResumes()
+    public async Task ALaterValueOccurrencesOwnValue_IsComparedAfterTheEarlierOneResumes()
     {
         var fixture = new Fixture();
-        var result = await RunHeld(fixture, "A = trace(10) - 2\nSame(x, x) = 0\nSame(A, gate(7))", "gate 7");
+        var result = await RunHeld(fixture, "Same(x, x) = 0\nSame(gate(7), trace(8))", "gate 7");
         var failure = Assert.IsType<RunResult.EvalFailure>(result);
         Assert.Equal(KatLangErrorCode.ArityMismatch, Assert.Single(failure.Errors).Code);
-        Assert.Equal(["gate 7", "trace 10"], fixture.Log());
+        Assert.Equal(["gate 7", "trace 8"], fixture.Log());
+    }
+
+    [Fact]
+    public async Task ADefinitionAfterASuspendedValue_IsRefusedWhenTheValueResumes_AndNothingElseRuns()
+    {
+        // The value group is established by the suspended first occurrence. The definition A is the
+        // mixture as soon as its projection shows it: its body never runs, and the third occurrence
+        // is never reached.
+        var fixture = new Fixture();
+        var result = await RunHeld(fixture, "A = trace(10) - 3\nSame(x, x, x) = 0\nSame(gate(7), A, trace(7))", "gate 7");
+        var failure = Assert.IsType<RunResult.EvalFailure>(result);
+        Assert.Equal(KatLangErrorCode.TypeMismatch, Assert.Single(failure.Errors).Code);
+        Assert.Equal(["gate 7"], fixture.Log());
+    }
+
+    [Fact]
+    public async Task AValueAfterADefinition_IsRefusedBeforeItsHostOperationIsEntered()
+    {
+        // The reference group is established by A without demanding its value; the value-only
+        // occurrence is the mixture before any demand, so the run never enters `gate` and never
+        // suspends. (Until Option C the gate was the anchor and A's value was compared with it.)
+        var fixture = new Fixture();
+        var options = fixture.Options();
+        const string source = "A = trace(10) - 3\nSame(x, x) = 0\nSame(A, gate(7))";
+        await SourceProvenance.ParseValidAsync(source, options);
+        var result = await KatLangEngine.RunAsync(source, options).WaitAsync(WaitLimit);
+        var failure = Assert.IsType<RunResult.EvalFailure>(result);
+        Assert.Equal(KatLangErrorCode.TypeMismatch, Assert.Single(failure.Errors).Code);
+        Assert.Equal(0, fixture.GateEntries);
+        Assert.Empty(fixture.Log());
     }
 
     // ── OD-E: an explicit call through an alias publishes under the TARGET ──

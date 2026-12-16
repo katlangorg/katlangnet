@@ -30,16 +30,35 @@
   {
     "id": "hunt-need-repeated-name-value-contribution-anchors",
     "category": "variadic-calls",
-    "source": "Same(x, x) = x\nP = tick() * 0 + 5\nSame(P, tick() + 4)",
+    "source": "Same(x, x) = true\nSame(x, y) = false\nP = tick() * 0 + 5\nSame(P, tick() + 4), tick()",
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "5"
+        "text": "false\n1"
       }
     ],
-    "expectedRaw": "5",
-    "expectedEmittedCount": 1,
-    "explanation": "`P` is callable-bearing and waits; the value-only `tick() + 4` anchors the group (tick 1), then `P`'s value is checked against it; the binding is `P`."
+    "expectedRaw": "S[false, 1]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "Same(x, x) = true\nSame(x, y) = false\nP = tick() * 0 + 5\nSame(tick() + 4, P), tick()",
+        "expectedNeutral": "ok raw=S[false, 2] n=2"
+      },
+      {
+        "source": "Same(x, x) = true\nSame(x, y) = false\nP = tick() * 0 + 5\nSame(P, P), tick()",
+        "expectedNeutral": "ok raw=S[true, 1] n=2"
+      },
+      {
+        "source": "Same(x, x) = true\nSame(x, y) = false\nP = tick() * 0 + 5\nSame(tick() + 4, P()), tick()",
+        "expectedNeutral": "ok raw=S[true, 3] n=2"
+      },
+      {
+        "source": "Same(x, x) = x\nP = tick() * 0 + 5\nSame(P, tick() + 4)",
+        "expectedNeutral": "err type"
+      }
+    ],
+    "explanation": "`P` names a definition, so the repeated `x` compares by identity and demands nothing. The value `tick() + 4` after it is the other kind of argument: the first clause is refused as soon as that is seen, before the value is computed, and neither `P` nor `tick() + 4` runs — the `tick()` that follows is the run's first. Written the other way round, the value comes first and is computed at its turn (tick 1) before `P` is refused, so the following `tick()` is 2. `P` twice matches without running `P`. Only call results are compared as values: `Same(tick() + 4, P())` runs both in written order (ticks 1 and 2) and matches, so the following `tick()` is 3.",
+    "notes": "NEED-04, Option C (owner decision of 2026-12-16). Until then the value-only `tick() + 4` anchored the group and `P`'s own value was then checked against it (`Same(x, x) = x` / `Same(P, tick() + 4)` was 5)."
   },
   {
     "id": "hunt-need-family-shares-one-supply-across-clauses",

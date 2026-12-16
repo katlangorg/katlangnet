@@ -490,16 +490,19 @@ public class ResourceLimitTerminalityTests
     /// The hostile-review matrix: every way an argument can reach a callee — fixed, collecting,
     /// nested-pattern, clause-family, forwarding, alias, opened, structural, higher-order,
     /// native wrapper, and dotted spellings, and builtin versus user-defined consumers. Under
-    /// Model C only an actual demand evaluates it: an inspecting pattern (a repeated name, a
-    /// structural pattern, a clause literal), a builtin value slot or an explicit spread reaches
-    /// the limit and ends the run; a cardinality rejection comes before any demand; every
-    /// other shape leaves the argument unevaluated and succeeds.
+    /// Model C only an actual demand evaluates it: an inspecting pattern (a repeated name given
+    /// a value, a structural pattern, a clause literal), a builtin value slot or an explicit
+    /// spread reaches the limit and ends the run; a cardinality rejection comes before any
+    /// demand, and so does the refusal of a definition beside a value under a repeated name
+    /// (NEED-04, Option C: the definition is never evaluated); every other shape leaves the
+    /// argument unevaluated and succeeds.
     /// </summary>
     [Theory]
     [InlineData("F(x, y) = y\nF(DeepP, 7)")]
     [InlineData("F(x, y) = y\nF({DeepP}, 7)")]
     [InlineData("F(x, y) = y\nF({ {DeepP} }, 7)")]
-    [InlineData("Q(x, x) = x\nQ(DeepP, 7)")]
+    [InlineData("Q(x, x) = x\nQ(DeepP(), 7)")]
+    [InlineData("Same(x, x) = x\nSame(DeepP, 7)")]
     [InlineData("Only(*xs) = DeepP\nIgnore(f) = 7\nIgnore(Only)")]
     [InlineData("Outer(v) = map([1, 2], {x + 0})\nOuter(DeepP)")]
     [InlineData("a, *rest = DeepP, 1, 2\nIgnore(v) = 7\nIgnore(rest)")]
@@ -539,6 +542,8 @@ public class ResourceLimitTerminalityTests
         if (reached.Any(program.StartsWith)) AssertTerminal(result, KatLangErrorCode.EvaluationDepthExceeded, "trace(1)");
         else if (program is "5.string(DeepP)" or "filter([], {x > 0}, {DeepP})" or "count({DeepP}, 2)")
             AssertFails(result, KatLangErrorCode.ArityMismatch);
+        else if (program.StartsWith("Same(x, x)", StringComparison.Ordinal))
+            AssertFails(result, KatLangErrorCode.TypeMismatch);
         else
         {
             Assert.True(result.Kind == "ok", result.ToString());
@@ -872,7 +877,9 @@ public class ResourceLimitTerminalityTests
     {
         { "fixed", DrawingPrelude + "G(x, y) = y\nG(DeepP, randomInt(0, 1000))" },
         { "block", DrawingPrelude + "G(x, y) = y\nG({ {DeepP} }, randomInt(0, 1000))" },
-        { "repeated-name", DrawingPrelude + "Q(x, x) = x\nQ(DeepP, 7), randomInt(0, 1000)" },
+        // The explicit call passes DeepP's value, which the repeated name demands; the definition
+        // itself beside 7 would be refused without evaluating it (NEED-04, Option C).
+        { "repeated-name", DrawingPrelude + "Q(x, x) = x\nQ(DeepP(), 7), randomInt(0, 1000)" },
         { "collecting-only-argument", DeepDefinition + "Only(*xs) = Deep(12) + randomInt(0, 1000)\nIgnore(f) = 7\nIgnore(Only), randomInt(0, 1000)" },
         { "collector", DrawingPrelude + "Coll(*xs) = 0\nColl({DeepP}) + randomInt(0, 1000)" },
         { "callback-capture", DrawingPrelude + "Outer(v) = map([1, 2], {x + 0})\nOuter(DeepP), randomInt(0, 1000)" },

@@ -67,7 +67,7 @@ EVIDENCE CATEGORIES (R8/X-13, October 2026). Every theorem here is one of:
   the production channels (`production_recursive_edge_sim`, `production_callable_sim`), so the
   production corollaries carry none;
 * a REPRESENTATIVE-FOLD theorem (S5, `KatLangArityLaws/RepeatedNameLaws.lean`) — a LOCAL theorem
-  about the pure fold `retain` over stable completed contributions, made a statement about
+  about the pure fold `gfold` over stable completed contributions, made a statement about
   production by `name_step_production` / `production_flat_head_is_flatBind`, which prove the
   production core computes that fold on stable capability records; since S6a
   (`KatLangArityLaws/NestedRepeatedNames.lean`) on every validated nested or mixed head through an
@@ -2403,28 +2403,36 @@ theorem valid_signature_has_at_most_one_top_level_collector (ps : List Parameter
 /-
 ## Collection views and list normalization
 
-Repeated-name binding (Q-05, NEED-04, Q-28): since ALIAS-UNIFY-1 (October 2026) the production
-binder is GROUP-AWARE (`bindNeedName` over one `RepeatedGroup` per name, `checkAnchor`,
-`KatLang.lean`): every occurrence projects its own cell's CALLABLE first; a callable-bearing
-contribution is compared by identity and its VALUE waits for the group's first value-only
-contribution, which anchors the group and then checks every pending contribution's own VALUE in
-occurrence order. `KatLangArityLaws/BinderTrace.lean` proves that per-occurrence order and verdict
+Repeated-name binding (Q-05, NEED-04, Q-28): since Option C (owner decision of 2026-12-16,
+superseding ALIAS-UNIFY-1's group-aware rule) the production binder keeps, per repeated name, the
+comparison its FIRST occurrence chose (`bindNeedName` over one `RepeatedGroup` per name,
+`KatLang.lean`): every occurrence projects its own cell's CALLABLE first; a callable-bearing first
+occurrence makes the group a reference group, compared by identity alone with no VALUE demand; a
+value-only first occurrence demands its whole counted VALUE and makes the group a value group,
+each later value-only occurrence demanding and comparing its own; an occurrence of the opposite
+kind is refused as a mixture right after its projection, before any VALUE demand of its own.
+`KatLangArityLaws/BinderTrace.lean` proves that per-occurrence order and verdict
 (`repeated_name_binding`, `repeated_events_are_a_prefix_of_the_canonical_order`,
-`repeated_occurrence_projects_its_cell_first`, `reference_contribution_without_anchor_demands_nothing`,
-`anchorEvents_prefix`, `traced_repeated_failure_points`) with `sameRepeatedCallableIdentity`
+`repeated_occurrence_projects_its_cell_first`, `callable_occurrence_demands_nothing`,
+`value_occurrence_of_a_callable_group_demands_nothing`, `value_occurrence_demands_its_own_value`,
+`traced_repeated_failure_points`) with `sameRepeatedCallableIdentity`
 symbolic. The NARROWED Q-28 PERMUTATION laws are proved over stable completed contributions
-(`KatLangArityLaws/RepeatedNameLaws.lean`, the group fold `gfold`): satisfiability is
-permutation-invariant (`gfold_ok_iff_compatible`, `gfold_satisfiable_perm`), the representative is
-the first richest contribution (`gfold_rep_first_richest`), callable availability and identity
-are preserved (`gfold_perm_preserves_identity`), and the counted VALUE is preserved only for a
-MIXED group (`gfold_perm_preserves_value_mixed`) or under the explicit coherence premise
-(`gfold_perm_preserves_value_of_coherent`) — a reference-only group may bind representatives of
-different VALUEs (`RepeatedNameGuards`); `production_flat_binding_is_gfold` relates the
+(`KatLangArityLaws/RepeatedNameLaws.lean`, the agreement fold `gfold`): acceptance is the
+HOMOGENEOUS criterion — every contribution the same callable identity, or every contribution
+value-only with an equal counted VALUE (`gfold_ok_iff_compatible`; a mixture never binds,
+`gfold_ok_homogeneous`, `gfold_mixture_is_refused`) — and satisfiability is permutation-invariant
+(`gfold_satisfiable_perm`), the representative is the first contribution (`gfold_rep_first`),
+callable availability and identity are preserved (`gfold_perm_preserves_identity`), and the
+counted VALUE is preserved for a value group (`gfold_perm_preserves_value_of_value_group`) or
+under the explicit coherence premise (`gfold_perm_preserves_value_of_coherent`) — a reference
+group may bind representatives of different VALUEs (`gfold_same_identity_ignores_value`,
+`RepeatedNameGuards`); `production_flat_binding_is_gfold` relates the
 production traversal of flat levels to the fold, with `==` equality (`Result.beq` is structural)
 and callable identity transitive on its stated domain. The same laws hold of validated nested and
 mixed heads (`KatLangArityLaws/NestedRepeatedNames.lean`: `production_head_walk`,
-`head_binding_is_gfold`, `head_conflict`, `head_representative`, `head_perm_preserves_observation`,
-whose VALUE clause is likewise conditional on a mixed group), over the production binder
+`head_binding_is_gfold`, `head_conflict`, `head_representative`, `head_group_homogeneous`,
+`head_perm_preserves_observation`, whose VALUE clause is likewise conditional on a value group),
+over the production binder
 channels' completed and Ready cells (`shell_model_caps`), and callable identity is transitive
 whenever no compared level is decided by an identified/anonymous printed-declaration fallback
 (`KatLangArityLaws/CallableIdentityDomain.lean`) and on the provenance domain, with no printer
@@ -2435,11 +2443,12 @@ arbitrary suspended or failing contributions, that every CALLABLE of a real run 
 `partial` definition of LEAN CORE — not of KatLang, whose own printers are total since E-6 Tier 3 —
 so the kernel cannot compute them and no proof of the residual is supplied), roadmap R4. Concrete outcomes are executed by guards — CoreTests `HigherOrderCalls`
 (`repeatedNameCompatibilityAndFirstFailure`, `twoOccurrenceRepeatsKeepThePairwiseRule`,
-`repeatedSuccessfulCallablePermutationsKeepBothChannels`,
+`repeatedCallableGroupKeepsBothChannels`,
 `repeatedCountedBindingChecksTheCompletePair`), `ModelC` (`mixedRepeatedConflicts`,
-`repeatedBindingKeepsTheCallableContribution`) and `RepeatedNameConstraints`, and on the C#
-Decimal128 tier (Q-28, N-F: the first written among equally rich contributions supplies the
-retained representation) `NumericRepresentativeSelectionTests` and `GroupAwareRepeatedNameTests`. The laws of this section are the
+`repeatedBindingKeepsTheFirstCallableCell`, `callableBesideValueIsRefusedWithoutDemand`) and
+`RepeatedNameConstraints`, and on the C# Decimal128 tier (Q-28, N-F: the first written
+contribution supplies the retained representation) `NumericRepresentativeSelectionTests` and
+`GroupAwareRepeatedNameTests`. The laws of this section are the
 post-binding builtin collection view, the exact lists collection-producing builtins return, and
 the normalization of list values.
 -/
@@ -4349,25 +4358,26 @@ theorem bindNeedName_eq (c : NeedChannels) (name : Ident) (address : Nat) (repea
     (bound : NeedBindState) (family : Bool) :
     bindNeedName c name address repeated bound family = (
       if repeated.contains name then do
-        let group := bound.groupOf name
         match <- c.callable address with
         | some identity =>
-            if group.conflictsWith identity then
-              NeedBinder.repeatedMismatch family (Error.typeMismatch "Repeated bind equality requires the same callable identity")
-            else do
-              let agreed <- match group.anchor with
-                | some anchor => NeedBinder.checkAnchor c.capabilities name anchor family [address]
-                | none => pure true
-              if agreed then pure (some (bound.withCallable name address identity)) else pure none
-        | none => do
-            let own <- c.capabilities.whole address
-            match group.anchor with
-            | some anchor =>
+            match bound.groupOf name with
+            | none => pure (some (bound.withFirst name address (.callable identity)))
+            | some (.callable earlier) =>
+                if sameRepeatedCallableIdentity earlier identity then pure (some bound)
+                else NeedBinder.repeatedMismatch family (Error.typeMismatch "Repeated bind equality requires the same callable identity")
+            | some (.value _) =>
+                NeedBinder.repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
+        | none =>
+            match bound.groupOf name with
+            | some (.callable _) =>
+                NeedBinder.repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
+            | some (.value anchor) => do
+                let own <- c.capabilities.whole address
                 if own == anchor then pure (some bound)
                 else NeedBinder.repeatedMismatch family (Error.withContext (repeatedParameterContext name) Error.badArity)
             | none => do
-                let agreed <- NeedBinder.checkAnchor c.capabilities name own family group.pending
-                if agreed then pure (some (bound.withAnchor name address own)) else pure none
+                let own <- c.capabilities.whole address
+                pure (some (bound.withFirst name address (.value own)))
       else pure (some (bound.withPlain name address)) : EvalM (Option NeedBindState)) := rfl
 
 theorem bindNeedOne_bind (c : NeedChannels) (name : Ident) (collecting : Bool) (address : Nat)

@@ -883,7 +883,7 @@ The sequences-lists-values lineage Chain D owns the semantics of `()`.
    - `range(start, finish, transform)` not adopted.
 
    The comment floated "overloaded versions", which #49 and #135 (no builtin overloading) later closed off.
-3. **04-16 → 04-19. IMPLEMENTS:** `27d3f57` (`order`/`orderDesc`; Lean `sortIntsAsc` is an insertion sort, and `sortIntsDesc = reverse`, unchanged since), `3b0dad3`, `c410c2f`, `902e530`, `aa4ce72`.
+3. **04-16 → 04-19. IMPLEMENTS:** `27d3f57` (`order`/`orderDesc`; Lean `sortIntsAsc` is an insertion sort, and `sortIntsDesc = reverse`, unchanged until the COLL-06 decision of 2026-12-16), `3b0dad3`, `c410c2f`, `902e530`, `aa4ce72`.
 4. **Later refinements:**
    - `distinct`/`contains` use THE structural equality of `==` (#127; Decimal128 `Equals`, so `distinct((1, 1.0, -0, 0))` = `L[1, -0]`, probed);
    - `contains` returns a Boolean (#165);
@@ -1093,7 +1093,7 @@ Cross-lineage consistency notes (not ledger entries):
 8. **Callback-slot value lift (Q-06(1)).** Should a builtin callback slot keep lifting a non-callable value into a zero-parameter thunk? `map([1, 2], 5)` → "Expected 0 parameters". Until 2026-09-29 the value error of `1 / 0` was also swallowed, because the adapter value-evaluated the callback argument during assembly (PV-19); a callback slot now evaluates nothing, so `map([1, 2], 1 / 0)` is the invoked thunk's arity rejection and `map([], 1 / 0)` is `[]`. A user higher-order parameter reports `NotAnAlgorithm` instead. (C4 S3) *(2026-10-05: RESOLVED BY DECISION — Q-06, option (a): a builtin invoking slot with no CALLABLE identity is `NotAnAlgorithm`, as a user higher-order parameter, raised only when the slot is invoked and never by demanding VALUE; the lift is rejected as an implementation residue.)*
 9. **Loop steps.** Should builtins and clause families be valid loop steps, as they are valid callbacks? (C4 S2; the loops lineage owns this)
 10. **Lean model.** The Lean header comment `avg(1, 2) = 1` (`KatLang.lean:25`) is stale, and the Lean `evalCountCounted` doc omits lists and Booleans. More importantly, should the Math/alias surface ever enter Lean? #48's original reason for keeping Math out of the prelude was "Math is not in Lean", and #154 put it in the prelude without adding it to Lean.
-11. **Tie direction.** The `min`/`max` tie direction for same-signed values with different quanta is explicitly UNSPECIFIED (memory `signed-zero-extrema-freeze-2026-09`). `orderDesc` is the reverse of the stable ascending sort, so equal elements appear in reversed order (`orderDesc((1.0, 1))` → `[1, 1.0]`, C4 probe). Is that intended as law, or is it an incidental artifact of `sortIntsDesc = reverse`?
+11. **Tie direction.** The `min`/`max` tie direction for same-signed values with different quanta is explicitly UNSPECIFIED (memory `signed-zero-extrema-freeze-2026-09`). `orderDesc` is the reverse of the stable ascending sort, so equal elements appear in reversed order (`orderDesc((1.0, 1))` → `[1, 1.0]`, C4 probe). Is that intended as law, or is it an incidental artifact of `sortIntsDesc = reverse`? *(2026-12-16: the `orderDesc` half is RESOLVED BY DECISION, Option B: `orderDesc` keeps equal elements in input order, so `orderDesc((1.0, 1))` is `[1.0, 1]`; see [COLL-06, owner decision of 2026-12-16](#coll-06--stable-descending-order-owner-decision-of-2026-12-16-option-b). The `min`/`max` tie stays unspecified.)*
 12. **Stale doc comment.** `Evaluator.DotCalls.cs:151-155` still says a named receiver is demanded "never the property cache". This has been stale since `ebf623e`. It is documentation only, not semantics. **Resolved 2026-09-29:** corrected with the PV-05/PV-19/PV-20 repair (the comment now says a named receiver is read through its ordinary property access, the run cache).
 
 
@@ -5945,13 +5945,14 @@ Steps:
 6. 2026-09-15 · e4c7973. `order` is a STABLE sort and `orderDesc` is its reverse (Lean `sortIntsAsc`/`sortIntsDesc`). Spec `order-is-stable`. *(refines)*
 7. 2026-09-24 · 7c66530 (audit #6). `avg` is the correctly rounded EXACT mean (`avg((1, 1e34, -1e34))` was `0`, now `0.333…`). It stays bit-identical to `total / count` while every addition is exact (`SumNumbers`, `AverageFiniteNumbersExactly`). Spec `avg-is-the-correctly-rounded-exact-mean`. *(refines)*
 8. 2026-09-27 · 38b5918. Signed-zero extrema are frozen: `min((0, -0))` is `-0` and `max((-0, 0))` is `0` in every order (IEEE `minimum`/`maximum`). A tie between same-signed values with different quanta is explicitly UNSPECIFIED. Spec `min-max-signed-zero`. *(pins)*
+9. 2026-12-16, owner decision, Option B. `orderDesc` is a stable descending sort: equal values keep their input order in both directions. Lean `sortIntsDesc` inserts in descending order instead of reversing `sortIntsAsc`. See [COLL-06, owner decision of 2026-12-16](#coll-06--stable-descending-order-owner-decision-of-2026-12-16-option-b). *(reverses the descending half of step 6)*
 
 Surviving semantics:
 - `div`/`mod` truncate toward zero (`-7 div 2` = `-3`, `-7 mod 2` = `-1`), shared with Lean `Int.tdiv`/`tmod`.
 - `div` is exact whenever the truncated quotient is representable.
 - `avg` is the exact mean rounded once; `sum` is the left-to-right Decimal128 sum.
 - `min`/`max` are IEEE minimum/maximum, with NaN propagating and the signed-zero rule.
-- `order` is stable and `orderDesc` reverses it.
+- `order` sorts ascending and `orderDesc` descending, and both are stable (step 9).
 - Probe: `min((0, -0)), max((-0, 0)), avg((1, 1e34, -1e34)), avg((1, 2))` → `-0, 0, 0.3333…3, 1.5`.
 - Lean keeps `Int` truncation for `avg` and `/`, a documented limitation (`lean/CoreTests` `CollectionBuiltins` test168/169; `KatLang.lean:24-26`).
 
@@ -5959,7 +5960,8 @@ Historical only:
 - `avg` as a floor quotient (1fe689e);
 - `avg` as `total / count` of the rounded running sum;
 - `div` as `Truncate(rounded x / y)`;
-- `order` as an unstable/runtime sort.
+- `order` as an unstable/runtime sort;
+- `orderDesc` as the exact reverse of `order`, ties included (step 6, superseded by step 9).
 
 ### G. The Math surface: prefix-only → prelude aliases; `Math.E` → `Math.Exp`; `Atan2`; `Round`
 
@@ -16852,6 +16854,8 @@ The owner approved strict separation of callable identity and value equality for
 
 This decision changes the mixed case of the earlier group rule. It preserves the prohibition on combining separate arguments into a new binding (Q-05), the common binder (Q-22) and numeric equality (Q-28). The [review log](constitution-review-log.md#repeated-names--option-c-approved-2026-12-16) records the implementation evidence at the decision date.
 
+**Implemented 2026-12-16.** Lean and C# implement the decision together, Lean first. `NeedBinder.bindName` keeps one group per repeated name, a callable identity or a counted value, and refuses the other kind as soon as an occurrence's projection shows it. The earlier check of a callable's value against the group's value and the list of waiting contributions are deleted from both evaluators. [NEED-04](constitution.md#law-need-04) states one current rule, and the canonical case `repeated-name-matches-definitions-by-identity` holds the decided program. The [review log](constitution-review-log.md#repeated-names--option-c-implemented-2026-12-16) records the outcomes before and after, the proofs and their limits.
+
 ## PAR-07 and FWD-02 — formula inputs by name only, owner decision of 2026-12-16
 
 The owner decided that a formula selects each input by its binding name. The target pattern determines how the argument is assembled. It never authorizes a differently named binding. The decision closes ledger question FD-F2, the *Open* note of [FWD-02](constitution.md#law-fwd-02), and supersedes the rule the ledger recorded as FD-F1. Lean, C# and the executable specification implement it in the change that records it.
@@ -16875,3 +16879,17 @@ The owner decided that an explicit call through a forwarding carrier is its targ
 5. **Migration.** A program that called a property through an inline carrier and then read it bare received a second evaluation. It now receives the call's result. Write the explicit call, as in `Call0({ A }), A()`, where a fresh evaluation is wanted.
 
 The decision applies M4★ OD-E, under which no alias owns an entry, to both spellings of a carrier. The [review log](constitution-review-log.md#inline-and-named-carriers-publish-alike--implemented-2026-12-16) records the evidence.
+
+## COLL-06 — stable descending order, owner decision of 2026-12-16 (Option B)
+
+The owner decided how `orderDesc` arranges equal numbers. The decision closes the unnumbered question of [COLL-06](constitution.md#law-coll-06). Lean, C# and the executable specification implement it in the change that records it.
+
+> `order` sorts numbers in ascending order. `orderDesc` sorts numbers in descending order. Both operations preserve the original relative order of equal-valued elements and retain every element's exact numeric representation.
+
+1. **Before the decision.** `orderDesc` reversed the complete result of `order`, so equal numbers came back in the opposite order: `orderDesc([2.0, 1, 2.00, 3])` gave `[3, 2.00, 2.0, 1]`, and sorting that result again gave `[3, 2.0, 2.00, 1]`. The spec case `order-is-stable` pinned this from 2026-09-15, and no decision recorded whether it was intended.
+2. **The decision.** The direction changes only the ordering of unequal values. Of two positions that compare equal, the earlier one always comes first. The program above gives `[3, 2.0, 2.00, 1]`, and sorting it again changes nothing. No representation is preferred: `orderDesc((0, -0))` is `[0, -0]` and `orderDesc((-0, 0))` is `[-0, 0]`.
+3. **Input order.** It is the order in which the collection presents its elements to the sort, including after a transformation such as `map`.
+4. **Unchanged.** The comparison relation, the number of duplicates, the one-list result, the element checks with their diagnostics, the demand order, budgets and cancellation. Infinities and NaN keep their places, NaN last in descending order, and the place of NaN stays a convention of the C# numeric type rather than a law. Equality, `.string`, `distinct`, `min` and `max` are as before.
+5. **Migration.** A program observes the change only where a descending sort meets equal numbers with different representations, as in `first(orderDesc([2.0, 1, 2.00])).string`, which was `'2.00'` and is `'2.0'`.
+
+Q-28 stays resolved on its own terms: it settled equality and the preservation of each representation, and left this arrangement undecided. The [review log](constitution-review-log.md#stable-descending-order--implemented-2026-12-17) records the evidence.

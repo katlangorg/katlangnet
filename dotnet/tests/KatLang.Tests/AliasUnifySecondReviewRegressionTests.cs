@@ -244,13 +244,23 @@ public sealed class AliasUnifySecondReviewRegressionTests
     }
 
     [Fact]
-    public async Task AnAnchorsOwnFailure_DemandsNoPendingValue()
+    public async Task ADefinitionBesideAFailingValue_IsAMixtureThatDemandsNeither()
     {
-        // The anchor's counted VALUE fails, so A's pending VALUE (trace(10)) is never demanded.
+        // NEED-04 (Option C): A's callable establishes the group, and the value-only occurrence is
+        // refused from its projection alone, so neither A's VALUE (trace(10)) nor the failing
+        // division (trace(7)) is demanded. (Until December 2026 the division was the anchor, and its
+        // failure was reported.)
         var outcome = await SixRouteAgreement.OnEveryRouteAsync("A = trace(10) - 3\nSame(x, x) = 0\nSame(A, trace(7) / 0)");
         Assert.Equal("err", outcome.Kind);
-        Assert.StartsWith("DivisionByZero:", outcome.Errors[0], StringComparison.Ordinal);
-        Assert.Equal(["trace(7)"], outcome.HostCalls);
+        Assert.StartsWith("TypeMismatch:", outcome.Errors[0], StringComparison.Ordinal);
+        Assert.Empty(outcome.HostCalls);
+
+        // In the other order the value-only first occurrence is demanded at its turn: its own
+        // failure propagates, and A is never reached.
+        var reversed = await SixRouteAgreement.OnEveryRouteAsync("A = trace(10) - 3\nSame(x, x) = 0\nSame(trace(7) / 0, A)");
+        Assert.Equal("err", reversed.Kind);
+        Assert.StartsWith("DivisionByZero:", reversed.Errors[0], StringComparison.Ordinal);
+        Assert.Equal(["trace(7)"], reversed.HostCalls);
     }
 
     [Fact]

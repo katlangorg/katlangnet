@@ -696,10 +696,10 @@ theorem structuralRead_sound (caps : NeedCapabilities EvalM) (hc : CapsSound cap
 def OptEnvValid (r : Option NeedEnv) (h : Array NeedCell) : Prop :=
   ∀ env, r = some env → ValidNeedEnv h env
 
-/-- NEED-04's binder state (ALIAS-UNIFY-1): its representatives AND every pending repeated-name
-    obligation — the cells an anchor will demand — are valid addresses. -/
+/-- NEED-04's binder state (Option C): its representatives are valid addresses. Its agreement
+    state — the comparison each repeated name's first occurrence chose — holds no address. -/
 def ValidBindState (h : Array NeedCell) (state : NeedBindState) : Prop :=
-  ValidNeedEnv h state.bound ∧ ∀ entry ∈ state.groups, ValidAddresses h entry.2.pending
+  ValidNeedEnv h state.bound
 
 /-- An optional binder state, valid when present. -/
 def OptStateValid (r : Option NeedBindState) (h : Array NeedCell) : Prop :=
@@ -710,10 +710,10 @@ variable {h h' : Array NeedCell}
 
 theorem ValidBindState.mono (g : h.size ≤ h'.size) {state : NeedBindState}
     (v : ValidBindState h state) : ValidBindState h' state :=
-  ⟨ValidNeedEnv.mono g v.1, fun entry m => ValidAddresses.mono g (v.2 entry m)⟩
+  ValidNeedEnv.mono g v
 
 theorem ValidBindState.empty : ValidBindState h {} :=
-  ⟨fun _ m => (by cases m), fun _ m => (by cases m)⟩
+  fun _ m => (by cases m)
 
 theorem ValidNeedEnv.rebind {env : NeedEnv} (v : ValidNeedEnv h env) {name : Ident} {address : Nat}
     (ha : address < h.size) : ValidNeedEnv h (env.rebind name address) := by
@@ -724,61 +724,15 @@ theorem ValidNeedEnv.rebind {env : NeedEnv} (v : ValidNeedEnv h env) {name : Ide
   subst m
   exact ha
 
-/-- A name's pending obligations are valid addresses. -/
-theorem ValidBindState.groupOf_pending {state : NeedBindState} (v : ValidBindState h state)
-    (name : Ident) : ValidAddresses h (state.groupOf name).pending := by
-  unfold NeedBindState.groupOf
-  cases hl : lookupAssoc name state.groups with
-  | none => intro a m; simp at m
-  | some g =>
-    obtain ⟨k, m⟩ := lookup_mem name state.groups g hl
-    exact v.2 (k, g) m
-
-theorem ValidBindState.setGroup {state : NeedBindState} (v : ValidBindState h state) (name : Ident)
-    {group : RepeatedGroup} (hg : ValidAddresses h group.pending) :
-    ValidBindState h (state.setGroup name group) := by
-  refine ⟨v.1, fun entry m => ?_⟩
-  simp only [NeedBindState.setGroup, List.mem_append, List.mem_filter, List.mem_singleton] at m
-  rcases m with ⟨m, _⟩ | rfl
-  · exact v.2 entry m
-  · exact hg
-
 theorem ValidBindState.withPlain {state : NeedBindState} (v : ValidBindState h state) (name : Ident)
     {address : Nat} (ha : address < h.size) : ValidBindState h (state.withPlain name address) :=
-  ⟨v.1.rebind ha, v.2⟩
+  ValidNeedEnv.rebind v ha
 
-theorem ValidBindState.withCallable {state : NeedBindState} (v : ValidBindState h state)
-    (name : Ident) {address : Nat} (ha : address < h.size) (identity : Algorithm) :
-    ValidBindState h (state.withCallable name address identity) := by
-  unfold NeedBindState.withCallable
-  dsimp only
-  have vb : ValidBindState h { state with bound :=
-      if (state.groupOf name).identity.isSome then state.bound else state.bound.rebind name address } := by
-    refine ⟨?_, v.2⟩
-    split
-    · exact v.1
-    · exact v.1.rebind ha
-  refine vb.setGroup name ?_
-  dsimp only
-  split
-  · exact v.groupOf_pending name
-  · exact ValidAddresses.append (v.groupOf_pending name) (fun a m => by
-      simp only [List.mem_singleton] at m
-      subst m
-      exact ha)
-
-theorem ValidBindState.withAnchor {state : NeedBindState} (v : ValidBindState h state)
-    (name : Ident) {address : Nat} (ha : address < h.size) (anchor : CountedResult) :
-    ValidBindState h (state.withAnchor name address anchor) := by
-  unfold NeedBindState.withAnchor
-  dsimp only
-  have vb : ValidBindState h { state with bound :=
-      if (state.groupOf name).identity.isSome then state.bound else state.bound.rebind name address } := by
-    refine ⟨?_, v.2⟩
-    split
-    · exact v.1
-    · exact v.1.rebind ha
-  exact vb.setGroup name (fun _ m => by cases m)
+/-- A repeated name's first occurrence: the state gains `address` as that name's representative. -/
+theorem ValidBindState.withFirst {state : NeedBindState} (v : ValidBindState h state)
+    (name : Ident) {address : Nat} (ha : address < h.size) (group : RepeatedGroup) :
+    ValidBindState h (state.withFirst name address group) :=
+  ValidNeedEnv.rebind v ha
 end BindState
 
 theorem Sound.throw_ {α : Type} {pre : Array NeedCell → Prop} {post : α → Array NeedCell → Prop}
@@ -860,26 +814,9 @@ private theorem mismatch_sound {pre : Array NeedCell → Prop} (family : Bool) (
   · exact none_state
   · exact Sound.throw_ _
 
-/-- NEED-04's data-anchor check demands only the cells it is given. -/
-theorem checkAnchor_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps) (name : Ident)
-    (anchor : CountedResult) (family : Bool) (cells : List Nat) :
-    Sound (fun h => ValidAddresses h cells) (NeedBinder.checkAnchor caps name anchor family cells)
-      (fun _ _ => True) := by
-  induction cells with
-  | nil => exact Sound.pure _ (fun _ _ => trivial)
-  | cons cell rest ih =>
-    unfold NeedBinder.checkAnchor
-    refine Sound.bind_t (fun _ _ _ g v => ValidAddresses.mono g v) (hc.whole cell)
-      (fun _ h => h cell List.mem_cons_self) (fun own => ?_)
-    split
-    · exact ih.weaken (fun _ h a m => h a (List.mem_cons_of_mem _ m)) (fun _ _ h => h)
-    · split
-      · exact Sound.pure _ (fun _ _ => trivial)
-      · exact Sound.throw_ _
-
-/-- One name occurrence (NEED-04, group-aware): the state gains a representative and pending
-    obligations from `address` only, so it stays valid from a valid `state` and `address`; the
-    channels touch only `address` and the name's valid pending cells. -/
+/-- One name occurrence (NEED-04, Option C): the state gains a representative from `address`
+    only, so it stays valid from a valid `state` and `address`; the channels touch only
+    `address`. -/
 theorem bindName_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps) (name : Ident)
     (address : Nat) (repeated : List Ident) (state : NeedBindState) (family : Bool) :
     Sound (fun h => address < h.size ∧ ValidBindState h state)
@@ -887,42 +824,26 @@ theorem bindName_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps) (na
   have hP := pre_mono address state
   unfold NeedBinder.bindName
   split
-  · dsimp only
-    refine Sound.bind_t hP (hc.callable address) (fun _ h => h.1) (fun identity? => ?_)
+  · refine Sound.bind_t hP (hc.callable address) (fun _ h => h.1) (fun identity? => ?_)
     cases identity? with
     | some identity =>
       dsimp only
       split
-      · exact mismatch_sound family _
-      · have tail : ∀ agreed : Bool, Sound
-            (fun h => (address < h.size ∧ ValidBindState h state) ∧ True)
-            (if agreed = true then pure (some (state.withCallable name address identity))
-              else (pure none : EvalM (Option NeedBindState))) OptStateValid := by
-          intro agreed
-          split
-          · exact Sound.pure _ (fun _ hp st he => by
-              cases he; exact hp.1.2.withCallable name hp.1.1 identity)
-          · exact none_state
-        split
-        · exact Sound.bind (mid := fun _ _ => True) hP
-            ((checkAnchor_sound caps hc name _ family [address]).weaken
-              (fun _ h a m => by simp only [List.mem_singleton] at m; subst m; exact h.1)
-              (fun _ _ h => h)) tail
-        · exact Sound.bind (mid := fun _ _ => True) hP (Sound.pure _ (fun _ _ => trivial)) tail
-    | none =>
-      dsimp only
-      refine Sound.bind_t hP (hc.whole address) (fun _ h => h.1) (fun own => ?_)
-      split
+      · exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2.withFirst name hp.1 _)
       · split
         · exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2)
         · exact mismatch_sound family _
-      · refine Sound.bind (mid := fun _ _ => True) hP
-          ((checkAnchor_sound caps hc name own family _).weaken
-            (fun _ h => h.2.groupOf_pending name) (fun _ _ h => h)) (fun agreed => ?_)
+      · exact mismatch_sound family _
+    | none =>
+      dsimp only
+      split
+      · exact mismatch_sound family _
+      · refine Sound.bind_t hP (hc.whole address) (fun _ h => h.1) (fun own => ?_)
         split
-        · exact Sound.pure _ (fun _ hp st he => by
-            cases he; exact hp.1.2.withAnchor name hp.1.1 own)
-        · exact none_state
+        · exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2)
+        · exact mismatch_sound family _
+      · refine Sound.bind_t hP (hc.whole address) (fun _ h => h.1) (fun own => ?_)
+        exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2.withFirst name hp.1 _)
   · exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2.withPlain name hp.1)
 
 /-- The generic source allocation at sound capabilities. -/
@@ -946,7 +867,7 @@ private theorem sources_mono (sources : List (NeedSource Nat)) (current : NeedBi
   | missing => trivial
 
 /-- **The binder.** At sound capabilities every pattern and every pattern level returns, when
-    it binds, a binder state whose every representative and pending obligation is a valid address
+    it binds, a binder state whose every representative is a valid address
     in the FINAL heap, from a valid supplied address / valid sources and a valid state so far;
     every run (failures and non-matches included) keeps the invariant. -/
 theorem binder_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps) (repeated : List Ident)

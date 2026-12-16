@@ -1005,7 +1005,7 @@ For `filter`, `map`, `order`, `orderDesc`, `count`, `contains`, `first`, `last`,
 
 - `order` sorts ascending
 - `orderDesc` sorts descending
-- Duplicates are preserved
+- Duplicates are preserved, and both sorts keep equal numbers in their original order, each with its own digits: `orderDesc([2.0, 1, 2.00])` is `[2.0, 2.00, 1]`
 - Collection-producing builtins return ONE list value at the call/property boundary. `X.order` returns `[1, 2, 3]`, not direct top-level `1, 2, 3` and not a sequence value. Use caller-site spread, `X.order*`, when the surrounding context needs the ordered items as an item supply (spread opens the one list boundary).
 - Each top-level element must be exactly one atomic numeric value
 - The one collection argument is opened one level (a lone grouped sequence value or a lone exact list alike); sequence values inside that collection are not recursively flattened. `order((3, 4, 2, 1))` is valid and returns `[1, 2, 3, 4]`, while `order(3, 4, 2, 1)` is a four-argument arity error and `order(((3, 4), (2, 1)))` is invalid because each element is a sequence value; list elements are likewise invalid.
@@ -1196,7 +1196,7 @@ True conditional algorithms are literal/mixed matching or multi-clause families 
     Else(1, (a, b)) = a
     Else(c, (a, b)) = b
 
-- Matching inspects the call's arguments from left to right against each clause's patterns: a literal or structural position evaluates its argument, a repeated-name position first compares the definitions its arguments name and evaluates them only once a plain value takes part, while a plain binder binds its argument without evaluating it, so an argument the selected clause never inspects or uses is never evaluated (with `G(0, y) = 0` and `G(x, y) = x`, `G(0, 1 / 0)` is `0`).
+- Matching inspects the call's arguments from left to right against each clause's patterns: a literal or structural position evaluates its argument, a repeated-name position first asks its argument for the definition it names and evaluates the argument only when it names none, since a definition is compared as itself and never by its value, while a plain binder binds its argument without evaluating it, so an argument the selected clause never inspects or uses is never evaluated (with `G(0, y) = 0` and `G(x, y) = x`, `G(0, 1 / 0)` is `0`).
 - A branch pattern must match both the structure (arity, nesting) and any literal positions.
 - Binder patterns match any subvalue at their position and bind it locally for that branch body.
 - Every branch is self-contained: names used from the pattern must come from that branch's own pattern. A branch body must not rely on binders introduced by a different branch.
@@ -1210,7 +1210,7 @@ True conditional algorithms are literal/mixed matching or multi-clause families 
 
 ### Supported pattern forms
 
-- Repeated binder names impose structural equality constraints: in `Equal(x, x)` or `SamePair((x, x))`, every occurrence must agree, and the name binds to the first occurrence that names a definition, else to the first plain value (with `A = 1.50`, `Equal(1.5, A)` binds `A`, so `x.string` is `'1.50'`). Arguments that name the same definition match without being computed (with `Bad = 1 / 0`, `Equal(Bad, Bad)` matches without evaluating `Bad`), and arguments naming two different definitions never match, even with equal values (with `A = 7` and `D = 7`, `Equal(A, D)` falls through to the next clause); once a plain value takes part, every occurrence must supply its own value (a bare callable such as `Inc` passed to `Equal(Inc, 1)` is an error, not a match). Do not repeat a name when any occurrence is a collecting binding.
+- Parameter names establish binding relationships between argument positions. Different names establish independent bindings (`G(x, y, x)` constrains only its first and third arguments). Repeated names establish a single binding constrained by all corresponding arguments: in `Equal(x, x)` or `SamePair((x, x))`, every occurrence must agree, and the name binds its first occurrence whole (`Equal(1.50, 1.5)` binds `1.50`, so `x.string` is `'1.50'`). The arguments of one repeated name agree in ONE kind. Arguments that name the same definition match without being computed (with `Bad = 1 / 0`, `Equal(Bad, Bad)` matches without evaluating `Bad`), and arguments naming two different definitions never match, even with equal values (with `A = 7` and `D = 7`, `Equal(A, D)` falls through to the next clause). Plain values match when `==` says so. A definition never matches a plain value, in either order and whatever it would compute (`Equal(A, 7)` and `Equal(7, A)` fall through to the next clause; `Equal(A(), 7)` matches, because the call `A()` passes the computed value). Do not repeat a name when any occurrence is a collecting binding.
 - Binder / variable pattern: `a` — matches any value at that position and binds it for that branch body. A binder may be unused in the body; this is the preferred way to intentionally ignore parameters.
 - Integer literal pattern: `0`, `1`, `-1` — matches only that exact integer at that position.
 - String literal pattern: `'apples'`, `'LV'` — matches only that exact string (case-sensitive) at that position.
@@ -1426,7 +1426,7 @@ BETTER — specific branch first:
 - If a callable works with no arguments, using its name alone reads its cached value, even if it declares optional or collecting parameters; use `Fun()` to evaluate it again and get a fresh value. This holds in EVERY expression position — an operator or comparison operand, a list element, a selection (`Pair[0]` and `first(Pair)` read the same value), a spread, a Math argument, a formula — so with `Roll(*bonus) = randomInt(1, 7) + bonus.sum`, `Roll == Roll` is `true`. A definition whose whole body is the name, `Alias = Count`, is another name for that callable: `Alias` alone is its value — the very value `Count` itself remembers, never a second one — and `Alias(7, 8)` counts like `Count(7, 8)`. Only a callable that REQUIRES an argument (`Inc(x)`, `Head(first, *rest)`) is turned into an implicit call where its bare name appears.
 - `tick()` is the zero-argument diagnostic counter: each run starts at zero and every actual execution returns the next count (`tick(), tick()` is `1`, `2`). Use it only to observe evaluation — whether a property is cached (`A = tick()` makes `A + A` `2` and `A() + A()` `3`), whether an argument is computed, or in which order calls run — never as data. Always write the call `tick()`: bare `tick` is the operation itself (fine for `T = tick` or passing it to a higher-order algorithm), but using it as a number is an error, and `tick(x)` is an argument-count error.
 - NAMES FOR DEFINITIONS (M4★): `A = P` (also `A = Lib.Sub`, `A = (P)`) makes `A` ANOTHER NAME for the whole definition `P` — its members (`A.Q` is `P.Q`), `open A` (P's public members), calls (`A(3)` is `P(3)`, `A()` a fresh `P()`) and its ONE cached value (`A` and `P` are computed once together; an alias never keeps a value of its own). Writing braces, `A = { P }`, or adding helpers beside the name makes a SEPARATE definition that hands its calls on to `P` but has only its own members (`{ P }.Q` never reaches `P.Q`). A call handed on this way is `P`'s own fresh call whether the braces have a name or are written inline as an argument: with `Call0(f) = f()`, `Call0({ P })` behaves exactly as `Call0(B)` with `B = { P }`, and a first such call may establish `P`'s cached value (a calculation in braces, `{ P + 1 }`, is an ordinary block that reads `P`). Generate `A = P` for a plain second name; generate braces only when a separate definition is intended. A parameter-rooted path `A = b.G` names the member `G` of whatever `b` is at run time, never an inferred input `G`.
-- A REPEATED parameter name (`Same(x, x)`) matches two arguments that name the same definition without computing them, rejects two different definitions even with equal values (`A = 7`, `D = 7`: `Same(A, D)` does not match), and compares values once a plain value takes part (`Same(A, 7)` matches). Do not use a repeated name to compare two separately named constants by value; compare them with `==`.
+- A REPEATED parameter name (`Same(x, x)`) matches two arguments that name the same definition without computing them, rejects two different definitions even with equal values (`A = 7`, `D = 7`: `Same(A, D)` does not match), and never matches a definition with a plain value (`Same(A, 7)` and `Same(7, A)` do not match; `Same(A(), 7)` does, because the call `A()` passes the computed value). Do not use a repeated name to compare what definitions compute; compare the values with `==`, as in `Equal(x, y) = x == y`.
 - `Fun()` always invokes freshly, without using an established property-cache entry. Its owning success may establish an empty entry; later calls never replace it (CACHE-PUB-1). It does not recursively force nested property references to bypass their caches. To request fresh nested values, write the nested calls explicitly with `()`: `B = A, A` keeps cached/property-style `A` inside `B()`, while `C = A(), A()` asks for fresh `A` values inside `C()`.
 
 ## Math Usage
@@ -1700,7 +1700,7 @@ Without trailing output, `Order` has no direct result — use `Order.Total(25, 4
     Abs = if(x >= 0, x, -x)
     Abs(-5)
 
-Repeated parameter names use one group-aware compatibility rule over independently supplied arguments: at every occurrence the binder first asks the argument for the definition it names; arguments naming definitions must name the SAME definition (including captured activations) and are matched without computing them; once a plain value takes part, every occurrence must supply its own value and all values must agree. A bare callable that needs arguments, or an argument whose evaluation fails, then supplies no value: the call reports that argument's own error, and another occurrence never stands in for it or pairs its value with that callable. Distinct definitions with equal values reject even with two occurrences; repeated references to one definition remain valid without being demanded. Traverse inspecting patterns left to right; an identity conflict precedes later patterns and every value demand. A collector binds a lazy slice and its whole VALUE demand materializes every item left to right. Direct and forwarded invoking slots select the same callable. Forwarding transfers cells or collector slices without forcing; selecting CALLABLE identity adds no VALUE demand. Value slots, including reduce.initial, read the bound value.
+Repeated parameter names establish one binding constrained by all corresponding, independently supplied arguments, and those arguments agree in ONE kind: at every occurrence the binder first asks the argument for the definition it names; arguments naming definitions must name the SAME definition (including captured activations) and are matched by that identity alone, without computing them; arguments naming no definition each supply their own value, and all values must agree; a definition beside a plain value is rejected in either order, as soon as the second kind is seen and before that argument is computed, even when the definition would compute an equal value. The name binds its first occurrence whole: another occurrence never stands in for it or pairs its value with that callable. An argument whose evaluation fails reports its own error when its value is demanded. Distinct definitions with equal values reject even with two occurrences; repeated references to one definition remain valid without being demanded. Traverse inspecting patterns left to right; the first incompatibility reached precedes later patterns and their value demands. A collector binds a lazy slice and its whole VALUE demand materializes every item left to right. Direct and forwarded invoking slots select the same callable. Forwarding transfers cells or collector slices without forcing; selecting CALLABLE identity adds no VALUE demand. Value slots, including reduce.initial, read the bound value.
 
 Model-C execution: ordinary arguments are suspended computations in the caller environment. Plain parameter binding, aliases and forwarding do not evaluate VALUE. First VALUE demand evaluates once; later reads share success or failure. CALLABLE projection does not force VALUE, and each actual invocation is fresh. Wrong arity precedes ordinary demand; arbitrary explicit spread may evaluate during supply formation. Demanding a collector's VALUE materializes all its top-level items. A list literal forms explicit spreads during construction and evaluates ordinary positions on demand. Conditional clauses share one supply and inspect patterns in written order. `if` uses the same cells as an ordinary selector. Closed-list blocked lifting, including Math, remains runtime zero-argument demand (Q-15); directly written undeclared names and incompatible bare forwarding remain static errors. Effects and random draws follow first-demand order. A scalar value cannot supply a callable.
 
@@ -2294,16 +2294,16 @@ Regenerate this block from the repo root with:
     5
     5
 
-[repeated-name-is-a-constraint-not-a-merge] A repeated parameter name is a constraint over arguments that are each supplied independently, never a way to combine them. Arguments that name an algorithm must name the same one; as soon as one occurrence is a plain value, every occurrence must supply its own value, and the values must be equal. `Inc` passed without arguments has no value (reading it as one is an arity error), so `P(Inc, 1)` and `P(1, Inc)` both fail with that error: the value 1 is never paired with Inc's callable. An argument whose evaluation fails reports its own error, and another occurrence's value never stands in for it. When equal values arrive together with a callable, the callable accompanies its own argument's value.
+[repeated-name-is-a-constraint-not-a-merge] A repeated parameter name is a constraint over arguments that are each supplied independently, never a way to combine them. Arguments that name an algorithm must all name the same one, and arguments that are plain values must all be equal. An algorithm and a plain value never agree: `P(Inc, 1)` and `P(1, Inc)` are type mismatches, so the value 1 is never paired with Inc's callable, and `Q(Bad, 7)` is a type mismatch that never runs `Bad`. Where a second clause exists, such a pair simply does not match the first (`E(Bad, 7)` is false). A call result is a plain value, and an argument whose evaluation fails reports its own error — `Q(Bad(), 7)` divides by zero — which another occurrence's value never replaces. The binding of a successful repeated name is its first argument, complete: `P(Inc, Inc)` can call it, and `P(A, A)` reads A's value and calls A.
 
     Inc(y) = y + 1
     P(x, x) = x, x(5)
 
     P(Inc, 1)
 
-  Fails with an evaluation error (arity).
+  Fails with an evaluation error (type).
 
-[repeated-equal-values-require-one-callable-identity] Repeated callable contributions must have the same callable identity (declaration and captured lexical activations), and as soon as a plain value takes part, every contribution's own value must be equal to it. Equal zero-argument values do not make A and B interchangeable: A(1) is 5 while B(1) is 6. Both argument orders therefore reject, including with just two occurrences. One callable plus an equal value remains valid.
+[repeated-equal-values-require-one-callable-identity] Repeated callable contributions must have the same callable identity (declaration and captured lexical activations). Equal zero-argument values do not make A and B interchangeable: A(1) is 5 while B(1) is 6. Both argument orders therefore reject, including with just two occurrences and around a collector. A callable is never compared through its value, so one callable beside an equal plain value rejects as well.
 
     A(*xs) = 5
     B(*xs) = 5 + xs.count
@@ -2415,7 +2415,7 @@ Regenerate this block from the repo root with:
 
   Rejected by the parser: "has no formula-lifting signature ..."
 
-[repeated-name-wrapper-keeps-independent-arguments] Who supplies the occurrences of a repeated name decides what is checked. `Both(a, b) = Common(a, b)` passes two independently supplied arguments, so Common still checks them: `Both(7, 7)` is 7 and `Both(7, 8)` fails as `Common(7, 8)` does. `Some = Common` is a callable alias: calling Some calls Common itself, with its own two independent arguments, so `Some(9, 9)` is 9 and `Some(9, 8)` fails the same way. `Twice(v) = Common(v, v)` writes one binding into both occurrences, and a formula such as `[Common][0]` forwards one binding by name in exactly the same way, so `Twice(8)` is 8.
+[repeated-name-wrapper-keeps-independent-arguments] Who supplies the occurrences of a repeated name decides what is checked. `Both(a, b) = Common(a, b)` passes two independently supplied arguments, so Common still checks them: `Both(7, 7)` is 7 and `Both(7, 8)` fails as `Common(7, 8)` does. `Some = Common` is a callable alias: calling Some calls Common itself, with its own two independent arguments, so `Some(9, 9)` is 9 and `Some(9, 8)` fails the same way. `Twice(v) = Common(v, v)` writes one binding into both occurrences, and a formula such as `[Common][0]` forwards one binding by name in exactly the same way, so `Twice(8)` is 8. Forwarding keeps what each argument is: a definition handed on beside a number is still a definition beside a value, which never agree (`Alias(Bad, 7)` is a type mismatch and never divides), while a call result handed on is a value (`Alias(Bad(), 7)` divides by zero).
 
     Common(x, x) = x
     Both(a, b) = Common(a, b)
@@ -2604,21 +2604,50 @@ Regenerate this block from the repo root with:
     9
     9
 
-[repeated-name-matches-definitions-by-identity] A repeated parameter name first asks each argument for the definition it names. Two arguments naming the SAME definition match by identity, without computing it (`Same(A, A)`, and even `Same(Bad, Bad)` with `Bad = 1 / 0`). Two DIFFERENT definitions never match, even when their values are equal (`Same(A, D)` is not the first clause, so the family takes the second). Once a plain value takes part, every argument's own value must equal it: `Same(A, 7)` computes `A` and compares, and `Same(Bad, 7)` fails with Bad's own division by zero.
+[repeated-name-matches-definitions-by-identity] Parameter names say how argument positions are related. Different names are independent bindings (`Add(A, A)` is 14), and a repeated name is ONE binding that every argument given for it must agree with. They agree in one of two ways. Either every argument names the SAME definition, which is decided without computing it (`Same(A, A)`, the transparent reference `Same(A, Alias)`, and even `Same(Bad, Bad)` with `Bad = 1 / 0`), or every argument is a plain value and the values are equal (`Same(7, 7)`). A call such as `A()` is its result, a plain value, so `Same(A(), 7)` matches. A definition and a value never agree, in either order, even when the definition would compute that value: `Same(A, 7)`, `Same(7, A)` and `Same(A, A())` fall through to the second clause, and with `Bad = 1 / 0` so do `Same(Bad, 7)` and `Same(7, Bad)`, without dividing. Two DIFFERENT definitions never match either, however equal their values (`Same(A, B)`), and a braced carrier is a definition of its own (`Same(A, Carrier)`). To compare what two definitions compute, compare values: `Equal(A, B)` is true, and the literal pattern in `IsSeven(A)` asks for A's value. With only `P(x, x) = x` there is no second clause, so `P(A, 7)` and `P(A, B)` are type mismatches and `P(7, 8)` is an arity mismatch.
 
     A = 7
-    D = 7
+    B = 7
+    Alias = A
+    Carrier = { A }
+
     Same(x, x) = true
     Same(x, y) = false
+    IsSeven(7) = true
+    IsSeven(x) = false
+    Equal(x, y) = x == y
+    Add(x, y) = x + y
 
-    Same(A, A)
-    Same(A, D)
     Same(A, 7)
+    Same(7, A)
+    Same(A, A())
+    Same(A(), 7)
+    Same(A, A)
+    Same(A, B)
+    Same(A, Alias)
+    Same(A, Carrier)
+    Same(7, 7)
+    Same(7, 8)
+    IsSeven(A)
+    Equal(A, B)
+    Add(1, 1)
+    Add(A, A)
 
   Displays:
+    false
+    false
+    false
+    true
     true
     false
     true
+    false
+    true
+    false
+    true
+    true
+    2
+    14
 
 [open-through-a-reference-opens-the-target] `open Alias` opens the public members of what `Alias` names — `Lib` itself — so `open Alias, Lib` is one provider written twice and `K` is Lib's 7. A braced carrier is different: `C = { public Own = 5 ⏎ Lib }` opens only its own public member `Own`, so `K` stays an input of `P`.
 

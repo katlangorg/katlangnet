@@ -373,25 +373,18 @@ theorem env_rebind (n : Ident) {t : Table} {e1 e2 : NeedEnv} {a1 a2 : Nat} (he :
       (e2.filter (fun entry => entry.fst != n) ++ [(n, a2)]) :=
   Rel2.append (env_filter n he) (Rel2.cons ⟨rfl, ha⟩ Rel2.nil)
 
-/-- Corresponding agreement states of one repeated name (NEED-04, group-aware): the same first
-    identity and data anchor, the pending obligations at corresponding cells. -/
-def GroupCorr (t : Table) (g1 g2 : RepeatedGroup) : Prop :=
-  g1.identity = g2.identity ∧ g1.anchor = g2.anchor ∧ Cells t g1.pending g2.pending
-
-theorem group_mono {t t' : Table} (h : Extends t t') {g1 g2 : RepeatedGroup} (hg : GroupCorr t g1 g2) :
-    GroupCorr t' g1 g2 :=
-  ⟨hg.1, hg.2.1, cells_mono h hg.2.2⟩
-
-/-- Corresponding binder states: corresponding representatives and, name for name in the same
-    order, corresponding agreement states. -/
+/-- Corresponding binder states: corresponding representatives and the SAME agreement states.
+    Under NEED-04's Option C an agreement state is the comparison a repeated name's first
+    occurrence chose — a callable identity or a counted VALUE — and holds no cell, so the two
+    runs' agreement states are equal, name for name in the same order. -/
 def StateCorr (t : Table) (s1 s2 : NeedBindState) : Prop :=
-  EnvCorr t s1.bound s2.bound ∧ Rel2 (fun x y => x.1 = y.1 ∧ GroupCorr t x.2 y.2) s1.groups s2.groups
+  EnvCorr t s1.bound s2.bound ∧ s1.groups = s2.groups
 
 theorem state_mono {t t' : Table} (h : Extends t t') {s1 s2 : NeedBindState} (hs : StateCorr t s1 s2) :
     StateCorr t' s1 s2 :=
-  ⟨env_mono h hs.1, Rel2.imp (fun _ _ hab => ⟨hab.1, group_mono h hab.2⟩) hs.2⟩
+  ⟨env_mono h hs.1, hs.2⟩
 
-theorem state_empty (t : Table) : StateCorr t {} {} := ⟨Rel2.nil, Rel2.nil⟩
+theorem state_empty (t : Table) : StateCorr t {} {} := ⟨Rel2.nil, rfl⟩
 
 /-- Corresponding binder-state outcomes: both non-matches, or corresponding states. -/
 def OptStateCorr (t : Table) : Option NeedBindState → Option NeedBindState → Prop
@@ -399,88 +392,23 @@ def OptStateCorr (t : Table) : Option NeedBindState → Option NeedBindState →
   | some e1, some e2 => StateCorr t e1 e2
   | _, _ => False
 
-theorem groups_lookup (n : Ident) {t : Table} : ∀ {g1 g2 : Assoc Ident RepeatedGroup},
-    Rel2 (fun x y => x.1 = y.1 ∧ GroupCorr t x.2 y.2) g1 g2 →
-    (lookupAssoc n g1 = none ∧ lookupAssoc n g2 = none) ∨
-      ∃ a b, lookupAssoc n g1 = some a ∧ lookupAssoc n g2 = some b ∧ GroupCorr t a b
-  | [], [], Rel2.nil => Or.inl ⟨rfl, rfl⟩
-  | (k1, a1) :: r1, (k2, a2) :: r2, Rel2.cons ⟨hk, ha⟩ hr => by
-      simp only at hk ha
-      subst hk
-      simp only [lookupAssoc]
-      by_cases hn : n = k1
-      · simp only [hn, ↓reduceIte]; exact Or.inr ⟨a1, a2, rfl, rfl, ha⟩
-      · simp only [hn, ↓reduceIte]; exact groups_lookup n hr
-
 theorem state_groupOf (n : Ident) {t : Table} {s1 s2 : NeedBindState} (hs : StateCorr t s1 s2) :
-    GroupCorr t (s1.groupOf n) (s2.groupOf n) := by
+    s1.groupOf n = s2.groupOf n := by
   unfold NeedBindState.groupOf
-  rcases groups_lookup n hs.2 with ⟨l1, l2⟩ | ⟨a, b, l1, l2, hab⟩
-  · rw [l1, l2]; exact ⟨rfl, rfl, Rel2.nil⟩
-  · rw [l1, l2]; exact hab
-
-theorem groups_filter (n : Ident) {t : Table} : ∀ {g1 g2 : Assoc Ident RepeatedGroup},
-    Rel2 (fun x y => x.1 = y.1 ∧ GroupCorr t x.2 y.2) g1 g2 →
-    Rel2 (fun x y => x.1 = y.1 ∧ GroupCorr t x.2 y.2)
-      (g1.filter (fun entry => entry.fst != n)) (g2.filter (fun entry => entry.fst != n))
-  | [], [], Rel2.nil => Rel2.nil
-  | (k1, a1) :: r1, (k2, a2) :: r2, Rel2.cons ⟨hk, ha⟩ hr => by
-      simp only at hk ha
-      subst hk
-      by_cases hn : k1 = n
-      · simp only [List.filter_cons, hn, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        exact groups_filter n hr
-      · have hb : (k1 != n) = true := by simpa using hn
-        simp only [List.filter_cons, hb, ↓reduceIte]
-        exact Rel2.cons ⟨rfl, ha⟩ (groups_filter n hr)
-
-theorem state_setGroup (n : Ident) {t : Table} {s1 s2 : NeedBindState} {g1 g2 : RepeatedGroup}
-    (hs : StateCorr t s1 s2) (hg : GroupCorr t g1 g2) : StateCorr t (s1.setGroup n g1) (s2.setGroup n g2) :=
-  ⟨hs.1, Rel2.append (groups_filter n hs.2) (Rel2.cons ⟨rfl, hg⟩ Rel2.nil)⟩
+  rw [hs.2]
 
 theorem state_withPlain (n : Ident) {t : Table} {s1 s2 : NeedBindState} {a1 a2 : Nat}
     (hs : StateCorr t s1 s2) (ha : Addr t a1 a2) : StateCorr t (s1.withPlain n a1) (s2.withPlain n a2) :=
   ⟨env_rebind n hs.1 ha, hs.2⟩
 
-theorem state_withCallable (n : Ident) {t : Table} {s1 s2 : NeedBindState} {a1 a2 : Nat}
-    (hs : StateCorr t s1 s2) (ha : Addr t a1 a2) (i : Algorithm) :
-    StateCorr t (s1.withCallable n a1 i) (s2.withCallable n a2 i) := by
-  obtain ⟨hid, han, hpend⟩ := state_groupOf n hs
-  unfold NeedBindState.withCallable
-  dsimp only
-  apply state_setGroup
-  · refine ⟨?_, hs.2⟩
-    show EnvCorr t (if (s1.groupOf n).identity.isSome then s1.bound else s1.bound.rebind n a1)
-      (if (s2.groupOf n).identity.isSome then s2.bound else s2.bound.rebind n a2)
-    rw [hid]
-    split
-    · exact hs.1
-    · exact env_rebind n hs.1 ha
-  · refine ⟨?_, han, ?_⟩
-    · show ((s1.groupOf n).identity <|> some i) = ((s2.groupOf n).identity <|> some i)
-      rw [hid]
-    · show Cells t (if (s1.groupOf n).anchor.isSome then (s1.groupOf n).pending else (s1.groupOf n).pending ++ [a1])
-        (if (s2.groupOf n).anchor.isSome then (s2.groupOf n).pending else (s2.groupOf n).pending ++ [a2])
-      rw [han]
-      split
-      · exact hpend
-      · exact Rel2.append hpend (Rel2.cons ha Rel2.nil)
-
-theorem state_withAnchor (n : Ident) {t : Table} {s1 s2 : NeedBindState} {a1 a2 : Nat}
-    (hs : StateCorr t s1 s2) (ha : Addr t a1 a2) (v : CountedResult) :
-    StateCorr t (s1.withAnchor n a1 v) (s2.withAnchor n a2 v) := by
-  obtain ⟨hid, -, -⟩ := state_groupOf n hs
-  unfold NeedBindState.withAnchor
-  dsimp only
-  apply state_setGroup
-  · refine ⟨?_, hs.2⟩
-    show EnvCorr t (if (s1.groupOf n).identity.isSome then s1.bound else s1.bound.rebind n a1)
-      (if (s2.groupOf n).identity.isSome then s2.bound else s2.bound.rebind n a2)
-    rw [hid]
-    split
-    · exact hs.1
-    · exact env_rebind n hs.1 ha
-  · exact ⟨hid, rfl, Rel2.nil⟩
+/-- A repeated name's first occurrence at corresponding cells, choosing the same comparison. -/
+theorem state_withFirst (n : Ident) {t : Table} {s1 s2 : NeedBindState} {a1 a2 : Nat}
+    (hs : StateCorr t s1 s2) (ha : Addr t a1 a2) (g : RepeatedGroup) :
+    StateCorr t (s1.withFirst n a1 g) (s2.withFirst n a2 g) := by
+  refine ⟨env_rebind n hs.1 ha, ?_⟩
+  show s1.groups.filter (fun entry => entry.fst != n) ++ [(n, g)]
+    = s2.groups.filter (fun entry => entry.fst != n) ++ [(n, g)]
+  rw [hs.2]
 
 /-! ## Corresponding capability records -/
 
@@ -505,27 +433,6 @@ theorem CapCorr.structuralRead {R : StateRel} {k1 k2 : NeedCapabilities EvalM} (
 
 /-! ## The simulation of the binder core -/
 
-/-- NEED-04's data-anchor check, simulated: corresponding cells give equal outcomes. -/
-theorem checkAnchor_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R k1 k2)
-    (name : Ident) (anchor : CountedResult) (family : Bool) :
-    ∀ (t : Table) (c1 c2 : List Nat), Cells t c1 c2 →
-      Sim R (fun _ v w => v = w) t (NeedBinder.checkAnchor k1 name anchor family c1)
-        (NeedBinder.checkAnchor k2 name anchor family c2)
-  | t, [], [], Rel2.nil => sim_pure R _ t true true rfl
-  | t, a :: as, b :: bs, Rel2.cons hab hr => by
-    simp only [NeedBinder.checkAnchor]
-    refine sim_bind R ValCorr (fun _ v w => v = w) t _ _ _ _ (hk.whole t a b hab) ?_
-    intro t1 v w x1 hvw
-    obtain ⟨hvw, -⟩ := hvw
-    subst hvw
-    by_cases hag : (v == anchor) = true
-    · simp only [hag, ↓reduceIte]
-      exact checkAnchor_sim R k1 k2 hk name anchor family t1 as bs (cells_mono x1 hr)
-    · simp only [hag, Bool.false_eq_true, ↓reduceIte]
-      cases family
-      · exact sim_throw R _ t1 _
-      · exact sim_pure R _ t1 false false rfl
-
 /-- ONE NAME OCCURRENCE, simulated: corresponding cells and binder states give corresponding runs,
     repeated or not, in either mode. -/
 theorem name_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R k1 k2)
@@ -534,9 +441,7 @@ theorem name_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R
     Sim R OptStateCorr t (NeedBinder.bindName k1 name a1 repeated b1 family)
       (NeedBinder.bindName k2 name a2 repeated b2 family) := by
   by_cases hr : repeated.contains name = true
-  · obtain ⟨hid, han, hpend⟩ := state_groupOf name hb
-    have hconf : ∀ i, (b1.groupOf name).conflictsWith i = (b2.groupOf name).conflictsWith i := by
-      intro i; simp only [RepeatedGroup.conflictsWith, hid]
+  · have hgroup := state_groupOf name hb
     have mismatch : ∀ (t' : Table) (e : Error),
         Sim R OptStateCorr t' (NeedBinder.repeatedMismatch family e : EvalM (Option NeedBindState))
           (NeedBinder.repeatedMismatch family e) := by
@@ -552,59 +457,39 @@ theorem name_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R
     subst hcc
     have hb1 := state_mono x1 hb
     have ha1 : Addr t1 a1 a2 := x1 _ ha
+    rw [hgroup]
     cases c with
     | some identity =>
       simp only
-      rw [hconf identity]
-      by_cases hcf : (b2.groupOf name).conflictsWith identity = true
-      · simp only [hcf, ↓reduceIte]
-        exact mismatch t1 _
-      · simp only [hcf, Bool.false_eq_true, ↓reduceIte]
-        rw [han]
-        cases hanc : (b2.groupOf name).anchor with
-        | some anchor =>
-          simp only
-          refine sim_bind R (fun _ v w => v = w) OptStateCorr t1 _ _ _ _
-            (checkAnchor_sim R k1 k2 hk name anchor family t1 [a1] [a2] (Rel2.cons ha1 Rel2.nil)) ?_
-          intro t2 g g' x2 hgg
-          subst hgg
-          cases g
-          · exact sim_pure R OptStateCorr t2 none none trivial
-          · exact sim_pure R OptStateCorr t2 _ _ (state_withCallable name (state_mono x2 hb1) (x2 _ ha1) identity)
-        | none =>
-          simp only
-          refine sim_bind R (fun _ v w => v = w) OptStateCorr t1 _ _ _ _ (sim_pure R _ t1 true true rfl) ?_
-          intro t2 g g' x2 hgg
-          subst hgg
-          cases g
-          · exact sim_pure R OptStateCorr t2 none none trivial
-          · exact sim_pure R OptStateCorr t2 _ _ (state_withCallable name (state_mono x2 hb1) (x2 _ ha1) identity)
+      rcases b2.groupOf name with _ | (earlier | anchor)
+      · exact sim_pure R OptStateCorr t1 _ _ (state_withFirst name hb1 ha1 _)
+      · simp only
+        by_cases hsame : sameRepeatedCallableIdentity earlier identity = true
+        · simp only [hsame, ↓reduceIte]
+          exact sim_pure R OptStateCorr t1 _ _ hb1
+        · simp only [hsame, Bool.false_eq_true, ↓reduceIte]
+          exact mismatch t1 _
+      · exact mismatch t1 _
     | none =>
       simp only
-      refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.whole t1 a1 a2 ha1) ?_
-      intro t2 own own' x2 ho
-      obtain ⟨ho, -⟩ := ho
-      subst ho
-      have hb2 := state_mono x2 hb1
-      have ha2 : Addr t2 a1 a2 := x2 _ ha1
-      rw [han]
-      cases hanc : (b2.groupOf name).anchor with
-      | some anchor =>
-        simp only
+      rcases b2.groupOf name with _ | (earlier | anchor)
+      · simp only
+        refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.whole t1 a1 a2 ha1) ?_
+        intro t2 own own' x2 ho
+        obtain ⟨ho, -⟩ := ho
+        subst ho
+        exact sim_pure R OptStateCorr t2 _ _ (state_withFirst name (state_mono x2 hb1) (x2 _ ha1) _)
+      · exact mismatch t1 _
+      · simp only
+        refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.whole t1 a1 a2 ha1) ?_
+        intro t2 own own' x2 ho
+        obtain ⟨ho, -⟩ := ho
+        subst ho
         by_cases hag : (own == anchor) = true
         · simp only [hag, ↓reduceIte]
-          exact sim_pure R OptStateCorr t2 _ _ hb2
+          exact sim_pure R OptStateCorr t2 _ _ (state_mono x2 hb1)
         · simp only [hag, Bool.false_eq_true, ↓reduceIte]
           exact mismatch t2 _
-      | none =>
-        simp only
-        refine sim_bind R (fun _ v w => v = w) OptStateCorr t2 _ _ _ _
-          (checkAnchor_sim R k1 k2 hk name own family t2 _ _ (cells_mono (extends_trans x1 x2) hpend)) ?_
-        intro t3 g g' x3 hgg
-        subst hgg
-        cases g
-        · exact sim_pure R OptStateCorr t3 none none trivial
-        · exact sim_pure R OptStateCorr t3 _ _ (state_withAnchor name (state_mono x3 hb2) (x3 _ ha2) own)
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k1 name a1 repeated b1 family hr',
       BinderCore.core_plain_name_is_pure k2 name a2 repeated b2 family hr']

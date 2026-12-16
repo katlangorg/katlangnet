@@ -325,11 +325,20 @@ public partial class SharedValueGraphComplexityTests
         Assert.True(unequal.IsError);
         Assert.IsType<EvalError.BadArity>(Innermost(unequal.Error));
 
-        // Different emitted counts are decided before any value comparison.
-        var (counts, countsBudget, _) = RunObserved(LargeProgram("Same(v, v) = 1\nSame(W, (W, W))"));
+        // Different emitted counts are decided before any value comparison. `W()` passes W's value.
+        var (counts, countsBudget, _) = RunObserved(LargeProgram("Same(v, v) = 1\nSame(W(), (W, W))"));
         Assert.True(counts.IsError);
         Assert.IsType<EvalError.BadArity>(Innermost(counts.Error));
         Assert.Equal(0, countsBudget.ConsumedStructuralWorkUnits);
+
+        // The definition W itself beside a value is a mixture (NEED-04, Option C): refused from the
+        // two projections, so nothing is compared.
+        var (mixture, mixtureBudget, _) = RunObserved(LargeProgram("Same(v, v) = 1\nSame(W, (W, W))"));
+        Assert.True(mixture.IsError);
+        Assert.Equal(
+            "Repeated bind equality cannot mix a callable identity with a value",
+            Assert.IsType<EvalError.TypeMismatch>(Innermost(mixture.Error)).Message);
+        Assert.Equal(0, mixtureBudget.ConsumedStructuralWorkUnits);
     }
 
     [Fact]

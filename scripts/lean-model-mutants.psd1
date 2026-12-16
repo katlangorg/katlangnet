@@ -122,49 +122,47 @@
         @{
             Name = 'need04-reference-value-at-once'
             Group = 'extension'
-            Rule = 'NEED-04, group-aware: a callable-bearing occurrence of a repeated name waits as a pending obligation while its group has no value anchor; its VALUE is not demanded (`Same(Bad, Bad)` is 0).'
-            Change = 'A callable-bearing occurrence without an anchor demands its own VALUE at once (the former VALUE-first order).'
-            Note = 'Demanding a cyclic reference never ends in the model: the two `reference-cycle-…` specification cases recurse until Lean aborts that module (about three minutes), so the specification corpus reports no guard for this mutant; the kill is the host-parent corpus''s. Rewritten 2026-12-03 to demand through `capabilities.whole`, the read repeated-name agreement makes since issue #204: the host-parent corpus imports `KatLangArityLaws.EvaluatorCore`, whose monotonicity proof of the binder has no case for a `capabilities.value` read there (`unsolved goals`), so the earlier substitution left that corpus unmeasured.'
+            Rule = 'NEED-04 (Option C, 2026-12-16): a callable-bearing occurrence of a repeated name is compared by callable identity alone; its VALUE is never demanded (`Same(Bad, Bad)` matches without running `Bad`).'
+            Change = 'The first callable-bearing occurrence of a repeated name also demands its own VALUE (the former VALUE-first order).'
+            Note = 'Re-derived 2026-12-16 for Option C: the anchor is the arm of `NeedBinder.bindName` that records a first callable-bearing occurrence. Measured by hand on that date in a scratch workspace: both NEED-04 witnesses fail, six `repeatedName…` SemanticExplorer specials fail and the SEM-2C corpus does not observe it. The specification corpus reports no guard: Lean aborts that module after about three and a half minutes, as it did for the earlier substitution, whose note attributed this to the two `reference-cycle-…` cases (demanding a cyclic reference never ends in the model). The host-parent corpus imports laws modules and was not measured.'
             Expect = 'Killed'
             Witnesses = @('need04_reference_group_demands_no_value')
             Edits = @(
                 @{
                     Find = @'
-          let agreed <- match group.anchor with
-            | some anchor => checkAnchor capabilities name anchor family [address]
-            | none => pure true
+        | none => pure (some (state.withFirst name address (.callable identity)))
 '@
                     Replace = @'
-          let agreed <- match group.anchor with
-            | some anchor => checkAnchor capabilities name anchor family [address]
-            | none => do
-                let _ <- capabilities.whole address
-                pure true
+        | none => do
+            let _ <- capabilities.whole address
+            pure (some (state.withFirst name address (.callable identity)))
 '@
                 }
             )
         }
         @{
-            Name = 'need04-pending-before-anchor'
+            Name = 'need04-mixture-after-value-demand'
             Group = 'extension'
-            Rule = 'NEED-04, the mixed schedule: the first value-only occurrence of a repeated name demands its own VALUE before the earlier pending callable VALUEs, which follow in occurrence order.'
-            Change = 'The first value-only occurrence demands the pending callable VALUEs first and its own VALUE after them.'
-            Note = 'Re-anchored 2026-12-03. Since issue #204 (`108268c7`) repeated-name agreement compares WHOLE values: a value-only occurrence and `checkAnchor` read `capabilities.whole` (the VALUE demand, then the value materialized). The substitution demands the pending cells through the same read, so only the order changes.'
+            Rule = 'NEED-04 (Option C, 2026-12-16): a value-only occurrence of a repeated name whose group is a callable is refused as soon as its projection shows it, before its own VALUE is demanded (`Same(P, tick() + 4)` runs no tick).'
+            Change = 'The value-only occurrence demands its own VALUE first and is refused after it.'
+            Note = 'Re-derived 2026-12-16 for Option C in place of `need04-pending-before-anchor`, whose pending list is deleted. The anchor is the arm of `NeedBinder.bindName` that refuses a value-only occurrence of a callable group. Measured by hand on that date in a scratch workspace: the witness fails, the specification corpus fails exactly `hunt-need-repeated-name-value-contribution-anchors` (the tick inside the refused argument runs) and the SemanticExplorer and SEM-2C corpora do not observe it. The host-parent corpus imports laws modules and was not measured.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-need-repeated-name-value-contribution-anchors')
-            Witnesses = @('need04_anchor_value_before_pending')
+            Witnesses = @('need04_mixture_refused_before_value_demand')
             Edits = @(
                 @{
                     Find = @'
-    | none => do
-        let own <- capabilities.whole address
-        match group.anchor with
+    | none =>
+        match state.groupOf name with
+        | some (.callable _) =>
+            repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
 '@
                     Replace = @'
-    | none => do
-        let _ <- (if group.anchor.isNone then group.pending else []).mapM capabilities.whole
-        let own <- capabilities.whole address
-        match group.anchor with
+    | none =>
+        match state.groupOf name with
+        | some (.callable _) => do
+            let _ <- capabilities.whole address
+            repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
 '@
                 }
             )

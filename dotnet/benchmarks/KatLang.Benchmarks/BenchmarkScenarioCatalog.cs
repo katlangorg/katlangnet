@@ -298,7 +298,7 @@ internal static class BenchmarkScenarioCatalog
 		new(() => Load(
 			id: "sequence-order-desc-100k",
 			displayName: "Sequence orderDesc 100k",
-			description: "range(1, 100000).orderDesc.first: the reverse of the stable ascending sort of 100,000 ascending numbers (dense whole numbers, so the counting sort since 2026-11-21).",
+			description: "range(1, 100000).orderDesc.first: a stable descending sort of 100,000 ascending numbers (dense whole numbers, so the counting sort since 2026-11-21).",
 			origin: CollectionResultOrigin,
 			resourceName: "KatLang.Benchmarks.Scenarios.sequence-order-desc-100k.kat",
 			expectedAtoms: [100000m]));

@@ -6,9 +6,9 @@ open KatLang KatLang.BinderTrace KatLang.RepeatedNameLaws
 /-!
 # Repeated names in nested and mixed heads (R4 / Q-66, S6a, October 2026)
 
-`RepeatedNameLaws.lean` proves NEED-04's group-aware agreement fold `gfold` (ALIAS-UNIFY-1,
-superseding S5's `retain`) and connects it to the production binder on FLAT levels of name
-patterns over supplied cells with a fixed observation.
+`RepeatedNameLaws.lean` proves NEED-04's agreement fold `gfold` (Option C, owner decision of
+2026-12-16, superseding ALIAS-UNIFY-1's group-aware fold and S5's `retain`) and connects it to the
+production binder on FLAT levels of name patterns over supplied cells with a fixed observation.
 This module lifts the connection to EVERY head the binder accepts — sequence, list and unpack
 patterns at any depth, literals, fixed and collecting names, META captures — and supplies the
 production instance of its stability premise.
@@ -55,10 +55,10 @@ THE LAWS (per repeated name `X`, its contributions = its logged occurrences, `oc
   observations;
 * `head_defined`: the walk is defined on every head whose repeated names occur only as
   non-collecting names, over observed supplied cells — the validated-signature domain;
-* consequences on that domain: representative provenance, callable retention, first-richest
-  selection and permutation of a name's COMPLETED contributions preserving callable identity and
-  availability, and the counted VALUE of MIXED groups (`head_*` theorems below), with
-  `CallableTransOn` explicit in the generic permutation law.
+* consequences on that domain: representative provenance, callable retention, first-contribution
+  selection, group homogeneity and permutation of a name's COMPLETED contributions preserving
+  callable identity and availability, and the counted VALUE of VALUE groups (`head_*` theorems
+  below), with `CallableTransOn` explicit in the generic permutation law.
   `production_head_walk_no_cross` discharges it from the initial observed identity domain
   `ModelNoCross`: no allocation adds a callable identity. This does not assert that every
   source-reachable supplied identity belongs to that domain.
@@ -148,11 +148,11 @@ abbrev Outcome := Except Error (Option NeedBindState)
 abbrev Log := List (Ident × Nat)
 abbrev Walk := Outcome × Model × Log
 
-/-- The demands one name occurrence makes are all observed (NEED-04, group-aware): its own cell
-    when the name is repeated, and the name's PENDING callable contributions, which a data anchor
-    demands; the representative is never re-demanded. -/
-def nameDefined (M : Model) (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState) : Bool :=
-  !repeated.contains name || (M.observed address && (bound.groupOf name).pending.all M.observed)
+/-- The demands one name occurrence makes are all observed (NEED-04, Option C): its own cell when
+    the name is repeated, and nothing else — the representative is never re-demanded and no
+    occurrence demands another occurrence's cell. -/
+def nameDefined (M : Model) (name : Ident) (address : Nat) (repeated : List Ident) : Bool :=
+  !repeated.contains name || M.observed address
 
 /-- The fresh Ready children of the opened items, in item order (`allocateNeed (.ready …)`). -/
 def allocReady : Model → List Result → List Nat × Model
@@ -180,12 +180,12 @@ mutual
   /-- The walk of one pattern against the cell at `address`. -/
   def walkOne (M : Model) : NeedPattern → Nat → List Ident → NeedBindState → Bool → Option Walk
     | .bind name _, address, repeated, bound, family =>
-      if nameDefined M name address repeated bound then
+      if nameDefined M name address repeated then
         some (nameStep M.obs repeated family bound name address, M, [(name, address)])
       else none
     | .metaRef name, address, repeated, bound, family =>
       if M.plan address then
-        if nameDefined (M.push (adapterObs address)) name M.size repeated bound then
+        if nameDefined (M.push (adapterObs address)) name M.size repeated then
           some (nameStep (M.push (adapterObs address)).obs repeated family bound name M.size,
             M.push (adapterObs address), [(name, M.size)])
         else none
@@ -271,61 +271,36 @@ section Correspondence
 
 variable {k : NeedCapabilities EvalM} {Rel : Model → EvalState → Prop}
 
-/-- NEED-04's data-anchor check on observed cells: the production run is `checkAnchorPure`. -/
-theorem checkAnchor_model (hk : ModelCaps k Rel) (M : Model) (name : Ident) (anchor : CountedResult)
-    (family : Bool) : ∀ (cs : List Nat) (s : EvalState), Rel M s → (∀ a ∈ cs, M.observed a = true) →
-      ∃ t, runEval (NeedBinder.checkAnchor k name anchor family cs) s
-        = (checkAnchorPure M.obs name anchor family cs, t) ∧ Rel M t
-  | [], s, hs, _ => ⟨s, rfl, hs⟩
-  | cell :: rest, s, hs, hc => by
-    rw [checkAnchor_run k name anchor family cell rest s]
-    obtain ⟨t1, h1, i1⟩ := hk.whole M s cell hs (hc cell List.mem_cons_self)
-    simp only [h1]
-    by_cases h : ((M.obs cell).1 == anchor) = true
-    · simp only [h, ↓reduceIte, checkAnchorPure]
-      exact checkAnchor_model hk M name anchor family rest t1 i1 (fun a ha => hc a (List.mem_cons_of_mem _ ha))
-    · exact ⟨t1, by simp only [h, checkAnchorPure, Bool.false_eq_true, ↓reduceIte], i1⟩
-
 /-- ONE NAME OCCURRENCE: on observed demands, the production `bindName` is `nameStep` over the
     model's observations (`RepeatedNameLaws`' per-occurrence law, now over a growing model). -/
 theorem name_model (hk : ModelCaps k Rel) (M : Model) (s : EvalState) (name : Ident) (address : Nat)
     (repeated : List Ident) (bound : NeedBindState) (family : Bool) (hs : Rel M s)
-    (hd : nameDefined M name address repeated bound = true) :
+    (hd : nameDefined M name address repeated = true) :
     ∃ t, runEval (NeedBinder.bindName k name address repeated bound family) s
       = (nameStep M.obs repeated family bound name address, t) ∧ Rel M t := by
   by_cases hr : repeated.contains name = true
-  · simp only [nameDefined, hr, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at hd
-    obtain ⟨ha, hp⟩ := hd
+  · simp only [nameDefined, hr, Bool.not_true, Bool.false_or] at hd
     rw [repeated_name_binding k name address repeated bound family s hr]
-    obtain ⟨t1, h1, i1⟩ := hk.callable M s address hs ha
+    obtain ⟨t1, h1, i1⟩ := hk.callable M s address hs hd
     rw [h1]
     cases hc : (M.obs address).2 with
     | some identity =>
-      simp only
-      by_cases hcf : (bound.groupOf name).conflictsWith identity = true
-      · exact ⟨t1, by simp only [hcf, ↓reduceIte, nameStep, hr, hc], i1⟩
-      · cases hanc : (bound.groupOf name).anchor with
-        | none => exact ⟨t1, by simp only [hcf, Bool.false_eq_true, ↓reduceIte, hanc, nameStep, hr, hc], i1⟩
-        | some anchor =>
-          obtain ⟨t2, h2, i2⟩ := checkAnchor_model hk M name anchor family [address] t1 i1 (by simpa using ha)
-          refine ⟨t2, ?_, i2⟩
-          simp only [hcf, Bool.false_eq_true, ↓reduceIte, hanc, h2, nameStep, hr, hc]
-          cases checkAnchorPure M.obs name anchor family [address] <;> rfl
+      refine ⟨t1, ?_, i1⟩
+      simp only [nameStep, hr, hc, ↓reduceIte, conflictOutcome]
+      rcases bound.groupOf name with _ | (earlier | anchor)
+      · rfl
+      · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true <;> simp [hsame]
+      · rfl
     | none =>
       simp only
-      obtain ⟨t2, h2, i2⟩ := hk.whole M t1 address i1 ha
-      rw [h2]
-      simp only
-      cases hanc : (bound.groupOf name).anchor with
-      | some anchor =>
+      rcases hg : bound.groupOf name with _ | (earlier | anchor)
+      · obtain ⟨t2, h2, i2⟩ := hk.whole M t1 address i1 hd
+        exact ⟨t2, by simp only [h2, nameStep, hr, hc, hg, ↓reduceIte], i2⟩
+      · exact ⟨t1, by simp only [nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome], i1⟩
+      · obtain ⟨t2, h2, i2⟩ := hk.whole M t1 address i1 hd
         refine ⟨t2, ?_, i2⟩
-        simp only [hanc, nameStep, hr, hc, ↓reduceIte]
-        by_cases hv : ((M.obs address).fst == anchor) = true <;> simp [hv]
-      | none =>
-        obtain ⟨t3, h3, i3⟩ := checkAnchor_model hk M name (M.obs address).1 family _ t2 i2 hp
-        refine ⟨t3, ?_, i3⟩
-        simp only [hanc, h3, nameStep, hr, hc, ↓reduceIte]
-        cases checkAnchorPure M.obs name (M.obs address).1 family (bound.groupOf name).pending <;> rfl
+        simp only [h2, nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]
+        by_cases hv : ((M.obs address).1 == anchor) = true <;> simp [hv]
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound family hr']
     exact ⟨s, by simp only [runEval_pure, nameStep, hr', Bool.false_eq_true, ↓reduceIte], hs⟩
@@ -684,8 +659,8 @@ mutual
         intro e he hr
         simp only [List.mem_singleton] at he
         subst he
-        simp only [nameDefined, hr, Bool.not_true, Bool.false_or, Bool.and_eq_true] at hd
-        exact hd.1
+        simp only [nameDefined, hr, Bool.not_true, Bool.false_or] at hd
+        exact hd
       · cases h
     | metaRef name =>
       simp only [walkOne] at h
@@ -702,8 +677,8 @@ mutual
           intro e he hr
           simp only [List.mem_singleton] at he
           subst he
-          simp only [nameDefined, hr, Bool.not_true, Bool.false_or, Bool.and_eq_true] at hd
-          exact hd.1
+          simp only [nameDefined, hr, Bool.not_true, Bool.false_or] at hd
+          exact hd
         · cases h
     | literal literal =>
       simp only [walkOne] at h
@@ -939,43 +914,27 @@ theorem nameStep_conflict (O : Nat → Obs) (repeated : List Ident) (family : Bo
   · rw [occ_single_other X n a hnX] at h
     simp [gfold] at h
 
-theorem checkAnchorPure_congr (O1 O2 : Nat → Obs) (name : Ident) (anchor : CountedResult) (family : Bool) :
-    ∀ (cs : List Nat), (∀ p ∈ cs, O1 p = O2 p) →
-      checkAnchorPure O1 name anchor family cs = checkAnchorPure O2 name anchor family cs
-  | [], _ => rfl
-  | p :: rest, h => by
-    simp only [checkAnchorPure, h p List.mem_cons_self,
-      checkAnchorPure_congr O1 O2 name anchor family rest (fun q hq => h q (List.mem_cons_of_mem _ hq))]
-
-/-- An occurrence's verdict reads the observations only at its own cell and its name's pending
-    cells — never at the representative, which NEED-04 never re-demands. -/
+/-- An occurrence's verdict reads the observations only at its own cell — never at the
+    representative, which NEED-04 never re-demands, nor at any other occurrence's cell. -/
 theorem nameStep_congr (O1 O2 : Nat → Obs) (repeated : List Ident) (family : Bool) (bound : NeedBindState)
     (name : Ident) (address : Nat)
-    (h : repeated.contains name = true →
-      O1 address = O2 address ∧ ∀ p ∈ (bound.groupOf name).pending, O1 p = O2 p) :
+    (h : repeated.contains name = true → O1 address = O2 address) :
     nameStep O1 repeated family bound name address = nameStep O2 repeated family bound name address := by
   by_cases hr : repeated.contains name = true
-  · obtain ⟨h1, h2⟩ := h hr
-    have hc1 : ∀ anchor, checkAnchorPure O1 name anchor family [address]
-        = checkAnchorPure O2 name anchor family [address] :=
-      fun anchor => checkAnchorPure_congr O1 O2 name anchor family [address] (by simp [h1])
-    have hc2 : ∀ anchor, checkAnchorPure O1 name anchor family (bound.groupOf name).pending
-        = checkAnchorPure O2 name anchor family (bound.groupOf name).pending :=
-      fun anchor => checkAnchorPure_congr O1 O2 name anchor family _ h2
-    unfold nameStep
-    simp only [hr, ↓reduceIte, h1, hc1, hc2]
+  · unfold nameStep
+    simp only [hr, ↓reduceIte, h hr]
   · have hr' : repeated.contains name = false := by simpa using hr
     simp only [nameStep, hr', Bool.false_eq_true, ↓reduceIte]
 
 /-- On defined demands, the walk's `nameStep` over the model is `nameStep` over any agreeing `O`. -/
 theorem nameStep_model_eq (O : Nat → Obs) (M : Model) (hO : Agrees O M) (repeated : List Ident)
     (family : Bool) (bound : NeedBindState) (name : Ident) (address : Nat)
-    (hd : nameDefined M name address repeated bound = true) :
+    (hd : nameDefined M name address repeated = true) :
     nameStep M.obs repeated family bound name address = nameStep O repeated family bound name address := by
   apply nameStep_congr
   intro hr
-  simp only [nameDefined, hr, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at hd
-  exact ⟨(hO address hd.1).symm, fun p hp => (hO p (hd.2 p hp)).symm⟩
+  simp only [nameDefined, hr, Bool.not_true, Bool.false_or] at hd
+  exact (hO address hd).symm
 
 theorem walk_single_last (X : Ident) (a : Nat) : [(X, a)].getLast? = some (X, a) := rfl
 
@@ -1241,12 +1200,6 @@ def Fits (M : Model) (repeated : List Ident) (ps : List NeedPattern) (sources : 
     | some (NeedSource.collector _) => p.isCollecting = true
     | _ => True
 
-/-- The repeated names' current representatives and pending obligations are observed. -/
-def BoundObs (M : Model) (repeated : List Ident) (bound : NeedBindState) : Prop :=
-  ∀ X, repeated.contains X = true →
-    (∀ q, lookupAssoc X bound.bound = some q → M.observed q = true) ∧
-    ∀ q ∈ (bound.groupOf X).pending, M.observed q = true
-
 theorem fits_tail {M : Model} {repeated : List Ident} {p : NeedPattern} {rest : List NeedPattern}
     {sources : List (NeedSource Nat)} (h : Fits M repeated (p :: rest) sources) : Fits M repeated rest sources.tail := by
   intro i q hq
@@ -1276,11 +1229,6 @@ theorem fits_mono {M N : Model} {repeated : List Ident} {ps : List NeedPattern} 
   · rename_i sl hs; rw [hs] at this; exact this
   · trivial
 
-theorem bound_obs_mono {M N : Model} {repeated : List Ident} {bound : NeedBindState}
-    (h : BoundObs M repeated bound) (he : Model.Extends M N) (hw : M.WF) : BoundObs N repeated bound :=
-  fun X hX => ⟨fun q hq => (Model.observed_of_extends he hw q ((h X hX).1 q hq)).1,
-    fun q hq => (Model.observed_of_extends he hw q ((h X hX).2 q hq)).1⟩
-
 /-- An opened level whose cells are all observed fits any patterns. -/
 theorem level_sources_fit (M : Model) (repeated : List Ident) (ps : List NeedPattern) (cells : List Nat)
     (hc : ∀ a ∈ cells, M.observed a = true) : Fits M repeated ps (needLevelSources ps cells) := by
@@ -1302,169 +1250,18 @@ theorem level_sources_fit (M : Model) (repeated : List Ident) (ps : List NeedPat
     · split at hs <;> cases hs
   · trivial
 
-/-- One accepted contribution: the representative and the pending obligations come from the state
-    before or are the contribution itself. -/
-theorem gstep_mem (g : GState) (c : Contribution) (next : GState) (h : gstep g c = .ok next) :
-    (∀ x, next.rep = some x → g.rep = some x ∨ x = c) ∧ (∀ x ∈ next.pending, x ∈ g.pending ∨ x = c) := by
-  unfold gstep at h
-  cases hc : c.callable with
-  | some a =>
-    rw [hc] at h
-    simp only at h
-    by_cases hcf : g.conflictsWith a = true
-    · simp [hcf] at h
-    · simp only [hcf, Bool.false_eq_true, ↓reduceIte] at h
-      have common : ∀ next', next' = g.withCallable c a →
-          (∀ x, next'.rep = some x → g.rep = some x ∨ x = c) ∧ (∀ x ∈ next'.pending, x ∈ g.pending ∨ x = c) := by
-        intro next' hn
-        subst hn
-        refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-        · simp only [GState.withCallable] at hx
-          split at hx
-          · exact Or.inl hx
-          · simp only [Option.some.injEq] at hx; exact Or.inr hx.symm
-        · simp only [GState.withCallable] at hx
-          split at hx
-          · exact Or.inl hx
-          · rcases List.mem_append.mp hx with hx | hx
-            · exact Or.inl hx
-            · exact Or.inr (List.mem_singleton.mp hx)
-      cases han : g.anchor with
-      | some v =>
-        rw [han] at h
-        simp only at h
-        split at h
-        · simp only [Except.ok.injEq] at h; exact common next h.symm
-        · cases h
-      | none =>
-        rw [han] at h
-        simp only [Except.ok.injEq] at h
-        exact common next h.symm
-  | none =>
-    rw [hc] at h
-    simp only at h
-    cases han : g.anchor with
-    | some v =>
-      rw [han] at h
-      simp only at h
-      split at h
-      · simp only [Except.ok.injEq] at h; subst h
-        exact ⟨fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩
-      · cases h
-    | none =>
-      rw [han] at h
-      simp only at h
-      split at h
-      · simp only [Except.ok.injEq] at h; subst h
-        refine ⟨fun x hx => ?_, fun x hx => by simp [GState.withAnchor] at hx⟩
-        simp only [GState.withAnchor] at hx
-        split at hx
-        · exact Or.inl hx
-        · simp only [Option.some.injEq] at hx; exact Or.inr hx.symm
-      · cases h
-
-/-- The fold's representative and pending obligations come from the start or the contributions. -/
-theorem gfold_mem : ∀ (g : GState) (cs : List Contribution) (r : GState), gfold g cs = .ok r →
-    (∀ x, r.rep = some x → g.rep = some x ∨ x ∈ cs) ∧ (∀ x ∈ r.pending, x ∈ g.pending ∨ x ∈ cs)
-  | g, [], r, h => by
-    simp only [gfold, Except.ok.injEq] at h; subst h
-    exact ⟨fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩
-  | g, c :: cs, r, h => by
-    simp only [gfold] at h
-    split at h
-    · cases h
-    · rename_i next hstep
-      obtain ⟨h1, h2⟩ := gfold_mem next cs r h
-      obtain ⟨s1, s2⟩ := gstep_mem g c next hstep
-      refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-      · rcases h1 x hx with hn | hm
-        · rcases s1 x hn with hg | rfl
-          · exact Or.inl hg
-          · exact Or.inr List.mem_cons_self
-        · exact Or.inr (List.mem_cons_of_mem _ hm)
-      · rcases h2 x hx with hn | hm
-        · rcases s2 x hn with hg | rfl
-          · exact Or.inl hg
-          · exact Or.inr List.mem_cons_self
-        · exact Or.inr (List.mem_cons_of_mem _ hm)
-
-/-- After a tracked walk, a repeated name's representative and pending cells were its cells before
-    the walk or logged occurrences. -/
-theorem tracks_final_mem (O : Nat → Obs) (bound env : NeedBindState) (X : Ident) (as : List Nat)
-    (h : Tracks O (view O bound X) as (view O env X)) :
-    (∀ q, lookupAssoc X env.bound = some q → lookupAssoc X bound.bound = some q ∨ q ∈ as) ∧
-    (∀ q ∈ (env.groupOf X).pending, q ∈ (bound.groupOf X).pending ∨ q ∈ as) := by
-  obtain ⟨h1, h2⟩ := gfold_mem _ _ _ h
-  constructor
-  · intro q hq
-    rcases h1 (contrib O q) (by simp [view, hq]) with h | h
-    · have h' : (lookupAssoc X bound.bound).map (contrib O) = some (contrib O q) := h
-      obtain ⟨q', hq', hc⟩ := Option.map_eq_some_iff.mp h'
-      have : q' = q := congrArg Contribution.address hc
-      subst this; exact Or.inl hq'
-    · obtain ⟨q', hq', hc⟩ := List.mem_map.mp h
-      have : q' = q := congrArg Contribution.address hc
-      subst this; exact Or.inr hq'
-  · intro q hq
-    have hm : contrib O q ∈ (view O env X).pending := List.mem_map_of_mem hq
-    rcases h2 (contrib O q) hm with h | h
-    · obtain ⟨q', hq', hc⟩ := List.mem_map.mp h
-      have : q' = q := congrArg Contribution.address hc
-      subst this; exact Or.inl hq'
-    · obtain ⟨q', hq', hc⟩ := List.mem_map.mp h
-      have : q' = q := congrArg Contribution.address hc
-      subst this; exact Or.inr hq'
-
 theorem occ_mem (X : Ident) (log : Log) (q : Nat) (h : q ∈ occ X log) : (X, q) ∈ log := by
   simp only [occ, List.mem_map, List.mem_filter, beq_iff_eq] at h
   obtain ⟨⟨n, a⟩, ⟨hm, hn⟩, rfl⟩ := h
   simp only at hn; subst hn; exact hm
 
-/-- After a successful walk the repeated names' bindings are observed. -/
-theorem one_bound_obs (p : NeedPattern) (address : Nat) (repeated : List Ident) (bound env : NeedBindState)
-    (family : Bool) (M M' : Model) (log : Log) (hw : M.WF)
-    (h : walkOne M p address repeated bound family = some (.ok (some env), M', log))
-    (hb : BoundObs M repeated bound) : BoundObs M' repeated env := by
-  have s := one_shape p address repeated bound family M _ hw h
-  intro X hX
-  have t := one_tracks M'.obs p address repeated bound env family M M' log hw h (fun _ _ => rfl) X hX
-  obtain ⟨t1, t2⟩ := tracks_final_mem _ _ _ _ _ t
-  constructor
-  · intro q hq
-    rcases t1 q hq with h1 | h1
-    · exact (Model.observed_of_extends s.1 hw q ((hb X hX).1 q h1)).1
-    · exact s.2.2.2.2 (X, q) (occ_mem X log q h1) hX
-  · intro q hq
-    rcases t2 q hq with h1 | h1
-    · exact (Model.observed_of_extends s.1 hw q ((hb X hX).2 q h1)).1
-    · exact s.2.2.2.2 (X, q) (occ_mem X log q h1) hX
-
-theorem sources_bound_obs (ps : List NeedPattern) (sources : List (NeedSource Nat)) (repeated : List Ident)
-    (bound env : NeedBindState) (family : Bool) (M M' : Model) (log : Log) (hw : M.WF)
-    (h : walkSources M ps sources repeated bound family = some (.ok (some env), M', log))
-    (hb : BoundObs M repeated bound) : BoundObs M' repeated env := by
-  have s := sources_shape ps sources repeated bound family M _ hw h
-  intro X hX
-  have t := sources_tracks M'.obs ps sources repeated bound env family M M' log hw h (fun _ _ => rfl) X hX
-  obtain ⟨t1, t2⟩ := tracks_final_mem _ _ _ _ _ t
-  constructor
-  · intro q hq
-    rcases t1 q hq with h1 | h1
-    · exact (Model.observed_of_extends s.1 hw q ((hb X hX).1 q h1)).1
-    · exact s.2.2.2.2 (X, q) (occ_mem X log q h1) hX
-  · intro q hq
-    rcases t2 q hq with h1 | h1
-    · exact (Model.observed_of_extends s.1 hw q ((hb X hX).2 q h1)).1
-    · exact s.2.2.2.2 (X, q) (occ_mem X log q h1) hX
-
-theorem name_defined_of (M : Model) (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState)
-    (ha : repeated.contains name = true → M.observed address = true) (hb : BoundObs M repeated bound) :
-    nameDefined M name address repeated bound = true := by
+theorem name_defined_of (M : Model) (name : Ident) (address : Nat) (repeated : List Ident)
+    (ha : repeated.contains name = true → M.observed address = true) :
+    nameDefined M name address repeated = true := by
   unfold nameDefined
   cases hr : repeated.contains name
   · rfl
-  · simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true]
-    exact ⟨ha hr, (hb name hr).2⟩
+  · simpa using ha hr
 
 theorem andThen_defined {w0 : Option Walk} {k : Model → NeedBindState → Option Walk} (h0 : ∃ w, w0 = some w)
     (hk : ∀ M2 next log1, w0 = some (.ok (some next), M2, log1) → ∃ w, k M2 next = some w) :
@@ -1479,21 +1276,21 @@ theorem andThen_defined {w0 : Option Walk} {k : Model → NeedBindState → Opti
 
 mutual
   /-- DEFINEDNESS, one pattern: on the validated domain, with its own cell observed when it is
-      demanded and the repeated names' bindings observed, the walk is defined. -/
+      demanded, the walk is defined. No occurrence demands another occurrence's cell. -/
   theorem one_defined (p : NeedPattern) (address : Nat) (repeated : List Ident) (bound : NeedBindState)
       (family : Bool) (M : Model) (hw : M.WF) (hp : RepeatedPlain repeated p)
-      (ha : needsCell repeated p = true → M.observed address = true) (hb : BoundObs M repeated bound) :
+      (ha : needsCell repeated p = true → M.observed address = true) :
       ∃ w, walkOne M p address repeated bound family = some w := by
     cases p with
     | bind name collecting =>
-      simp only [walkOne, name_defined_of M name address repeated bound (fun hr => ha hr) hb, ↓reduceIte]
+      simp only [walkOne, name_defined_of M name address repeated (fun hr => ha hr), ↓reduceIte]
       exact ⟨_, rfl⟩
     | metaRef name =>
       simp only [walkOne]
       cases hp' : M.plan address
       · exact ⟨_, rfl⟩
-      · have hd := name_defined_of (M.push (adapterObs address)) name M.size repeated bound
-          (fun _ => push_observed_new M _) (bound_obs_mono hb (Model.push_extends _ _) hw)
+      · have hd := name_defined_of (M.push (adapterObs address)) name M.size repeated
+          (fun _ => push_observed_new M _)
         simp only [↓reduceIte, hd]
         exact ⟨_, rfl⟩
     | literal literal =>
@@ -1504,36 +1301,36 @@ mutual
       split
       · exact ⟨_, rfl⟩
       · rename_i items _
-        obtain ⟨e1, w1, -, c1⟩ := allocReady_shape items M hw
+        obtain ⟨-, w1, -, c1⟩ := allocReady_shape items M hw
         unfold gateWalk
         split
         · exact ⟨_, rfl⟩
         · exact sources_defined ps _ repeated bound family _ w1 hp
-            (level_sources_fit _ repeated ps _ (fun a h => (c1 a h).2)) (bound_obs_mono hb e1 hw)
+            (level_sources_fit _ repeated ps _ (fun a h => (c1 a h).2))
     | list ps =>
       simp only [walkOne, ha rfl, ↓reduceIte]
       split
       · exact ⟨_, rfl⟩
       · rename_i items _
-        obtain ⟨e1, w1, -, c1⟩ := allocReady_shape items M hw
+        obtain ⟨-, w1, -, c1⟩ := allocReady_shape items M hw
         unfold gateWalk
         split
         · exact ⟨_, rfl⟩
         · exact sources_defined ps _ repeated bound family _ w1 hp
-            (level_sources_fit _ repeated ps _ (fun a h => (c1 a h).2)) (bound_obs_mono hb e1 hw)
+            (level_sources_fit _ repeated ps _ (fun a h => (c1 a h).2))
     | unpack ps =>
       simp only [walkOne, ha rfl, ↓reduceIte]
-      obtain ⟨e1, w1, -, c1⟩ := allocReady_shape (Result.spreadItems (M.obs address).1.1) M hw
+      obtain ⟨-, w1, -, c1⟩ := allocReady_shape (Result.spreadItems (M.obs address).1.1) M hw
       unfold gateWalk
       split
       · exact ⟨_, rfl⟩
       · exact sources_defined ps _ repeated bound family _ w1 hp
-          (level_sources_fit _ repeated ps _ (fun a h => (c1 a h).2)) (bound_obs_mono hb e1 hw)
+          (level_sources_fit _ repeated ps _ (fun a h => (c1 a h).2))
 
   /-- DEFINEDNESS, one level. -/
   theorem sources_defined (ps : List NeedPattern) (sources : List (NeedSource Nat)) (repeated : List Ident)
       (bound : NeedBindState) (family : Bool) (M : Model) (hw : M.WF) (hp : RepeatedPlainList repeated ps)
-      (hf : Fits M repeated ps sources) (hb : BoundObs M repeated bound) :
+      (hf : Fits M repeated ps sources) :
       ∃ w, walkSources M ps sources repeated bound family = some w := by
     cases ps with
     | nil => exact ⟨_, rfl⟩
@@ -1545,11 +1342,11 @@ mutual
       cases hsrc : sources.headD .missing with
       | missing => exact ⟨_, rfl⟩
       | cell a =>
-        refine andThen_defined (one_defined p a repeated bound family M hw hp1 (hcell a hsrc) hb) ?_
+        refine andThen_defined (one_defined p a repeated bound family M hw hp1 (hcell a hsrc)) ?_
         intro M2 next log1 h1
         have s1 := one_shape p a repeated bound family M _ hw h1
         exact sources_defined rest sources.tail repeated next family M2 s1.2.1 hp2
-          (fits_mono hft s1.1 hw) (one_bound_obs p a repeated bound next family M M2 log1 hw h1 hb)
+          (fits_mono hft s1.1 hw)
       | collector slice =>
         have hcoll := hcol slice hsrc
         have hw0 := Model.push_wf M none hw
@@ -1564,14 +1361,12 @@ mutual
             · exact absurd (hp1 hr) (by simp)
           | _ => simp [NeedPattern.isCollecting] at hcoll
         refine andThen_defined (one_defined p M.size repeated bound family _ hw0 hp1
-          (by rw [hneed]; intro h; cases h) (bound_obs_mono hb (Model.push_extends _ _) hw)) ?_
+          (by rw [hneed]; intro h; cases h)) ?_
         intro M2 next log1 h1
         have s1 := one_shape p M.size repeated bound family _ _ hw0 h1
         have e0 := Model.push_extends M none
         exact sources_defined rest sources.tail repeated next family M2 s1.2.1 hp2
           (fits_mono hft (Model.extends_trans e0 s1.1) hw)
-          (one_bound_obs p M.size repeated bound next family _ M2 log1 hw0 h1
-            (bound_obs_mono hb e0 hw))
 end
 
 /-- DEFINEDNESS, a whole head: on a validated head whose demanded supplied cells are observed. -/
@@ -1582,8 +1377,7 @@ theorem head_defined (M : Model) (ps : List NeedPattern) (cells : List Nat) (fam
   unfold walkHead gateWalk
   split
   · exact ⟨_, rfl⟩
-  · exact sources_defined ps _ _ {} family M hw hp hf (fun X _ =>
-      ⟨fun q h => by simp [lookupAssoc] at h, fun q h => by simp [NeedBindState.groupOf, lookupAssoc] at h⟩)
+  · exact sources_defined ps _ _ {} family M hw hp hf
 
 /-! ## The production instance (Obligation B) -/
 
@@ -1906,43 +1700,48 @@ theorem head_conflict (M : Model) (ps : List NeedPattern) (cells : List Nat) (fa
   · simp only [Option.some.injEq] at h; subst h; simp [occ, gfold] at hc
   · exact sources_conflict w.2.1.obs ps _ _ {} family M w hw h (fun _ _ => rfl) X hX c hc
 
-/-- THE ORIGINAL REPRESENTATIVE on the production head (success, §6 statement 8): each repeated
-    name with logged contributions is bound to one of THEM — a supplied or allocated original cell
-    whose own observation is the representative — it carries a callable identity iff some
-    contribution does, and it is the FIRST richest contribution in written traversal order. -/
+/-- THE ORIGINAL REPRESENTATIVE on the production head (success): each repeated name with logged
+    contributions is bound to its FIRST logged contribution in written traversal order — a
+    supplied or allocated original cell whose own observation is the representative — and it
+    carries a callable identity iff some contribution does (and then every contribution does:
+    `head_group_homogeneous`). -/
 theorem head_representative (M : Model) (ps : List NeedPattern) (cells : List Nat) (family : Bool)
     (env : NeedBindState) (N : Model) (log : Log) (hw : M.WF)
     (h : walkHead M ps cells family = some (.ok (some env), N, log))
     (X : Ident) (hX : (needRepeatedNames ps).contains X = true) (a : Nat) (as : List Nat)
     (ho : occ X log = a :: as) :
     ∃ q, lookupAssoc X env.bound = some q ∧ q ∈ a :: as ∧
-      ((N.obs q).2.isSome = true ↔ ∃ x ∈ a :: as, (N.obs x).2.isSome = true) ∧
-      contrib N.obs q =
-        (((a :: as).map (contrib N.obs)).find? (fun x => x.callable.isSome)).getD (contrib N.obs a) := by
+      ((N.obs q).2.isSome = true ↔ ∃ x ∈ a :: as, (N.obs x).2.isSome = true) ∧ q = a := by
   have hb := head_binding_is_gfold M ps cells family env N log hw h X hX
   rw [ho, List.map_cons] at hb
-  have hrep := gfold_rep_first_richest _ _ _ hb
-  obtain ⟨x, hx, hxr⟩ := gfold_rep_mem _ _ _ hb
-  have hxr' : (lookupAssoc X env.bound).map (contrib N.obs) = some x := hxr
-  obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hxr'
-  refine ⟨q, hq, ?_, ?_, ?_⟩
-  · rw [← List.map_cons] at hx
-    obtain ⟨y, hy, hyq⟩ := List.mem_map.mp hx
-    have : y = q := congrArg Contribution.address hyq
-    subst this; exact hy
-  · have hiff := gfold_rep_callable_isSome_iff _ _ _ hb (contrib N.obs q) hxr
-    show (contrib N.obs q).callable.isSome = true ↔ ∃ x ∈ a :: as, (contrib N.obs x).callable.isSome = true
-    rw [hiff, ← List.map_cons]
-    constructor
-    · rintro ⟨x, hx, hs⟩
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-      exact ⟨y, hy, hs⟩
-    · rintro ⟨y, hy, hs⟩
-      exact ⟨contrib N.obs y, List.mem_map_of_mem hy, hs⟩
-  · have hrep' : (lookupAssoc X env.bound).map (contrib N.obs) = _ := hrep
-    rw [hq] at hrep'
-    simp only [Option.map_some, Option.some.injEq] at hrep'
-    rw [hrep', List.map_cons]
+  have hrep := gfold_rep_first _ _ _ hb
+  have hrep' : (lookupAssoc X env.bound).map (contrib N.obs) = some (contrib N.obs a) := hrep
+  obtain ⟨q, hq, hqa⟩ := Option.map_eq_some_iff.mp hrep'
+  have hqa' : q = a := congrArg Contribution.address hqa
+  subst hqa'
+  refine ⟨q, hq, List.mem_cons_self, ?_, rfl⟩
+  have hiff := gfold_rep_callable_isSome_iff _ _ _ hb (contrib N.obs q) hrep
+  show (contrib N.obs q).callable.isSome = true ↔ ∃ x ∈ q :: as, (contrib N.obs x).callable.isSome = true
+  rw [hiff, ← List.map_cons]
+  constructor
+  · rintro ⟨x, hx, hs⟩
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    exact ⟨y, hy, hs⟩
+  · rintro ⟨y, hy, hs⟩
+    exact ⟨contrib N.obs y, List.mem_map_of_mem hy, hs⟩
+
+/-- A BOUND GROUP IS HOMOGENEOUS on the production head (success): the logged contributions of a
+    repeated name all carry a callable identity, or none does — a head that mixes a callable
+    identity with a value-only contribution never binds, at any depth and in any order. -/
+theorem head_group_homogeneous (M : Model) (ps : List NeedPattern) (cells : List Nat) (family : Bool)
+    (env : NeedBindState) (N : Model) (log : Log) (hw : M.WF)
+    (h : walkHead M ps cells family = some (.ok (some env), N, log))
+    (X : Ident) (hX : (needRepeatedNames ps).contains X = true) :
+    ∀ x ∈ occ X log, ∀ y ∈ occ X log, (N.obs x).2.isSome = (N.obs y).2.isSome := by
+  have hb := head_binding_is_gfold M ps cells family env N log hw h X hX
+  intro x hx y hy
+  exact gfold_ok_homogeneous _ _ hb (contrib N.obs x) (List.mem_map_of_mem hx) (contrib N.obs y)
+    (List.mem_map_of_mem hy)
 
 /-- A name contributed only by FRESH cells (opened structure items or META adapters) retains no
     callable identity: allocated Ready data carries none. -/
@@ -2051,43 +1850,24 @@ def strip (c : Contribution) : Contribution := { c with address := 0 }
 
 /-- An agreement state's observations without addresses. -/
 def _root_.KatLang.RepeatedNameLaws.GState.strip (g : GState) : GState :=
-  { rep := g.rep.map KatLang.NestedRepeatedNames.strip, identity := g.identity, anchor := g.anchor,
-    pending := g.pending.map KatLang.NestedRepeatedNames.strip }
+  { rep := g.rep.map KatLang.NestedRepeatedNames.strip, group := g.group }
 
 theorem gstep_strip (g : GState) (c : Contribution) :
     gstep g.strip (strip c) = (gstep g c).map GState.strip := by
-  obtain ⟨rep, identity, anchor, pending⟩ := g
+  obtain ⟨rep, group⟩ := g
   obtain ⟨ca, cv, cc⟩ := c
-  have hall : ∀ v, (pending.map strip).all (fun p => p.value == v) = pending.all (fun p => p.value == v) := by
-    intro v; simp [List.all_map, strip, Function.comp_def]
   cases cc with
   | some a =>
-    cases identity with
-    | none =>
-      cases anchor with
-      | none =>
-        simp [gstep, GState.strip, strip, GState.conflictsWith, GState.withCallable, Except.map]
-      | some v =>
-        by_cases hv : (cv == v) = true <;>
-          simp [gstep, GState.strip, strip, GState.conflictsWith, GState.withCallable, Except.map, hv]
-    | some i =>
-      by_cases hs : sameRepeatedCallableIdentity i a = true
-      · cases anchor with
-        | none =>
-          simp [gstep, GState.strip, strip, GState.conflictsWith, GState.withCallable, Except.map, hs]
-        | some v =>
-          by_cases hv : (cv == v) = true <;>
-            simp [gstep, GState.strip, strip, GState.conflictsWith, GState.withCallable, Except.map, hs, hv]
-      · simp [gstep, GState.strip, strip, GState.conflictsWith, Except.map, hs]
+    rcases group with _ | (earlier | anchor)
+    · simp [gstep, GState.strip, strip, Except.map]
+    · by_cases hs : sameRepeatedCallableIdentity earlier a = true <;>
+        simp [gstep, GState.strip, strip, Except.map, hs]
+    · simp [gstep, GState.strip, strip, Except.map]
   | none =>
-    cases anchor with
-    | some v =>
-      by_cases hv : (cv == v) = true <;> simp [gstep, GState.strip, strip, Except.map, hv]
-    | none =>
-      by_cases ha : pending.all (fun p => p.value == cv) = true
-      · cases identity <;> simp [gstep, GState.strip, strip, GState.withAnchor, Except.map, ha, hall]
-      · have ha' : pending.all (fun p => p.value == cv) = false := by simpa using ha
-        simp [gstep, GState.strip, strip, Except.map, ha', hall]
+    rcases group with _ | (earlier | anchor)
+    · simp [gstep, GState.strip, strip, Except.map]
+    · simp [gstep, GState.strip, strip, Except.map]
+    · by_cases hv : (cv == anchor) = true <;> simp [gstep, GState.strip, strip, Except.map, hv]
 
 theorem gfold_strip : ∀ (g : GState) (cs : List Contribution),
     gfold g.strip (cs.map strip) = (gfold g cs).map GState.strip
@@ -2129,7 +1909,7 @@ theorem gfold_satisfiable_perm_up_to_address (L L' : List Contribution)
     | ok x => exact ⟨x, rfl⟩
 
 /-- OBSERVATION under permutation, up to addresses: callable availability and callable identity
-    agree; the counted VALUE (with its count) agrees when the group is MIXED (a value-only
+    agree; the counted VALUE (with its count) agrees when the group is a VALUE group (a value-only
     contribution exists); the ADDRESS need not agree. -/
 theorem gfold_perm_up_to_address (c d : Contribution) (cs ds : List Contribution)
     (hp : ((c :: cs).map strip).Perm ((d :: ds).map strip)) (hT : CallableTransOn (c :: cs))
@@ -2154,8 +1934,8 @@ theorem gfold_perm_up_to_address (c d : Contribution) (cs ds : List Contribution
     | some y0 => simp only [GState.strip, hrep, Option.map_some, Option.some.injEq] at hy; exact ⟨y0, rfl, hy⟩
   refine ⟨x0, y0, hx0, hy0, havail, hid, fun hmix => ?_⟩
   obtain ⟨z, hz, hzn⟩ := hmix
-  obtain ⟨x1, y1, hx1, hy1, hv⟩ := gfold_perm_preserves_value_mixed (strip c) (strip d) (cs.map strip)
-    (ds.map strip) hp hT' ⟨strip z, by
+  obtain ⟨x1, y1, hx1, hy1, hv⟩ := gfold_perm_preserves_value_of_value_group (strip c) (strip d) (cs.map strip)
+    (ds.map strip) hp ⟨strip z, by
       rcases List.mem_cons.mp hz with rfl | hz
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (List.mem_map_of_mem hz), hzn⟩ _ _ h1 h2
@@ -2167,7 +1947,7 @@ theorem gfold_perm_up_to_address (c d : Contribution) (cs ds : List Contribution
     states and fresh addresses — in which one repeated name's completed contributions carry the
     same OBSERVATIONS in permuted order bind that name to representatives with the same callable
     availability and callable identity (on the identity domain `CallableTransOn`), and with the
-    same counted VALUE when the group is MIXED. A reference-only group's representative VALUE is
+    same counted VALUE when the group is a VALUE group. A reference group's representative VALUE is
     not related (`RepeatedNameGuards`). Addresses, heaps and every other check are NOT related. -/
 theorem head_perm_preserves_observation (M1 M2 : Model) (ps1 ps2 : List NeedPattern)
     (cells1 cells2 : List Nat) (family1 family2 : Bool) (env1 env2 : NeedBindState) (N1 N2 : Model)

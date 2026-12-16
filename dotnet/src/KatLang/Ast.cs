@@ -70,12 +70,13 @@ public sealed record ComparisonLink(ComparisonOp Op, Expr Operand);
 /// <c>false</c>; sequence values compare as sequence values and are not searched
 /// recursively.
 /// <c>order(collection)</c> sorts top-level numeric sequence items in ascending
-/// order into one exact list value; duplicates are preserved, sequence/list
-/// values are not flattened, strings are invalid, and empty input yields <c>[]</c>.
+/// order into one exact list value; duplicates are preserved, equal numbers keep
+/// their input order, sequence/list values are not flattened, strings are invalid,
+/// and empty input yields <c>[]</c>.
 /// <c>orderDesc(collection)</c> sorts top-level numeric sequence items in
-/// descending order into one exact list value; duplicates are preserved,
-/// sequence/list values are not flattened, strings are invalid, and empty
-/// input yields <c>[]</c>.
+/// descending order into one exact list value; duplicates are preserved, equal
+/// numbers keep their input order, sequence/list values are not flattened, strings
+/// are invalid, and empty input yields <c>[]</c>.
 /// <c>first(collection)</c> returns the first preserved top-level sequence item
 /// unchanged; atoms, strings, and sequence values each count as one element,
 /// and sequence values stay intact.

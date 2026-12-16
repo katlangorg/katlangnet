@@ -5,27 +5,29 @@ using KatLang.Rendering;
 namespace KatLang.Tests;
 
 /// <summary>
-/// REPEATED NAMES ARE CONSTRAINTS, NOT MERGES (Q-05, decided September 29 2026).
+/// REPEATED NAMES ARE CONSTRAINTS, NOT MERGES (Q-05, decided September 29 2026), AND THEY AGREE
+/// IN ONE KIND (NEED-04 and PAT-09, Option C, owner decision of 2026-12-16).
 ///
 /// <para>A repeated parameter name is a compatibility constraint over INDEPENDENTLY supplied
-/// arguments. Every occurrence must supply its OWN value; the values must be equal; if a
-/// required value's evaluation failed, that failure propagates (another occurrence never
-/// supplies a value in its place, and no unrelated pattern or type error replaces it); a
-/// callable-only argument cannot satisfy the constraint (its value demand is its own arity
-/// rejection); when several occurrences also carry algorithm channels, their callable
-/// identities must agree; and channels from different occurrences are never spliced together.
-/// Repeated-name matching may RESTRICT a binding; it never manufactures a binding that no
-/// individual argument supplied.</para>
+/// arguments. Either every occurrence carries the SAME callable identity, and then no value is
+/// demanded or compared, or every occurrence is value-only, supplies its OWN value, and the
+/// values are equal; if a demanded value's evaluation failed, that failure propagates (another
+/// occurrence never supplies a value in its place). A callable beside a value is a MIXTURE: it
+/// is refused in either order as soon as the second kind is seen, before that occurrence's value
+/// is demanded, whatever the callable would compute. Channels from different occurrences are
+/// never spliced together: the name binds its FIRST occurrence whole. Repeated-name matching may
+/// RESTRICT a binding; it never manufactures a binding that no individual argument supplied.</para>
 ///
 /// <para>Before the decision the verdict ignored a valueless contribution unless TWO of them met:
 /// <c>P(x, x) = x, x(5)</c> with <c>P(Inc, 1)</c> bound <c>x</c> to the value <c>1</c> AND the
 /// algorithm <c>Inc</c> (the chimera <c>(1, 6)</c>), <c>Q(Bad, 7)</c> with <c>Bad = 1 / 0</c>
 /// returned <c>7</c>, and <c>Q(Bad, Bad)</c> reported a type mismatch instead of the division by
-/// zero. The mechanism: every occurrence of a repeated name needs its own slot's value when it
-/// binds (since Model C the one binder <c>BindNeedPatterns</c> / Lean <c>bindNeedName</c> demands
-/// each repeated occurrence's own cell, NEED-04; at the decision, C# <c>BindParameterPattern</c> /
-/// <c>RepeatsAtLevel</c>), exactly as a nested sequence-value pattern needs the value it opens; the
-/// former "algorithm-only" verdict is deleted because it can no longer arise.</para>
+/// zero. Q-05 made every occurrence supply its own value; the group-aware rule of October 2026
+/// compared a callable beside a value through its computed value; since Option C the one binder
+/// (<c>BindAcceptedNeedPatterns</c> / Lean <c>NeedBinder.bindName</c>) projects each occurrence's
+/// callable first and refuses that pair as a mixture, so <c>P(Inc, 1)</c>, <c>Q(Bad, 7)</c> and
+/// <c>Q(7, Bad)</c> are a type mismatch that evaluates neither argument, while <c>Q(Bad, Bad)</c>
+/// matches by identity and <c>Q(Bad(), 7)</c> reports the division by zero.</para>
 ///
 /// <para>Evidence: six execution routes (the public sync and async engines, the async twin with an
 /// async host operation present, the generic and optimized evaluators, and the forced async
@@ -224,18 +226,14 @@ public class RepeatedNameConstraintTests
     private static string IncValueDemand(string frames = "")
         => $"err ArityMismatch: {frames}Property 'Inc' expects 1 parameter, but was called with 0 arguments.";
 
-    /// <summary>
-    /// What follows <see cref="IncValueDemand"/> when the bare <c>Inc</c> is a formula read under a closed
-    /// parameter list that has no binding named <c>y</c> to pass to it.
-    /// </summary>
-    private const string IncClosedListExplanation =
-        "\nReading 'Inc' here supplies no arguments. There is no parameter named 'y' in scope to pass to it. "
-        + "Call 'Inc' explicitly with the values you want to pass.";
-
     private static string DivisionByZero(string frames = "") => $"err DivisionByZero: {frames}Division by zero";
 
     private static string Identity(string frames = "")
         => $"err TypeMismatch: {frames}Type mismatch: Repeated bind equality requires the same callable identity";
+
+    /// <summary>A callable identity beside a value-only argument, in either order (NEED-04, Option C).</summary>
+    private static string Mixture(string frames = "")
+        => $"err TypeMismatch: {frames}Type mismatch: Repeated bind equality cannot mix a callable identity with a value";
 
     private const string Inc = "Inc(y) = y + 1\n";
 
@@ -260,66 +258,77 @@ public class RepeatedNameConstraintTests
         { "unequal-values", "P(x, x) = x\nP(7, 8)", Unequal("x", Call("P")) },
         { "unequal-ticks", "P(x, x) = x\nP(tock(), tock())", Unequal("x", Call("P")) + " [tock#1,tock#2]" },
 
-        // 3. A callable-only argument beside a value: never a dual-channel binding, both orders.
-        // Formerly `ok S[1, 6]`: x read the value 1 and x(5) invoked Inc.
-        { "callable-then-value", Inc + "P(x, x) = x, x(5)\nP(Inc, 1)", IncValueDemand(Call("P")) },
-        { "value-then-callable", Inc + "P(x, x) = x, x(5)\nP(1, Inc)", IncValueDemand(Call("P")) },
+        // 3. A callable beside a value is a MIXTURE in both orders: never a dual-channel binding,
+        // and neither argument is evaluated. Formerly `ok S[1, 6]` (x read the value 1 and x(5)
+        // invoked Inc), then Inc's own value demand.
+        { "callable-then-value", Inc + "P(x, x) = x, x(5)\nP(Inc, 1)", Mixture(Call("P")) },
+        { "value-then-callable", Inc + "P(x, x) = x, x(5)\nP(1, Inc)", Mixture(Call("P")) },
         // Formerly `ok 0` and `ok 2`: the binding itself succeeded.
-        { "callable-body-ignores-x", Inc + "P(x, x) = 0\nP(Inc, 1)", IncValueDemand(Call("P")) },
-        { "value-then-callable-invoked", Inc + "P(x, x) = x(1)\nP(1, Inc)", IncValueDemand(Call("P")) },
-        // NEED-04 (group-aware, ALIAS-UNIFY-1): two references to ONE callable match by identity and
-        // no value is demanded (formerly Inc's own value demand, and before that the
-        // "algorithm-only arguments" type mismatch).
+        { "callable-body-ignores-x", Inc + "P(x, x) = 0\nP(Inc, 1)", Mixture(Call("P")) },
+        { "value-then-callable-invoked", Inc + "P(x, x) = x(1)\nP(1, Inc)", Mixture(Call("P")) },
+        // Two references to ONE callable match by identity and no value is demanded (formerly
+        // Inc's own value demand, and before that the "algorithm-only arguments" type mismatch).
         { "callable-twice", Inc + "P(x, x) = 0\nP(Inc, Inc)", "ok 0" },
 
-        // 4. A failed value beside a successful one: the failure propagates, in evaluation order,
-        // after exactly ONE evaluation of the failed argument. Formerly `ok 7`.
-        { "failed-then-value", Bad + "Q(x, x) = x\nQ(Bad, 7)", DivisionByZero(Call("Q")) + BadTraced },
-        { "value-then-failed", Bad + "Q(x, x) = x\nQ(7, Bad)", DivisionByZero(Call("Q")) + BadTraced },
-        { "failed-then-value-read-twice", Bad + "Q(x, x) = x, x.string\nQ(Bad, 7)", DivisionByZero(Call("Q")) + BadTraced },
-        { "failed-block-then-value", "Q(x, x) = x\nQ({trace(1) / 0}, 7)", DivisionByZero(Call("Q")) + BadTraced },
-        { "value-then-failed-block", "Q(x, x) = x\nQ(7, {trace(1) / 0})", DivisionByZero(Call("Q")) + BadTraced },
+        // 4. A failing DEFINITION beside a value is a mixture too: its body never runs (formerly the
+        // division by zero after one evaluation, and before Q-05 `ok 7`). The explicit call passes
+        // the computed value instead, so its failure propagates after exactly ONE evaluation.
+        { "failed-then-value", Bad + "Q(x, x) = x\nQ(Bad, 7)", Mixture(Call("Q")) },
+        { "value-then-failed", Bad + "Q(x, x) = x\nQ(7, Bad)", Mixture(Call("Q")) },
+        { "failed-then-value-read-twice", Bad + "Q(x, x) = x, x.string\nQ(Bad, 7)", Mixture(Call("Q")) },
+        { "failed-block-then-value", "Q(x, x) = x\nQ({trace(1) / 0}, 7)", Mixture(Call("Q")) },
+        { "value-then-failed-block", "Q(x, x) = x\nQ(7, {trace(1) / 0})", Mixture(Call("Q")) },
+        { "failed-call-then-value", Bad + "Q(x, x) = x\nQ(Bad(), 7)", DivisionByZero(Call("Q") + Call("Bad")) + BadTraced },
+        { "value-then-failed-call", Bad + "Q(x, x) = x\nQ(7, Bad())", DivisionByZero(Call("Q") + Call("Bad")) + BadTraced },
+        { "failed-call-twice", Bad + "Q(x, x) = x\nQ(Bad(), Bad())", DivisionByZero(Call("Q") + Call("Bad")) + BadTraced },
 
-        // 5. Two REFERENCES are compared by identity before any value (NEED-04, group-aware): two
-        // different properties are the identity mismatch and neither body runs; one property twice
-        // matches without its value (formerly the first failed demand, and Bad's failure).
+        // 5. Two REFERENCES are compared by identity alone: two different properties are the
+        // identity mismatch and neither body runs; one property twice matches without its value
+        // (formerly the first failed demand, and Bad's failure).
         { "two-failures", Bad + "Missing = [trace(2)][5]\nQ(x, x) = x\nQ(Bad, Missing)", Identity(Call("Q")) },
         { "two-failures-reversed", Bad + "Missing = [trace(2)][5]\nQ(x, x) = x\nQ(Missing, Bad)", Identity(Call("Q")) },
         { "same-failure-twice", Bad + "Q(x, x) = 0\nQ(Bad, Bad)", "ok 0" },
         // …and the body's own read then demands the matched reference.
         { "same-failure-twice-read", Bad + "Q(x, x) = x\nQ(Bad, Bad)", DivisionByZero(Call("Q")) + BadTraced },
 
-        // 6. Arguments that each carry BOTH channels: equal values and one callable identity bind
-        // (and invoke that callable); equal values with two identities reject. One algorithm
-        // channel may accompany an equal value its OWN argument supplied, in both orders.
+        // 6. Arguments that each carry BOTH channels: one callable identity binds (and invokes that
+        // callable); equal values with two identities reject. A definition beside its own equal
+        // value is a mixture in both orders (formerly `ok S[5, 5]`), and the explicit call compares
+        // values.
         { "same-identity", "A = 5\nP(f, f) = f, f()\nP(A, A)", "ok S[5, 5]" },
         { "different-identity", "A = 5\nB = 5\nP(f, f) = f\nP(A, B)", Identity(Call("P")) },
         { "different-identity-invoked", "A(*xs) = 5\nB(*xs) = 5 + xs.count\nP(f, f) = f(1)\nP(B, A)", Identity(Call("P")) },
-        { "one-channel-then-value", "A = 5\nP(f, f) = f, f()\nP(A, 5)", "ok S[5, 5]" },
-        { "value-then-one-channel", "A = 5\nP(f, f) = f, f()\nP(5, A)", "ok S[5, 5]" },
+        { "one-channel-then-value", "A = 5\nP(f, f) = f, f()\nP(A, 5)", Mixture(Call("P")) },
+        { "value-then-one-channel", "A = 5\nP(f, f) = f, f()\nP(5, A)", Mixture(Call("P")) },
+        { "called-then-value", "A = 5\nP(f, f) = f\nP(A(), 5)", "ok 5" },
+        { "value-then-called", "A = 5\nP(f, f) = f\nP(5, A())", "ok 5" },
         // The matching adds no evaluation: Tr's cached value is read once for both slots, and only
-        // the EXPLICIT invocation f(1) runs Tr again.
+        // the EXPLICIT invocation f(1) runs Tr again. Beside a value Tr is never evaluated at all.
         { "matching-adds-no-evaluation", "Tr(*xs) = trace(5)\nP(f, f) = f, f(1)\nP(Tr, Tr)", "ok S[5, 5] [trace(5),trace(5)]" },
-        { "matching-adds-no-evaluation-mixed", "Tr(*xs) = trace(5)\nP(f, f) = f, f(1)\nP(5, Tr)", "ok S[5, 5] [trace(5),trace(5)]" },
+        { "matching-adds-no-evaluation-mixed", "Tr(*xs) = trace(5)\nP(f, f) = f, f(1)\nP(5, Tr)", Mixture(Call("P")) },
 
         // 7. Nested patterns: an occurrence inside a group never completes a top-level one.
         // Formerly `ok 9` and `ok 8`.
         { "nested-equal", "N(x, (x, y)) = y\nN(7, (7, 8))", "ok 8" },
         { "nested-unequal", "N(x, (x, y)) = y\nN(6, (7, 8))", Unequal("x", Call("N")) },
-        { "nested-callable", Inc + "N(x, (x, y)) = x(y)\nN(Inc, (7, 8))", IncValueDemand(Call("N")) },
-        { "nested-failed", Bad + "N(x, (x, y)) = y\nN(Bad, (7, 8))", DivisionByZero(Call("N")) + BadTraced },
+        { "nested-callable", Inc + "N(x, (x, y)) = x(y)\nN(Inc, (7, 8))", Mixture(Call("N")) },
+        { "nested-failed", Bad + "N(x, (x, y)) = y\nN(Bad, (7, 8))", Mixture(Call("N")) },
+        { "nested-failed-call", Bad + "N(x, (x, y)) = y\nN(Bad(), (7, 8))", DivisionByZero(Call("N") + Call("Bad")) + BadTraced },
         { "nested-inside-one-group", "M((x, x)) = x\nM((7, 7))", "ok 7" },
         { "nested-inside-one-group-unequal", "M((x, x)) = x\nM((7, 8))", Unequal("x", Call("M")) },
 
-        // 8. Families use the common complete-binding constraint: identity conflicts fall through,
-        // while an actual failed demand aborts dispatch.
+        // 8. Families use the common complete-binding constraint: identity conflicts and mixtures
+        // fall through without evaluating the definition, while an actual failed demand aborts
+        // dispatch.
         { "family-equal", "E(x, x) = true\nE(x, y) = false\nE(7, 7)", "ok true" },
         { "family-unequal", "E(x, x) = true\nE(x, y) = false\nE(7, 8)", "ok false" },
-        { "family-failed-first", Bad + "E(x, x) = true\nE(x, y) = false\nE(Bad, 7)", DivisionByZero(Call("E")) + BadTraced },
-        { "family-failed-second", Bad + "E(x, x) = true\nE(x, y) = false\nE(7, Bad)", DivisionByZero(Call("E")) + BadTraced },
+        { "family-failed-first", Bad + "E(x, x) = true\nE(x, y) = false\nE(Bad, 7)", "ok false" },
+        { "family-failed-second", Bad + "E(x, x) = true\nE(x, y) = false\nE(7, Bad)", "ok false" },
+        { "family-failed-call-first", Bad + "E(x, x) = true\nE(x, y) = false\nE(Bad(), 7)", DivisionByZero(Call("E") + Call("Bad")) + BadTraced },
+        { "family-failed-call-second", Bad + "E(x, x) = true\nE(x, y) = false\nE(7, Bad())", DivisionByZero(Call("E") + Call("Bad")) + BadTraced },
         // A family argument is a value position an inferring root would lift (`Inc(y)`), so the
-        // callable-only argument is pinned under a closed list, which has no `y` to pass to Inc.
-        { "family-callable", Inc + "E(x, x) = true\nE(x, y) = false\nCheck(n) = E(Inc, n)\nCheck(1)", IncValueDemand(Call("Check") + Call("E")) + IncClosedListExplanation },
+        // callable argument is written under a closed list, whose `n` is a plain value.
+        { "family-callable", Inc + "E(x, x) = true\nE(x, y) = false\nCheck(n) = E(Inc, n)\nCheck(1)", "ok false" },
         { "family-distinct-callables", "A = 5\nB = 5\nE(x, x) = true\nE(x, y) = false\nE(A, B)", "ok false" },
 
         // 9. Lists and sequences: the ONE structural, kind-sensitive value equality.
@@ -332,17 +341,22 @@ public class RepeatedNameConstraintTests
 
         // 10. Collected parameters: the name repeats across the collector.
         { "collector-equal", "C(x, *r, x) = x, r\nC(7, 9, 7)", "ok S[7, L[9]]" },
-        { "collector-callable", Inc + "C(x, *r, x) = x\nC(Inc, 9, 1)", IncValueDemand(Call("C")) },
-        { "collector-failed", Bad + "C(x, *r, x) = x\nC(1, 9, Bad)", DivisionByZero(Call("C")) + BadTraced },
+        { "collector-callable", Inc + "C(x, *r, x) = x\nC(Inc, 9, 1)", Mixture(Call("C")) },
+        { "collector-failed", Bad + "C(x, *r, x) = x\nC(1, 9, Bad)", Mixture(Call("C")) },
+        { "collector-failed-call", Bad + "C(x, *r, x) = x\nC(1, 9, Bad())", DivisionByZero(Call("C") + Call("Bad")) + BadTraced },
 
-        // 11. Three occurrences: two different callables conflict by identity wherever they stand,
-        // before Inc's value is ever demanded (formerly Inc's own value demand).
-        { "three-callable-last", "A = 5\n" + Inc + "T(x, x, x) = x\nT(A, 5, Inc)", Identity(Call("T")) },
+        // 11. Three occurrences: the FIRST incompatibility reached is reported, and nothing behind
+        // it is inspected — a value after a callable is the mixture although a different callable
+        // follows, and two different callables are the identity conflict although a value follows.
+        { "three-callable-last", "A = 5\n" + Inc + "T(x, x, x) = x\nT(A, 5, Inc)", Mixture(Call("T")) },
         { "three-callable-first", "A = 5\n" + Inc + "T(x, x, x) = x\nT(Inc, A, 5)", Identity(Call("T")) },
-        { "three-compatible", "A = 5\nT(x, x, x) = x\nT(5, A, A)", "ok 5" },
+        { "three-mixed", "A = 5\nT(x, x, x) = x\nT(5, A, A)", Mixture(Call("T")) },
+        { "three-compatible", "A = 5\nT(x, x, x) = x\nT(A, A, A)", "ok 5" },
+        { "three-compatible-values", "A = 5\nT(x, x, x) = x\nT(5, A(), 5)", "ok 5" },
 
         // 12. Inspection settles immediately in written order; an earlier conflict stops later demands.
-        { "binding-failure-before-verdict", Bad + "Q2(x, x, y, y) = 0\nQ2(Bad, 7, 1, 2)", DivisionByZero(Call("Q2")) + BadTraced },
+        { "binding-failure-before-verdict", Bad + "Q2(x, x, y, y) = 0\nQ2(Bad, 7, 1, 2)", Mixture(Call("Q2")) },
+        { "binding-failure-call-before-verdict", Bad + "Q2(x, x, y, y) = 0\nQ2(Bad(), 7, 1, 2)", DivisionByZero(Call("Q2") + Call("Bad")) + BadTraced },
         { "binding-failure-before-verdict-late", Bad + "Q2(x, x, y, y) = 0\nQ2(1, 2, Bad, 7)", Unequal("x", Call("Q2")) },
     };
 
@@ -362,38 +376,39 @@ public class RepeatedNameConstraintTests
     public static TheoryData<string, string, string> EquivalentRoutes => new()
     {
         // Dot-call is the ordinary call with the receiver as the leading argument.
-        { "dot-callable-receiver", Inc + "P(x, x) = x, x(5)\nInc.P(1)", IncValueDemand(Dot("Inc", "P")) },
-        { "dot-callable-argument", Inc + "P(x, x) = x, x(5)\n1.P(Inc)", IncValueDemand(Dot("1", "P")) },
-        { "dot-failed-receiver", Bad + "Q(x, x) = x\nBad.Q(7)", DivisionByZero(Dot("Bad", "Q")) + BadTraced },
-        { "dot-failed-argument", Bad + "Q(x, x) = x\n7.Q(Bad)", DivisionByZero(Dot("7", "Q")) + BadTraced },
+        { "dot-callable-receiver", Inc + "P(x, x) = x, x(5)\nInc.P(1)", Mixture(Dot("Inc", "P")) },
+        { "dot-callable-argument", Inc + "P(x, x) = x, x(5)\n1.P(Inc)", Mixture(Dot("1", "P")) },
+        { "dot-failed-receiver", Bad + "Q(x, x) = x\nBad.Q(7)", Mixture(Dot("Bad", "Q")) },
+        { "dot-failed-argument", Bad + "Q(x, x) = x\n7.Q(Bad)", Mixture(Dot("7", "Q")) },
 
-        // An alias of a callable that requires arguments is that callable (it lifts), and an
-        // alias of a failing value is that failing value.
-        { "alias-callable", Inc + "J = Inc\nP(x, x) = x, x(5)\nP(J, 1)",
-            $"err ArityMismatch: {Call("P")}Property 'J' expects 1 parameter, but was called with 0 arguments." },
-        { "alias-failed", Bad + "AliasBad = Bad\nQ(x, x) = x\nQ(AliasBad, 7)", DivisionByZero(Call("Q")) + BadTraced },
+        // An alias of a callable is that callable, and an alias of a failing definition is that
+        // definition: beside a value each is a mixture, and nothing is evaluated.
+        { "alias-callable", Inc + "J = Inc\nP(x, x) = x, x(5)\nP(J, 1)", Mixture(Call("P")) },
+        { "alias-failed", Bad + "AliasBad = Bad\nQ(x, x) = x\nQ(AliasBad, 7)", Mixture(Call("Q")) },
+        { "alias-and-target", Bad + "AliasBad = Bad\nQ(x, x) = 0\nQ(AliasBad, Bad)", "ok 0" },
 
-        // Forwarding transports each parameter's supplied cell (NEED-08); the failed argument
-        // is evaluated once, when the inner binder first demands it.
-        { "forward-callable-first", Inc + "P(x, x) = x, x(5)\nFwd(a, b) = P(a, b)\nFwd(Inc, 1)", IncValueDemand(Call("Fwd") + Call("P")) },
-        { "forward-callable-second", Inc + "P(x, x) = x, x(5)\nFwd(a, b) = P(a, b)\nFwd(1, Inc)", IncValueDemand(Call("Fwd") + Call("P")) },
-        { "forward-failed", Bad + "Q(x, x) = x\nFwd(a, b) = Q(a, b)\nFwd(Bad, 7)", DivisionByZero(Call("Fwd") + Call("Q")) + BadTraced },
+        // Forwarding transports each parameter's supplied cell (NEED-08) with its kind: a forwarded
+        // definition beside a forwarded value is the same mixture, and nothing is evaluated.
+        { "forward-callable-first", Inc + "P(x, x) = x, x(5)\nFwd(a, b) = P(a, b)\nFwd(Inc, 1)", Mixture(Call("Fwd") + Call("P")) },
+        { "forward-callable-second", Inc + "P(x, x) = x, x(5)\nFwd(a, b) = P(a, b)\nFwd(1, Inc)", Mixture(Call("Fwd") + Call("P")) },
+        { "forward-failed", Bad + "Q(x, x) = x\nFwd(a, b) = Q(a, b)\nFwd(Bad, 7)", Mixture(Call("Fwd") + Call("Q")) },
         { "forward-one-parameter-twice-callable", Inc + "P(x, x) = x\nPass(g) = P(g, g)\nPass(Inc)", IncValueDemand(Call("Pass") + Call("P")) },
         { "forward-one-parameter-twice-failed", Bad + "Q(x, x) = x\nPass(g) = Q(g, g)\nPass(Bad)", DivisionByZero(Call("Pass") + Call("Q")) + BadTraced },
         { "forward-one-parameter-twice-valued", "A = 5\nP(f, f) = f, f()\nPass(g) = P(g, g)\nPass(A)", "ok S[5, 5]" },
 
         // A nested property, and callables resolved through `open` or a structural member.
-        { "nested-property", Inc + "Outer = {\n    P(x, x) = x, x(5)\n    P(Inc, 1)\n}\nOuter", IncValueDemand(Call("P")) },
-        { "opened-callable", "open Lib\nLib = {\n    public Inc(y) = y + 1\n}\nP(x, x) = x, x(5)\nP(Inc, 1)", IncValueDemand(Call("P")) },
-        { "member-callable", "Lib = {\n    public Inc(y) = y + 1\n}\nP(x, x) = x, x(5)\nP(Lib.Inc, 1)",
-            $"err ArityMismatch: {Call("P")}Property 'Inc' on `Lib` expects 1 parameter, but was called with 0 arguments." },
-        { "member-failed", "Lib = {\n    public Bad = trace(1) / 0\n}\nQ(x, x) = x\nQ(Lib.Bad, 7)", DivisionByZero(Call("Q") + Dot("Lib", "Bad")) + BadTraced },
+        { "nested-property", Inc + "Outer = {\n    P(x, x) = x, x(5)\n    P(Inc, 1)\n}\nOuter", Mixture(Call("P")) },
+        { "opened-callable", "open Lib\nLib = {\n    public Inc(y) = y + 1\n}\nP(x, x) = x, x(5)\nP(Inc, 1)", Mixture(Call("P")) },
+        { "member-callable", "Lib = {\n    public Inc(y) = y + 1\n}\nP(x, x) = x, x(5)\nP(Lib.Inc, 1)", Mixture(Call("P")) },
+        { "member-failed", "Lib = {\n    public Bad = trace(1) / 0\n}\nQ(x, x) = x\nQ(Lib.Bad, 7)", Mixture(Call("Q")) },
 
         // An explicit call supplies a value; the bare reference does not.
         { "explicit-call-is-a-value", Inc + "P(x, x) = x\nP(Inc(1), 2)", "ok 2" },
-        // A callable that works with no arguments IS a value, and its channel accompanies it.
-        { "zero-argument-callable-is-a-value", "Only(*xs) = 5 + xs.count\nP(f, f) = f, f(1)\nP(Only, 5)", "ok S[5, 6]" },
-        { "zero-argument-callable-is-a-value-reversed", "Only(*xs) = 5 + xs.count\nP(f, f) = f, f(1)\nP(5, Only)", "ok S[5, 6]" },
+        // A callable that works with no arguments is still a definition: beside a value it is a
+        // mixture in both orders (formerly `ok S[5, 6]`), and twice it is one identity.
+        { "zero-argument-callable-beside-a-value", "Only(*xs) = 5 + xs.count\nP(f, f) = f, f(1)\nP(Only, 5)", Mixture(Call("P")) },
+        { "zero-argument-callable-beside-a-value-reversed", "Only(*xs) = 5 + xs.count\nP(f, f) = f, f(1)\nP(5, Only)", Mixture(Call("P")) },
+        { "zero-argument-callable-twice", "Only(*xs) = 5 + xs.count\nP(f, f) = f, f(1)\nP(Only, Only)", "ok S[5, 6]" },
     };
 
     [Theory]
@@ -403,41 +418,44 @@ public class RepeatedNameConstraintTests
 
     /// <summary>
     /// The hostile review of the law: every further way a repeated-name callee can be reached
-    /// with a valueless argument — higher-order invocation, a loop step (the optimized route
-    /// plans loops), a fused filter-count predicate and a map callback (the sequence-pipeline
-    /// optimizer), an opened or structurally selected callee — and the latency boundary: a
-    /// failed argument whose value no pattern requires stays latent, so the first REQUIRED
-    /// value decides. Every row agrees on six routes; before Q-05 each spliced row succeeded.
+    /// with a definition beside a value — higher-order invocation, a loop step (the optimized
+    /// route plans loops), a fused filter-count predicate and a map callback (the
+    /// sequence-pipeline optimizer), an opened or structurally selected callee — and the latency
+    /// boundary: a failed argument whose value no pattern requires stays latent. Every row agrees
+    /// on six routes; before Q-05 each spliced row succeeded, and until Option C each reported the
+    /// definition's own value demand.
     /// </summary>
     public static TheoryData<string, string, string> HostileReviewRoutes => new()
     {
         // Formerly `ok S[1, 6]` through the higher-order parameter.
         { "higher-order-invocation", Inc + "P(x, x) = x, x(5)\nApply(f, a, b) = f(a, b)\nApply(P, Inc, 1)",
-            IncValueDemand(Call("Apply") + Call("f")) },
+            Mixture(Call("Apply") + Call("f")) },
         // Formerly `ok 2`: each step added the spliced value 1.
         { "loop-step-body", Inc + "P(x, x) = x\nStep(s) = s + P(1, Inc)\nrepeat(Step(0), 2)",
-            IncValueDemand(Call("repeat") + Call("P")) },
+            Mixture(Call("repeat") + Call("P")) },
         // Formerly `ok 2` (fused filter -> count) and `ok L[1, 2]`.
         { "fused-filter-count-predicate", Inc + "P(x, x) = x\n[1, 2].filter({P(x, Inc) == x}).count",
-            IncValueDemand(Dot("[1, 2].filter(...)", "count") + Dot("[1, 2]", "filter")
+            Mixture(Dot("[1, 2].filter(...)", "count") + Dot("[1, 2]", "filter")
                 + "while evaluating filter predicate for item 0: 1 (filter passes each iterated collection item as collected; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact): "
                 + Call("P")) },
         { "map-callback", Inc + "P(x, x) = x\nmap([1, 2], {P(x, Inc)})",
-            IncValueDemand(Call("map")
+            Mixture(Call("map")
                 + "while evaluating map transform (map passes each iterated collection item as collected; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact): "
                 + Call("P")) },
         // The callee itself resolved through `open` or as a structural member.
-        { "opened-callee", "open Lib\nLib = {\n    public P(x, x) = x, x(5)\n}\n" + Inc + "P(Inc, 1)", IncValueDemand(Call("P")) },
-        { "member-callee", "Lib = {\n    public P(x, x) = x, x(5)\n}\n" + Inc + "Lib.P(Inc, 1)", IncValueDemand(Dot("Lib", "P")) },
+        { "opened-callee", "open Lib\nLib = {\n    public P(x, x) = x, x(5)\n}\n" + Inc + "P(Inc, 1)", Mixture(Call("P")) },
+        { "member-callee", "Lib = {\n    public P(x, x) = x, x(5)\n}\n" + Inc + "Lib.P(Inc, 1)", Mixture(Dot("Lib", "P")) },
         // A cell no pattern or body consumer requires remains unevaluated.
-        { "latent-failure-is-not-required", Bad + Inc + "P(y, x, x) = x\nP(Bad, Inc, 1)", IncValueDemand(Call("P")) },
+        { "latent-failure-is-not-required", Bad + Inc + "P(y, x, x) = x\nP(Bad, Inc, 1)", Mixture(Call("P")) },
         { "latent-failure-read-later", Bad + "P(y, x, x) = x, y\nP(Bad, 7, 7)", DivisionByZero(Call("P")) + BadTraced },
-        // A callable that works with no arguments IS value-shaped: its own failed read propagates.
-        { "value-shaped-callable-failure", "Only(*xs) = 1 / 0\nP(x, x) = x\nP(Only, 1)", DivisionByZero(Call("P")) },
-        // A written block needing an input has no value: its own failure, never a match.
-        { "block-with-implicit-input", "P(x, x) = x\nP({y + 1}, 1)",
-            $"err UnresolvedImplicitParams: {Call("P")}Identifier 'y' does not resolve to a property or other visible name here, so KatLang interprets it as an implicit parameter. Its value is provided by the caller. No argument was provided, so the program cannot be executed (expected 1 argument, got 0)." },
-        { "string-receiver-read", Bad + "P(x, x) = x.string\nP(Bad, 7)", DivisionByZero(Call("P")) + BadTraced },
+        // A callable that works with no arguments is a definition like any other: beside a value it
+        // is a mixture and its failing body never runs; twice, the body's read reports its failure.
+        { "value-shaped-callable-failure", "Only(*xs) = 1 / 0\nP(x, x) = x\nP(Only, 1)", Mixture(Call("P")) },
+        { "value-shaped-callable-failure-twice", "Only(*xs) = 1 / 0\nP(x, x) = x\nP(Only, Only)", DivisionByZero(Call("P")) },
+        // A written block is a definition of its own: beside a value it is a mixture, and its
+        // missing input is never asked for.
+        { "block-with-implicit-input", "P(x, x) = x\nP({y + 1}, 1)", Mixture(Call("P")) },
+        { "string-receiver-read", Bad + "P(x, x) = x.string\nP(Bad, 7)", Mixture(Call("P")) },
     };
 
     [Theory]
@@ -446,8 +464,9 @@ public class RepeatedNameConstraintTests
         => AssertOutcome(id, expected, Rendered(await OnEveryRouteAsync(source)));
 
     /// <summary>
-    /// Builtin and Math callables passed bare are callable-only arguments too: each reports its
-    /// own value demand, never a binding paired with the other occurrence's value.
+    /// Builtin and Math callables passed bare are callables too: beside a value each is a mixture
+    /// in both orders, never a binding paired with the other occurrence's value, and the same
+    /// callable twice is one identity.
     /// </summary>
     [Theory]
     [InlineData("count")]
@@ -458,10 +477,11 @@ public class RepeatedNameConstraintTests
         foreach (var call in new[] { $"P({callable}, 1)", $"P(1, {callable})" })
         {
             var repeated = await OnEveryRouteAsync($"P(x, x) = x, x(-5)\n{call}");
-            var alone = await OnEveryRouteAsync($"V(x) = x + 0\nV({callable})");
-            Assert.StartsWith("err ", repeated.Outcome, StringComparison.Ordinal);
-            Assert.Equal(Innermost(alone.Outcome), Innermost(repeated.Outcome));
+            Assert.Equal(Mixture(), Innermost(repeated.Outcome));
+            Assert.Empty(repeated.HostCalls);
         }
+
+        Assert.Equal("ok 0", (await OnEveryRouteAsync($"P(x, x) = 0\nP({callable}, {callable})")).Outcome);
     }
 
     // ── 3. The generated no-manufactured-binding family ──────────────────────────────
@@ -491,15 +511,15 @@ public class RepeatedNameConstraintTests
     }
 
     /// <summary>
-    /// THE LAW as a metamorphic relation (NEED-04, group-aware, ALIAS-UNIFY-1). For every ordered
-    /// pair (a, b), every read R of the repeated name, and three spellings (the direct call, the
-    /// dot-call, and forwarding through a flat helper), <c>P(a, b)</c> with <c>P(f, f) = R</c>:
+    /// THE LAW as a metamorphic relation (NEED-04, Option C). For every ordered pair (a, b), every
+    /// read R of the repeated name, and three spellings (the direct call, the dot-call, and
+    /// forwarding through a flat helper), <c>P(a, b)</c> with <c>P(f, f) = R</c>:
     /// <list type="bullet">
     /// <item>two REFERENCES: the callable-identity error when they are DIFFERENT callables (a
     /// written block is a fresh one at every occurrence), else they match by identity WITHOUT any
     /// value demand and the binding is a's;</item>
-    /// <item>a reference beside a value: the reference's OWN value is demanded — its failure is the
-    /// binding's — and must equal the value, the reference being the binding;</item>
+    /// <item>a reference beside a value, in either order: the mixture error, whatever the reference
+    /// would compute — equal, unequal or failing — and with no host call;</item>
     /// <item>two values: the ordinary unequal-values error when they differ, else a's binding;</item>
     /// <item>a successful binding reads exactly what ONE individual argument supplies — <c>S(x)</c>
     /// with <c>S(f) = R</c> for the bound argument x.</item>
@@ -511,8 +531,6 @@ public class RepeatedNameConstraintTests
     [MemberData(nameof(ContributionPairs))]
     public async Task EverySuccessfulBinding_IsTheBindingOfOneArgument(string a, string b)
     {
-        var valueOfA = await ValueFailureOf(a);
-        var valueOfB = await ValueFailureOf(b);
         async Task<bool> EqualValues() =>
             (await OnEveryRouteAsync($"{Vocabulary}Eq(x, y) = x == y\nEq({a}, {b})")).Outcome == "ok true";
         foreach (var read in Reads)
@@ -520,12 +538,11 @@ public class RepeatedNameConstraintTests
             async Task<string> ReadOf(string argument) => Innermost((await OnEveryRouteAsync(
                 $"{Vocabulary}S(f) = {read}\nS({argument})")).Outcome);
             string expected;
-            if (CarriesCallable(a) && CarriesCallable(b))
-                expected = a == b && a != "{5}" ? await ReadOf(a) : Identity();
+            var mixture = CarriesCallable(a) != CarriesCallable(b);
+            if (mixture)
+                expected = Mixture();
             else if (CarriesCallable(a))
-                expected = valueOfA ?? (await EqualValues() ? await ReadOf(a) : Unequal("f"));
-            else if (CarriesCallable(b))
-                expected = valueOfB ?? (await EqualValues() ? await ReadOf(b) : Unequal("f"));
+                expected = a == b && a != "{5}" ? await ReadOf(a) : Identity();
             else
                 expected = await EqualValues() ? await ReadOf(a) : Unequal("f");
 
@@ -537,17 +554,14 @@ public class RepeatedNameConstraintTests
             };
             foreach (var spelling in spellings)
             {
-                var actual = Innermost((await OnEveryRouteAsync(spelling)).Outcome);
+                var observed = await OnEveryRouteAsync(spelling);
+                var actual = Innermost(observed.Outcome);
                 Assert.True(expected == actual, $"expected: {expected}\nactual:   {actual}\nsource:\n{spelling}");
+                // A mixture is decided from the two projections: no argument is evaluated.
+                if (mixture)
+                    Assert.True(observed.HostCalls.Count == 0, $"host calls: {string.Join(",", observed.HostCalls)}\nsource:\n{spelling}");
             }
         }
-    }
-
-    /// <summary>The argument's own value failure (<c>V(x) = x</c> reads it), or <c>null</c> when it has a value.</summary>
-    private static async Task<string?> ValueFailureOf(string argument)
-    {
-        var outcome = Innermost((await OnEveryRouteAsync($"{Vocabulary}V(x) = x\nV({argument})")).Outcome);
-        return outcome.StartsWith("ok ", StringComparison.Ordinal) ? null : outcome;
     }
 
     /// <summary>

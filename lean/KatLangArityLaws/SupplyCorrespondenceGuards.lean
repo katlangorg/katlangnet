@@ -91,7 +91,9 @@ def argSets : List (List CountedResult) :=
   | .error (.typeMismatch _) => true | _ => false
 
 -- 2c. LOST CALLABLE CHANNEL: the same cells and VALUES, two CALLABLE projections that differ on
--- cell 1. `CapCorr.callable` fails between them, and the repeated name retains a different cell.
+-- cell 1. `CapCorr.callable` fails between them, and the repeated name's outcome differs: a
+-- value-only cell followed by a callable identity is a refused mixture (NEED-04), where two
+-- value-only cells of one value bind the first.
 def withCallable (callableAt : Nat → Option Algorithm) : NeedCapabilities EvalM :=
   { value := demandNeed, callable := fun a => pure (callableAt a), allocate := allocateNeed,
     reference := NeedPlan.reference }
@@ -102,7 +104,9 @@ def readyHeap : EvalState :=
 #guard match ((NeedBinder.bindPatterns (withCallable fun a => if a == 1 then some (.builtin .mapBuiltin) else none)
     [x, x] [0, 1]).runState readyHeap).1,
   ((NeedBinder.bindPatterns (withCallable fun _ => none) [x, x] [0, 1]).runState readyHeap).1 with
-  | .ok (some e1), .ok (some e2) => lookupAssoc "x" e1 == some 1 && lookupAssoc "x" e2 == some 0
+  | .error (.typeMismatch message), .ok (some e2) =>
+      message == "Repeated bind equality cannot mix a callable identity with a value" &&
+        lookupAssoc "x" e2 == some 0
   | _, _ => false
 
 -- 2d. INVALID META EQUIVALENCE: a supplied written call reifies (`Capture(Sq(5)).Invoke()` is

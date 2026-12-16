@@ -59,6 +59,15 @@ def isRepeatedBadArity {α : Type} : Except Error α → Bool
 def isTypeMismatch {α : Type} : Except Error α → Bool
   | .error (.typeMismatch _) => true
   | _ => false
+/-- NEED-04's refusal of two different callable identities. -/
+def isIdentityMismatch {α : Type} : Except Error α → Bool
+  | .error (.typeMismatch message) => message == "Repeated bind equality requires the same callable identity"
+  | _ => false
+/-- NEED-04's refusal of a callable identity mixed with a value-only contribution. -/
+def isMixMismatch {α : Type} : Except Error α → Bool
+  | .error (.typeMismatch message) =>
+      message == "Repeated bind equality cannot mix a callable identity with a value"
+  | _ => false
 def isIllegal {α : Type} : Except Error α → Bool
   | .error (.illegalInEval _) => true
   | _ => false
@@ -94,11 +103,11 @@ def completedAt (s : EvalState) (address : Nat) : Bool :=
 -- 4. A real demand failure is final: no later sibling.
 #guard let out := run production [.literal (.litInt 0), .literal (.litInt 2)] [0, 1] (heap [failingCell, readyCell (.atom 2)]) true
   isDivByZero out.1 && out.2.events == [.value 0]
--- 5. Repeated equality over Ready data (NEED-04, group-aware): each occurrence projects its CALLABLE
---    first; a value-only contribution then demands its own VALUE, the first one being the anchor.
+-- 5. Repeated equality over Ready data (NEED-04): each occurrence projects its CALLABLE first; a
+--    value-only contribution then demands its own VALUE, the first one choosing the comparison.
 #guard (run production [.bind "x", .bind "x"] [0, 1] (readyHeap [.atom 1, .atom 1])).2.events
   == [.callable 0, .value 0, .callable 1, .value 1]
--- 6. Repeated inequality: the second VALUE disagrees with the anchor; no later sibling.
+-- 6. Repeated inequality: the second VALUE disagrees with the first; no later sibling.
 #guard let out := (run production [.bind "x", .bind "x", .literal (.litInt 2)] [0, 1, 2]
     (readyHeap [.atom 1, .atom 9, .atom 2]) true)
   isOkNone out.1 && out.2.events == [.callable 0, .value 0, .callable 1, .value 1]
@@ -188,8 +197,8 @@ def flakyRepresentative : NeedCapabilities EvalM where
   allocate := allocateNeed
   reference := NeedPlan.reference
 
--- The anchor's VALUE is demanded ONCE and kept in the group state, never re-demanded: a channel
--- whose re-demand of cell 0 would fail binds, the anchor's cell being the representative.
+-- The first occurrence's VALUE is demanded ONCE and kept in the group state, never re-demanded: a
+-- channel whose re-demand of cell 0 would fail binds, the first cell being the representative.
 #guard let out := run flakyRepresentative [.bind "x", .bind "x"] [0, 1] (heap [])
   bindingIs [("x", 0)] out.1 && out.2.events == [.callable 0, .value 0, .callable 1, .value 1]
 
@@ -215,14 +224,24 @@ def projectionChannels (failAt : Nat) : NeedCapabilities EvalM where
 -- Incompatible identities: the type error in ordinary mode, the non-match in a family, after the
 -- two CALLABLE events and before any VALUE demand.
 #guard let out := run (projectionChannels 99) [.bind "x", .bind "x"] [2, 3] (heap [])
-  isTypeMismatch out.1 && out.2.events == [.callable 2, .callable 3]
+  isIdentityMismatch out.1 && out.2.events == [.callable 2, .callable 3]
 #guard isOkNone (run (projectionChannels 99) [.bind "x", .bind "x"] [2, 3] (heap []) true).1
--- A richer later contribution replaces the representative; an equally rich one keeps it.
-#guard bindingIs [("x", 2)] (run (projectionChannels 99) [.bind "x", .bind "x"] [0, 2] (heap [])).1
-#guard bindingIs [("x", 2)] (run (projectionChannels 99) [.bind "x", .bind "x"] [2, 0] (heap [])).1
+-- A MIXTURE is refused right after the projection that reveals it, in either order: the type error
+-- in ordinary mode, the non-match in a family. A value-only FIRST occurrence has demanded its own
+-- VALUE at its turn; the occurrence that reveals the mixture demands nothing.
+#guard let out := run (projectionChannels 99) [.bind "x", .bind "x"] [0, 2] (heap [])
+  isMixMismatch out.1 && out.2.events == [.callable 0, .value 0, .callable 2]
+#guard let out := run (projectionChannels 99) [.bind "x", .bind "x"] [2, 0] (heap [])
+  isMixMismatch out.1 && out.2.events == [.callable 2, .callable 0]
+#guard let out := run (projectionChannels 99) [.bind "x", .bind "x"] [0, 2] (heap []) true
+  isOkNone out.1 && out.2.events == [.callable 0, .value 0, .callable 2]
+#guard let out := run (projectionChannels 99) [.bind "x", .bind "x"] [2, 0] (heap []) true
+  isOkNone out.1 && out.2.events == [.callable 2, .callable 0]
+-- Value-only contributions keep the FIRST cell.
 #guard bindingIs [("x", 0)] (run (projectionChannels 99) [.bind "x", .bind "x"] [0, 1] (heap [])).1
+#guard bindingIs [("x", 1)] (run (projectionChannels 99) [.bind "x", .bind "x"] [1, 0] (heap [])).1
 
-/-- NEED-04 groups (ALIAS-UNIFY-1): cells 0 and 1 carry the SAME builtin identity but DIFFERENT
+/-- NEED-04 groups (Option C): cells 0 and 1 carry the SAME builtin identity but DIFFERENT
     completed VALUEs (1 and 2); cell 2 a different identity; cells 3 (VALUE 1) and 4 (VALUE 2)
     none. -/
 def groupChannels : NeedCapabilities EvalM where
@@ -233,39 +252,50 @@ def groupChannels : NeedCapabilities EvalM where
   allocate := allocateNeed
   reference := NeedPlan.reference
 
--- REFERENCE-GROUP INERTNESS: equal identities match by identity alone — no VALUE is demanded,
--- even though the two completed VALUEs differ; the first callable cell is the representative.
+-- A REFERENCE GROUP DEMANDS NO VALUE: equal identities match by identity alone, even though the
+-- two completed VALUEs differ; the first cell is the representative.
 #guard let out := run groupChannels [.bind "x", .bind "x"] [0, 1] (heap [])
   bindingIs [("x", 0)] out.1 && out.2.events == [.callable 0, .callable 1]
 #guard let out := run groupChannels [.bind "x", .bind "x"] [1, 0] (heap [])
   bindingIs [("x", 1)] out.1 && out.2.events == [.callable 1, .callable 0]
 -- An identity conflict ends the group after the two projections, before any VALUE.
 #guard let out := run groupChannels [.bind "x", .bind "x"] [0, 2] (heap [])
-  isTypeMismatch out.1 && out.2.events == [.callable 0, .callable 2]
+  isIdentityMismatch out.1 && out.2.events == [.callable 0, .callable 2]
 #guard let out := run groupChannels [.bind "x", .bind "x"] [0, 2] (heap []) true
   isOkNone out.1 && out.2.events == [.callable 0, .callable 2]
--- THE ANCHOR IS DEMANDED BEFORE THE PENDING VALUES, which follow in occurrence order: the value-only
--- anchor (cell 3, VALUE 1) agrees with cell 0 and then disagrees with cell 1 — every contribution's
--- OWN VALUE is checked, so a binder comparing the anchor with one representative only would accept.
+-- A VALUE-ONLY OCCURRENCE AFTER REFERENCES IS A MIXTURE: refused right after its own projection,
+-- with no VALUE demand anywhere — neither its own nor a reference's, though the value-only cell 3
+-- (VALUE 1) equals cell 0's completed VALUE.
 #guard let out := run groupChannels [.bind "x", .bind "x", .bind "x"] [0, 1, 3] (heap [])
-  isRepeatedBadArity out.1
-    && out.2.events == [.callable 0, .callable 1, .callable 3, .value 3, .value 0, .value 1]
--- Permuting the pending references: the first pending disagreement stops the check.
+  isMixMismatch out.1 && out.2.events == [.callable 0, .callable 1, .callable 3]
 #guard let out := run groupChannels [.bind "x", .bind "x", .bind "x"] [1, 0, 3] (heap [])
-  isRepeatedBadArity out.1 && out.2.events == [.callable 1, .callable 0, .callable 3, .value 3, .value 1]
--- A callable contribution AFTER the anchor demands its own VALUE at once.
+  isMixMismatch out.1 && out.2.events == [.callable 1, .callable 0, .callable 3]
+-- A REFERENCE AFTER A VALUE-ONLY FIRST OCCURRENCE IS A MIXTURE too: the first occurrence demanded
+-- its own VALUE at its turn; the reference is refused after its projection, its VALUE undemanded.
 #guard let out := run groupChannels [.bind "x", .bind "x"] [3, 1] (heap [])
-  isRepeatedBadArity out.1 && out.2.events == [.callable 3, .value 3, .callable 1, .value 1]
--- Mixed agreement: the callable contribution stays the representative (it outranks the value-only
--- anchor) in either order, each contribution's own VALUE demanded once.
+  isMixMismatch out.1 && out.2.events == [.callable 3, .value 3, .callable 1]
+-- A mixture of EQUAL completed VALUEs (cells 0 and 3 are both 1) is refused in either order.
 #guard let out := run groupChannels [.bind "x", .bind "x"] [0, 3] (heap [])
-  bindingIs [("x", 0)] out.1 && out.2.events == [.callable 0, .callable 3, .value 3, .value 0]
+  isMixMismatch out.1 && out.2.events == [.callable 0, .callable 3]
 #guard let out := run groupChannels [.bind "x", .bind "x"] [3, 0] (heap [])
-  bindingIs [("x", 0)] out.1 && out.2.events == [.callable 3, .value 3, .callable 0, .value 0]
--- Two names keep their own groups: `y`'s anchor never checks `x`'s pending reference.
+  isMixMismatch out.1 && out.2.events == [.callable 3, .value 3, .callable 0]
+#guard let out := run groupChannels [.bind "x", .bind "x"] [0, 3] (heap []) true
+  isOkNone out.1 && out.2.events == [.callable 0, .callable 3]
+#guard let out := run groupChannels [.bind "x", .bind "x"] [3, 0] (heap []) true
+  isOkNone out.1 && out.2.events == [.callable 3, .value 3, .callable 0]
+-- A VALUE GROUP compares each later occurrence's own VALUE with the first one's.
+#guard let out := run groupChannels [.bind "x", .bind "x", .bind "x"] [3, 3, 4] (heap [])
+  isRepeatedBadArity out.1
+    && out.2.events == [.callable 3, .value 3, .callable 3, .value 3, .callable 4, .value 4]
+-- Two names keep their own groups: `y`'s value group never meets `x`'s reference group.
 #guard let out := run groupChannels [.bind "x", .bind "y", .bind "x", .bind "y"] [0, 3, 0, 3] (heap [])
   bindingIs [("x", 0), ("y", 3)] out.1
     && out.2.events == [.callable 0, .callable 3, .value 3, .callable 0, .callable 3, .value 3]
+-- A plain name between the occurrences joins no group and is never inspected.
+#guard let out := run groupChannels [.bind "x", .bind "y", .bind "x"] [0, 3, 1] (heap [])
+  bindingIs [("x", 0), ("y", 3)] out.1 && out.2.events == [.callable 0, .callable 1]
+#guard let out := run groupChannels [.bind "x", .bind "y", .bind "x"] [0, 4, 3] (heap [])
+  isMixMismatch out.1 && out.2.events == [.callable 0, .callable 3]
 
 /-! ## Families: precedence, retained effects, activation under a nonempty context -/
 
@@ -397,7 +427,7 @@ def differentCounts : NeedCapabilities EvalM :=
   isRepeatedBadArity out.1 && out.2.events == [.callable 0, .value 0, .callable 1, .value 1]
 
 -- Repetition crosses a structural boundary; depth-first inspection retains the nested cell, whose
--- opened Ready child has no CALLABLE: both contributions are value-only, the nested one the anchor.
+-- opened Ready child has no CALLABLE: both contributions are value-only, the nested one the first.
 #guard let out := (run production [.list [.bind "x"], .bind "x"] [0, 1]
     (readyHeap [.listValue [.atom 7], .atom 7]))
   bindingIs [("x", 2)] out.1
