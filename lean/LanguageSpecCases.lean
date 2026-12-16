@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 994
+- specification surface cases: 1005
 - excluded parse-level cases (Lean has no surface parser): 188
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 782
+- Lean-guarded cases: 793
 - probe observations (checked by surface runners): 1845
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
   (10 with entries, 3 with an empty cache; 2 of them fail);
-  the other 769 programs have no cache observation, which is not an empty cache;
+  the other 780 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3426,6 +3426,61 @@ def case_callback_invocation_establishes_no_cache_entry : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])])] [(.index (.call (.resolve "map") [(.listLiteral [.num 5]), .resolve "Only"]) [.num 0]), .resolve "Only", .resolve "Only"])
 #guard obs case_callback_invocation_establishes_no_cache_entry == "ok raw=S[1, 2, 2] n=3"
 
+-- cache-inline-carrier-call-establishes-target-entry [access-boundaries]: A = tick() \n Call0(f) = f() \n Call0({ A }), A
+def case_cache_inline_carrier_call_establishes_target_entry : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [(.algorithmExpr (.alias none [] [] (.resolve "A") none false))]), .resolve "A"])
+#guard obs case_cache_inline_carrier_call_establishes_target_entry == "ok raw=S[1, 1] n=2"
+
+-- cache-named-carrier-call-establishes-target-entry [access-boundaries]: A = tick() \n B = { A } \n Call0(f) = f() \n Call0(B), A
+def case_cache_named_carrier_call_establishes_target_entry : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "B" (.alias none [] [] (.resolve "A") none false), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [.resolve "B"]), .resolve "A"])
+#guard obs case_cache_named_carrier_call_establishes_target_entry == "ok raw=S[1, 1] n=2"
+
+-- cache-inline-carrier-second-call-is-fresh [access-boundaries]: A = tick() \n Twice0(f) = f(), f() \n Twice0({ A }), A
+def case_cache_inline_carrier_second_call_is_fresh : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Twice0" (alg ["f"] [] [] [(.call (.param "f") []), (.call (.param "f") [])])] [(.call (.resolve "Twice0") [(.algorithmExpr (.alias none [] [] (.resolve "A") none false))]), .resolve "A"])
+#guard obs case_cache_inline_carrier_second_call_is_fresh == "ok raw=S[S[1, 2], 1] n=2"
+
+-- cache-anonymous-calculation-block-has-no-publication-binding [access-boundaries]: A = tick() \n Call0(f) = f() \n Call0({ A + 10 }), A
+def case_cache_anonymous_calculation_block_has_no_publication_binding : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [(.algorithmExpr (alg [] [] [] [(.binary .add (.resolve "A") (.num 10))]))]), .resolve "A"])
+#guard obs case_cache_anonymous_calculation_block_has_no_publication_binding == "ok raw=S[11, 1] n=2"
+
+-- cache-inline-carrier-call-never-replaces-established-entry [access-boundaries]: A = tick() \n Call0(f) = f() \n A, Call0({ A }), A
+def case_cache_inline_carrier_call_never_replaces_established_entry : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [.resolve "A", (.call (.resolve "Call0") [(.algorithmExpr (.alias none [] [] (.resolve "A") none false))]), .resolve "A"])
+#guard obs case_cache_inline_carrier_call_never_replaces_established_entry == "ok raw=S[1, 2, 1] n=3"
+
+-- cache-inline-carrier-forwarded-local-target-keeps-its-call [access-boundaries]: Call0(f) = f() \n Forward(g) = Call0(g) \n F(x) = { \n   L = x * 100 + tick() \n   Forward({ L }), L \n } \n F(1), F(2), F(1)
+def case_cache_inline_carrier_forwarded_local_target_keeps_its_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])]), privateProp "Forward" (alg ["g"] [] [] [(.call (.resolve "Call0") [.param "g"])]), privateProp "F" (alg ["x"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.binary .mul (.param "x") (.num 100)) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "Forward") [(.algorithmExpr (.alias none [] [] (.resolve "L") none false))]), .resolve "L"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "F") [.num 1])])
+#guard obs case_cache_inline_carrier_forwarded_local_target_keeps_its_call == "ok raw=S[S[101, 101], S[202, 202], S[103, 103]] n=3"
+
+-- cache-named-carrier-forwarded-local-target-keeps-its-call [access-boundaries]: Call0(f) = f() \n Forward(g) = Call0(g) \n F(x) = { \n   L = x * 100 + tick() \n   B = { L } \n   Forward(B), L \n } \n F(1), F(2), F(1)
+def case_cache_named_carrier_forwarded_local_target_keeps_its_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])]), privateProp "Forward" (alg ["g"] [] [] [(.call (.resolve "Call0") [.param "g"])]), privateProp "F" (alg ["x"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.binary .mul (.param "x") (.num 100)) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.resolve "L") none false)) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "Forward") [.resolve "B"]), .resolve "L"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "F") [.num 1])])
+#guard obs case_cache_named_carrier_forwarded_local_target_keeps_its_call == "ok raw=S[S[101, 101], S[202, 202], S[103, 103]] n=3"
+
+-- cache-inline-carrier-supplied-call-establishes-nothing [access-boundaries]: Only(*xs) = tick() \n Call1(f) = f(5) \n Call1({ Only }), Only
+def case_cache_inline_carrier_supplied_call_establishes_nothing : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])]), privateProp "Call1" (alg ["f"] [] [] [(.call (.param "f") [.num 5])])] [(.call (.resolve "Call1") [(.algorithmExpr (.alias none [] [] (.resolve "Only") none false))]), .resolve "Only"])
+#guard obs case_cache_inline_carrier_supplied_call_establishes_nothing == "ok raw=S[1, 2] n=2"
+
+-- cache-inline-carrier-of-parameter-establishes-supplied-target [access-boundaries]: Only(*xs) = tick() \n Call0(f) = f() \n Use(g) = Call0({ g }), g \n Use(Only), Only
+def case_cache_inline_carrier_of_parameter_establishes_supplied_target : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])]), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])]), privateProp "Use" (alg ["g"] [] [] [(.call (.resolve "Call0") [(.algorithmExpr (.alias none [] [] (.param "g") none false))]), .param "g"])] [(.call (.resolve "Use") [.resolve "Only"]), .resolve "Only"])
+#guard obs case_cache_inline_carrier_of_parameter_establishes_supplied_target == "ok raw=S[S[1, 1], 1] n=2"
+
+-- cache-inline-carrier-of-captured-callee-establishes-its-entry [access-boundaries]: Capture(meta c) = c \n A = tick() \n R = Capture(A()) \n Call0(f) = f() \n Call0({ R.Algorithm }), A
+def case_cache_inline_carrier_of_captured_callee_establishes_its_entry : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "A") [])])]), privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [(.algorithmExpr (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)) none false))]), .resolve "A"])
+#guard obs case_cache_inline_carrier_of_captured_callee_establishes_its_entry == "ok raw=S[1, 1] n=2"
+
+-- cache-inline-carrier-of-computed-reference-evaluates-it-once [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Twice0(f) = f(), f() \n Twice0({ Mk(5).Algorithm }), Only, tick()
+def case_cache_inline_carrier_of_computed_reference_evaluates_it_once : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Twice0" (alg ["f"] [] [] [(.call (.param "f") []), (.call (.param "f") [])])] [(.call (.resolve "Twice0") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), .resolve "Only", (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_of_computed_reference_evaluates_it_once == "ok raw=S[S[200, 300], 200, 4] n=3"
+
 -- hunt-need-spread-formed-before-ordinary-cells [variadic-calls]: F(*xs) = xs \n F(tick(), (tick(), tick())*)
 def case_hunt_need_spread_formed_before_ordinary_cells : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "F") [(.call (.resolve "tick") []), (.sequenceSpread (.capture [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]))])])
@@ -4237,7 +4292,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 782 canonical Lean-guarded specification cases.
+-- 793 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4870,6 +4925,17 @@ def specCaseIds : List String := [
   "hunt-runtime-alias-cell-lifetime-local",
   "hunt-runtime-alias-cell-lifetime-per-loop-round",
   "callback-invocation-establishes-no-cache-entry",
+  "cache-inline-carrier-call-establishes-target-entry",
+  "cache-named-carrier-call-establishes-target-entry",
+  "cache-inline-carrier-second-call-is-fresh",
+  "cache-anonymous-calculation-block-has-no-publication-binding",
+  "cache-inline-carrier-call-never-replaces-established-entry",
+  "cache-inline-carrier-forwarded-local-target-keeps-its-call",
+  "cache-named-carrier-forwarded-local-target-keeps-its-call",
+  "cache-inline-carrier-supplied-call-establishes-nothing",
+  "cache-inline-carrier-of-parameter-establishes-supplied-target",
+  "cache-inline-carrier-of-captured-callee-establishes-its-entry",
+  "cache-inline-carrier-of-computed-reference-evaluates-it-once",
   "hunt-need-spread-formed-before-ordinary-cells",
   "hunt-need-collector-selection-demands-one-cell-once",
   "hunt-need-repeated-name-value-contribution-anchors",
@@ -5028,7 +5094,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 782
+#guard specCaseIds.length == 793
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

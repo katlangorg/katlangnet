@@ -17,10 +17,11 @@ namespace KatLang;
 /// invocation is an ordinary call whose callee came from an identifiable property BINDING (its
 /// <see cref="CalleeOrigin"/>), whose EFFECTIVE supply — after the ordinary supply formation, so an
 /// explicit spread contributing no slot counts — is empty, and whose callee accepts zero supplied
-/// arguments. Builtins, host operations, anonymous blocks and computed callees name no binding. An
-/// ALIAS owns no zero-argument entry (OD-E, M4★): an invocation through one names its TARGET's
-/// binding (<see cref="AliasOriginBinding"/>: a static chain's terminal binding, a runtime reference's
-/// binding-cell origin), never its own.</para>
+/// arguments. Builtins, host operations, anonymous calculation blocks and computed callees name no
+/// binding. An ALIAS owns no zero-argument entry (OD-E, M4★): an invocation through one names its
+/// TARGET's binding (<see cref="AliasOriginBinding"/>: a static chain's terminal binding, a runtime
+/// reference's binding-cell origin), never its own, whether the alias has a name or is a forwarding
+/// carrier written inline (PROP-06).</para>
 ///
 /// <para><b>One mechanism.</b> Publication is the existing <see cref="ZeroArgPropertyPublications"/> law
 /// (<see cref="IZeroArgPropertyResultCache.Invoke"/>): the same key a read of that binding computes,
@@ -73,8 +74,8 @@ public static partial class Evaluator
         /// </summary>
         internal PropertyCallBinding? Binding(EvalCtx ctx, Algorithm callee) => _source switch
         {
-            Expr written => WrittenCalleeBinding(written, ctx, throughParameter: true, callee),
-            NeedCell cell => CellCalleeBinding(cell, callee),
+            Expr written => WrittenCalleeBinding(written, ctx, in ctx, throughParameter: true, callee),
+            NeedCell cell => CellCalleeBinding(cell, in ctx, callee),
             Property binding => PublicationBinding(_owner!, binding, ChildOfInContext(_owner!, binding.Value, ctx), ctx, callee),
             _ => null,
         };
@@ -143,12 +144,24 @@ public static partial class Evaluator
     /// an argument-bearing member call names its argumentless path), read again without evaluating
     /// anything; an alias binding names its target's (<see cref="PublicationBinding"/>). A parameter
     /// names its supplied cell's binding (one hop: a transported cell keeps the argument originally
-    /// written for it). Lean: <c>writtenCalleeBinding?</c> and the parameter arm of <c>originBinding?</c>.
+    /// written for it).
+    /// <para>AN INLINE FORWARDING CARRIER <c>{ R }</c> (PROP-06, owner decision of 2026-12-16, Option B) —
+    /// an inline block that elaboration made an alias — names its TARGET's binding, exactly as the named
+    /// carrier <c>B = { R }</c> does: giving a carrier a name changes no observation of its target. The
+    /// block is wired at its written position (<see cref="WireToCaller"/> in <paramref name="caller"/>,
+    /// the very algorithm its cell projected), and its origin is read in <paramref name="dispatch"/>, the
+    /// context of the invocation (<see cref="AliasOriginBinding"/>): the one its invocation chase ran in,
+    /// so a runtime row reads the binding cell that chase established and nothing is projected or
+    /// evaluated again. The carrier owns no entry and has no binding of its own, and an ordinary
+    /// anonymous block, which is no alias, names nothing.</para>
+    /// Lean: <c>writtenCalleeBinding?</c> and the parameter arm of <c>originBinding?</c>.
     /// </summary>
-    private static PropertyCallBinding? WrittenCalleeBinding(Expr written, EvalCtx caller, bool throughParameter, Algorithm callee)
+    private static PropertyCallBinding? WrittenCalleeBinding(Expr written, EvalCtx caller, in EvalCtx dispatch, bool throughParameter, Algorithm callee)
     {
         switch (written)
         {
+            case Expr.AlgorithmExpr { Algorithm: Algorithm.Alias inline }:
+                return AliasOriginBinding((Algorithm.Alias)WireToCaller(caller, inline), dispatch, callee);
             case Expr.Resolve(var name):
             {
                 if (caller.CallStack.Count == 0) return null;
@@ -171,7 +184,7 @@ public static partial class Evaluator
             case Expr.Param(var name) when throughParameter:
             {
                 var activation = CapturedParameterActivation(name, caller);
-                return LookupNeed(activation?.Needs ?? caller.NeedEnv, name) is { } cell ? CellCalleeBinding(cell, callee) : null;
+                return LookupNeed(activation?.Needs ?? caller.NeedEnv, name) is { } cell ? CellCalleeBinding(cell, in dispatch, callee) : null;
             }
             default:
                 return null;
@@ -179,10 +192,11 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The property binding a supplied callee CELL names: its written source in its own caller context.
-    /// Lean: <c>cellCalleeBinding?</c>.
+    /// The property binding a supplied callee CELL names: its written source in its own caller context,
+    /// for an invocation dispatched in <paramref name="dispatch"/> (an inline carrier's origin is read
+    /// there, <see cref="WrittenCalleeBinding"/>). Lean: <c>cellCalleeBinding?</c>.
     /// </summary>
-    private static PropertyCallBinding? CellCalleeBinding(NeedCell cell, Algorithm callee)
+    private static PropertyCallBinding? CellCalleeBinding(NeedCell cell, in EvalCtx dispatch, Algorithm callee)
     {
         // A supplied .Algorithm link carries the captured callee's binding through forwarding too.
         // Its CALLABLE has already succeeded, so following these retained edges neither demands
@@ -191,7 +205,7 @@ public static partial class Evaluator
         while (cell.Suspension is LinkSuspension { ProjectedCallee: { } projected })
             cell = projected;
         return cell.Suspension is { } suspension && cell.Source is { } source
-            ? WrittenCalleeBinding(source, suspension.Caller, throughParameter: false, callee)
+            ? WrittenCalleeBinding(source, suspension.Caller, in dispatch, throughParameter: false, callee)
             : null;
     }
 

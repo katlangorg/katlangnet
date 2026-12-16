@@ -201,6 +201,52 @@ def consumerReusesTheRead (consumer : KatLang.Expr) (ownCalls : Nat) (reads : Na
 -- the root read of A is the one cached read.
 #guard contextsOpened [resolve "A", .call (resolve "Call0") [resolve "A"]] == some 6
 
+-- A FORWARDING CARRIER PUBLISHES ALIKE, NAMED OR INLINE (PROP-06, owner decision of 2026-12-16,
+-- Option B): `Call0(CN)` and `Call0({ N })` are N's fresh call under N's binding, so the call
+-- establishes N's empty entry and every later consumer reuses it. The call opens `Call0`'s context
+-- and the three of N's invocation (its entry, its call context and its `Id`); a later read opens
+-- only its entry. The alias hop opens none, and neither carrier owns an entry.
+def cacheInlineCarrier (name : String) : KatLang.Expr :=
+  .algorithmExpr (.alias none [] [] (resolve name) none false)
+
+def callThrough (carrier : KatLang.Expr) : KatLang.Expr := .call (resolve "Call0") [carrier]
+
+/-- An explicit call of `name` through `carrier` establishes the entry that `consumer` then reuses:
+    the consumer adds its `ownCalls` and one entry per read, never another run of the body. -/
+def consumerReusesTheCallThrough (name : String) (carrier consumer : KatLang.Expr) (ownCalls : Nat)
+    (reads : Nat := 1) : Bool :=
+  contextsOpened [callThrough carrier] == some 4
+    && contextsOpened [callThrough carrier, consumer] == some (4 + ownCalls + reads)
+    && entriesNamed name [callThrough carrier] == some 1
+    && entriesNamed name [callThrough carrier, consumer] == some 1
+
+/-- The inline carrier and the named one leave the same contexts and entries for every consumer. -/
+def carriersAgree (name named : String) (consumer : KatLang.Expr) (ownCalls : Nat) (reads : Nat := 1) : Bool :=
+  consumerReusesTheCallThrough name (resolve named) consumer ownCalls reads
+    && consumerReusesTheCallThrough name (cacheInlineCarrier name) consumer ownCalls reads
+
+-- The bare read, a builtin VALUE slot written and dotted, the lazy `if`, a user call, the `.string`
+-- intrinsic and a transparent reference all reuse the entry the call established.
+#guard carriersAgree "N" "CN" (resolve "N") 0
+#guard carriersAgree "N" "CN" (.call (resolve "sum") [resolve "N"]) 0
+#guard carriersAgree "N" "CN" (.dotCall (resolve "N") "sum" none) 0
+#guard carriersAgree "N" "CN" (.call (resolve "if") [.boolLiteral true, resolve "N", num 0]) 0
+#guard carriersAgree "N" "CN" (.call (resolve "Show") [resolve "N"]) 1
+#guard carriersAgree "N" "CN" (.dotCall (resolve "N") "string" none) 0
+#guard carriersAgree "N" "CN" (resolve "RN") 0
+-- A bare read of either carrier is N's bare view, the same one entry.
+#guard consumerReusesTheCallThrough "N" (resolve "CN") (resolve "CN") 0
+#guard consumerReusesTheCallThrough "N" (cacheInlineCarrier "N") (cacheInlineCarrier "N") 0
+-- A second call through either carrier is fresh (its entry, call context and `Id`) and stores nothing more.
+#guard contextsOpened [callThrough (cacheInlineCarrier "N"), callThrough (cacheInlineCarrier "N")] == some 8
+#guard contextsOpened [callThrough (resolve "CN"), callThrough (resolve "CN")] == some 8
+#guard entriesNamed "N" [callThrough (cacheInlineCarrier "N"), callThrough (cacheInlineCarrier "N")] == some 1
+-- No carrier owns an entry.
+#guard entriesNamed "CN" [callThrough (resolve "CN"), resolve "CN", resolve "N"] == some 0
+-- An established entry is never read or replaced by the call: the read's two contexts, then the call's four.
+#guard contextsOpened [resolve "N", callThrough (cacheInlineCarrier "N"), resolve "N"] == some 7
+#guard contextsOpened [resolve "N", callThrough (resolve "CN"), resolve "N"] == some 7
+
 --------------------------------------------------------------------------------
 -- Cache identity follows the resolved binding, never the spelling
 --------------------------------------------------------------------------------

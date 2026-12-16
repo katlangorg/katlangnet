@@ -161,7 +161,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[PROP-03](constitution.md#law-prop-03)** (retired: merged into RES-10)
 - **[PROP-04](constitution.md#law-prop-04)** A property accepting zero arguments can publish one result per binding in each owning invocation, or once per run where no call owns it
 - **[PROP-05](constitution.md#law-prop-05)** How a property's value is consumed never causes its body to run again
-- **[PROP-06](constitution.md#law-prop-06)** Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local *(Open)*
+- **[PROP-06](constitution.md#law-prop-06)** Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local
 - **[PROP-07](constitution.md#law-prop-07)** Cache identity is the resolved binding, never the spelling or the access path
 - **[PROP-08](constitution.md#law-prop-08)** Storage follows the declaring binding and its owning invocation: every actual call of an owner has fresh inner bindings, reads in one call share them, and an exported binding no call owns is one value per run; exposure decides accessibility and cache scope
 - **[PROP-09](constitution.md#law-prop-09)** A binding's entry is created only by its outermost evaluation, and only if it succeeds; the entry is final for the run

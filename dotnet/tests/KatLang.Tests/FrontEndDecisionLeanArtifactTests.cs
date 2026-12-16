@@ -752,8 +752,11 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // `loop-step-grouped-member-step-reads-its-receiver-at-the-first-iteration`,
     // `loop-step-grouped-algorithm-step-reads-its-receiver-at-the-first-iteration`, the three
     // `loop-step-member-access-is-checked-at-the-first-iteration-*` counts, `runtime-alias-declared-member-is-the-captured-callee`
-    // and `runtime-alias-declared-member-after-a-projection-and-an-unused-loop`.
-    private const int ExpectedCorpusMetaBinderGroups = 75;
+    // and `runtime-alias-declared-member-after-a-projection-and-an-unused-loop`, and 77 with the two `Capture(meta c)`
+    // cases of the inline forwarding carrier (PROP-06, owner decision of 2026-12-16, Option B):
+    // `cache-inline-carrier-of-captured-callee-establishes-its-entry` and
+    // `cache-inline-carrier-of-computed-reference-evaluates-it-once`.
+    private const int ExpectedCorpusMetaBinderGroups = 77;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

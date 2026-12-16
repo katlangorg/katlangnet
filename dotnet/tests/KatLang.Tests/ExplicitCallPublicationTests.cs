@@ -121,9 +121,11 @@ public class ExplicitCallPublicationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CancellationInsideAnOwningInvocation_ClearsOwnership_AndPublishesNothing(bool asynchronous)
+    public Task CancellationInsideAnOwningInvocation_ClearsOwnership_AndPublishesNothing(bool asynchronous)
+        => AssertCancellationPublishesNothing("A = tock() + tock()\nA(), A", asynchronous);
+
+    private static async Task AssertCancellationPublishesNothing(string source, bool asynchronous)
     {
-        const string source = "A = tock() + tock()\nA(), A";
         using var cancellation = new CancellationTokenSource();
         var ticks = 0;
         Result Tick()
@@ -401,6 +403,7 @@ public class ExplicitCallPublicationTests
     [InlineData("A = tock()\nA(), A, A(), A")]
     [InlineData("A = if(tock() < 3, A() + 1, 0)\nA(), A")]
     [InlineData("A = tock()\nCall0(f) = f()\nCall0(A), A")]
+    [InlineData("A = tock()\nCall0(f) = f()\nCall0({ A }), A")]
     [InlineData("Capture(meta c) = c\nA = tock()\nR = Capture(A())\nR.Invoke(), A")]
     public void ObservationIsPassive_TheSameRunWithAndWithoutIt(string source)
     {
@@ -451,6 +454,8 @@ public class ExplicitCallPublicationTests
         "Box = { public V = tock() }\nCall0(f) = f()\nCall0(Box.V), Box.V, (Box.V)()",
         "Capture(meta c) = c\nA = tock()\nR = Capture(A())\nR.Invoke(), A, R.Algorithm()",
         "F(x) = {\n    L = x + tock()\n    L(), L\n}\nF(1), F(2)",
+        // A call through an inline carrier (PROP-06, owner decision of 2026-12-16, Option B).
+        "A = tock()\nCall0(f) = f()\nCall0({ A }), A",
     };
 
     [Theory]
@@ -468,6 +473,225 @@ public class ExplicitCallPublicationTests
                 Assert.Equal("ok", oracle.Kind);
         }
     }
+
+    // ── 8. A forwarding carrier publishes alike, named or inline ───────────────────────────────
+    //
+    // PROP-06, owner decision of 2026-12-16 (Option B; audit finding A-1): an explicit call through a
+    // forwarding carrier is its target's fresh call whether the carrier has a name (`B = { A }`) or is
+    // written in place (`{ A }`), so both follow the same publication rules. Before the decision the
+    // inline form named no binding: `Call0({ A }), A` gave S[1, 2]. Each row pairs the inline program
+    // with its named counterpart; both must give the one hand-written result on every route.
+    // Lean: the `.algorithmExpr` arm of `EvalBody.writtenCalleeBinding?`.
+
+    private const string Call0 = "Call0(f) = f()\n";
+
+    public static TheoryData<string, string, string, int> CarrierPairs => new()
+    {
+        // The acceptance pair: the zero-supply call inside Call0 establishes A's empty entry.
+        { "A = tock()\n" + Call0 + "Call0({ A }), A",
+          "A = tock()\nB = { A }\n" + Call0 + "Call0(B), A", "S[1, 1]", 1 },
+        // Two calls through one supplied carrier: the second executes again and replaces nothing.
+        { "A = tock()\nTwice0(f) = f(), f()\nTwice0({ A }), A",
+          "A = tock()\nB = { A }\nTwice0(f) = f(), f()\nTwice0(B), A", "S[S[1, 2], 1]", 2 },
+        // The entry already exists: the call is fresh and neither reads nor replaces it.
+        { "A = tock()\n" + Call0 + "A, Call0({ A }), A",
+          "A = tock()\nB = { A }\n" + Call0 + "A, Call0(B), A", "S[1, 2, 1]", 2 },
+        // A local target through an extra forwarding step keeps the key of the call it was written in:
+        // even the second F(1) has its own L.
+        { Call0 + "Forward(g) = Call0(g)\nF(x) = {\n  L = x * 100 + tock()\n  Forward({ L }), L\n}\nF(1), F(2), F(1)",
+          Call0 + "Forward(g) = Call0(g)\nF(x) = {\n  L = x * 100 + tock()\n  B = { L }\n  Forward(B), L\n}\nF(1), F(2), F(1)",
+          "S[S[101, 101], S[202, 202], S[103, 103]]", 3 },
+        // A member path as the carrier's target.
+        { "Box = { public V = tock() }\n" + Call0 + "Call0({ Box.V }), Box.V",
+          "Box = { public V = tock() }\nB = { Box.V }\n" + Call0 + "Call0(B), Box.V", "S[1, 1]", 1 },
+        // A carrier of a carrier, and of a transparent reference: the chain's terminal binding.
+        { "A = tock()\nB = { A }\n" + Call0 + "Call0({ B }), A",
+          "A = tock()\nB = { A }\nC = { B }\n" + Call0 + "Call0(C), A", "S[1, 1]", 1 },
+        { "A = tock()\nB = A\n" + Call0 + "Call0({ B }), A",
+          "A = tock()\nB = A\nC = { B }\n" + Call0 + "Call0(C), A", "S[1, 1]", 1 },
+        // The carrier's own declarations take no part in where its target publishes.
+        { "A = tock()\n" + Call0 + "Call0({\n  public X = 7\n  A\n}), A",
+          "A = tock()\nB = {\n  public X = 7\n  A\n}\n" + Call0 + "Call0(B), A", "S[1, 1]", 1 },
+        // An explicit spread that contributes no slot leaves the effective supply empty.
+        { "A = tock()\nE = []\nCallE(f) = f(E*)\nCallE({ A }), A",
+          "A = tock()\nB = { A }\nE = []\nCallE(f) = f(E*)\nCallE(B), A", "S[1, 1]", 1 },
+        // The dot spelling of the same call.
+        { "A = tock()\n" + Call0 + "{ A }.Call0, A",
+          "A = tock()\nB = { A }\n" + Call0 + "B.Call0, A", "S[1, 1]", 1 },
+        // Runtime targets: an enclosing parameter, a parameter-rooted path, a captured callee.
+        { "Only(*xs) = tock()\n" + Call0 + "Use(g) = Call0({ g }), g\nUse(Only), Only",
+          "Only(*xs) = tock()\n" + Call0 + "Use(g) = {\n  B = { g }\n  Call0(B), g\n}\nUse(Only), Only", "S[S[1, 1], 1]", 1 },
+        { "Box = { public V = tock() }\n" + Call0 + "Use(b) = Call0({ b.V }), b.V\nUse(Box), Box.V",
+          "Box = { public V = tock() }\n" + Call0 + "Use(b) = {\n  B = { b.V }\n  Call0(B), b.V\n}\nUse(Box), Box.V", "S[S[1, 1], 1]", 1 },
+        { "Capture(meta c) = c\nA = tock()\nR = Capture(A())\n" + Call0 + "Call0({ R.Algorithm }), A",
+          "Capture(meta c) = c\nA = tock()\nR = Capture(A())\nB = { R.Algorithm }\n" + Call0 + "Call0(B), A", "S[1, 1]", 1 },
+        // A computed reference is worked out once (tock 1); the first call establishes Only (tock 2), the
+        // second is fresh (tock 3), and finding where to publish evaluates nothing: the last tock is 4.
+        { "Capture(meta c) = c\nOnly(*xs) = tock() * 100\nMk(n) = if(tock() > 0, Capture(Only(n)), 0)\nTwice0(f) = f(), f()\nTwice0({ Mk(5).Algorithm }), Only, tock()",
+          "Capture(meta c) = c\nOnly(*xs) = tock() * 100\nMk(n) = if(tock() > 0, Capture(Only(n)), 0)\nB = { Mk(5).Algorithm }\nTwice0(f) = f(), f()\nTwice0(B), Only, tock()",
+          "S[S[200, 300], 200, 4]", 4 },
+        // A captured call that invokes through the carrier: each execution is fresh, the first establishes.
+        { "Capture(meta c) = c\nA = tock()\n" + Call0 + "R = Capture(Call0({ A }))\nR.Invoke(), A, R.Invoke()",
+          "Capture(meta c) = c\nA = tock()\nB = { A }\n" + Call0 + "R = Capture(Call0(B))\nR.Invoke(), A, R.Invoke()", "S[1, 1, 2]", 2 },
+        // Only the outermost qualifying evaluation publishes: the inner call through the carrier is
+        // re-entrant, and its result never takes the owner's place.
+        { "A = if(tock() < 3, Call0({ A }) + 1, 0)\n" + Call0 + "Call0({ A }), A",
+          "A = if(tock() < 3, Call0(B) + 1, 0)\nB = { A }\n" + Call0 + "Call0(B), A", "S[2, 2]", 3 },
+    };
+
+    [Theory]
+    [MemberData(nameof(CarrierPairs))]
+    public async Task InlineAndNamedCarriers_PublishAlike_OnEveryRoute(string inline, string named, string expected, int ticks)
+    {
+        foreach (var source in new[] { inline, named })
+        {
+            var oracle = await SixRouteAgreement.OnEveryRouteAsync(source);
+            Assert.Equal("ok", oracle.Kind);
+            Assert.Equal(expected, oracle.Value);
+            Assert.Equal(Ticks(ticks), oracle.HostCalls);
+            Assert.Equal(0, RunWithRunScopedCache(source).Active);
+        }
+    }
+
+    public static TheoryData<string, string, string, string, int> CarrierControls => new()
+    {
+        // A nonempty supply never establishes an entry: an ordinary argument, one supplied empty value,
+        // a spread that contributes a slot.
+        { "Only(*xs) = tock()\nCall1(f) = f(5)\nCall1({ Only }), Only",
+          "Only(*xs) = tock()\nB = { Only }\nCall1(f) = f(5)\nCall1(B), Only", "ok", "S[1, 2]", 2 },
+        { "Only(*xs) = tock()\nCallU(f) = f(())\nCallU({ Only }), Only",
+          "Only(*xs) = tock()\nB = { Only }\nCallU(f) = f(())\nCallU(B), Only", "ok", "S[1, 2]", 2 },
+        { "Only(*xs) = tock()\nE = [5]\nCallE(f) = f(E*)\nCallE({ Only }), Only",
+          "Only(*xs) = tock()\nB = { Only }\nE = [5]\nCallE(f) = f(E*)\nCallE(B), Only", "ok", "S[1, 2]", 2 },
+        // A target that requires arguments never qualifies: its own arity rejection, nothing evaluated.
+        { "Inc(x) = x + tock()\n" + Call0 + "Call0({ Inc })",
+          "Inc(x) = x + tock()\nB = { Inc }\n" + Call0 + "Call0(B)", "err", "ArityMismatch", 0 },
+        // A value-only runtime reference has nothing to invoke: its zero-supply call answers its binding
+        // cell's one value, never a rerun, and publishes nothing.
+        { Call0 + "Use(g) = Call0({ g }), g\nUse(tock()), tock()",
+          Call0 + "Use(g) = {\n  B = { g }\n  Call0(B), g\n}\nUse(tock()), tock()", "ok", "S[S[1, 1], 2]", 2 },
+        // A callback invocation supplies the element, so it establishes nothing.
+        { "Only(*xs) = tock()\nmap([5], { Only })[0], Only, Only",
+          "Only(*xs) = tock()\nB = { Only }\nmap([5], B)[0], Only, Only", "ok", "S[1, 2, 2]", 2 },
+        // A failed call propagates its own failure and publishes nothing.
+        { "A = if(tock() == 1, 1 / 0, 7)\n" + Call0 + "Call0({ A }), A",
+          "A = if(tock() == 1, 1 / 0, 7)\nB = { A }\n" + Call0 + "Call0(B), A", "err", "DivisionByZero", 1 },
+        // Passing a carrier, or reading a member of its own structure, never runs its target.
+        { "A = tock()\nIgnore(f) = 0\nIgnore({ A }), tock()",
+          "A = tock()\nB = { A }\nIgnore(f) = 0\nIgnore(B), tock()", "ok", "S[0, 1]", 1 },
+        { "A = tock()\nGet(p) = p.X\nGet({\n  public X = 7\n  A\n}), tock()",
+          "A = tock()\nB = {\n  public X = 7\n  A\n}\nGet(p) = p.X\nGet(B), tock()", "ok", "S[7, 1]", 1 },
+    };
+
+    [Theory]
+    [MemberData(nameof(CarrierControls))]
+    public async Task InlineAndNamedCarriers_KeepTheExistingLimits_OnEveryRoute(string inline, string named, string kind, string expected, int ticks)
+    {
+        foreach (var source in new[] { inline, named })
+        {
+            var oracle = await SixRouteAgreement.OnEveryRouteAsync(source);
+            Assert.Equal(kind, oracle.Kind);
+            if (kind == "ok")
+                Assert.Equal(expected, oracle.Value);
+            else
+                Assert.Contains(expected, oracle.Errors[0], StringComparison.Ordinal);
+            Assert.Equal(Ticks(ticks), oracle.HostCalls);
+            Assert.Equal(0, RunWithRunScopedCache(source).Active);
+        }
+    }
+
+    [Theory]
+    [InlineData("A = tock()\nCall0(f) = f()\nCall0({ A }), A", 1, 1)]
+    [InlineData("A = tock()\nB = { A }\nCall0(f) = f()\nCall0(B), A", 1, 1)]
+    [InlineData("A = tock()\nTwice0(f) = f(), f()\nTwice0({ A }), A", 1, 1)]
+    [InlineData("A = tock()\nB = { A }\nTwice0(f) = f(), f()\nTwice0(B), A", 1, 1)]
+    [InlineData("A = tock()\nCall0(f) = f()\nA, Call0({ A }), A", 1, 0)]
+    [InlineData("A = tock()\nB = { A }\nCall0(f) = f()\nA, Call0(B), A", 1, 0)]
+    public void TheCarrierOwnsNoEntry_OnlyItsTargetIsPublished(string source, int observedValue, int invocationStores)
+    {
+        // ONE observation and ONE store, both the target's: the carrier, named or inline, acquires no
+        // entry, and the value is the first evaluation's, never a later call's.
+        var observation = Assert.Single(Observe(source).Observations);
+        Assert.Equal("A", observation.Name);
+        Assert.Equal(1, observation.EmittedCount);
+        Assert.Equal(new Result.Atom(observedValue), observation.Value);
+
+        var (_, stores, byInvocation, active) = RunWithRunScopedCache(source);
+        Assert.Equal(1, stores);
+        Assert.Equal(invocationStores, byInvocation);
+        Assert.Equal(0, active);
+    }
+
+    [Fact]
+    public async Task AnAnonymousCalculationBlock_HasNoPublicationBindingOfItsOwn()
+    {
+        // `{ A + 10 }` calculates a value, so it is no carrier: calling it stores nothing of its own. The
+        // read of A inside it is an ordinary first read, which establishes 1; the block's 11 never
+        // becomes A's value. Its named counterpart `B = A + 10` is a property, and Call0(B) is B's own
+        // qualifying invocation, which establishes B as well.
+        const string inline = "A = tock()\nCall0(f) = f()\nCall0({ A + 10 }), A";
+        const string named = "A = tock()\nB = A + 10\nCall0(f) = f()\nCall0(B), A";
+        foreach (var source in new[] { inline, named })
+        {
+            var oracle = await SixRouteAgreement.OnEveryRouteAsync(source);
+            Assert.Equal("ok", oracle.Kind);
+            Assert.Equal("S[11, 1]", oracle.Value);
+            Assert.Equal(Ticks(1), oracle.HostCalls);
+        }
+
+        var observed = Observe(inline);
+        Assert.Equal("11\n1", observed.Display);
+        var observation = Assert.Single(observed.Observations);
+        Assert.Equal("A", observation.Name);
+        Assert.Equal(new Result.Atom(1), observation.Value);
+        var (_, stores, byInvocation, active) = RunWithRunScopedCache(inline);
+        Assert.Equal(1, stores);
+        Assert.Equal(0, byInvocation);
+        Assert.Equal(0, active);
+
+        var namedObserved = Observe(named);
+        Assert.Equal("11\n1", namedObserved.Display);
+        Assert.Equal(new[] { "A", "B" }, namedObserved.Observations.Select(static o => o.Name).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(1, RunWithRunScopedCache(named).InvocationStores);
+    }
+
+    [Theory]
+    [InlineData("A = if(tock() == 1, 1 / 0, 7)\nCall0(f) = f()\nCall0({ A }), A", 0, 1)]
+    [InlineData("A = if(tock() == 1, 1 / 0, 7)\nB = { A }\nCall0(f) = f()\nCall0(B), A", 0, 1)]
+    // The inner call through the carrier succeeds with 5 while the outer one owns A and then fails: A
+    // has no entry, and S, whose owner completed inside the failed attempt, keeps its own.
+    [InlineData("S = tock() * 100\nA = if(tock() == 1, S + Call0({ A }) + 1 / 0, 5)\nCall0(f) = f()\nCall0({ A }), A", 1, 3)]
+    [InlineData("S = tock() * 100\nA = if(tock() == 1, S + Call0(B) + 1 / 0, 5)\nB = { A }\nCall0(f) = f()\nCall0(B), A", 1, 3)]
+    public async Task AFailedCallThroughACarrier_PublishesNothingForItsTarget(string source, int otherStores, int ticks)
+    {
+        var oracle = await SixRouteAgreement.OnEveryRouteAsync(source);
+        Assert.Equal("err", oracle.Kind);
+        Assert.StartsWith("DivisionByZero:", Assert.Single(oracle.Errors), StringComparison.Ordinal);
+        Assert.Equal(Ticks(ticks), oracle.HostCalls);
+
+        var observed = Observe(source);
+        var failure = Assert.IsType<RunResult.EvalFailure>(observed.Result);
+        Assert.Equal(KatLangErrorCode.DivisionByZero, Assert.Single(failure.Errors).Code);
+        if (otherStores == 0)
+            Assert.Empty(observed.Observations);
+        else
+        {
+            var saved = Assert.Single(observed.Observations);
+            Assert.Equal("S", saved.Name);
+            Assert.Equal(new Result.Atom(200), saved.Value);
+        }
+        var (_, stores, _, active) = RunWithRunScopedCache(source);
+        Assert.Equal(otherStores, stores);
+        Assert.Equal(0, active);
+    }
+
+    [Theory]
+    [InlineData(false, "A = tock() + tock()\nCall0(f) = f()\nCall0({ A }), A")]
+    [InlineData(true, "A = tock() + tock()\nCall0(f) = f()\nCall0({ A }), A")]
+    [InlineData(false, "A = tock() + tock()\nB = { A }\nCall0(f) = f()\nCall0(B), A")]
+    [InlineData(true, "A = tock() + tock()\nB = { A }\nCall0(f) = f()\nCall0(B), A")]
+    public Task CancellationInsideAnOwningCarrierInvocation_ClearsOwnership_AndPublishesNothing(bool asynchronous, string source)
+        => AssertCancellationPublishesNothing(source, asynchronous);
 
     // ── Harness ───────────────────────────────────────────────────────────────────────────────
 

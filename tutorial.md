@@ -3082,6 +3082,8 @@ M([], Bad)
 
 `C([1, 2, 3])` is exactly `count([1, 2, 3])`. `I` keeps the rule of `if` that only the chosen branch is computed, and `M` keeps the rule of `map` that the callback runs only for the elements it is given, so `M([], Bad)` never calls `Bad`. An alias also shares its algorithm's members, so with `P = Physics`, `P.G` is `Physics.G`. Used alone, an alias gives the same value as the name it stands for, worked out once and shared by both names.
 
+With `T = tick()` and `Call0(f) = f()`, the program `Call0({T}), T` shows `1` twice. The block `{T}` keeps its own members and forwards the [explicit call](#properties) `f()` to `T`. This first call stores `1` for the later read of `T`. Giving the block a name makes no difference to that call. With `B = {T}`, `Call0(B), T` also shows `1` twice. A block such as `{T + 10}` reads `T` and calculates its own result, so `Call0({T + 10}), T` shows `11` and then `1`.
+
 ### Naming a Received Algorithm
 
 A definition whose only row is a parameter of an enclosing algorithm gives that parameter a second name. `A` below is whatever algorithm `f` receives, so `A(9)` calls `Square(9)`, `2.A` is `Square(2)`, and `A` can be passed on like `f` itself:

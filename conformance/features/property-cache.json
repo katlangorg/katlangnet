@@ -291,5 +291,160 @@
     "expectedRaw": "S[1, 2, 2]",
     "expectedEmittedCount": 3,
     "explanation": "Reading position 0 makes `map` invoke its callback before anything reads `Only`: the callback call `Only(5)` is fresh and ticks 1, and a callback slot's own invocation never establishes a property entry. The bare `Only` that follows is therefore the property's first read: it ticks 2 and publishes, and the last `Only` reuses that entry. Had the callback call established the entry, both reads would be 1."
+  },
+  {
+    "id": "cache-inline-carrier-call-establishes-target-entry",
+    "category": "access-boundaries",
+    "source": "A = tick()\nCall0(f) = f()\nCall0({ A }), A",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n1"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "`{ A }` is a forwarding carrier written in place: it owns no entry, and `f()` inside `Call0` is `A`'s fresh call. That call supplies nothing and finds `A`'s entry empty, so its result `1` becomes the value the later bare `A` reads. `tick()` runs once.",
+    "notes": "PROP-06, owner decision of 2026-12-16 (Option B): a carrier publishes alike whether or not it has a name. This program gave (1, 2) before the decision; `cache-named-carrier-call-establishes-target-entry` is its named control."
+  },
+  {
+    "id": "cache-named-carrier-call-establishes-target-entry",
+    "category": "access-boundaries",
+    "source": "A = tick()\nB = { A }\nCall0(f) = f()\nCall0(B), A",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n1"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "The named control of `cache-inline-carrier-call-establishes-target-entry`: `B = { A }` owns no entry, `f()` is `A`'s fresh call and establishes `A`'s empty entry, and the bare `A` reads it. `tick()` runs once."
+  },
+  {
+    "id": "cache-inline-carrier-second-call-is-fresh",
+    "category": "access-boundaries",
+    "source": "A = tick()\nTwice0(f) = f(), f()\nTwice0({ A }), A",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 2)\n1"
+      }
+    ],
+    "expectedRaw": "S[S[1, 2], 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "Both calls through the one supplied carrier run `A` afresh. The first finds `A`'s entry empty and establishes `1`; the second runs again (`2`) and neither reads nor replaces the entry, so the final bare `A` is `1`. `tick()` runs twice."
+  },
+  {
+    "id": "cache-anonymous-calculation-block-has-no-publication-binding",
+    "category": "access-boundaries",
+    "source": "A = tick()\nCall0(f) = f()\nCall0({ A + 10 }), A",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "11\n1"
+      }
+    ],
+    "expectedRaw": "S[11, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "`{ A + 10 }` calculates a value, so it is an ordinary anonymous block and no carrier: calling it establishes no entry of its own. The read of `A` inside it is an ordinary first read, which establishes `1`. The block's result `11` never becomes the value of `A`. `tick()` runs once."
+  },
+  {
+    "id": "cache-inline-carrier-call-never-replaces-established-entry",
+    "category": "access-boundaries",
+    "source": "A = tick()\nCall0(f) = f()\nA, Call0({ A }), A",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n2\n1"
+      }
+    ],
+    "expectedRaw": "S[1, 2, 1]",
+    "expectedEmittedCount": 3,
+    "explanation": "The first bare `A` establishes `1`. The call through the carrier still runs `A` afresh (`2`): it never reads the established entry and never replaces it, so the last `A` is `1`."
+  },
+  {
+    "id": "cache-inline-carrier-forwarded-local-target-keeps-its-call",
+    "category": "access-boundaries",
+    "source": "Call0(f) = f()\nForward(g) = Call0(g)\nF(x) = {\n  L = x * 100 + tick()\n  Forward({ L }), L\n}\nF(1), F(2), F(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(101, 101)\n(202, 202)\n(103, 103)"
+      }
+    ],
+    "expectedRaw": "S[S[101, 101], S[202, 202], S[103, 103]]",
+    "expectedEmittedCount": 3,
+    "explanation": "The carrier `{ L }` travels through `Forward` to `Call0`, and `f()` is still the fresh call of the `L` that belongs to the call of `F` in which `{ L }` was written. It establishes that `L`, which the bare `L` beside it reads. Every call of `F` has its own `L`, the second `F(1)` included, so `tick()` runs three times."
+  },
+  {
+    "id": "cache-named-carrier-forwarded-local-target-keeps-its-call",
+    "category": "access-boundaries",
+    "source": "Call0(f) = f()\nForward(g) = Call0(g)\nF(x) = {\n  L = x * 100 + tick()\n  B = { L }\n  Forward(B), L\n}\nF(1), F(2), F(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(101, 101)\n(202, 202)\n(103, 103)"
+      }
+    ],
+    "expectedRaw": "S[S[101, 101], S[202, 202], S[103, 103]]",
+    "expectedEmittedCount": 3,
+    "explanation": "The named counterpart of `cache-inline-carrier-forwarded-local-target-keeps-its-call`: naming the carrier `B` changes nothing."
+  },
+  {
+    "id": "cache-inline-carrier-supplied-call-establishes-nothing",
+    "category": "access-boundaries",
+    "source": "Only(*xs) = tick()\nCall1(f) = f(5)\nCall1({ Only }), Only",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n2"
+      }
+    ],
+    "expectedRaw": "S[1, 2]",
+    "expectedEmittedCount": 2,
+    "explanation": "`f(5)` supplies an argument, so the call through the carrier is fresh and establishes nothing. The bare `Only` that follows is the property's first read and ticks again."
+  },
+  {
+    "id": "cache-inline-carrier-of-parameter-establishes-supplied-target",
+    "category": "access-boundaries",
+    "source": "Only(*xs) = tick()\nCall0(f) = f()\nUse(g) = Call0({ g }), g\nUse(Only), Only",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)\n1"
+      }
+    ],
+    "expectedRaw": "S[S[1, 1], 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "Inside `Use`, `{ g }` is a carrier of whatever `g` received. `f()` is a fresh call of `Only`, the algorithm supplied for `g`, and establishes `Only`'s empty entry. The bare `g` and the root's `Only` then read it. `tick()` runs once."
+  },
+  {
+    "id": "cache-inline-carrier-of-captured-callee-establishes-its-entry",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nA = tick()\nR = Capture(A())\nCall0(f) = f()\nCall0({ R.Algorithm }), A",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n1"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "`R.Algorithm` is the algorithm of the captured call `A()`, which is `A`. The carrier `{ R.Algorithm }` forwards `f()` to it as a fresh call, which establishes `A`'s empty entry. Capturing `A()` ran nothing, so `tick()` runs once."
+  },
+  {
+    "id": "cache-inline-carrier-of-computed-reference-evaluates-it-once",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nTwice0(f) = f(), f()\nTwice0({ Mk(5).Algorithm }), Only, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 300)\n200\n4"
+      }
+    ],
+    "expectedRaw": "S[S[200, 300], 200, 4]",
+    "expectedEmittedCount": 3,
+    "explanation": "`Mk(5)` is worked out once, for the first call (tick 1), and both calls through the carrier use that one reference. The first `f()` is a fresh call of `Only` (tick 2, `200`) that establishes `Only`'s empty entry; the second is fresh again (tick 3, `300`) and replaces nothing. Finding where to publish evaluates nothing: the bare `Only` reads `200` and the final `tick()` is 4."
   }
 ]

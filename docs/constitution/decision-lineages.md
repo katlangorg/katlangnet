@@ -16863,3 +16863,15 @@ The owner decided that a formula selects each input by its binding name. The tar
 5. **Migration.** To pass a formula's own items into a grouped collector, give the formula's collector the callee's name, as in `Use(*xs) = [Get][0]`, or write the call, as in `Use(*items) = [Get([items*])][0]`. Each gives `2` for `Use(3, 4)`.
 
 This decision narrows Chain G: forwarding by binding name (Q-04, Q-72 as reversed) now has no exception for a formula. The [review log](constitution-review-log.md#formula-inputs-by-name-only--implemented-2026-12-16) records the evidence.
+
+## PROP-06 — inline and named carriers publish alike, owner decision of 2026-12-16 (Option B)
+
+The owner decided that an explicit call through a forwarding carrier is its target's fresh call, whether the carrier has a name or is written inline. The decision closes the unnumbered question of [PROP-06](constitution.md#law-prop-06), which earlier records call audit finding A-1. That finding is unrelated to option A-1 of the duplicate-name decision of 2026-12-10. Lean and C# implement the decision in the change that records it.
+
+1. **Before the decision.** `A = tick()` / `Call0(f) = f()` / `Call0({ A }), A` gave `S[1, 2]` after two ticks, while `A = tick()` / `B = { A }` / `Call0(f) = f()` / `Call0(B), A` gave `S[1, 1]` after one. PROP-06 said an anonymous block never establishes an entry, FWD-03 listed the inline `{ P }` among the carriers, and no decision or test chose between them.
+2. **The decision.** A call through an inline carrier follows exactly the publication rules of the same call through the named carrier. A successful qualifying zero-supply invocation that owns the target's empty entry establishes its result there, and a later bare read reuses it. Further explicit calls run freshly and never read or replace the entry. The first program gives `S[1, 1]` after one tick.
+3. **The carrier.** It owns no entry. Passing it, projecting its callable or finding its target's binding evaluates nothing and establishes nothing.
+4. **Unchanged.** An anonymous calculation block has no publication binding of its own: `Call0({ A + 10 }), A` stays `S[11, 1]`. Eligibility, ownership and re-entrancy (PROP-09), failure non-publication, the entry keys (PROP-07, PROP-08) and the output a call establishes (Q-83) are as before, as are callbacks, loop steps, value-only runtime references and the grammar.
+5. **Migration.** A program that called a property through an inline carrier and then read it bare received a second evaluation. It now receives the call's result. Write the explicit call, as in `Call0({ A }), A()`, where a fresh evaluation is wanted.
+
+The decision applies M4★ OD-E, under which no alias owns an entry, to both spellings of a carrier. The [review log](constitution-review-log.md#inline-and-named-carriers-publish-alike--implemented-2026-12-16) records the evidence.

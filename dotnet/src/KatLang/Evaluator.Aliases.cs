@@ -1767,7 +1767,7 @@ public static partial class Evaluator
             return null;
         if (!terminal.Value.IsRuntime)
             return terminal.Value.Binding;
-        return CellCalleeBinding(AliasBindingCell((Algorithm.Alias)terminal.Value.Algorithm, ctx), callee);
+        return CellCalleeBinding(AliasBindingCell((Algorithm.Alias)terminal.Value.Algorithm, ctx), in ctx, callee);
     }
 
     // ── Async twins ──

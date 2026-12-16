@@ -351,15 +351,16 @@ theorem publicationBinding_spec {owner : Algorithm} {binding : PropDef} {wired :
 
 attribute [bp_spec] publicationBinding_spec
 
-theorem writtenCalleeBinding_spec {callee : Expr} {caller : EvalCtx}
-    {P : EvalState → Prop} (hreq : ∀ h, P h → ValidCtx h caller ∧ Bd h callee) :
-    CSound P (EvalBody.writtenCalleeBinding? rec callee caller) (fun r h => Bd h r) := by
+theorem writtenCalleeBinding_spec {callee : Expr} {caller dispatch : EvalCtx}
+    {P : EvalState → Prop} (hreq : ∀ h, P h → ValidCtx h caller ∧ ValidCtx h dispatch ∧ Bd h callee) :
+    CSound P (EvalBody.writtenCalleeBinding? rec callee caller dispatch) (fun r h => Bd h r) := by
   unfold EvalBody.writtenCalleeBinding?; bp_tac
 
 attribute [bp_spec] writtenCalleeBinding_spec
 
-theorem cellCalleeBinding_spec {address : Nat} {P : EvalState → Prop} :
-    CSound P (EvalBody.cellCalleeBinding? rec address) (fun r h => Bd h r) := by
+theorem cellCalleeBinding_spec {address : Nat} {dispatch : EvalCtx} {P : EvalState → Prop}
+    (hreq : ∀ h, P h → ValidCtx h dispatch) :
+    CSound P (EvalBody.cellCalleeBinding? rec address dispatch) (fun r h => Bd h r) := by
   unfold EvalBody.cellCalleeBinding?; bp_tac
 
 attribute [bp_spec] cellCalleeBinding_spec

@@ -6555,7 +6555,8 @@ def ZeroArgPropertyRequest.isRead : ZeroArgPropertyRequest → Bool
     * `written callee caller` — the written callee expression and the context it is resolved in
       (a lexical name, an argumentless structural path, a parameter).
     * `cell address` — a supplied callee cell (a parameter's transported cell, a captured plan's
-      canonical callee cell): the binding its written source names in its own caller context.
+      canonical callee cell): the binding its written source names in its own caller context — a
+      name's or a member path's binding, or the target binding of an inline forwarding carrier.
     * `bound owner binding` — an already selected member binding (a structural member call).
     C#: `Evaluator.CalleeOrigin`. -/
 inductive CalleeOrigin where
@@ -12103,8 +12104,20 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
   /-- CACHE-PUB-1: the property binding a WRITTEN callee names in its caller context — the very
       identity resolution the callee law performed (`lookupLexicalPropertyRaw` for a name, the
       structural navigation of `projectNeedStructuralMember` for an argumentless member path), read
-      again without evaluating anything. Every other written form names no property binding. -/
-  def EvalBody.writtenCalleeBinding? (rec : EvalRec) (callee : Expr) (caller : EvalCtx) :
+      again without evaluating anything.
+
+      AN INLINE FORWARDING CARRIER `{ R }` (PROP-06, owner decision of 2026-12-16, Option B) — an
+      inline block the surface pass elaborated to an alias — names its TARGET's binding, exactly as
+      a named carrier `B = { R }` does (`publicationBinding?`): giving a carrier a name changes no
+      observation of its target. The block is wired at its written position (`wireToCaller` in
+      `caller`, the very algorithm its cell projected, `projectNeedWritten`) and its origin is read
+      in `dispatch`, the context of the invocation (`aliasOriginBinding?`): the one its invocation
+      chase ran in (`evalSuppliedCallCounted`'s alias arm), so a runtime row reads the binding cell
+      that chase established and nothing is projected or evaluated again. The carrier owns no entry
+      and has no binding of its own. Every other written form — an ordinary anonymous block
+      included, which is no alias — names no property binding.
+      C#: `Evaluator.WrittenCalleeBinding`. -/
+  def EvalBody.writtenCalleeBinding? (rec : EvalRec) (callee : Expr) (caller dispatch : EvalCtx) :
       EvalM (Option (Algorithm × PropDef)) := do
     match callee with
     | .resolve n =>
@@ -12126,15 +12139,19 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                 | none => pure none
             | _ => pure none
         | _ => pure none
+    | .algorithmExpr (.alias parent opens props target id reference) =>
+        rec.aliasOriginBinding? (wireToCaller caller (.alias parent opens props target id reference)) dispatch
     | _ => pure none
 
   /-- CACHE-PUB-1: the property binding a supplied callee CELL names: its written source in its own
-      caller context (a transported parameter cell keeps the argument originally written for it). -/
-  def EvalBody.cellCalleeBinding? (rec : EvalRec) (address : Nat) : EvalM (Option (Algorithm × PropDef)) := do
+      caller context (a transported parameter cell keeps the argument originally written for it),
+      for an invocation dispatched in `dispatch` (an inline carrier's origin is read there,
+      `writtenCalleeBinding?`). C#: `Evaluator.CellCalleeBinding`. -/
+  def EvalBody.cellCalleeBinding? (rec : EvalRec) (address : Nat) (dispatch : EvalCtx) : EvalM (Option (Algorithm × PropDef)) := do
     let needs := (← get).needs
     let callee := NeedPlan.originCalleeIn needs address
     match (needs[callee]?).map NeedCell.suspension with
-    | some (.expression source caller _) => EvalBody.writtenCalleeBinding? rec source caller
+    | some (.expression source caller _) => EvalBody.writtenCalleeBinding? rec source caller dispatch
     | _ => pure none
 
   /-- THE PUBLICATION ORIGIN OF AN ALIAS (OD-E, R-6; M4★): the property binding an explicit zero-supply
@@ -12158,11 +12175,11 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                 | some (receiver, _) =>
                     if <- rec.algorithmIntrinsicRoute receiver caller then
                       match <- evalAttempt (NeedLink.decodeCallee rec.planRoute.classify rec.demandNeedRecursive cell) with
-                      | .ok callee => EvalBody.cellCalleeBinding? rec callee
+                      | .ok callee => EvalBody.cellCalleeBinding? rec callee ctx
                       | .error _ => pure none
-                    else EvalBody.cellCalleeBinding? rec cell
-                | none => EvalBody.cellCalleeBinding? rec cell
-            | _ => EvalBody.cellCalleeBinding? rec cell
+                    else EvalBody.cellCalleeBinding? rec cell ctx
+                | none => EvalBody.cellCalleeBinding? rec cell ctx
+            | _ => EvalBody.cellCalleeBinding? rec cell ctx
         | _ => pure none
     | _ => pure none
 
@@ -12170,8 +12187,11 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       binding) its callee ORIGIN names (`CalleeOrigin`), or `none`. A written parameter callee is its
       supplied cell's binding; an argumentless member path is the declared member; a captured callee
       is its canonical callee cell's binding; a selected member is itself — and a binding that is an
-      ALIAS is its target's origin (`aliasOriginBinding?`, OD-E/R-6, M4★), since no alias owns a
-      zero-argument entry. Nothing is evaluated, invoked or demanded. C#: `Evaluator.CalleeOrigin.Binding`. -/
+      ALIAS, or a supplied INLINE forwarding carrier `{ R }`, is its target's origin
+      (`aliasOriginBinding?`, OD-E/R-6, M4★; PROP-06, owner decision of 2026-12-16, Option B), since
+      no alias owns a zero-argument entry. `ctx` is the dispatch context, which the cell and written
+      readers receive as the context of the invocation. Nothing is evaluated, invoked or demanded.
+      C#: `Evaluator.CalleeOrigin.Binding`. -/
   def EvalBody.originBinding? (rec : EvalRec) (origin : CalleeOrigin) (ctx : EvalCtx) :
       EvalM (Option (Algorithm × PropDef)) := do
     match origin with
@@ -12179,10 +12199,10 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     | .written (.param x) caller =>
         let activation ← capturedParameterActivation? x caller
         match lookupAssoc x (activation.map ParameterActivation.needs |>.getD caller.needEnv) with
-        | some address => EvalBody.cellCalleeBinding? rec address
+        | some address => EvalBody.cellCalleeBinding? rec address ctx
         | none => pure none
-    | .written callee caller => EvalBody.writtenCalleeBinding? rec callee caller
-    | .cell address => EvalBody.cellCalleeBinding? rec address
+    | .written callee caller => EvalBody.writtenCalleeBinding? rec callee caller ctx
+    | .cell address => EvalBody.cellCalleeBinding? rec address ctx
     | .bound owner binding => EvalBody.publicationBinding? rec owner binding (childOfInContext owner binding.alg ctx) ctx
 
   /-- THE dispatch of a normalized callee over an already formed sourced supply: the

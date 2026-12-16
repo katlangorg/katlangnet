@@ -2860,7 +2860,7 @@ Alias(5), Forward(5), Explicit(5), Formula(5)
   - An alias hop creates no wrapper, inherited signature, call or activation and adds no step or depth.
   - A callable receives the exact supply in direct calls, dot fallback, callbacks, loop steps and calls through parameters ([NEED-05](#law-need-05)). It retains its laziness, value, effects and their order, random draws, failures, suspension and cancellation points.
   - The normalized static target supplies the lifting signature and forwarding contract. Passing or navigating an algorithm preserves its structure and lexical ownership. Invoking it still checks the target's arity and patterns. If it requires arguments, an explicit empty call gives its arity rejection and never returns the target.
-  - **No alias owns a zero-argument entry.** A bare read uses the target's bare view in its owning context (PROP-07). An explicit call to a callable runs freshly without reading or replacing its entry. An eligible zero-supply call can establish the target's empty entry under its publication origin (PROP-06, PROP-09). Builtin, native and host operations publish nothing. A fresh invocation can reuse computations beneath it (ALG-10).
+  - **No alias owns a zero-argument entry.** A bare read uses the target's bare view in its owning context (PROP-07). An explicit call to a callable runs freshly without reading or replacing its entry. An eligible zero-supply call can establish the target's empty entry under its publication origin (PROP-06, PROP-09), through a named alias and through an inline carrier `{ P }` alike. Builtin, native and host operations publish nothing. A fresh invocation can reuse computations beneath it (ALG-10).
 - **Static `open`.** Apply the target's provider rule to a transparent reference ([MOD-04](#law-mod-04)). A parameterized target remains ineligible. With `Alias = Lib`, `open Alias, Lib` counts one provider. Distinct providers of the same name give `AmbiguousOpen` (RES-03). Private members are never opened.
   - Resolve an open target's reference head and member chain by direct lookup and member steps only. Depending on an `open` to resolve that chain gives `UnresolvedOpenTarget` (MOD-03).
 
@@ -4576,13 +4576,11 @@ One draw describes every consumer: `Data = randomInt(1, 10), randomInt(1, 10), r
 
 ### PROP-06 — Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local
 
-*Open: whether an inline carrier counts as an anonymous block for publication. An explicit call through a carrier may establish its target's empty entry, while an anonymous block never establishes one, and `{ A }` is both. Today `A = tick()` / `Call0(f) = f()` / `Call0({ A }), A` is `S[1, 2]`, while a named carrier `B = { A }` / `Call0(B), A` gives `S[1, 1]`. No decision or test pins the difference (audit finding A-1).*
-
 - An explicit call (`A()`, `Obj.A()`, `(Obj.A)()`, an opened `A()`, any call with arguments `F(args)`, every invocation made by an invoking slot) evaluates the callee's body afresh. It never reads or replaces the callee's entry.
-- A zero-supply invocation of a property binding **qualifies** when three things hold: its callee came from an identifiable property binding (a name, a structural or grouped path, a parameter's supplied cell, a selected member, a captured callee cell); its effective supply is empty after supply formation; and its callee accepts zero supplied arguments.
+- A zero-supply invocation of a property binding **qualifies** when three things hold: its callee came from an identifiable property binding (a name, a structural or grouped path, a parameter's supplied cell, a selected member, a captured callee cell, the target of a forwarding carrier written inline); its effective supply is empty after supply formation; and its callee accepts zero supplied arguments.
 - A qualifying invocation whose entry is empty takes part in PROP-09's ownership. As the successful owner it establishes the entry, which later property-style reads reuse.
 - A qualifying invocation never obtains its result from an established entry. A failing invocation propagates its own failure, even when an entry exists.
-- A call with supplied arguments, a builtin, host-operation or Math-member call, an anonymous block, a computed callee, a callback invocation and a loop step never establish an entry.
+- A call with supplied arguments, a builtin, host-operation or Math-member call, an anonymous calculation block, a computed callee, a callback invocation and a loop step never establish an entry.
 - Freshness is local. `A()` invokes `A` afresh. Nested property reads follow their own keys and the ordinary rules for first demand, re-entry and reuse (PROP-08, PROP-09).
 - A fresh invocation of a property can create a new call reference even without a host operation, tick or random draw. With `R = Capture(F(1))` as in [CR-3](#law-cr-3), `R == R, R == R()` gives `S[true, false]`.
 
@@ -4590,6 +4588,8 @@ One draw describes every consumer: `Data = randomInt(1, 10), randomInt(1, 10), r
 - An explicit spread that contributes no slot leaves the supply empty. One supplied `()` or `[]` is one slot.
 - What an owning invocation publishes is its own execution's property-level result, the result a read would publish. Its caller receives that execution at the ordinary call boundary.
 - No alias owns an entry. An explicit call through a transparent reference or a forwarding carrier is its target's fresh call under the target's binding, so a qualifying one may establish the target's empty entry and never replaces an established one (FWD-03).
+- A carrier written inline publishes exactly as the same carrier under a name (owner decision of 2026-12-16, Option B): `Call0({ A })` and, with `B = { A }`, `Call0(B)` are the same call of `A`. The inline carrier has no entry and no binding of its own. Passing it, projecting its callable or finding its target's binding evaluates nothing and establishes nothing.
+- An anonymous calculation block is any other inline block (FWD-03 decides which block is a carrier). It names no binding, so its call establishes nothing for the block. A property that its rows read follows that property's own rules.
 - A runtime reference whose target has a callable identity behaves the same way. A value-only runtime reference has nothing to invoke: its zero-supply call answers its binding cell's one value, never a rerun, and publishes nothing ([FWD-04](#law-fwd-04)).
 - An explicit deconstruction-target call `a()` freshly invokes the projection wrapper. It never reads the target's entry. A successful call that owns the empty entry establishes it. The wrapper reads the shared source under [VAR-06](#law-var-06) and [PROP-08](#law-prop-08).
 - A parameterless owner called explicitly binds a fresh activation, with fresh bindings for its inner properties, including those that read no enclosing input ([PROP-08](#law-prop-08)). They run only on demand. For example, `B = { T = tick() ⏎ T + T }` / `B, B(), B(), B` is `S[2, 4, 6, 2]`. This holds however the zero-supply call is reached, a META `R.Algorithm()` from a root row included. A property-style read of the owner instead inherits its declaring activation (PROP-08), so for a `B` whose formula reads its member `V` as below, `B + B.V` evaluates `V` once and `B() + B.V` evaluates it twice.
@@ -4611,6 +4611,24 @@ Freshness is local, and a reference is its target: `A = tick()` / `B = A, A` / `
 For an ordinary constant result the two forms give the same value. `A = 1, 2` / `Cnt(*xs) = xs.count` / `A, A(), Cnt(A), Cnt(A())` is `S[S[1, 2], S[1, 2], 1, 1]`.
 
 Aliases publish under their target: `P = tick()` / `A = P` / `B = { P }` / `A(), P, B(), B` is `S[1, 1, 2, 1]`, and `Capture(meta c) = c` / `Only(*xs) = tick()` / `R = Capture(Only())` / `A = R.Algorithm` / `A(), Only` is `S[1, 1]`.
+
+An inline carrier publishes as the named one does:
+
+```katlang
+A = tick()
+Call0(f) = f()
+Call0({ A }), A
+```
+⇒ `S[1, 1]`
+
+The call through `{ A }` is `A`'s fresh call. It establishes `A`'s empty entry, which the bare `A` reuses after one tick. The named carrier gives the same result: `A = tick()` / `B = { A }` / `Call0(f) = f()` / `Call0(B), A` is `S[1, 1]`. Each program below gives the same result when its inline block is declared under a name and passed by that name.
+- Only the first call can establish the entry: `A = tick()` / `Twice0(f) = f(), f()` / `Twice0({ A }), A` is `S[S[1, 2], 1]` after two ticks.
+- An established entry is never read or replaced: `A = tick()` / `Call0(f) = f()` / `A, Call0({ A }), A` is `S[1, 2, 1]`.
+- A calculation block is no carrier: `A = tick()` / `Call0(f) = f()` / `Call0({ A + 10 }), A` is `S[11, 1]` after one tick. The block's call establishes nothing for the block, and its row reads `A`.
+- A local target keeps its owning call through further forwarding: `Call0(f) = f()` / `Forward(g) = Call0(g)` / `F(x) = { L = x * 100 + tick() ⏎ Forward({ L }), L }` / `F(1), F(2), F(1)` is `S[S[101, 101], S[202, 202], S[103, 103]]` after three ticks.
+- A supplied argument establishes nothing: `Only(*xs) = tick()` / `Call1(f) = f(5)` / `Call1({ Only }), Only` is `S[1, 2]`.
+
+The [property-cache cases](../../conformance/features/property-cache.json) include these examples under `cache-inline-carrier-*`, `cache-named-carrier-*` and `cache-anonymous-calculation-block-has-no-publication-binding`. [ExplicitCallPublicationTests](../../dotnet/tests/KatLang.Tests/ExplicitCallPublicationTests.cs) runs each inline program beside its named counterpart on six routes.
 
 A target call shares the cached right-hand side: `a, b = tick(), tick()` / `a, b, a, b, a()` is `S[1, 2, 1, 2, 1]`. [VAR-06](#law-var-06) compares target calls with an ordinary property's calls.
 

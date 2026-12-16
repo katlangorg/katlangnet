@@ -1929,15 +1929,19 @@ theorem dm_none {α : Type} {Q : MintWorld → Option α → Prop} {w : MintWorl
     (hq : Q w none) : DialogueMinted Q w ((seq_const (pure none)) s).1 := dm_const hs (MSound.pure _ hq)
 
 /-- The dialogue of `EvalBody.cellCalleeBinding?`, named for reuse by `aliasOriginBinding?`. -/
-noncomputable def cellCalleeWitness (addr : Nat) : Sequential (fun rec => EvalBody.cellCalleeBinding? rec addr) := by
+noncomputable def cellCalleeWitness (addr : Nat) (dispatch : EvalCtx) :
+    Sequential (fun rec => EvalBody.cellCalleeBinding? rec addr dispatch) := by
   dialogue
 
 set_option maxHeartbeats 4000000 in
 /-- **THE CELL'S WRITTEN CALLEE.** Reading the origin binding of a stored cell asks only about its
     minted written source in its own minted caller context. A lexical callee uses the derived
-    `LevelNone` lookup contract at the minted level. -/
-theorem cell_callee_minted (addr : Nat) {v : MintWorld} {t : EvalState} (ht : MInv v t) :
-    DialogueMinted (fun u (x : Option (Algorithm × PropDef)) => minted u x) v ((cellCalleeWitness addr) t).1 := by
+    `LevelNone` lookup contract at the minted level. An inline forwarding carrier is wired at that
+    caller and asks for its alias origin in the minted dispatch context (PROP-06). -/
+theorem cell_callee_minted (addr : Nat) {dispatch : EvalCtx} {v : MintWorld} {t : EvalState} (ht : MInv v t)
+    (hd : minted v dispatch) :
+    DialogueMinted (fun u (x : Option (Algorithm × PropDef)) => minted u x) v
+      ((cellCalleeWitness addr dispatch) t).1 := by
   dm_open
   apply dm_bind (R := fun v snap => MInv v snap)
   · dm_norm
@@ -1981,6 +1985,12 @@ theorem cell_callee_minted (addr : Nat) {v : MintWorld} {t : EvalState} (ht : MI
               all_goals (repeat dm_rec)
               case alias => exact dm_ask ht4 ⟨hr.2.2, hcaller⟩ (fun _ _ _ h => h)
               all_goals exact dm_const ht4 (MSound.pure _ (fun x hx => by cases hx; exact ⟨hr.1, hr.2.1⟩))
+      case algorithmExpr block =>
+        cases block
+        all_goals dm_norm
+        all_goals (repeat dm_rec)
+        all_goals (first | exact dm_none ht3 (fun x hx => nomatch hx) | skip)
+        exact dm_ask ht3 ⟨wireToCaller_minted hcaller hsrc, hd.mono hle3⟩ (fun _ _ _ h => h)
       case dotMember receiver name fb args =>
         cases args
         all_goals dm_norm
@@ -2103,20 +2113,20 @@ theorem origin_binding_dialogue_minted (a : Algorithm) (ctx : EvalCtx) {w : Mint
         dm_norm
         dm_cases hcell
         · rw [mpr_val _ _ _ (by funext r; rw [hcell])]
-          change DialogueMinted _ v2 ((cellCalleeWitness cell) t2).1
-          exact cell_callee_minted cell ht2
+          change DialogueMinted _ v2 ((cellCalleeWitness cell ctx) t2).1
+          exact cell_callee_minted cell ht2 (((hctx.mono hle).mono hle1).mono hle2)
         rename_i susp
         have hsusp : minted v2 susp := susp_minted hsnap hcell
         cases susp
         all_goals dm_norm
         all_goals (repeat dm_rec)
         all_goals (try rw [mpr_val _ _ _ (by funext r; rw [hcell])])
-        all_goals (first | (change DialogueMinted _ v2 ((cellCalleeWitness cell) t2).1; exact cell_callee_minted cell ht2) | skip)
+        all_goals (first | (change DialogueMinted _ v2 ((cellCalleeWitness cell ctx) t2).1; exact cell_callee_minted cell ht2 (((hctx.mono hle).mono hle1).mono hle2)) | skip)
         rename_i source caller values
         obtain ⟨hsrc, hcaller⟩ := hsusp
         dm_cases hl
-        · change DialogueMinted _ v2 ((cellCalleeWitness cell) t2).1
-          exact cell_callee_minted cell ht2
+        · change DialogueMinted _ v2 ((cellCalleeWitness cell ctx) t2).1
+          exact cell_callee_minted cell ht2 (((hctx.mono hle).mono hle1).mono hle2)
         rename_i edge
         obtain ⟨receiver, fb⟩ := edge
         have hrecv := (linkEdge_deep hl hsrc).1
@@ -2134,16 +2144,16 @@ theorem origin_binding_dialogue_minted (a : Algorithm) (ctx : EvalCtx) {w : Mint
               · change DialogueMinted _ v3 ((decodeCalleeWitness cell) t3).1
                 exact decode_callee_minted cell ht3
               · intros; trivial
-            intro v4 o t4 _ ht4 _
+            intro v4 o t4 hle4 ht4 _
             dm_norm
             dm_cases hD
             · exact dm_none ht4 (fun x hx => nomatch hx)
-            · change DialogueMinted _ v4 ((cellCalleeWitness _) t4).1
-              exact cell_callee_minted _ ht4
+            · change DialogueMinted _ v4 ((cellCalleeWitness _ ctx) t4).1
+              exact cell_callee_minted _ ht4 (((((hctx.mono hle).mono hle1).mono hle2).mono hle3).mono hle4)
           · intro hb
             dm_norm
-            change DialogueMinted _ v3 ((cellCalleeWitness cell) t3).1
-            exact cell_callee_minted cell ht3
+            change DialogueMinted _ v3 ((cellCalleeWitness cell ctx) t3).1
+            exact cell_callee_minted cell ht3 ((((hctx.mono hle).mono hle1).mono hle2).mono hle3)
 
 /-! ## 7. The remaining obligation
 
