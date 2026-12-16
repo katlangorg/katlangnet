@@ -3030,3 +3030,27 @@ At `6d6b64d4`, [Lean's `NeedBinder.bindName` and `checkAnchor`](../../lean/KatLa
 ## C#-only qualification labels — 2026-12-16 (editorial)
 
 The [structure check](../../dotnet/tests/KatLang.Tests/LanguageSpec/ConstitutionConsistency.cs) added at `04712097` keeps italic text that opens with `C#-only` or `Open:` for the law-level notes directly under a heading. It reported nine **Qualifications** bullets that opened with the italic label `*C#-only:*` as misplaced notes: in [SEQ-02](constitution.md#law-seq-02), [NEED-02](constitution.md#law-need-02), [NEED-05](constitution.md#law-need-05), [NEED-07](constitution.md#law-need-07), [NEED-09](constitution.md#law-need-09), [CR-6](constitution.md#law-cr-6), [CR-12](constitution.md#law-cr-12), [CR-13](constitution.md#law-cr-13) and [VAR-05](constitution.md#law-var-05). These labels now read `C#-only:` in plain text, as in [FORMAL-02](constitution.md#law-formal-02). Each qualification keeps its wording and clause-level scope. No law gains a scope note or an index suffix, and the index, examples and decision status are unchanged. The check was not run locally.
+
+## Formula inputs by name only — implemented 2026-12-16
+
+The owner [decided](decision-lineages.md#par-07-and-fwd-02--formula-inputs-by-name-only-owner-decision-of-2026-12-16) that a formula selects each input by its binding name. The decision settles ledger question FD-F2 and supersedes the rule recorded as FD-F1. Lean, C#, the executable specification and the laws changed together.
+
+[PAR-07](constitution.md#law-par-07) owns name selection and loses its grouped collector exception. [FWD-02](constitution.md#law-fwd-02) keeps transport and group reconstruction and drops its *Open: FD-F2* note. The [index](constitution-summary.md) drops the `*(Open FD-F2)*` suffix and keeps `*(C#-only)*`. PAR-04, PAR-05 and RES-01 were reviewed and needed no edit. Every law identifier, anchor and scope note is unchanged, and no other *Open* note changed.
+
+All four programs below start with `Get([*xs]) = xs.count`.
+
+| Program | Until this change | Now | Canonical case |
+| --- | --- | --- | --- |
+| `Use(*items) = [Get][0]` / `Use(3, 4)` | `2` | `ArityMismatch` | `forwarding-single-collector-by-shape`, id and source retained |
+| `Outer(*xs) = {` / `Use(*items) = [Get][0]` / `Use(3, 4)` / `}` / `Outer(1, 2, 3)` | `2` | `3` | `forwarding-grouped-collector-from-an-enclosing-binding` reads `Outer`'s collector for a plain and a grouped callee, `L[3, 3]` |
+| `SameName(*xs) = [Get][0]` / `SameName(3, 4)` | `2` | `2` | `forwarding-grouped-collector-by-the-same-name` |
+| `Explicit(*items) = Get([items*])` / `Explicit(3, 4)` | `2` | `2` | `forwarding-grouped-collector-by-an-explicit-call` |
+
+The [canonical cases](../../conformance/features/aliases-and-forwarding.json) also pin a fixed enclosing binding taken whole, the formula's own binding before an enclosing one, a property that supplies nothing and an inferring body. Lean evaluates all eight.
+
+- **C#.** [AutomaticForwardingBindingTests](../../dotnet/tests/KatLang.Tests/AutomaticForwardingBindingTests.cs) runs the decided programs and their controls on six routes. It checks declaration order and a consistent rename, the rewritten trees of closed and inferring formulas, one shared body under owners with different sources for the name, and the editor's view of a formula that supplies nothing. [ImplicitArgumentResolver](../../dotnet/src/KatLang/ImplicitArgumentResolver.cs) holds no test of the caller's shape.
+- **Lean.** `forwardingSource` in [KatLang.lean](../../lean/KatLang.lean) is unchanged: it already selected by name. [ForwardingBindings.lean](../../lean/CoreTests/ForwardingBindings.lean) § 5 guards its answers for an absent, own, enclosing and property-shadowed name and evaluates the decided trees beside the superseded ones.
+- **Reference kernel.** `canForwardStream` is deleted from [SignatureCompletion.lean](../../lean/KatLangArityLaws/SignatureCompletion.lean), and `composeFact_ordered` ranges over every lifted callee. That premise needs an inferring owner with a collector of its own, which only a host can build. The `ownCollector` guards in [SignatureCompletionGuards.lean](../../lean/KatLangArityLaws/SignatureCompletionGuards.lean) and [SignatureCompletionBridgeTests](../../dotnet/tests/KatLang.Tests/SignatureCompletion/SignatureCompletionBridgeTests.cs) compare the kernel with the native composition on that system. The kernel does not model the rewrite of a closed formula. Agreement on source programs there is the finite comparison below.
+- **Front-end differential.** [FrontEndDecisionCases.lean](../../lean/CoreTests/FrontEndDecisionCases.lean) holds one `forwardingSource` guard at each occurrence, pinned by [FrontEndDecisionLeanArtifactTests](../../dotnet/tests/KatLang.Tests/FrontEndDecisionLeanArtifactTests.cs). The four [witnesses](../../dotnet/tests/KatLang.Tests/FrontEndWitnesses.cs) keep their sources under new ids. The [ledger](../design/formal-correspondence-ledger.md#front-end-decisions-fd) records FD-F1 as superseded and FD-F2 as resolved, with the earlier findings and the replaced coverage rows.
+
+The earlier entries of this log, the decision lineages and the registry describe the by-shape supply as it stood on their dates and are unchanged.

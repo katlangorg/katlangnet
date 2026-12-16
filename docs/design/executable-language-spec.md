@@ -333,10 +333,12 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   target in `PriceFor`. A LanguageSpec group with no Lean spelling (a META
   binder, a Grace marker in a raw body, a literal the core cannot spell) is excluded by enumerated reason, any other refusal
   fails generation, and groups that print identically share one guard. The
-  correspondence ledger records the scope, counts, what the output cannot show, and the by-shape supply: FD-F1 (the
-  language's rule, which `forwardingSource` has no arm for) and FD-F2 (open: an enclosing parameter binds the callee's name).
+  correspondence ledger records the scope, counts, what the output cannot show, and the by-shape supply the owner decision
+  of 2026-12-16 removed: FD-F1 (superseded) and FD-F2 (resolved). Every forwarded input is now the binding of the name its
+  callee requests, as `forwardingSource` answers.
   `FrontEndDecisionLeanArtifactTests` pins the artifact, partition, each corpus's coverage baseline row (ledger FD, "Coverage
-  baseline"; its FD-P1 control measures count the emitted detector/control pairs), the by-shape occurrences, each witness's
+  baseline"; its FD-P1 control measures count the emitted detector/control pairs), the grouped-collector occurrences that
+  are selected by name, each witness's
   reviewed decisions and its member relation, each grouping witness's reviewed groups (`ClauseGrouping_ShowsTheReviewedGroups`),
   and the LanguageSpec groups' exclusions and floors (`ClauseGrouping_CorpusExclusionsAreTheEnumeratedReasons`,
   `ClauseGrouping_CorpusCoverageCannotSilentlyShrink`).

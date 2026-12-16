@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 987
+- specification surface cases: 994
 - excluded parse-level cases (Lean has no surface parser): 188
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 775
-- probe observations (checked by surface runners): 1819
+- Lean-guarded cases: 782
+- probe observations (checked by surface runners): 1845
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
   (10 with entries, 3 with an empty cache; 2 of them fail);
-  the other 762 programs have no cache observation, which is not an empty cache;
+  the other 769 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -1239,8 +1239,43 @@ def case_repeated_equal_values_require_one_callable_identity : Expr :=
 
 -- forwarding-single-collector-by-shape [variadic-calls]: Get([*xs]) = xs.count \n Use(*items) = [Get][0] \n Use(3, 4)
 def case_forwarding_single_collector_by_shape : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "items"))])])]) [.num 0])])] [(.call (.resolve "Use") [.num 3, .num 4])])
-#guard obs case_forwarding_single_collector_by_shape == "ok raw=2 n=1"
+  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])])] [(.call (.resolve "Use") [.num 3, .num 4])])
+#guard obs case_forwarding_single_collector_by_shape == "err arity"
+
+-- forwarding-grouped-collector-by-the-same-name [variadic-calls]: Get([*xs]) = xs.count \n SameName(*xs) = [Get][0] \n SameName(3, 4)
+def case_forwarding_grouped_collector_by_the_same_name : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "SameName" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "SameName") [.num 3, .num 4])])
+#guard obs case_forwarding_grouped_collector_by_the_same_name == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-by-an-explicit-call [variadic-calls]: Get([*xs]) = xs.count \n Explicit(*items) = Get([items*]) \n Explicit(3, 4)
+def case_forwarding_grouped_collector_by_an_explicit_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Explicit" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "items"))])])])] [(.call (.resolve "Explicit") [.num 3, .num 4])])
+#guard obs case_forwarding_grouped_collector_by_an_explicit_call == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-from-an-enclosing-binding [name-resolution]: Plain(xs) = xs.count \n Grouped([*xs]) = xs.count \n Outer(*xs) = { \n     Use(*items) = [Plain, Grouped] \n     Use(3, 4) \n } \n Outer(1, 2, 3)
+def case_forwarding_grouped_collector_from_an_enclosing_binding : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Plain" (alg ["xs"] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Grouped" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.listLiteral [(.call (.resolve "Plain") [.param "xs"]), (.call (.resolve "Grouped") [(.listLiteral [(.sequenceSpread (.param "xs"))])])])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [.num 1, .num 2, .num 3])])
+#guard obs case_forwarding_grouped_collector_from_an_enclosing_binding == "ok raw=L[3, 3] n=1"
+
+-- forwarding-grouped-collector-takes-a-fixed-binding-whole [name-resolution]: Get([*xs]) = xs.count \n Outer(xs) = { \n     Use(*items) = [Get][0] \n     Use(3, 4) \n } \n Outer([1, 2, 3])
+def case_forwarding_grouped_collector_takes_a_fixed_binding_whole : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (alg ["xs"] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [.param "xs"])])]) [.num 0])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [(.listLiteral [.num 1, .num 2, .num 3])])])
+#guard obs case_forwarding_grouped_collector_takes_a_fixed_binding_whole == "ok raw=1 n=1"
+
+-- forwarding-grouped-collector-own-binding-is-nearest [name-resolution]: Get([*xs]) = xs.count \n Outer(*xs) = { \n     Use(*xs) = [Get][0] \n     Use(3, 4) \n } \n Outer(1, 2, 3)
+def case_forwarding_grouped_collector_own_binding_is_nearest : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Use" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [.num 1, .num 2, .num 3])])
+#guard obs case_forwarding_grouped_collector_own_binding_is_nearest == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-property-is-never-a-source [errors]: Get([*xs]) = xs.count \n F = { \n     xs = [7, 8, 9] \n     Use(*items) = [Get][0] \n     Use(3, 4) \n } \n F
+def case_forwarding_grouped_collector_property_is_never_a_source : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg [] [] [privateProp "xs" (alg [] [] [] [(.listLiteral [.num 7, .num 8, .num 9])]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])])] [(.call (.resolve "Use") [.num 3, .num 4])]), privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [.resolve "F"])
+#guard obs case_forwarding_grouped_collector_property_is_never_a_source == "err arity"
+
+-- forwarding-grouped-collector-into-an-inferring-body [variadic-calls]: Get([*xs]) = xs.count \n Outer(*items) = { \n     Use = [Get][0] \n     Use([3, 4, 5]) \n } \n Outer(1, 2)
+def case_forwarding_grouped_collector_into_an_inferring_body : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (algWithParameters [{ name := "items", kind := .collecting }] [] [privateProp "Use" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "Use") [(.listLiteral [.num 3, .num 4, .num 5])])])] [(.call (.resolve "Outer") [.num 1, .num 2])])
+#guard obs case_forwarding_grouped_collector_into_an_inferring_body == "ok raw=3 n=1"
 
 -- implicit-forwarding-is-by-binding-name [variadic-calls]: F(x) = x + 1 \n G(x) = x * 2 \n H = F + G \n  \n Common(x, x) = x \n Twice = Common * 2 \n  \n H(3) \n Twice(7)
 def case_implicit_forwarding_is_by_binding_name : Expr :=
@@ -4202,7 +4237,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 775 canonical Lean-guarded specification cases.
+-- 782 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4402,6 +4437,13 @@ def specCaseIds : List String := [
   "repeated-name-is-a-constraint-not-a-merge",
   "repeated-equal-values-require-one-callable-identity",
   "forwarding-single-collector-by-shape",
+  "forwarding-grouped-collector-by-the-same-name",
+  "forwarding-grouped-collector-by-an-explicit-call",
+  "forwarding-grouped-collector-from-an-enclosing-binding",
+  "forwarding-grouped-collector-takes-a-fixed-binding-whole",
+  "forwarding-grouped-collector-own-binding-is-nearest",
+  "forwarding-grouped-collector-property-is-never-a-source",
+  "forwarding-grouped-collector-into-an-inferring-body",
   "implicit-forwarding-is-by-binding-name",
   "formula-lifting-is-one-law-for-every-callable",
   "formula-lifting-follows-the-consumers-role",
@@ -4986,7 +5028,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 775
+#guard specCaseIds.length == 782
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

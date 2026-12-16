@@ -421,6 +421,92 @@ public sealed class SignatureCompletionBridgeTests
         }
     }
 
+    /// <summary>
+    /// NO SUPPLY BY SHAPE (PAR-07, decided 2026-12-16), on the real composition. An inferring owner whose own list is a lone
+    /// top-level collector lifts a callee whose whole list is one group holding a lone, differently named collector like any
+    /// other callee: the group joins the owner's signature and the synthesized call reads it under the callee's name. The
+    /// removed exclusion left the callee out of the signature and fed the group the owner's own stream.
+    ///
+    /// <para>The owner is HOST-BUILT: a written list is closed and has no equation, so no source program gives an inferring
+    /// owner a collector, and none of the bridge corpus's systems owns one. This is the native counterpart of the
+    /// <c>ownCollector</c> guards of <c>SignatureCompletionGuards.lean</c>: the system text is the one those guards evaluate
+    /// — the root's empty equation, then the owner's (their <c>ext 0</c> is identity 100; a callee identity is only
+    /// compared for equality) — and the expected outcome is the string each guard states. It is a check of this one system,
+    /// separate from the source corpus compared with Lean.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("sequence", "xs", false, "(*xs)", "selected 0:() 1:(*items,(*xs))", "Need((xs*)) + 0")]
+    [InlineData("list", "xs", false, "[*xs]", "selected 0:() 1:(*items,[*xs])", "Need([xs*]) + 0")]
+    [InlineData("unpacking", "xs", false, "<*xs>", "selected 0:() 1:(*items,<*xs>)", null)]
+    // A capture is left out for its NAME alone: the owner's own binding, or (Q-04) an enclosing one.
+    [InlineData("sequence", "items", false, "(*items)", "selected 0:() 1:(*items)", "Need((items*)) + 0")]
+    [InlineData("list", "xs", true, "[*xs]", "selected 0:() 1:(*items)", "Need([xs]) + 0")]
+    public void AnOwnCollector_NeverAbsorbsADifferentlyNamedGroupedCollector(
+        string group, string calleeName, bool enclosingBinding, string calleeList, string expectedOutcome, string? expectedRow)
+    {
+        static Algorithm.User Block(IReadOnlyList<Property> properties, params Expr[] rows) => new(null, [], [], properties, new OutputBundle(rows));
+        static ParameterPattern Collector(string name) => new CaptureParameterPattern(name, Kind: ParameterKind.Collecting);
+        ParameterPattern calleePattern = group switch
+        {
+            "sequence" => new SequenceValueParameterPattern([Collector(calleeName)]),
+            "list" => new ListValueParameterPattern([Collector(calleeName)]),
+            _ => new UnpackingParameterPattern([Collector(calleeName)]),
+        };
+        Assert.Equal(calleeList, RenderPattern(calleePattern));
+        var need = new Algorithm.User(null, [calleePattern], [], [], new OutputBundle([new Expr.Num(0)])) { HasExplicitParameterList = true };
+        // `Q` owns `*items` and writes no list: an inferring owner with a collector, which only a host can build.
+        var owner = new Algorithm.User(null, [Collector("items")], [], [],
+            new OutputBundle([new Expr.Binary(BinaryOp.Add, new Expr.Resolve("Need"), new Expr.Num(0))]));
+        var q = new Property("Q", owner, IsPublic: true);
+        var root = enclosingBinding
+            ? Block(
+                [
+                    new Property("Need", need),
+                    new Property("Outer", new Algorithm.User(null, [new CaptureParameterPattern("xs")], [], [q], new OutputBundle([new Expr.Num(0)])) { HasExplicitParameterList = true }),
+                ],
+                new Expr.Num(0))
+            : Block([new Property("Need", need), q], new Expr.Num(0));
+
+        var probes = new List<SignatureSelectionProbe>();
+        var observations = new FrontEndTraversalObservations { OnSignatureSelection = probes.Add };
+        var diagnostics = new DiagnosticBag();
+        var resolved = ImplicitArgumentResolver.ResolveNameResolvedPrevalidated(root, observations, diagnostics);
+        Assert.Equal(0, diagnostics.ReportedCount);
+        // One selection: the root's own (empty) equation, then `Q`'s.
+        var probe = Assert.Single(probes);
+        Assert.Equal(["<root>", "Q"], probe.Equations.Select(static equation => equation.Name));
+
+        // The system the Lean guards evaluate, and the outcome they state.
+        var leanCallee = group switch
+        {
+            "sequence" => $".sequenceValue [c \"{calleeName}\"]",
+            "list" => $".listValue [c \"{calleeName}\"]",
+            _ => $".unpacking [c \"{calleeName}\"]",
+        };
+        Assert.Equal(
+            "[{ own := [], forwardable := [], references := [], isLink := false },\n    "
+            + $"{{ own := [c \"items\"], forwardable := [{(enclosingBinding ? "\"xs\"" : "")}], references := [⟨.external [{leanCallee}], 0, none⟩], isLink := false }}]",
+            LeanSystem(probe));
+        Assert.Equal(expectedOutcome, NativeOutcome(probe));
+
+        // The resolved tree publishes that signature, and the synthesized call reads the group under the callee's name.
+        var scope = enclosingBinding ? Assert.Single(resolved.Properties, static property => property.Name == "Outer").Value : resolved;
+        var published = Assert.IsType<Algorithm.User>(Assert.Single(scope.Properties, static property => property.Name == "Q").Value);
+        Assert.Equal(expectedOutcome["selected 0:() 1:(".Length..^1], RenderPatterns(published.ParameterPatterns));
+        if (expectedRow is null)
+            return;
+        var sum = Assert.IsType<Expr.Binary>(Assert.Single(published.Output));
+        var call = Assert.IsType<Expr.Call>(sum.Left);
+        var argument = Assert.Single(call.Args);
+        var item = Assert.Single(group == "sequence" ? Assert.IsType<Expr.Capture>(argument).Body : Assert.IsType<Expr.ListLiteral>(argument).Items);
+        // A collecting source re-spreads into the collecting destination; a fixed one is one whole item.
+        var read = item is Expr.SequenceSpread spread
+            ? Assert.IsType<Expr.Param>(spread.Operand).Name + "*"
+            : Assert.IsType<Expr.Param>(item).Name;
+        var (open, close) = group == "sequence" ? ("(", ")") : ("[", "]");
+        Assert.Equal(expectedRow, $"{Assert.IsType<Expr.Resolve>(call.Function).Name}({open}{read}{close}) + 0");
+    }
+
     // ── negative controls: the bridge can fail ──────────────────────────────────────────────────
 
     private delegate IReadOnlyList<SignatureEquationReference>[] Mutate(IReadOnlyList<SignatureEquationReference>[] references);

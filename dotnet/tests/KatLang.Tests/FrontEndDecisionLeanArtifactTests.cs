@@ -122,35 +122,88 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     private const int ExpectedTutorialUnresolvedLoads = 2;
 
     /// <summary>
-    /// THE BY-SHAPE SUPPLY, pinned occurrence by occurrence: the program, the level of the reference, the caller's own
-    /// collector C# read, the callee's name for it, and what forwarding BY NAME has for that name there — nothing
-    /// (FD-F1) or an enclosing parameter binding (FD-F2). A new occurrence, or one of another class, is a reviewed
-    /// diff here, never a regenerated guard.
+    /// A GROUPED COLLECTOR IS SELECTED BY ITS NAME, pinned occurrence by occurrence (PAR-07, decided 2026-12-16). These
+    /// are the programs in which the removed by-shape supply applied or was the local control — the ledger's FD-F1 and
+    /// FD-F2, and every spec case written for the decision — each with EVERY forwarding decision of the program: the
+    /// level, the callee's name for the input, and its source. A closed body with no binding of the name shows
+    /// <c>Unavailable</c> (the reference stays bare), a body inside an owner that binds it shows <c>Captured</c> at that
+    /// owner's depth, and a body that binds it itself shows <c>Own</c>. A caller's differently named collector is never
+    /// a read: the collector throws on a lifted call that reads any name its callee did not request, so a
+    /// reintroduced substitution fails the whole corpus before it could change a line here. A new occurrence, or one of
+    /// another class, is a reviewed diff here, never a regenerated guard.
     /// </summary>
     [Fact]
-    public void ByShapeSupplies_AreExactlyTheReviewedOccurrences()
+    public void GroupedCollectorInputs_AreSelectedByName_AtTheReviewedOccurrences()
     {
-        var hits = (from program in FrontEndDecisionCorpus.Programs
+        string[] reviewed =
+        [
+            .. GroupedCollectorSpecCases.Select(static id => $"{FrontEndDecisionCorpus.LanguageSpecCorpus}/{id}"),
+            .. from witness in FrontEndWitnesses.All
+               where GroupedCollectorWitnesses.Contains(witness.Id)
+               from member in witness.Members
+               select $"{FrontEndDecisionCorpus.WitnessCorpus}/{member.Id}",
+        ];
+        Assert.Equal(GroupedCollectorWitnesses.Length, FrontEndWitnesses.All.Count(static witness => GroupedCollectorWitnesses.Contains(witness.Id)));
+
+        var programs = FrontEndDecisionCorpus.Programs.ToDictionary(static program => $"{program.Corpus}/{program.Id}", StringComparer.Ordinal);
+        var hits = (from id in reviewed
+                    let program = programs[id]
                     from level in program.Levels
                     from source in level.Forwardings
-                    where source.Requested is not null
-                    select $"{program.Corpus}/{program.Id} level {level.Index}: {source.Kind} {source.Name} for {source.Requested}, by name {source.ByName}").ToArray();
+                    select $"{id} level {level.Index}: {source.Kind} {source.Name}{(source.Kind == FrontEndForwardingKind.Captured ? $" at {source.Level}" : "")}").ToArray();
+        Assert.All(reviewed, id => Assert.True(programs[id].Skip is null, id));
+        // The whole observed list, untruncated, for the review of a diff below.
+        foreach (var hit in hits)
+            output.WriteLine(hit);
 
         Assert.Equal(
             [
-                "spec/forwarding-single-collector-by-shape level 2: Own items for xs, by name .unavailable",
-                "witness/by-shape-supply-under-two-names level 2: Own items for xs, by name .unavailable",
-                "witness/by-shape-supply-under-two-names/alpha-rename level 2: Own w4 for w2, by name .unavailable",
-                "witness/by-shape-supply-under-two-names/declaration-reorder level 1: Own items for xs, by name .unavailable",
-                "witness/by-shape-supply-of-a-sequence-group level 2: Own items for xs, by name .unavailable",
-                "witness/by-shape-supply-of-a-sequence-group/alpha-rename level 2: Own w4 for w2, by name .unavailable",
-                "witness/by-shape-supply-of-a-sequence-group/declaration-reorder level 1: Own items for xs, by name .unavailable",
-                "witness/by-shape-supply-beside-an-enclosing-binding level 3: Own items for xs, by name .capturedParameter 1",
-                "witness/by-shape-supply-beside-an-enclosing-binding/alpha-rename level 3: Own w5 for w2, by name .capturedParameter 1",
-                "witness/by-shape-supply-beside-an-enclosing-binding/declaration-reorder level 2: Own items for xs, by name .capturedParameter 1",
+                "spec/forwarding-single-collector-by-shape level 2: Unavailable xs",
+                "spec/forwarding-grouped-collector-by-the-same-name level 2: Own xs",
+                // `forwarding-grouped-collector-by-an-explicit-call` writes its call: nothing is forwarded.
+                "spec/forwarding-grouped-collector-from-an-enclosing-binding level 4: Captured xs at 1",
+                "spec/forwarding-grouped-collector-from-an-enclosing-binding level 4: Captured xs at 1",
+                "spec/forwarding-grouped-collector-takes-a-fixed-binding-whole level 3: Captured xs at 1",
+                "spec/forwarding-grouped-collector-own-binding-is-nearest level 3: Own xs",
+                "spec/forwarding-grouped-collector-property-is-never-a-source level 3: Unavailable xs",
+                "spec/forwarding-grouped-collector-into-an-inferring-body level 3: Forwarded xs",
+                "witness/differently-named-collector-supplies-nothing level 2: Unavailable xs",
+                "witness/differently-named-collector-supplies-nothing/alpha-rename level 2: Unavailable w2",
+                "witness/differently-named-collector-supplies-nothing/declaration-reorder level 1: Unavailable xs",
+                "witness/differently-named-collector-supplies-no-sequence-group level 2: Unavailable xs",
+                "witness/differently-named-collector-supplies-no-sequence-group/alpha-rename level 2: Unavailable w2",
+                "witness/differently-named-collector-supplies-no-sequence-group/declaration-reorder level 1: Unavailable xs",
+                "witness/same-named-collector-is-the-own-read level 2: Own xs",
+                "witness/same-named-collector-is-the-own-read/alpha-rename level 2: Own w2",
+                "witness/same-named-collector-is-the-own-read/declaration-reorder level 1: Own xs",
+                "witness/enclosing-binding-supplies-the-grouped-collector level 3: Captured xs at 1",
+                "witness/enclosing-binding-supplies-the-grouped-collector/alpha-rename level 3: Captured w2 at 1",
+                "witness/enclosing-binding-supplies-the-grouped-collector/declaration-reorder level 2: Captured xs at 1",
             ],
             hits);
     }
+
+    /// <summary>The spec cases of the by-name decision for a grouped collector (see the test above), in corpus order.</summary>
+    private static readonly string[] GroupedCollectorSpecCases =
+    [
+        "forwarding-single-collector-by-shape",
+        "forwarding-grouped-collector-by-the-same-name",
+        "forwarding-grouped-collector-by-an-explicit-call",
+        "forwarding-grouped-collector-from-an-enclosing-binding",
+        "forwarding-grouped-collector-takes-a-fixed-binding-whole",
+        "forwarding-grouped-collector-own-binding-is-nearest",
+        "forwarding-grouped-collector-property-is-never-a-source",
+        "forwarding-grouped-collector-into-an-inferring-body",
+    ];
+
+    /// <summary>The witnesses of the by-name decision for a grouped collector: the four that showed the by-shape supply.</summary>
+    private static readonly string[] GroupedCollectorWitnesses =
+    [
+        "differently-named-collector-supplies-nothing",
+        "differently-named-collector-supplies-no-sequence-group",
+        "same-named-collector-is-the-own-read",
+        "enclosing-binding-supplies-the-grouped-collector",
+    ];
 
     /// <summary>
     /// The decisions each witness was written to show, as a reader checks them against the language rules: every slot
@@ -218,7 +271,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             "unavailable in (p): r",
             "bare forwarding of Mix: 2 reports, attributed [q, r]",
         ],
-        ["by-shape-supply-under-two-names"] = ["read in (items): items by shape for xs, by name .unavailable"],
+        // `Use(*items)` binds no `xs`: `Get` stays bare and nothing is read (formerly `items`, by shape).
+        ["differently-named-collector-supplies-nothing"] = ["unavailable in (items): xs"],
         ["member-calls-and-bare-forwarding"] =
         [
             "Callable: .Mix [User] position 0 <- Inc",
@@ -228,9 +282,10 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             "unavailable in (p): q",
             "bare forwarding of Mix: 2 reports, attributed [q]",
         ],
-        ["by-shape-supply-of-a-sequence-group"] = ["read in (items): items by shape for xs, by name .unavailable"],
-        ["by-shape-supply-under-one-name"] = ["read in (xs): xs Own"],
-        ["by-shape-supply-beside-an-enclosing-binding"] = ["read in (items): items by shape for xs, by name .capturedParameter 1"],
+        ["differently-named-collector-supplies-no-sequence-group"] = ["unavailable in (items): xs"],
+        ["same-named-collector-is-the-own-read"] = ["read in (xs): xs Own"],
+        // `Outer`'s `xs` is the read, one level out (formerly `Use`'s own `items`, by shape).
+        ["enclosing-binding-supplies-the-grouped-collector"] = ["read in (items): xs captured at 1"],
     };
 
     [Fact]
@@ -311,7 +366,6 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
                 {
                     FrontEndForwardingKind.Unavailable => $"unavailable in {binds}: {Name(forwarding.Name)}",
                     FrontEndForwardingKind.Captured => $"read in {binds}: {Name(forwarding.Name)} captured at {forwarding.Level}",
-                    _ when forwarding.Requested is { } requested => $"read in {binds}: {Name(forwarding.Name)} by shape for {Name(requested)}, by name {forwarding.ByName}",
                     _ => $"read in {binds}: {Name(forwarding.Name)} {forwarding.Kind}",
                 });
             }
@@ -984,8 +1038,14 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     /// THE COVERAGE BASELINE (ledger FD, "Coverage baseline"): each corpus's row as recounted on 2026-12-02 at
     /// <c>464e8072</c>, where the decision counts are those of the 2026-12-01 recount at <c>2c8701d2</c>; the two FD-P1
     /// control measures were added on 2026-12-03 at <c>cdff4c52</c>, over the artifact unchanged since <c>e4731b63</c>.
-    /// The LanguageSpec row is the observed row of the recount of 2026-12-11 at <c>2394af51</c> (954 programs, fingerprint
-    /// <c>2b8e5bf28a693e1f</c>), which observed every other row unchanged.
+    /// The LanguageSpec and witness rows are the observed rows of 2026-12-16, when every formula input became selected
+    /// by its binding name (PAR-07): the LanguageSpec row has gains only (954 programs, fingerprint
+    /// <c>2b8e5bf28a693e1f</c> at the recount of 2026-12-11 at <c>2394af51</c>; 987 at <c>c774b636</c>; 994 with the
+    /// seven grouped-collector cases of this decision), and the
+    /// witness row keeps its 48 programs while nine reads change their source — six that the removed by-shape supply took
+    /// from the caller's own collector are unavailable and three come from the enclosing binding (own 12 to 3, captured 0
+    /// to 3, unavailable 12 to 18). The ledger's FD "Coverage baseline" records both old rows. Every other row was
+    /// observed unchanged.
     /// To update a row, rerun <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>, whose message prints each failing
     /// corpus's observed row, confirm the loss with <c>scripts/recount-front-end-decisions.py</c> on the regenerated
     /// artifact, and record the revision, the old and new rows and the reason in the ledger in the same change.
@@ -999,12 +1059,12 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             ForwardingOwn: 65, ForwardingCaptured: 2, ForwardingForwarded: 176, ForwardingUnavailable: 2, UnavailableFromBareForwarding: 0,
             CollisionLevels: 121, ConflictingLevels: 0, ValidityChains: 187, ShownValue: 6, ReportedValue: 0, ShownCallable: 251,
             MultiNameRefusals: 0),
-        [FrontEndDecisionCorpus.LanguageSpecCorpus] = new(Programs: 954, Fingerprint: "2b8e5bf28a693e1f", Guarded: 901, NameOccurrences: 4869,
-            ParameterVerdicts: 1349, OpenHeads: 119, ParameterOpenHeads: 9, Families: 59, UnnameableFamilies: 15, ForwardedLevels: 52,
-            PromotionsOverChain: 2050, PromotionsOverTree: 111, PromotedNames: 144, ResolvedThroughOpen: 77, AmbiguousProbes: 5,
+        [FrontEndDecisionCorpus.LanguageSpecCorpus] = new(Programs: 994, Fingerprint: "f4cc8e97ea57d20d", Guarded: 941, NameOccurrences: 5253,
+            ParameterVerdicts: 1491, OpenHeads: 119, ParameterOpenHeads: 9, Families: 62, UnnameableFamilies: 16, ForwardedLevels: 53,
+            PromotionsOverChain: 2148, PromotionsOverTree: 111, PromotedNames: 144, ResolvedThroughOpen: 77, AmbiguousProbes: 5,
             ControlledPrograms: 64, AnsweringControlProbes: 21,
-            ForwardingOwn: 27, ForwardingCaptured: 20, ForwardingForwarded: 80, ForwardingUnavailable: 11, UnavailableFromBareForwarding: 5,
-            CollisionLevels: 477, ConflictingLevels: 6, ValidityChains: 462, ShownValue: 7, ReportedValue: 0, ShownCallable: 76,
+            ForwardingOwn: 28, ForwardingCaptured: 23, ForwardingForwarded: 81, ForwardingUnavailable: 13, UnavailableFromBareForwarding: 5,
+            CollisionLevels: 505, ConflictingLevels: 6, ValidityChains: 499, ShownValue: 7, ReportedValue: 0, ShownCallable: 85,
             MultiNameRefusals: 0),
         [FrontEndDecisionCorpus.SemanticGeneratedCorpus] = new(Programs: 744, Fingerprint: "ed157409851cf14a", Guarded: 740, NameOccurrences: 8917,
             ParameterVerdicts: 3318, OpenHeads: 0, ParameterOpenHeads: 0, Families: 22, UnnameableFamilies: 0, ForwardedLevels: 0,
@@ -1020,11 +1080,11 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             ForwardingOwn: 3, ForwardingCaptured: 2, ForwardingForwarded: 12, ForwardingUnavailable: 0, UnavailableFromBareForwarding: 0,
             CollisionLevels: 12, ConflictingLevels: 0, ValidityChains: 13, ShownValue: 1, ReportedValue: 0, ShownCallable: 20,
             MultiNameRefusals: 0),
-        [FrontEndDecisionCorpus.WitnessCorpus] = new(Programs: 48, Fingerprint: "402511bb2da01cd9", Guarded: 48, NameOccurrences: 339,
+        [FrontEndDecisionCorpus.WitnessCorpus] = new(Programs: 48, Fingerprint: "c93fb49fd42b6f09", Guarded: 48, NameOccurrences: 339,
             ParameterVerdicts: 111, OpenHeads: 0, ParameterOpenHeads: 0, Families: 9, UnnameableFamilies: 3, ForwardedLevels: 21,
             PromotionsOverChain: 150, PromotionsOverTree: 6, PromotedNames: 0, ResolvedThroughOpen: 3, AmbiguousProbes: 0,
             ControlledPrograms: 0, AnsweringControlProbes: 0,
-            ForwardingOwn: 12, ForwardingCaptured: 0, ForwardingForwarded: 21, ForwardingUnavailable: 12, UnavailableFromBareForwarding: 9,
+            ForwardingOwn: 3, ForwardingCaptured: 3, ForwardingForwarded: 21, ForwardingUnavailable: 18, UnavailableFromBareForwarding: 9,
             CollisionLevels: 3, ConflictingLevels: 0, ValidityChains: 3, ShownValue: 24, ReportedValue: 3, ShownCallable: 36,
             MultiNameRefusals: 3),
     };
@@ -1540,8 +1600,9 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             """,
         };
 
-        // The by-shape supply beside an enclosing binding (FD-F2): `Use`'s own collector `items` is the read, and by
-        // name the callee's `xs` is `Outer`'s parameter, one level out.
+        // The grouped collector beside an enclosing binding (formerly FD-F2): the callee's `xs` is selected by name, so
+        // the one read is `Outer`'s parameter, one level out. `Use`'s own collector `items` is not read at all — the
+        // removed by-shape supply emitted it as an `.ownParameter` read here.
         yield return new object[]
         {
             "Get([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nOuter(1, 2, 3)",
@@ -1561,8 +1622,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             #guard selectOwnedDeclaration p_0 "Outer" == .property 0
             #guard elaboratesToParameter p_0 "Outer" == false
             #guard promotes p_0 "Outer" == some false
-            #guard forwardingSource p_3 false "items" == .ownParameter -- by shape, for the callee's "xs"
-            #guard forwardingSource p_3 false "xs" == .capturedParameter 1 -- FD-F2: by name; C# supplies .ownParameter "items" by shape
+            #guard forwardingSource p_3 false "xs" == .capturedParameter 1
             #guard ownedConflicts p_2 == []
             #guard validOwnedDeclarations p_3 == true
 
@@ -1611,8 +1671,6 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
         int ConflictingNames,
         int ValidityChains,
         int InvalidChains,
-        int ByShapeSupplies,
-        int ByShapeBesideEnclosingBinding,
         int UnavailableFromBareForwarding,
         int BareRefusalsOfForm,
         int MultiNameRefusals,
@@ -1690,8 +1748,6 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
                 levels.Sum(static pair => pair.Level.Conflicts.Count),
                 levels.Count(static pair => GuardsValidity(pair.Level)),
                 levels.Count(static pair => GuardsValidity(pair.Level) && !ValidityExpected(pair.Level)),
-                forwardings.Count(static forwarding => forwarding.Requested is not null),
-                forwardings.Count(static forwarding => forwarding.Requested is not null && ByShapeFinding(forwarding) == EnclosingBindingShapeFindingId),
                 bareRefusals.Sum(static refusal => refusal.Attributed.Count),
                 bareRefusals.Sum(static refusal => refusal.Reports - refusal.Attributed.Count),
                 guarded.Sum(static program => program.Lifts.MultiNameRefusals),
@@ -1766,7 +1822,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             (dotnet/tests/KatLang.Tests/FrontEndWitnesses.cs), each a base program with its alpha-rename and its
             declaration-reorder, the two SEM-2B transformations. Lean has no front end: the other generated
             corpora evaluate a tree C# already elaborated, so they take these decisions as INPUT. Here each
-            decision is an expectation. FD-F1 and FD-F2 below record the by-shape supply at each named occurrence.
+            decision is an expectation.
 
             What is compared (generator: dotnet/tests/KatLang.Tests/FrontEndDecisionCorpus.cs):
             - `selectOwnedDeclaration` — C#'s owned-binding fact for the name in its scope (parameter or
@@ -1824,13 +1880,13 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
               reference whose callee leaves two or more names unbound is ONE observation for all of them and is
               not attributed, and a bare-forwarding refusal of a pattern's FORM is `bareForwardingArgument`'s
               decision, not this function's: both are counted and left as comments.
-              THE BY-SHAPE SUPPLY (KatLang.lean, "Implicit argument resolution": a caller whose whole written list is
-              one collector re-supplies a callee whose whole list is one group holding a lone collector, by shape
-              rather than by name) is the language's rule, and `forwardingSource` decides by NAME only. Each such
-              occurrence therefore holds two guards: the read C# emitted, the caller's own collector
-              (`.ownParameter`), and this function's answer for the callee's name — `.unavailable` (FD-F1: by name
-              nothing would be supplied) or `.capturedParameter` (FD-F2: by name an ENCLOSING binding of that name
-              would be, and the rule does not say which wins);
+              EVERY INPUT IS SELECTED BY ITS BINDING NAME (PAR-07; KatLang.lean, "Implicit argument resolution"): the
+              names a lifted call reads are exactly the names its callee requests, in order, so every guard here asks
+              this function about the callee's own name. The generator refuses a lifted call that reads any other
+              binding, so the by-shape supply removed on 2026-12-16 — a caller's lone top-level collector read for a
+              callee's differently named grouped collector, the ledger's FD-F1 and FD-F2 — cannot be emitted: where it
+              applied, a closed body now shows `.unavailable` for the callee's name, or `.capturedParameter` where an
+              enclosing parameter binds it;
             - `conflictingOwnedNames` (as `ownedConflicts chain`) — the properties of each declaring level the
               complete pipeline's `ParameterPropertyCollisionValidator` reported, located by declaration span. The
               root's phantom signature is checked against the root's own declarations only (chain `p_0`), and every
@@ -1878,7 +1934,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             - FD-P1 control: {totals.ControlPrograms} of those {totals.TreePrograms} programs have a tree that prints differently after exposure classification;
               their {totals.ControlProbes} probes over it: {totals.ControlRefused} refused as a local-only read (pinned as exposure-sensitive), {totals.ControlProbes - totals.ControlRefused} answer as at detection
             - forwarding: {totals.ForwardingOwn + totals.ForwardingCaptured + totals.ForwardingForwarded} reads ({totals.ForwardingOwn} own, {totals.ForwardingCaptured} captured, {totals.ForwardingForwarded} forwarded) in {totals.AttributedLifts} lifted calls;
-              {totals.ByShapeSupplies} of the own reads supplied by shape under another name ({totals.ByShapeSupplies - totals.ByShapeBesideEnclosingBinding} FD-F1, {totals.ByShapeBesideEnclosingBinding} FD-F2); unattributed lifts: {totals.UnattributedLifts}
+              every read under the name its callee requests; unattributed lifts: {totals.UnattributedLifts}
             - refused forwards: {totals.ForwardingUnavailable} unavailable sources ({totals.ForwardingUnavailable - totals.UnavailableFromBareForwarding} at closed value operands, {totals.UnavailableFromBareForwarding} from bare-forwarding reports);
               not attributed: {totals.MultiNameRefusals} bare references whose callee leaves {totals.MultiNameRefusalNames} names unbound between them,
               {totals.BareRefusalsOfForm} bare-forwarding refusals of a pattern's form
@@ -2412,17 +2468,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
                     FrontEndForwardingKind.Unavailable => ".unavailable",
                     _ => throw new InvalidOperationException($"Unknown forwarding source {forwarding.Kind}."),
                 };
-                string Probe(string name) => $"forwardingSource {Chain(level, callable: false)} {(level.Infers ? "true" : "false")} {LeanAstEncoder.QuoteString(name)}";
-                Guard($"#guard {Probe(forwarding.Name)} == {source}{(forwarding.Requested is null ? "" : $" -- by shape, for the callee's {LeanAstEncoder.QuoteString(forwarding.Requested)}")}");
-                if (forwarding.Requested is { } requested)
-                {
-                    // The by-shape supply: the read above is the caller's own collector, and `forwardingSource`, which
-                    // decides by NAME, answers for the callee's name as forwarding by name would.
-                    var finding = ByShapeFinding(forwarding)
-                        ?? throw new InvalidOperationException(
-                            $"{program.Corpus}/{program.Id} at level {level.Index}: by name '{requested}' is {forwarding.ByName}, yet C# supplies '{forwarding.Name}' by shape. Review this occurrence.");
-                    Guard($"#guard {Probe(requested)} == {forwarding.ByName} -- {finding}: by name; C# supplies {source} {LeanAstEncoder.QuoteString(forwarding.Name)} by shape");
-                }
+                // The name is the callee's own name for the binding (the collector refuses a read under any other).
+                Guard($"#guard forwardingSource {Chain(level, callable: false)} {(level.Infers ? "true" : "false")} {LeanAstEncoder.QuoteString(forwarding.Name)} == {source}");
             }
         }
 
@@ -2459,19 +2506,6 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
 
         return builder.ToString();
     }
-
-    internal const string CollectorShapeFindingId = "FD-F1";
-    internal const string EnclosingBindingShapeFindingId = "FD-F2";
-
-    /// <summary>
-    /// The finding a by-shape supply is recorded under, by what forwarding BY NAME has for the callee's name: nothing
-    /// (FD-F1, the rule as the language states it), or an enclosing parameter binding (FD-F2, where the two rules each
-    /// have an answer). Null for anything else, which is no reviewed class.
-    /// </summary>
-    private static string? ByShapeFinding(FrontEndForwarding forwarding)
-        => forwarding.ByName is ".unavailable" ? CollectorShapeFindingId
-            : forwarding.ByName is { } source && source.StartsWith(".capturedParameter ", StringComparison.Ordinal) ? EnclosingBindingShapeFindingId
-            : null;
 
     /// <summary>A callee kind as a Lean <c>LiftingCalleeKind</c> term, spelled as the role table spells it.</summary>
     private static string CalleeKindTerm(LiftingCallee callee) => callee.Kind switch

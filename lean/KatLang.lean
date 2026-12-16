@@ -15206,13 +15206,26 @@ def elaborateOpenHead (chain : List OwnerLevel) (name : Ident) : Expr :=
    Recursive parameter patterns are preserved by this surface pass: lifting
    `x, *items`, `(*items)`, or `((*history), previous)` keeps that shape
    instead of reconstructing ordinary capture parameters from flattened names.
-   A narrow forwarding rule also permits a bare helper reference with one
-   forwardable variadic supply — a lone collector inside the helper's one
-   group, `H((*xs))` (a helper whose only parameter is a top-level collector
-   accepts zero supplied arguments and is never rewritten) — to use a
-   containing algorithm's single top-level variadic supply by shape rather
-   than by capture-name equality. This is not a general positional
-   parameter-matching rule.
+   EVERY INPUT IS SELECTED BY ITS BINDING NAME (PAR-07; the by-shape supply
+   removed 2026-12-16). The helper's pattern decides how the argument is
+   assembled — which group is rebuilt, whether a collecting source is
+   re-spread — and never which binding fills it: a parameter named `xs` is
+   supplied by the binding `forwardingSource` finds for `xs` (the body's own
+   parameter, else the nearest reachable enclosing one), or by nothing. No
+   shape authorizes a differently named binding. A lone collector inside the
+   helper's one group, `H((*xs))` or `H([*xs])`, was formerly supplied by a
+   containing algorithm's lone top-level collector whatever that collector
+   was called (`Use(*items) = [H][0]` became `[H([items*])][0]`); that rule
+   is gone. The closed `Use(*items)` binds no `xs`, so it gains no input and
+   its reference stays `.resolve` — the program is well formed, and the
+   zero-argument demand is an arity error only if it is executed — while
+   inside `Outer(*xs)` the same `Use` reads `Outer`'s `xs`
+   (`forwardingSource … = .capturedParameter 1`), as an explicit
+   `H([xs*])` written there would. The same-named `Use(*xs) = [H][0]` and
+   the written call `Use(*items) = H([items*])` are the two spellings that
+   forward the caller's own stream. The evaluator is not involved: it
+   evaluates the tree the surface pass produces, and binds a `.resolve` of a
+   callable that requires an argument as the zero-argument demand it is.
 
    **Final signatures, selected before rewriting** (B3-5★, November 2026; owner
    direction 2026-11-05: X-04 = plain A-agree with R1 origins, CG4 = A-agree):
@@ -15702,7 +15715,20 @@ inductive ForwardingSource where
     parameter, or bare forwarding (`bareForwardingArgument`), which reuses the same
     parameter bindings by name — the body's own, else the `.capturedParameter`
     this function selects — but never adds one: what a formula in an OPEN body
-    infers (`.forwardedParameter`), a closed body's bare row rejects. -/
+    infers (`.forwardedParameter`), a closed body's bare row rejects.
+
+    THE NAME ALONE SELECTS THE SOURCE (PAR-07; the by-shape supply removed
+    2026-12-16). This function's answer for `name` is the whole selection: the
+    callee's pattern around the capture decides how the argument is ASSEMBLED
+    (its groups rebuilt in their own kind, a collecting source re-spread into a
+    collecting destination), never WHICH binding fills it, and no shape of the
+    body's own parameter list supplies a capture of another name. So
+    `.unavailable` — a closed body with no reachable parameter of that name —
+    leaves the whole reference unlifted, and `.forwardedParameter` adds the
+    capture by ordinary signature completion: with `Get([*xs])`, the closed
+    `Use(*items) = [Get][0]` has `forwardingSource … "xs" = .unavailable` and
+    keeps `.resolve "Get"`, and the same `Use` inside `Outer(*xs)` has
+    `.capturedParameter 1` and forwards `Outer`'s stream. -/
 def forwardingSource (chain : List OwnerLevel) (inferring : Bool) (name : Ident) : ForwardingSource :=
   match selectOwnedDeclaration chain name with
   | .parameter 0 => .ownParameter

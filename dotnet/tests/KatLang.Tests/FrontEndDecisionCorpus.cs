@@ -85,16 +85,7 @@ internal enum FrontEndForwardingKind
 }
 
 /// <summary>One forwarded binding of a level, by name, with C#'s source and, when captured, the chain level it reads.</summary>
-internal sealed record FrontEndForwarding(string Name, FrontEndForwardingKind Kind, int Level, string? Requested = null)
-{
-    /// <summary>
-    /// For a by-shape supply (<see cref="Requested"/> is the callee's own name for the binding): the source forwarding BY
-    /// NAME has for that name at the level, as a Lean <c>ForwardingSource</c> term, read from the detection's
-    /// owned-binding fact. It is what <c>forwardingSource</c> must answer for the requested name, since that function
-    /// decides by name only.
-    /// </summary>
-    public string? ByName { get; init; }
-}
+internal sealed record FrontEndForwarding(string Name, FrontEndForwardingKind Kind, int Level);
 
 /// <summary>
 /// What the pipeline's OUTPUT shows about the role formula lifting gave one supplied slot of a written call. Lifting
@@ -113,7 +104,7 @@ internal enum FrontEndSlotOutcome
 
     /// <summary>
     /// The reference stayed bare where nothing could have refused its lift (an inferring level, or a closed level in
-    /// which every requested name has a parameter binding or the by-shape supply applies): the slot's role was CALLABLE.
+    /// which every requested name has a parameter binding): the slot's role was CALLABLE.
     /// </summary>
     ShownCallable,
 
@@ -357,10 +348,11 @@ internal readonly record struct FinalTreeConfirmation(int Confirmed, int NoSpan,
 /// reference's own span whose arguments are the synthesized, spanless parameter reads of one shared bundle. Each
 /// argument binding is C#'s forwarding source: a parameter forwarding added to the level (the resolved signature
 /// minus the detected one), the level's own parameter, or else the nearest enclosing level whose completed signature
-/// binds the name. Each argument is checked against the callee's selected signature. A REFUSED forward is an
+/// binds the name. Each argument is checked against the callee's selected signature: the names a lifted call reads
+/// must be exactly the names its callee requests, in order, so a read of any OTHER binding — the removed by-shape
+/// supply, which read a caller's differently named collector — throws. A REFUSED forward is an
 /// unavailable source where the refusal names one binding (<see cref="AttributeForwarding"/>,
-/// <see cref="AttributeBareRefusals"/>), and the by-shape supply is recorded with both names
-/// (<see cref="FrontEndForwarding.Requested"/>).</item>
+/// <see cref="AttributeBareRefusals"/>).</item>
 /// <item>SLOT ROLES — the complete pipeline's tree again: a written slot that holds a role-sensitive reference shows
 /// the role lifting gave it, by the lift it holds or by the lift it does not hold where nothing could have refused
 /// one, or by an unliftable-family diagnostic at the reference (<see cref="AttributeSlotRoles"/>). Callee classification is private to the
@@ -689,17 +681,11 @@ internal static class FrontEndDecisionCorpus
                 foreach (var bound in actual)
                     RecordForwarding(level, bound);
             }
-            else if (!bareForwarding && ByShapeSupply(source, signature) is (var caller, var requested)
-                && actual is [var supplied] && supplied == caller)
-            {
-                // THE BY-SHAPE RULE (KatLang.lean, "Implicit argument resolution"; ownership-and-lookup.md): a caller whose
-                // whole written list is one collector re-supplies a callee whose whole list is one group holding a lone
-                // collector, whatever the two are named. The read is the caller's own collector; the callee's name is
-                // kept beside it, because `forwardingSource` decides by NAME and has no arm for this rule.
-                level.Forwardings.Add(new(supplied, FrontEndForwardingKind.Own, 0, requested) { ByName = ByNameSource(level, requested, operation) });
-            }
             else
             {
+                // EVERY INPUT IS SELECTED BY ITS BINDING NAME (PAR-07): no shape of the caller's list lets a lifted call
+                // read a binding its callee did not name. The by-shape supply removed on 2026-12-16 did exactly that
+                // (`Use(*items) = [Get][0]` read `items` for `Get([*xs])`), so its return fails here.
                 throw new InvalidOperationException($"'{name}' at {span} requests [{string.Join(", ", expected)}] but forwards [{string.Join(", ", actual)}].");
             }
         }
@@ -719,8 +705,6 @@ internal static class FrontEndDecisionCorpus
             if (signature is not { AcceptsZeroSuppliedArguments: false })
                 continue;
             var level = occurrence.Level;
-            if (ByShapeSupply((Algorithm.User)operation.SourceOf(level.Key), signature) is not null)
-                throw new InvalidOperationException($"'{occurrence.Name}' at {key.Span} stayed bare at a value operand although the by-shape supply applies.");
             switch (UnboundRequestedNames(level, signature, operation))
             {
                 case []:
@@ -746,33 +730,6 @@ internal static class FrontEndDecisionCorpus
         }
 
         return new(attributed, unattributed) { MultiNameRefusals = multiNameRefusals, MultiNameRefusalNames = multiNameRefusalNames };
-    }
-
-    /// <summary>
-    /// The premise of the by-shape rule, read from the two written signatures alone (C#
-    /// <c>ImplicitArgumentResolver.TryGetSingleCollectingForwarding</c>, the reference kernel's <c>canForwardStream</c>):
-    /// the caller's whole written list is one top-level collector and the callee's whole list is one structural group
-    /// holding a lone collector. The caller's and the callee's collector names, or null.
-    /// </summary>
-    private static (string Caller, string Requested)? ByShapeSupply(Algorithm.User caller, CallableSignature callee)
-        => caller.ParameterPatterns is [CaptureParameterPattern { Kind: ParameterKind.Collecting } own]
-            && callee.ParameterPatterns is [var group]
-            && ParameterPattern.StructuralItems(group) is [CaptureParameterPattern { Kind: ParameterKind.Collecting } requested]
-                ? (own.Name, requested.Name)
-                : null;
-
-    /// <summary>
-    /// The source forwarding BY NAME has for <paramref name="name"/> at <paramref name="level"/>, as a Lean
-    /// <c>ForwardingSource</c> term: the parameter binding the detection's owned-binding fact selects there, else a new
-    /// forwarded parameter of an inferring body, else nothing.
-    /// </summary>
-    private static string ByNameSource(FrontEndLevel level, string name, StaticStructureOperation operation)
-    {
-        var binding = operation.Binding(level.Key, name, StaticQueryProjection.OwnedBinding);
-        if (binding.Kind != StaticFactKind.Parameter)
-            return level.Infers ? ".forwardedParameter" : ".unavailable";
-        var depth = Walk.Depth(level, binding.Scope, name);
-        return depth == 0 ? ".ownParameter" : $".capturedParameter {depth}";
     }
 
     /// <summary>
@@ -890,10 +847,9 @@ internal static class FrontEndDecisionCorpus
             return FrontEndSlotOutcome.ReportedValue;
         if (CalleeSignature(reference, operation) is not { AcceptsZeroSuppliedArguments: false } signature)
             return FrontEndSlotOutcome.NoRoleSensitiveReference;
-        // Nothing could have refused the lift: the body infers its inputs, the by-shape supply applies, or a parameter
+        // Nothing could have refused the lift: the body infers its inputs, or a parameter
         // binds every requested name. So the reference stayed bare because its slot kept its callable identity.
         return level.Infers
-            || ByShapeSupply((Algorithm.User)operation.SourceOf(level.Key), signature) is not null
             || UnboundRequestedNames(level, signature, operation).Count == 0
                 ? FrontEndSlotOutcome.ShownCallable
                 : FrontEndSlotOutcome.RefusedOrCallable;

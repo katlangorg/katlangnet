@@ -814,6 +814,7 @@ The step outputs `(new_a, new_b, new_total, limit, continue_flag)`. The init pro
 - For implicit-parameter algorithms, parameters are handed on transitively through the formulas a property USES inside an expression (automatic parameter forwarding). Only a used callable that REQUIRES supplied arguments is forwarded to: one that works with no arguments — no parameters, or only a collecting parameter such as `Count(*items)` — is read as its cached value wherever its bare name appears in an expression (an operand, a list element, a Math argument), so hand arguments on to it with an explicit call (`Count(items*)`). A definition whose WHOLE body is the bare name of another definition is not a formula: `Alias = F` is a callable ALIAS — another name for F itself, whatever F's arity, so a call through it IS the call of F, with F's own parameters (repeated names, structural `(...)`/`[...]` parameters and collectors included — `Alias = Count` takes arguments like `Count`; read bare, it is the very value `Count` itself remembers, never a second one). Every definition can be aliased this way — your formulas and values (`A = Z` with `Z = 2 + 3`: bare `A` is Z's one cached value, `A()` a fresh `Z()`), builtins (`C = count`, `I = if`, `M = map`), Math functions, host operations, members reached with a dot or through `open`, and conditional algorithms. An unbraced alias is the same definition under another name: `A.K` reaches F's member `K`, and `open A` opens F's public members (see NAMES FOR DEFINITIONS). A definition whose whole body is a PARAMETER (`A = f` inside `Use(f)`, then `A(9)`), a parameter's member path (`A = b.G`) or `R.Algorithm` is an alias of whatever algorithm that names when the program runs: each `A(args)` is a fresh call of it with exactly `args`, and bare `A` reads the value; if no algorithm is supplied (a plain value, or a receiver without that member), `A` is just that value — `A(9)` is an arity error, `A()` reads the same value again without rerunning anything, and passing `A` passes no callable. Such a definition stays a namespace of its own declarations (`open` works on it). A parameter's member path never infers its member name: inside `Use(b)`, `A = b.G` always names the member `G` of whatever `b` is (so `Use(5)` with `A(Thousand)` is an arity error), never an input `G`. `Forward(x) = F`, with an explicit parameter list, forwards BY NAME: each of F's parameters must be an existing parameter of the SAME name and the SAME pattern — one of Forward's own, or an enclosing algorithm's — and nothing is renamed, matched by position, or added to the list. So with `Sub(y, x) = y - x`, `G(x, y) = Sub` is `Sub(y, x)` (`G(10, 3)` is -7), while `Other(y)` / `Bad(x) = Other`, `F(p, q)` / `A(p) = F`, `Single([x])` / `Bad(x) = Single` and `Add((a, b))` / `Pair(a, b) = Add` are errors, and so is forwarding a conditional algorithm whose clauses name no input (`S(1) = 1` / `S(-1) = -1` / `W(x) = S`). An explicit call is different — its arguments are exactly what is written, whatever the callee calls its parameters: write `Bad(x) = Other(x)`, `Bad(x) = Single(x)` or `Pair(a, b) = Add((a, b))`, and PREFER the explicit call whenever the parameter names or shapes differ. A written call `G = Add((x, y))` takes the names written in it: `G(x, y)`.
 - Automatic parameter forwarding hands on PARAMETERS only and never changes what a written name refers to. Inside an algorithm that already has a parameter of the needed name — its own, or an enclosing algorithm's, a branch binder included — that parameter is handed on and nothing is added: with `Area = width * height`, the helper in `Report(width, height) = { Doubled = Area * 2 ... }` is an ordinary property that reads Report's `width` and `height`. A new parameter is added only when no parameter of that name is available, and never to an explicit parameter list. A property, opened name, or builtin with a matching name is never handed on (`v = 99` does not supply `Need(v)`, so `Outer = Need + 1` still takes its own `v`); pass such a value explicitly when the formula should use it.
 - Automatic parameter forwarding in a formula is by binding name: one name is one input, however many times a callee's parameter list uses it. `Common(x, x) = x` / `Twice = Common * 2` means `Twice(x) = Common(x, x) * 2` and takes ONE argument, exactly as `H = F + G` with `F(x)` and `G(x)` means `H(x) = F(x) + G(x)`. The bare alias `Same = Common` instead IS Common, with its two arguments. To pass two separate values that must be equal, write the call with two parameters: `Both(a, b) = Common(a, b)` (`Both(7, 8)` fails like `Common(7, 8)`).
+- The NAME alone selects what is handed on; the shape of a parameter list never does. A callee's pattern only says how its argument is built. `Get([*xs]) = xs.count` asks for `xs`, and `Use(*items) = [Get][0]` has no `xs`, so nothing is handed on: the definition is accepted, and `Use(3, 4)` fails with an arity error on `Get` when that row runs. Inside an algorithm that has a parameter named `xs`, `Get` receives THAT parameter, never `Use`'s items. To pass the formula's own items, name its collector as the callee does (`Use(*xs) = [Get][0]`) or write the call (`Use(*items) = [Get([items*])][0]`; for a sequence group `Count((*xs))`, write `Count((items*))`). A program written for earlier KatLang, where a lone `*items` was handed to a differently named `[*xs]` or `(*xs)` group, must be rewritten in one of these two ways.
 - Automatic parameter forwarding applies to EVERY kind of callable a formula uses as a VALUE: your own formulas, builtins (`Total = count + 0` means `Total(collection) = count(collection) + 0`, with the builtin's own parameter names), Math functions in any spelling, host operations, members reached with a dot (`Lib.Inc + 0`) or through `open`, and conditional algorithms whose clauses name their inputs (`E(0) = 100` / `E(n) = n` / `Fam = E + 1` means `Fam(n) = E(n) + 1`). A conditional algorithm whose clauses name no input (`S(1) = 1` / `S(-1) = -1`) cannot be used as a value in a formula — call it explicitly: `G(v) = S(v) + 0`. A name is handed the inputs where its VALUE is needed — an operand, a comparison, a list or tuple element, an `if` argument (the branch not taken too; evaluation stays lazy), a builtin's collection or value argument, a Math argument, `.string`, the receiver of a builtin dot call (`Inc.count` is `count(Inc)`) — and is passed as it is where it is itself a function: a callee, an argument of your own algorithm (`Apply(Inc)`), a `map`/`filter`/`reduce` function, or a loop step. A name inside a larger argument is judged by that expression (`Apply(Inc + 0)` hands `x` to `Inc`). A bare name alone on a top-level line is not a formula (`count` alone is an arity error), and `C = count` is not a formula but an alias of `count` (`C([1, 2])` is 2) — write `C = count + 0` for the formula `C(collection) = count(collection) + 0`.
 - Inferred parameter lists never depend on the order of definitions: they are decided for the whole program before any formula is rewritten, so definitions may use each other in any order. Definitions without written parameter lists may use themselves or each other by bare name: their parameters are inferred together, simultaneously, by the ordinary rules (own parameters first, then callees' in written order), so `F = if(tick() > 3, x, F + 1)` is `F(x)`. A bare recursive name passes the SAME arguments, so `Steps = if(n <= 0, 0, Steps + 1)` never reaches its base case for a positive `n`: write the recursive call when an argument changes, `Steps = if(n <= 0, 0, Steps(n - 1) + 1)`. A group whose inferred parameters keep changing order does not settle and is an error (`X(x) = x`, `Y(y) = y`, `A = B + X`, `B = A + Y`). Where the parameter order matters, write the parameter list. Recursion through written calls (`Factorial(n) = n * Factorial(n - 1)`) is unaffected, and a definition that needs no arguments may read its own value.
 
@@ -1721,7 +1722,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (191 of the 987-case canonical language specification,
+Verified reference examples (195 of the 994-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -2310,6 +2311,45 @@ Regenerate this block from the repo root with:
     P(A, B)
 
   Fails with an evaluation error (type).
+
+[forwarding-single-collector-by-shape] A formula selects each input by its binding name, and no shape stands in for a name. `Get` asks for `xs`. `Use(*items)` binds only `items`, and a written parameter list is closed, so `Use` gains no input and its reference to `Get` stays a zero-argument read. The program is well formed, and replacing the last row with `0` gives 0. Calling `Use` reads `Get`, which requires one argument: an arity error. The same holds for a sequence group (`Count((*xs))`) and for a nested group. Another definition that does bind `xs` is unaffected. To pass `Use`'s own items, name the collector `xs` or write the call `Get([items*])`.
+
+    Get([*xs]) = xs.count
+    Use(*items) = [Get][0]
+    Use(3, 4)
+
+  Fails with an evaluation error (arity).
+
+[forwarding-grouped-collector-by-the-same-name] `SameName` binds a collector named `xs`, the name `Get` asks for, so the formula passes it on. A collecting binding that fills a collecting position is re-spread into the group the callee declares: the call is `Get([xs*])`, and `Get` counts the two items. No items give the empty list, and one item gives a one-element list. A sequence group is rebuilt as a sequence, `Count((xs*))`. Two items count 2 and none count 0, but one item is no sequence: `(7)` is `7`, which the sequence pattern rejects as a type error.
+
+    Get([*xs]) = xs.count
+    SameName(*xs) = [Get][0]
+    SameName(3, 4)
+
+  Displays:
+    2
+
+[forwarding-grouped-collector-by-an-explicit-call] A written call names its own arguments, so the parameter names of caller and callee need not agree. `Get([items*])` builds the list `Get` expects from `Explicit`'s items, and `Count((items*))` builds the sequence. This is the spelling to use when the two collectors have different names.
+
+    Get([*xs]) = xs.count
+    Explicit(*items) = Get([items*])
+    Explicit(3, 4)
+
+  Displays:
+    2
+
+[forwarding-grouped-collector-from-an-enclosing-binding] Both callees ask for `xs`. `Use` binds no `xs`, and the nearest enclosing parameter of that name is `Outer`'s collector, so both references read it: `Plain(xs)` receives the whole list, and `Grouped([xs*])` receives its three items re-spread into the list group. `Use`'s own collector `items` is not involved, although it is the only parameter `Use` declares. Both entries are 3, as the explicit calls give. Any number of closed lists may stand between the reference and the binding.
+
+    Plain(xs) = xs.count
+    Grouped([*xs]) = xs.count
+    Outer(*xs) = {
+        Use(*items) = [Plain, Grouped]
+        Use(3, 4)
+    }
+    Outer(1, 2, 3)
+
+  Displays:
+    [3, 3]
 
 [implicit-forwarding-is-by-binding-name] A formula that USES another formula hands its inputs on by binding name, regardless of how many times that name occurs in the callee's parameter patterns. A caller owns one binding for a name, and every occurrence of that name in the callee receives it: `Twice = Common * 2` is `Twice(x) = Common(x, x) * 2`, exactly as `H = F + G` with `F(x)` and `G(x)` is `H(x) = F(x) + G(x)`. So `Twice(7)` is 14, and Twice takes one argument. Nothing is combined: both occurrences receive the same binding, so a failing or callable-only argument is still that argument's own error. A definition whose whole body is the callee is not a formula: `Same = Common` is a callable alias, so calling Same calls Common itself, with its two independent arguments, and bare forwarding `Q(x) = P` reuses Q's one binding named x by name, `P(x, x)`.
 

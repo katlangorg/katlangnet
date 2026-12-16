@@ -442,13 +442,36 @@ public class CallableSignatureTests
             """,
             0);
 
-        // In a formula the one grouped stream is forwarded by shape into the callee's group.
+        // In a formula the callee's grouped stream is supplied by the binding of ITS NAME: the
+        // same-named collector is re-spread into the callee's group, and the explicit call says
+        // the same for a collector of another name.
         AssertEval(
             """
             CountSequenceValue((*items)) = items.count
-            Use(*values) = [CountSequenceValue][0]
+            Use(*items) = [CountSequenceValue][0]
             Use((1, 2, 3)*)
             """,
             3);
+        AssertEval(
+            """
+            CountSequenceValue((*items)) = items.count
+            Use(*values) = [CountSequenceValue((values*))][0]
+            Use((1, 2, 3)*)
+            """,
+            3);
+
+        // A differently named collector is never substituted by shape (PAR-07, December 2026):
+        // the reference stays bare and its zero-argument demand fails when it runs.
+        const string missing = """
+            CountSequenceValue((*items)) = items.count
+            Use(*values) = [CountSequenceValue][0]
+            Use((1, 2, 3)*)
+            """;
+        var mismatch = SourceProvenance.ParseValid(missing).ExpectEvaluationError<EvalError.ArityMismatch>();
+        Assert.Equal(1, mismatch.Expected);
+        Assert.Equal(0, mismatch.Actual);
+        var message = FormatEvalError(missing);
+        Assert.Contains("expects 1 parameter, but was called with 0 arguments", message, StringComparison.Ordinal);
+        Assert.Contains("There is no parameter named 'items' in scope to pass to it.", message, StringComparison.Ordinal);
     }
 }

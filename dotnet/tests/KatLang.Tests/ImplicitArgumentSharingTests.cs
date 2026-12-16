@@ -376,23 +376,34 @@ public class ImplicitArgumentSharingTests
     }
 
     /// <summary>
-    /// The caller context is part of the bundle: a closed collecting caller forwards its own
-    /// collected list (<c>ys*</c>) where an open caller lifts the callee's (<c>xs*</c>). Reusing one
-    /// bundle across the two regions would leave <c>B</c> reading a name it does not bind. (The
+    /// The caller context is part of the bundle: every slot reads the binding of the callee
+    /// capture's own NAME, and what that binding is differs by caller — a closed caller that binds
+    /// <c>xs</c> as a FIXED parameter passes it as one item (<c>G([xs])</c>), where an open caller
+    /// lifts the callee's collector and re-spreads it (<c>G([xs*])</c>). Reusing one bundle across
+    /// the two regions would re-spread a fixed binding or pass a collector as one item. A closed
+    /// caller that binds no <c>xs</c> has no bundle at all: its references stay bare — a
+    /// differently named collector is never substituted by shape (PAR-07, December 2026). (The
     /// callee's one grouped stream requires its slot, so it is forwarded to; a lone top-level
     /// collector would work with no arguments and be read as a value instead, Q-03.)
     /// </summary>
     [Fact]
     public void Forwarding_ThatDiffersByCallerContext_IsNeverShared()
     {
-        const string source = "G((*xs)) = xs.count\nA(*ys) = G + G\nB = G + G\nA(1, 2) + B((1, 2, 3))";
+        const string source = "G([*xs]) = xs.count\nA(xs) = G + G\nB = G + G\nC(*ys) = G + G\nA(7) + B([1, 2, 3])";
         var root = SourceProvenance.ParseValid(source).Root;
         Expr ForwardedIn(string property)
-            => Assert.Single(Assert.IsType<Expr.Capture>(Assert.Single(
-                SharedArguments(Census.Of(Assert.Single(root.Properties, p => p.Name == property).Value), "G"))).Body);
-        Assert.Equal(new Expr.SequenceSpread(new Expr.Param("ys")), ForwardedIn("A"));
+            => Assert.Single(Assert.IsType<Expr.ListLiteral>(Assert.Single(
+                SharedArguments(Census.Of(Assert.Single(root.Properties, p => p.Name == property).Value), "G"))).Items);
+        Assert.Equal(new Expr.Param("xs"), ForwardedIn("A"));
         Assert.Equal(new Expr.SequenceSpread(new Expr.Param("xs")), ForwardedIn("B"));
-        Assert.Equal("10", KatLangEngine.Run(source).ToDisplayString());
+        Assert.Empty(Census.Of(Assert.Single(root.Properties, p => p.Name == "C").Value).CallsTo("G"));
+        Assert.Equal("8", KatLangEngine.Run(source).ToDisplayString());
+        const string blocked = source + "\nC(1, 2)";
+        SourceProvenance.ParseValid(blocked);
+        var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(blocked));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.ArityMismatch, error.Code);
+        Assert.Contains("There is no parameter named 'xs' in scope to pass to it.", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The same spelling in two owners is two declarations, and two bundles.</summary>

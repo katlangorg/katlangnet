@@ -4,7 +4,7 @@ import CoreTests.Common
 namespace KatLangTests
 open KatLang (OwnerLevel OwnedDeclaration selectOwnedDeclaration elaboratesToParameter conflictingOwnedNames
   validOwnedDeclarations ForwardingSource forwardingSource forwardParameter alg algPrivate privateProp privateLocalProp
-  PropExposure runResult Result Expr Algorithm)
+  PropExposure runResult Result Expr Algorithm algWithParameters algWithParameterPatterns)
 
 --------------------------------------------------------------------------------
 -- Automatic parameter forwarding preserves existing bindings (Q-04, decided 2026-09-28)
@@ -227,6 +227,105 @@ def fwdExplicitShadowing : Expr :=
     [.call (.resolve "Outer") [.num 3]])
 
 #guard match runResult fwdExplicitShadowing with | .ok (Result.atom 23) => true | _ => false
+
+-- ── 5. Every input is selected by its binding name (PAR-07, decided 2026-12-16) ──
+-- A formula's input is the binding its callee NAMES; the callee's pattern only says how the
+-- argument is assembled. Until 2026-12-16 the C# front end also fed a callee whose whole list is
+-- one group holding a lone collector from a caller whose whole written list is one top-level
+-- collector, whatever the two names ("forwarding by shape"; ledger FD-F1 and FD-F2).
+-- `forwardingSource` never had such an arm: it takes the callee's name and no pattern. The chains
+-- below are the acceptance programs of the removal (AutomaticForwardingBindingTests § 6), and the
+-- trees after them evaluate the decided elaboration beside the superseded one. (The derived
+-- `forwarding-grouped-collector-*` cases of LanguageSpecCases.lean compare the real C# elaborations.)
+
+-- FD-F1. `Get([*xs]) = xs.count` / `Use(*items) = [Get][0]`: `Use` (level 0) binds only `items`,
+-- and its written list is closed.
+#guard forwardingSource [fwdLevel ["items"] [], fwdLevel [] ["Get", "Use"], fwdPrelude] false "xs" == .unavailable
+-- The same caller under the callee's name reads its own collector.
+#guard forwardingSource [fwdLevel ["xs"] [], fwdLevel [] ["Get", "Use"], fwdPrelude] false "xs" == .ownParameter
+-- FD-F2. `Outer(*xs) = { Use(*items) = [Get][0] ⏎ Use(3, 4) }`: `Outer`'s binding, one level out —
+#guard forwardingSource [fwdLevel ["items"] [], fwdLevel ["xs"] ["Use"], fwdLevel [] ["Get", "Outer"], fwdPrelude] false "xs"
+  == .capturedParameter 1
+-- the NEAREST one (`Outer(*items) = { Mid(*xs) = { Use(*items) = … } }`), past an owner that binds another name,
+#guard forwardingSource
+    [fwdLevel ["items"] [], fwdLevel ["xs"] ["Use"], fwdLevel ["items"] ["Mid"], fwdLevel [] ["Get", "Outer"], fwdPrelude]
+    false "xs" == .capturedParameter 1
+-- and the body's own binding before any enclosing one.
+#guard forwardingSource [fwdLevel ["xs"] [], fwdLevel ["xs"] ["Use"], fwdLevel [] ["Get", "Outer"], fwdPrelude] false "xs"
+  == .ownParameter
+-- A PROPERTY of the name is never a source: `F = { xs = [7, 8, 9] ⏎ Use(*items) = [Get][0] ⏎ Use(3, 4) }`.
+#guard forwardingSource [fwdLevel ["items"] [], fwdLevel [] ["xs", "Use"], fwdLevel [] ["Get", "F"], fwdPrelude] false "xs"
+  == .unavailable
+-- A nearer property decides before a more distant parameter. (No written program has this chain:
+-- the property and the enclosing parameter collide.)
+#guard forwardingSource
+    [fwdLevel ["items"] [], fwdLevel [] ["xs", "Use"], fwdLevel ["xs"] ["Mid"], fwdLevel [] ["Get", "Outer"], fwdPrelude]
+    false "xs" == .unavailable
+#guard !validOwnedDeclarations [fwdLevel [] ["xs", "Use"], fwdLevel ["xs"] ["Mid"], fwdLevel [] ["Get", "Outer"]]
+-- An INFERRING body receives the input as a forwarded parameter, under any enclosing collector:
+-- `Outer(*items) = { Use = [Get][0] ⏎ Use([3, 4, 5]) }`.
+#guard forwardingSource [fwdLevel [] [], fwdLevel ["items"] ["Use"], fwdLevel [] ["Get", "Outer"], fwdPrelude] true "xs"
+  == .forwardedParameter
+
+/-- `Get([*xs]) = xs.count`, shared by the trees below. -/
+private def byNameGet : Algorithm :=
+  algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [.dotCall (.param "xs") "count" none]
+
+/-- `Use(*items) = <row>`. -/
+private def byNameUse (row : Expr) : Algorithm :=
+  algWithParameters [{ name := "items", kind := .collecting }] [] [] [row]
+
+/-- `[<callee>][0]`. -/
+private def byNameFirst (callee : Expr) : Expr := .index (.listLiteral [callee]) [.num 0]
+
+/-- `Get([<name>*])`: the list group rebuilt from a collecting binding, re-spread. -/
+private def byNameSpreadCall (name : String) : Expr :=
+  .call (.resolve "Get") [.listLiteral [.sequenceSpread (.param name)]]
+
+/-- FD-F1: `Get([*xs]) = xs.count` / `Use(*items) = <row>` / `Use(3, 4)`. -/
+def byNameClosed (row : Expr) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Get" byNameGet, privateProp "Use" (byNameUse row)]
+    [.call (.resolve "Use") [.num 3, .num 4]])
+
+-- Decided: the reference stays bare, and its zero-argument demand is `Get`'s arity error.
+#guard match runResult (byNameClosed (byNameFirst (.resolve "Get"))) with
+  | .error err => innermostIsArityMismatch 1 0 err | _ => false
+-- Superseded: `Use`'s own `items` stood in for `xs` (2). It is also what the WRITTEN call
+-- `Use(*items) = [Get([items*])][0]` means, then and now: the migration for a caller that meant it.
+#guard match runResult (byNameClosed (byNameFirst (byNameSpreadCall "items"))) with
+  | .ok (Result.atom 2) => true | _ => false
+
+/-- FD-F2: `Get([*xs]) = xs.count` / `Outer(*xs) = { Use(*items) = <row> ⏎ Use(3, 4) }` /
+    `Outer(1, 2, 3)`, with `Use` as the given declaration. -/
+def byNameEnclosed (use : KatLang.PropDef) : Expr :=
+  .algorithmExpr (alg [] []
+    [privateProp "Get" byNameGet,
+     privateProp "Outer" (algWithParameters [{ name := "xs", kind := .collecting }] [] [use] [.call (.resolve "Use") [.num 3, .num 4]])]
+    [.call (.resolve "Outer") [.num 1, .num 2, .num 3]])
+
+-- Decided: `Use` reads `Outer`'s collector, so it is local to `Outer`'s activation, and counts
+-- `Outer`'s three items.
+#guard match runResult (byNameEnclosed
+    { privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (byNameUse (byNameFirst (byNameSpreadCall "xs")))
+      with requiredOwnerDepths := some [("xs", some 0)] }) with
+  | .ok (Result.atom 3) => true | _ => false
+-- Superseded: `Use` read its own two items by shape, beside the enclosing binding of the name.
+#guard match runResult (byNameEnclosed (privateProp "Use" (byNameUse (byNameFirst (byNameSpreadCall "items"))))) with
+  | .ok (Result.atom 2) => true | _ => false
+
+/-- A FIXED source is one whole item of the rebuilt group: `Outer(xs) = { Use(*items) = [Get][0] ⏎
+    Use(3, 4) }` / `Outer([1, 2, 3])` calls `Get([xs])`, a one-element list (1). -/
+def byNameEnclosedFixed : Expr :=
+  .algorithmExpr (alg [] []
+    [privateProp "Get" byNameGet,
+     privateProp "Outer" (alg ["xs"] []
+       [{ privateLocalProp "Use" (.localCapturedAncestorParams ["xs"])
+            (byNameUse (byNameFirst (.call (.resolve "Get") [.listLiteral [.param "xs"]])))
+          with requiredOwnerDepths := some [("xs", some 0)] }]
+       [.call (.resolve "Use") [.num 3, .num 4]])]
+    [.call (.resolve "Outer") [.listLiteral [.num 1, .num 2, .num 3]]])
+
+#guard match runResult byNameEnclosedFixed with | .ok (Result.atom 1) => true | _ => false
 
 -- ── 3. The unified formula-lifting law (decided 2026-09-30) ─────────────────────
 -- A resolved callable reference lifts when its occurrence is used as a VALUE, with its lifting

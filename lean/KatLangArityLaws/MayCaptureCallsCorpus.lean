@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5192
-- guarded: 4950 (845 may capture calls, 4105 cannot)
+- corpus programs: 5199
+- guarded: 4957 (845 may capture calls, 4112 cannot)
 - excluded: 242
-  language-spec: 987 programs, 775 guarded (147 may capture calls), 168 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 994 programs, 782 guarded (147 may capture calls), 170 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2805 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -248,6 +248,13 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_repeated_name_is_a_constraint_not_a_merge == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_repeated_equal_values_require_one_callable_identity == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_single_collector_by_shape == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_by_the_same_name == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_by_an_explicit_call == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_from_an_enclosing_binding == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_takes_a_fixed_binding_whole == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_own_binding_is_nearest == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_property_is_never_a_source == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_grouped_collector_into_an_inferring_body == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_implicit_forwarding_is_by_binding_name == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_formula_lifting_is_one_law_for_every_callable == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_formula_lifting_follows_the_consumers_role == false
@@ -1027,6 +1034,13 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_repeated_name_is_a_constraint_not_a_merge,
   LanguageSpecCases.case_repeated_equal_values_require_one_callable_identity,
   LanguageSpecCases.case_forwarding_single_collector_by_shape,
+  LanguageSpecCases.case_forwarding_grouped_collector_by_the_same_name,
+  LanguageSpecCases.case_forwarding_grouped_collector_by_an_explicit_call,
+  LanguageSpecCases.case_forwarding_grouped_collector_from_an_enclosing_binding,
+  LanguageSpecCases.case_forwarding_grouped_collector_takes_a_fixed_binding_whole,
+  LanguageSpecCases.case_forwarding_grouped_collector_own_binding_is_nearest,
+  LanguageSpecCases.case_forwarding_grouped_collector_property_is_never_a_source,
+  LanguageSpecCases.case_forwarding_grouped_collector_into_an_inferring_body,
   LanguageSpecCases.case_implicit_forwarding_is_by_binding_name,
   LanguageSpecCases.case_formula_lifting_is_one_law_for_every_callable,
   LanguageSpecCases.case_formula_lifting_follows_the_consumers_role,
@@ -1611,11 +1625,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 775
+#guard languageSpecPrograms.length == 782
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 147
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 168
+def languageSpecProgramsWithLocalOnlyMember : Nat := 170
 
 /-! ## explorer -/
 
@@ -10052,5 +10066,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4950 gate guards over 5192 corpus programs.
+-- 4957 gate guards over 5199 corpus programs.
 end KatLang.MayCaptureCallsCorpus

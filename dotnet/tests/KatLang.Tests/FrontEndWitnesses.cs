@@ -9,7 +9,7 @@ internal sealed record FrontEndWitnessMember(string Id, string Role, string Sour
 /// <summary>
 /// One FRONT-END WITNESS of <see cref="FrontEndDecisionCorpus"/>: a small program written to show decisions the four
 /// differential corpora leave unshown or show under one spelling only — the role formula lifting gives a slot of each
-/// callee kind, a refused forward that names one binding, the by-shape supply.
+/// callee kind, a refused forward that names one binding, a grouped collector selected by its name.
 ///
 /// <para>A witness is written as its root declarations and its root rows, so that it has the member relation of the
 /// SEM-2B generated corpus (<c>SemanticCorpus</c>): the BASE program, its ALPHA-RENAME (every name the program declares
@@ -186,26 +186,29 @@ internal static class FrontEndWitnesses
                 "AlsoKept = (Lib.Mix)(Inc, [0], 1)", "Lifted = Math.Abs(Inc)", "Use(p) = Lib.Mix"],
             "Use(1)"),
 
-        // ── The by-shape supply (FD-F1) ──────────────────────────────────────────────────────────────────────────────
-        new("by-shape-supply-under-two-names",
-            "FD-F1: a caller whose whole list is one collector re-supplies a callee whose whole list is one list group "
-            + "holding a lone collector, whatever the two are named",
+        // ── A grouped collector is selected by its name (PAR-07; formerly the by-shape supply, FD-F1 and FD-F2) ─────
+        // The four programs are the ones that showed the by-shape supply until 2026-12-16, unchanged; each id then began
+        // `by-shape-supply-` (`-under-two-names`, `-of-a-sequence-group`, `-under-one-name`,
+        // `-beside-an-enclosing-binding`, in this order).
+        new("differently-named-collector-supplies-nothing",
+            "formerly FD-F1: a caller whose whole list is one collector does NOT supply a callee whose whole list is one "
+            + "list group holding a lone collector of another name; `Use` binds no `xs`, so `Get` stays bare",
             ["Get([*xs]) = xs.count", "Use(*items) = [Get][0]"],
             "Use(3, 4)"),
 
-        new("by-shape-supply-of-a-sequence-group",
-            "FD-F1 for the other group kind: `Sum((*xs))` is re-supplied as `Sum((items*))`",
+        new("differently-named-collector-supplies-no-sequence-group",
+            "the same for the other group kind: `Sum((*xs))` stays bare under `Use(*items)`",
             ["Sum((*xs)) = xs.sum", "Use(*items) = Sum + 0"],
             "Use(3, 4)"),
 
-        new("by-shape-supply-under-one-name",
-            "the same supply where caller and callee spell the collector alike: by name and by shape give one answer",
+        new("same-named-collector-is-the-own-read",
+            "the local control: caller and callee spell the collector alike, so the caller's own binding is the read",
             ["Get([*xs]) = xs.count", "Use(*xs) = [Get][0]"],
             "Use(3, 4)"),
 
-        new("by-shape-supply-beside-an-enclosing-binding",
-            "FD-F2: an enclosing parameter binds the callee's name, so forwarding by name would read it, and the caller's "
-            + "own collector is supplied by shape instead",
+        new("enclosing-binding-supplies-the-grouped-collector",
+            "formerly FD-F2: an enclosing parameter binds the callee's name, so it is the read; the caller's own, "
+            + "differently named collector is not read",
             ["Get([*xs]) = xs.count", "Outer(*xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}"],
             "Outer(1, 2, 3)"),
     ];

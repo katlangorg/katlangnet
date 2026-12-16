@@ -200,7 +200,7 @@ public class ImplicitArgumentResolverTests
     }
 
     [Fact]
-    public void Resolve_VariadicImplicitCall_NameMismatch_OnlyAFormulaForwardsTheStreamByShape()
+    public void Resolve_VariadicImplicitCall_NameMismatch_NoFormSuppliesTheStreamByShape()
     {
         // A LONE row is bare forwarding BY NAME (FWD-02): `Use(*values) = CountItems` declares no
         // parameter `(*items)`, so it is rejected — the caller's stream is never renamed into the
@@ -216,17 +216,32 @@ public class ImplicitArgumentResolverTests
         Assert.Equal(["*values"], use.ParameterPatterns.Select(parameter => parameter.DisplayName).ToList());
         Assert.Equal("CountItems", Assert.IsType<Expr.Resolve>(Assert.Single(use.Output)).Name);
 
-        // In a FORMULA the callee's one grouped stream is still forwarded BY SHAPE: the callee's
-        // SEQUENCE group is rebuilt, as a sequence, from a SPREAD argument
-        // (`CountItems((values*)) + 0`), so the group's collecting parameter re-collects exactly
-        // the caller's items.
-        var formula = Resolve(source.Replace("= CountItems", "= CountItems + 0", StringComparison.Ordinal))
+        // A FORMULA selects every input by its binding NAME too (PAR-07, December 2026: the
+        // by-shape supply is gone). `Use(*values)` binds no `items`, and a closed list gains no
+        // input, so the reference stays BARE: the program is clean, `Use` keeps the signature it
+        // wrote and no call is synthesized. Only executing the reference fails (ArityMismatch).
+        var formulaSource = source.Replace("= CountItems", "= CountItems + 0", StringComparison.Ordinal);
+        var formula = Resolve(formulaSource).Properties.Single(p => p.Name == "Use").Value;
+        Assert.Equal(["*values"], formula.ParameterPatterns.Select(parameter => parameter.DisplayName).ToList());
+        Assert.Empty(CallsTo(formula, "CountItems"));
+        Assert.Equal(
+            "CountItems",
+            Assert.IsType<Expr.Resolve>(Assert.IsType<Expr.Binary>(Assert.Single(formula.Output)).Left).Name);
+        var unsupplied = Eval(formulaSource + "\nUse(1, 2, 3)");
+        Assert.True(unsupplied.IsError);
+        Assert.IsType<EvalError.ArityMismatch>(Innermost(unsupplied.Error));
+
+        // The two supported spellings: the SAME name, which re-spreads the caller's stream into
+        // the callee's SEQUENCE group (`CountItems((items*)) + 0`), and the explicit call.
+        var sameName = Resolve(formulaSource.Replace("Use(*values)", "Use(*items)", StringComparison.Ordinal))
             .Properties.Single(p => p.Name == "Use").Value;
-        Assert.Equal(["values"], formula.Params);
-        var lifted = Assert.IsType<Expr.Call>(Assert.IsType<Expr.Binary>(Assert.Single(formula.Output)).Left);
+        Assert.Equal(["items"], sameName.Params);
+        var lifted = Assert.IsType<Expr.Call>(Assert.IsType<Expr.Binary>(Assert.Single(sameName.Output)).Left);
         var group = Assert.IsType<Expr.Capture>(Assert.Single(lifted.Args));
         var grouped = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-        Assert.Equal("values", Assert.IsType<Expr.Param>(grouped.Operand).Name);
+        Assert.Equal("items", Assert.IsType<Expr.Param>(grouped.Operand).Name);
+        AssertEval(formulaSource.Replace("Use(*values)", "Use(*items)", StringComparison.Ordinal) + "\nUse(1, 2, 3)", 3);
+        AssertEval(source.Replace("= CountItems", "= CountItems((values*)) + 0", StringComparison.Ordinal) + "\nUse(1, 2, 3)", 3);
     }
 
     [Theory]
@@ -236,8 +251,8 @@ public class ImplicitArgumentResolverTests
     public void Resolve_ZeroArgumentVariadicHelper_IsNeverLifted(string use)
     {
         // Q-03: `CountItems(*items)` accepts zero supplied arguments, so its bare name in a
-        // FORMULA is a property-style value demand whatever the caller binds — by name or by
-        // shape. Nothing is lifted into `Use` and no call is synthesized.
+        // FORMULA is a property-style value demand whatever the caller binds. Nothing is lifted
+        // into `Use` and no call is synthesized.
         var source = "CountItems(*items) = items.count\n" + use;
         var written = SourceProvenance.ParseSyntaxValidRoot(source).Properties.Single(p => p.Name == "Use").Value;
         var resolved = Resolve(source).Properties.Single(p => p.Name == "Use").Value;
@@ -564,14 +579,22 @@ public class ImplicitArgumentResolverTests
     }
 
     [Fact]
-    public void Eval_SequenceValueVariadicImplicitCall_NameMismatchCalleePattern_ForwardsCallerStream()
+    public void Eval_SequenceValueVariadicImplicitCall_NameMismatchCalleePattern_SuppliesNothing()
     {
+        // PAR-07 (December 2026): a formula selects the callee's input by its binding NAME.
+        // `Use(*values)` binds no `items`, so the reference stays bare and its zero-argument
+        // demand is an arity error when it runs — the caller's differently named stream is never
+        // substituted by shape. Written against the previous rule, this program gave 3.
         var source = """
             CountSequenceValue((*items)) = items.count
             Use(*values) = [CountSequenceValue][0]
             Use((1, 2, 3)*)
             """;
-        AssertEval(source, 3);
+        Assert.Empty(CallsTo(Resolve(source).Properties.Single(p => p.Name == "Use").Value, "CountSequenceValue"));
+        var unsupplied = Eval(source);
+        Assert.True(unsupplied.IsError);
+        Assert.IsType<EvalError.ArityMismatch>(Innermost(unsupplied.Error));
+        AssertEval(source.Replace("[CountSequenceValue]", "[CountSequenceValue((values*))]", StringComparison.Ordinal), 3);
 
         // A LONE row is bare forwarding by name: `Use(*values)` declares no `(*items)`, so it is
         // rejected at the front end — the caller's stream is neither renamed nor reshaped — while
@@ -947,13 +970,14 @@ public class ImplicitArgumentResolverTests
     }
 
     [Fact]
-    public void Resolve_MathArgument_CollectingSourceNameMismatch_ForwardsCallerName()
+    public void Resolve_MathArgument_CollectingSourceNameMismatch_SynthesizesNoCall()
     {
         // K1-03's name half. `Use` declares `items`, never `xs`; forwarding under the CALLEE's
         // capture name synthesized a reference to a name the enclosing algorithm does not bind
         // (`Unknown name: xs` at runtime) and mis-marked `Use` as capturing an ancestor's
-        // parameter. The callee's one grouped stream is forwarded BY SHAPE from `Use`'s own
-        // collector: `Target((items*))`.
+        // parameter. Inputs are selected BY NAME (PAR-07, December 2026): nothing binds `xs`
+        // here and the closed list gains no input, so the reference stays bare — neither `xs`
+        // nor the differently named `items` is read on its behalf.
         var root = Resolve("""
             Target((*xs)) = xs.count
             Use(*items) = Math.Abs(Target)
@@ -961,14 +985,22 @@ public class ImplicitArgumentResolverTests
 
         var use = root.Properties.Single(p => p.Name == "Use");
         Assert.Equal(["items"], use.Value.Params);
-        Assert.DoesNotContain("xs", ParamNamesIn(use.Value));
+        Assert.Empty(ParamNamesIn(use.Value));
         Assert.Equal(PropertyExposure.Exported, use.Exposure);
+        Assert.Empty(CallsTo(use.Value, "Target"));
+        Assert.Equal("Target", Assert.IsType<Expr.Resolve>(MathArgument(Assert.Single(use.Value.Output))).Name);
 
-        var call = Assert.IsType<Expr.Call>(MathArgument(Assert.Single(use.Value.Output)));
+        // The same-named collector is the supported spelling: `Target((xs*))`.
+        var sameName = Resolve("""
+            Target((*xs)) = xs.count
+            Use(*xs) = Math.Abs(Target)
+            """).Properties.Single(p => p.Name == "Use");
+        Assert.Equal(PropertyExposure.Exported, sameName.Exposure);
+        var call = Assert.IsType<Expr.Call>(MathArgument(Assert.Single(sameName.Value.Output)));
         Assert.Equal("Target", Assert.IsType<Expr.Resolve>(call.Function).Name);
         var group = Assert.IsType<Expr.Capture>(Assert.Single(call.Args));
         var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-        Assert.Equal("items", Assert.IsType<Expr.Param>(spread.Operand).Name);
+        Assert.Equal("xs", Assert.IsType<Expr.Param>(spread.Operand).Name);
     }
 
     /// <summary>The one element of a list-element formula row <c>[e][0]</c>: an ordinary value position.</summary>
@@ -978,6 +1010,9 @@ public class ImplicitArgumentResolverTests
     [Fact]
     public void Resolve_MathArgument_CollectingSourceNameMismatch_MatchesUnwrappedValuePosition()
     {
+        // A value-demanding wrapper decides WHERE lifting happens, never HOW: the wrapped and
+        // the unwrapped reference elaborate alike — both bare under a differently named
+        // collector, both the re-spread call under the same-named one.
         var wrapped = Resolve("""
             Target((*xs)) = xs.count
             Use(*items) = Math.Abs(Target)
@@ -987,26 +1022,45 @@ public class ImplicitArgumentResolverTests
             Use(*items) = [Target][0]
             """);
 
-        Assert.IsType<Expr.Call>(ListElement(PropertyOutputRow(unwrapped, "Use")));
+        Assert.IsType<Expr.Resolve>(ListElement(PropertyOutputRow(unwrapped, "Use")));
         AssertSameLiftingShape(
             ListElement(PropertyOutputRow(unwrapped, "Use")),
             MathArgument(PropertyOutputRow(wrapped, "Use")));
+
+        var wrappedSameName = Resolve("""
+            Target((*xs)) = xs.count
+            Use(*xs) = Math.Abs(Target)
+            """);
+        var unwrappedSameName = Resolve("""
+            Target((*xs)) = xs.count
+            Use(*xs) = [Target][0]
+            """);
+
+        Assert.IsType<Expr.Call>(ListElement(PropertyOutputRow(unwrappedSameName, "Use")));
+        AssertSameLiftingShape(
+            ListElement(PropertyOutputRow(unwrappedSameName, "Use")),
+            MathArgument(PropertyOutputRow(wrappedSameName, "Use")));
     }
 
-    [Fact]
-    public void Eval_MathArgument_CollectingSourceNameMismatch_AgreesWithUnwrappedValuePosition()
+    [Theory]
+    [InlineData("Math.Abs(Target)")]
+    [InlineData("[Target][0]")]
+    public void Eval_MathArgument_CollectingSourceNameMismatch_AgreesWithUnwrappedValuePosition(string expression)
     {
-        AssertEval(
-            """
+        // Under a differently named collector both positions leave the reference bare, so both
+        // fail alike when executed; under the same-named collector both count the three items.
+        var mismatch = Eval($$"""
             Target((*xs)) = xs.count
-            Use(*items) = Math.Abs(Target)
+            Use(*items) = {{expression}}
             Use(1, 2, 3)
-            """,
-            3);
+            """);
+        Assert.True(mismatch.IsError);
+        Assert.IsType<EvalError.ArityMismatch>(Innermost(mismatch.Error));
+
         AssertEval(
-            """
+            $$"""
             Target((*xs)) = xs.count
-            Use(*items) = [Target][0]
+            Use(*xs) = {{expression}}
             Use(1, 2, 3)
             """,
             3);
@@ -1340,35 +1394,42 @@ public class ImplicitArgumentResolverTests
     }
 
     [Fact]
-    public void Resolve_MathArgument_DifferentCallerNames_ForwardTheirOwnName()
+    public void Resolve_MathArgument_OneNameUnderThreeCallers_EachReadsItsOwnBinding()
     {
-        // Two callers spell the same callee capture differently; each rewritten call must use
-        // its OWN caller name, in both declaration orders (forwarding by shape into the
-        // callee's one grouped stream).
-        static void AssertBothNames(string source)
+        // Three callers meet the callee's one grouped collector `xs` differently: one binds it as
+        // a collector, one as a fixed parameter, one not at all. Each rewrite must be its own
+        // caller's, in every declaration order — a rewrite reused across them would re-spread a
+        // fixed binding, pass a collector as one item, or read a name the third never binds.
+        static void AssertEachCaller(params string[] callers)
         {
-            var root = Resolve(source);
+            var root = Resolve("Target((*xs)) = xs.count\n" + string.Join("\n", callers));
 
-            foreach (var (property, expectedName) in new[] { ("UseItems", "items"), ("UseValues", "values") })
-            {
-                var call = Assert.IsType<Expr.Call>(MathArgument(PropertyOutputRow(root, property)));
-                var group = Assert.IsType<Expr.Capture>(Assert.Single(call.Args));
-                var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-                Assert.Equal(expectedName, Assert.IsType<Expr.Param>(spread.Operand).Name);
-            }
+            // The collector re-spreads into the group it came from: `Target((xs*))`.
+            var collecting = Assert.IsType<Expr.Call>(MathArgument(PropertyOutputRow(root, "UseCollecting")));
+            var group = Assert.IsType<Expr.Capture>(Assert.Single(collecting.Args));
+            var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
+            Assert.Equal("xs", Assert.IsType<Expr.Param>(spread.Operand).Name);
+
+            // The fixed binding is ONE item, and a one-slot sequence group is its item: `Target(xs)`.
+            var whole = Assert.IsType<Expr.Call>(MathArgument(PropertyOutputRow(root, "UseFixed")));
+            Assert.Equal("xs", Assert.IsType<Expr.Param>(Assert.Single(whole.Args)).Name);
+
+            // No binding of the name: the reference stays bare and reads nothing of `items`.
+            var unavailable = root.Properties.Single(p => p.Name == "UseOther").Value;
+            Assert.Equal("Target", Assert.IsType<Expr.Resolve>(MathArgument(Assert.Single(unavailable.Output))).Name);
+            Assert.Empty(ParamNamesIn(unavailable));
+            Assert.Equal(["items"], unavailable.Params);
         }
 
-        AssertBothNames("""
-            Target((*xs)) = xs.count
-            UseItems(*items) = Math.Abs(Target)
-            UseValues(*values) = Math.Abs(Target)
-            """);
-
-        AssertBothNames("""
-            Target((*xs)) = xs.count
-            UseValues(*values) = Math.Abs(Target)
-            UseItems(*items) = Math.Abs(Target)
-            """);
+        const string collectingCaller = "UseCollecting(*xs) = Math.Abs(Target)";
+        const string fixedCaller = "UseFixed(xs) = Math.Abs(Target)";
+        const string otherCaller = "UseOther(*items) = Math.Abs(Target)";
+        AssertEachCaller(collectingCaller, fixedCaller, otherCaller);
+        AssertEachCaller(collectingCaller, otherCaller, fixedCaller);
+        AssertEachCaller(fixedCaller, collectingCaller, otherCaller);
+        AssertEachCaller(fixedCaller, otherCaller, collectingCaller);
+        AssertEachCaller(otherCaller, collectingCaller, fixedCaller);
+        AssertEachCaller(otherCaller, fixedCaller, collectingCaller);
     }
 
     [Fact]
@@ -1411,10 +1472,12 @@ public class ImplicitArgumentResolverTests
         // Math argument of the SAME algorithm. Value-demanding is WHERE lifting happens, never
         // HOW, so both reaches must produce the SAME rewrite -- which is exactly why the
         // region's rewrite memo may unify them. Pre-fix the two sub-contexts rewrote under
-        // different configurations and produced `Target(items*)` and `Target(xs*)`.
+        // different configurations. The caller's binding KIND is what a configuration decides
+        // here: `Use` binds `xs` as a FIXED parameter, so both reaches pass it as ONE argument
+        // (`Target(t, xs)`); a reach that lost the caller's kinds would re-spread it instead.
         var scope = (Algorithm.User)SourceProvenance.ParseValid("""
-            Target((*xs)) = xs.count
-            Use(*items) = 0
+            Target(t, *xs) = xs.count
+            Use(t, xs) = 0
             """).Root;
 
         var shared = new Expr.Resolve("Target");
@@ -1443,9 +1506,9 @@ public class ImplicitArgumentResolverTests
 
         var call = Assert.IsType<Expr.Call>(valueRow);
         Assert.Equal("Target", Assert.IsType<Expr.Resolve>(call.Function).Name);
-        var group = Assert.IsType<Expr.Capture>(Assert.Single(call.Args));
-        var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-        Assert.Equal("items", Assert.IsType<Expr.Param>(spread.Operand).Name);
+        Assert.Equal(2, call.Args.Count);
+        Assert.Equal("t", Assert.IsType<Expr.Param>(call.Args[0]).Name);
+        Assert.Equal("xs", Assert.IsType<Expr.Param>(call.Args[1]).Name);
 
         // Same node reference in, same rewritten node out: the region's memo unifies the two
         // positions precisely because they carry ONE caller configuration.
@@ -1522,9 +1585,11 @@ public class ImplicitArgumentResolverTests
     [Fact]
     public void Resolve_NestedValueDemandingCallsCarryOneCallerContext()
     {
+        // The caller's context reaches the innermost value-demanding argument: `Use` binds `xs`
+        // as a collector, so the nested reference re-spreads it into the callee's group.
         var root = Resolve("""
             Target((*xs)) = xs.count
-            Use(*items) = Math.Abs(abs(Target))
+            Use(*xs) = Math.Abs(abs(Target))
             """);
 
         var aliasCall = Assert.IsType<Expr.Call>(MathArgument(PropertyOutputRow(root, "Use")));
@@ -1532,13 +1597,30 @@ public class ImplicitArgumentResolverTests
         var targetCall = Assert.IsType<Expr.Call>(Assert.Single(aliasCall.Args));
         var group = Assert.IsType<Expr.Capture>(Assert.Single(targetCall.Args));
         var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-        Assert.Equal("items", Assert.IsType<Expr.Param>(spread.Operand).Name);
+        Assert.Equal("xs", Assert.IsType<Expr.Param>(spread.Operand).Name);
 
         AssertEval("""
             Target((*xs)) = xs.count
-            Use(*items) = Math.Abs(abs(Target))
+            Use(*xs) = Math.Abs(abs(Target))
             Use(1, 2, 3)
             """, 3);
+
+        // The closed list's gate reaches it too: a differently named collector supplies nothing
+        // (PAR-07: inputs are selected by name), so the nested reference stays bare and only its
+        // execution fails.
+        var blocked = Resolve("""
+            Target((*xs)) = xs.count
+            Use(*items) = Math.Abs(abs(Target))
+            """);
+        var blockedAlias = Assert.IsType<Expr.Call>(MathArgument(PropertyOutputRow(blocked, "Use")));
+        Assert.Equal("Target", Assert.IsType<Expr.Resolve>(Assert.Single(blockedAlias.Args)).Name);
+        var unsupplied = Eval("""
+            Target((*xs)) = xs.count
+            Use(*items) = Math.Abs(abs(Target))
+            Use(1, 2, 3)
+            """);
+        Assert.True(unsupplied.IsError);
+        Assert.IsType<EvalError.ArityMismatch>(Innermost(unsupplied.Error));
     }
 
     [Theory]
@@ -1548,7 +1630,7 @@ public class ImplicitArgumentResolverTests
     {
         var root = Resolve($$"""
             Target((*xs)) = xs.count
-            Use(*items) = {{expression}}
+            Use(*xs) = {{expression}}
             """);
 
         var mathCall = PropertyOutputRow(root, "Use");
@@ -1560,7 +1642,20 @@ public class ImplicitArgumentResolverTests
         };
         var group = Assert.IsType<Expr.Capture>(Assert.Single(targetCall.Args));
         var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-        Assert.Equal("items", Assert.IsType<Expr.Param>(spread.Operand).Name);
+        Assert.Equal("xs", Assert.IsType<Expr.Param>(spread.Operand).Name);
+
+        // A differently named collector supplies nothing: the first argument stays bare.
+        var blocked = PropertyOutputRow(Resolve($$"""
+            Target((*xs)) = xs.count
+            Use(*items) = {{expression}}
+            """), "Use");
+        var bare = blocked switch
+        {
+            Expr.DotCall { Args: { } args } => args[0],
+            Expr.Call { Args: { } args } => args[0],
+            _ => throw new Xunit.Sdk.XunitException($"Expected a Math call, got {blocked}"),
+        };
+        Assert.Equal("Target", Assert.IsType<Expr.Resolve>(bare).Name);
     }
 
     [Theory]
@@ -1596,7 +1691,7 @@ public class ImplicitArgumentResolverTests
     {
         var parsed = (Algorithm.User)Resolve("""
             Target((*xs)) = xs.count
-            Use(*items) = 0
+            Use(*xs) = 0
             """);
         var sharedResolve = new Expr.Resolve("Target");
         var sharedArgs = new OutputBundle([sharedResolve]);
@@ -1624,7 +1719,7 @@ public class ImplicitArgumentResolverTests
         var targetCall = Assert.IsType<Expr.Call>(canonicalArgument);
         var group = Assert.IsType<Expr.Capture>(Assert.Single(targetCall.Args));
         var spread = Assert.IsType<Expr.SequenceSpread>(Assert.Single(group.Body));
-        Assert.Equal("items", Assert.IsType<Expr.Param>(spread.Operand).Name);
+        Assert.Equal("xs", Assert.IsType<Expr.Param>(spread.Operand).Name);
     }
 
     [Fact]

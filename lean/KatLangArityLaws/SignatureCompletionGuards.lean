@@ -86,6 +86,30 @@ def linked : System := System.ofList
 
 #guard renderOutcome linked (select linked 16) == "selected 0:(x) 1:(k)"
 
+/-- NO SUPPLY BY SHAPE (PAR-07, 2026-12-16). An owner whose whole list is a lone top-level collector lifts a callee whose
+    whole list is one group holding a lone, differently named collector like any other callee: the group joins the
+    owner's signature. The removed exclusion composed `(*items)` here — the owner's stream standing in for `xs`.
+
+    A REFERENCE-KERNEL FACT about `composeFact`, not a claim about source programs: an owner that WRITES its list is
+    closed and has no equation, so no source program reaches this system and none of the bridge inputs owns a lone
+    collector. The bridge therefore cannot discriminate the rule; these guards do. The native counterpart is host-built
+    (`SignatureCompletionBridgeTests.AnOwnCollector_NeverAbsorbsADifferentlyNamedGroupedCollector`): the system below is
+    the one the real analysis hands the real selector for that tree — the root's empty equation, then the owner's — and
+    each string is the outcome that test requires of the native selector. -/
+def ownCollector (callee : ParameterPattern) (forwardable : List Ident := []) : System := System.ofList
+  [{ references := [] }, { own := [c "items"], forwardable := forwardable, references := [ext 0 [callee]] }]
+
+def ownCollectorOutcome (callee : ParameterPattern) (forwardable : List Ident := []) : String :=
+  renderOutcome (ownCollector callee forwardable) (select (ownCollector callee forwardable) 16)
+
+#guard ownCollectorOutcome (.sequenceValue [c "xs"]) == "selected 0:() 1:(*items,(*xs))"
+#guard ownCollectorOutcome (.listValue [c "xs"]) == "selected 0:() 1:(*items,[*xs])"
+#guard ownCollectorOutcome (.unpacking [c "xs"]) == "selected 0:() 1:(*items,<*xs>)"
+-- A capture is left out for its NAME alone: the owner's own binding, or (Q-04) an enclosing one.
+#guard ownCollectorOutcome (.sequenceValue [c "items"]) == "selected 0:() 1:(*items)"
+#guard ownCollectorOutcome (.listValue [c "xs"]) ["xs"] == "selected 0:() 1:(*items)"
+#guard composeFact [c "items"] [] [[.listValue [c "xs"]]] == ⟨[c "items", .listValue [c "xs"]], none⟩
+
 /-! ## Non-vacuity: the theorems' premises hold of real systems, and the verdicts are kernel-checked -/
 
 def twoEquationsWellFormed (equations : List Equation)

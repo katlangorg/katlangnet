@@ -14,6 +14,8 @@ public class ConditionalBranchElaborationTests
     [InlineData("literal-group", true)]
     [InlineData("literal-empty-group", false)]
     [InlineData("literal-empty-group", true)]
+    [InlineData("named-flat", false)]
+    [InlineData("named-flat", true)]
     [InlineData("named-group", false)]
     [InlineData("named-group", true)]
     [InlineData("repeated", false)]
@@ -32,7 +34,10 @@ public class ConditionalBranchElaborationTests
         // parameter is a GROUP holding the collector, so it REQUIRES its one supplied slot and is
         // lifted/forwarded; a lone top-level collector (`Target(*items)`) accepts zero supplied
         // arguments and is never lifted (Q-03), so it could not exercise the branch-binder
-        // forwarding source at all. The synthesized argument is therefore the callee's SEQUENCE
+        // forwarding source at all. Each input is selected by its binding NAME (PAR-07): a branch
+        // that binds `items` supplies it, and a branch that binds only a differently named
+        // collector (`rest`) supplies nothing — its reference stays bare, never fed by shape. The
+        // synthesized argument is the callee's SEQUENCE
         // group rebuilt, as a sequence, from exactly the items the forwarded binding stands for
         // (FWD-02): a collecting binder's collected items re-spread into a capture, or a fixed
         // binder as ONE item — which IS that binding, since there is no one-item sequence value.
@@ -41,8 +46,10 @@ public class ConditionalBranchElaborationTests
         // same-named leaf never reshapes an argument — so each is rejected at the bare reference.
         var (branchPattern, ordinaryPattern, argument) = shape switch
         {
-            "flat" => ((Pattern)rest, (Pattern)rest, "(.capture [(.sequenceSpread (.param \"rest\"))])"),
-            "literal-flat" => (Group(new Pattern.LitInt(0), rest), rest, "(.capture [(.sequenceSpread (.param \"rest\"))])"),
+            "flat" => ((Pattern)rest, (Pattern)rest, (string?)null),
+            "literal-flat" => (Group(new Pattern.LitInt(0), rest), rest, null),
+            "named-flat" => (Group(new Pattern.LitInt(0), collectedItems), collectedItems,
+                "(.capture [(.sequenceSpread (.param \"items\"))])"),
             "literal-group" => (Group(new Pattern.LitInt(0), Group(new Pattern.LitString("tag"), rest)), Group(Group(rest)), null),
             "literal-empty-group" => (Group(List(new Pattern.LitInt(0)), rest), Group(List(), rest), null),
             "named-group" => (Group(new Pattern.LitInt(0), Group(new Pattern.LitString("tag"), collectedItems)),

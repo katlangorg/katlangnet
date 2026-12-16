@@ -3,6 +3,34 @@
     "id": "forwarding-single-collector-by-shape",
     "category": "variadic-calls",
     "source": "Get([*xs]) = xs.count\nUse(*items) = [Get][0]\nUse(3, 4)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "probes": [
+      {
+        "source": "Get([*xs]) = xs.count\nUse(*items) = [Get][0]\n0",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse(*items) = Count + 0\nUse(3, 4)",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Get([[*xs]]) = xs.count\nUse(*items) = [Get][0]\nUse(3, 4)",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nUse(*items) = [Get][0]\nOther(*xs) = [Get][0]\nOther(1, 2, 3)",
+        "expectedNeutral": "ok raw=3 n=1"
+      }
+    ],
+    "explanation": "A formula selects each input by its binding name, and no shape stands in for a name. `Get` asks for `xs`. `Use(*items)` binds only `items`, and a written parameter list is closed, so `Use` gains no input and its reference to `Get` stays a zero-argument read. The program is well formed, and replacing the last row with `0` gives 0. Calling `Use` reads `Get`, which requires one argument: an arity error. The same holds for a sequence group (`Count((*xs))`) and for a nested group. Another definition that does bind `xs` is unaffected. To pass `Use`'s own items, name the collector `xs` or write the call `Get([items*])`.",
+    "notes": "Decided 2026-12-16 (PAR-07; formal-correspondence ledger FD-F1). Until then a caller whose whole list was one top-level collector supplied a callee whose whole list was one group holding a lone collector, whatever the two were named: this program was `Get([items*])` and printed 2. The source is kept as the regression; the id keeps the name it had under that rule.",
+    "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "forwarding-grouped-collector-by-the-same-name",
+    "category": "variadic-calls",
+    "source": "Get([*xs]) = xs.count\nSameName(*xs) = [Get][0]\nSameName(3, 4)",
     "outcome": "Evaluates",
     "displayChecks": [
       {
@@ -11,7 +39,189 @@
     ],
     "expectedRaw": "2",
     "expectedEmittedCount": 1,
-    "explanation": "At the value reference to Get, Use supplies its own collecting stream items to the grouped collector xs. The synthesized call is Get([items*]), so Get counts the two supplied elements."
+    "probes": [
+      {
+        "source": "Get([*xs]) = xs.count\nSameName(*xs) = [Get][0]\nSameName()",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nSameName(*xs) = [Get][0]\nSameName(9)",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse(*xs) = Count + 0\nUse(3, 4)",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse(*xs) = Count + 0\nUse()",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse(*xs) = Count + 0\nUse(7)",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Get((*xs), tag) = xs.count + tag\nUse(tag, *xs) = Get + 0\nUse(10, 3, 4)",
+        "expectedNeutral": "ok raw=12 n=1"
+      }
+    ],
+    "explanation": "`SameName` binds a collector named `xs`, the name `Get` asks for, so the formula passes it on. A collecting binding that fills a collecting position is re-spread into the group the callee declares: the call is `Get([xs*])`, and `Get` counts the two items. No items give the empty list, and one item gives a one-element list. A sequence group is rebuilt as a sequence, `Count((xs*))`. Two items count 2 and none count 0, but one item is no sequence: `(7)` is `7`, which the sequence pattern rejects as a type error.",
+    "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "forwarding-grouped-collector-by-an-explicit-call",
+    "category": "variadic-calls",
+    "source": "Get([*xs]) = xs.count\nExplicit(*items) = Get([items*])\nExplicit(3, 4)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2"
+      }
+    ],
+    "expectedRaw": "2",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Count((*xs)) = xs.count\nExplicit(*items) = Count((items*)) + 0\nExplicit(3, 4)",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nExplicit(*items) = Count((items*)) + 0\nExplicit()",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nExplicit(*items) = Count((items*)) + 0\nExplicit(7)",
+        "expectedNeutral": "err type"
+      }
+    ],
+    "explanation": "A written call names its own arguments, so the parameter names of caller and callee need not agree. `Get([items*])` builds the list `Get` expects from `Explicit`'s items, and `Count((items*))` builds the sequence. This is the spelling to use when the two collectors have different names.",
+    "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "forwarding-grouped-collector-from-an-enclosing-binding",
+    "category": "name-resolution",
+    "source": "Plain(xs) = xs.count\nGrouped([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Plain, Grouped]\n    Use(3, 4)\n}\nOuter(1, 2, 3)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "[3, 3]"
+      }
+    ],
+    "expectedRaw": "L[3, 3]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Plain(xs) = xs.count\nGrouped([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Plain(xs), Grouped([xs*])]\n    Use(3, 4)\n}\nOuter(1, 2, 3)",
+        "expectedNeutral": "ok raw=L[3, 3] n=1"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nOuter(1, 2, 3)",
+        "expectedNeutral": "ok raw=3 n=1"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nOuter(*xs) = {\n    Mid(*items) = {\n        Use(*values) = [Get][0]\n        Use(5)\n    }\n    Mid(3, 4)\n}\nOuter(1, 2, 3)",
+        "expectedNeutral": "ok raw=3 n=1"
+      },
+      {
+        "source": "Pair([a, *rest]) = [a, rest.count]\nOuter(a, *rest) = {\n    Use(*items) = [Pair][0]\n    Use(9)\n}\nOuter(1, 2, 3)",
+        "expectedNeutral": "ok raw=L[1, 2] n=1"
+      }
+    ],
+    "explanation": "Both callees ask for `xs`. `Use` binds no `xs`, and the nearest enclosing parameter of that name is `Outer`'s collector, so both references read it: `Plain(xs)` receives the whole list, and `Grouped([xs*])` receives its three items re-spread into the list group. `Use`'s own collector `items` is not involved, although it is the only parameter `Use` declares. Both entries are 3, as the explicit calls give. Any number of closed lists may stand between the reference and the binding.",
+    "notes": "Decided 2026-12-16 (PAR-07; formal-correspondence ledger FD-F2). Until then the grouped callee took `Use`'s own collector by shape and this program printed `[3, 2]`.",
+    "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "forwarding-grouped-collector-takes-a-fixed-binding-whole",
+    "category": "name-resolution",
+    "source": "Get([*xs]) = xs.count\nOuter(xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nOuter([1, 2, 3])",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Get([*xs]) = xs.count\nOuter(xs) = {\n    Use(*items) = Get([xs])\n    Use(3, 4)\n}\nOuter([1, 2, 3])",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nOuter(xs) = {\n    Use(*items) = Get([xs*])\n    Use(3, 4)\n}\nOuter([1, 2, 3])",
+        "expectedNeutral": "ok raw=3 n=1"
+      }
+    ],
+    "explanation": "`Outer` binds `xs` as an ordinary parameter. A fixed binding is passed as one whole item, even into a collecting position: the call is `Get([xs])`, a one-element list holding `[1, 2, 3]`, so `Get` counts 1. Only a collecting binding is re-spread. Write `Get([xs*])` to pass the three elements."
+  },
+  {
+    "id": "forwarding-grouped-collector-own-binding-is-nearest",
+    "category": "name-resolution",
+    "source": "Get([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*xs) = [Get][0]\n    Use(3, 4)\n}\nOuter(1, 2, 3)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2"
+      }
+    ],
+    "expectedRaw": "2",
+    "expectedEmittedCount": 1,
+    "explanation": "`Use` binds its own `xs`, which shadows `Outer`'s. The nearest binding of the name is the source, so `Get` counts the two items passed to `Use`, not `Outer`'s three."
+  },
+  {
+    "id": "forwarding-grouped-collector-property-is-never-a-source",
+    "category": "errors",
+    "source": "Get([*xs]) = xs.count\nF = {\n    xs = [7, 8, 9]\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nF",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "probes": [
+      {
+        "source": "Get([*xs]) = xs.count\nF = {\n    xs = [7, 8, 9]\n    Use = [Get][0]\n    Use([3, 4])\n}\nF",
+        "expectedNeutral": "ok raw=2 n=1"
+      }
+    ],
+    "explanation": "The nearest declaration named `xs` is a property of `F`, and a property is never passed on as an input. The closed list of `Use` binds no `xs` either, so the reference to `Get` stays a zero-argument read and fails with an arity error when `Use` runs. An inferring `Use` would gain its own input instead: `Use = [Get][0]` is `Use([*xs])`, and the property still supplies nothing."
+  },
+  {
+    "id": "forwarding-grouped-collector-into-an-inferring-body",
+    "category": "variadic-calls",
+    "source": "Get([*xs]) = xs.count\nOuter(*items) = {\n    Use = [Get][0]\n    Use([3, 4, 5])\n}\nOuter(1, 2)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "3"
+      }
+    ],
+    "expectedRaw": "3",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Get([*xs]) = xs.count\nUse = [Get][0]\nUse([])",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nUse = [Get][0]\nUse([9])",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Get([*xs]) = xs.count\nUse = [Get][0]\nUse([3, 4, 5])",
+        "expectedNeutral": "ok raw=3 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse = Count + 0\nUse(())",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse = Count + 0\nUse((3, 4))",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count((*xs)) = xs.count\nUse = Count + 0\nUse(9)",
+        "expectedNeutral": "err type"
+      }
+    ],
+    "explanation": "`Use` writes no parameter list, so it infers its inputs. No parameter named `xs` is in reach (`Outer` binds only `items`), so `Use` gains the callee's whole pattern as its own: `Use([*xs]) = [Get([xs*])][0]`. It takes one list and counts its elements, whatever `Outer` received. The same completion holds for a sequence group: `Use = Count + 0` is `Use((*xs))`, which accepts a sequence of zero or of two or more items and rejects a single value."
   },
   {
     "id": "implicit-forwarding-is-by-binding-name",

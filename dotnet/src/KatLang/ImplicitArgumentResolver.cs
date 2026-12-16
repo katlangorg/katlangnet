@@ -1556,8 +1556,10 @@ internal static partial class ImplicitArgumentResolver
 
     /// <summary>
     /// The CALLER-dependent configuration one algorithm's implicit-call rewriting runs under:
-    /// the enclosing algorithm's parameter patterns, the source binding kinds derived from
-    /// them, and its closed-explicit-list gate. Every rewrite decision that is not a property
+    /// the source binding kinds of the enclosing algorithm's parameter patterns and its
+    /// closed-explicit-list gate. Forwarding selects every input by its binding NAME, so the
+    /// caller's patterns enter only as those names and kinds, never as a shape. Every rewrite
+    /// decision that is not a property
     /// of the node itself or of the visible signature map reads this record, so it must travel
     /// unchanged into every sub-context of the same algorithm — including value-demanding
     /// argument slots (a Math, host-operation, builtin value or family argument), which are
@@ -1569,9 +1571,6 @@ internal static partial class ImplicitArgumentResolver
     /// defect this record replaces was exactly a call site that supplied some of them
     /// degenerately and silently defaulted the others away.</para>
     /// </summary>
-    /// <param name="CallerParameterPatterns">
-    /// The enclosing algorithm's parameter patterns — the forwarding SOURCE shape.
-    /// </param>
     /// <param name="SourceBindingKinds">
     /// Caller capture name to binding kind, so re-spread decisions read the source binding
     /// (see <see cref="BuildSourceBindingKinds"/>).
@@ -1596,7 +1595,6 @@ internal static partial class ImplicitArgumentResolver
     /// than copying several values.
     /// </remarks>
     private sealed record ImplicitRewriteContext(
-        IReadOnlyList<ParameterPattern> CallerParameterPatterns,
         IReadOnlyDictionary<string, ParameterKind> SourceBindingKinds,
         IReadOnlySet<string>? ClosedParameterNames,
         string? ConditionalBranchName = null)
@@ -1620,29 +1618,24 @@ internal static partial class ImplicitArgumentResolver
 
     /// <summary>
     /// FE-3: the EXACT inputs of <see cref="BuildImplicitCallArguments"/> for one callee in one open
-    /// rewrite context, by reference: the callee's pattern list; the caller's single collecting
-    /// stream (the only way the caller's OWN patterns enter the bundle — its forwarding source), or
-    /// <see cref="NoForwardedStream"/>; and the binding kinds the bundle reads — with a forwarded
-    /// stream the owner's whole signature, otherwise the canonical set of the callee's collecting
-    /// capture names the caller binds ordinarily (<see cref="NoOrdinarySources"/> when none), the one
-    /// re-spread decision each such name takes (<c>ResolverWalkMemos.SharedBundleKeyOf</c>). Owners
-    /// with equal keys build slot-for-slot identical bundles, so they share one.
+    /// rewrite context, by reference: the callee's pattern list, and the binding kinds the bundle
+    /// reads — the canonical set of the callee's collecting capture names the caller binds ordinarily
+    /// (<see cref="NoOrdinarySources"/> when none), the one re-spread decision each such name takes
+    /// (<c>ResolverWalkMemos.SharedBundleKeyOf</c>). Every slot reads a binding by its NAME, so the
+    /// caller's own patterns enter the bundle through those kinds only. Owners with equal keys build
+    /// slot-for-slot identical bundles, so they share one.
     /// </summary>
-    private readonly record struct SharedBundleKey(object Callee, object ForwardedStream, object Kinds)
+    private readonly record struct SharedBundleKey(object Callee, object Kinds)
     {
         public bool Equals(SharedBundleKey other)
             => ReferenceEquals(Callee, other.Callee)
-                && ReferenceEquals(ForwardedStream, other.ForwardedStream)
                 && ReferenceEquals(Kinds, other.Kinds);
 
         public override int GetHashCode()
             => HashCode.Combine(
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Callee),
-                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ForwardedStream),
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Kinds));
     }
-
-    private static readonly object NoForwardedStream = new();
 
     /// <summary>The <see cref="SharedBundleKey"/> kinds of a callee none of whose collecting capture names the caller binds ordinarily.</summary>
     private static readonly object NoOrdinarySources = new();
@@ -1809,20 +1802,20 @@ internal static partial class ImplicitArgumentResolver
             ImplicitRewriteContext context,
             IReadOnlySet<string> closedParameterNames)
         {
-            // The verdict depends on the caller's patterns and closed list, which the region's
+            // The verdict depends on the closed list and the enclosing bindings, which the region's
             // pinned context fixes; any other context instance is answered without the memo.
             _missingForwardingNamesContext ??= context;
             if (!ReferenceEquals(_missingForwardingNamesContext, context))
             {
                 Observations?.RecordResolverForwardingVerdict();
-                return MissingClosedListForwardingNames(calleePatterns, context.CallerParameterPatterns, closedParameterNames, context.Forwardable);
+                return MissingClosedListForwardingNames(calleePatterns, closedParameterNames, context.Forwardable);
             }
 
             _missingForwardingNames ??= new(ReferenceEqualityComparer.Instance);
             if (!_missingForwardingNames.TryGetValue(calleePatterns, out var missing))
             {
                 Observations?.RecordResolverForwardingVerdict();
-                missing = MissingClosedListForwardingNames(calleePatterns, context.CallerParameterPatterns, closedParameterNames, context.Forwardable);
+                missing = MissingClosedListForwardingNames(calleePatterns, closedParameterNames, context.Forwardable);
                 _missingForwardingNames.Add(calleePatterns, missing);
             }
 
@@ -1874,9 +1867,7 @@ internal static partial class ImplicitArgumentResolver
         }
 
         /// <summary>
-        /// The <see cref="SharedBundleKey"/> of one callee under one open context: the caller's own
-        /// patterns enter only as a single forwarded collecting stream (the caller's list is then the
-        /// key, as the stream maps every callee capture onto the caller's own name). Without one, the
+        /// The <see cref="SharedBundleKey"/> of one callee under one open context. The
         /// bundle reads the caller ONLY through one decision per distinct COLLECTING callee capture
         /// name — whether the caller's binding of that name is a collecting one, which re-spreads it
         /// (<see cref="BuildImplicitCallArguments"/>): every other slot is a spanless read of a binding
@@ -1891,12 +1882,9 @@ internal static partial class ImplicitArgumentResolver
             ImplicitRewriteContext context,
             IReadOnlyList<ParameterPattern> finalSignature)
         {
-            if (CanForwardSingleCollectingStream(context.CallerParameterPatterns, calleePatterns))
-                return new SharedBundleKey(calleePatterns, context.CallerParameterPatterns, finalSignature);
-
             var destinations = Run.CollectingCaptureNamesOf(calleePatterns);
             if (destinations.Count == 0)
-                return new SharedBundleKey(calleePatterns, NoForwardedStream, NoOrdinarySources);
+                return new SharedBundleKey(calleePatterns, NoOrdinarySources);
 
             var sets = Run.ReferenceNameSets;
             var own = Run.BindingNamesOf(finalSignature);
@@ -1907,7 +1895,7 @@ internal static partial class ImplicitArgumentResolver
                 ordinary = sets.Union(ordinary, sets.Except(enclosing, own.Bound));
             }
 
-            return new SharedBundleKey(calleePatterns, NoForwardedStream,
+            return new SharedBundleKey(calleePatterns,
                 (object?)Run.CommonNames(destinations, ordinary).Root ?? NoOrdinarySources);
         }
 
@@ -1924,7 +1912,6 @@ internal static partial class ImplicitArgumentResolver
                 // no enclosing binding (Q-04) and stays shareable by every owner.
                 var tailContext = context with
                 {
-                    CallerParameterPatterns = [],
                     SourceBindingKinds = tail.Facts.BindingKinds,
                     FinalSignature = tail,
                     Forwardable = ForwardableParameters.None,
@@ -1936,13 +1923,13 @@ internal static partial class ImplicitArgumentResolver
                     tailArguments = BuildImplicitArgumentBundle(tail, tailContext);
                     Run.SharedBundles.Add(tailKey, tailArguments);
                 }
-                var head = BuildImplicitCallArguments(composed.Head, [], context.SourceBindingKinds, context.Forwardable);
+                var head = BuildImplicitCallArguments(composed.Head, context.SourceBindingKinds, context.Forwardable);
                 Run.ChargeImplicitArgumentBundle(head.Count);
                 Observations?.RecordImplicitArgumentBundleBuilt(head.Count);
                 return OutputBundle.Prepend(head, tailArguments);
             }
             var arguments = OutputBundle.From(BuildImplicitCallArguments(
-                calleePatterns, context.CallerParameterPatterns, context.SourceBindingKinds, context.Forwardable));
+                calleePatterns, context.SourceBindingKinds, context.Forwardable));
             Run.ChargeImplicitArgumentBundle(arguments.Count);
             Observations?.RecordImplicitArgumentBundleBuilt(arguments.Count);
             return arguments;
@@ -2306,7 +2293,6 @@ internal static partial class ImplicitArgumentResolver
                 ? new HashSet<string>(ParameterPattern.CapturesExpandingSharedNodesOnce(alg.ParameterPatterns).Select(static capture => capture.Name))
                 : new HashSet<string>(branchContext.Pattern.BoundNamesExpandingSharedNodesOnce());
             var explicitContext = new ImplicitRewriteContext(
-                closedPatterns,
                 BuildSourceBindingKinds(closedPatterns),
                 ClosedParameterNames: closedParameterNames,
                 branchContext?.BranchName)
@@ -2368,7 +2354,6 @@ internal static partial class ImplicitArgumentResolver
         // is the forwarding source — or, for a name an enclosing parameter
         // binding supplies, that reused binding (Q-04).
         var liftedContext = new ImplicitRewriteContext(
-            alg.ParameterPatterns,
             lifting.SourceBindingKinds,
             ClosedParameterNames: null)
         {
@@ -2833,14 +2818,11 @@ internal static partial class ImplicitArgumentResolver
         ForwardableParameters forwardable,
         ResolutionRun run)
     {
-        // A dependency whose whole shape the owner's own single collecting stream forwards
-        // contributes no capture (the same per-dependency test as always, O(1) each).
+        // EVERY dependency contributes its captures: an input is selected by its binding NAME, so
+        // the owner's own list never stands in for a differently named capture, whatever its shape.
         List<IReadOnlyList<ParameterPattern>>? included = null;
         foreach (var dependency in deps)
-        {
-            if (!CanForwardSingleCollectingStream(own, dependency.Signature.ParameterPatterns))
-                (included ??= []).Add(dependency.Signature.ParameterPatterns);
-        }
+            (included ??= []).Add(dependency.Signature.ParameterPatterns);
 
         var tail = included is null ? null : run.Templates.LiftedTail(included, MergeLiftedTail);
         if (tail is null)
@@ -3157,71 +3139,6 @@ internal static partial class ImplicitArgumentResolver
         return ParameterPattern.WithFilteredStructuralItems(group, missingItems);
     }
 
-    private static bool TryGetSingleTopLevelCollectingCapture(
-        IReadOnlyList<ParameterPattern> patterns,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out CaptureParameterPattern? capture)
-    {
-        if (patterns.Count == 1
-            && patterns[0] is CaptureParameterPattern { Kind: ParameterKind.Collecting } collecting)
-        {
-            capture = collecting;
-            return true;
-        }
-
-        capture = null;
-        return false;
-    }
-
-    /// <summary>
-    /// The callee half of forwarding by shape: a callee whose whole parameter list is ONE
-    /// structural group of either kind holding a lone collecting capture (<c>H((*xs))</c>,
-    /// <c>H([*xs])</c>), which requires its one supplied slot. A callee whose whole list is a lone TOP-LEVEL collector
-    /// (<c>H(*xs)</c>) accepts zero supplied arguments and is therefore never lifted (Q-03,
-    /// <see cref="RequiresSuppliedArguments"/>), so it never reaches forwarding at all: a bare
-    /// reference to it is a cached value read, and forwarding its caller's items is written
-    /// explicitly (<c>H(items*)</c>).
-    /// </summary>
-    private static bool TryGetSingleForwardableCalleeStream(
-        IReadOnlyList<ParameterPattern> patterns,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out CaptureParameterPattern? capture)
-    {
-        // A grouped stream of either structural kind — `H((*xs))` or `H([*xs])` — is re-supplied
-        // by a caller's lone collecting stream, rebuilt as that group's own kind.
-        if (patterns.Count == 1
-            && ParameterPattern.StructuralItems(patterns[0]) is [CaptureParameterPattern { Kind: ParameterKind.Collecting } groupedCollecting])
-        {
-            capture = groupedCollecting;
-            return true;
-        }
-
-        capture = null;
-        return false;
-    }
-
-    private static bool TryGetSingleCollectingForwarding(
-        IReadOnlyList<ParameterPattern> callerPatterns,
-        IReadOnlyList<ParameterPattern> calleePatterns,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? calleeName,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? callerName)
-    {
-        if (TryGetSingleTopLevelCollectingCapture(callerPatterns, out var callerCapture)
-            && TryGetSingleForwardableCalleeStream(calleePatterns, out var calleeCapture))
-        {
-            calleeName = calleeCapture.Name;
-            callerName = callerCapture.Name;
-            return true;
-        }
-
-        calleeName = null;
-        callerName = null;
-        return false;
-    }
-
-    private static bool CanForwardSingleCollectingStream(
-        IReadOnlyList<ParameterPattern> callerPatterns,
-        IReadOnlyList<ParameterPattern> calleePatterns)
-        => TryGetSingleCollectingForwarding(callerPatterns, calleePatterns, out _, out _);
-
     /// <summary>
     /// The callee capture names a CLOSED explicit parameter list cannot supply — the ONE
     /// implementation of the closed-list forwarding verdict: <see cref="ClosedListBlocksLifting"/>
@@ -3229,9 +3146,10 @@ internal static partial class ImplicitArgumentResolver
     /// (<see cref="RecordForwardingGap"/>) for the rejection of its run-time value demand to name
     /// (both read it through the region's
     /// <see cref="ResolverWalkMemos.MissingForwardingNames"/>, via <see cref="ClosedListMissingNames"/>). Forwarding availability and the
-    /// names blamed for its absence therefore cannot drift apart: the caller's own forwarded
-    /// collecting stream satisfies EVERY capture (so it yields no names at all), and otherwise a
-    /// capture is missing exactly when the closed list does not declare it.
+    /// names blamed for its absence therefore cannot drift apart: a capture is missing exactly
+    /// when the closed list does not declare its NAME. The list's shape never supplies a
+    /// differently named capture — a lone collector <c>Use(*items)</c> does not stand in for the
+    /// grouped collector of <c>Get([*xs])</c>.
     /// <para>Q-04: a capture an ENCLOSING parameter binding supplies (<paramref name="forwardable"/>,
     /// the bindings a written reference of that name in the closed body already denotes) is never
     /// missing — forwarding reuses that binding, exactly as it does for an inferring owner.</para>
@@ -3241,17 +3159,9 @@ internal static partial class ImplicitArgumentResolver
     /// </summary>
     private static IReadOnlyList<string> MissingClosedListForwardingNames(
         IReadOnlyList<ParameterPattern> calleePatterns,
-        IReadOnlyList<ParameterPattern> callerPatterns,
         IReadOnlySet<string> existingParameterNames,
         ForwardableParameters forwardable)
     {
-        // A single forwarded collecting stream re-supplies the callee's whole parameter
-        // shape by binding KIND, not by name, so nothing is missing even though the names
-        // differ. Consulting the same helper the forwarding builder uses keeps fixed and
-        // collecting bindings from ever being judged interchangeable here.
-        if (CanForwardSingleCollectingStream(callerPatterns, calleePatterns))
-            return [];
-
         List<string>? missing = null;
         HashSet<string>? seen = null;
         foreach (var capture in ParameterPattern.CapturesExpandingSharedNodesOnce(calleePatterns))
@@ -3272,9 +3182,9 @@ internal static partial class ImplicitArgumentResolver
     /// its own parameter list, a bare reference to a callable that requires supplied arguments
     /// (the only kind that is ever lifted, <see cref="RequiresSuppliedArguments"/>) may lift
     /// only when every capture the synthesized argument list would need is supplied by an
-    /// existing parameter binding: declared by that list, the caller's own forwarded collecting
-    /// stream, or (Q-04) an enclosing parameter binding a written reference of the name there
-    /// already denotes. Lifting anything else would invent a parameter the programmer never wrote.
+    /// existing parameter binding OF ITS NAME: declared by that list, or (Q-04) an enclosing
+    /// parameter binding a written reference of the name there already denotes. Lifting anything
+    /// else would invent a parameter the programmer never wrote.
     ///
     /// <para>Every liftable arm of <see cref="RewriteImplicitCallsCore"/> consults THIS
     /// helper with the region's <see cref="ImplicitRewriteContext"/>, so no expression
@@ -3344,8 +3254,9 @@ internal static partial class ImplicitArgumentResolver
     /// heads: literal items bind nothing, so they contribute no capture,
     /// while binders keep their kind and nested binder groups keep their structural kind
     /// (a sequence pattern stays a sequence pattern, a list pattern a list pattern),
-    /// including empty groups. The closed-specification name check consumes only
-    /// captures, but single-collecting forwarding also depends on those group boundaries.
+    /// including empty groups. The closed-specification name check and the source binding
+    /// kinds consume only the captures — forwarding selects every input by its binding name,
+    /// never by the shape around it.
     /// A collecting binder of a family head stands inside a sequence or list pattern of one
     /// argument (Q-47): its name belongs to the branch like every binder of that group, and the
     /// group stays ONE outer slot. A collecting binder directly among a family's call arguments
@@ -3710,13 +3621,12 @@ internal static partial class ImplicitArgumentResolver
     /// structural pattern the body declares with the same contract: a fixed capture is its binding
     /// (<c>x</c>), a collecting capture re-spreads the items it collected (<c>xs*</c>) at any level,
     /// a sequence pattern rebuilds a sequence and a list pattern a list, of the same shape
-    /// (<see cref="BuildPatternArgument"/> with every capture naming its own binding). Lean:
+    /// (<see cref="BuildPatternArgument"/>, where every capture names its own binding). Lean:
     /// <c>ParameterPattern.sourceArgument</c>.
     /// </summary>
     private static Expr BuildSourceArgument(ParameterPattern pattern, ref Dictionary<ParameterPattern, Expr>? arguments)
         => BuildPatternArgument(
             pattern,
-            static capture => capture.Name,
             static capture => capture.Kind == ParameterKind.Collecting,
             ref arguments);
 
@@ -4119,26 +4029,9 @@ internal static partial class ImplicitArgumentResolver
     /// </summary>
     private static IReadOnlyList<Expr> BuildImplicitCallArguments(
         IReadOnlyList<ParameterPattern> calleePatterns,
-        IReadOnlyList<ParameterPattern> callerPatterns,
         IReadOnlyDictionary<string, ParameterKind> sourceBindingKinds,
         ForwardableParameters forwardable)
     {
-        TryGetSingleCollectingForwarding(
-            callerPatterns,
-            calleePatterns,
-            out var forwardedCalleeName,
-            out var forwardedCallerName);
-
-        // TryGetSingleCollectingForwarding succeeds only when the callee shape
-        // contains exactly one capture: a lone collector inside one structural
-        // group (a lone TOP-LEVEL collector accepts zero supplied arguments and is
-        // never lifted, Q-03). Consequently there is no second callee capture to
-        // discriminate here; when forwarding is active, every reachable capture is
-        // the forwarded capture. Expressing that invariant directly avoids an
-        // equivalent && -> || mutant.
-        string MapCaptureName(CaptureParameterPattern capture)
-            => forwardedCalleeName is not null ? forwardedCallerName! : capture.Name;
-
         // A collecting DESTINATION re-spreads the forwarded value only when the
         // SOURCE binding is itself a collecting binding's exact list: then
         // `callee(rest*)` re-supplies exactly the collected items
@@ -4149,27 +4042,24 @@ internal static partial class ImplicitArgumentResolver
         // lifted as a copy of the callee's own pattern, so its source kind IS
         // the callee kind.
         bool ForwardAsSpread(CaptureParameterPattern calleeCapture)
-        {
-            var sourceName = MapCaptureName(calleeCapture);
-            return sourceBindingKinds.TryGetValue(sourceName, out var sourceKind)
-                || forwardable.TryGetKind(sourceName, out sourceKind)
+            => sourceBindingKinds.TryGetValue(calleeCapture.Name, out var sourceKind)
+                || forwardable.TryGetKind(calleeCapture.Name, out sourceKind)
                     ? sourceKind == ParameterKind.Collecting
                     : calleeCapture.Kind == ParameterKind.Collecting;
-        }
 
         Dictionary<ParameterPattern, Expr>? arguments = null;
-        return BuildPatternArgumentOutput(calleePatterns, MapCaptureName, ForwardAsSpread, ref arguments);
+        return BuildPatternArgumentOutput(calleePatterns, ForwardAsSpread, ref arguments);
     }
 
     private static Expr BuildPatternArgument(
         ParameterPattern pattern,
-        Func<CaptureParameterPattern, string> mapCaptureName,
         Func<CaptureParameterPattern, bool> forwardAsSpread,
         ref Dictionary<ParameterPattern, Expr>? arguments)
     {
         FrontEndStack.Ensure();
-        // Mapping and source-kind callbacks are fixed for this argument bundle. Sharing a
-        // rebuilt value expression preserves all slots and introduces no algorithm scope.
+        // Every slot reads the binding of the callee capture's own name, and the source-kind
+        // callback is fixed for this argument bundle. Sharing a rebuilt value expression
+        // preserves all slots and introduces no algorithm scope.
         // Flat capture lists retain their allocation bound: only structural nodes are memoized.
         var isGroup = ParameterPattern.StructuralItems(pattern) is not null;
         if (isGroup && arguments is { } completed && completed.TryGetValue(pattern, out var cached))
@@ -4182,21 +4072,21 @@ internal static partial class ImplicitArgumentResolver
             // capture forwards as one argument slot.
             CaptureParameterPattern { Kind: ParameterKind.Collecting } collecting
                 when forwardAsSpread(collecting) =>
-                new Expr.SequenceSpread(new Expr.Param(mapCaptureName(collecting))),
-            CaptureParameterPattern capture => new Expr.Param(mapCaptureName(capture)),
+                new Expr.SequenceSpread(new Expr.Param(collecting.Name)),
+            CaptureParameterPattern capture => new Expr.Param(capture.Name),
             // A forwarded structural pattern is rebuilt as the SAME kind it matches (FWD-02):
             // STRUCTURAL PATTERN DELIMITERS SELECT THE VALUE KIND THEY DESTRUCTURE, so the only
             // argument the callee pattern can open is a value of its own kind, and
             // reconstruction never converts between sequence and list.
             SequenceValueParameterPattern group
-                => BuildSequenceArgument(BuildPatternArgumentOutput(group.Items, mapCaptureName, forwardAsSpread, ref arguments)),
+                => BuildSequenceArgument(BuildPatternArgumentOutput(group.Items, forwardAsSpread, ref arguments)),
             ListValueParameterPattern list => new Expr.ListLiteral(new OutputBundle(
-                BuildPatternArgumentOutput(list.Items, mapCaptureName, forwardAsSpread, ref arguments))),
+                BuildPatternArgumentOutput(list.Items, forwardAsSpread, ref arguments))),
             // The deconstruction unpacking receiver (never written; only a host-built callee can
             // carry one here) opens a list one level at every cardinality, so the exact list of
             // its items is the argument it re-binds exactly.
             UnpackingParameterPattern unpacking => new Expr.ListLiteral(new OutputBundle(
-                BuildPatternArgumentOutput(unpacking.Items, mapCaptureName, forwardAsSpread, ref arguments))),
+                BuildPatternArgumentOutput(unpacking.Items, forwardAsSpread, ref arguments))),
         };
         if (isGroup)
             (arguments ??= new Dictionary<ParameterPattern, Expr>(ReferenceEqualityComparer.Instance)).Add(pattern, argument);
@@ -4222,13 +4112,12 @@ internal static partial class ImplicitArgumentResolver
 
     private static IReadOnlyList<Expr> BuildPatternArgumentOutput(
         IReadOnlyList<ParameterPattern> patterns,
-        Func<CaptureParameterPattern, string> mapCaptureName,
         Func<CaptureParameterPattern, bool> forwardAsSpread,
         ref Dictionary<ParameterPattern, Expr>? arguments)
     {
         var output = new List<Expr>(patterns.Count);
         foreach (var pattern in patterns)
-            output.Add(BuildPatternArgument(pattern, mapCaptureName, forwardAsSpread, ref arguments));
+            output.Add(BuildPatternArgument(pattern, forwardAsSpread, ref arguments));
         return output;
     }
 

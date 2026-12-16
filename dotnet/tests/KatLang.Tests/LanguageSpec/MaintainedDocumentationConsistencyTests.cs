@@ -820,6 +820,16 @@ public class MaintainedDocumentationConsistencyTests
             @"\bLocalOnlyPropertyReason\.Exposure\b|\bLocalOnlyReason\.exposure\b|\bcarries\s+a\s+`?Reason`?\s+in\s+its\s+payload\b|\b(?:always\s+)?carries\s+the\s+(?:public\s+)?reason\s+`?Exposure`?",
             "a LocalOnlyProperty error that carries a reason (removed by the owner decision of 2026-12-14, option (b): the enum LocalOnlyPropertyReason, the property EvalError.LocalOnlyProperty.Reason and Lean's LocalOnlyReason are gone, and the refusal's exposure explains it)"
         },
+        // EVERY FORMULA INPUT IS SELECTED BY ITS BINDING NAME (owner decision of 2026-12-16; PAR-07, FWD-02): the by-shape
+        // supply, by which a formula's lone top-level collector fed a callee's differently named grouped collector, is
+        // removed together with the resolver members that decided it. So no current text says that by-shape forwarding
+        // reaches a grouped stream or belongs to formulas, that a stream is re-spread "by name or by shape", that a bare
+        // reference may supply its collector by shape, or that the by-shape supply is the language's rule, and none names
+        // a removed member. The ledger's FD-F1 and FD-F2 records describe the removed rule in the past tense.
+        {
+            @"\b(?:by-shape\s+forwarding|forwarding\s+by\s+shape)\s+reaches\b|\bby-shape\s+forwarding\b.{0,120}\b(?:applies|belongs)\s+to\s+formulas\s+only\b|\bby\s+name\s+or\s+by\s+shape\b|\bsupply\s+its\s+collector\s+by\s+shape\b|\bby-shape\s+supply\s+is\s+the\s+language's\s+rule\b|\b(?:TryGetSingleCollectingForwarding|CanForwardSingleCollectingStream|TryGetSingleForwardableCalleeStream|TryGetSingleTopLevelCollectingCapture)\b",
+            "a formula's lone top-level collector supplying a differently named grouped collector by shape (removed by the owner decision of 2026-12-16: every formula input is selected by its binding name, PAR-07)"
+        },
     };
 
     [Theory]

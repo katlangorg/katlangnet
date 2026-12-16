@@ -442,10 +442,14 @@ public class ZeroArgumentReferenceLiftingTests
         AssertOk(await OnEveryRouteAsync("Add(a, b) = a + b\nPlus = Add\nPlus(2, 3)"), "5");
         // A fixed prefix beside a collector: one supplied value is required, so it lifts.
         AssertOk(await OnEveryRouteAsync("Head(x, *rest) = x + rest.count\nH = Head + 0\nH(5, 6, 7)"), "7");
-        // A group holding a collector is ONE required slot: it lifts, and a caller's single
-        // collecting stream still forwards into it by shape.
+        // A group holding a collector is ONE required slot: it lifts, and a caller's collecting
+        // stream OF THAT NAME is re-spread into it. A collector of another name is never
+        // substituted by shape (PAR-07, December 2026): that reference stays bare, and its
+        // zero-argument demand fails when it runs.
         AssertOk(await OnEveryRouteAsync("G((*xs)) = xs.count\nW = G + 0\nW((1, 2, 3))"), "3");
-        AssertOk(await OnEveryRouteAsync("G((*xs)) = xs.count\nUse(*items) = G + 0\nUse(1, 2)"), "2");
+        AssertOk(await OnEveryRouteAsync("G((*xs)) = xs.count\nUse(*xs) = G + 0\nUse(1, 2)"), "2");
+        AssertOk(await OnEveryRouteAsync("G((*xs)) = xs.count\nUse(*items) = G((items*)) + 0\nUse(1, 2)"), "2");
+        AssertFails(await OnEveryRouteAsync("G((*xs)) = xs.count\nUse(*items) = G + 0\nUse(1, 2)"), KatLangErrorCode.ArityMismatch);
         // Each lifted reference is a fresh call of a callable that requires its argument.
         AssertOk(
             await OnEveryRouteAsync("Twice(x) = x + tock()\nK = Twice + Twice\nK(10)"),

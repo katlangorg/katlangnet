@@ -1396,7 +1396,7 @@ Both graced dot forms are `(t, a)`.
 1. **Does the written form already decide the case?** A bare callable reference as a root output row follows the root clause below. For a non-root body whose sole written row is a bare algorithm reference, use [FWD-02](#law-fwd-02)'s table and [FWD-03](#law-fwd-03)'s eligibility and cycle tests. An explicit call supplies its written arguments. Root formulas, blocks inside a row and expressions inside arguments elaborate normally.
 2. **Does the immediate consumer give this reference a value role?** Check even untaken branches. Callable roles keep the reference bare.
 3. **Is there a static lifting signature that requires supply?** Only such a signature permits lifting. An unnameable clause family can give `UnliftableClauseFamily` in an inferring formula.
-4. **Which parameter supplies each name?** Check own and enclosing bindings and the grouped collector exception ([FWD-02](#law-fwd-02)). Only an inferring level can add missing inputs.
+4. **Which parameter supplies each name?** Select each input by its binding name alone, among own and enclosing bindings. Only an inferring level can add missing inputs.
 5. **How is the call rebuilt?** [PAR-05](#law-par-05) orders the caller's parameters and retains surviving groups. [FWD-02](#law-fwd-02) rebuilds the callee's full patterns.
 
 - **Value roles.** An output row in a formula, a deconstruction right-hand side, an operator or comparison operand, a selection receiver or selector slot (a spread selector included), a spread operand, a list or capture element, and the receiver of a dot intrinsic (`.string`, `.Invoke`, `.Arguments`, `.Algorithm`).
@@ -1418,7 +1418,10 @@ Both graced dot forms are `(t, a)`.
   1. Use the level's own written or inferred parameter `n` if present.
   2. Otherwise use the nearest enclosing parameter `n`, including an inferred parameter, a clause-branch binder or an inferred input of the never-called root. A nearer property stops the walk. Properties, structural members, opened names, module members and builtins cannot supply `n`.
   3. An inferring level adds one input for each missing name ([PAR-05](#law-par-05)). A closed formula missing any source, even for a collecting capture, leaves the reference bare for a zero-supply VALUE demand ([PAR-04](#law-par-04)).
-- **Grouped collector.** [FWD-02](#law-fwd-02) allows a sole top-level collector to supply a sole grouped collecting stream by shape. If the names differ and an enclosing parameter already binds the callee's collector name, precedence remains open (FD-F2).
+- **Grouped collectors.** The callee's pattern determines how its argument is assembled ([FWD-02](#law-fwd-02)). It never selects a differently named binding. A callee whose whole list is one group holding a lone collector, `([*xs])` or `((*xs))`, requests `xs` like any other callee, even from a formula whose only parameter is a top-level collector of another name.
+  - **No binding of the name.** With `Get([*xs]) = xs.count`, the closed `Use(*items) = [Get][0]` binds no `xs`. The program is accepted, `Use` keeps its signature and no call is synthesized. `Use(3, 4)` gives `ArityMismatch` on `Get`'s zero-argument demand, and replacing that row with `0` gives `0`. `Count((*xs)) = xs.count` / `Use(*items) = Count + 0` / `Use(3, 4)` gives `ArityMismatch` in the same way.
+  - **An enclosing binding of the name** supplies it under steps 1 and 2. `Get([*xs]) = xs.count` / `Outer(*xs) = {` / `Use(*items) = [Get][0]` / `Use(3, 4)` / `}` / `Outer(1, 2, 3)` gives `3`.
+  - **To pass the formula's own items,** give its collector the callee's name or write the call. `Use(*xs) = [Get][0]` and `Use(*items) = [Get([items*])][0]` each give `2` for `Use(3, 4)`.
 - **One binding per name.** Lifting is transitive through siblings. One caller binding supplies every occurrence within and across callees, including across groups or beside a collector. `P(x, x)` and `P((x, a), x)` each use one `x`. Over `P(x, x)`, `D = P + 1` means `D(x) = P(x, x) + 1`. Over `F(x)` and `G(x)`, `H = F + G` means `H(x) = F(x) + G(x)`.
   - Each occurrence receives the same cell, with its VALUE outcome (including failure or the emitted count on success) and any CALLABLE (CALL-06, NEED-08). A value agrees with itself. Callable-only bindings and failed demands behave as in the written `Same(x) = P(x, x)`.
   - Independently supplied arguments, including through an alias, retain the compatibility checks of [PAT-09](#law-pat-09) and [NEED-04](#law-need-04). Repetition leaves roles, closed lists and the root clause unchanged.
@@ -1494,6 +1497,19 @@ Outer(3)
 ⇒ `25`
 
 Explicit shadowing is intentional: inside `Inner` the reused `y` is `Inner`'s own.
+
+```katlang
+Plain(xs) = xs.count
+Grouped([*xs]) = xs.count
+Outer(*xs) = {
+  Use(*items) = [Plain, Grouped]
+  Use(3, 4)
+}
+Outer(1, 2, 3)
+```
+⇒ `L[3, 3]`
+
+Both callees request `xs`. `Use` binds none, so each reads `Outer`'s collector by name, as `Plain(xs)` and `Grouped([xs*])`. `Use`'s own collector `items` supplies neither, although it is the only parameter `Use` declares.
 
 ```katlang
 Head(x, *rest) = x + rest.count
@@ -2747,8 +2763,6 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 
 *C#-only by design.*
 
-*Open: FD-F2 — which source wins when a formula's sole top-level collector can supply the callee's sole grouped collector by shape, the names differ and an enclosing parameter already binds the callee's collector name?*
-
 | Named non-root definition with one written row | Meaning for a statically resolved callable `F` | Holds when | Law |
 |---|---|---|---|
 | `A = F`, `A = (F)` | A transparent reference keeps `F`'s identity, members and full argument list. Redundant grouping changes nothing. | The body is open, has no inputs of its own after inference and its static target chase repeats no body. | [FWD-03](#law-fwd-03) |
@@ -2778,12 +2792,9 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 - **Reconstruction.** When bare forwarding or formula lifting synthesizes a call, it is an ordinary invocation ([NEED-05](#law-need-05)). An alias synthesizes none.
   - Transfer each cell intact, including those from enclosing bindings. Transport demands no VALUE and preserves the cell's available VALUE and CALLABLE channels and its one outcome (CALL-06, [NEED-08](#law-need-08)). Re-spread the exact collected cells only from collector to collector ([FWD-01](#law-fwd-01)). Every other pairing passes one whole cell.
   - Rebuild the callee's full groups at every depth, including groups that added no caller parameter ([PAR-05](#law-par-05)). A sequence uses `()` for no items, the item itself for one non-spread item (`C((xs))` is `C(xs)`), and a capture otherwise, including for a lone spread. A capture yielding one item becomes that item (VAL-03, PAT-06). A list literal keeps its boundary at every length, including `[]`.
-- **Forwarding by shape.** Only in a formula, a caller whose whole list is one top-level collector can supply a callee whose whole list is one grouped collecting stream, `((*xs))` or `([*xs])`, even when the names differ. A source `items` supplies `H((items*))` or `H([items*])` respectively.
-  - With `C((*xs))`, `Use(*items) = [C][0]` calls `C((items*))`. The lone row `Use(*items) = C` still requires a matching structural parameter and gives `UnforwardableParameter`.
-  - **Beside an enclosing binding.** [Ledger FD-F2](../design/formal-correspondence-ledger.md#front-end-decisions-fd) records both readings for the witness `by-shape-supply-beside-an-enclosing-binding`.
-    - C# currently supplies `Use`'s own `items` by shape. `Get([*xs]) = xs.count` / `Outer(*xs) = {` / `Use(*items) = [Get][0]` / `Use(3, 4)` / `}` / `Outer(1, 2, 3)` gives `2`.
-    - Lookup by name ([PAR-07](#law-par-07)) would supply `Outer`'s `xs`. Replacing `[Get][0]` with the explicit `[Get([xs*])][0]` gives `3`.
-    - Lean's `forwardingSource` answers the lookup by name only. It does not decide which source wins.
+- **The pattern assembles and never selects.** [PAR-07](#law-par-07) selects the binding for each name the callee requests. The callee's pattern then determines only how the selected bindings are assembled. No pattern shape authorizes a differently named binding.
+  - A callee whose whole list is one grouped collector, `((*xs))` or `([*xs])`, takes the binding named `xs`. A collecting `xs` supplies `H((xs*))` or `H([xs*])` respectively, and a fixed `xs` supplies `H(xs)` or `H([xs])`.
+  - With `C((*xs))`, `Use(*xs) = [C][0]` calls `C((xs*))`. `Use(*items) = [C][0]` binds no `xs`, so PAR-07 leaves its reference bare. The lone row `Use(*items) = C` requires a matching structural parameter and gives `UnforwardableParameter`.
 - **Renaming.** [RES-01](#law-res-01) gives the rename guarantee (Q-44). An alias takes its target's new names with it, and a written argument keeps its position. Wherever a supplier is selected by name, a rename on either side can change it.
   - Under bare forwarding, a capture that loses its supplier follows the missing-supply table unless an enclosing parameter of its name takes over. In the nested-scope example below, renaming `Local`'s `x` to `y` changes the result from `5` to `100`. In RES-01's first pair, renaming `Coll`'s collector changes `[1, 2]` to `[]` without an error.
   - In a formula, a rename can change a lifted parameter's name, merge or separate inputs by name, or lose an enclosing parameter as supplier. RES-01's second pair shows the last case. PAR-05 and PAR-07 give the inference rules.
@@ -2816,7 +2827,7 @@ Alias(5), Forward(5), Explicit(5), Formula(5)
 - **Nested scopes.** `F(x) = x` / `Outer(x) = { Local(y) = F` / `Local(5) }` / `Outer(100)` is `100`: Local declares no `x`, so the binding a written `x` denotes there is reused. `F(x) = x` / `Outer(x) = { Local(x) = F` / `Local(5) }` / `Outer(100)` is `5`. `A = y + 1` / `G = { F(x) = A` / `F(1) + y }` / `G(10)` is `21`.
 - **Clause branches.** `F(n) = n * 10` / `G(0) = 0` / `G(n) = F` / `G(0), G(3)` is `S[0, 30]`, while `F(a) = a * 10` / `G(0) = F` / `G(1) = 1` / `1` is `UnforwardableParameter`: the pattern binds no `a`.
 - **Written-call formulas.** `Add((a, b)) = a + b` / `G = Add((x, y))` / `G(2, 3)` is `5`, whatever `Add` calls its binders, and `Add((a, b)) = a + b` / `G = Add((x, y))` / `G(2)` is `ArityMismatch`.
-- **Forwarding by shape.** A one-item stream gives a sequence group that item itself: `C((*xs)) = xs` / `Use(*items) = [C][0]` / `Use(7)` is `C(7)`, the sequence pattern's `TypeMismatch`, while `C((*xs)) = xs` / `Use(*items) = [C][0]` / `Use((7, 8))` is `[7, 8]`, like `Use(7, 8)`.
+- **A grouped collector by name.** A one-item stream gives a sequence group that item itself: `C((*xs)) = xs` / `Use(*xs) = [C][0]` / `Use(7)` is `C(7)`, the sequence pattern's `TypeMismatch`, while `C((*xs)) = xs` / `Use(*xs) = [C][0]` / `Use((7, 8))` is `L[7, 8]`, like `Use(7, 8)`. A differently named collector supplies nothing: `C((*xs)) = xs` / `Use(*items) = [C][0]` / `Use(7, 8)` is `ArityMismatch`, while the written call `C((*xs)) = xs` / `Use(*items) = [C((items*))][0]` / `Use(7, 8)` is `L[7, 8]`.
 - **Laziness.** `F(p) = 0` / `A(p) = F` / `A(trace(1))` is `0` with an empty host log, and `F(p) = p + p` / `A(p) = F` / `A(trace(3))` is `6` after one `trace(3)`.
 - **Unnameable family.** `S(1) = 1` / `S(-1) = -1` / `SA = S` / `W(x) = SA` / `1` is `UnforwardableCallable`, while `S(1) = 1` / `S(-1) = -1` / `SA = S` / `W(x) = SA(x)` / `W(1), SA(-1)` is `S[1, -1]`.
 

@@ -131,18 +131,6 @@ mutual
          existing'')
 end
 
-/-- C# `TryGetSingleCollectingForwarding`: an owner whose whole list is a lone top-level collector re-supplies a
-    callee whose whole list is one group holding a lone collector. -/
-def canForwardStream (own callee : Patterns) : Bool :=
-  let isCollector : ParameterPattern → Bool
-    | .capture parameter => parameter.kind == .collecting
-    | _ => false
-  match own, callee with
-  | [caller], [.sequenceValue [inner]] => isCollector caller && isCollector inner
-  | [caller], [.listValue [inner]] => isCollector caller && isCollector inner
-  | [caller], [.unpacking [inner]] => isCollector caller && isCollector inner
-  | _, _ => false
-
 /-- The captures a dependency sequence adds to an owner, in order, first occurrence of each name winning. -/
 def appended (forwardable : List Ident) : List Patterns → List Ident → Patterns
   | [], _ => []
@@ -182,10 +170,16 @@ def closedFact : Fact := ⟨[], none⟩
 
 /-- THE ONE COMPOSITION LAW (C#'s `Compose` over `LiftSignature`): own patterns, then what the lifted callees add;
     an X-02 violation of a LIFTED list is flagged and the recovered list is the fact (a list nothing was added to is
-    the owner's own and is never judged here). -/
+    the owner's own and is never judged here).
+
+    EVERY lifted callee takes part, and a capture is skipped only for its NAME — one the owner or an earlier callee
+    already binds, or one an enclosing binding supplies (`forwardable`). The owner's shape never stands in for a
+    callee's differently named capture (PAR-07, 2026-12-16): the former by-shape exclusion, by which an owner whose
+    whole list is a lone top-level collector absorbed a callee whose whole list is one group holding a lone
+    collector, is removed, so `composeFact [*items] [] [[(*xs)]]` is `(*items, (*xs))` where it was `(*items)`
+    (`SignatureCompletionGuards.lean`, the hand-derived guards). -/
 def composeFact (own : Patterns) (forwardable : List Ident) (lifted : List Patterns) : Fact :=
-  let included := lifted.filter (fun callee => !canForwardStream own callee)
-  match appended forwardable included (namesOf own) with
+  match appended forwardable lifted (namesOf own) with
   | [] => ⟨own, none⟩
   | first :: rest =>
       let whole := own ++ first :: rest

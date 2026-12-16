@@ -6,7 +6,8 @@ internal static partial class ImplicitArgumentResolver
     /// Prepares a settled recursive completion's final facts (R1, owner direction 2026-11-05), inside the selection and
     /// charged to its ledger. The settled state fixes STRUCTURE; which round first produced a capture record means nothing,
     /// so origins are derived here from the FIRST-PROVIDER LAW: an own capture is its own origin; any other capture's origin
-    /// is that of the first lifted, non-inert callee binding its name. A chain ending at an own capture or at a fixed
+    /// is that of the first lifted callee binding its name (every lifted callee contributes its captures: an input is
+    /// selected by its binding name, never supplied by the owner's shape). A chain ending at an own capture or at a fixed
     /// callee's record is DETERMINED and takes that record (FE-3 record sharing, META and X-02 copies keeping their
     /// original). A chain that closes on itself has no derivable single origin, so the cycle and every chain entering it
     /// share one GENERATED record (<see cref="ParameterCycleOrigin"/>); exactly one reachable source collapses to it.
@@ -134,13 +135,9 @@ internal static partial class ImplicitArgumentResolver
             if (_nodes.TryGetValue((equation, name), out var node))
                 return node;
             node = new Node();
-            var own = OwnOf(equation);
             foreach (var (referenceIndex, signature) in _lifted[equation])
             {
                 Step();
-                // A callee the owner's single collecting stream forwards contributes no capture.
-                if (CanForwardSingleCollectingStream(own, signature.ParameterPatterns))
-                    continue;
                 var reference = _references[equation][referenceIndex];
                 var calleePatterns = reference.Target >= 0 && _members.Contains(reference.Target)
                     ? _settled[reference.Target].Patterns

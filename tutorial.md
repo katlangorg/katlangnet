@@ -2984,6 +2984,15 @@ Written(10, 3)
 
 `ByName` gives its `y` to Sub's `y` and its `x` to Sub's `x`, so `ByName(10, 3)` is `3 - 10`. `Written` passes its arguments in the written order.
 
+### Handing On a Group
+
+Suppose `Get([*xs]) = xs.count` counts the items in a list. A formula that uses `Get` still looks for a parameter named `xs`. The brackets tell KatLang to build a list from that input.
+
+- `SameName(*xs) = [Get][0]` uses its own `xs`. KatLang builds the call `Get([xs*])`, so `SameName(3, 4)` gives `2`.
+- `Explicit(*items) = Get([items*])` shows how to keep a different name. You write the call yourself, and `Explicit(3, 4)` also gives `2`.
+
+In `Use(*items) = [Get][0]`, KatLang looks outside `Use` for `xs`. Inside `Outer(*xs)`, it passes on the items collected by `Outer`. Inside `Outer(xs)`, it builds `Get([xs])`, so even a list counts as one item. If no parameter named `xs` is in reach, the definition is still valid. Calling `Use(3, 4)` then fails because `Get` needs a list and received no argument.
+
 ### Value or Algorithm?
 
 Whether a formula used in an expression is handed the inputs depends on what the expression does with it. Where its value is needed, as in arithmetic, a comparison, a list, an `if`, or a built-in operation's collection or value argument, it is called with them. Where it is passed on as an algorithm, to your own algorithm or as the callback of `map`, `filter`, or `reduce`, it is passed as it is:

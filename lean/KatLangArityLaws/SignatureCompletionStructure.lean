@@ -165,16 +165,16 @@ theorem appended_captures (forwardable : List Ident) : ∀ (dependencies : List 
 
 /-- THE ORDERED SHAPE OF A COMPOSED SIGNATURE. A fact that carries no X-02 flag is the owner's own list, unchanged and
     first, followed by exactly the specification's captures: written dependency order, first occurrence of a name, Q-04
-    bindings excluded, kinds kept. -/
+    bindings excluded, kinds kept. EVERY lifted callee contributes: a capture is left out for its NAME alone, never
+    because the owner's shape could stand in for it (PAR-07, 2026-12-16 — the statement formerly ranged over the
+    callees the by-shape exclusion kept). -/
 theorem composeFact_ordered (own : Patterns) (forwardable : List Ident) (lifted : List Patterns)
     (h : (composeFact own forwardable lifted).violation = none) :
     own <+: (composeFact own forwardable lifted).patterns
     ∧ ParameterPattern.capturesOfList (composeFact own forwardable lifted).patterns
       = ParameterPattern.capturesOfList own
-        ++ firstNew forwardable
-            ((lifted.filter fun callee => !canForwardStream own callee).flatMap ParameterPattern.capturesOfList)
-            (namesOf own) := by
-  have happ := appended_captures forwardable (lifted.filter fun callee => !canForwardStream own callee) (namesOf own)
+        ++ firstNew forwardable (lifted.flatMap ParameterPattern.capturesOfList) (namesOf own) := by
+  have happ := appended_captures forwardable lifted (namesOf own)
   have list_append : ∀ a b : Patterns, ParameterPattern.capturesOfList (a ++ b)
       = ParameterPattern.capturesOfList a ++ ParameterPattern.capturesOfList b := by
     intro a b
@@ -183,7 +183,7 @@ theorem composeFact_ordered (own : Patterns) (forwardable : List Ident) (lifted 
     | cons x xs ih => simp [capturesOfList_cons, ih]
   unfold composeFact at h ⊢
   simp only at h ⊢
-  generalize happended : appended forwardable (lifted.filter fun callee => !canForwardStream own callee) (namesOf own) = added at h happ ⊢
+  generalize happended : appended forwardable lifted (namesOf own) = added at h happ ⊢
   cases added with
   | nil =>
     simp only

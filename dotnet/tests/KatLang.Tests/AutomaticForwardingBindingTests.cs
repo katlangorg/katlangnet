@@ -727,4 +727,320 @@ public class AutomaticForwardingBindingTests
         Assert.StartsWith("ok ", inlinedOutcome);
         Assert.Equal(inlinedOutcome, await OnEveryRouteAsync(helper + "\n" + extracted));
     }
+
+    // ── 6. A formula input is selected by its binding name only (PAR-07, decided 2026-12-16) ──
+
+    private const string ListCallee = "Get([*xs]) = xs.count\n";
+    private const string SequenceCallee = "Count((*xs)) = xs.count\n";
+
+    /// <summary>
+    /// (id, source, outcome on every route). THE NAME ALONE SELECTS A FORMULA'S INPUT. The callee's pattern says how the
+    /// argument is assembled — a top-level capture, a list group, a sequence group — and never which binding fills it.
+    /// Until 2026-12-16 a caller whose whole list was one top-level collector supplied a callee whose whole list was one
+    /// group holding a lone collector, whatever the two names ("forwarding by shape"; ledger FD-F1 and FD-F2). Rows
+    /// marked "formerly" changed when that rule was removed; the others are its controls.
+    /// </summary>
+    public static TheoryData<string, string, string> ByNamePrograms => new()
+    {
+        // FD-F2. An ENCLOSING binding of the callee's name is the source, for the plain and the grouped callee alike.
+        // Formerly [3, 2]: `Grouped` took `Use`'s own `items` by shape while `Plain` read `Outer`'s `xs`.
+        { "enclosing-collector-supplies-plain-and-grouped", "Plain(xs) = xs.count\nGrouped([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Plain, Grouped]\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "ok L[3, 3]" },
+        { "enclosing-collector-written-out", "Plain(xs) = xs.count\nGrouped([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Plain(xs), Grouped([xs*])]\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "ok L[3, 3]" },
+        // A collecting source re-spreads into the collecting destination: empty, one item, several (formerly 2 each).
+        { "enclosing-collector-into-a-list-group", ListCallee + "Outer(*xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\n[Outer(1, 2, 3), Outer(7), Outer()]", "ok L[3, 1, 0]" },
+        { "enclosing-collector-into-a-sequence-group", SequenceCallee + "Outer(*xs) = {\n    Use(*items) = Count + 0\n    Use(3, 4)\n}\n[Outer(1, 2, 3), Outer()]", "ok L[3, 0]" },
+        // A sequence group of one item is that item (singleton normalization), which `(*xs)` refuses (formerly 2).
+        { "enclosing-collector-of-one-item-into-a-sequence-group", SequenceCallee + "Outer(*xs) = {\n    Use(*items) = Count + 0\n    Use(3, 4)\n}\nOuter(7)", "err TypeMismatch" },
+        // A FIXED source supplies one whole item, whatever it holds (formerly 2 each).
+        { "enclosing-fixed-binding-into-a-list-group", ListCallee + "Outer(xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\n[Outer([1, 2, 3]), Outer(7), Outer([])]", "ok L[1, 1, 1]" },
+        { "enclosing-fixed-binding-into-a-sequence-group", SequenceCallee + "Outer(xs) = {\n    Use(*items) = Count + 0\n    Use(3, 4)\n}\n[Outer((1, 2, 3)), Outer(())]", "ok L[3, 0]" },
+        { "enclosing-fixed-scalar-into-a-sequence-group", SequenceCallee + "Outer(xs) = {\n    Use(*items) = Count + 0\n    Use(3, 4)\n}\nOuter(7)", "err TypeMismatch" },
+        // The NEAREST binding of the name: `Mid`'s `xs`, past `Use`'s own differently named collector (formerly 2).
+        { "nearest-enclosing-binding-of-the-name", ListCallee + "Outer(*items) = {\n    Mid(*xs) = {\n        Use(*items) = [Get][0]\n        Use(3, 4)\n    }\n    Mid(5)\n}\nOuter(1, 2, 3)", "ok 1" },
+        // The body's OWN binding of the name is nearer than any enclosing one.
+        { "own-binding-is-nearer-than-the-enclosing-one", ListCallee + "Outer(*xs) = {\n    Use(*xs) = [Get][0]\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "ok 2" },
+        // Each group reads its own name: `xs` from `Outer`, `ys` from `Use`.
+        { "two-groups-from-two-owners", "Pair([*xs], (*ys)) = xs.count * 10 + ys.count\nOuter(*xs) = {\n    Use(*ys) = Pair + 0\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "ok 32" },
+        // A nested group never matched the removed rule; it reads `Outer`'s `xs` as before.
+        { "nested-list-group", "Nested([[*xs]]) = xs.count\nOuter(*xs) = {\n    Use(*items) = Nested + 0\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "ok 3" },
+
+        // FD-F1. A CLOSED list with no binding of the name gains no input: the reference stays bare and its
+        // zero-argument demand fails when executed (formerly 2: `Use`'s own `items` stood in for `xs`).
+        { "closed-list-without-the-name-list-group", ListCallee + "Use(*items) = [Get][0]\nUse(3, 4)", "err ArityMismatch" },
+        { "closed-list-without-the-name-sequence-group", SequenceCallee + "Use(*items) = Count + 0\nUse(3, 4)", "err ArityMismatch" },
+        // ... and only when executed: an uncalled `Use`, and a branch that is not taken.
+        { "closed-list-without-the-name-never-called", ListCallee + "Use(*items) = [Get][0]\n0", "ok 0" },
+        { "closed-list-without-the-name-branch-not-taken", ListCallee + "Use(*items) = if(items.count > 5, [Get][0], 0)\nUse(3, 4)", "ok 0" },
+        // One missing name leaves the WHOLE reference bare: `xs` is `Outer`'s, `ys` is nobody's.
+        { "one-missing-name-leaves-the-reference-bare", "Pair([*xs], (*ys)) = xs.count * 10 + ys.count\nOuter(*xs) = {\n    Use(*items) = Pair + 0\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "err ArityMismatch" },
+        // A PROPERTY of the name is never a source (formerly 2 each).
+        { "root-property-is-never-a-source", ListCallee + "xs = [7, 8, 9]\nUse(*items) = [Get][0]\nUse(3, 4)", "err ArityMismatch" },
+        { "enclosing-property-is-never-a-source", ListCallee + "F = {\n    xs = [7, 8, 9]\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nF", "err ArityMismatch" },
+        // A property between the body and an enclosing parameter of the name cannot be written at all.
+        { "property-beside-an-enclosing-parameter-collides", ListCallee + "Outer(*xs) = {\n    Mid = {\n        xs = [7, 8, 9]\n        Use(*items) = [Get][0]\n        Use(3, 4)\n    }\n    Mid\n}\nOuter(1, 2, 3)", "parse ParameterPropertyCollision" },
+
+        // The same name, and a written call, are what they always were: empty, one item, several.
+        { "same-name-list-group", ListCallee + "Use(*xs) = [Get][0]\n[Use(3, 4), Use(7), Use()]", "ok L[2, 1, 0]" },
+        { "same-name-sequence-group", SequenceCallee + "Use(*xs) = Count + 0\n[Use(3, 4), Use()]", "ok L[2, 0]" },
+        { "same-name-sequence-group-of-one-item", SequenceCallee + "Use(*xs) = Count + 0\nUse(7)", "err TypeMismatch" },
+        { "written-call-list-group", ListCallee + "Explicit(*items) = Get([items*])\n[Explicit(3, 4), Explicit(7), Explicit()]", "ok L[2, 1, 0]" },
+        { "written-call-sequence-group", SequenceCallee + "Explicit(*items) = Count((items*))\n[Explicit(3, 4), Explicit()]", "ok L[2, 0]" },
+        // An INFERRING body completes its signature with the grouped input, under any enclosing collector.
+        { "inferring-body-list-group", ListCallee + "Use = [Get][0]\n[Use([3, 4, 5]), Use([7]), Use([])]", "ok L[3, 1, 0]" },
+        { "inferring-body-sequence-group", SequenceCallee + "Use = Count + 0\n[Use((3, 4)), Use(())]", "ok L[2, 0]" },
+        { "inferring-body-sequence-group-of-one-item", SequenceCallee + "Use = Count + 0\nUse(7)", "err TypeMismatch" },
+        { "inferring-body-under-a-differently-named-collector", ListCallee + "Outer(*items) = {\n    Use = [Get][0]\n    Use([3, 4, 5])\n}\nOuter(1, 2)", "ok 3" },
+        // A lone row is bare forwarding, not a formula: it refuses at the front end, used or not.
+        { "lone-row-is-bare-forwarding", SequenceCallee + "Use(*items) = Count\nUse(3, 4)", "parse UnforwardableParameter" },
+        { "lone-row-is-bare-forwarding-unused", SequenceCallee + "Use(*items) = Count\n0", "parse UnforwardableParameter" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ByNamePrograms))]
+    public async Task FormulaInput_IsSelectedByItsBindingName_NeverByShape(string id, string source, string expected)
+    {
+        _ = id;
+        Assert.Equal(expected, await OnEveryRouteAsync(source));
+    }
+
+    /// <summary>
+    /// (id, base, the same declarations in another order, the same program under consistently fresh names, outcome).
+    /// The source of an input depends on the NAMES only as they relate to each other, and never on declaration order.
+    /// </summary>
+    public static TheoryData<string, string, string, string, string> ByNameVariants => new()
+    {
+        {
+            "enclosing-binding",
+            "Plain(xs) = xs.count\nGrouped([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Plain, Grouped]\n    Use(3, 4)\n}\nOuter(1, 2, 3)",
+            "Outer(*xs) = {\n    Use(*items) = [Plain, Grouped]\n    Use(3, 4)\n}\nGrouped([*xs]) = xs.count\nPlain(xs) = xs.count\nOuter(1, 2, 3)",
+            "P(q) = q.count\nG([*q]) = q.count\nO(*q) = {\n    U(*rest) = [P, G]\n    U(3, 4)\n}\nO(1, 2, 3)",
+            "ok L[3, 3]"
+        },
+        {
+            "closed-list-without-the-name",
+            ListCallee + "Use(*items) = [Get][0]\nUse(3, 4)",
+            "Use(*items) = [Get][0]\n" + ListCallee + "Use(3, 4)",
+            "G([*q]) = q.count\nU(*rest) = [G][0]\nU(3, 4)",
+            "err ArityMismatch"
+        },
+        {
+            "closed-list-without-the-name-sequence-group",
+            SequenceCallee + "Use(*items) = Count + 0\nUse(3, 4)",
+            "Use(*items) = Count + 0\n" + SequenceCallee + "Use(3, 4)",
+            "C((*q)) = q.count\nU(*rest) = C + 0\nU(3, 4)",
+            "err ArityMismatch"
+        },
+        {
+            "same-name",
+            ListCallee + "Use(*xs) = [Get][0]\nUse(3, 4)",
+            "Use(*xs) = [Get][0]\n" + ListCallee + "Use(3, 4)",
+            "G([*q]) = q.count\nU(*q) = [G][0]\nU(3, 4)",
+            "ok 2"
+        },
+        {
+            "enclosing-fixed-binding",
+            ListCallee + "Outer(xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nOuter([1, 2, 3])",
+            "Outer(xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\n" + ListCallee + "Outer([1, 2, 3])",
+            "G([*q]) = q.count\nO(q) = {\n    U(*rest) = [G][0]\n    U(3, 4)\n}\nO([1, 2, 3])",
+            "ok 1"
+        },
+        {
+            "inferring-body",
+            ListCallee + "Outer(*items) = {\n    Use = [Get][0]\n    Use([3, 4, 5])\n}\nOuter(1, 2)",
+            "Outer(*items) = {\n    Use = [Get][0]\n    Use([3, 4, 5])\n}\n" + ListCallee + "Outer(1, 2)",
+            "G([*q]) = q.count\nO(*rest) = {\n    U = [G][0]\n    U([3, 4, 5])\n}\nO(1, 2)",
+            "ok 3"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ByNameVariants))]
+    public async Task FormulaInput_SourceSurvivesReorderingAndAConsistentRename(string id, string source, string reordered, string renamed, string expected)
+    {
+        _ = id;
+        Assert.Equal(expected, await OnEveryRouteAsync(source));
+        Assert.Equal(expected, await OnEveryRouteAsync(reordered));
+        Assert.Equal(expected, await OnEveryRouteAsync(renamed));
+    }
+
+    /// <summary>
+    /// The name is what selects: one caller, three spellings of the callee's collector. Its own name reads its own
+    /// stream, the enclosing owner's name reads that owner's, and a name nothing binds leaves the reference bare.
+    /// </summary>
+    [Theory]
+    [InlineData("items", "ok 2")]
+    [InlineData("xs", "ok 3")]
+    [InlineData("zs", "err ArityMismatch")]
+    public async Task RenamingOnlyTheCalleeCollector_ChangesTheSource(string calleeName, string expected)
+        => Assert.Equal(expected, await OnEveryRouteAsync(
+            $"Get([*{calleeName}]) = {calleeName}.count\nOuter(*xs) = {{\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}}\nOuter(1, 2, 3)"));
+
+    // ── 6b. The elaborated binding ───────────────────────────────────────────────────
+
+    /// <summary>A compact rendering of the rows these tests read: <c>$n</c> is a parameter read, <c>x*</c> a spread.</summary>
+    private static string Shape(Expr expr) => expr switch
+    {
+        Expr.Resolve resolve => resolve.Name,
+        Expr.Param parameter => "$" + parameter.Name,
+        Expr.Num number => ValueTextRenderer.FormatNumberInvariant(number.Value),
+        Expr.SequenceSpread spread => Shape(spread.Operand) + "*",
+        Expr.Call call => $"{Shape(call.Function)}({string.Join(", ", call.Args.Select(Shape))})",
+        Expr.ListLiteral list => "[" + string.Join(", ", list.Items.Select(Shape)) + "]",
+        Expr.Capture capture => "(" + string.Join(", ", capture.Body.Select(Shape)) + ")",
+        Expr.Index index => $"{Shape(index.Target)}[{string.Join(", ", index.Selectors.Select(Shape))}]",
+        Expr.Binary binary => $"{binary.Op}({Shape(binary.Left)}, {Shape(binary.Right)})",
+        _ => throw new InvalidOperationException($"Unhandled row {expr.GetType().Name}."),
+    };
+
+    private static PropertyExposure ExposureOf(Algorithm owner, string name)
+        => owner.Properties.Single(property => property.Name == name).Exposure;
+
+    [Fact]
+    public void ClosedFormula_WithoutABindingOfTheName_ParsesClean_KeepsItsSignature_AndSynthesizesNoCall()
+    {
+        // ParseValid requires an empty diagnostic list: the program is accepted, and fails only when `Use` runs.
+        var root = SourceProvenance.ParseValid(ListCallee + "Use(*items) = [Get][0]\nUse(3, 4)").Root;
+        var use = Assert.IsType<Algorithm.User>(Property(root, "Use"));
+        Assert.Equal(["items"], use.Params);
+        Assert.Equal(ParameterKind.Collecting, Assert.IsType<CaptureParameterPattern>(Assert.Single(use.ParameterPatterns)).Kind);
+        Assert.Null(use.ForwardingParameterStart);
+        Assert.Equal("[Get][0]", Shape(Assert.Single(use.Output)));
+        Assert.Equal(PropertyExposure.Exported, ExposureOf(root, "Use"));
+
+        var sequence = SourceProvenance.ParseValid(SequenceCallee + "Use(*items) = Count + 0\nUse(3, 4)").Root;
+        var sequenceUse = Assert.IsType<Algorithm.User>(Property(sequence, "Use"));
+        Assert.Equal(["items"], sequenceUse.Params);
+        Assert.Null(sequenceUse.ForwardingParameterStart);
+        Assert.Equal("Add(Count, 0)", Shape(Assert.Single(sequenceUse.Output)));
+    }
+
+    [Theory]
+    // FD-F2: both callees read `Outer`'s collector, each in its own pattern's shape.
+    [InlineData("Plain(xs) = xs.count\nGrouped([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Plain, Grouped]\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "[Plain($xs), Grouped([$xs*])]")]
+    [InlineData("Get([*xs]) = xs.count\nOuter(*xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "[Get([$xs*])][0]")]
+    [InlineData("Count((*xs)) = xs.count\nOuter(*xs) = {\n    Use(*items) = Count + 0\n    Use(3, 4)\n}\nOuter(1, 2, 3)", "Add(Count(($xs*)), 0)")]
+    // A fixed source is one whole item of the rebuilt group: no spread.
+    [InlineData("Get([*xs]) = xs.count\nOuter(xs) = {\n    Use(*items) = [Get][0]\n    Use(3, 4)\n}\nOuter([1, 2, 3])", "[Get([$xs])][0]")]
+    // ... and a sequence group left with one fixed binding IS that binding (singleton normalization).
+    [InlineData("Count((*xs)) = xs.count\nOuter(xs) = {\n    Use(*items) = Count + 0\n    Use(3, 4)\n}\nOuter((1, 2, 3))", "Add(Count($xs), 0)")]
+    public void ClosedFormula_UnderAnEnclosingBindingOfTheName_ReadsThatBinding(string source, string expectedRow)
+    {
+        var root = SourceProvenance.ParseValid(source).Root;
+        var outer = Assert.IsType<Algorithm.User>(Property(root, "Outer"));
+        var use = Assert.IsType<Algorithm.User>(Property(root, "Outer", "Use"));
+
+        // `Use` keeps its written list and gains nothing: the `xs` its synthesized call reads is not its own, so it
+        // is `Outer`'s — the only binding of the name on the chain.
+        Assert.Equal(["items"], use.Params);
+        Assert.Null(use.ForwardingParameterStart);
+        Assert.Equal(["xs"], outer.Params);
+        Assert.Null(outer.ForwardingParameterStart);
+        Assert.Equal(expectedRow, Shape(Assert.Single(use.Output)));
+        // Reading an enclosing parameter makes `Use` local to `Outer`'s activation (it was exported while it read
+        // its own collector by shape).
+        Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, ExposureOf(outer, "Use"));
+    }
+
+    [Fact]
+    public void InferringFormula_CompletesItsSignatureWithTheGroupedInput()
+    {
+        var root = SourceProvenance.ParseValid(ListCallee + "Outer(*items) = {\n    Use = [Get][0]\n    Use([3, 4, 5])\n}\nOuter(1, 2)").Root;
+        var outer = Assert.IsType<Algorithm.User>(Property(root, "Outer"));
+        var use = Assert.IsType<Algorithm.User>(Property(root, "Outer", "Use"));
+
+        // `Use` receives the callee's whole group as a forwarded parameter; the closed `Outer` gains nothing.
+        Assert.Equal(["xs"], use.Params);
+        Assert.Equal(0, use.ForwardingParameterStart);
+        var group = Assert.IsType<ListValueParameterPattern>(Assert.Single(use.ParameterPatterns));
+        Assert.Equal(ParameterKind.Collecting, Assert.IsType<CaptureParameterPattern>(Assert.Single(group.Items)).Kind);
+        Assert.Equal("[Get([$xs*])][0]", Shape(Assert.Single(use.Output)));
+        Assert.Equal(["items"], outer.Params);
+        Assert.Null(outer.ForwardingParameterStart);
+        Assert.Equal(PropertyExposure.Exported, ExposureOf(outer, "Use"));
+    }
+
+    // ── 6c. One shared body, three sources for one name ──────────────────────────────
+
+    /// <summary>
+    /// ONE detected body <c>Use(*items) = [Get][0]</c>, shared by three owners in which the callee's name <c>xs</c> is a
+    /// collector, a fixed parameter, and bound by nothing. Each owner gets its own rewrite — a spread read, a whole-item
+    /// read, and the bare reference — in every declaration order: a rewrite made for one source of the name is never
+    /// reused where the name has another source or none.
+    /// </summary>
+    [Theory]
+    [InlineData("ABC")]
+    [InlineData("ACB")]
+    [InlineData("BAC")]
+    [InlineData("BCA")]
+    [InlineData("CAB")]
+    [InlineData("CBA")]
+    public void SharedClosedFormula_UnderOwnersWithDifferentSourcesForTheName_IsRewrittenPerSource(string order)
+    {
+        const string source = ListCallee
+            + "A(*xs) = { Use(*items) = [Get][0]\n Use(3, 4) }\n"
+            + "B(xs) = { Use(*items) = [Get][0]\n Use(3, 4) }\n"
+            + "C(*ys) = { Use(*items) = [Get][0]\n Use(3, 4) }\n"
+            + "[A(1, 2, 3), B([1, 2, 3])]";
+        var (detected, diagnostics) = ParameterDetector.DetectPrevalidated(SourceProvenance.ParseSyntaxValidRoot(source));
+        Assert.Empty(diagnostics);
+        var root = Assert.IsType<Algorithm.User>(detected);
+
+        // Share ONE detected `Use` (the same node under all three owners) before resolution.
+        var shared = Property(root, "A", "Use");
+        Property Owner(char name)
+        {
+            var property = root.Properties.Single(p => p.Name == name.ToString());
+            var owner = Assert.IsType<Algorithm.User>(property.Value);
+            return property.WithValue(owner with { Properties = [owner.Properties.Single().WithValue(shared)] });
+        }
+
+        root = root with { Properties = [root.Properties.Single(p => p.Name == "Get"), .. order.Select(Owner)] };
+        Assert.Same(Property(root, "A", "Use"), Property(root, "B", "Use"));
+        Assert.Same(Property(root, "A", "Use"), Property(root, "C", "Use"));
+
+        var resolved = ImplicitArgumentResolver.ResolveNameResolvedPrevalidated(root);
+        string RowUnder(string owner) => Shape(Assert.Single(Assert.IsType<Algorithm.User>(Property(resolved, owner, "Use")).Output));
+        Assert.Equal("[Get([$xs*])][0]", RowUnder("A"));
+        Assert.Equal("[Get([$xs])][0]", RowUnder("B"));
+        Assert.Equal("[Get][0]", RowUnder("C"));
+        foreach (var owner in new[] { "A", "B", "C" })
+        {
+            var use = Assert.IsType<Algorithm.User>(Property(resolved, owner, "Use"));
+            Assert.Equal(["items"], use.Params);
+            Assert.Null(use.ForwardingParameterStart);
+        }
+
+        var exposed = PropertyExposureResolver.Resolve(resolved);
+        var result = Evaluator.RunCountedObserved(new Expr.AlgorithmExpr(exposed), enableOptimizations: false).Result;
+        Assert.False(result.IsError, result.IsError ? result.Error.ToString() : "");
+        Assert.Equal("L[3, 1]", Neutral(result.Value.Value));
+
+        // `C` binds no `xs`: its shared `Use` kept the bare reference, which fails only there.
+        var underC = PropertyExposureResolver.Resolve(Assert.IsType<Algorithm.User>(resolved) with
+        {
+            Output = new OutputBundle([new Expr.Call(new Expr.Resolve("C"), new OutputBundle([new Expr.Num(1), new Expr.Num(2)]))]),
+        });
+        var failure = Evaluator.RunCountedObserved(new Expr.AlgorithmExpr(underC), enableOptimizations: false).Result;
+        Assert.True(failure.IsError);
+        Assert.Equal(KatLangErrorCode.ArityMismatch, KatLangError.FromEvalError(failure.Error).Code);
+    }
+
+    // ── 6d. The editor model reads the one elaboration ───────────────────────────────
+
+    [Fact]
+    public void EditorModel_ShowsTheWrittenNamesOfAFormulaThatSuppliesNothing()
+    {
+        // No second resolver decides forwarding for the editor: it reads the elaborated tree. The reference to `Get`
+        // that stays bare is a property reference to the root declaration, and `Use`'s collector is its own parameter.
+        const string source = ListCallee + "Use(*items) = [Get][0] + items.count * 0\nUse(3, 4)";
+        var model = SemanticModelBuilder.Build(SourceProvenance.ParseValid(source).Root);
+        var callee = ResolutionOf(model, source, "Get]");
+        Assert.Equal(IdentifierClassification.PropertyReference, callee.Classification);
+        Assert.NotNull(callee.ResolvedDeclaration);
+        Assert.Equal(new SourcePosition(1, 1), callee.ResolvedDeclaration.Span.Start);
+        var collector = ResolutionOf(model, source, "items.count");
+        Assert.Equal(IdentifierClassification.ExplicitParameterReference, collector.Classification);
+        Assert.NotNull(collector.ResolvedDeclaration);
+        Assert.Equal(2, collector.ResolvedDeclaration.Span.Start.Line);
+    }
 }
