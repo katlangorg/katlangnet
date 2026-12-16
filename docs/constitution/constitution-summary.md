@@ -111,7 +111,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation *(Open Q-70)*
 - **[FWD-01](constitution.md#law-fwd-01)** Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S
 - **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)* *(Open FD-F2)*
-- **[FWD-03](constitution.md#law-fwd-03)** Whole-algorithm transport: an open body whose one row is a bare algorithm reference is a transparent reference when unbraced and a structural forwarding carrier when braced, and neither owns a zero-argument entry
+- **[FWD-03](constitution.md#law-fwd-03)** Alias eligibility, transparent references and structural carriers
 - **[FWD-04](constitution.md#law-fwd-04)** A runtime-target alias takes its callable from one binding cell in its declaring context. An identity of any arity is invoked freshly, absence leaves a value view, and a failure stays a failure
 
 ## DOT — Dot syntax: member access, the `.string` intrinsic, and extension calls
