@@ -37,8 +37,13 @@ internal static class ConstitutionProblem
     public const string MergerSuccessorMissing = "merger names a successor that is no law";
     public const string MergerCycle = "merger chain returns to its start";
     public const string MalformedNote = "law-level note is not in an accepted form";
-    public const string SeveralNotes = "law carries more than one law-level note";
+    public const string RepeatedNote = "law-level note is repeated";
+    public const string NoteOrder = "law-level notes are out of order";
+    public const string NoteSharesParagraph = "law-level note is not a paragraph of its own";
     public const string MisplacedNote = "law-level note is not directly under the heading";
+    public const string EmptyOpenQuestion = "Open note states no question";
+    public const string MalformedOpenId = "Open note does not lead with one plain question identifier";
+    public const string ConflictingOpenIds = "Open note leads with more than one question identifier";
     public const string ActiveLawWithoutRule = "active law states no rule";
     public const string MalformedSectionLabel = "section label is not in its exact form";
     public const string RepeatedSection = "section label is repeated";
@@ -47,6 +52,9 @@ internal static class ConstitutionProblem
     public const string MalformedIndexEntry = "line under a family is not an index entry";
     public const string EntryOutsideFamily = "index entry precedes every family heading";
     public const string MalformedMarker = "index marker is malformed";
+    public const string RepeatedMarker = "index marker is repeated";
+    public const string MarkerOrder = "index markers are out of order";
+    public const string MisplacedMarker = "index marker is not after the title";
     public const string DuplicateEntry = "index entry is repeated";
     public const string FamilyMissingFromIndex = "family is missing from the index";
     public const string FamilyNotInConstitution = "index family is no family of the Constitution";
@@ -61,7 +69,6 @@ internal static class ConstitutionProblem
     public const string MissingMarker = "index entry lost its marker";
     public const string UnexpectedMarker = "index entry carries a marker its law does not state";
     public const string MarkerMismatch = "index marker differs from the law-level note";
-    public const string OpenNoteNamesSeveralQuestions = "Open note names more than one question";
     public const string PartialScopeLost = "partial C#-only scope is no longer stated";
     public const string UnregisteredPartialScope = "partial C#-only scope is not registered";
     public const string StaleMarkerException = "marker exception no longer applies";
@@ -279,12 +286,30 @@ internal enum ConstitutionNoteKind
     /// <summary><c>*C#-only in …*</c> or <c>*C#-only for …*</c>: the note names the part that has no Lean counterpart.</summary>
     PartialCSharpOnly,
 
-    /// <summary><c>*Open: question*</c>.</summary>
+    /// <summary><c>*Open: question*</c>, or <c>*Open: Q-54 — question*</c> for a question that has an identifier.</summary>
     Open,
 }
 
-/// <summary>A law-level note: the italic paragraph directly under a law heading. <see cref="Text"/> has no asterisks.</summary>
-internal sealed record ConstitutionNote(ConstitutionNoteKind Kind, string Text, int Index);
+/// <summary>
+/// An italic paragraph directly under a law heading. <see cref="Text"/> omits the enclosing asterisks, and
+/// <see cref="Index"/> is the note's 0-based line. The two C#-only kinds are scope notes. Scope and Open status are
+/// independent, so a law can carry one note of each.
+/// <para>
+/// <see cref="QuestionId"/> is the identifier an Open note leads with (<c>Q-54</c>, <c>FD-F2</c>). It is
+/// <c>null</c> for an unnumbered Open note and for a scope note. <see cref="LeadIsReadable"/> is <c>false</c> when
+/// an Open note leads with something that reads like an identifier and is not one plain identifier before a spaced
+/// em dash: the reader reports that note, and nothing is derived from it.
+/// </para>
+/// </summary>
+internal sealed record ConstitutionNote(
+    ConstitutionNoteKind Kind,
+    string Text,
+    int Index,
+    string? QuestionId = null,
+    bool LeadIsReadable = true)
+{
+    public bool IsScope => Kind != ConstitutionNoteKind.Open;
+}
 
 internal sealed record ConstitutionSectionLabel(string Text, int Index);
 
@@ -317,15 +342,17 @@ internal sealed class ConstitutionLaw(string id, string title, int headingIndex,
     /// <summary>Exclusive.</summary>
     public int BodyEnd { get; set; }
 
-    public List<ConstitutionNote> Notes { get; } = [];
+    /// <summary>The law's C#-only note (the first, when the law wrongly repeats it), or <c>null</c>.</summary>
+    public ConstitutionNote? ScopeNote { get; set; }
+
+    /// <summary>The law's Open note (the first, when the law wrongly repeats it), or <c>null</c>.</summary>
+    public ConstitutionNote? OpenNote { get; set; }
 
     /// <summary>The first line after the law-level notes.</summary>
     public int RuleStart { get; set; }
 
     /// <summary>The <c>**Qualifications**</c>, <c>**Examples**</c> and <c>**Related laws**</c> labels, in document order.</summary>
     public List<ConstitutionSectionLabel> Labels { get; } = [];
-
-    public ConstitutionNote? Note => Notes.Count > 0 ? Notes[0] : null;
 
     public string AnchorId => "law-" + Id.ToLowerInvariant();
 }
@@ -348,9 +375,34 @@ internal sealed class ConstitutionDocument
     private static readonly Regex MergerPattern = new(@"\bmerged into\b(?<successors>.*)$", RegexOptions.CultureInvariant);
     private static readonly Regex LawIdReference = new($@"\b{Id}\b", RegexOptions.CultureInvariant);
     private static readonly Regex NoteStartPattern = new(@"^\*(?:C#-only|Open)\b", RegexOptions.CultureInvariant);
+    private static readonly Regex MisplacedNotePattern = new(@"(?<!\*)\*(?:C#-only\b|Open:|\((?:C#-only|Open)\b)", RegexOptions.CultureInvariant);
     private static readonly Regex WholeLawNotePattern = new(@"^C#-only by design(?:\.|: \S.*)$", RegexOptions.CultureInvariant);
     private static readonly Regex PartialNotePattern = new(@"^C#-only (?:in|for) \S.*$", RegexOptions.CultureInvariant);
-    private static readonly Regex OpenNotePattern = new(@"^Open: \S.*$", RegexOptions.CultureInvariant);
+    private static readonly Regex OpenNotePattern = new(@"^Open:(?: (?<body>.*))?$", RegexOptions.CultureInvariant);
+
+    // The one position that gives a law its question identifier: one plain identifier, a spaced em dash, the question.
+    private const string QuestionId = ConstitutionConsistency.OpenQuestionIdPattern;
+
+    private static readonly Regex IdentifiedOpenPattern = new($@"^(?<id>{QuestionId}) — (?<question>\S.*)$", RegexOptions.CultureInvariant);
+    private static readonly Regex SecondLeadingIdPattern = new($@"^(?<id>{QuestionId}) — ", RegexOptions.CultureInvariant);
+    private static readonly Regex IdWithoutQuestionPattern = new($@"^(?<id>{QuestionId})[\s\p{{P}}]*$", RegexOptions.CultureInvariant);
+    private static readonly Regex SeveralLeadingIdsPattern = new(
+        $@"^[(\[]*(?<first>{QuestionId})\s*(?:,|/|&|\+|\band\b|\bor\b)\s*(?<second>{QuestionId})\b",
+        RegexOptions.CultureInvariant);
+
+    // Reserve the prefixes even when the digits are missing or mistyped. A citation in parentheses, a link
+    // or code can begin ordinary prose, but cannot take the identifier's place before the separator.
+    private const string QuestionCitation = $@"(?:\({QuestionId}\)|\[{QuestionId}\](?:\([^)]*\))?|`+{QuestionId}`+|""{QuestionId}""|'{QuestionId}')";
+
+    private static readonly Regex QuestionLikeLeadPattern = new(
+        @"^(?:Q|FD)(?:[-\u2010-\u2015]| ?[A-Za-z]?[- ]?[0-9])",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex OtherIdentifierLeadPattern = new(
+        $@"^(?:{QuestionCitation}|[A-Z]+-[A-Za-z]*[0-9][A-Za-z0-9.-]*) — ",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex QuestionCitationOnlyPattern = new(
+        $@"^{QuestionCitation}[\s\p{{P}}]*$",
+        RegexOptions.CultureInvariant);
     private static readonly Regex StandaloneBoldPattern = new(@"^\*\*(?<text>[^*]+)\*\*$", RegexOptions.CultureInvariant);
     private static readonly Regex NearSectionLabelPattern = new(
         @"^(?:qualifications?|examples?|related(?: laws?)?)$",
@@ -606,7 +658,12 @@ internal sealed class ConstitutionDocument
 
     private static void ReadActiveLaw(MarkdownLines lines, ConstitutionLaw law, Action<int, string?, string, string, string> report)
     {
-        // Law-level notes: the italic paragraphs directly under the heading that begin with C#-only or Open.
+        if (MisplacedNotePattern.IsMatch(ConstitutionConsistency.MaskCodeSpans(law.Title)))
+            report(law.HeadingIndex, law.Id, ConstitutionProblem.MisplacedNote, "the note directly under the heading", law.Title);
+
+        // Law-level notes: the italic paragraphs directly under the heading that begin with C#-only or Open. A law
+        // carries at most one scope note and then at most one Open note, each a paragraph of its own, with any number
+        // of blank lines around them. The two are independent, and the rule starts after both.
         var index = law.BodyStart;
         while (true)
         {
@@ -620,27 +677,50 @@ internal sealed class ConstitutionDocument
             if (!NoteStartPattern.IsMatch(line))
                 break;
 
-            var note = ReadNote(line, index);
+            var note = ReadNote(line, index, law.Id, report);
             if (note is null)
             {
                 report(
                     index,
                     law.Id,
                     ConstitutionProblem.MalformedNote,
-                    "*C#-only by design.*, *C#-only by design: reason.*, *C#-only in|for part.* or *Open: question.*",
+                    AcceptedNoteForms,
                     ConstitutionConsistency.Shorten(line));
+            }
+            else if (note.IsScope && law.ScopeNote is not null)
+            {
+                report(index, law.Id, ConstitutionProblem.RepeatedNote, "one C#-only note", "a second C#-only note");
+            }
+            else if (note.IsScope)
+            {
+                law.ScopeNote = note;
+                if (law.OpenNote is not null)
+                    report(index, law.Id, ConstitutionProblem.NoteOrder, "the C#-only note, then the Open note", "the Open note first");
+            }
+            else if (law.OpenNote is not null)
+            {
+                report(index, law.Id, ConstitutionProblem.RepeatedNote, "one Open note", "a second Open note");
             }
             else
             {
-                law.Notes.Add(note);
+                law.OpenNote = note;
+            }
+
+            // Separate each note from the next note or rule with a blank line.
+            if (index + 1 < law.BodyEnd && !lines.IsBlank(index + 1))
+            {
+                report(
+                    index,
+                    law.Id,
+                    ConstitutionProblem.NoteSharesParagraph,
+                    "a blank line after the note",
+                    ConstitutionConsistency.Shorten(lines[index + 1].TrimEnd()));
             }
 
             index++;
         }
 
         law.RuleStart = index;
-        if (law.Notes.Count > 1)
-            report(law.Notes[1].Index, law.Id, ConstitutionProblem.SeveralNotes, "one law-level note", $"{law.Notes.Count} notes");
 
         for (index = law.RuleStart; index < law.BodyEnd; index++)
         {
@@ -668,7 +748,8 @@ internal sealed class ConstitutionDocument
                         line);
                 }
             }
-            else if (NoteStartPattern.IsMatch(line) && line.EndsWith('*'))
+            else if (line.Contains('*') && (NoteStartPattern.IsMatch(line)
+                || MisplacedNotePattern.IsMatch(ConstitutionConsistency.MaskCodeSpans(line))))
             {
                 report(index, law.Id, ConstitutionProblem.MisplacedNote, "the note directly under the heading", ConstitutionConsistency.Shorten(line));
             }
@@ -719,11 +800,17 @@ internal sealed class ConstitutionDocument
         }
     }
 
+    private const string AcceptedNoteForms =
+        "*C#-only by design.*, *C#-only by design: reason.*, *C#-only in|for part.*, *Open: question.* or *Open: ID — question.*";
+
+    private const string AcceptedOpenLead = "*Open: Q-n — question* or *Open: FD-Fn — question*";
+
     /// <summary>
     /// Reads a line that begins like a law-level note. The note is one italic span that fills its line, in one of the
-    /// three accepted forms; anything else is malformed and gives <c>null</c>.
+    /// accepted forms; anything else is malformed and gives <c>null</c>. An Open note that is recognizable but states
+    /// no question, or whose lead is no plain identifier, is reported here and still returned as the law's Open note.
     /// </summary>
-    private static ConstitutionNote? ReadNote(string line, int index)
+    private static ConstitutionNote? ReadNote(string line, int index, string lawId, Action<int, string?, string, string, string> report)
     {
         if (line.Length < 3 || !line.EndsWith('*') || line.EndsWith("**", StringComparison.Ordinal))
             return null;
@@ -738,11 +825,76 @@ internal sealed class ConstitutionDocument
             return new ConstitutionNote(ConstitutionNoteKind.WholeLawCSharpOnly, text, index);
         if (PartialNotePattern.IsMatch(text))
             return new ConstitutionNote(ConstitutionNoteKind.PartialCSharpOnly, text, index);
-        if (OpenNotePattern.IsMatch(text))
-            return new ConstitutionNote(ConstitutionNoteKind.Open, text, index);
 
-        return null;
+        var open = OpenNotePattern.Match(text);
+        return open.Success ? ReadOpenNote(text, open.Groups["body"].Value.Trim(), index, lawId, report) : null;
     }
+
+    /// <summary>
+    /// Reads what follows <c>Open:</c>. The question identifier is read from the leading position only:
+    /// <c>Q-54 — question</c> or <c>FD-F2 — question</c>, one plain identifier, a spaced em dash and the question.
+    /// Every other note is unnumbered, whatever identifiers its prose, links, citations, parentheses or code mention,
+    /// unless its lead reads like an identifier: that lead claims the position, so it must be the plain form.
+    /// </summary>
+    private static ConstitutionNote ReadOpenNote(string text, string body, int index, string lawId, Action<int, string?, string, string, string> report)
+    {
+        var identified = IdentifiedOpenPattern.Match(body);
+        if (identified.Success)
+        {
+            var id = identified.Groups["id"].Value;
+            var question = identified.Groups["question"].Value;
+            var second = SecondLeadingIdPattern.Match(question);
+            if (second.Success)
+            {
+                report(index, lawId, ConstitutionProblem.ConflictingOpenIds, "one question identifier", $"{id}, {second.Groups["id"].Value}");
+                return new ConstitutionNote(ConstitutionNoteKind.Open, text, index, LeadIsReadable: false);
+            }
+
+            if (!StatesQuestion(question))
+                report(index, lawId, ConstitutionProblem.EmptyOpenQuestion, $"a question after {id} — ", question);
+
+            return new ConstitutionNote(ConstitutionNoteKind.Open, text, index, id);
+        }
+
+        var alone = IdWithoutQuestionPattern.Match(body);
+        if (alone.Success)
+        {
+            var id = alone.Groups["id"].Value;
+            report(index, lawId, ConstitutionProblem.EmptyOpenQuestion, $"a question after {id} — ", body);
+            return new ConstitutionNote(ConstitutionNoteKind.Open, text, index, LeadIsReadable: false);
+        }
+
+        if (body.StartsWith('—') || QuestionLikeLeadPattern.IsMatch(body) || OtherIdentifierLeadPattern.IsMatch(body))
+        {
+            var separator = body.IndexOf(" — ", StringComparison.Ordinal);
+            var lead = separator < 0 ? body : body[..separator];
+            var several = SeveralLeadingIdsPattern.Match(lead);
+            if (several.Success && several.Groups["first"].Value != several.Groups["second"].Value)
+            {
+                report(
+                    index,
+                    lawId,
+                    ConstitutionProblem.ConflictingOpenIds,
+                    "one question identifier",
+                    $"{several.Groups["first"].Value}, {several.Groups["second"].Value}");
+            }
+            else
+            {
+                report(index, lawId, ConstitutionProblem.MalformedOpenId, AcceptedOpenLead, ConstitutionConsistency.Shorten(lead, 60));
+            }
+
+            return new ConstitutionNote(ConstitutionNoteKind.Open, text, index, LeadIsReadable: false);
+        }
+
+        if (!StatesQuestion(body))
+            report(index, lawId, ConstitutionProblem.EmptyOpenQuestion, "a question after Open:", body.Length == 0 ? "nothing" : body);
+
+        return new ConstitutionNote(ConstitutionNoteKind.Open, text, index);
+    }
+
+    /// <summary>Punctuation or a citation alone does not state a question.</summary>
+    private static bool StatesQuestion(string text)
+        => text.Any(char.IsLetter) && !IdWithoutQuestionPattern.IsMatch(text) && !QuestionCitationOnlyPattern.IsMatch(text);
 
     private static bool HasContent(MarkdownLines lines, int start, int end, bool requireRule = false)
     {
@@ -794,18 +946,31 @@ internal sealed class ConstitutionDocument
     }
 }
 
-/// <summary>One entry of the index: <c>- **[ID](constitution.md#law-id)** Title *(marker)*</c>.</summary>
-internal sealed class ConstitutionIndexEntry(string id, string target, string title, string? marker, int index, ConstitutionFamily family)
+/// <summary>
+/// One entry of the index: <c>- **[ID](constitution.md#law-id)** Title *(C#-only)* *(Open Q-54)*</c>. The two
+/// suffixes are independent and optional, the scope suffix first. <see cref="Index"/> is the entry's 0-based line.
+/// </summary>
+internal sealed class ConstitutionIndexEntry(
+    string id,
+    string target,
+    string title,
+    string? scope,
+    string? open,
+    int index,
+    ConstitutionFamily family)
 {
     public string Id { get; } = id;
 
     public string Target { get; } = target;
 
-    /// <summary>The Markdown title as written, without the status suffix.</summary>
+    /// <summary>The Markdown title as written, without the suffixes.</summary>
     public string Title { get; } = title;
 
-    /// <summary>The status suffix without its <c>*(</c> and <c>)*</c>, or <c>null</c> for a Current law.</summary>
-    public string? Marker { get; } = marker;
+    /// <summary>The scope suffix without its <c>*(</c> and <c>)*</c> (<c>C#-only</c>, <c>C#-only: part</c>), or <c>null</c>.</summary>
+    public string? Scope { get; } = scope;
+
+    /// <summary>The Open suffix without its <c>*(</c> and <c>)*</c> (<c>Open</c>, <c>Open Q-54</c>, <c>Open FD-F2</c>), or <c>null</c>.</summary>
+    public string? Open { get; } = open;
 
     public int Index { get; } = index;
 
@@ -824,10 +989,16 @@ internal sealed class ConstitutionIndex
         RegexOptions.CultureInvariant);
     private static readonly Regex TitleAndMarkersPattern = new(@"^(?<title>.*?)(?<markers>(?: \*\([^()]*\)\*)*)$", RegexOptions.CultureInvariant);
     private static readonly Regex MarkerPattern = new(@" \*\((?<text>[^()]*)\)\*", RegexOptions.CultureInvariant);
-    private static readonly Regex KnownMarkerPattern = new(@"^(?:C#-only(?:: \S.*)?|Open(?: Q-[0-9]+)?)$", RegexOptions.CultureInvariant);
+    private static readonly Regex ScopeMarkerPattern = new(@"^C#-only(?:: \S.*)?$", RegexOptions.CultureInvariant);
+    private static readonly Regex OpenMarkerPattern = new(
+        $@"^Open(?: {ConstitutionConsistency.OpenQuestionIdPattern})?$",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex MisplacedMarkerPattern = new(@"\*\((?:C#-only|Open)\b[^()]*\)\*", RegexOptions.CultureInvariant);
     private static readonly Regex UnmarkedStatusPattern = new(
         @"\(\s*(?:C#-only|Open)\b[^()]*\)\*?$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private const string AcceptedMarkerForms = "*(C#-only)*, *(C#-only: scope)*, *(Open)*, *(Open Q-n)* or *(Open FD-Fn)*";
 
     private ConstitutionIndex(
         MarkdownLines text,
@@ -914,26 +1085,49 @@ internal sealed class ConstitutionIndex
             var id = entry.Groups["id"].Value;
             var rest = entry.Groups["rest"].Value;
 
-            // The status suffix is found on the text with inline code masked, so `(E*)*` in a title is never a marker.
+            // The terminal suffixes are found on the text with inline code masked, so `(E*)*` or `*(Open)*` in a title
+            // is never a marker. The title and each suffix are then taken from the line as written.
             var split = TitleAndMarkersPattern.Match(ConstitutionConsistency.MaskCodeSpans(rest));
             var title = rest[..split.Groups["title"].Length];
-            var markers = MarkerPattern.Matches(split.Groups["markers"].Value).Select(static match => match.Groups["text"].Value).ToList();
-            string? marker = null;
-            if (markers.Count > 1)
-                Report(index, id, ConstitutionProblem.MalformedMarker, "one marker per entry", split.Groups["markers"].Value.Trim());
-
-            foreach (var candidate in markers)
+            var suffixes = rest[title.Length..];
+            string? scope = null;
+            string? open = null;
+            foreach (Match suffix in MarkerPattern.Matches(split.Groups["markers"].Value))
             {
-                if (KnownMarkerPattern.IsMatch(candidate))
-                    marker ??= candidate;
+                var marker = suffixes.Substring(suffix.Groups["text"].Index, suffix.Groups["text"].Length);
+                if (ScopeMarkerPattern.IsMatch(marker))
+                {
+                    if (scope is not null)
+                    {
+                        Report(index, id, ConstitutionProblem.RepeatedMarker, "one scope marker", suffixes.Trim());
+                    }
+                    else
+                    {
+                        scope = marker;
+                        if (open is not null)
+                            Report(index, id, ConstitutionProblem.MarkerOrder, "the scope marker, then the Open marker", suffixes.Trim());
+                    }
+                }
+                else if (OpenMarkerPattern.IsMatch(marker))
+                {
+                    if (open is not null)
+                        Report(index, id, ConstitutionProblem.RepeatedMarker, "one Open marker", suffixes.Trim());
+                    else
+                        open = marker;
+                }
                 else
-                    Report(index, id, ConstitutionProblem.MalformedMarker, "*(C#-only)*, *(C#-only: scope)*, *(Open)* or *(Open Q-n)*", $"*({candidate})*");
+                {
+                    Report(index, id, ConstitutionProblem.MalformedMarker, AcceptedMarkerForms, $"*({marker})*");
+                }
             }
 
-            if (UnmarkedStatusPattern.IsMatch(ConstitutionConsistency.MaskCodeSpans(title)))
+            var maskedTitle = ConstitutionConsistency.MaskCodeSpans(title);
+            if (MisplacedMarkerPattern.IsMatch(maskedTitle))
+                Report(index, id, ConstitutionProblem.MisplacedMarker, "every marker after the title", title);
+            else if (UnmarkedStatusPattern.IsMatch(maskedTitle))
                 Report(index, id, ConstitutionProblem.MalformedMarker, "a marker written *(…)* after the title", title);
 
-            entries.Add(new ConstitutionIndexEntry(id, entry.Groups["target"].Value, title, marker, index, families[^1]));
+            entries.Add(new ConstitutionIndexEntry(id, entry.Groups["target"].Value, title, scope, open, index, families[^1]));
         }
 
         if (entries.Count == 0)
@@ -973,8 +1167,10 @@ internal delegate ConstitutionLinkTarget? ConstitutionLinkResolver(string relati
 internal sealed record ConstitutionPartialScope(string IndexMarker, string? NotePhrase);
 
 /// <summary>
-/// The exceptions to the rule that an index marker is derived from the law-level note alone. Every other law is
-/// subject to the general checks, and an exception that no longer applies is itself reported.
+/// The exceptions to the rule that an index scope marker is derived from the law's C#-only note alone. Every other
+/// law is subject to the general checks, and an exception that no longer applies is itself reported. No exception
+/// concerns Open status: an Open note and its suffix are compared the same way for every law, a law with a partial
+/// scope included.
 /// </summary>
 internal sealed record ConstitutionMarkerExceptions(
     IReadOnlyDictionary<string, string> RetiredIndexMarkers,
@@ -984,7 +1180,7 @@ internal sealed record ConstitutionMarkerExceptions(
     /// The exceptions of the live documents.
     /// <list type="bullet">
     ///   <item><b>ALG-04, LOOP-04.</b> A retired stub is one heading line and carries no note, yet the index keeps
-    ///   the <c>*(C#-only)*</c> label these two laws had when they were merged. The label is index-only.</item>
+    ///   the <c>*(C#-only)*</c> scope label these two laws had when they were merged. The label is index-only.</item>
     ///   <item><b>VAL-11, OP-05, OP-12, OP-13, OP-14.</b> The note names the part of the law that has no Lean
     ///   counterpart (<c>*C#-only in its representation clauses: …*</c>, <c>*C#-only for …*</c>). The index keeps the
     ///   plain <c>*(C#-only)*</c>; the note must go on naming a part, because <c>*C#-only by design.*</c> would claim
@@ -1031,6 +1227,12 @@ internal static class ConstitutionConsistency
     /// <summary>A law identifier: <c>VAL-01</c>, <c>CR-1</c>, <c>FORMAL-08</c>. Families do not follow from it (REF holds CR laws, CALL holds PAR laws).</summary>
     public const string LawIdPattern = "[A-Z]+-[0-9]+";
 
+    /// <summary>
+    /// The identifier of an open question: <c>Q-54</c> in the registry <c>open-questions.md</c>, <c>FD-F2</c> in the
+    /// formal-correspondence ledger. An Open note leads with it and the index suffix repeats it.
+    /// </summary>
+    public const string OpenQuestionIdPattern = "(?:Q-[0-9]+|FD-F[0-9]+)";
+
     // Keep an identifiable law in the diagnostic even when its heading or link failed the strict parser.
     private static readonly Regex LeadingId = new($@"^(?:### |- )\**\[?(?<id>{LawIdPattern})\b", RegexOptions.CultureInvariant);
 
@@ -1041,7 +1243,6 @@ internal static class ConstitutionConsistency
 
     private static readonly Regex OutcomeLinePattern = new(@"^\s*⇒", RegexOptions.CultureInvariant);
     private static readonly Regex FilledOutcomePattern = new(@"^\s*⇒\s*\S", RegexOptions.CultureInvariant);
-    private static readonly Regex QuestionPattern = new(@"\bQ-[0-9]+\b", RegexOptions.CultureInvariant);
     private static readonly Regex DatedNotePattern = new(@"^ {0,3}>\s*\*\*(?<lead>.*)$", RegexOptions.CultureInvariant);
     private static readonly Regex IsoDatePattern = new(@"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b", RegexOptions.CultureInvariant);
 
@@ -1093,8 +1294,8 @@ internal static class ConstitutionConsistency
 
     /// <summary>
     /// The laws and the index list the same families and laws, both ways: one entry per identifier, under the same
-    /// family, in the same order, with the exact Markdown title and a link to the law's own anchor. The status suffix
-    /// is compared separately, by <see cref="CheckMarkers"/>.
+    /// family, in the same order, with the exact Markdown title and a link to the law's own anchor. The scope and
+    /// Open suffixes are compared separately, by <see cref="CheckMarkers"/>.
     /// </summary>
     public static IReadOnlyList<ConstitutionFinding> CheckLawsAgainstIndex(ConstitutionDocument constitution, ConstitutionIndex index)
     {
@@ -1243,10 +1444,12 @@ internal static class ConstitutionConsistency
     }
 
     /// <summary>
-    /// The status suffix of an index entry is derived from the law-level note of its law, never from a question that
-    /// prose merely mentions: no note gives no marker, a C#-only note gives <c>*(C#-only)*</c>, and an Open note gives
-    /// <c>*(Open)*</c> or, when the note names one question, <c>*(Open Q-n)*</c>. The exceptions are
-    /// <paramref name="exceptions"/>.
+    /// The suffixes of an index entry are derived from the law-level notes of its law, each dimension on its own. The
+    /// scope note gives <c>*(C#-only)*</c>, and no scope note gives no scope suffix. The Open note gives
+    /// <c>*(Open)*</c> or, when it leads with an identifier, <c>*(Open Q-54)*</c> or <c>*(Open FD-F2)*</c>, and no Open
+    /// note gives no Open suffix. An identifier that prose, a link, a citation, parentheses or code merely mentions
+    /// gives nothing. A partial scope is checked the same way whether or not the law also carries an Open note. The
+    /// exceptions are <paramref name="exceptions"/>.
     /// </summary>
     public static IReadOnlyList<ConstitutionFinding> CheckMarkers(
         ConstitutionDocument constitution,
@@ -1259,97 +1462,85 @@ internal static class ConstitutionConsistency
 
         foreach (var law in constitution.DistinctLaws)
         {
-            string? expected = null;
-            var note = law.Note;
+            string? expectedScope = null;
+            string? expectedOpen = null;
+            var scopeNote = law.ScopeNote;
+            var openNote = law.OpenNote;
             var partialScope = exceptions.PartialScopes.TryGetValue(law.Id, out var scope) ? scope : null;
             if (law.IsRetired)
             {
-                expected = exceptions.RetiredIndexMarkers.TryGetValue(law.Id, out var kept) ? kept : null;
+                expectedScope = exceptions.RetiredIndexMarkers.TryGetValue(law.Id, out var kept) ? kept : null;
             }
-            else if (note is not null && note.Kind == ConstitutionNoteKind.Open)
+            else
             {
-                var questions = QuestionPattern.Matches(MaskCodeSpans(note.Text))
-                    .Select(static match => match.Value)
-                    .Distinct(StringComparer.Ordinal)
-                    .OrderBy(static question => question, StringComparer.Ordinal)
-                    .ToList();
-                if (questions.Count > 1)
-                {
-                    findings.Add(new ConstitutionFinding(
-                        constitutionFile,
-                        note.Index + 1,
-                        law.Id,
-                        ConstitutionProblem.OpenNoteNamesSeveralQuestions,
-                        "one question number, or none",
-                        string.Join(", ", questions)));
-                }
+                if (openNote is not null)
+                    expectedOpen = openNote.QuestionId is null ? "Open" : "Open " + openNote.QuestionId;
 
-                expected = questions.Count == 1 ? "Open " + questions[0] : "Open";
-            }
-            else if (note is not null)
-            {
-                expected = partialScope is null ? "C#-only" : partialScope.IndexMarker;
-                if (partialScope is null)
+                if (scopeNote is null)
                 {
-                    if (note.Kind == ConstitutionNoteKind.PartialCSharpOnly)
+                    if (partialScope is not null)
                     {
                         findings.Add(new ConstitutionFinding(
                             constitutionFile,
-                            note.Index + 1,
+                            law.HeadingIndex + 1,
+                            law.Id,
+                            ConstitutionProblem.PartialScopeLost,
+                            "a C#-only note that names the part of the law",
+                            "no C#-only note"));
+                    }
+                }
+                else if (partialScope is null)
+                {
+                    expectedScope = "C#-only";
+                    if (scopeNote.Kind == ConstitutionNoteKind.PartialCSharpOnly)
+                    {
+                        findings.Add(new ConstitutionFinding(
+                            constitutionFile,
+                            scopeNote.Index + 1,
                             law.Id,
                             ConstitutionProblem.UnregisteredPartialScope,
                             "*C#-only by design…*, or the law registered as a partial scope",
-                            $"*{note.Text}*"));
+                            $"*{scopeNote.Text}*"));
                     }
                 }
                 else
                 {
+                    expectedScope = partialScope.IndexMarker;
+
                     // Only LOOP-05 states the part in the reason after "by design". For all the others,
                     // a whole-law note loses the scope even when it supplies a reason of its own.
-                    if (partialScope.NotePhrase is null && note.Kind != ConstitutionNoteKind.PartialCSharpOnly)
+                    if (partialScope.NotePhrase is null && scopeNote.Kind != ConstitutionNoteKind.PartialCSharpOnly)
                     {
                         findings.Add(new ConstitutionFinding(
                             constitutionFile,
-                            note.Index + 1,
+                            scopeNote.Index + 1,
                             law.Id,
                             ConstitutionProblem.PartialScopeLost,
                             "a note that names the C#-only part of the law",
-                            $"*{note.Text}*"));
+                            $"*{scopeNote.Text}*"));
                     }
 
-                    if (partialScope.NotePhrase is { } phrase && !note.Text.Contains(phrase, StringComparison.Ordinal))
+                    if (partialScope.NotePhrase is { } phrase && !scopeNote.Text.Contains(phrase, StringComparison.Ordinal))
                     {
                         findings.Add(new ConstitutionFinding(
                             constitutionFile,
-                            note.Index + 1,
+                            scopeNote.Index + 1,
                             law.Id,
                             ConstitutionProblem.PartialScopeLost,
                             $"a note that keeps '{phrase}'",
-                            $"*{note.Text}*"));
+                            $"*{scopeNote.Text}*"));
                     }
                 }
             }
 
-            if (partialScope is not null && !law.IsRetired && (note is null || note.Kind == ConstitutionNoteKind.Open))
-            {
-                findings.Add(new ConstitutionFinding(
-                    constitutionFile,
-                    law.HeadingIndex + 1,
-                    law.Id,
-                    ConstitutionProblem.PartialScopeLost,
-                    "a C#-only note that names the part of the law",
-                    "no C#-only note"));
-            }
-
-            if (!index.EntriesById.TryGetValue(law.Id, out var entry) || expected == entry.Marker)
+            if (!index.EntriesById.TryGetValue(law.Id, out var entry))
                 continue;
 
-            var problem = entry.Marker is null
-                ? ConstitutionProblem.MissingMarker
-                : expected is null
-                    ? ConstitutionProblem.UnexpectedMarker
-                    : ConstitutionProblem.MarkerMismatch;
-            findings.Add(new ConstitutionFinding(indexFile, entry.Index + 1, law.Id, problem, MarkerText(expected), MarkerText(entry.Marker)));
+            AddMarkerDifference(findings, indexFile, entry, expectedScope, entry.Scope, "scope");
+
+            // An Open note whose lead could not be read was reported by the reader, and nothing is derived from it.
+            if (openNote is null or { LeadIsReadable: true })
+                AddMarkerDifference(findings, indexFile, entry, expectedOpen, entry.Open, "Open");
         }
 
         // An exception stays only while the law it names still needs it.
@@ -1842,11 +2033,40 @@ internal static class ConstitutionConsistency
         return first;
     }
 
-    public static string Shorten(string text)
-        => text.Length <= 160 ? text : text[..160] + "…";
+    public static string Shorten(string text, int limit = 160)
+        => text.Length <= limit ? text : text[..limit] + "…";
 
-    private static string MarkerText(string? marker)
-        => marker is null ? "no marker" : $"*({marker})*";
+    /// <summary>
+    /// One dimension of an entry against its law: <paramref name="dimension"/> is <c>scope</c> or <c>Open</c>, and a
+    /// missing, an extra and a different suffix are three problems.
+    /// </summary>
+    private static void AddMarkerDifference(
+        List<ConstitutionFinding> findings,
+        string indexFile,
+        ConstitutionIndexEntry entry,
+        string? expected,
+        string? actual,
+        string dimension)
+    {
+        if (expected == actual)
+            return;
+
+        var problem = actual is null
+            ? ConstitutionProblem.MissingMarker
+            : expected is null
+                ? ConstitutionProblem.UnexpectedMarker
+                : ConstitutionProblem.MarkerMismatch;
+        findings.Add(new ConstitutionFinding(
+            indexFile,
+            entry.Index + 1,
+            entry.Id,
+            problem,
+            MarkerText(expected, dimension),
+            MarkerText(actual, dimension)));
+    }
+
+    private static string MarkerText(string? marker, string dimension)
+        => marker is null ? $"no {dimension} marker" : $"*({marker})*";
 
     private static void AddDatedChangeNotes(MarkdownLines lines, int introductionEnd, List<ConstitutionFinding> findings)
     {

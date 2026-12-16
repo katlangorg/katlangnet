@@ -16,15 +16,28 @@ Where this document and another source differ, this order decides, strongest fir
 3. `dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md` for change classification and decision records, and `docs/design/formal-correspondence-ledger.md` for the status of every proof claim.
 4. This document.
 
-Implementation behavior alone never settles intent, and neither does the oldest wording. Where intent cannot be established, a rule carries an *Open* marker naming its question in `open-questions.md`.
+Implementation behavior alone never settles intent, and neither does the oldest wording. Where intent cannot be established, a law carries an *Open* note that states the question. Use the identifier assigned in `open-questions.md` (`Q-n`) or `docs/design/formal-correspondence-ledger.md` (`FD-Fn`), where `n` is one or more decimal digits.
 
 ## How to read
 
 - **Laws.** Each law has a stable identifier. A retired identifier stays as a one-line stub. Identifiers `NEED-nn` and `CR-n` are the laws formerly held in annexes.
-- **Layout.** In each active law the rule follows the heading and any scope marker or *Open* note. **Qualifications**, **Examples** and **Related laws** follow in that order where needed. Short examples can stay beside the clauses they illustrate. *Evidence* pointers identify supporting records.
+- **Layout.** In each active law the heading is followed by an optional scope note and then an optional *Open* note, each in its own paragraph. The rule follows them. **Qualifications**, **Examples** and **Related laws** follow in that order where needed. Short examples can stay beside the clauses they illustrate. *Evidence* pointers identify supporting records.
 - **Obligations.** Bullets, ordered steps, numbered or lettered clauses and tables can all state binding rules. **Qualifications** set out exceptions, boundaries and scope limits and are equally binding. A condition on a single step, row or branch stays with it. Examples illustrate the law. If an example appears to conflict with the rule or a qualification, the rule or qualification governs.
-- **Markers.** A law with no marker is Current. *C#-only by design* means the law or the specified part of it has no Lean counterpart (FORMAL-03). An *Open* note identifies the exact question that remains unsettled.
-- **Index.** When adding or retiring a law or changing its heading or marker, update the [law index](constitution-summary.md) in the same edit. Each law's anchor precedes its heading and uses `law-` followed by the identifier in lower case, as in `#law-val-11`. It stays the same when the title changes.
+- **Markers.** Scope and *Open* status are independent. A law can carry either note, both or neither. A law with neither is Current.
+  - **Scope.** *C#-only by design* means the law, or the part the note specifies, has no Lean counterpart (FORMAL-03). The note records that C# qualification and nothing else. Its absence makes no claim about proof coverage, which the formal-correspondence ledger records (FORMAL-07).
+  - **Open.** Only the question named in the *Open* note is unsettled. The stated current behavior still applies. For a registered question, write one plain identifier, a spaced em dash and the question, as in `*Open: Q-54 — whether …*` or `*Open: FD-F2 — which …*`. For an unnumbered question, write `*Open: whether …*`.
+  - Only the identifier in that leading position gives the law its question. An identifier mentioned anywhere else (in prose, a link, a citation, parentheses or code) confers no status.
+  - The index repeats a law's notes as suffixes after its exact Markdown title, in the same order.
+
+    | Law notes in order | Index suffixes |
+    | --- | --- |
+    | Neither | None |
+    | `*C#-only by design.*` | `*(C#-only)*` |
+    | `*Open: whether …*` | `*(Open)*` |
+    | `*C#-only by design.*` then `*Open: FD-F2 — …*` | `*(C#-only)* *(Open FD-F2)*` |
+
+  - A note that names a C#-only part keeps its wording in the law. The index shows `*(C#-only)*` or a short qualified form such as `*(C#-only: non-integral count rejection)*`.
+- **Index.** When adding or retiring a law or changing its heading or either note, update the [law index](constitution-summary.md) in the same edit. Each law's anchor precedes its heading and uses `law-` followed by the identifier in lower case, as in `#law-val-11`. It stays the same when the title changes.
 - **Examples.** A fenced program is followed by `⇒` and its outcome on the public engine: `S[…]` for a sequence or several root rows, `L[…]` for a list, `'text'` for a string, or an error kind. In running text, ` / ` separates the lines of a program. `trace(x)` and `tock()` are host operations configured for these examples: `trace` records and returns `x`, and `tock` counts. Random examples run with seed 42.
 - **Error kinds** are the public `KatLangErrorCode` names, unless a law names a Lean constructor.
 - **Provenance.** Dated decision history is not repeated here. It is in `decision-lineages.md`, `issue-ledger.md` and `constitution-review-log.md`. The registry of open questions and past violations is `open-questions.md`.
@@ -32,7 +45,7 @@ Implementation behavior alone never settles intent, and neither does the oldest 
 - **Changing a law.** Keep these updates in one patch.
   1. Edit the law that owns the meaning. Review dependent laws, qualifications, examples and cross-references. Refer briefly to the owner wherever it already gives the full rule.
   2. Keep the identifier and anchor through title changes. Give new laws unused identifiers. Retire a law in place with a one-line stub naming its successor where applicable. Never reuse an identifier. Update the law index as described under **Index**.
-  3. Preserve the exact scope of C#-only clauses and unresolved questions (see **Markers**). Reconcile the change with `open-questions.md` and the relevant decision records. Put dated explanations and evidence in the review log (see **Change notes**). Link current findings to tracked tests or Lean declarations.
+  3. Preserve the exact scope of C#-only clauses and unresolved questions (see **Markers**). Update each note and its index suffix independently. When a decision settles a question, remove the *Open* note and suffix and keep any applicable scope qualification. Reconcile the change with `open-questions.md`, the formal-correspondence ledger and the relevant decision records. Put dated explanations and evidence in the review log (see **Change notes**). Link current findings to tracked tests or Lean declarations.
   4. Follow [Authority](#authority). Check meaning against `lean/KatLang.lean` where modeled and the relevant tracked evidence elsewhere. Keep implementation details in `docs/design/language-rules/`, alignment decisions in `dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md` and proof status in `docs/design/formal-correspondence-ledger.md`.
 - **Review.** The [automated checks](../testing-and-validation.md#subsystem-coverage-map) compare the laws with the index and check structure and links. Compare the patch with the pre-edit documents and the owning rule. Look for a law deleted from both files, a qualification narrowed without authority or a plausible but incorrect outcome. All three can escape the checks.
 
@@ -43,7 +56,7 @@ This document covers language semantics. The areas below are deliberately outsid
 1. **Presentation.** Message text, arity payload numbers, context frames, argument blame, synthetic-frame transparency, receiver-aware diagnostics, suggestions and provenance notes, rendered names, bounded diagnostic lists, spans and coordinate spaces, which diagnostic code a malformed form reports and how often, display text of rows and collections, the host decimal-places API, and output formatters. *Residue:* the error kind (RUN-07, FORMAL-06); presentation is not meaning (RUN-06); `.string` text, which is a value (OP-14, DOT-08); lowercase Boolean display (BOOL-01).
 2. **Host policy and protection.** Limit values and their calibration, which resource verdict fires on which route, parser budgets, structural preflight, the stack backstop, traversal of deep or shared values, source-processing limits, module count and splice charging, cancellation observation points, and the mechanism that makes limits terminal. *Residue:* RUN-03 and RUN-01.
 3. **Mechanisms whose only law is transparency.** Planned loops and their eligibility gates, pipeline fusion, async twins and routing, operational counters, planning memos, cache-key representation, front-end sharing structures, binder duplication, lookup twins, and the front end's pass staging. *Residue:* RUN-01, RES-09, FORMAL-05.
-4. **Host-built shapes outside the source-reachable core.** `Expr.SequenceConstruct`, single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, the redundant-singleton clause of the truth view, host exposure metadata that contradicts a property's reads, `EmptySequence` depth, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08.
+4. **Host-built shapes outside the source-reachable core.** `Expr.SequenceConstruct`, single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, host exposure metadata that contradicts a property's reads, `EmptySequence` depth, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08. Whether source can supply a redundant singleton to the truth view internally remains open (Q-54, [BOOL-02](#law-bool-02)).
 5. **API, packaging, CLI and process.** The public API layering and baseline, closed hierarchies, `RunResult` projections, host-level immutability, host-atom projections, host-operation API details, the downloader contract, CLI flags, release and CI workflows, validation levels and regeneration flags.
 6. **Library surface details.** The exact builtin and Math inventory and parameter names, transcendental accuracy, the near-one power band, quantum propagation of arithmetic, `round`'s digit rules, NaN placement in `order`, range-bound canonicalization, which equal `min`/`max` representative is returned, the PRNG algorithm and cross-version stream stability. *Residue:* OP-07, OP-11, COLL-01, RAND-01 to RAND-03.
 7. **Editor and tooling.** Hover, references, completion ranking, classification, module provenance collection, recovery binders, and the representation of scope-visibility views. *Residue:* RES-09.
@@ -1401,6 +1414,7 @@ Both graced dot forms are `(t, a)`.
   1. Use the level's own written or inferred parameter `n` if present.
   2. Otherwise use the nearest enclosing parameter `n` the walk reaches. This may be a written or inferred parameter, a clause-branch binder or an inferred input of the never-called root. A nearer property stops the walk. Neither it nor a structural member, opened name, module member or builtin supplies `n`.
   3. If no parameter supplies `n`, an inferring level adds one forwarded input under [PAR-05](#law-par-05).
+- These steps settle lookup by name. If step 2 finds an enclosing parameter and a differently named collector can also supply the group by shape, precedence remains open (FD-F2). See [FWD-02](#law-fwd-02).
 - A closed level can use only existing bindings. [FWD-02](#law-fwd-02) explains how the synthesized call passes them and when a single collecting stream can supply a group by shape. If any capture still lacks a source, even a collecting capture, the closed formula keeps the bare reference ([PAR-04](#law-par-04)).
 - **One binding per name.** Lifting is transitive through siblings. The same binding supplies every occurrence within a callee, across groups, beside a collector or across callees. This applies to `P(x, x)`, `P(x, y, x)`, `P((x, a), x)`, `P((x, y), (z, x))`, `P((x, *rest), x)`, `P(x, *rest, x)` and `P((x, x))`. Thus `D = P + 1` over `P(x, x)` means `D(x) = P(x, x) + 1`, just as `H = F + G` over `F(x)` and `G(x)` means `H(x) = F(x) + G(x)`.
 - Each repeated occurrence receives the same complete binding (CALL-06, NEED-08). A value therefore satisfies PAT-09's equality constraint by construction. A callable-only binding or a failed demand behaves exactly as in the written `Same(x) = P(x, x)`. Repetition changes neither a role nor the closed-list or root rules.
@@ -2635,7 +2649,7 @@ With only the final row changed to `others[0]`, the program is `DivisionByZero` 
 
 ### VAR-06 — Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation
 
-*Open: whether a count mismatch with a literal right-hand side should be a front-end error (Q-70, post-release backlog).*
+*Open: Q-70 — whether a count mismatch with a literal right-hand side should be a front-end error (post-release backlog).*
 
 - **Targets.** Each deconstruction target is an ordinary property declared in the enclosing algorithm. It cannot be `public`, because the grammar has no public deconstruction form. A target whose name is already declared in that scope is `DuplicateProperty`.
 - **The right-hand side is a row of the enclosing body**, and the front end elaborates it that way. A synthetic source property only stores it; that property is no scope.
@@ -2712,6 +2726,8 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 
 *C#-only by design.*
 
+*Open: FD-F2 — which source wins when a formula's sole top-level collector can supply the callee's sole grouped collector by shape, the names differ and an enclosing parameter already binds the callee's collector name?*
+
 - **Reading the table.** Assume a named non-root definition with one written row and a statically resolved callable `F`. Check the body's inputs and the target's contract before interpreting the spelling.
 
 | You write | Meaning | Holds when | Law |
@@ -2743,7 +2759,10 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
   - A formula rebuilds the callee's full pattern around the selected bindings, even when every name was already supplied and the group added nothing to the caller's signature ([PAR-05](#law-par-05)). An empty pattern rebuilds as the corresponding empty structure.
 - **Forwarding by shape.** Only in a formula, a caller whose entire list is one top-level collector can supply a callee whose entire list is one grouped collecting stream, `((*xs))` or `([*xs])`, even when the names differ. For a source named `xs`, the calls are `H((xs*))` and `H([xs*])`. One sequence item becomes the item itself (VAL-03, PAT-06). The list keeps its boundary at every length.
   - With `C((*xs))`, `Use(*items) = [C][0]` calls `C((items*))`. The lone row `Use(*items) = C` requires a matching structural parameter and gives `UnforwardableParameter`.
-  - If the names differ and an enclosing parameter binds the callee's collector name, the precedence is unsettled. [Ledger FD-F2](../design/formal-correspondence-ledger.md#front-end-decisions-fd) records both readings. C# uses the caller's collector by shape. Lookup by name would use the enclosing binding.
+  - **Beside an enclosing binding.** [Ledger FD-F2](../design/formal-correspondence-ledger.md#front-end-decisions-fd) records both readings for the witness `by-shape-supply-beside-an-enclosing-binding`.
+    - C# currently supplies `Use`'s own `items` by shape. `Get([*xs]) = xs.count` / `Outer(*xs) = {` / `Use(*items) = [Get][0]` / `Use(3, 4)` / `}` / `Outer(1, 2, 3)` gives `2`.
+    - Lookup by name ([PAR-07](#law-par-07)) would supply `Outer`'s `xs`. Replacing `[Get][0]` with the explicit `[Get([xs*])][0]` gives `3`.
+    - Lean's `forwardingSource` answers the lookup by name only. It does not decide which source wins.
 - **Renaming.** [RES-01](#law-res-01) gives the rename guarantee (Q-44). An alias takes its target's new names with it. A written argument keeps its position. A rename on either side of forwarding by name can change the supplier.
   - A fixed parameter that loses its compatible supplier can give the front-end error `UnforwardableParameter`. If the caller no longer binds that name, an enclosing parameter can supply it. In the nested-scope example below, renaming `Local`'s `x` to `y` changes the result from `5` to `100`.
   - A collecting parameter with no binding of its name receives no arguments. If the row then forwards nothing, it stays the target's cached bare read. In RES-01's first pair, renaming `Coll`'s collector changes `[1, 2]` to `[]` without an error.
@@ -4824,14 +4843,14 @@ F(1 < 2), F(false), F(1), true == 1, [true, 1], (true), count((true, false))
 
 ### BOOL-02 — Only a Boolean has a truth value
 
-*Open: Q-54, whether the formal singleton clause of the truth view is reachable from source.*
+*Open: Q-54 — whether a redundant singleton sequence around a Boolean can reach the formal truth view internally from source.*
 
 - Every position that needs a condition reads the one Boolean view, which accepts a Boolean value and nothing else. The positions are the builtin `if` condition, each `filter` predicate result, the `while` continuation flag (the step's last output), every operand of `not` and `xor`, the left operand of `and` and `or`, and their right operand when it is evaluated (BOOL-04).
 - Everything else is rejected with `TypeMismatch`: numbers (0, nonzero, NaN), strings, `()`, lists (`[true]` included) and multi-item sequence values (`(true, true)` and `(true, ())` included).
 - There is no 0/nonzero truth, no first-atom flattening and no truth for collections. A predicate or flag must be exactly one Boolean value.
 
 **Qualifications**
-- The formal view also accepts a redundant singleton sequence around a Boolean. No canonical value has that shape (VAL-03), so the clause is defensive, for host-built non-canonical values only.
+- In `lean/KatLang.lean`, `Result.asBool?` normalizes a redundant singleton sequence around a Boolean before reading the Boolean. [VAL-03](#law-val-03) and [ledger row E-25](../design/formal-correspondence-ledger.md#evaluator-and-heap) concern canonical values under their stated premises. They alone do not settle which internal operands can reach that clause from source (Q-54).
 - `(true)` is accepted because it is the same node as `true`.
 - Where the flag sits and what `while` returns is LOOP-06. The callback shape of `filter` is HO-02 and HO-03.
 
@@ -7412,7 +7431,7 @@ A, A, R, R, randomInt(0, 1000)
 
 ### RUN-03 — Runtime protection is host policy: it may stop a run, never redefine it
 
-*Open: whether Lean's incomplete outcome stays a constructor of `Error` (Q-82). It is no resource limit and no language error, and no C# kind corresponds to it.*
+*Open: Q-82 — whether Lean's incomplete outcome stays a constructor of `Error`. It is no resource limit and no language error, and no C# kind corresponds to it.*
 
 - **An encountered resource-limit failure is terminal for the run.** A host limit can prevent a result. It can never turn one successful value into another.
 - Nothing evaluates after the refusal. No later argument, callee body, iteration, output row, memo read, CALLABLE projection, random draw or host operation runs. Neither forwarding, an arity verdict, an earlier ordinary failure nor a consumer’s choice can absorb or replace it.

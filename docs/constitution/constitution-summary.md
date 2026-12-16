@@ -2,8 +2,19 @@
 
 This index lists every law by family in the order of the [KatLang Semantic Constitution](constitution.md). Follow an identifier to the law's obligations, qualifications and examples in the Constitution, the one maintained edition.
 
-- **Markers.** An entry with no marker is Current. *(C#-only)* and *(Open)* are the markers explained under [How to read](constitution.md#how-to-read) in the Constitution. An *Open* marker carries its question number where it has one. A retired identifier keeps its entry, linked to its stub.
-- **Upkeep.** Keep titles and markers in sync with the Constitution in the same edit. Links use the stable identifier, so a change of title leaves the link intact.
+- **Markers.** An entry's suffixes repeat the notes of its law, as [How to read](constitution.md#how-to-read) in the Constitution explains. Scope and *Open* status are independent, so an entry can carry either suffix, both or neither. An entry with neither is Current. A retired identifier keeps its entry, linked to its stub.
+  - *(C#-only)* means the law or the part named in its scope note has no Lean counterpart. Follow the link for the precise scope, even when the label is short. A retired stub can retain this label in the index alone. Absence of the label makes no claim about proof coverage.
+  - *(Open)* limits uncertainty to the question named in the law. The stated current behavior still applies. Only a plain `Q-n` or `FD-Fn` identifier before a spaced em dash at the start of the question gives a numbered suffix such as *(Open Q-54)* or *(Open FD-F2)*. Other mentions are contextual.
+  - The suffixes follow the exact Markdown title in the order of the law's notes.
+
+    | Law notes in order | Index suffixes |
+    | --- | --- |
+    | Neither | None |
+    | `*C#-only by design.*` | `*(C#-only)*` |
+    | `*Open: whether …*` | `*(Open)*` |
+    | `*C#-only by design.*` then `*Open: FD-F2 — …*` | `*(C#-only)* *(Open FD-F2)*` |
+
+- **Upkeep.** Keep titles and both suffixes in sync with the Constitution in the same edit. Links use the stable identifier, so a change of title leaves the link intact.
 - **History.** The [review log](constitution-review-log.md) includes the [former opening notes](constitution-review-log.md#history-moved-2026-12-15). The companion records refer to this index as the summary.
 
 ## VAL — Value model: kinds, canonical forms, value boundaries and counts
@@ -99,7 +110,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver
 - **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation *(Open Q-70)*
 - **[FWD-01](constitution.md#law-fwd-01)** Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S
-- **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)*
+- **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)* *(Open FD-F2)*
 - **[FWD-03](constitution.md#law-fwd-03)** Whole-algorithm transport: an open body whose one row is a bare algorithm reference is a transparent reference when unbraced and a structural forwarding carrier when braced, and neither owns a zero-argument entry
 - **[FWD-04](constitution.md#law-fwd-04)** A runtime-target alias takes its callable from one binding cell in its declaring context. An identity of any arity is invoked freshly, absence leaves a value view, and a failure stays a failure
 

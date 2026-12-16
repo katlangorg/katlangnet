@@ -9,7 +9,9 @@ namespace KatLang.Tests.LanguageSpec;
 /// <list type="bullet">
 ///   <item>The laws and the index, both ways: families, identifiers, order, exact Markdown titles, anchors and
 ///   link targets, a retired law's own stub included.</item>
-///   <item>The index markers, derived from the law-level notes; the exceptions are documented in
+///   <item>The index suffixes, derived from the law-level notes as two independent facts: an optional scope note
+///   gives <c>*(C#-only)*</c>, and an optional Open note gives <c>*(Open)*</c> with the identifier the note leads
+///   with (<c>*Open: Q-54 — …*</c>, <c>*Open: FD-F2 — …*</c>). The scope exceptions are documented in
 ///   <see cref="ConstitutionMarkerExceptions.Live"/>.</item>
 ///   <item>Law structure: a rule for an active law, a single stub for a retired one, mergers that name a law and
 ///   end, and the order of <c>**Qualifications**</c>, <c>**Examples**</c> and <c>**Related laws**</c>.</item>
@@ -49,7 +51,7 @@ public class ConstitutionConsistencyTests
     public void IndexMarkers_FollowTheLawLevelNotes()
         => AssertNoFindings(
             ConstitutionConsistency.CheckMarkers(LiveConstitution(), LiveIndex(), ConstitutionMarkerExceptions.Live),
-            "An index marker and the note of its law disagree (exceptions: ConstitutionMarkerExceptions.Live)");
+            "A scope or Open marker of the index and the notes of its law disagree (scope exceptions: ConstitutionMarkerExceptions.Live)");
 
     [Fact]
     public void FencedPrograms_EachHaveOneOutcomeLine()
@@ -88,8 +90,15 @@ public class ConstitutionConsistencyTests
     /// A small Constitution in the live format. It holds what the checks must accept: a short law that only
     /// delegates, a table, an ordered clause, a named subpart, a program that contains headings, links, an anchor
     /// and an arrow line, inline KatLang that looks like a link, a fence that is no program, a merger chain, a
-    /// removal that is no merger, numbered and unnumbered Open notes, prose that merely mentions a question, a
-    /// dated fragment in a link, and the three kinds of marker exception.
+    /// removal that is no merger, prose that merely mentions a question, a dated fragment in a link, and the three
+    /// kinds of marker exception.
+    /// <para>
+    /// Scope and Open status in all four combinations: neither (VAL-01), a scope note alone (CALL-01, SUP-04), an
+    /// Open note alone (CR-1, CR-2) and both (FWD-02, OP-05). The Open notes cover both identifier families
+    /// (<c>Q-82</c>, <c>Q-71</c>, <c>FD-F2</c>), a numbered note that cites another identifier later (CR-1), an
+    /// unnumbered note that mentions a closed question (CR-2) and a partial scope beside an Open note (OP-05). Two
+    /// titles hold code that looks like a marker (SUP-04, SYN-01).
+    /// </para>
     /// </summary>
     private static readonly string ValidConstitution = """
         # Fixture Constitution
@@ -155,13 +164,49 @@ public class ConstitutionConsistencyTests
 
         - A rule.
 
+        ## SUP — Supply and forwarding
+
+        <a id="law-sup-04"></a>
+
+        ### SUP-04 — Stacked spread is composition: `E**` means `(E*)*`
+
+        *C#-only by design: placement is parser territory.*
+
+        - A rule.
+
+        <a id="law-fwd-02"></a>
+
+        ### FWD-02 — Bare forwarding is by name
+
+        *C#-only by design.*
+
+        *Open: FD-F2 — which source wins when both rules have one.*
+
+        - The rule states the current behavior.
+
+        <a id="law-op-05"></a>
+
+        ### OP-05 — Arithmetic is exact
+
+        *C#-only for the Decimal128 value model; the integer instance is shared with Lean.*
+
+        *Open: Q-71 — whether the rounding of the fixture is intended.*
+
+        - A rule.
+
+        <a id="law-syn-01"></a>
+
+        ### SYN-01 — An index suffix follows the title, as in `*(Open Q-7)*`
+
+        - A rule. In code, `*Open: Q-9 — not a note*` and `*(C#-only)*` are text.
+
         ## REF — Call references: `meta`
 
         <a id="law-cr-1"></a>
 
         ### CR-1 — META is a binder capability
 
-        *Open: whether the fixture is ever settled (Q-82). More text.*
+        *Open: Q-82 — whether the fixture is settled. Q-50 is only cited.*
 
         - The rule.
 
@@ -174,7 +219,7 @@ public class ConstitutionConsistencyTests
 
         ### CR-2 — Inert capture
 
-        *Open: an unnumbered question.*
+        *Open: whether descending ties are intended. Q-28 settled numeric equality and stays closed.*
 
         A delegation to [CR-1](#law-cr-1).
 
@@ -237,6 +282,13 @@ public class ConstitutionConsistencyTests
         - **[VAL-04](constitution.md#law-val-04)** (retired: merged into VAL-02)
         - **[VAL-11](constitution.md#law-val-11)** Representation *(C#-only)*
 
+        ## SUP — Supply and forwarding
+
+        - **[SUP-04](constitution.md#law-sup-04)** Stacked spread is composition: `E**` means `(E*)*` *(C#-only)*
+        - **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding is by name *(C#-only)* *(Open FD-F2)*
+        - **[OP-05](constitution.md#law-op-05)** Arithmetic is exact *(C#-only)* *(Open Q-71)*
+        - **[SYN-01](constitution.md#law-syn-01)** An index suffix follows the title, as in `*(Open Q-7)*`
+
         ## REF — Call references: `meta`
 
         - **[CR-1](constitution.md#law-cr-1)** META is a binder capability *(Open Q-82)*
@@ -254,19 +306,27 @@ public class ConstitutionConsistencyTests
         - **[LOOP-05](constitution.md#law-loop-05)** `repeat` invokes the step `count` times *(C#-only: non-integral count rejection)*
         """.ReplaceLineEndings("\n");
 
+    // The notes of the fixture that the marker tests edit, exactly as ValidConstitution writes them.
+    private const string ScopeNote = "*C#-only by design.*";
+    private const string IdentifiedNote = "*Open: FD-F2 — which source wins when both rules have one.*";
+    private const string NumberedNote = "*Open: Q-82 — whether the fixture is settled. Q-50 is only cited.*";
+    private const string UnnumberedNote = "*Open: whether descending ties are intended. Q-28 settled numeric equality and stays closed.*";
+    private const string PartialScopeNote = "*C#-only for the Decimal128 value model; the integer instance is shared with Lean.*";
+
     /// <summary>A companion record the fixture links to, with the explicit anchor its link names.</summary>
     private const string ReviewLog = "# Review log\n\n<a id=\"history-moved-2026-12-15\"></a>\n\n## Former opening notes\n";
 
     /// <summary>
     /// The fixture's marker exceptions, one of each kind the live table has: a retired law whose label is
-    /// index-only (LOOP-04), a partial scope with the plain marker (VAL-11), and a partial scope whose qualification
-    /// both documents keep (LOOP-05).
+    /// index-only (LOOP-04), a partial scope with the plain marker (VAL-11, and OP-05 beside an Open note), and a
+    /// partial scope whose qualification both documents keep (LOOP-05).
     /// </summary>
     private static readonly ConstitutionMarkerExceptions FixtureExceptions = new(
         new Dictionary<string, string>(StringComparer.Ordinal) { ["LOOP-04"] = "C#-only" },
         new Dictionary<string, ConstitutionPartialScope>(StringComparer.Ordinal)
         {
             ["VAL-11"] = new ConstitutionPartialScope("C#-only", null),
+            ["OP-05"] = new ConstitutionPartialScope("C#-only", null),
             ["LOOP-05"] = new ConstitutionPartialScope("C#-only: non-integral count rejection", "non-integral count"),
         });
 
@@ -281,9 +341,12 @@ public class ConstitutionConsistencyTests
 
         // The program of VAL-01 holds `## NOT — a family`, `### VAL-99 — not a law`, an anchor, two links and an
         // arrow line. None of them is a family, a law, an anchor, a link or an outcome.
-        Assert.Equal(["VAL", "REF", "CALL", "LOOP"], constitution.Families.Select(static family => family.Code));
+        Assert.Equal(["VAL", "SUP", "REF", "CALL", "LOOP"], constitution.Families.Select(static family => family.Code));
         Assert.Equal(
-            ["VAL-01", "VAL-02", "VAL-03", "VAL-04", "VAL-11", "CR-1", "CR-2", "CALL-01", "PAR-01", "LOOP-03", "LOOP-04", "LOOP-05"],
+            [
+                "VAL-01", "VAL-02", "VAL-03", "VAL-04", "VAL-11", "SUP-04", "FWD-02", "OP-05", "SYN-01", "CR-1", "CR-2",
+                "CALL-01", "PAR-01", "LOOP-03", "LOOP-04", "LOOP-05",
+            ],
             constitution.Laws.Select(static law => law.Id));
         Assert.Equal(constitution.Laws.Select(static law => law.AnchorId), constitution.Anchors.Select(static anchor => anchor.Id));
         Assert.DoesNotContain("law-val-55", ConstitutionConsistency.Fragments(constitution.Text));
@@ -318,13 +381,125 @@ public class ConstitutionConsistencyTests
         AssertNoFindings(CheckFixture(constitution.ReplaceLineEndings("\r\n"), ValidIndex), "A navigation or history link is reported");
     }
 
-    [Fact]
-    public void AQuestionNumberInAnInlineExample_DoesNotNumberAnOpenNote()
+    /// <summary>
+    /// Only the identifier that leads an Open note, before a spaced em dash, is the note's question. An identifier
+    /// in code, in parentheses, in a link, in a later citation or after a later dash leaves the note unnumbered, so
+    /// the entry keeps the plain <c>*(Open)*</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("*Open: whether the literal `'Q-42'` is accepted.*")]
+    [InlineData("*Open: whether the reverse is intended (Q-28 is closed).*")]
+    [InlineData("*Open: whether [Q-28](review-log.md) already covers descending ties.*")]
+    [InlineData("*Open: whether FD-F2 or Q-54 decides this — neither is its question.*")]
+    [InlineData("*Open: whether `Q-9 — text` in code is read.*")]
+    [InlineData("*Open: `Q-9 — text` is printed. Should the dash be escaped?*")]
+    [InlineData("*Open: `Q-28` is a literal. Should the order change?*")]
+    [InlineData("*Open: [Q-28](review-log.md) settled equality. Should the order change?*")]
+    [InlineData("*Open: (Q-28 is closed.) Should the order change?*")]
+    [InlineData("*Open: the design area is deferred, see audit finding A-1.*")]
+    public void AnIdentifierOutsideTheLeadingPosition_ConfersNoStatus(string note)
     {
-        var constitution = Change(ValidConstitution, "*Open: an unnumbered question.*",
-            "*Open: whether the literal `'Q-42'` is accepted.*");
+        var constitution = Change(ValidConstitution, UnnumberedNote, note);
 
-        AssertNoFindings(CheckFixture(constitution, ValidIndex), "An example supplied a question number");
+        AssertNoFindings(CheckFixture(constitution, ValidIndex), "A mention supplied a question identifier");
+        Assert.Null(ReadFixtureLaw(constitution, "CR-2").OpenNote!.QuestionId);
+    }
+
+    /// <summary>
+    /// Scope and Open status are read as two facts of a law and of its entry: absent, unnumbered and identified Open
+    /// notes are three states, a partial scope stays partial beside an Open note, and each note keeps its line.
+    /// </summary>
+    [Fact]
+    public void ScopeAndOpenStatus_AreReadIndependently_FromTheLawAndFromItsEntry()
+    {
+        var constitution = ConstitutionDocument.Read(ConstitutionConsistency.ConstitutionFile, ValidConstitution);
+        var index = ConstitutionIndex.Read(ConstitutionConsistency.IndexFile, ValidIndex);
+
+        Assert.Equal(
+            [
+                ("VAL-01", "none", "none", "none", "none"),
+                ("VAL-11", "PartialCSharpOnly", "none", "C#-only", "none"),
+                ("SUP-04", "WholeLawCSharpOnly", "none", "C#-only", "none"),
+                ("FWD-02", "WholeLawCSharpOnly", "FD-F2", "C#-only", "Open FD-F2"),
+                ("OP-05", "PartialCSharpOnly", "Q-71", "C#-only", "Open Q-71"),
+                ("SYN-01", "none", "none", "none", "none"),
+                ("CR-1", "none", "Q-82", "none", "Open Q-82"),
+                ("CR-2", "none", "unnumbered", "none", "Open"),
+                ("CALL-01", "WholeLawCSharpOnly", "none", "C#-only", "none"),
+                ("LOOP-04", "none", "none", "C#-only", "none"),
+                ("LOOP-05", "WholeLawCSharpOnly", "none", "C#-only: non-integral count rejection", "none"),
+            ],
+            new[] { "VAL-01", "VAL-11", "SUP-04", "FWD-02", "OP-05", "SYN-01", "CR-1", "CR-2", "CALL-01", "LOOP-04", "LOOP-05" }
+                .Select(id =>
+                {
+                    var law = constitution.LawsById[id];
+                    var entry = index.EntriesById[id];
+                    return (
+                        id,
+                        law.ScopeNote?.Kind.ToString() ?? "none",
+                        law.OpenNote is null ? "none" : law.OpenNote.QuestionId ?? "unnumbered",
+                        entry.Scope ?? "none",
+                        entry.Open ?? "none");
+                }));
+
+        // The rule starts after both notes, and each note keeps the line it was read from.
+        var forwarding = constitution.LawsById["FWD-02"];
+        Assert.Equal(LineNumber(ValidConstitution, static line => line == ScopeNote), forwarding.ScopeNote!.Index + 1);
+        Assert.Equal(LineNumber(ValidConstitution, static line => line == IdentifiedNote), forwarding.OpenNote!.Index + 1);
+        Assert.Equal("- The rule states the current behavior.", constitution.Text[forwarding.RuleStart]);
+
+        // Marker-like code in a title is title text: it is kept exactly and is never a suffix.
+        Assert.Equal("Stacked spread is composition: `E**` means `(E*)*`", index.EntriesById["SUP-04"].Title);
+        Assert.Equal("An index suffix follows the title, as in `*(Open Q-7)*`", index.EntriesById["SYN-01"].Title);
+        Assert.Equal(constitution.LawsById["SYN-01"].Title, index.EntriesById["SYN-01"].Title);
+    }
+
+    /// <summary>
+    /// Every combination of the two notes is valid, with ordinary blank lines around them, and each maps to its
+    /// suffixes in the same order. <paramref name="notes"/> replaces the two notes of FWD-02 and
+    /// <paramref name="suffixes"/> the two suffixes of its entry.
+    /// </summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("*C#-only by design.*\n\n", " *(C#-only)*")]
+    [InlineData("*C#-only by design: a reason.*\n\n", " *(C#-only)*")]
+    [InlineData("*Open: whether both rules apply.*\n\n", " *(Open)*")]
+    [InlineData("*Open: Q-9 — whether both rules apply.*\n\n", " *(Open Q-9)*")]
+    [InlineData("*Open: FD-F12 — whether both rules apply.*\n\n", " *(Open FD-F12)*")]
+    [InlineData("*C#-only by design.*\n\n*Open: whether both rules apply.*\n\n", " *(C#-only)* *(Open)*")]
+    [InlineData("*C#-only by design.*\n\n*Open: Q-9 — whether both rules apply.*\n\n", " *(C#-only)* *(Open Q-9)*")]
+    [InlineData("\n*C#-only by design: a reason.*\n\n\n*Open: FD-F2 — whether both rules apply.*\n\n\n", " *(C#-only)* *(Open FD-F2)*")]
+    public void EveryCombinationOfAScopeNoteAndAnOpenNote_IsAccepted_WithItsSuffixes(string notes, string suffixes)
+    {
+        var constitution = Change(ValidConstitution, ScopeNote + "\n\n" + IdentifiedNote + "\n\n", notes);
+        var index = Change(ValidIndex, "Bare forwarding is by name *(C#-only)* *(Open FD-F2)*", "Bare forwarding is by name" + suffixes);
+
+        AssertNoFindings(CheckFixture(constitution, index), "A valid combination of notes is reported");
+        Assert.Equal("- The rule states the current behavior.", constitution.Split('\n')[ReadFixtureLaw(constitution, "FWD-02").RuleStart]);
+    }
+
+    /// <summary>
+    /// A qualified scope keeps both of its pins when the law also carries an Open note: the index qualification and
+    /// the phrase its note must keep.
+    /// </summary>
+    [Fact]
+    public void AQualifiedScope_IsCheckedTheSameWay_BesideAnOpenNote()
+    {
+        const string note = "*C#-only by design: the rejection of a non-integral count (Decimal128 tier).*";
+        const string suffix = "*(C#-only: non-integral count rejection)*";
+        var constitution = Change(ValidConstitution, note, note + "\n\n*Open: Q-9 — whether a fractional count should round.*");
+        var index = Change(ValidIndex, suffix, suffix + " *(Open Q-9)*");
+        AssertNoFindings(CheckFixture(constitution, index), "A qualified scope beside an Open note is reported");
+
+        var drifted = Assert.Single(CheckFixture(constitution, Change(index, suffix, "*(C#-only)*")));
+        Assert.Equal(
+            (ConstitutionProblem.MarkerMismatch, "LOOP-05", suffix, "*(C#-only)*"),
+            (drifted.Problem, drifted.LawId ?? string.Empty, drifted.Expected, drifted.Actual));
+
+        var unpinned = Assert.Single(CheckFixture(Change(constitution, "the rejection of a non-integral count (Decimal128 tier)", "host policy"), index));
+        Assert.Equal(
+            (ConstitutionProblem.PartialScopeLost, "LOOP-05", "a note that keeps 'non-integral count'"),
+            (unpinned.Problem, unpinned.LawId ?? string.Empty, unpinned.Expected));
     }
 
     [Fact]
@@ -603,48 +778,98 @@ public class ConstitutionConsistencyTests
             "(retired: reason)", "(retired)"
         },
 
-        // ---- markers
+        // ---- markers: the Open dimension
         {
-            "a changed Open number", "index",
-            "*(Open Q-82)*", "*(Open Q-28)*",
+            "a later citation taken as the note's identifier", "index",
+            "*(Open Q-82)*", "*(Open Q-50)*",
             "constitution-summary.md", "CR-1", ConstitutionProblem.MarkerMismatch,
-            "*(Open Q-82)*", "*(Open Q-28)*"
+            "*(Open Q-82)*", "*(Open Q-50)*"
         },
         {
-            "an Open number dropped from the index", "index",
+            "an Open identifier dropped from the index", "index",
             "*(Open Q-82)*", "*(Open)*",
             "constitution-summary.md", "CR-1", ConstitutionProblem.MarkerMismatch,
             "*(Open Q-82)*", "*(Open)*"
         },
         {
-            "a number added to an unnumbered Open marker", "index",
-            "Inert capture *(Open)*", "Inert capture *(Open Q-50)*",
+            "a closed question the unnumbered note mentions, taken as its identifier", "index",
+            "Inert capture *(Open)*", "Inert capture *(Open Q-28)*",
             "constitution-summary.md", "CR-2", ConstitutionProblem.MarkerMismatch,
-            "*(Open)*", "*(Open Q-50)*"
+            "*(Open)*", "*(Open Q-28)*"
         },
         {
             "a question renumbered in the law's note only", "constitution",
-            "(Q-82). More text.*", "(Q-83). More text.*",
+            "*Open: Q-82 — whether", "*Open: Q-83 — whether",
             "constitution-summary.md", "CR-1", ConstitutionProblem.MarkerMismatch,
             "*(Open Q-83)*", "*(Open Q-82)*"
         },
         {
+            "an Open identifier of the other family", "index",
+            "*(Open FD-F2)*", "*(Open Q-2)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MarkerMismatch,
+            "*(Open FD-F2)*", "*(Open Q-2)*"
+        },
+        {
+            "an Open identifier dropped beside a scope marker", "index",
+            "*(C#-only)* *(Open FD-F2)*", "*(C#-only)* *(Open)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MarkerMismatch,
+            "*(Open FD-F2)*", "*(Open)*"
+        },
+        {
+            "the Open marker lost beside a kept scope marker", "index",
+            "Bare forwarding is by name *(C#-only)* *(Open FD-F2)*", "Bare forwarding is by name *(C#-only)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MissingMarker,
+            "*(Open FD-F2)*", "no Open marker"
+        },
+        {
+            "the Open note lost beside a kept scope note", "constitution",
+            ScopeNote + "\n\n" + IdentifiedNote + "\n\n", ScopeNote + "\n\n",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.UnexpectedMarker,
+            "no Open marker", "*(Open FD-F2)*"
+        },
+        {
+            "an Open marker for a question that prose only mentions", "index",
+            "Every value has `one` kind", "Every value has `one` kind *(Open Q-42)*",
+            "constitution-summary.md", "VAL-01", ConstitutionProblem.UnexpectedMarker,
+            "no Open marker", "*(Open Q-42)*"
+        },
+        {
+            "an Open marker on a law that states only its scope", "index",
+            "A call selects one callee *(C#-only)*", "A call selects one callee *(C#-only)* *(Open)*",
+            "constitution-summary.md", "CALL-01", ConstitutionProblem.UnexpectedMarker,
+            "no Open marker", "*(Open)*"
+        },
+
+        // ---- markers: the scope dimension
+        {
             "a scope marker lost from the index", "index",
             "A call selects one callee *(C#-only)*", "A call selects one callee",
             "constitution-summary.md", "CALL-01", ConstitutionProblem.MissingMarker,
-            "*(C#-only)*", "no marker"
+            "*(C#-only)*", "no scope marker"
         },
         {
             "a scope note lost from the law", "constitution",
             "*C#-only by design.*\n\n1. Step one.", "1. Step one.",
             "constitution-summary.md", "CALL-01", ConstitutionProblem.UnexpectedMarker,
-            "no marker", "*(C#-only)*"
+            "no scope marker", "*(C#-only)*"
         },
         {
-            "a marker for a question that prose only mentions", "index",
-            "Every value has `one` kind", "Every value has `one` kind *(Open Q-42)*",
-            "constitution-summary.md", "VAL-01", ConstitutionProblem.UnexpectedMarker,
-            "no marker", "*(Open Q-42)*"
+            "the scope marker lost beside a kept Open marker", "index",
+            "Bare forwarding is by name *(C#-only)* *(Open FD-F2)*", "Bare forwarding is by name *(Open FD-F2)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MissingMarker,
+            "*(C#-only)*", "no scope marker"
+        },
+        {
+            "the scope note lost beside a kept Open note", "constitution",
+            ScopeNote + "\n\n" + IdentifiedNote, IdentifiedNote,
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.UnexpectedMarker,
+            "no scope marker", "*(C#-only)*"
+        },
+        {
+            "a scope marker on a law that states only an open question", "index",
+            "Inert capture *(Open)*", "Inert capture *(C#-only)* *(Open)*",
+            "constitution-summary.md", "CR-2", ConstitutionProblem.UnexpectedMarker,
+            "no scope marker", "*(C#-only)*"
         },
         {
             "the qualification of a partial scope dropped from the index", "index",
@@ -677,22 +902,54 @@ public class ConstitutionConsistencyTests
             "*C#-only by design…*, or the law registered as a partial scope", "*C#-only for its first step.*"
         },
         {
+            "a partial scope widened beside a matching Open identifier", "constitution",
+            PartialScopeNote, "*C#-only by design: the Decimal128 value model.*",
+            "constitution.md", "OP-05", ConstitutionProblem.PartialScopeLost,
+            "a note that names the C#-only part of the law", "*C#-only by design: the Decimal128 value model.*"
+        },
+        {
+            "a partial scope note lost beside a kept Open note", "constitution",
+            PartialScopeNote + "\n\n", "",
+            "constitution.md", "OP-05", ConstitutionProblem.PartialScopeLost,
+            "a C#-only note that names the part of the law", "no C#-only note"
+        },
+        {
+            "a scope marker that drifts beside a matching Open identifier", "index",
+            "Arithmetic is exact *(C#-only)* *(Open Q-71)*", "Arithmetic is exact *(C#-only: Decimal128)* *(Open Q-71)*",
+            "constitution-summary.md", "OP-05", ConstitutionProblem.MarkerMismatch,
+            "*(C#-only)*", "*(C#-only: Decimal128)*"
+        },
+        {
             "the index-only label dropped from a retired entry", "index",
             "(retired: merged into LOOP-03) *(C#-only)*", "(retired: merged into LOOP-03)",
             "constitution-summary.md", "LOOP-04", ConstitutionProblem.MissingMarker,
-            "*(C#-only)*", "no marker"
+            "*(C#-only)*", "no scope marker"
         },
         {
             "a label added to a retired entry that has none", "index",
             "(retired: merged into VAL-01)", "(retired: merged into VAL-01) *(C#-only)*",
             "constitution-summary.md", "VAL-02", ConstitutionProblem.UnexpectedMarker,
-            "no marker", "*(C#-only)*"
+            "no scope marker", "*(C#-only)*"
         },
+
+        // ---- markers: the form and order of index suffixes
         {
             "a misspelled marker", "index",
             "*(Open Q-82)*", "*(Opne Q-82)*",
             "constitution-summary.md", "CR-1", ConstitutionProblem.MalformedMarker,
-            "*(C#-only)*, *(C#-only: scope)*, *(Open)* or *(Open Q-n)*", "*(Opne Q-82)*"
+            "*(C#-only)*, *(C#-only: scope)*, *(Open)*, *(Open Q-n)* or *(Open FD-Fn)*", "*(Opne Q-82)*"
+        },
+        {
+            "an Open marker with an identifier of no supported family", "index",
+            "*(Open FD-F2)*", "*(Open FD-2)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MalformedMarker,
+            "*(C#-only)*, *(C#-only: scope)*, *(Open)*, *(Open Q-n)* or *(Open FD-Fn)*", "*(Open FD-2)*"
+        },
+        {
+            "an Open marker that names two questions", "index",
+            "*(Open Q-82)*", "*(Open Q-82, Q-83)*",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.MalformedMarker,
+            "*(C#-only)*, *(C#-only: scope)*, *(Open)*, *(Open Q-n)* or *(Open FD-Fn)*", "*(Open Q-82, Q-83)*"
         },
         {
             "a marker without its asterisks", "index",
@@ -701,34 +958,212 @@ public class ConstitutionConsistencyTests
             "a marker written *(…)* after the title", "Inert capture (Open)"
         },
         {
+            "the Open marker before the scope marker", "index",
+            "*(C#-only)* *(Open FD-F2)*", "*(Open FD-F2)* *(C#-only)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MarkerOrder,
+            "the scope marker, then the Open marker", "*(Open FD-F2)* *(C#-only)*"
+        },
+        {
+            "a scope marker written twice", "index",
+            "*(C#-only)* *(Open FD-F2)*", "*(C#-only)* *(C#-only)* *(Open FD-F2)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.RepeatedMarker,
+            "one scope marker", "*(C#-only)* *(C#-only)* *(Open FD-F2)*"
+        },
+        {
+            "an Open marker written twice", "index",
+            "*(C#-only)* *(Open FD-F2)*", "*(C#-only)* *(Open FD-F2)* *(Open)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.RepeatedMarker,
+            "one Open marker", "*(C#-only)* *(Open FD-F2)* *(Open)*"
+        },
+        {
+            "a marker written before the title", "index",
+            "Bare forwarding is by name *(C#-only)* *(Open FD-F2)*", "*(Open FD-F2)* Bare forwarding is by name *(C#-only)*",
+            "constitution-summary.md", "FWD-02", ConstitutionProblem.MisplacedMarker,
+            "every marker after the title", "*(Open FD-F2)* Bare forwarding is by name"
+        },
+
+        // ---- markers: the form, order and place of law-level notes
+        {
             "a note in a form the markers cannot be derived from", "constitution",
-            "*Open: an unnumbered question.*", "*Open (unnumbered).*",
+            UnnumberedNote, "*Open (unnumbered).*",
             "constitution.md", "CR-2", ConstitutionProblem.MalformedNote,
-            "*C#-only by design.*, *C#-only by design: reason.*, *C#-only in|for part.* or *Open: question.*", "*Open (unnumbered).*"
+            "*C#-only by design.*, *C#-only by design: reason.*, *C#-only in|for part.*, *Open: question.* or *Open: ID — question.*", "*Open (unnumbered).*"
         },
         {
             "a note moved below the rule", "constitution",
-            "*Open: an unnumbered question.*\n\nA delegation to [CR-1](#law-cr-1).", "A delegation to [CR-1](#law-cr-1).\n\n*Open: an unnumbered question.*",
+            UnnumberedNote + "\n\nA delegation to [CR-1](#law-cr-1).", "A delegation to [CR-1](#law-cr-1).\n\n" + UnnumberedNote,
             "constitution.md", "CR-2", ConstitutionProblem.MisplacedNote,
-            "the note directly under the heading", "*Open: an unnumbered question.*"
+            "the note directly under the heading", UnnumberedNote
         },
         {
-            "an Open note that names two questions", "constitution",
-            "(Q-82). More text.*", "(Q-82, Q-83). More text.*",
-            "constitution.md", "CR-1", ConstitutionProblem.OpenNoteNamesSeveralQuestions,
-            "one question number, or none", "Q-82, Q-83"
+            "an extra note appended to a rule", "constitution",
+            "1. Step one.", "1. Step one. *Open: which source wins?*",
+            "constitution.md", "CALL-01", ConstitutionProblem.MisplacedNote,
+            "the note directly under the heading", "1. Step one. *Open: which source wins?*"
         },
         {
-            "a second law-level note", "constitution",
-            "*C#-only by design.*\n\n1. Step one.", "*C#-only by design.*\n\n*Open: a question.*\n\n1. Step one.",
-            "constitution.md", "CALL-01", ConstitutionProblem.SeveralNotes,
-            "one law-level note", "2 notes"
+            "a note inside the heading", "constitution",
+            "### CALL-01 — A call selects one callee", "### CALL-01 — A call selects one callee *Open: which source wins?*",
+            "constitution.md", "CALL-01", ConstitutionProblem.MisplacedNote,
+            "the note directly under the heading", "A call selects one callee *Open: which source wins?*"
         },
         {
-            "two markers on one entry", "index",
-            "Inert capture *(Open)*", "Inert capture *(Open)* *(C#-only)*",
-            "constitution-summary.md", "CR-2", ConstitutionProblem.MalformedMarker,
-            "one marker per entry", "*(Open)* *(C#-only)*"
+            "an index suffix in the law body", "constitution",
+            "1. Step one.", "1. Step one.\n\n*(Open)*",
+            "constitution.md", "CALL-01", ConstitutionProblem.MisplacedNote,
+            "the note directly under the heading", "*(Open)*"
+        },
+        {
+            "the Open note above the scope note", "constitution",
+            ScopeNote + "\n\n" + IdentifiedNote, IdentifiedNote + "\n\n" + ScopeNote,
+            "constitution.md", "FWD-02", ConstitutionProblem.NoteOrder,
+            "the C#-only note, then the Open note", "the Open note first"
+        },
+        {
+            "a second scope note", "constitution",
+            ScopeNote + "\n\n" + IdentifiedNote, ScopeNote + "\n\n*C#-only by design: stated again.*\n\n" + IdentifiedNote,
+            "constitution.md", "FWD-02", ConstitutionProblem.RepeatedNote,
+            "one C#-only note", "a second C#-only note"
+        },
+        {
+            "a second Open note", "constitution",
+            IdentifiedNote, IdentifiedNote + "\n\n*Open: whether a second question fits here.*",
+            "constitution.md", "FWD-02", ConstitutionProblem.RepeatedNote,
+            "one Open note", "a second Open note"
+        },
+        {
+            "two notes written as one paragraph", "constitution",
+            ScopeNote + "\n\n" + IdentifiedNote, ScopeNote + "\n" + IdentifiedNote,
+            "constitution.md", "FWD-02", ConstitutionProblem.NoteSharesParagraph,
+            "a blank line after the note", IdentifiedNote
+        },
+        {
+            "a note run into the rule", "constitution",
+            IdentifiedNote + "\n\n- The rule states", IdentifiedNote + "\n- The rule states",
+            "constitution.md", "FWD-02", ConstitutionProblem.NoteSharesParagraph,
+            "a blank line after the note", "- The rule states the current behavior."
+        },
+        {
+            "both notes present but no rule", "constitution",
+            "- The rule states the current behavior.\n\n", "",
+            "constitution.md", "FWD-02", ConstitutionProblem.ActiveLawWithoutRule,
+            "a rule or a delegation under the heading", "an empty law"
+        },
+
+        // ---- markers: the question an Open note leads with
+        {
+            "an identifier followed by a comma, not by the dash", "constitution",
+            "*Open: Q-82 — whether", "*Open: Q-82, whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "Q-82, whether the fixture is settled. Q-50 is only cited."
+        },
+        {
+            "a hyphen in place of the em dash", "constitution",
+            "*Open: Q-82 — whether", "*Open: Q-82 - whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "Q-82 - whether the fixture is settled. Q-50 is only cited."
+        },
+        {
+            "an identifier in parentheses", "constitution",
+            "*Open: Q-82 — whether", "*Open: (Q-82) — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "(Q-82)"
+        },
+        {
+            "an identifier written as a link", "constitution",
+            "*Open: Q-82 — whether", "*Open: [Q-82](review-log.md) — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "[Q-82](review-log.md)"
+        },
+        {
+            "an identifier written as code", "constitution",
+            "*Open: Q-82 — whether", "*Open: `Q-82` — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "`Q-82`"
+        },
+        {
+            "an identifier without its hyphen", "constitution",
+            "*Open: Q-82 — whether", "*Open: Q82 — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "Q82"
+        },
+        {
+            "a ledger identifier of no open-question family", "constitution",
+            "*Open: FD-F2 — which", "*Open: FD-2 — which",
+            "constitution.md", "FWD-02", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "FD-2"
+        },
+        {
+            "a nonnumeric question identifier with a plain Open suffix", "constitution",
+            UnnumberedNote, "*Open: Q-X — whether the order is intended.*",
+            "constitution.md", "CR-2", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "Q-X"
+        },
+        {
+            "a ledger prefix without digits with a plain Open suffix", "constitution",
+            UnnumberedNote, "*Open: FD-F — which source wins?*",
+            "constitution.md", "CR-2", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "FD-F"
+        },
+        {
+            "a separator without an identifier", "constitution",
+            UnnumberedNote, "*Open: — which source wins?*",
+            "constitution.md", "CR-2", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "— which source wins?"
+        },
+        {
+            "another record's identifier in the leading position", "constitution",
+            "*Open: Q-82 — whether", "*Open: A-1 — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.MalformedOpenId,
+            "*Open: Q-n — question* or *Open: FD-Fn — question*", "A-1"
+        },
+        {
+            "two identifiers in the leading position", "constitution",
+            "*Open: Q-82 — whether", "*Open: Q-82, Q-83 — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.ConflictingOpenIds,
+            "one question identifier", "Q-82, Q-83"
+        },
+        {
+            "a second identifier after the dash", "constitution",
+            "*Open: Q-82 — whether", "*Open: Q-82 — FD-F2 — whether",
+            "constitution.md", "CR-1", ConstitutionProblem.ConflictingOpenIds,
+            "one question identifier", "Q-82, FD-F2"
+        },
+        {
+            "an identifier with no question", "constitution",
+            NumberedNote, "*Open: Q-82.*",
+            "constitution.md", "CR-1", ConstitutionProblem.EmptyOpenQuestion,
+            "a question after Q-82 — ", "Q-82."
+        },
+        {
+            "an identifier and its dash with no question", "constitution",
+            NumberedNote, "*Open: Q-82 — ?*",
+            "constitution.md", "CR-1", ConstitutionProblem.EmptyOpenQuestion,
+            "a question after Q-82 — ", "?"
+        },
+        {
+            "a citation alone after an identifier", "constitution",
+            NumberedNote, "*Open: Q-82 — [Q-28](review-log.md).*",
+            "constitution.md", "CR-1", ConstitutionProblem.EmptyOpenQuestion,
+            "a question after Q-82 — ", "[Q-28](review-log.md)."
+        },
+        {
+            "a parenthesized citation alone", "constitution",
+            UnnumberedNote, "*Open: (Q-28).*",
+            "constitution.md", "CR-2", ConstitutionProblem.EmptyOpenQuestion,
+            "a question after Open:", "(Q-28)."
+        },
+        {
+            "an unnumbered note with no question", "constitution",
+            UnnumberedNote, "*Open: ?*",
+            "constitution.md", "CR-2", ConstitutionProblem.EmptyOpenQuestion,
+            "a question after Open:", "?"
+        },
+        {
+            "an Open note with nothing after its colon", "constitution",
+            UnnumberedNote, "*Open:*",
+            "constitution.md", "CR-2", ConstitutionProblem.EmptyOpenQuestion,
+            "a question after Open:", "nothing"
         },
 
         // ---- law structure
@@ -1157,6 +1592,9 @@ public class ConstitutionConsistencyTests
 
     private static IReadOnlyList<ConstitutionFinding> CheckFixture(string constitution, string index)
         => ConstitutionConsistency.CheckAll(constitution, index, FixtureExceptions, FixtureFiles(constitution, index));
+
+    private static ConstitutionLaw ReadFixtureLaw(string constitution, string id)
+        => ConstitutionDocument.Read(ConstitutionConsistency.ConstitutionFile, constitution).LawsById[id];
 
     /// <summary>The files a fixture can link to, all in memory.</summary>
     private static ConstitutionLinkResolver FixtureFiles(string constitution, string index)
