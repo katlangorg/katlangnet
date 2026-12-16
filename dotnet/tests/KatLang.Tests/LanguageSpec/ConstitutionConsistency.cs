@@ -84,10 +84,12 @@ internal static class ConstitutionProblem
     public const string MissingLinkTarget = "link leads to no file";
     public const string BrokenFragment = "link fragment resolves to nothing";
     public const string LinkTextNamesAnotherLaw = "link text names another law than its target";
+
+    // The wording guard of VAL-08 (ConstitutionConsistency.CheckRepeatedNameArityWording). No structural check reports these.
     public const string WordingCheckLawMissing = "law read by the wording check is missing";
-    public const string RepeatedNamePremiseMissing = "NEED-04 no longer states the premise VAL-08 restates";
+    public const string Need04WithoutArityMismatch = "NEED-04 no longer names ArityMismatch in its rule or qualifications";
     public const string ArityWithoutRepeatedNameCase = "VAL-08 reads ArityMismatch as cardinality without the repeated-name case";
-    public const string ArityQualificationMissing = "VAL-08 omits NEED-04's repeated-name case of ArityMismatch";
+    public const string Val08WithoutNeed04Reference = "VAL-08 no longer refers to NEED-04 in its rule or qualifications";
 }
 
 internal enum MarkdownLineKind
@@ -1209,14 +1211,55 @@ internal sealed record ConstitutionMarkerExceptions(
 }
 
 /// <summary>
+/// What the structural checks of one category found in one pair of documents, in stable order.
+/// <see cref="Summary"/> says what a finding of the category means, for a failure message.
+/// </summary>
+internal sealed record ConstitutionCategoryFindings(string Category, string Summary, IReadOnlyList<ConstitutionFinding> Findings);
+
+/// <summary>
+/// One structural analysis of a Constitution text and an index text, made by
+/// <see cref="ConstitutionConsistency.Analyze"/>: the two documents as they were read, once each, and every
+/// structural finding, once. <see cref="Categories"/> and <see cref="Findings"/> are two views of the same findings.
+/// An analysis is complete when it is built and is only read afterwards.
+/// </summary>
+internal sealed class ConstitutionAnalysis
+{
+    internal ConstitutionAnalysis(
+        ConstitutionDocument constitution,
+        ConstitutionIndex index,
+        IReadOnlyList<ConstitutionCategoryFindings> categories)
+    {
+        Constitution = constitution;
+        Index = index;
+        Categories = categories;
+        Findings = ConstitutionConsistency.InStableOrder(categories.SelectMany(static category => category.Findings));
+    }
+
+    public ConstitutionDocument Constitution { get; }
+
+    public ConstitutionIndex Index { get; }
+
+    /// <summary>Every registered category in registration order, a category with no finding included.</summary>
+    public IReadOnlyList<ConstitutionCategoryFindings> Categories { get; }
+
+    /// <summary>The findings of every category, in stable order.</summary>
+    public IReadOnlyList<ConstitutionFinding> Findings { get; }
+}
+
+/// <summary>
 /// The consistency checks of the KatLang Semantic Constitution (<c>docs/constitution/constitution.md</c>) and its law
-/// index (<c>constitution-summary.md</c>). Every check takes text and returns findings; none reads a file, runs a
-/// program or rewrites anything. <see cref="ConstitutionConsistencyTests"/> runs them on the two real documents and
-/// on in-memory fixtures.
+/// index (<c>constitution-summary.md</c>). <see cref="Analyze"/> is the one structural analysis: it reads each text
+/// once and runs every check of <see cref="StructuralChecks"/> on the pair. <see cref="ConstitutionConsistencyTests"/>
+/// reaches the two real documents and every in-memory fixture through it, so both are held to the same checks.
+/// Every check takes text and returns findings; none reads a file, runs a program or rewrites anything.
 /// <para>
 /// The checks compare structure. They cannot tell whether a rule, a qualification or an outcome is right: a law
 /// removed from both documents, a qualification narrowed without authority and a plausible but wrong outcome all
 /// pass, and are for the reviewer.
+/// </para>
+/// <para>
+/// <see cref="CheckRepeatedNameArityWording"/> is a separate guard of one known wording regression. It is no
+/// structural check, and <see cref="Analyze"/> does not run it.
 /// </para>
 /// </summary>
 internal static class ConstitutionConsistency
@@ -1268,11 +1311,76 @@ internal static class ConstitutionConsistency
         @"\buse\s+[""“”']?arity[""“”']?\s+for\s+supply\s+and\s+emitted[- ]slot\s+cardinality\s+only\b"
         + @"|\bArityMismatch\s+reports?\s+(?:a\s+)?cardinality\s+(?:failures?\s+)?only\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    private static readonly Regex UnequalPattern = new(@"\b(?:inequality|unequal|differ)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    private static readonly Regex RepeatedNamePattern = new(@"\b(?:NEED-04|repeated[- ]name(?:s)?)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-    /// <summary>Every structural check of the two documents, in stable order.</summary>
-    public static IReadOnlyList<ConstitutionFinding> CheckAll(
+    // Two identifiers, each whole: `BranchOutputArityMismatch` is another error and NEED-041 another law.
+    private static readonly Regex ArityMismatchIdentifier = new(@"\bArityMismatch\b", RegexOptions.CultureInvariant);
+    private static readonly Regex Need04Identifier = new(@"(?<![\w-])NEED-04\b", RegexOptions.CultureInvariant);
+
+    private const string Need04Anchor = "#law-need-04";
+
+    /// <summary>What a structural check reads: the pair as it was read, the marker exceptions and the link targets of one analysis.</summary>
+    private sealed record StructuralInputs(
+        ConstitutionDocument Constitution,
+        ConstitutionIndex Index,
+        ConstitutionMarkerExceptions Exceptions,
+        LinkTargets Links);
+
+    /// <summary>One entry of <see cref="StructuralChecks"/>: a category, what a finding of it means, and its checks.</summary>
+    private sealed record StructuralCheck(string Category, string Summary, Func<StructuralInputs, IEnumerable<ConstitutionFinding>> Find);
+
+    /// <summary>
+    /// THE list of structural checks, by category. <see cref="Analyze"/> runs every entry on the pair it is given,
+    /// and the tests reach the live documents and every fixture through <see cref="Analyze"/> alone. A new check is
+    /// therefore registered here and nowhere else: add it to the function of the category it belongs to, or add an
+    /// entry with a category and a summary of its own. The live theory takes its rows from
+    /// <see cref="StructuralCategories"/>, so a new category is asserted on the live documents without a test edit.
+    /// <para>
+    /// The wording guard of VAL-08 (<see cref="CheckRepeatedNameArityWording"/>) is deliberately not an entry: a
+    /// structurally valid pair need not hold VAL-08 or NEED-04.
+    /// </para>
+    /// </summary>
+    private static readonly StructuralCheck[] StructuralChecks =
+    [
+        new(
+            "Constitution structure",
+            "The Constitution is not well formed (fences, family and law headings, anchors, retired stubs, law-level notes, sections, mergers)",
+            static inputs => inputs.Constitution.Findings),
+        new(
+            "laws and index",
+            "The law index and the Constitution disagree",
+            static inputs => inputs.Index.Findings.Concat(CheckLawsAgainstIndex(inputs.Constitution, inputs.Index))),
+        new(
+            "markers",
+            "A scope or Open marker of the index and the notes of its law disagree (scope exceptions: ConstitutionMarkerExceptions.Live)",
+            static inputs => CheckMarkers(inputs.Constitution, inputs.Index, inputs.Exceptions)),
+        new(
+            "examples",
+            "A fenced program and its outcome line are not paired",
+            static inputs => CheckExamples(inputs.Constitution, inputs.Index)),
+        new(
+            "history and single index",
+            "History or a second index returned to the reading documents",
+            static inputs => CheckHistoryAndSingleIndex(inputs.Constitution, inputs.Index)),
+        new(
+            "links",
+            "A relative link of a reading document does not resolve",
+            static inputs => CheckLinks(inputs.Constitution, inputs.Index, inputs.Links)),
+    ];
+
+    /// <summary>The categories of <see cref="StructuralChecks"/>, in registration order.</summary>
+    public static IEnumerable<string> StructuralCategories => StructuralChecks.Select(static check => check.Category);
+
+    /// <summary>
+    /// The structural analysis of one pair of documents. Each text is read once, every entry of
+    /// <see cref="StructuralChecks"/> runs once on the pair that was read, and each finding is kept once, under its
+    /// category and in the aggregate. Both readers report whatever the other found: a malformed Constitution does
+    /// not hide the findings of the index, nor the reverse.
+    /// <para>
+    /// Nothing is remembered between calls. A pair is analyzed with its own <paramref name="exceptions"/> and its
+    /// own <paramref name="resolveLink"/>, which is asked once for each path the pair links to.
+    /// </para>
+    /// </summary>
+    public static ConstitutionAnalysis Analyze(
         string constitutionText,
         string indexText,
         ConstitutionMarkerExceptions exceptions,
@@ -1280,16 +1388,16 @@ internal static class ConstitutionConsistency
     {
         var constitution = ConstitutionDocument.Read(ConstitutionFile, constitutionText);
         var index = ConstitutionIndex.Read(IndexFile, indexText);
-        var findings = new List<ConstitutionFinding>();
-        findings.AddRange(constitution.Findings);
-        findings.AddRange(index.Findings);
-        findings.AddRange(CheckLawsAgainstIndex(constitution, index));
-        findings.AddRange(CheckMarkers(constitution, index, exceptions));
-        findings.AddRange(CheckExamples(constitution, index));
-        findings.AddRange(CheckHistoryAndSingleIndex(constitution, index));
-        findings.AddRange(CheckLinks(constitution.Text, resolveLink, line => constitution.LawAt(line)?.Id));
-        findings.AddRange(CheckLinks(index.Text, resolveLink, index.EntryIdAt));
-        return InStableOrder(findings);
+        var links = new LinkTargets(resolveLink, (constitutionText, constitution.Text), (indexText, index.Text));
+        var inputs = new StructuralInputs(constitution, index, exceptions, links);
+        var categories = new ConstitutionCategoryFindings[StructuralChecks.Length];
+        for (var position = 0; position < categories.Length; position++)
+        {
+            var check = StructuralChecks[position];
+            categories[position] = new ConstitutionCategoryFindings(check.Category, check.Summary, InStableOrder(check.Find(inputs)));
+        }
+
+        return new ConstitutionAnalysis(constitution, index, Array.AsReadOnly(categories));
     }
 
     /// <summary>
@@ -1297,7 +1405,7 @@ internal static class ConstitutionConsistency
     /// family, in the same order, with the exact Markdown title and a link to the law's own anchor. The scope and
     /// Open suffixes are compared separately, by <see cref="CheckMarkers"/>.
     /// </summary>
-    public static IReadOnlyList<ConstitutionFinding> CheckLawsAgainstIndex(ConstitutionDocument constitution, ConstitutionIndex index)
+    private static IReadOnlyList<ConstitutionFinding> CheckLawsAgainstIndex(ConstitutionDocument constitution, ConstitutionIndex index)
     {
         var findings = new List<ConstitutionFinding>();
         var constitutionFile = constitution.Text.File;
@@ -1451,7 +1559,7 @@ internal static class ConstitutionConsistency
     /// gives nothing. A partial scope is checked the same way whether or not the law also carries an Open note. The
     /// exceptions are <paramref name="exceptions"/>.
     /// </summary>
-    public static IReadOnlyList<ConstitutionFinding> CheckMarkers(
+    private static IReadOnlyList<ConstitutionFinding> CheckMarkers(
         ConstitutionDocument constitution,
         ConstitutionIndex index,
         ConstitutionMarkerExceptions exceptions)
@@ -1578,9 +1686,10 @@ internal static class ConstitutionConsistency
     /// <summary>
     /// Every fenced <c>katlang</c> program is followed, on the line after its closing fence, by <c>⇒</c> and a
     /// nonempty outcome; an outcome line follows exactly one program. Nothing is run and no outcome is inferred. An
-    /// inline illustration (<c>⇒</c> inside a line of running text) is not an outcome line and is left alone.
+    /// inline illustration (<c>⇒</c> inside a line of running text) is not an outcome line and is left alone. The
+    /// Constitution must hold at least one program; the index need not hold any.
     /// </summary>
-    public static IEnumerable<ConstitutionFinding> CheckExamples(ConstitutionDocument constitution, ConstitutionIndex index)
+    private static IEnumerable<ConstitutionFinding> CheckExamples(ConstitutionDocument constitution, ConstitutionIndex index)
         => CheckExamples(constitution.Text, line => constitution.LawAt(line)?.Id, requirePrograms: true)
             .Concat(CheckExamples(index.Text, index.EntryIdAt, requirePrograms: false));
 
@@ -1650,7 +1759,7 @@ internal static class ConstitutionConsistency
     /// text is legal. Look for repeated index entries even if a table or the linked index is pasted after the
     /// final law. A single navigation link and ordinary cross-references in the body of a law are legal.
     /// </summary>
-    public static IReadOnlyList<ConstitutionFinding> CheckHistoryAndSingleIndex(ConstitutionDocument constitution, ConstitutionIndex index)
+    private static IReadOnlyList<ConstitutionFinding> CheckHistoryAndSingleIndex(ConstitutionDocument constitution, ConstitutionIndex index)
     {
         var findings = new List<ConstitutionFinding>();
         AddDatedChangeNotes(constitution.Text, constitution.IntroductionEnd, findings);
@@ -1698,9 +1807,9 @@ internal static class ConstitutionConsistency
     }
 
     /// <summary>
-    /// Relative links of one reading document. A path is resolved against the document's directory by
-    /// <paramref name="resolveLink"/>; a link with a scheme (<c>https:</c>) is outside the scan. A fragment is
-    /// resolved when its target is this document or another Markdown file: it must be an explicit
+    /// Relative links of the two reading documents. A path is resolved against the documents' directory by the
+    /// analysis's <see cref="ConstitutionLinkResolver"/>; a link with a scheme (<c>https:</c>) is outside the scan. A
+    /// fragment is resolved when its target is the reading document or another Markdown file: it must be an explicit
     /// <c>&lt;a id&gt;</c> anchor or the slug of a heading there (<see cref="HeadingSlug"/>).
     /// <para>
     /// Limits of fragment coverage: the slug rule approximates the renderer's, and a heading whose text carries
@@ -1709,12 +1818,14 @@ internal static class ConstitutionConsistency
     /// from other documents into these two, and links inside the historical records, are not scanned.
     /// </para>
     /// </summary>
-    public static IReadOnlyList<ConstitutionFinding> CheckLinks(MarkdownLines lines, ConstitutionLinkResolver resolveLink, Func<int, string?> lawAt)
+    private static IEnumerable<ConstitutionFinding> CheckLinks(ConstitutionDocument constitution, ConstitutionIndex index, LinkTargets targets)
+        => CheckLinks(constitution.Text, targets, line => constitution.LawAt(line)?.Id)
+            .Concat(CheckLinks(index.Text, targets, index.EntryIdAt));
+
+    private static IReadOnlyList<ConstitutionFinding> CheckLinks(MarkdownLines lines, LinkTargets targets, Func<int, string?> lawAt)
     {
         var findings = new List<ConstitutionFinding>();
-        var ownFragments = Fragments(lines);
-        var targets = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
-        var missing = new HashSet<string>(StringComparer.Ordinal);
+        var ownFragments = targets.FragmentsOf(lines);
         var relativeLinks = 0;
 
         for (var index = 0; index < lines.Count; index++)
@@ -1779,17 +1890,7 @@ internal static class ConstitutionConsistency
                 }
                 else
                 {
-                    var relativePath = Uri.UnescapeDataString(path);
-                    if (!targets.TryGetValue(relativePath, out fragments) && !missing.Contains(relativePath))
-                    {
-                        var target = relativePath.StartsWith('/') ? null : resolveLink(relativePath);
-                        if (target is null)
-                            missing.Add(relativePath);
-                        else
-                            targets[relativePath] = fragments = target.MarkdownText is null ? null : Fragments(MarkdownLines.Read(relativePath, target.MarkdownText));
-                    }
-
-                    if (missing.Contains(relativePath))
+                    if (!targets.TryResolve(Uri.UnescapeDataString(path), out fragments))
                     {
                         findings.Add(new ConstitutionFinding(
                             lines.File,
@@ -1828,8 +1929,79 @@ internal static class ConstitutionConsistency
         => SchemePattern.IsMatch(destination) || destination.StartsWith("//", StringComparison.Ordinal);
 
     /// <summary>
-    /// NEED-04 makes an unequal counted value of a repeated name an ordinary binding ArityMismatch.
-    /// Check the premise and its restatement separately from the obsolete cardinality-only wording.
+    /// What the relative links of one analysis lead to. A path is resolved once, whichever document writes it, and a
+    /// Markdown text is read for its fragments once: a target whose text is one of the two reading documents answers
+    /// with the fragments of that document as the analysis read it. Nothing here outlives its analysis.
+    /// </summary>
+    private sealed class LinkTargets
+    {
+        private readonly ConstitutionLinkResolver _resolveLink;
+        private readonly (string Text, MarkdownLines Lines, HashSet<string> Fragments)[] _readingDocuments;
+
+        // A path that leads nowhere is kept too, so the resolver is asked once. A directory and a file that is not
+        // Markdown exist and have no fragments to resolve.
+        private readonly Dictionary<string, (bool Exists, HashSet<string>? Fragments)> _targets = new(StringComparer.Ordinal);
+
+        public LinkTargets(ConstitutionLinkResolver resolveLink, params (string Text, MarkdownLines Lines)[] readingDocuments)
+        {
+            _resolveLink = resolveLink;
+            _readingDocuments = [.. readingDocuments.Select(static document => (document.Text, document.Lines, Fragments(document.Lines)))];
+        }
+
+        /// <summary>The fragments of one of the two reading documents.</summary>
+        public HashSet<string> FragmentsOf(MarkdownLines lines)
+            => _readingDocuments.First(document => ReferenceEquals(document.Lines, lines)).Fragments;
+
+        /// <summary>
+        /// Resolves a path written in a link, and returns <c>false</c> when nothing exists there. A rooted path is
+        /// never resolved. <paramref name="fragments"/> is <c>null</c> for a target in which no fragment can be resolved.
+        /// </summary>
+        public bool TryResolve(string relativePath, out HashSet<string>? fragments)
+        {
+            if (!_targets.TryGetValue(relativePath, out var known))
+            {
+                var target = relativePath.StartsWith('/') ? null : _resolveLink(relativePath);
+                known = (target is not null, target?.MarkdownText is { } markdown ? FragmentsOfText(relativePath, markdown) : null);
+                _targets[relativePath] = known;
+            }
+
+            fragments = known.Fragments;
+            return known.Exists;
+        }
+
+        // The fragments of a text depend on the text alone, so equal text has the fragments already read.
+        private HashSet<string> FragmentsOfText(string relativePath, string text)
+        {
+            foreach (var document in _readingDocuments)
+            {
+                if (document.Text == text)
+                    return document.Fragments;
+            }
+
+            return Fragments(MarkdownLines.Read(relativePath, text));
+        }
+    }
+
+    /// <summary>
+    /// The wording guard of VAL-08, kept apart from the structural analysis: it reads a Constitution that is already
+    /// parsed, and <see cref="Analyze"/> does not run it. It guards one known regression, the reading of
+    /// <c>ArityMismatch</c> as a cardinality error only, which NEED-04 superseded. It establishes four facts and
+    /// nothing else:
+    /// <list type="number">
+    ///   <item>VAL-08 and NEED-04 are active laws. A missing or retired one is reported, never skipped.</item>
+    ///   <item>No rule or qualification clause of VAL-08 has the shape of a superseded cardinality-only statement
+    ///   (<see cref="StaleArityShape"/>), wrapped prose and quotation variants included. The finding keeps the line
+    ///   the clause starts on. Examples, outcome lines, fenced code, inline code and other laws are not scanned.</item>
+    ///   <item>A rule or qualification clause of VAL-08 refers to NEED-04 explicitly: by the plain identifier, as in
+    ///   <c>(NEED-04)</c>, or by a link to its anchor, <c>#law-need-04</c>.</item>
+    ///   <item>A rule or qualification clause of NEED-04 names the public error identifier <c>ArityMismatch</c>.</item>
+    /// </list>
+    /// The guard checks references and known obsolete phrases. It cannot establish the meaning of either law.
+    /// The executable evidence is the
+    /// <c>unequal-values</c> case of <c>RepeatedNameConstraintTests</c>
+    /// (<c>dotnet/tests/KatLang.Tests/RepeatedNameConstraintTests.cs</c>), where <c>P(x, x) = x</c> followed by
+    /// <c>P(7, 8)</c> gives <c>ArityMismatch</c>. Whether the two laws describe that behavior correctly
+    /// is for the reviewer. Nothing is evaluated here.
     /// </summary>
     public static IReadOnlyList<ConstitutionFinding> CheckRepeatedNameArityWording(ConstitutionDocument constitution)
     {
@@ -1847,20 +2019,17 @@ internal static class ConstitutionConsistency
         if (val08 is null || need04 is null || val08.IsRetired || need04.IsRetired)
             return findings;
 
-        if (!RuleClauses(lines, need04).Any(clause => clause.Text.Contains("ArityMismatch", StringComparison.Ordinal)
-            && UnequalPattern.IsMatch(clause.Text)))
+        if (!RuleClauses(lines, need04).Any(static clause => ArityMismatchIdentifier.IsMatch(LinkPattern.Replace(clause.Text, "${text}"))))
         {
             findings.Add(new ConstitutionFinding(lines.File, need04.HeadingIndex + 1, need04.Id,
-                ConstitutionProblem.RepeatedNamePremiseMissing, "the unequal repeated value gives ArityMismatch",
+                ConstitutionProblem.Need04WithoutArityMismatch, "the public error identifier ArityMismatch in the rule or qualifications of NEED-04",
                 "none: review VAL-08 and this check together"));
         }
 
-        var qualified = false;
+        var refersToNeed04 = false;
         foreach (var (index, text, original) in RuleClauses(lines, val08))
         {
-            if (text.Contains("ArityMismatch", StringComparison.Ordinal) && RepeatedNamePattern.IsMatch(text))
-                qualified = true;
-
+            refersToNeed04 |= RefersToNeed04(text);
             if (StaleArityShape.IsMatch(text))
             {
                 findings.Add(new ConstitutionFinding(lines.File, index + 1, val08.Id,
@@ -1869,27 +2038,42 @@ internal static class ConstitutionConsistency
             }
         }
 
-        if (!qualified)
+        if (!refersToNeed04)
         {
             findings.Add(new ConstitutionFinding(lines.File, val08.HeadingIndex + 1, val08.Id,
-                ConstitutionProblem.ArityQualificationMissing, "ArityMismatch tied to the repeated-name case of NEED-04", "none"));
+                ConstitutionProblem.Val08WithoutNeed04Reference, "NEED-04, or a link to #law-need-04, in the rule or qualifications of VAL-08", "none"));
         }
 
         return findings;
     }
 
+    // Only prose outside a link can give a plain reference. For a link, its destination decides.
+    private static bool RefersToNeed04(string maskedClause)
+        => Need04Identifier.IsMatch(LinkPattern.Replace(maskedClause, " "))
+            || LinkPattern.Matches(maskedClause).Any(static link =>
+            {
+                var destination = link.Groups["destination"].Value;
+                return destination == Need04Anchor || destination == ConstitutionFile + Need04Anchor
+                    || destination == "./" + ConstitutionFile + Need04Anchor;
+            });
+
+    // The rule and the qualifications of a law, as clauses: everything before **Examples** or **Related laws**.
     // Join wrapped prose within a clause. Keep the error name when written as code, but ignore illustrations.
     private static IEnumerable<(int Index, string Text, string Original)> RuleClauses(MarkdownLines lines, ConstitutionLaw law)
     {
         var end = law.Labels.FirstOrDefault(label => label.Text is "**Examples**" or "**Related laws**")?.Index ?? law.BodyEnd;
+        bool IsClauseLine(int line)
+            => lines.IsProse(line) && !lines.IsBlank(line) && !OutcomeLinePattern.IsMatch(lines[line])
+                && !law.Labels.Any(label => label.Index == line);
+
         for (var index = law.RuleStart; index < end; index++)
         {
-            if (!lines.IsProse(index) || lines.IsBlank(index) || OutcomeLinePattern.IsMatch(lines[index]))
+            if (!IsClauseLine(index))
                 continue;
 
             var start = index;
             var text = lines[index].Trim();
-            while (index + 1 < end && lines.IsProse(index + 1) && !lines.IsBlank(index + 1)
+            while (index + 1 < end && IsClauseLine(index + 1)
                 && !lines[index + 1].TrimStart().StartsWith("- ", StringComparison.Ordinal))
             {
                 text += " " + lines[++index].Trim();
@@ -1901,13 +2085,13 @@ internal static class ConstitutionConsistency
 
     /// <summary>By document (the Constitution, then its index, then any other), line, problem and actual value.</summary>
     public static IReadOnlyList<ConstitutionFinding> InStableOrder(IEnumerable<ConstitutionFinding> findings)
-        => findings
+        => Array.AsReadOnly(findings
             .OrderBy(static finding => finding.File == ConstitutionFile ? 0 : finding.File == IndexFile ? 1 : 2)
             .ThenBy(static finding => finding.File, StringComparer.Ordinal)
             .ThenBy(static finding => finding.Line)
             .ThenBy(static finding => finding.Problem, StringComparer.Ordinal)
             .ThenBy(static finding => finding.Actual, StringComparer.Ordinal)
-            .ToList();
+            .ToArray());
 
     /// <summary>
     /// Replaces every inline code span, delimiters included, with a placeholder of the same length, so that a link, a

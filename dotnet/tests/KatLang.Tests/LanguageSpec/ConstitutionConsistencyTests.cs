@@ -3,9 +3,12 @@ namespace KatLang.Tests.LanguageSpec;
 /// <summary>
 /// Keeps the KatLang Semantic Constitution (<c>docs/constitution/constitution.md</c>) and its one law index
 /// (<c>constitution-summary.md</c>) consistent with each other and with their own conventions. The checks are
-/// <see cref="ConstitutionConsistency"/>: functions over text that read nothing else and change nothing. The first
-/// half of this class runs them on the two real documents; the second half proves on in-memory fixtures that each
-/// check reports a realistic mistake, one mistake at a time.
+/// <see cref="ConstitutionConsistency"/>: functions over text that read nothing else and change nothing.
+/// <see cref="ConstitutionConsistency.Analyze"/> is the one structural analysis, and both halves of this class go
+/// through it. The first half asserts it on the two real documents, which <see cref="LiveDocuments"/> reads once
+/// for the whole class; the second half proves on in-memory fixtures that each check reports a realistic mistake,
+/// one mistake at a time. This class lists no structural check of its own: the list is in
+/// <see cref="ConstitutionConsistency"/>.
 /// <list type="bullet">
 ///   <item>The laws and the index, both ways: families, identifiers, order, exact Markdown titles, anchors and
 ///   link targets, a retired law's own stub included.</item>
@@ -18,13 +21,21 @@ namespace KatLang.Tests.LanguageSpec;
 ///   <item>Every fenced <c>katlang</c> program paired with its outcome line. No program is run and no outcome is
 ///   inferred, rewritten or regenerated: a wrong outcome that looks right is for the reviewer and for the
 ///   executable specification.</item>
-///   <item>Relative links, with the limits <see cref="ConstitutionConsistency.CheckLinks"/> states.</item>
-///   <item>Known regressions: dated change notes back in an introduction, a second index in the main document,
-///   and the superseded reading of <c>ArityMismatch</c> in VAL-08.</item>
+///   <item>Relative links, with the limits the links check of <see cref="ConstitutionConsistency"/> states.</item>
+///   <item>Known regressions: dated change notes back in an introduction and a second index in the main
+///   document.</item>
 /// </list>
-/// The historical records of <c>docs/constitution/</c> are not scanned. Nothing here counts laws, words or examples.
+/// Beside the structural analysis stands one wording guard,
+/// <see cref="ConstitutionConsistency.CheckRepeatedNameArityWording"/>: the superseded cardinality-only reading of
+/// <c>ArityMismatch</c> in VAL-08. It looks for two identifiers and one superseded formulation and cannot tell
+/// whether a sentence is true, so a small structural fixture needs neither VAL-08 nor NEED-04.
+/// <para>
+/// The historical records of <c>docs/constitution/</c> are not scanned. Nothing here counts laws, words or examples,
+/// runs a program or checks an outcome.
+/// </para>
 /// </summary>
-public class ConstitutionConsistencyTests
+public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocuments live)
+    : IClassFixture<ConstitutionConsistencyTests.LiveDocuments>
 {
     private const string ConstitutionDirectory = "docs/constitution";
 
@@ -32,58 +43,94 @@ public class ConstitutionConsistencyTests
     // The real documents
     // ------------------------------------------------------------------------------------------------------------
 
-    [Fact]
-    public void Constitution_ReadsAsFamiliesOfWellFormedLaws()
-        => AssertNoFindings(
-            LiveConstitution().Findings,
-            "The Constitution is not well formed (fences, family and law headings, anchors, retired stubs, law-level notes, sections, mergers)");
-
-    [Fact]
-    public void Index_ListsEveryLawOnce_InItsFamilyAndOrder_WithItsTitleAndAnchor()
+    /// <summary>
+    /// The live adapter, and the only code of this class that touches the file system. It reads the two documents
+    /// once, when a fact first asks, and analyzes that one snapshot for every fact of the class: a fixture-only run
+    /// reads nothing. A link from one of the two documents to the other is answered from the snapshot, never from a
+    /// second read; any other path is resolved against <c>docs/constitution</c> and kept inside the repository.
+    /// </summary>
+    public sealed class LiveDocuments
     {
-        var index = LiveIndex();
-        AssertNoFindings(
-            index.Findings.Concat(ConstitutionConsistency.CheckLawsAgainstIndex(LiveConstitution(), index)),
-            "The law index and the Constitution disagree");
+        private readonly Lazy<ConstitutionAnalysis> _analysis = new(ReadAndAnalyze);
+
+        // The readers populate mutable law objects. Keep the shared pair private and expose only findings.
+        internal IReadOnlyList<ConstitutionCategoryFindings> Categories => _analysis.Value.Categories;
+
+        internal IReadOnlyList<ConstitutionFinding> CheckWording()
+            => ConstitutionConsistency.InStableOrder(ConstitutionConsistency.CheckRepeatedNameArityWording(_analysis.Value.Constitution));
+
+        private static ConstitutionAnalysis ReadAndAnalyze()
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RepoRoot.Find()));
+            var directory = Path.Combine(root, ConstitutionDirectory);
+            var constitutionPath = Path.GetFullPath(Path.Combine(directory, ConstitutionConsistency.ConstitutionFile));
+            var indexPath = Path.GetFullPath(Path.Combine(directory, ConstitutionConsistency.IndexFile));
+            var constitution = File.ReadAllText(constitutionPath);
+            var index = File.ReadAllText(indexPath);
+
+            ConstitutionLinkTarget? Resolve(string relativePath)
+            {
+                if (Path.IsPathRooted(relativePath) || relativePath.Contains('\0'))
+                    return null;
+
+                var full = Path.GetFullPath(Path.Combine(directory, relativePath));
+                if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                    return null;
+
+                // Exact paths need no further I/O. For case variants, also check existence so a missing
+                // target on a case-sensitive volume stays missing.
+                bool MatchesSnapshot(string path)
+                    => full == path || ((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+                        && full.Equals(path, StringComparison.OrdinalIgnoreCase) && File.Exists(full));
+
+                if (MatchesSnapshot(constitutionPath))
+                    return new ConstitutionLinkTarget(constitution);
+                if (MatchesSnapshot(indexPath))
+                    return new ConstitutionLinkTarget(index);
+
+                if (Directory.Exists(full))
+                    return new ConstitutionLinkTarget(null);
+
+                if (!File.Exists(full))
+                    return null;
+
+                return new ConstitutionLinkTarget(full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? File.ReadAllText(full) : null);
+            }
+
+            return ConstitutionConsistency.Analyze(constitution, index, ConstitutionMarkerExceptions.Live, Resolve);
+        }
+    }
+
+    /// <summary>
+    /// One row for each registered category of structural checks, taken from the checker's own list: a category
+    /// registered later is asserted on the live documents without an edit here.
+    /// </summary>
+    public static TheoryData<string> StructuralCategories()
+    {
+        var categories = new TheoryData<string>();
+        foreach (var category in ConstitutionConsistency.StructuralCategories)
+            categories.Add(category);
+
+        return categories;
+    }
+
+    [Theory]
+    [MemberData(nameof(StructuralCategories))]
+    public void LiveDocuments_HaveNoFinding_InAnyStructuralCategory(string category)
+    {
+        var found = Assert.Single(live.Categories, candidate => candidate.Category == category);
+
+        AssertNoFindings(found.Findings, found.Summary);
     }
 
     [Fact]
-    public void IndexMarkers_FollowTheLawLevelNotes()
+    public void LiveVal08_RefersToNeed04_AndKeepsNoSupersededArityWording()
         => AssertNoFindings(
-            ConstitutionConsistency.CheckMarkers(LiveConstitution(), LiveIndex(), ConstitutionMarkerExceptions.Live),
-            "A scope or Open marker of the index and the notes of its law disagree (scope exceptions: ConstitutionMarkerExceptions.Live)");
-
-    [Fact]
-    public void FencedPrograms_EachHaveOneOutcomeLine()
-        => AssertNoFindings(
-            ConstitutionConsistency.CheckExamples(LiveConstitution(), LiveIndex()),
-            "A fenced program and its outcome line are not paired");
-
-    [Fact]
-    public void Introductions_HoldNoDatedChangeNote_AndTheConstitutionNoIndexOfItsOwn()
-        => AssertNoFindings(
-            ConstitutionConsistency.CheckHistoryAndSingleIndex(LiveConstitution(), LiveIndex()),
-            "History or a second index returned to the reading documents");
-
-    [Fact]
-    public void RelativeLinks_ResolveToFilesAnchorsAndHeadings()
-    {
-        var constitution = LiveConstitution();
-        var index = LiveIndex();
-        AssertNoFindings(
-            ConstitutionConsistency.CheckLinks(constitution.Text, ResolveInRepository, line => constitution.LawAt(line)?.Id)
-                .Concat(ConstitutionConsistency.CheckLinks(index.Text, ResolveInRepository, index.EntryIdAt)),
-            "A relative link of a reading document does not resolve");
-    }
-
-    [Fact]
-    public void Val08_ReadsArityMismatch_AsNeed04DefinesIt()
-        => AssertNoFindings(
-            ConstitutionConsistency.CheckRepeatedNameArityWording(LiveConstitution()),
-            "VAL-08 and NEED-04 disagree on what ArityMismatch reports");
+            live.CheckWording(),
+            "VAL-08 keeps a superseded cardinality-only reading of ArityMismatch, lost its reference to NEED-04, or NEED-04 no longer names ArityMismatch");
 
     // ------------------------------------------------------------------------------------------------------------
-    // Fixtures: the same checks on small in-memory documents
+    // Fixtures: the same analysis on small in-memory documents
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -332,7 +379,128 @@ public class ConstitutionConsistencyTests
 
     [Fact]
     public void ValidFixture_WithItsExceptions_HasNoFindings()
-        => AssertNoFindings(CheckFixture(ValidConstitution, ValidIndex), "The valid fixture is reported");
+    {
+        var analysis = AnalyzeFixture(ValidConstitution, ValidIndex);
+
+        AssertNoFindings(analysis.Findings, "The valid fixture is reported");
+
+        // Every registered category is part of every analysis, with or without findings, so the live theory finds
+        // each of its rows and a fixture is held to the same list as the live documents.
+        Assert.Equal(ConstitutionConsistency.StructuralCategories, analysis.Categories.Select(static category => category.Category));
+        Assert.All(analysis.Categories, static category => Assert.Empty(category.Findings));
+    }
+
+    /// <summary>
+    /// One independent mistake in each of six categories, none with a consequence in another. Each is reported
+    /// once, under its own category and in the aggregate, and the aggregate keeps its stable order whatever the
+    /// order of the categories. The expected findings are written out here, not derived from either view.
+    /// </summary>
+    [Fact]
+    public void IndependentMistakesInDifferentCategories_AreEachReportedOnce_UnderTheirCategoryAndInTheAggregate()
+    {
+        var constitution = Change(ValidConstitution, "(review-log.md#history-moved-2026-12-15)", "(reviews.md#history-moved-2026-12-15)");
+        constitution = Change(constitution, "**Qualifications**\n- A qualification.\n", "**Qualifications**\n");
+        constitution = Change(constitution, "⇒ `S[1, 2]`\n", string.Empty);
+        var index = Change(ValidIndex, "- **Markers.**", "> **Q-50 — owner decision, recorded 2026-11-30.** A sequence with one item is that item.\n\n- **Markers.**");
+        index = Change(index, "META is a binder capability", "META is a binder");
+        index = Change(index, "A call selects one callee *(C#-only)*", "A call selects one callee");
+
+        var analysis = AnalyzeFixture(constitution, index);
+
+        var link = $"constitution.md:{LineNumber(constitution, static line => line.Contains("(reviews.md#", StringComparison.Ordinal))}: "
+            + "link leads to no file; expected an existing file or directory, by a path relative to the document; actual reviews.md";
+        var section = $"constitution.md:{LineNumber(constitution, static line => line == "**Qualifications**")}: VAL-01: "
+            + "section is empty; expected content under **Qualifications**; actual nothing";
+        var outcome = $"constitution.md:{LineNumber(constitution, static line => line == "```")}: VAL-01: "
+            + "program has no outcome; expected ⇒ and the outcome on the line after the closing fence; actual a blank line";
+        var dated = $"constitution-summary.md:{LineNumber(index, static line => line.StartsWith("> **Q-50", StringComparison.Ordinal))}: "
+            + "dated change note in the introduction; expected dated change notes in constitution-review-log.md; "
+            + "actual > **Q-50 — owner decision, recorded 2026-11-30.** A sequence with one item is that item.";
+        var title = $"constitution-summary.md:{LineNumber(index, static line => line.StartsWith("- **[CR-1]", StringComparison.Ordinal))}: CR-1: "
+            + "index title differs from the law heading; expected META is a binder capability; actual META is a binder";
+        var marker = $"constitution-summary.md:{LineNumber(index, static line => line.StartsWith("- **[CALL-01]", StringComparison.Ordinal))}: CALL-01: "
+            + "index entry lost its marker; expected *(C#-only)*; actual no scope marker";
+
+        // By category: each finding under the category that owns its check, and nowhere else.
+        Assert.Equal(
+            [
+                ("Constitution structure", section),
+                ("examples", outcome),
+                ("history and single index", dated),
+                ("laws and index", title),
+                ("links", link),
+                ("markers", marker),
+            ],
+            analysis.Categories
+                .SelectMany(static category => category.Findings.Select(finding => (category.Category, finding.ToString())))
+                .OrderBy(static found => found.Category, StringComparer.Ordinal));
+
+        // In the aggregate: the same six, once each, the Constitution first and each document by line.
+        Assert.Equal([link, section, outcome, dated, title, marker], analysis.Findings.Select(static finding => finding.ToString()));
+    }
+
+    /// <summary>
+    /// An analysis follows its own two texts, its own exception set and its own resolver. A valid pair, a changed
+    /// pair and the valid pair again give the results they give alone, and so does unchanged Markdown with another
+    /// link target or another exception set: nothing is kept from one analysis for the next.
+    /// </summary>
+    [Fact]
+    public void EachAnalysis_FollowsItsOwnTextsExceptionsAndResolver_NeverAnEarlierAnalysis()
+    {
+        var valid = AnalyzeFixture(ValidConstitution, ValidIndex);
+        var changed = AnalyzeFixture(ValidConstitution, Change(ValidIndex, "META is a binder capability", "META is a binder"));
+        var again = AnalyzeFixture(ValidConstitution, ValidIndex);
+
+        AssertNoFindings(valid.Findings, "The valid pair is reported");
+        Assert.Equal(ConstitutionProblem.TitleDrift, Assert.Single(changed.Findings).Problem);
+        AssertNoFindings(again.Findings, "The valid pair is reported after a changed pair");
+        Assert.NotSame(valid.Constitution, again.Constitution);
+        Assert.NotSame(valid.Index, again.Index);
+
+        // The same Markdown, another link target: the review log without the anchor, then no review log at all.
+        var files = FixtureFiles(ValidConstitution, ValidIndex);
+        var withoutAnchor = Assert.Single(ConstitutionConsistency.Analyze(
+            ValidConstitution,
+            ValidIndex,
+            FixtureExceptions,
+            path => path == "review-log.md" ? new ConstitutionLinkTarget("# Review log\n") : files(path)).Findings);
+        Assert.Equal(
+            (ConstitutionProblem.BrokenFragment, "an anchor or heading of review-log.md", "#history-moved-2026-12-15"),
+            (withoutAnchor.Problem, withoutAnchor.Expected, withoutAnchor.Actual));
+
+        var withoutFile = Assert.Single(ConstitutionConsistency.Analyze(
+            ValidConstitution,
+            ValidIndex,
+            FixtureExceptions,
+            path => path == "review-log.md" ? null : files(path)).Findings);
+        Assert.Equal((ConstitutionProblem.MissingLinkTarget, "review-log.md"), (withoutFile.Problem, withoutFile.Actual));
+
+        // The same Markdown, another exception set: the index-only label of LOOP-04 is no longer excepted.
+        var withoutRetiredLabel = new ConstitutionMarkerExceptions(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            FixtureExceptions.PartialScopes);
+        var unexcepted = Assert.Single(ConstitutionConsistency.Analyze(ValidConstitution, ValidIndex, withoutRetiredLabel, files).Findings);
+        Assert.Equal(
+            (ConstitutionProblem.UnexpectedMarker, "LOOP-04", "no scope marker", "*(C#-only)*"),
+            (unexcepted.Problem, unexcepted.LawId ?? string.Empty, unexcepted.Expected, unexcepted.Actual));
+
+        // Every analysis asks its own resolver, once for each path its pair links to.
+        var asked = new List<string>();
+        ConstitutionLinkTarget? Recording(string path)
+        {
+            asked.Add(path);
+            return files(path);
+        }
+
+        AssertNoFindings(ConstitutionConsistency.Analyze(ValidConstitution, ValidIndex, FixtureExceptions, Recording).Findings, "The valid pair is reported after other targets and exceptions");
+        Assert.Equal(["constitution-summary.md", "constitution.md", "review-log.md"], asked.Order(StringComparer.Ordinal));
+        AssertNoFindings(ConstitutionConsistency.Analyze(ValidConstitution, ValidIndex, FixtureExceptions, Recording).Findings, "The valid pair is reported when it is analyzed again");
+        Assert.Equal(6, asked.Count);
+
+        // The earlier results are as they were.
+        Assert.Empty(valid.Findings);
+        Assert.Equal(ConstitutionProblem.TitleDrift, Assert.Single(changed.Findings).Problem);
+    }
 
     [Fact]
     public void HeadingsAnchorsLinksAndArrowsInsideCode_AreNotRead()
@@ -399,10 +567,10 @@ public class ConstitutionConsistencyTests
     [InlineData("*Open: the design area is deferred, see audit finding A-1.*")]
     public void AnIdentifierOutsideTheLeadingPosition_ConfersNoStatus(string note)
     {
-        var constitution = Change(ValidConstitution, UnnumberedNote, note);
+        var analysis = AnalyzeFixture(Change(ValidConstitution, UnnumberedNote, note), ValidIndex);
 
-        AssertNoFindings(CheckFixture(constitution, ValidIndex), "A mention supplied a question identifier");
-        Assert.Null(ReadFixtureLaw(constitution, "CR-2").OpenNote!.QuestionId);
+        AssertNoFindings(analysis.Findings, "A mention supplied a question identifier");
+        Assert.Null(analysis.Constitution.LawsById["CR-2"].OpenNote!.QuestionId);
     }
 
     /// <summary>
@@ -412,8 +580,10 @@ public class ConstitutionConsistencyTests
     [Fact]
     public void ScopeAndOpenStatus_AreReadIndependently_FromTheLawAndFromItsEntry()
     {
-        var constitution = ConstitutionDocument.Read(ConstitutionConsistency.ConstitutionFile, ValidConstitution);
-        var index = ConstitutionIndex.Read(ConstitutionConsistency.IndexFile, ValidIndex);
+        // The pair an analysis keeps is the pair its checks read.
+        var analysis = AnalyzeFixture(ValidConstitution, ValidIndex);
+        var constitution = analysis.Constitution;
+        var index = analysis.Index;
 
         Assert.Equal(
             [
@@ -474,8 +644,10 @@ public class ConstitutionConsistencyTests
         var constitution = Change(ValidConstitution, ScopeNote + "\n\n" + IdentifiedNote + "\n\n", notes);
         var index = Change(ValidIndex, "Bare forwarding is by name *(C#-only)* *(Open FD-F2)*", "Bare forwarding is by name" + suffixes);
 
-        AssertNoFindings(CheckFixture(constitution, index), "A valid combination of notes is reported");
-        Assert.Equal("- The rule states the current behavior.", constitution.Split('\n')[ReadFixtureLaw(constitution, "FWD-02").RuleStart]);
+        var analysis = AnalyzeFixture(constitution, index);
+
+        AssertNoFindings(analysis.Findings, "A valid combination of notes is reported");
+        Assert.Equal("- The rule states the current behavior.", constitution.Split('\n')[analysis.Constitution.LawsById["FWD-02"].RuleStart]);
     }
 
     /// <summary>
@@ -1384,7 +1556,7 @@ public class ConstitutionConsistencyTests
                 ["OP-14"] = new ConstitutionPartialScope("C#-only", null),
             });
 
-        var findings = ConstitutionConsistency.CheckAll(constitution, index, exceptions, FixtureFiles(constitution, index));
+        var findings = ConstitutionConsistency.Analyze(constitution, index, exceptions, FixtureFiles(constitution, index)).Findings;
 
         Assert.Equal(
             [
@@ -1397,8 +1569,9 @@ public class ConstitutionConsistencyTests
     [Fact]
     public void DocumentsWithNothingToRead_AreReported_NotPassed()
     {
-        // A fence that is never closed swallows every law after it. The inventories say so instead of passing.
-        var findings = ConstitutionConsistency.CheckAll("# Title\n\n```katlang\n## VAL — Values\n", "# Index\n", FixtureExceptions, static _ => null);
+        // A fence that is never closed swallows every law after it. The inventories say so instead of passing, and
+        // each reader reports its own document whatever the other one found.
+        var findings = ConstitutionConsistency.Analyze("# Title\n\n```katlang\n## VAL — Values\n", "# Index\n", FixtureExceptions, static _ => null).Findings;
 
         var problems = findings.Select(static finding => (finding.File, finding.Problem, finding.Expected)).ToList();
         Assert.Contains(("constitution.md", ConstitutionProblem.UnterminatedFence, "a closing fence line"), problems);
@@ -1444,9 +1617,9 @@ public class ConstitutionConsistencyTests
         Assert.Equal(["kl-02", "notes", "notes-1", "pinned"], ConstitutionConsistency.Fragments(text).Order(StringComparer.Ordinal));
     }
 
-    // ---- VAL-08 against NEED-04
+    // ---- the wording guard of VAL-08, beside the structural analysis
 
-    /// <summary>The two laws the wording check reads, in the qualified form the Constitution adopted.</summary>
+    /// <summary>The two laws the wording guard reads, in the qualified form the Constitution adopted.</summary>
     private const string ArityWording =
         "## VAL — Values\n\n"
         + "<a id=\"law-val-08\"></a>\n\n"
@@ -1465,18 +1638,40 @@ public class ConstitutionConsistencyTests
     private const string SupersededArityRule =
         "- Public error kinds use \"arity\" for supply and emitted-slot cardinality only (RUN-07). An element of the wrong kind is `TypeMismatch`.";
 
+    private const string Need04ReferenceExpected = "NEED-04, or a link to #law-need-04, in the rule or qualifications of VAL-08";
+
     [Fact]
     public void TheQualifiedArityRule_IsAccepted()
         => AssertNoFindings(CheckArityWording(ArityWording), "The qualified rule of VAL-08 is reported");
+
+    /// <summary>
+    /// The guard belongs to no structural category. The valid fixture holds neither VAL-08 nor NEED-04 and has no
+    /// structural finding; the guard, asked on its own, reports both laws as missing instead of passing.
+    /// </summary>
+    [Fact]
+    public void AStructurallyValidFixture_NeedsNeitherLawOfTheWordingGuard()
+    {
+        var analysis = AnalyzeFixture(ValidConstitution, ValidIndex);
+
+        AssertNoFindings(analysis.Findings, "The structural analysis asked for a law of the wording guard");
+        Assert.Equal(
+            [
+                (ConstitutionProblem.WordingCheckLawMissing, "VAL-08", "none"),
+                (ConstitutionProblem.WordingCheckLawMissing, "NEED-04", "none"),
+            ],
+            ConstitutionConsistency.CheckRepeatedNameArityWording(analysis.Constitution)
+                .Select(static finding => (finding.Problem, finding.LawId ?? string.Empty, finding.Actual)));
+    }
 
     [Fact]
     public void TheSupersededArityRule_IsReportedInVal08()
     {
         var findings = CheckArityWording(Change(ArityWording, QualifiedArityRule, SupersededArityRule));
 
+        // The superseded rule also took the reference to NEED-04 with it: two findings, the reference first.
         Assert.Equal(
             [
-                (ConstitutionProblem.ArityQualificationMissing, "VAL-08", "none"),
+                (ConstitutionProblem.Val08WithoutNeed04Reference, "VAL-08", "none"),
                 (ConstitutionProblem.ArityWithoutRepeatedNameCase, "VAL-08", SupersededArityRule),
             ],
             findings.Select(static finding => (finding.Problem, finding.LawId ?? string.Empty, finding.Actual)));
@@ -1485,7 +1680,6 @@ public class ConstitutionConsistencyTests
     [Fact]
     public void ACardinalityReadingThatNamesRepeatedNamesInOtherWords_IsAccepted()
     {
-        // The qualification can name the repeated binding directly or refer to NEED-04.
         var reworded = Change(
             ArityWording,
             QualifiedArityRule,
@@ -1494,14 +1688,105 @@ public class ConstitutionConsistencyTests
         AssertNoFindings(CheckArityWording(reworded), "A reworded qualified rule is reported");
     }
 
+    /// <summary>The word "disagreement" can replace "unequal" and "inequality" in the two laws.</summary>
     [Fact]
-    public void WhenNeed04NoLongerStatesThePremise_TheCheckFails_InsteadOfPassingOnAStaleQualification()
+    public void TheSameStatementInOtherWords_IsAccepted()
     {
-        var findings = CheckArityWording(Change(ArityWording, "public `ArityMismatch`", "public `TypeMismatch`"));
+        var reworded = Change(
+            ArityWording,
+            QualifiedArityRule,
+            "- `ArityMismatch` reports a cardinality failure or, in an ordinary binder, a disagreement between the counted values of a repeated name (NEED-04).");
+        reworded = Change(
+            reworded,
+            "- Counted-value inequality is ordinary binding `BadArity`, public `ArityMismatch`.",
+            "- A disagreement between counted values is ordinary binding `BadArity`, public `ArityMismatch`.");
+
+        AssertNoFindings(CheckArityWording(reworded), "An equivalent sentence in other words is reported");
+    }
+
+    /// <summary>
+    /// VAL-08 refers to NEED-04 explicitly: by the plain identifier, as the Constitution writes it, or by a link to
+    /// the law's anchor, whatever the text of the link and however the clause is wrapped.
+    /// </summary>
+    [Theory]
+    [InlineData(" (NEED-04)")]
+    [InlineData(" ([NEED-04](#law-need-04))")]
+    [InlineData(" ([ordered pattern inspection](#law-need-04))")]
+    [InlineData(" ([ordered pattern\n  inspection](#law-need-04))")]
+    [InlineData(" ([the repeated-name law](constitution.md#law-need-04))")]
+    [InlineData(" ([the repeated-name law](./constitution.md#law-need-04))")]
+    [InlineData(", as\n  NEED-04 defines it")]
+    public void AReferenceToNeed04_ByIdentifierOrByLawLink_IsAccepted(string reference)
+    {
+        var referenced = Change(ArityWording, " (NEED-04).", reference + ".");
+
+        AssertNoFindings(CheckArityWording(referenced), "A reference to NEED-04 was not read");
+    }
+
+    /// <summary>
+    /// The focused failure for the lost reference: one finding, at the heading of VAL-08. Another law, a longer
+    /// identifier, a link to another anchor and a mention inside code are no reference to NEED-04.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" (NEED-05)")]
+    [InlineData(" (NEED-041)")]
+    [InlineData(" ([NEED-05](#law-need-05))")]
+    [InlineData(" ([NEED-04](#law-need-05))")]
+    [InlineData(" ([archive](archive/NEED-04.md))")]
+    [InlineData(" (`NEED-04`)")]
+    [InlineData("\n⇒ NEED-04")]
+    public void WhenVal08LosesItsReferenceToNeed04_ThatAloneIsReported(string inPlaceOfTheReference)
+    {
+        var lost = Change(ArityWording, " (NEED-04).", inPlaceOfTheReference + ".");
+
+        var finding = Assert.Single(CheckArityWording(lost));
+        Assert.Equal(
+            (ConstitutionProblem.Val08WithoutNeed04Reference, "VAL-08", Need04ReferenceExpected, "none"),
+            (finding.Problem, finding.LawId ?? string.Empty, finding.Expected, finding.Actual));
+        Assert.Equal(LineNumber(lost, static line => line.StartsWith("### VAL-08", StringComparison.Ordinal)), finding.Line);
+    }
+
+    /// <summary>
+    /// NEED-04 must go on naming the public error identifier. Another error kind in its place is reported, and so
+    /// is a longer identifier that merely ends with it, in code or in prose.
+    /// </summary>
+    [Theory]
+    [InlineData("public `TypeMismatch`")]
+    [InlineData("public `BranchOutputArityMismatch`")]
+    [InlineData("public BranchOutputArityMismatch")]
+    [InlineData("public [TypeMismatch](errors/ArityMismatch.md)")]
+    [InlineData("public `TypeMismatch`\n⇒ `ArityMismatch`")]
+    public void WhenNeed04NoLongerNamesArityMismatch_ThatAloneIsReported(string inPlaceOfTheIdentifier)
+    {
+        var findings = CheckArityWording(Change(ArityWording, "public `ArityMismatch`", inPlaceOfTheIdentifier));
 
         var finding = Assert.Single(findings);
-        Assert.Equal(ConstitutionProblem.RepeatedNamePremiseMissing, finding.Problem);
-        Assert.Equal("NEED-04", finding.LawId);
+        Assert.Equal(
+            (ConstitutionProblem.Need04WithoutArityMismatch, "NEED-04", "the public error identifier ArityMismatch in the rule or qualifications of NEED-04"),
+            (finding.Problem, finding.LawId ?? string.Empty, finding.Expected));
+        Assert.Equal(LineNumber(ArityWording, static line => line.StartsWith("### NEED-04", StringComparison.Ordinal)), finding.Line);
+    }
+
+    /// <summary>
+    /// Both laws are read up to <c>**Examples**</c>. A reference and an identifier that survive only in an example
+    /// are not what the guard looks for.
+    /// </summary>
+    [Fact]
+    public void AReferenceOrAnIdentifierThatSurvivesOnlyInAnExample_IsNotRead()
+    {
+        var moved = Change(ArityWording, " (NEED-04).\n", ".\n\n**Examples**\n\nSee NEED-04 for `P(x, x) = x`.\n");
+        moved = Change(
+            moved,
+            "ordinary binding `BadArity`, public `ArityMismatch`.\n",
+            "ordinary binding `BadArity`.\n\n**Examples**\n\n`P(7, 8)` is `ArityMismatch`.\n");
+
+        Assert.Equal(
+            [
+                (ConstitutionProblem.Val08WithoutNeed04Reference, "VAL-08"),
+                (ConstitutionProblem.Need04WithoutArityMismatch, "NEED-04"),
+            ],
+            CheckArityWording(moved).Select(static finding => (finding.Problem, finding.LawId ?? string.Empty)));
     }
 
     [Fact]
@@ -1544,8 +1829,37 @@ public class ConstitutionConsistencyTests
         Assert.Equal(LineNumber(changed, candidate => candidate == line.Split('\n')[0]), finding.Line);
     }
 
+    /// <summary>
+    /// The obsolete claim is looked for in the rule and qualifications of VAL-08 alone: not in the outcome of a
+    /// program there, not below <c>**Examples**</c>, and not in another law.
+    /// </summary>
     [Fact]
-    public void WrappingTheQualifiedRuleAndItsPremise_DoesNotChangeTheirMeaning()
+    public void TheObsoleteArityClaim_InAnOutcomeAnExampleOrAnotherLaw_IsNotReported()
+    {
+        const string claim = "`ArityMismatch` reports cardinality only.";
+        var elsewhere = Change(
+            ArityWording,
+            QualifiedArityRule + "\n",
+            QualifiedArityRule + "\n\n```katlang\nP(x, x) = x\nP(7, 8)\n```\n⇒ " + claim + "\n\n**Examples**\n\n" + claim + "\n");
+        elsewhere = Change(elsewhere, "public `ArityMismatch`.\n", "public `ArityMismatch`.\n- " + claim + "\n");
+
+        AssertNoFindings(CheckArityWording(elsewhere), "The obsolete claim was read outside the rule and qualifications of VAL-08");
+    }
+
+    [Fact]
+    public void AQualificationWithoutABullet_ReportsTheClauseLineAfterTheLabel()
+    {
+        const string firstLine = "`ArityMismatch` reports a";
+        var changed = Change(ArityWording, QualifiedArityRule, firstLine + "\n  cardinality failure only.\n" + QualifiedArityRule);
+
+        var finding = Assert.Single(CheckArityWording(changed));
+        Assert.Equal(ConstitutionProblem.ArityWithoutRepeatedNameCase, finding.Problem);
+        Assert.Equal(LineNumber(changed, static line => line == firstLine), finding.Line);
+        Assert.Equal("`ArityMismatch` reports a cardinality failure only.", finding.Actual);
+    }
+
+    [Fact]
+    public void WrappingTheClausesTheGuardReads_ChangesNothing()
     {
         var wrapped = Change(ArityWording, "ordinary binder, unequal", "ordinary binder,\n  unequal");
         wrapped = Change(wrapped, "public `ArityMismatch`", "public\n  `ArityMismatch`");
@@ -1557,44 +1871,12 @@ public class ConstitutionConsistencyTests
     // Helpers
     // ------------------------------------------------------------------------------------------------------------
 
-    private static ConstitutionDocument LiveConstitution()
-        => ConstitutionDocument.Read(
-            ConstitutionConsistency.ConstitutionFile,
-            File.ReadAllText(Path.Combine(RepoRoot.Find(), ConstitutionDirectory, ConstitutionConsistency.ConstitutionFile)));
-
-    private static ConstitutionIndex LiveIndex()
-        => ConstitutionIndex.Read(
-            ConstitutionConsistency.IndexFile,
-            File.ReadAllText(Path.Combine(RepoRoot.Find(), ConstitutionDirectory, ConstitutionConsistency.IndexFile)));
-
-    /// <summary>
-    /// The one place these tests touch the file system for links: a path written in a reading document, resolved
-    /// against <c>docs/constitution</c> and kept inside the repository.
-    /// </summary>
-    private static ConstitutionLinkTarget? ResolveInRepository(string relativePath)
-    {
-        if (Path.IsPathRooted(relativePath) || relativePath.Contains('\0'))
-            return null;
-
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RepoRoot.Find()));
-        var full = Path.GetFullPath(Path.Combine(root, ConstitutionDirectory, relativePath));
-        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            return null;
-
-        if (Directory.Exists(full))
-            return new ConstitutionLinkTarget(null);
-
-        if (!File.Exists(full))
-            return null;
-
-        return new ConstitutionLinkTarget(full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? File.ReadAllText(full) : null);
-    }
+    /// <summary>The one structural analysis, on a fixture: its own two texts, the fixture's exceptions and files.</summary>
+    private static ConstitutionAnalysis AnalyzeFixture(string constitution, string index)
+        => ConstitutionConsistency.Analyze(constitution, index, FixtureExceptions, FixtureFiles(constitution, index));
 
     private static IReadOnlyList<ConstitutionFinding> CheckFixture(string constitution, string index)
-        => ConstitutionConsistency.CheckAll(constitution, index, FixtureExceptions, FixtureFiles(constitution, index));
-
-    private static ConstitutionLaw ReadFixtureLaw(string constitution, string id)
-        => ConstitutionDocument.Read(ConstitutionConsistency.ConstitutionFile, constitution).LawsById[id];
+        => AnalyzeFixture(constitution, index).Findings;
 
     /// <summary>The files a fixture can link to, all in memory.</summary>
     private static ConstitutionLinkResolver FixtureFiles(string constitution, string index)
@@ -1630,9 +1912,6 @@ public class ConstitutionConsistencyTests
         return index + 1;
     }
 
-    private static void AssertNoFindings(IEnumerable<ConstitutionFinding> findings, string summary)
-    {
-        var ordered = ConstitutionConsistency.InStableOrder(findings);
-        Assert.True(ordered.Count == 0, $"{summary} ({ordered.Count}):\n" + string.Join("\n", ordered));
-    }
+    private static void AssertNoFindings(IReadOnlyList<ConstitutionFinding> findings, string summary)
+        => Assert.True(findings.Count == 0, $"{summary} ({findings.Count}):\n" + string.Join("\n", findings));
 }
