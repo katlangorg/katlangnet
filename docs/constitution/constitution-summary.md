@@ -106,14 +106,14 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 ## DOT — Dot syntax: member access, the `.string` intrinsic, and extension calls
 
 - **[DOT-01](constitution.md#law-dot-01)** A declared structural member wins; the extension call happens only on a structural miss
-- **[DOT-02](constitution.md#law-dot-02)** Structural-first holds at every level of a chain, and navigation evaluates nothing
+- **[DOT-02](constitution.md#law-dot-02)** Structural-first holds at every level of a chain, and navigation never evaluates an intermediate container's output
 - **[DOT-03](constitution.md#law-dot-03)** Extension fallback passes the receiver as the ordinary leading argument: `R.F(args)` ≡ `F(R, args)`
 - **[DOT-04](constitution.md#law-dot-04)** The fallback callee is resolved by ordinary callable resolution; a missing member on a known receiver falls back like any other
 - **[DOT-05](constitution.md#law-dot-05)** In parameter inference a dot edge contributes receiver, then member (only if the fallback may be selected), then arguments; a closed list checks a certain fallback name *(C#-only)*
 - **[DOT-06](constitution.md#law-dot-06)** Grace on a dot edge (`a~.t`, `a.~t`) only reorders inferred parameters; it never changes dispatch *(C#-only)*
 - **[DOT-07](constitution.md#law-dot-07)** A fluent receiver `R*.F(args)` is exactly the lexical call `F(R*, args)`; a grouped spread `(R*).F` is a capture receiver; a redundant group is erased
 - **[DOT-08](constitution.md#law-dot-08)** `.string` is a dot-only, zero-parameter intrinsic, selected on a structural miss
-- **[DOT-09](constitution.md#law-dot-09)** A dot expression carries one callable identity in every position: a structural path is its member, everything else is a value
+- **[DOT-09](constitution.md#law-dot-09)** A dot expression has at most one callable identity, shared across callable positions
 
 ## RES — Name resolution and ownership
 
@@ -209,7 +209,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[COLL-03](constitution.md#law-coll-03)** The bound collection is read through ONE post-binding level; `count` counts exactly those items
 - **[COLL-04](constitution.md#law-coll-04)** Collection-producing builtins return one exact list. Each consumer determines which positions it needs
 - **[COLL-05](constitution.md#law-coll-05)** Numeric collection builtins accept only single numbers; the empty-collection policy is fixed per builtin
-- **[COLL-06](constitution.md#law-coll-06)** Aggregates and sorts are defined over the viewed numbers: `order` is a stable ascending sort in which equal numbers tie, and `orderDesc` is its exact reverse *(Open Q-28)*
+- **[COLL-06](constitution.md#law-coll-06)** Aggregates and sorts are defined over the viewed numbers: `order` is a stable ascending sort in which equal numbers tie, and `orderDesc` is its exact reverse *(Open)*
 - **[COLL-07](constitution.md#law-coll-07)** `distinct` and `contains` use the one structural equality of `==`, at the top level of the view
 - **[COLL-08](constitution.md#law-coll-08)** `take`/`skip` split the view at a whole-number count and saturate at both ends
 - **[COLL-09](constitution.md#law-coll-09)** `range(start, stop)` is the inclusive run of integers in either direction, as one exact list
