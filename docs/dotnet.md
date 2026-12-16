@@ -74,7 +74,7 @@ When `KatLangError.InnermostEvalError` is an `EvalError.LocalOnlyProperty`, read
 
 **Breaking change for hosts using 0.9.3.** This release removes `EvalError.LocalOnlyProperty.Reason` and the `LocalOnlyPropertyReason` enum together. Retained alias bindings are reused by key, so the evaluator no longer reports `UnnamedAliasReuse` or `NamedAliasReuse`. The remaining enum value, `Exposure`, added no information. Remove references to `Reason` and its enum. The error's equality, hash and `ToString()` no longer include that field. Code that checks only `KatLangError.Code` needs no change.
 
-`NoProgramOutput` means the program writes no output row: `Rate = 7` declares a property and asks for nothing. That result is neither `IsSuccess` nor `IsFailure`, and `EvaluateToAtoms` throws a `KatLangException` carrying its diagnostic. A program whose row is `()` succeeds with the empty sequence. A row that demands a body without output, such as `{}`, or `Settings` after `Settings = { Rate = 7 }`, is an `EvalFailure` with `MissingOutput`.
+`NoProgramOutput` means the program writes no output row: `Rate = 7` declares a property and asks for nothing. That result is neither `IsSuccess` nor `IsFailure`, and both `EvaluateToAtoms` and awaited `EvaluateToAtomsAsync` throw a `KatLangException` carrying its diagnostic. A program whose row is `()` succeeds with the empty sequence. A row that demands a body without output, such as `{}`, or `Settings` after `Settings = { Rate = 7 }`, is an `EvalFailure` with `MissingOutput`.
 
 ### The structured value and its flat numbers
 
