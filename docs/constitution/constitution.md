@@ -420,7 +420,7 @@ KatLang has two collection kinds. A **sequence value** is the canonical value th
 **Qualifications**
 - How a consumer reads positions belongs to that consumer: selection (SEQ-05), the collection builtins and their stages (COLL-04), structural patterns and deconstruction (NEED-04, PAT-08, VAR-05), spread (SUP-02), equality (CMP-03), and the run's output and host-operation arguments, which are read whole (RUN-07, RUN-05). Reading a collecting binding as a value demands its slice one level deep (NEED-07).
 - A position keeps the context of the literal that built it, an exported calculation's included (NEED-10, PROP-08).
-- *C#-only:* a diagnostic never reads an unread position ([Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) gives its display), and a list of known cardinality reserves its positions when it is built (RUN-03).
+- C#-only: a diagnostic never reads an unread position ([Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) gives its display), and a list of known cardinality reserves its positions when it is built (RUN-03).
 
 **Examples**
 
@@ -1663,7 +1663,7 @@ Ignore(tick()), Pass(tick()), tick()
 - A reached resource limit terminates the run. It is never a recoverable argument value or a clause mismatch, and a stored terminal completion cannot restart work (RUN-03).
 
 **Qualifications**
-- *C#-only:* a computation that ends by cancellation stores a sticky cancellation outcome (NEED-09).
+- C#-only: a computation that ends by cancellation stores a sticky cancellation outcome (NEED-09).
 
 **Examples**
 
@@ -1771,7 +1771,7 @@ Consider `A = 7` / `B = 7` / `Bad = 1 / 0` / `Same(x, x) = true` / `Same(x, y) =
 
 **Qualifications**
 - Arity payloads name the selected signature's actual supplied-slot requirement, not flattened captures (CALL-04). A builtin's acceptance facts are its own (CALL-03).
-- *C#-only:* detecting that an expanded supply exceeds the size limit does not stop formation. Later spreads still run in order. Only if formation finishes oversized does C# refuse the supply with `CollectionSizeLimitExceeded` before the arity check ([RUN-03](#law-run-03)).
+- C#-only: detecting that an expanded supply exceeds the size limit does not stop formation. Later spreads still run in order. Only if formation finishes oversized does C# refuse the supply with `CollectionSizeLimitExceeded` before the arity check ([RUN-03](#law-run-03)).
 
 **Examples**
 
@@ -1858,7 +1858,7 @@ Apply(ReturnF(Inc), 3)
 - A collector passed without opening is one collection-valued computation. A capture demands it when forming the slot. A list literal holding it in an ordinary slot demands it when that position is read (SEQ-02). A spread in either construct reads it during construction (SUP-02).
 
 **Qualifications**
-- *C#-only:* if an oversized expanded supply finishes forming, the run refuses it before binding. A later spread can still fail during formation. Ordinary slots stay suspended (RUN-03).
+- C#-only: if an oversized expanded supply finishes forming, the run refuses it before binding. A later spread can still fail during formation. Ordinary slots stay suspended (RUN-03).
 
 **Examples**
 
@@ -1922,7 +1922,7 @@ Open(1, 2, 3), Whole(1, 2, 3), ToFixed(1, 2, 3), Bare(1 / 0)
 - Charges go to the run's one monotone budget. Optimization cannot spend on undemanded computations, reset a budget or turn a reached limit into another success.
 
 **Qualifications**
-- *C#-only:* overlapping flows, cancellation, host exceptions, resource terminality and all charges. Lean models the serial protocol, including `DemandCycle` on re-entry, and no host scheduling. See [Cell completion and cancellation](../design/language-rules/call-by-need.md#need-09--single-flight-cycles-cancellation-and-resources) for synchronization, transport and diagnostic context.
+- C#-only: overlapping flows, cancellation, host exceptions, resource terminality and all charges. Lean models the serial protocol, including `DemandCycle` on re-entry, and no host scheduling. See [Cell completion and cancellation](../design/language-rules/call-by-need.md#need-09--single-flight-cycles-cancellation-and-resources) for synchronization, transport and diagnostic context.
 
 **Examples**
 
@@ -2107,7 +2107,7 @@ R.Invoke(), R.Invoke(), H(F(10))
 - A host cannot construct a reference.
 
 **Qualifications**
-- *C#-only:* one ownership check guards every operation that decodes a reference, before any plan work and again after a successful invocation. A foreign run's reference is `IllegalInEval`. A run that has exited on success, failure or exception cannot execute again, and a cancelled, resource-terminal or required-source-failed run cannot be revived. A host operation that returns a reference breaks the host contract and fails loud. Serial Lean has one run per state and no cross-run channel.
+- C#-only: one ownership check guards every operation that decodes a reference, before any plan work and again after a successful invocation. A foreign run's reference is `IllegalInEval`. A run that has exited on success, failure or exception cannot execute again, and a cancelled, resource-terminal or required-source-failed run cannot be revived. A host operation that returns a reference breaks the host contract and fails loud. Serial Lean has one run per state and no cross-run channel.
 
 **Examples**
 
@@ -2268,7 +2268,7 @@ R = Capture(F(1, 2))
 - Assignment deconstruction reads a view's supply, as selection, `count`, `first`, `last` and the argument spread do: it unpacks the view's positions into its targets (VAR-05, Q-84). Everything else keeps the view whole. A plain definition retains it, a fixed parameter binds it as one value, and a list or sequence that contains it is opened as that list or sequence.
 
 **Qualifications**
-- *C#-only:* every view operation (obtaining, preparing, counting, selecting, spreading, unpacking) passes the run-ownership check before plan work and again after it, so foreign, ended, cancelled, resource-terminal and required-source-failed runs are refused.
+- C#-only: every view operation (obtaining, preparing, counting, selecting, spreading, unpacking) passes the run-ownership check before plan work and again after it, so foreign, ended, cancelled, resource-terminal and required-source-failed runs are refused.
 
 **Examples**
 
@@ -2305,7 +2305,7 @@ saved == V, x == V, count(rest), all
 - The callee cell belongs to the plan's run. It is available whether or not the plan's own VALUE completed, and using it never reads or writes that VALUE.
 
 **Qualifications**
-- *C#-only:* concurrent establishments may produce several candidates. The first successful publication wins. A racing refusal returns to its own caller and leaves the published cell in place. See `SuccessfulTransportPublicationTests` and correspondence ledger E-22 (v).
+- C#-only: concurrent establishments may produce several candidates. The first successful publication wins. A racing refusal returns to its own caller and leaves the published cell in place. See `SuccessfulTransportPublicationTests` and correspondence ledger E-22 (v).
 
 **Examples**
 
@@ -2638,7 +2638,7 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 - Unpacking a list checks kind and cardinality before binding targets. Checking a filtered list's cardinality can run predicates. Each fixed target then demands its bound position when read (SEQ-02): `a, b = [trace(1), 1 / 0]` / `a` is `1` after `[trace(1)]`. A right-hand side that reads a collecting binding demands that collector's VALUE first, which runs every collected computation (NEED-07).
 - Unpacking a view is local to assignment deconstruction. An argument spread `Forward(V*)` still transports the original cells and their callability, and spreading the view on the right-hand side is still the value-position `TypeMismatch` (CR-11): `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments*` / `x` is `TypeMismatch`. A plain `saved = V` retains the view, and `all = [V]` is a list containing the view itself: `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `V = R.Arguments` / `all = [V]` / `count(all), all[0][1]` is `S[1, 2]`.
 - A list's own collecting target is unchanged and still materializes its whole slice when it is read (NEED-07): `a, *r = [1, 1 / 0, 5]` / `r[1]` is `DivisionByZero`, while the collecting target of a view leaves a failing position that nobody selects suspended.
-- *C#-only:* unpacking passes the view's run-ownership checks (CR-12), and the collected list reserves its positions on its first VALUE demand, as a collecting binding's list does (RUN-03).
+- C#-only: unpacking passes the view's run-ownership checks (CR-12), and the collected list reserves its positions on its first VALUE demand, as a collecting binding's list does (RUN-03).
 
 **Examples**
 
