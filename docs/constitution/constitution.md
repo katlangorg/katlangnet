@@ -21,8 +21,9 @@ Implementation behavior alone never settles intent, and neither does the oldest 
 ## How to read
 
 - **Laws.** Each law has a stable identifier. A retired identifier stays as a one-line stub. Identifiers `NEED-nn` and `CR-n` are the laws formerly held in annexes.
-- **Obligations.** The bullets directly under a heading are the law. **Qualifications** are necessary exceptions, boundaries and scope limits, and they are as binding as the bullets. Examples illustrate; where an example and a bullet seem to differ, the bullet governs.
-- **Markers.** A law with no marker is Current. *C#-only by design* means it has no Lean counterpart (FORMAL-03). *Open* names a live question that qualifies it.
+- **Layout.** In each active law the rule follows the heading and any scope marker or *Open* note. **Qualifications**, **Examples** and **Related laws** follow in that order where needed. Short examples can stay beside the clauses they illustrate. *Evidence* pointers identify supporting records.
+- **Obligations.** Bullets, ordered steps, numbered or lettered clauses and tables can all state binding rules. **Qualifications** set out exceptions, boundaries and scope limits and are equally binding. A condition on a single step, row or branch stays with it. Examples illustrate the law. If an example appears to conflict with the rule or a qualification, the rule or qualification governs.
+- **Markers.** A law with no marker is Current. *C#-only by design* means the law or the specified part of it has no Lean counterpart (FORMAL-03). An *Open* note identifies the exact question that remains unsettled.
 - **Index.** When adding or retiring a law or changing its heading or marker, update the [law index](constitution-summary.md) in the same edit. Each law's anchor precedes its heading and uses `law-` followed by the identifier in lower case, as in `#law-val-11`. It stays the same when the title changes.
 - **Examples.** A fenced program is followed by `⇒` and its outcome on the public engine: `S[…]` for a sequence or several root rows, `L[…]` for a list, `'text'` for a string, or an error kind. In running text, ` / ` separates the lines of a program. `trace(x)` and `tock()` are host operations configured for these examples: `trace` records and returns `x`, and `tock` counts. Random examples run with seed 42.
 - **Error kinds** are the public `KatLangErrorCode` names, unless a law names a Lean constructor.
@@ -68,6 +69,8 @@ KatLang computes immutable values. Algorithms are not values, and neither are fa
 - Kind is decided by the value, not the written form: `(7)` and `7` are the same value (VAL-03), while `[7]` and `7` are different kinds.
 - Numbers are `Int` in Lean and IEEE `Decimal128` in C#. NaN, ±∞, −0 and decimal quantum exist only in C# (OP, FORMAL-04).
 
+**Examples**
+
 ```katlang
 true == 1, [1] == 1, [] == (), '1' == 1, (1, 2) == [1, 2], false == 0
 ```
@@ -112,6 +115,8 @@ true == 1, [1] == 1, [] == (), '1' == 1, (1, 2) == [1, 2], false == 0
 
 *Evidence for Q-50.* [Ledger rows E-25 and E-24](../design/formal-correspondence-ledger.md#evaluator-and-heap) distinguish canonical values and successful demands from the separate question of whether a result contains unread list positions.
 
+**Examples**
+
 ```katlang
 Z = ((1, 2))
 One = [7]
@@ -141,6 +146,8 @@ Gather(), Gather(7), Gather(7, 8), Gather((7, 8))
 - `{}` is not `()` (VAL-05). `[]` is the empty list: one value with emitted count 1, so the program `[], 1` has two rows and `([]*, 1)` is `1`.
 - `E = ()` / `E*` and `()` each have one written output row. The spread emits zero items and the plain row emits one. Both programs succeed with value `()` (VAL-05, VAL-07, FORMAL-06).
 
+**Examples**
+
 ```katlang
 E = ()
 Coll(*xs) = xs
@@ -165,6 +172,8 @@ E, count(E), (E, 5), (E*, 5), E == [], Coll(E), Coll(E*), [E]
 - A clause family is outside the before-evaluation rejection. A branch whose body has no output parses, and selecting it is the run-time `MissingOutput`: `F(0) = { Q = 2 }` / `F(0)` is `MissingOutput`, while `F(x) = { Q = 2 }` / `5` is `ExplicitParametersRequireOutput`.
 - An empty written parameter list declares no parameter (PAT-01), so the rejection does not apply to it: `F() = { Q = 2 }` / `5` gives `5` and `F() = { Q = 2 }` / `F.Q` gives `2`, as with `F = { Q = 2 }`, and reading `F` itself is `MissingOutput`.
 - A parameter rejects an output-less argument only when it demands it. `Coll(*xs) = 7` / `Coll({ X = 1 })` gives `7`, while `Coll(*xs) = xs` / `Coll({ X = 1 })` and `P((a, b)) = 7` / `P({ X = 1 })` are `MissingOutput`.
+
+**Examples**
 
 ```katlang
 open A
@@ -193,6 +202,8 @@ A.X, Use(A), Ignore(A), X
 - Root and body output accumulation (VAL-07) and a loop step's own row supply (LOOP-03) are NOT value boundaries. The completed `while`/`repeat` result is one.
 - Collection-producing builtins return ONE exact list (COLL).
 
+**Examples**
+
 ```katlang
 Fib(a, b) = b, a + b
 C(*xs) = xs.count
@@ -215,6 +226,8 @@ C(repeat(Fib(0, 1), 3)), repeat(Fib(0, 1), 3), 9
 - A capture group `(a, b)` uses the same row loop, but from outside it is a value boundary.
 - The display format of rows is presentation only.
 - Evaluating a row gives its value, and a list in that value can still hold positions that are evaluated only when read (SEQ-02). The run reads its assembled output whole afterwards (RUN-07 (g)): `L = [tick()]` / `L, tick()` is `S[L[2], 1]`.
+
+**Examples**
 
 ```katlang
 A = 1, 2
@@ -244,6 +257,8 @@ B.count
   - The `while` flag, the last item of the step's row supply (LOOP-06): with `S(x) = x + 1, x < 3` and `T(x) = (x + 1, x < 3)`, `S(0) == T(0)` is `true` and `while(S(0))` gives `3`, while `while(T(0))` is `TypeMismatch`.
 - `ArityMismatch` reports a cardinality failure (RUN-07 (f)) or, in an ordinary binder, unequal counted values for a repeated name (NEED-04). A value of the wrong kind gives `TypeMismatch`.
 
+**Examples**
+
 ```katlang
 P = 10, 20
 Add(x, y) = x + y
@@ -268,6 +283,8 @@ With the same `P` and `Add`, `Add(P)` and `count(P*)` are `ArityMismatch`.
 - Whether and when a producing expression runs is governed by PROP and RUN: a zero-argument property read is cached, while `A()` evaluates afresh.
 - The binder-specific consequence, that no collector, forwarding or dot mechanism carries per-item provenance, is VAR-04. A supplied cell keeps its written source as the suspended computation itself and for blame. That is no provenance record on a value.
 - **Representation is not provenance.** `1.50` and `1.5` (or `-0` and `0`) are one value with different representations (VAL-11). The representation is data the value carries, produced by the operation, never a record of the route.
+
+**Examples**
 
 ```katlang
 A = (1, 2), 3
@@ -297,6 +314,8 @@ Coll(V), Coll(X), Coll(A[0]), Coll(Id(V)), Coll((1, 2)), Coll(first(A)), Coll(if
 - A supplied cell retains its completed ordinary failure without making it a value ([NEED-02](#law-need-02)). `A = trace(1), 1 / 0` / `B = A` / `F(x) = x` / `F(B), trace(3)` is `DivisionByZero` with host log `[trace(1)]`.
 - RUN-01 governs route invariance.
 
+**Examples**
+
 ```katlang
 Bad = trace(1) / 0
 Ignore(f) = 0
@@ -323,6 +342,8 @@ Ignore(Bad), if(false, Bad, 2)
 **Qualifications**
 - `.string` cannot show everything: positional text shows neither a positive quantum exponent (`1e3.string == 1000.string`) nor a NaN sign. Only the host API's `Decimal128` values expose them.
 - Permuting one repeated name's contributions is governed by PAT-09 and NEED-04: acceptance on the stable domain is permutation-invariant, while failure reporting follows ordinary binding order, so the error category may change. With `A = 1.0`, `B = 1.00` and `P(x, x, x) = x`, `P(A, B, 2)` is `TypeMismatch` while `P(A, 2, B)` is `ArityMismatch`. There is no exact-representative permutation invariance.
+
+**Examples**
 
 ```katlang
 P(x, x) = x.string
@@ -356,6 +377,8 @@ KatLang has two collection kinds. A **sequence value** is the canonical value th
 - Sequence structure arises from capture and output (VAL, SUP-06). So `(L*)` captures a list's items and then normalizes: with `S = 1, 2`, `[S*]`, `Coll(S*)` (with `Coll(*xs) = xs`), `take(S, 2)`, `map(S, {x})` and `*all = S` are all `[1, 2]` and `x, *rest = S` gives `rest = [2]`, while `([1, 2]*)` is `(1, 2)`, `([7]*)` is `7` and `([]*)` is `()`.
 - Equality itself is owned by CMP; this rule fixes only that the two kinds are distinct values.
 
+**Examples**
+
 ```katlang
 [7] == 7, [] == (), [1, 2] == (1, 2), [[7]] == [7], ([1, 2]) == [1, 2], [(7)] == [7]
 [7], [[]], [()], ((7))
@@ -380,6 +403,8 @@ KatLang has two collection kinds. A **sequence value** is the canonical value th
 - How a consumer reads positions belongs to that consumer: selection (SEQ-05), the collection builtins and their stages (COLL-04), structural patterns and deconstruction (NEED-04, PAT-08, VAR-05), spread (SUP-02), equality (CMP-03), and the run's output and host-operation arguments, which are read whole (RUN-07, RUN-05). Reading a collecting binding as a value demands its slice one level deep (NEED-07).
 - A position keeps the context of the literal that built it, an exported calculation's included (NEED-10, PROP-08).
 - *C#-only:* a diagnostic never reads an unread position ([Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) gives its display), and a list of known cardinality reserves its positions when it is built (RUN-03).
+
+**Examples**
 
 ```katlang
 A = 1, 2
@@ -407,6 +432,8 @@ A = 1, 2
 - Opening is never recursive: `count([1, [2], 3])` is `3`, and `Coll([[1, 2]]*)` supplies the one list `[1, 2]`.
 - Deconstruction opens the one value its right-hand side captures. `x, *xs = [[1, 2]]` gives `xs = []`, while `x, *xs = (A*)` with `A = [[1, 2]]` gives `xs = [2]`. The difference comes from capture normalization of the spread supply (SUP-06), not from a kind asymmetry.
 - The flat numeric projection a host requests sees through both kinds recursively; it is outside the language and never feeds back into evaluation ([RUN-06](#law-run-06)).
+
+**Examples**
 
 ```katlang
 S = 1, 2
@@ -436,6 +463,8 @@ With `Add(x, y) = x + y`, `Add([1, 2])` is `ArityMismatch` while `Add([1, 2]*)` 
 - `first`/`last` read their bound collection (COLL-03) and selection reads its receiver (SEQ-05) through the same one-level view ([SEQ-03](#law-seq-03)). They agree on every kind, scalars and strings included. `first(7)` is `7[0]` is `7`, and `first('abc')` is `'abc'[0]`.
 - A selected `()` written as a non-spread root row or loop-state slot still occupies one visible slot, because those receivers count every non-spread row as one slot (VAL-07), not because of a selection-specific count. `count(A[0])` opens the selected value one level because `count` is an opener (COLL), not because selection opens.
 
+**Examples**
+
 ```katlang
 A = (1, 2), 3
 B = (), 1
@@ -463,6 +492,8 @@ With `Data = [10, 20, 30]`, `Data[2, 0, 2]` is `(30, 10, 30)` and `Data[]` is `(
 **Qualifications**
 - The error category of each bad selector is part of the contract (FORMAL-06): `TypeMismatch` for a non-number, `BadIndex` for a number naming no position. `first`/`last` of an empty collection use the same `BadIndex` rule (SEQ-04). Fractional and non-finite selectors exist only in C#; Lean selectors are `Int`.
 
+**Examples**
+
 ```katlang
 Nums = 10, 20, 30
 Nums[0], Nums[2], [[1, 2], [3, 4]][1][0], 7[0], 'ab'[0], trace(Nums)[trace(1)]
@@ -488,6 +519,8 @@ KatLang separates values from item supplies. A **supply** is the ordered list of
 **Qualifications**
 - A same-line item after a spread needs a comma (`A*, B`); without it `A* B` is multiplication. An attached `A*` at the end of a line already ends its item (SYN-11).
 - With `Fib(a, b) = b, a + b`, a non-spread `repeat(Fib(0, 1), 1)` slot is one item in every receiver, loop-step receiver included: `Nest(x) = repeat(Fib(0, 1), 1), x` / `repeat(Nest(5), 1)` is `((1, 1), 5)`, while `Nest(x) = { repeat(Fib(0, 1), 1)*, x }` supplies the items, `(1, 1, 5)`.
+
+**Examples**
 
 ```katlang
 A = [1, 2]
@@ -524,6 +557,8 @@ The same `A*` becomes a captured sequence (the property body), list elements, co
 - Only the operand's own `MissingOutput` is rewritten: with `F(x, y) = x`, `F(1)*` is `ArityMismatch`, and `Coll((1 + 'a')*)` is `TypeMismatch`.
 - A loop step's top-level spread output row supplies its items exactly as everywhere: `Step((a, b)) = { (b, a + b)* }` supplies two next-state slots, which its one-pattern head cannot rebind, so `Step((0, 1)).repeat(3)` is `ArityMismatch`; `Step((a, b)) = (b, a + b)` keeps one slot (`(2, 3)`); the flat two-row `Step((a, b)) = b, a + b` is the same `ArityMismatch`.
 
+**Examples**
+
 ```katlang
 Coll(*xs) = xs
 Coll((1, (2, 3))*, [(4, 5), [6]]*, 'ab'*, true*, ()*, []*)
@@ -559,6 +594,8 @@ Coll(E*)
 **Qualifications**
 - Assignment deconstruction first captures a written spread right-hand side and only then opens a lone structure, so it reaches one level beyond the bare right-hand side. With `V = [(1, 2)]`, `x, y = V*` and `x, y = (V*)` both bind `x + y` to `3`, while `x, y = V` is `ArityMismatch`. This is an explicit capture followed by the explicit deconstruction opener, not a receiver reopening an item (VAR).
 
+**Examples**
+
 ```katlang
 Coll(*xs) = xs
 Id(x) = x
@@ -582,6 +619,8 @@ With `Add(x, y) = x + y` and `P = [(1, 2)]`, `Add(P*)` is `ArityMismatch`: the o
 **Qualifications**
 - Spread is not idempotent: `[[7]]*` is not `[[7]]**`. The intermediate capture turns a multi-element list into a sequence; that conversion is invisible because the items are re-spread.
 - `value**next` is not exponentiation: it is a spread used as a multiplication operand and is rejected (`2**3` is `MisplacedSpread`, SUP-05).
+
+**Examples**
 
 ```katlang
 Coll(*xs) = xs
@@ -615,6 +654,8 @@ Stacked spread inside a loop step agrees: `Step(i, s) = i + 1, s + count(([[i, i
 - `open A*, A` is rejected by open-form validation (`BadOpenForm`, MOD).
 - With `A = 2` and `B = 3`, `A *` newline `B*, 0` rejects the right-hand spread as a multiplication operand (`MisplacedSpread`), while `A*` newline `B*, 0` is two spread rows. `Coll(A *)` is `InvalidSpreadMarker`.
 
+**Examples**
+
 ```katlang
 A = [[1, 2], [3, 4]]
 Coll(*xs) = xs
@@ -643,6 +684,8 @@ With `A = [1, 2]`, each of `A* + 1`, `1 < A*, 0`, `-A*, 0` and `A* == A*, 0` is 
 - `()` is the empty-sequence node, not a capture; `((1, 2))` is the pair itself and `(())` is `()`. The rule deciding which groups survive is C#-only; Lean sees only the resulting `.capture`.
 - A list literal is the other materialization. It is exact, and it evaluates its ordinary slots only when they are read, while a capture demands its slots in order as it is formed: `[10, 1 / 0][0]` is `10`, and `(10, 1 / 0)[0]` is `DivisionByZero` (SEQ-02).
 - A capture element is a value role for implicit-parameter lifting (PAR-07): with `A = x + 1`, `F = (A + 1, 2)` / `F(3)` is `(5, 2)` and `F = (A, 2)` / `F(3)` is `(4, 2)`.
+
+**Examples**
 
 ```katlang
 A = [1, 2, 3]
@@ -674,6 +717,8 @@ The last two rows differ: `(A, B)` keeps both values whole, and the same spread 
 **Qualifications**
 - With `Call0(g) = g()`, `(1, 2, 3) == {1, 2, 3}` is `true` and `Call0({1, 2, 3})` is `(1, 2, 3)`, while `Call0((1, 2, 3))` is `NotAnAlgorithm`. With `Const = 5`, `Call0((Const)), Call0(Const), Call0({Const, Const})` gives `5, 5, (5, 5)`: the redundant group is erased and the block carries identity. In a builtin value slot a zero-declaration block is one value exactly like a capture: `count({1, 2, 3})` is `3`. A block additionally owns a scope, which a capture never does.
 - A capture in callee position is reachable only from a host-built AST (Lean `captureCalleeIsAValueThunk`); source `(F, F)(1)` is `UnseparatedSameLineItem`. This shape is outside the source-reachable core (FORMAL-08).
+
+**Examples**
 
 ```katlang
 Apply(f) = f(9)
@@ -729,6 +774,8 @@ The redundant group `(Inc)` / `(Obj)` is erased, so identity and members pass th
 - The same algorithm behaves differently by route: a statically resolved call spreads, and the same algorithm called through a parameter does not. Marking a public declaration changes every caller, importing code included.
 - The spelling errors of the marker are SYN-12's. A detached or repeated marker still stands, and a family whose clauses disagree (`MixedOutputSpreadMarkers`) recovers marked, so a report at their uses is genuine.
 
+**Examples**
+
 ```katlang
 A(x, y)* = x, y
 Add(x, y) = x + y
@@ -774,6 +821,8 @@ A written call forms one **supply** from its arguments in the caller's context (
 - `load` is still recognized by spelling. That is a deliberate MOD carve-out, not a call (MOD-07).
 - The redundant group `(F)(1)` is `F(1)`. `(a.b)(1)` is a call on the argumentless edge `a.b` (DOT-09, SYN-09). A structural member path carries the member's own callable, so `(Box.G)(3)` is the member call `Box.G(3)`. An edge resolved by lexical fallback or by the `.string` intrinsic is a computed value: `Inc(x) = x + 1` / `K(z) = (5.Inc)(1)` / `K(0)` is `NotAnAlgorithm`.
 
+**Examples**
+
 ```katlang
 if(x) = x + 1
 Add(a, b) = a + b
@@ -806,6 +855,8 @@ The wrong-arity properties are never evaluated, so they are inert. The user `if`
 - Formation is bounded (C#-only host policy): an expanded supply whose item count exceeds the effective `MaxCollectionItems` continues count-only to the end of formation, so later explicit spreads still run and their own failure wins, and it is then refused terminally as `CollectionSizeLimitExceeded`, before the cardinality check.
 - Prelude builtins form their supply the same way and also check cardinality before any non-spread VALUE demand; which slots they then demand, and in what order, is CALL-03's. Math functions, random functions and host operations follow the user-call rules.
 - An ordinary argument that merely contains a parameter stays suspended during formation. Any later lookup uses the caller's retained environment ([NEED-10](#law-need-10)). Static validation still checks unused arguments ([NEED-05](#law-need-05)), including undeclared names in a closed body and ambiguous open providers (RES-03). With `open A, B` both providing a public `X`, `F(p, q) = p` / `F(trace(1), X)` and `F(trace(1), X + 0)` are both `AmbiguousOpen` before anything runs.
+
+**Examples**
 
 ```katlang
 F(a, b, c, d) = a * 1000 + b * 100 + c * 10 + d
@@ -854,6 +905,8 @@ A supplied computation runs in the caller's environment.
 - Cardinality comes first for every callee category (NEED-05): `count(trace(1), trace(2))` and `map(trace(1), trace(2), trace(3))` are `ArityMismatch` with no host event, and `count(1 / 0, 2)` and `F(a) = a` / `F(1 / 0, 2)` are both `ArityMismatch`. A failed spread is still the first failure: it is raised during formation, so no arity verdict outranks it (`BadT = 1 + 'a'` / `take(1 / 0, BadT*)` is `TypeMismatch`).
 - A value slot that is demanded and reaches a resource limit ends the run at once (RUN-03), exactly like the same argument read by a user-defined consumer. A slot that is never demanded reaches nothing, so a wrong-arity call's verdict precedes any limit its slots would reach.
 
+**Examples**
+
 ```katlang
 range(trace(1), trace(3)*), if(trace(true), trace(10), trace(20)), take(trace([1, 2, 3]), trace(2)*)
 ```
@@ -885,6 +938,8 @@ Slot roles:
 **Qualifications**
 - A collecting parameter requires no slot and a nested pattern requires one; collector allocation is VAR's rule (VAR-01, VAR-02).
 - `Add(1)` and `F(x, y) = x(y)` / `F(Inc)` both give `ArityMismatch`. `Inc` supplies one cell even if demanding its VALUE would fail. See [Arity error payloads](../design/language-rules/sequences-lists-and-calls.md#arity-error-payloads).
+
+**Examples**
 
 ```katlang
 Pair = 10, 20
@@ -920,6 +975,8 @@ Cardinality is decided before any argument is demanded, and only an explicit spr
 - The `open` provider rule is deliberately stricter than this law: it asks for an empty effective parameter list, where this law asks whether a zero-argument call can bind the callable (MOD-04, Q-58). With `Only(*xs) = { public X = 1 ⏎ xs }`, `Only` and `Only()` both give `L[]`, yet `open Only` is `IllegalInOpen`: an invocation may bind the collector to an empty supply, and `open` makes none.
 - The accepting family arm (a zero-arity clause) is reachable only through host-built ASTs: no valid source family has a zero-arity clause (PAT-01, Q-46).
 - With `A = x + 1`, the bare root row `A` demands the value of `A` with no arguments and gives the callable's own `ArityMismatch` (Q-42). The root formula `A + 0` lifts `x` into the root (PAR-07) and gives `UnresolvedImplicitParams` on entry to that row (PAR-03).
+
+**Examples**
 
 ```katlang
 Only(*xs) = xs
@@ -963,6 +1020,8 @@ An invoking slot does not demand: `Only(*xs) = xs.count` / `map([1, 2], Only)` i
 - A repeated name can demand a slot during binding ([NEED-04](#law-need-04), PAT-09). `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(Bad, 7)` is `DivisionByZero` after one trace, and so is `Bad = trace(1) / 0` / `Q(x, x) = x` / `Q(7, Bad)`.
 - A builtin decides which of its slots it demands, and in what order (CALL-03). A parameter reaching a builtin value slot is read through this rule: `Add(a, b) = a + b` / `Bad = trace(1) / 0` / `G(v) = reduce([1], Add, v)` / `G(Bad)` traces once.
 - With `NoOut = { X = 1 }` and `F(a) = sum(a)`, both `F(NoOut)` and `sum(NoOut)` propagate `MissingOutput` from `NoOut`. See [Blame for an output-less written argument](../design/language-rules/evaluator-and-hosting.md#blame-for-an-output-less-written-argument).
+
+**Examples**
 
 ```katlang
 Bad = 1 / 0
@@ -1010,6 +1069,8 @@ With a computation that reaches a resource limit, `Use(x) = 0` and `Use(x) = if(
 - Callback parameters bind the cells the builtin supplies: each element is a Ready VALUE with no CALLABLE identity, and a `reduce` accumulator is a deferred VALUE-only cell with no CALLABLE identity, invocation plan or retained slice (HO-02).
 - An invoking builtin slot reads a forwarded parameter's algorithm channel (HO-04).
 - An explicit call `g()` re-runs the algorithm and never reads or reuses the VALUE outcome of the parameter's cell (PROP-06).
+
+**Examples**
 
 ```katlang
 K = 3
@@ -1064,6 +1125,8 @@ Apply(Inc)
 **Qualifications**
 - Promotion of a free name is transparent through call arguments and captures. Lifting of a reference to a parameterized property is not (PAR-07).
 - An ambiguous opened name counts as bound. It is never promoted; written, it is the front-end `AmbiguousOpen` (RES-03).
+
+**Examples**
 
 ```katlang
 Tax = price * 0.2
@@ -1148,6 +1211,8 @@ P = {
 - Grace on the closed level itself is an error (PAR-06).
 - No position statically rejects a blocked forwarding: `Speed = distance / time` / `Q(m) = m * Speed` / `1` gives `1`, `Speed = distance / time` / `Q(m) = abs(Speed)` / `1` gives `1`, and each fails only if its demand executes. Even an eager condition, `A = x + 1` / `K(y) = if(abs(A) > 0, 1, 2)` / `1`, gives `1` until `K` is called.
 
+**Examples**
+
 ```katlang
 Speed = distance / time
 KE(mass, distance, time) = mass * Speed ^ 2 / 2
@@ -1221,6 +1286,8 @@ A `y` written in the closed `F` already denotes `G`'s inferred `y`, so forwardin
 **Qualifications**
 - The signatures of a recursive group are completed simultaneously by this same law (PAR-08).
 
+**Examples**
+
 ```katlang
 Divide = y / x
 A = x - y
@@ -1288,6 +1355,8 @@ F(1, 2)
 **Qualifications**
 - In a load-bearing branch (a deferred compilation unit, MOD-10) a marker is judged before selection when its verdict is fixed: `~n + 1` over the clause's binder `n` is refused before the clause is selected, nothing fetched (owner decision of 2026-12-14, option (c)). A marker on a name a module of the unit may supply (`G = ~y + 1` under the unit's `open`) is reported when the unit is selected, like every other verdict MOD-10 leaves to selection, and an unselected unit is never materialized to report it.
 - The Grace forms on dot edges are DOT-06's rule.
+
+**Examples**
 
 ```katlang
 Divide = y / ~x
@@ -1360,6 +1429,8 @@ Both graced dot forms are `(t, a)`.
 - Reuse can be partial, in a formula: an owner that reuses its enclosing `x` and forwards only `*rest` accepts zero supplied arguments, so "a lifted signature always requires arguments" holds only where nothing is reused. A grouped callee pattern keeps its reused capture: in `P((a, b))` inside `F(a)`, the formula `G = P + 0` takes `b`, a sequence group left with one binder being that binder (PAR-05).
 - One body shared by reference under owners with different parameter bindings is forwarded per context.
 - Lifting reads final signatures only, whatever the order of declarations (PAR-08).
+
+**Examples**
 
 ```katlang
 Speed = distance / time
@@ -1513,6 +1584,8 @@ Outer(7)
 - In C#, reaching the static analysis limit gives `StaticStructureLimitExceeded` (RUN-03). Neither that refusal nor cancellation counts as a failure to settle, and neither publishes a result.
 - A deferred unit selects its own signatures when it is selected (MOD-10), reading what the eager unit published.
 
+**Examples**
+
 ```katlang
 F = if(tick() > 3, x, F + 1)
 F(10)
@@ -1585,6 +1658,8 @@ A call supplies computations, not values, and these laws govern how they are acq
 - Already computed components use ready cells.
 - Allocation and transport execute no supplied computation and introduce no invocation.
 
+**Examples**
+
 ```katlang
 Ignore(x) = 0
 Twice(x) = x + x
@@ -1606,6 +1681,8 @@ Ignore(tick()), Pass(tick()), tick()
 **Qualifications**
 - *C#-only:* a computation that ends by cancellation stores a sticky cancellation outcome (NEED-09).
 
+**Examples**
+
 ```katlang
 Twice(x) = x, x
 Stable(x) = x == x
@@ -1624,6 +1701,8 @@ Twice(tick()), Stable(randomInt(1, 1000000))
 - Failure stops subsequent work on that path.
 - No evaluation may speculate on an undemanded computation.
 - `tick()` (RUN-09) makes executed demands observable and adds no law. Each actual execution is an effect like a host call: an undemanded supply runs nothing, a supplied `tick()` demanded twice is one cell outcome, a bare `tick` reference is CALLABLE transport only, and the effect is never rolled back by a later failure.
+
+**Examples**
 
 ```katlang
 Swap(x, y) = y, x
@@ -1692,6 +1771,8 @@ Swap(tick(), tick()), Ignore(tick()), tick()
 **Qualifications**
 - Arity payloads name the selected signature's actual supplied-slot requirement, not flattened captures (CALL-04). A builtin's acceptance facts are its own (CALL-03).
 
+**Examples**
+
 ```katlang
 Inc(x) = x + 1
 K(z) = abs(Inc)
@@ -1738,6 +1819,8 @@ K(1)
 - Invocation through the projected member is fresh. `(Box.V)()` evaluates `V` again and never reads `Box.V`'s property entry, while the bare read `Box.V` keeps that entry. A `(Box.V)()` that finds the entry empty establishes it, exactly as `Box.V()` does (NEED-10).
 - On a structural miss an argumentless edge spelled `Algorithm` is the one dot expression whose identity is a runtime projection (CR-14). Member access never navigates through it.
 
+**Examples**
+
 ```katlang
 Box = { public V = 5
 1 / 0 }
@@ -1781,6 +1864,8 @@ Box.V, (Box.V)(), Box.V
 **Qualifications**
 - *C#-only:* if an oversized expanded supply finishes forming, the run refuses it before binding. A later spread can still fail during formation. Ordinary slots stay suspended (RUN-03).
 
+**Examples**
+
 ```katlang
 Ignore(*xs) = 0
 Fwd(*xs) = Ignore(xs*)
@@ -1802,6 +1887,8 @@ Ignore(tick()*), Fwd(1 / 0), tick()
 - Alias indirection introduces neither a force nor a wrapper memo domain.
 - Unnameable families stay callable and aliasable with call-by-need, but have neither a by-name forwarding contract nor a formula-lifting signature.
 - Explicit `F(x)` transports `x`'s cell. That does not equate every static or property aspect of explicit calls with bare forwarding.
+
+**Examples**
 
 ```katlang
 Collect(*xs) = xs.count
@@ -1841,6 +1928,8 @@ Open(1, 2, 3), Whole(1, 2, 3), ToFixed(1, 2, 3), Bare(1 / 0)
 **Qualifications**
 - *C#-only:* overlapping flows, cancellation, host exceptions, resource terminality and all charges. Lean models the serial protocol, including `DemandCycle` on re-entry, and no host scheduling. See [Cell completion and cancellation](../design/language-rules/call-by-need.md#need-09--single-flight-cycles-cancellation-and-resources) for synchronization, transport and diagnostic context.
 
+**Examples**
+
 `A = A.Algorithm` / `A` is `DemandCycle`, while `F(n) = if(n == 0, 0, F(n - 1))` / `F(5)` is `0`.
 
 <a id="law-need-10"></a>
@@ -1855,6 +1944,8 @@ Open(1, 2, 3), Whole(1, 2, 3), ToFixed(1, 2, 3), Bare(1 / 0)
 - An algorithm cannot be returned as a value, and no cell can be used by another run. The call reference a `meta` parameter binds is no returned algorithm: it holds an invocation plan, has no CALLABLE identity, is executed only by `R.Invoke()`, and is run-scoped like its argument view (CR-4, CR-6).
 - `R.Algorithm` adds no result kind. It is a CALLABLE channel of a written expression, the captured callee cell, reached through a supplied `.Algorithm` link or a callee position, and read bare it is that callee's ordinary VALUE. The callee cell keeps the captured call's lexical owner, activation and run.
 - Nothing that carries a VALUE carries callable identity. A list, sequence, selection, `if`, call result or formula containing or computed from `R.Algorithm` is ordinary data. The lone row `A = R.Algorithm` is a runtime reference, not a computed value (FWD-04).
+
+**Examples**
 
 ```katlang
 Z = tick()
@@ -1887,6 +1978,8 @@ A `meta` parameter captures the written invocation supplied to it, unevaluated, 
 - Collecting, nested, structural, literal, repeated and clause-family positions are `InvalidMetaParameter`. A host-built tree with an invalid placement is refused before evaluation with `IllegalInEval` (FORMAL-08). Only C# can represent a `meta` clause-family binder.
 - An inferred parameter has no `meta` spelling.
 - Formula lifting gives a caller an ordinary binding, which transports its cell into the callee's `meta` slot. Bare forwarding transports it the same way. A callable alias keeps its target's modes.
+
+**Examples**
 
 ```katlang
 F(meta) = meta
@@ -1923,6 +2016,8 @@ F(4), meta, Alias(Inc(1)), Lifted(Inc(2)), Forward(Inc(3))
 - **Intrinsic route:** `t.string(…)`, `t.Invoke(…)` or `t.Arguments(…)` on a miss. Capture is inert and legal, and the plan's VALUE is the intrinsic's ordinary evaluation. It has no callable, so every route-dependent reference operation is `NotAnAlgorithm` at that operation: `R.Invoke()`, `R.Algorithm`, `R.Algorithm(args)`, reading the supply of `R.Arguments`, and a loop over it. No intrinsic name is refused earlier than an equivalent runtime-selected intrinsic.
 - The plan's original VALUE is the ordinary evaluation of the written form along its route, with the same charges and error kinds, over the plan's one supply.
 
+**Examples**
+
 ```katlang
 Ignore(meta op) = 0
 Add(a, b) = a + b
@@ -1950,6 +2045,8 @@ Ignore(Start)
 - `==` compares plan identity. There is no ordering.
 - A reference is generative: each evaluation of a written call cell is a new plan. So its identity follows the property cache (NEED-10): a bare property `R = Capture(F(1))` read twice is one reference, while the explicit call `R()` evaluates the body again and captures a new cell.
 
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 Two(meta a, meta b) = a == b
@@ -1969,6 +2066,8 @@ Two(F(1), F(1)), Both(F(1)), R == R, R == R()
 - It has no CALLABLE identity, no members, and no number, Boolean or text view. Calling it is `NotAnAlgorithm`, and executing it is the explicit `R.Invoke()`, never projection.
 - Every inspecting consumer (operators, `if` conditions, numeric aggregates, `.string`) rejects it with its ordinary kind verdict.
 - A `meta` capture of the ready cell that holds a reference refuses: there is no value-to-reference bridge.
+
+**Examples**
 
 ```katlang
 Capture(meta op) = op
@@ -1999,6 +2098,8 @@ Twice(Inc(1))
 - All executions share the plan's one retained supply ([CR-9](#law-cr-9)). Preparation runs at most once, so spreads run once and each invocation binds the same argument cells.
 - It never reads or writes the original cell's VALUE and is never a property read.
 
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 F(x) = x + tick()
@@ -2019,6 +2120,8 @@ R.Invoke(), R.Invoke(), H(F(10))
 
 **Qualifications**
 - *C#-only:* one ownership check guards every operation that decodes a reference, before any plan work and again after a successful invocation. A foreign run's reference is `IllegalInEval`. A run that has exited on success, failure or exception cannot execute again, and a cancelled, resource-terminal or required-source-failed run cannot be revived. A host operation that returns a reference breaks the host contract and fails loud. Serial Lean has one run per state and no cross-run channel.
+
+**Examples**
 
 ```katlang
 Capture(meta op) = op
@@ -2054,6 +2157,8 @@ R = Capture(Inc(1))
 - Obtaining the view is inert: no target or route resolution, supply preparation, argument VALUE, allocation of cells or cloning. It yields the reference's one read-only view, whether or not the original VALUE completed.
 - A view equals only itself, never its reference, and is never invocable.
 
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 F(a, b) = a + b
@@ -2071,6 +2176,11 @@ R.Arguments == R.Arguments, R == R.Arguments
 - An extension's receiver is supplied: `5.Add(1)` supplies `5, 1`. A member's receiver selects the member and is not supplied. An intrinsic route has no supply (CR-2).
 - Preparation demands no ordinary argument VALUE. Each arbitrary argument spread reached during formation runs once for the plan. All observers share the preparation, including any failure.
 
+**Qualifications**
+- *One timing rule for a loop step (C2-1).* A selection is decided when a supply depends on it, and a member's access is checked when the edge is used. A loop setup records no route for its step. A dotted step `t.N(args)` whose name is not `Algorithm` supplies `args` on a member and `t, args` on the extension, so its setup selects the edge, reading a runtime receiver there, and prepares that route's bundle. An edge spelled `Algorithm`, dotted or grouped and whatever its receiver, takes the declared member or, on a miss, the callee of a call reference, never an extension, so both of its routes supply exactly the written arguments; a grouped step `(t.N)(args)` supplies them on every route. Their setup selects nothing, and the receiver demand and the member's selection happen at the first iteration's projection of the step (CR-13). In every spelling the selected member's access is checked at the first iteration that calls the step, after `repeat`'s count, and never when no iteration runs; an explicit spread among the arguments, prepared with the supply, runs before it. A recorded route and the checks of the step's shape that read no member and run nothing (an intrinsic-shaped step's refusal, D-1A) stay at the setup, and so does a selection's own failure. A step read through a statically known receiver whose member can never pass where the loop is written (`G.Algorithm(1)` or `G.F(1)` outside a `G` whose member needs `G`'s parameter) is refused before the program runs instead (RES-08, owner decision of 2026-12-09, Option B).
+
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 Add(a, b) = a + b
@@ -2080,9 +2190,6 @@ M = Capture(Box.G(2))
 E.Arguments.count, E.Arguments[0], E.Invoke(), M.Arguments.count, M.Invoke()
 ```
 ⇒ `S[2, 5, 6, 1, 4]`
-
-**Qualifications**
-- *One timing rule for a loop step (C2-1).* A selection is decided when a supply depends on it, and a member's access is checked when the edge is used. A loop setup records no route for its step. A dotted step `t.N(args)` whose name is not `Algorithm` supplies `args` on a member and `t, args` on the extension, so its setup selects the edge, reading a runtime receiver there, and prepares that route's bundle. An edge spelled `Algorithm`, dotted or grouped and whatever its receiver, takes the declared member or, on a miss, the callee of a call reference, never an extension, so both of its routes supply exactly the written arguments; a grouped step `(t.N)(args)` supplies them on every route. Their setup selects nothing, and the receiver demand and the member's selection happen at the first iteration's projection of the step (CR-13). In every spelling the selected member's access is checked at the first iteration that calls the step, after `repeat`'s count, and never when no iteration runs; an explicit spread among the arguments, prepared with the supply, runs before it. A recorded route and the checks of the step's shape that read no member and run nothing (an intrinsic-shaped step's refusal, D-1A) stay at the setup, and so does a selection's own failure. A step read through a statically known receiver whose member can never pass where the loop is written (`G.Algorithm(1)` or `G.F(1)` outside a `G` whose member needs `G`'s parameter) is refused before the program runs instead (RES-08, owner decision of 2026-12-09, Option B).
 
 ```katlang
 Cap(meta r) = r
@@ -2108,6 +2215,8 @@ The count's `tick()` is 1, so the step `K` runs once (`2`); the receiver's `tick
 - Repeated selection reuses the cell's memoized outcome, success or failure.
 - `first` and `last` select the first and last cell likewise. On an empty supply they are the ordinary empty-collection selection failure, `BadIndex`.
 - Every other collection builtin given a view as its whole collection, `atoms` included, is `TypeMismatch`. It never reads the view as a one-element collection or materializes it. A list containing a view is an ordinary collection.
+
+**Examples**
 
 ```katlang
 Capture(meta op) = op
@@ -2141,6 +2250,8 @@ sum(R.Arguments)
 - So undemanded arguments stay suspended, callable arguments stay callable, and destination and original share memoized VALUEs.
 - A star that would open a view into values is `TypeMismatch`: any spread in a value position (`[R.Arguments*]`, `(R.Arguments*, 1)`, a spread row) and an inner star of a stacked spread (`F(R.Arguments**)`). Every other spread is unchanged.
 
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 F(a, b) = 0
@@ -2170,6 +2281,8 @@ R = Capture(F(1, 2))
 
 **Qualifications**
 - *C#-only:* every view operation (obtaining, preparing, counting, selecting, spreading, unpacking) passes the run-ownership check before plan work and again after it, so foreign, ended, cancelled, resource-terminal and required-source-failed runs are refused.
+
+**Examples**
 
 ```katlang
 Capture(meta op) = op
@@ -2206,6 +2319,8 @@ saved == V, x == V, count(rest), all
 **Qualifications**
 - *C#-only:* concurrent establishments may produce several candidates. The first successful publication wins. A racing refusal returns to its own caller and leaves the published cell in place. See `SuccessfulTransportPublicationTests` and correspondence ledger E-22 (v).
 
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 F(y) = y + tick()
@@ -2235,6 +2350,8 @@ H(F(10))
 
 **Qualifications**
 - *`Algorithm` is an ordinary member name (C2-1).* `t.Algorithm` selects `t`'s declared member exactly as `t.N` does, whatever form the receiver takes (a static path, a parameter, a computed value, a runtime-target alias or an alias of one) and in every position, a callable alias's row included: with `R = y`, `A = R.Algorithm` is `A = y.Algorithm` (FWD-04). Only on a structural miss does it take its one fallback, this intrinsic, where an ordinary name takes the lexical extension (DOT-03). A selected member, a duplicate or an inaccessible one included, never falls through to the intrinsic, and accessibility never chooses the route. The selection is decided when a supply depends on it, and the selected member's access is checked when the edge is used (CR-9, CR-13). With `Box = { public Algorithm(z) = z * 10 ⏎ 0 }` and `F(Box)`, `F(y) = { R = y ⏎ A = R.Algorithm ⏎ A(1) }` is `10`, as are `(y.Algorithm)(1)`, `A = y.Algorithm ⏎ A(1)`, `(R.Algorithm)(1)` and `R.Algorithm(1)` (`runtime-alias-algorithm-member-*`).
+
+**Examples**
 
 ```katlang
 Capture(meta op) = op
@@ -2281,6 +2398,8 @@ R.Algorithm, R.Algorithm.N
 **Qualifications**
 - *A loop step's link (C2-1).* A loop step through an edge spelled `Algorithm` gets this link at the loop's setup, whatever its receiver; the first iteration that projects it decides the edge member-first, so a declared member `Algorithm` is called and only a structural miss reads the reference's callee (CR-9, CR-13, CR-14).
 
+**Examples**
+
 ```katlang
 Capture(meta op) = op
 Inc(x) = x + 1
@@ -2303,6 +2422,8 @@ Twice(Mk(0)[1].Algorithm), tick()
 
 **Qualifications**
 - *Only on a miss (C2-1).* These are the intrinsic's obligations, so they hold where an edge spelled `Algorithm` misses structurally. An edge whose receiver declares a member `Algorithm` selects that member exactly as `R.N` selects `N` (CR-14, DOT-09), with its access checked when the edge is used.
+
+**Examples**
 
 ```katlang
 Capture(meta op) = op
@@ -2341,6 +2462,8 @@ R.Algorithm(1)
 - `while(meta step)` and `repeat(meta step, count)` are the two META builtins. The step is the captured plan's canonical callee cell (CR-13) and the initial state its one sticky supply (CR-9); every step gets both without a recorded route: a dotted step's setup selects its edge when its supply depends on that selection, an `.Algorithm` or grouped step's first iteration selects it, and the selected member's access is checked at the first iteration in every spelling (CR-9's qualification, C2-1). The captured call itself is never dispatched. `repeat` prepares that supply before it demands its count. An empty supply is the ordinary zero-slot state. The loop's own laws are LOOP.
 - The captured step may be any written invocation: a member or module call, a grouped member callee, an extension call, a rebuilt projection. Its callee is the route's callee cell and its initial state the route's effective supply.
 - `W(step) = while(step)` forwards the supplied call. `W(meta step) = while(step)` hands on a reference, which the inner capture refuses (CR-4).
+
+**Examples**
 
 ```katlang
 Step(x) = x + 1, x < 3
@@ -2382,6 +2505,8 @@ A collecting binding (`*name`) is the one place where KatLang turns a variable n
 - After binding, the collected value is an ordinary exact list (SEQ: `[7] != 7`, `[] != ()`).
 - Callbacks supply each element as one argument (HO-02): `Coll(*xs) = xs` / `[(1, 2)].map(Coll)` is `[[(1, 2)]]`.
 
+**Examples**
+
 ```katlang
 Coll(*xs) = xs
 Cnt(*xs) = xs.count
@@ -2412,6 +2537,8 @@ Coll(), Coll(7), Coll(()), Coll((1, 2)), Coll([1, 2]), Coll((1, 2)*), Cnt((10, 7
 - Loop-state binding uses the same one binder and the same arithmetic (LOOP); only its cardinality failure is reported as the loop-state `ArityMismatch`.
 - A callback element is one argument (HO-02), so `[(1, 2, 3)].map(F)` with `F(first, *rest)` binds `rest = []`: `F(first, *rest) = rest` / `[(1, 2, 3)].map(F)` is `[[]]`.
 - `open` refuses a collecting-only provider, although it is value-demandable (MOD-04).
+
+**Examples**
 
 ```katlang
 F(x, *middle, z) = middle
@@ -2452,6 +2579,8 @@ F(0, 9), F(0, 1, 2), F(0, (1, 2), 3, 4), G((1, 2))
 - Bare forwarding never renames a binding: `Inc(x) = x + 1` / `Apply(f) = f(9)` / `Use(*fs) = Apply(fs*)` / `Relay(*fs) = Use` / `Relay(Inc)` is `10`, while `Inc(x) = x + 1` / `Apply(f) = f(9)` / `Use(*fs) = Apply(fs*)` / `Relay(*gs) = Use` / `Relay(Inc)` supplies nothing to `fs`, so it is `Apply`'s `ArityMismatch`.
 - A loop's initial state is the captured call's own argument cells, so only the first iteration still receives a callable: `Zc(*xs) = 7` / `Ap(f) = f(1)` / `S(n, *g) = { Ap(g*), g* }` / `repeat(S(0, Zc), 1)` is `(7, 7)`, while `Zc(*xs) = 7` / `Ap(f) = f(1)` / `S(n, *g) = { Ap(g*), g* }` / `repeat(S(0, Zc), 2)` is `NotAnAlgorithm`.
 
+**Examples**
+
 ```katlang
 Inc(x) = x + 1
 Apply(f) = f(9)
@@ -2481,6 +2610,8 @@ The unspread collector is not callable: `Inc(x) = x + 1` / `Apply(f) = f(9)` / `
 - A suspended computation keeps its written source. Binding cannot consult that information to distinguish otherwise identical supplies. See [Blame for an output-less written argument](../design/language-rules/evaluator-and-hosting.md#blame-for-an-output-less-written-argument) and [Cell completion and cancellation](../design/language-rules/call-by-need.md#need-09--single-flight-cycles-cancellation-and-resources) for diagnostics.
 - The one declared exception is a `meta` parameter: its head asks for the supplied call itself, and it binds a call reference to that written invocation (CR-1, CR-2). No other binder reads how an item was written.
 - The number of items a value contributes is changed only by explicit openers: the spread marker written at the supply site (SUP), an explicit structural pattern (PAT), or deconstruction (VAR-05). These are written syntax, not provenance.
+
+**Examples**
 
 ```katlang
 Coll(*xs) = xs
@@ -2519,6 +2650,8 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 - Unpacking a view is local to assignment deconstruction. An argument spread `Forward(V*)` still transports the original cells and their callability, and spreading the view on the right-hand side is still the value-position `TypeMismatch` (CR-11): `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments*` / `x` is `TypeMismatch`. A plain `saved = V` retains the view, and `all = [V]` is a list containing the view itself: `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `V = R.Arguments` / `all = [V]` / `count(all), all[0][1]` is `S[1, 2]`.
 - A list's own collecting target is unchanged and still materializes its whole slice when it is read (NEED-07): `a, *r = [1, 1 / 0, 5]` / `r[1]` is `DivisionByZero`, while the collecting target of a view leaves a failing position that nobody selects suspended.
 - *C#-only:* unpacking passes the view's run-ownership checks (CR-12), and the collected list reserves its positions on its first VALUE demand, as a collecting binding's list does (RUN-03).
+
+**Examples**
 
 ```katlang
 Coll(*xs) = xs
@@ -2568,6 +2701,8 @@ With only the final row changed to `others[0]`, the program is `DivisionByZero` 
 - Targets can be reached by structural dot access: `Obj = { a, b = 1, 2 }` / `Obj.b` is `2`.
 - Targets can never be provided by `open`: they are never public, so with `open Obj` the name `b` is an unresolved implicit parameter.
 
+**Examples**
+
 ```katlang
 F = { a, b = x, 10
   a + b }
@@ -2605,6 +2740,8 @@ F(2)
 **Qualifications**
 - A collected list is passed to a collection builtin whole (`values.sum`). `sum(values*)` instead supplies the collector's cells individually: its count is accepted exactly when there is one cell, and zero or more than one is `ArityMismatch` before ordinary VALUE demand (CALL-04, NEED-05). The accepted cell is then demanded as the builtin's collection argument: `F(*values) = sum(values*)` / `F(3)` gives `3`.
 - Lists collected by a nested pattern forward the same way: `CountItems(*xs) = xs.count` / `Use((*history), last) = CountItems(history*, last)` / `Use((1, 2, 3), 4)` is `4`.
+
+**Examples**
 
 ```katlang
 Target(*xs) = xs
@@ -2662,6 +2799,8 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 
 **Qualifications**
 - The elaboration is front-end work. Lean specifies bare forwarding and the synthesized arguments as surface support and evaluates the elaborated result (FORMAL-02).
+
+**Examples**
 
 ```katlang
 Double(x) = x * 2
@@ -2747,6 +2886,8 @@ Alias(5), Forward(5), Explicit(5), Formula(5)
   - A deferred branch is checked when it joins a run (MOD-10, MOD-11). An unchanged copy still denotes the same block even if the branch’s provisional elaboration differs. A changed copy is refused before any row of the body runs. This check never reads the written body of an unselected branch.
   - [Zero-argument property cache](../design/language-rules/evaluator-and-hosting.md#zero-argument-property-cache) defines the comparison for all declarations, including a block’s pre-wired scope and provisional views. [Callable aliases and bare forwarding](../design/language-rules/ownership-and-lookup.md#callable-aliases-and-bare-forwarding-forwarding-preserves-bindings-and-structural-kind-fwd-02-septemberoctober-2026) covers alias targets and their diagnostics.
 
+**Examples**
+
 ```katlang
 Box = {
   public Q = 99
@@ -2813,6 +2954,8 @@ Missing outputs: `G = { public X = 1 }` / `A = G` / `A*` is `SpreadMissingOutput
 - Under a closed list these rows are no aliases and no bare-forwarding targets: the row is an ordinary read (FWD-02).
 - A declared member wins over the intrinsic in every position (DOT-01): a receiver that declares `Algorithm` makes the row an ordinary static path, and over a receiver known only at run time the member-first decision is made when the alias is used, for every member name (C2-1). A target that is no name and no member path stays refused.
 - A host-built alias over a runtime row is admitted before evaluation.
+
+**Examples**
 
 ```katlang
 Square(x) = x * x
@@ -2903,6 +3046,8 @@ A *dot edge* is `R.n` or `R.n(args)`, with *receiver* `R`. One structural lookup
 - **Call results never navigate.** `Mk.V` navigates a parameterized container without calling it, while `Mk(3).V` is the extension call `V(Mk(3))`.
 - A member named `string` is an ordinary member (DOT-08).
 
+**Examples**
+
 ```katlang
 V(x) = 99
 Obj = {
@@ -2970,6 +3115,8 @@ There is no host event: only the extension fallback supplies the receiver as an 
 - **A value-only runtime member** has no structure, so the edge that reads it is a dot result and the chain continues by fallback (FWD-04).
 - **The higher-order channel is separate.** A dot chain used as a callable is covered by DOT-09.
 
+**Examples**
+
 ```katlang
 Lib = {
     public Sub = {
@@ -3007,8 +3154,6 @@ G.Sub.Q
 
 ### DOT-03 — Extension fallback passes the receiver as the ordinary leading argument: `R.F(args)` ≡ `F(R, args)`
 
-*Evidence for Q-66.* [Ledger row E-17](../design/formal-correspondence-ledger.md#evaluator-and-heap) gives the receiver, fallback and state premises of the dot-call theorem and the additional conditions for loop calls.
-
 - Structural dispatch and the intrinsics take priority (DOT-01, DOT-02). Only on an extension miss does `R.F(a₁, …, aₙ)` proceed as the written call `F(R, a₁, …, aₙ)`, and `R.F` as `F(R)`, from the state left by the receiver probe.
 - **One call assembly.** The original receiver expression is the leading written slot of the ordinary call ([NEED-05](#law-need-05)). Fallback uses the same supply formation for every callee, with no receiver-specific binder or builtin path.
 - **An ordinary supplied computation.** A non-spread receiver is evaluated at most once, on first VALUE demand in the callee's own order (CALL-02, CALL-06, NEED-03). An explicit receiver spread `R*` opens during supply formation (DOT-07, NEED-07).
@@ -3027,6 +3172,10 @@ G.Sub.Q
 - *`Algorithm` and the extension (C2-1).* `Algorithm` is an ordinary member name, so a declared member wins as for every name (DOT-01). Its structural miss alone takes the callee of a call reference instead of this law's extension call (CR-14): with a lexical `Algorithm(x) = 99`, `5.Algorithm` is `TypeMismatch`, while `Foo(x) = 99` / `5.Foo` is `99`. So a dotted loop step `t.N(args)` supplies `t, args` on a miss and `args` on a member, and its setup selects the edge (CR-9), while `t.Algorithm(args)` supplies `args` on both of its routes (`dot-algorithm-miss-on-a-value-is-not-the-extension`, `dot-ordinary-name-miss-takes-the-extension`).
 - **Captured extension calls.** A `meta` parameter captures an argument-bearing extension edge as the written call it is. The plan of `5.Add(1)` is that of `Add(5, 1)`, with the receiver as its first supplied cell, so `R.Arguments.count` counts it and `R.Invoke()` runs `Add(5, 1)` afresh (CR-9, CR-10).
 - The equivalence is about the call. The occurrence order an inferring body reads from the two spellings differs (DOT-05).
+
+*Evidence for Q-66.* [Ledger row E-17](../design/formal-correspondence-ledger.md#evaluator-and-heap) gives the receiver, fallback and state premises of the dot-call theorem and the additional conditions for loop calls.
+
+**Examples**
 
 ```katlang
 Add(x, y) = x + y
@@ -3069,6 +3218,8 @@ Sub(a, b) = a - b
 - **Missing member without a lexical callable.** At an inferring root, `Lib.Dubel(4)` promotes `Dubel` to an implicit parameter of the root, so the run reports `UnresolvedImplicitParams` for a program that supplies none.
 - **Open ambiguity.** A fallback name that reaches an open level with two providers is `AmbiguousOpen`: at the front end when the fallback must be selected, at run time when it only may be (RES-03).
 
+**Examples**
+
 ```katlang
 D(a, t) = a.t
 K(a, t) = t(a)
@@ -3105,6 +3256,8 @@ D(7, {a + 1}), K(7, {a + 1}), Lib.Dubel(4), Math.Ceiling(2.1), Lib.Double(4)
 - **`load`.** A fallback named `load` that nothing binds is never inferred. One that must be selected is `UnboundLoadReference`, and one that only may be selected stays a run-time question (MOD-07).
 - **A marked receiver call.** An extension edge whose receiver is a written call to a declaration marked with `*` is no dot edge for this order: from parameter detection onward it is the lowered call `F(R*, args)`, which contributes in call order (SUP-08). With `A(x, y)* = x, y`, `H = A(x, y).F(3)` infers `(F, x, y)`.
 - This is own-occurrence order, before lifting. Names lifted from callees follow it (PAR-05), and the lifting roles of a dot edge are PAR-07's.
+
+**Examples**
 
 ```katlang
 K = a.t(b)
@@ -3162,6 +3315,8 @@ The branch is checked whether or not it is ever selected.
 - Postfix Grace applies to one bare name, so on a compound receiver, a chain's second `~.` included, it is `InvalidGraceMarker`. Prefix member Grace stays eligible because it decorates the bare member occurrence.
 - There is no dotless form: `a~t` is two unseparated same-line items.
 
+**Examples**
+
 ```katlang
 V(x) = 99
 Obj = { public V = 42
@@ -3196,6 +3351,8 @@ These are parse failures:
 **Qualifications**
 - **`R*.string` is not the intrinsic.** It is the lexical call `string(R*)`. Without a user `string`, it is an ordinary unresolved name.
 - **Multi-slot group receivers.** A receiver such as `(1, 2).F` is also a capture: one value (DOT-03).
+
+**Examples**
 
 ```katlang
 Add(x, y) = x + y
@@ -3250,6 +3407,8 @@ A.string, A*.string, string(A)
 - **A user `string` does not pre-empt the intrinsic.** `string(x) = 99` / `3.string, string(3)` is `S['3', 99]`.
 - **Fluent receiver.** `A*.string` is the lexical call (DOT-07).
 
+**Examples**
+
 ```katlang
 A = tick()
 A.string, A, A.string, 2.string, (3 + 4).string, 1.5.string
@@ -3287,6 +3446,8 @@ There is one tick.
 - `X.Mk(1)()` is `UnseparatedSameLineItem` exactly like `Mk(1, 1)()`: the parser admits a call only after a name, an argumentless dot edge or Grace.
 - *`Algorithm` is an ordinary member name (C2-1).* An edge spelled `Algorithm` is decided member-first exactly as `R.N` is, whatever form the receiver takes: a declared member is the structural path above, and only a structural miss is the intrinsic exception. The selection is decided when a supply depends on it, and the selected member's access is checked when the edge is used, a loop step's at the first iteration that calls it (CR-9, CR-13). A callable alias's row is classified by what it denotes, never by its spelling: with `R = y`, `A = R.Algorithm` and `A = R.Inc` are `A = y.Algorithm` and `A = y.Inc` (FWD-04).
 - **META capture is a separate channel.** A `meta` parameter captures an argument-bearing edge (`Box.G(1)`, `Box.V()`, `5.Add(1)`) as a written invocation whose route is DOT-01's one dot decision. A member route's callee is the argumentless path, carrying this law's identity (CR-2, CR-13). An argumentless edge (`Box.G`, `5.Inc`) is never captured. Capture yields a call reference, not a callable identity, so the value clause above is unchanged.
+
+**Examples**
 
 ```katlang
 Box = { public G(x) = x * 10 }
@@ -3358,6 +3519,8 @@ KatLang decides what every written name denotes by one ordered model, the same i
 - Which channel a bound parameter occupies, and that it shadows caller bindings on every channel, is PAR-01's law.
 - Indentation is not nesting. `Inner = v + 1` / `Outer(v) = Inner` / `Outer(7)` is `8` because `Outer`'s lone bare row reuses its own parameter `v` by name (FWD-02), not through ownership.
 - A rename can change the length of the source, which the source-length limits count. Limits are host policy (item 2 of § Scope; RUN-03).
+
+**Examples**
 
 ```katlang
 v = 99
@@ -3436,6 +3599,8 @@ The value-position use of `F` in `G` gets its `x` from `Outer(10)` (PAR-07). The
 - Opened members evaluate in their own declaring chain, not the opener's (RES-07).
 - A Math alias and an opened canonical Math member are distinct bindings (OP-11).
 
+**Examples**
+
 ```katlang
 V = 9
 Lib = {
@@ -3478,6 +3643,8 @@ In `A`, the prelude `count` (3) beats the opened `count`, while `W` comes from t
 - Private members are not providers at all, so `open Pub, Lib`, where `Lib.X` is private, reads `Pub.X`.
 - Local-only members are providers regardless of accessibility (RES-08).
 - A bare `load` is checked by its own rule (MOD-07). Source cannot declare a member named `load`; in a host-built tree, two providers of one keep the run-time `AmbiguousOpen`, raised only if the name is read.
+
+**Examples**
 
 ```katlang
 A = { public X = 1 }
@@ -3533,6 +3700,8 @@ G, H, X, I(5)
 - A free name inside a nested block of a closed-list algorithm is promoted in the outermost list-less level below the closed list whose own rows use it (PAR-03), and the closed list never gains it (PAR-04). `F(a) = {` / `H = {` / `public G = y * 2` / `y + a` / `}` / `H.G(4)` / `}` / `F(1)` is `LocalOnlyProperty`, because `H` claims `y` (RES-08). Used in a formula, `F(a) = {` / `Inner = y + a` / `Inner + 0` / `}` / `F(1)` is `ArityMismatch`, the run-time zero-argument demand. Written as the lone bare row, `F(a) = {` / `Inner = y + a` / `Inner` / `}` / `F(1)` is `UnforwardableParameter`, because that row is bare forwarding (FWD-02).
 - A promoted root name has no caller, so the root reports `UnresolvedImplicitParams` (PAR-03).
 
+**Examples**
+
 ```katlang
 F = x + 1
 Lib = {
@@ -3575,6 +3744,8 @@ Ambiguity is not promotion. A lookup that only evaluation decides keeps the arit
 - Two definitions of one property name in one algorithm are PROP-01's error.
 - Inside a load-bearing clause branch a collision a module may change (one with a parameter that a body of the branch infers, where that body's text may reach a module or a level up to the clause opens one) surfaces only when the branch is selected, as an evaluation error; a collision with a written parameter, a clause binder, or an inferred parameter whose list no module can change is fixed and is refused before selection (MOD-10).
 
+**Examples**
+
 ```katlang
 x = 10
 F(x) = x + 1
@@ -3610,6 +3781,8 @@ An inner parameter legally shadows a root property and an outer parameter. By co
 - The alias `sin` and the canonical `Math.Sin` or opened `Sin` are distinct bindings of one native identity (OP-11).
 - Host operations are prelude members in every layer (RUN-05).
 
+**Examples**
+
 ```katlang
 Apply(f) = f(true, trace(1), trace(2))
 Pick(if, x) = if(x)
@@ -3640,6 +3813,8 @@ The builtin `if`, forwarded through `f`, stays lazy: `trace(2)` is never evaluat
 - Free names of a property that nothing declares are not resolved dynamically either. They become that property's implicit parameters, and elaboration forwards them as explicit arguments (PAR-03, PAR-07; a lone bare row is FWD-02's bare forwarding).
 - Only the callee's own names are shadowed: its parameter names shadow inherited bindings of the same name on every channel (PAR-01), and a callable that does not bind a name still sees its lexical owner's binding: `Inc(x) = x + 1` / `Apply(f) = {` / `Inner(x) = f(x)` / `Inner(5)` / `}` / `Apply(Inc)` gives `6`.
 - Whether a member that captures an ancestor parameter may be accessed from a site outside that owner's activation is RES-08 (`LocalOnlyProperty`). Caching such members per activation is PROP-08.
+
+**Examples**
 
 ```katlang
 Rec(p, cb) = {
@@ -3713,6 +3888,8 @@ Scope
 
 *Evidence for Q-59.* [Ledger § E-18.12](../design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1) describes the declaration-by-declaration comparison of exposure classifications.
 
+**Examples**
+
 ```katlang
 M = {
     Hidden = 5
@@ -3759,6 +3936,8 @@ Selection ignores exposure: the result is neither `2` nor `LocalOnlyProperty`. W
 - Coherence covers callable identity as well as selection. An argumentless structural dot path carries its member's own callable in every position (DOT-09): `Box = { public G(x) = x * 10 }` / `map([1, 2], Box.G)` gives `L[10, 20]`, like `open Box` with `map([1, 2], G)`. A transparent reference is its target's identity, while a forwarding carrier is a structure of its own (FWD-03).
 - Lean parity checks evaluation of the C#-elaborated tree, so it cannot detect a front-end elaboration error (FORMAL-02).
 
+**Examples**
+
 ```katlang
 v = 99
 Lib = {
@@ -3790,6 +3969,8 @@ In call position `v` selects the enclosing parameter, exactly as it would in val
 - Output rows are not declarations: their written order is the order of the program's output (VAL-07).
 - The order of implicit parameters follows first occurrence and written reference order within a body, not declaration order across siblings (PAR-05, PAR-08).
 - Runtime lookup is order-free: a level's properties are searched as a set.
+
+**Examples**
 
 ```katlang
 C = B + z
@@ -3828,6 +4009,8 @@ Clause branches are ordered: `F(0) = 2` / `F(x) = 1` / `F(0)` gives `2`, while `
 **Qualifications**
 - Declarations are allowed only in brace scopes (SYN).
 
+**Examples**
+
 ```katlang
 open Math
 Math.Pi
@@ -3854,6 +4037,8 @@ The newline ended the list, so `Math.Pi` is one output row. `P(a) = a` / `open M
 **Qualifications**
 - A `{ … }` block or a `load` module may head a dotted path. Its steps follow MOD-03.
 - A target's validity never depends on how many public members its provider declares. A target that resolves (MOD-03) to an eligible provider (MOD-04) with no public members, because it declares no member or only private ones, is valid, contributes no names (MOD-05) and gets no diagnostic for its empty public interface (Q-58). A module may therefore gain its first public declaration or lose its last one and stay a valid target. A target that does not resolve is still `UnresolvedOpenTarget`.
+
+**Examples**
 
 ```katlang
 open (M).S
@@ -3882,6 +4067,8 @@ X
 - Opening a reference differs from opening its target path (audit finding C-2). With `open A` / `Lib = { Sub = { public Q = 1 } }` / `A = Lib.Sub`, the reference's own path follows declared members, so `Q` is provided. A written `open Lib.Sub` requires public steps and gives `UnresolvedOpenTarget`. See [Whole-algorithm transport](../design/language-rules/ownership-and-lookup.md#whole-algorithm-transport-transparent-references-and-forwarding-carriers-m4-alias-unify-1-october-2026), [OpenReferenceProviderAdmissionTests](../../dotnet/tests/KatLang.Tests/OpenReferenceProviderAdmissionTests.cs) and the [member and open-path cases](../../conformance/features/member-and-open-paths.json).
 - Whether a local-only step is accessible is a check made per site, not a static-validity question of the target (RES-08): a step whose check can never pass where the `open` is written is a read that can never pass, refused before the program runs; every other step is checked when a lookup consults the level.
 - Lean evaluates the same failures lazily, when a lookup consults the level. The static `UnresolvedOpenTarget` rule exists only in the C# front end.
+
+**Examples**
 
 ```katlang
 Outer = {
@@ -3913,6 +4100,8 @@ The head is private and declared later. `open Lib.Sub` / `Lib = { Sub = { public
 - Eligibility is stricter than the zero-argument demand, because it concerns the declaration's inputs (Q-58). An ordinary invocation can bind a collecting parameter to an empty supply (CALL-05). Opening makes no invocation. With `Only(*xs) = { public X = 1 ⏎ xs }`, `Only()` gives `[]` and `Only.X` gives `1`. Prefixing the program with `open Only` gives `IllegalInOpen` at `Only` because its effective parameter list contains `xs`.
 - A lone `F([])` or `F(())` has one written input that binds no name (PAT-01), and that input counts. `open F` / `F([]) = { public X = 7 ⏎ 0 }` / `X` is `IllegalInOpen`, as it is with `F(())`. With `F()`, which declares no input, the program is `7`. [Open provider eligibility](../design/language-rules/ownership-and-lookup.md#open-exposure-and-accessibility-k1-08) covers the check and its report. [LocalMemberAccessTests](../../dotnet/tests/KatLang.Tests/LocalMemberAccessTests.cs) · [open-and-member-access](../../conformance/features/open-and-member-access.json) · [Lean guards](../../lean/CoreTests/NameOwnership.lean)
 - A member of an eligible provider that captures an enclosing parameter is still selected. Its accessibility is then checked per site (RES-08).
+
+**Examples**
 
 ```katlang
 open Lib
@@ -3949,6 +4138,8 @@ X, X
 - Selection is by visibility only. A public member that captures an enclosing parameter is still provided, and is then refused outside its owner (RES-08).
 - A provider with no public members provides nothing, and the open is not diagnosed for it: a string-valued property opened by name, or an algorithm whose members are all private (MOD-02).
 
+**Examples**
+
 ```katlang
 open Lib
 Lib = {
@@ -3979,6 +4170,8 @@ The same program with the row `Helper` is `UnresolvedImplicitParams`.
 **Qualifications**
 - A named provider declared inside the opener, or inside an enclosing parameterized owner, does see that owner's declarations and parameters, because that is its definition site: `Outer(n) = { open Inner ⏎ Inner = { public X = n } ⏎ X + 0 }` / `Outer(5)` is `5`. Accessibility is then checked per RES-08.
 - By RES-07(b), a directly called opened member means the same as the owner-qualified call in every position, because an argumentless structural path is its member's own callable (DOT-09): `Box = { public G(x) = x * 10 }` / `map([1, 2], Box.G)` and `open Box` / `Box = { public G(x) = x * 10 }` / `map([1, 2], G)` are both `L[10, 20]`.
+
+**Examples**
 
 ```katlang
 X = 5
@@ -4044,6 +4237,8 @@ The named provider reads `X` at its definition site. The inline target sees the 
 - Nested blocks, capture and list items, spreads, Grace and argumentless dot receivers inherit definition context.
 - Target admission, URL canonicalization, limits, and async-only acquisition are host policy ([Loading modules safely](../dotnet.md#loading-modules-safely)).
 
+**Examples**
+
 Declarations of `load` and bare uses are judged without any module:
 
 - `load = 5` / `load + 1` is `ReservedLoadBinding` at the property's name.
@@ -4085,6 +4280,8 @@ A holder beside a parameterized definition. With a module `catalog.kat` holding 
 - A written block `M = { … }` keeps its definition site (RES-07(b)); only a loaded module is rooted at the prelude.
 - Lean does not load modules (FORMAL-02). Its elaborated core marks a module root and wires it at the chain root.
 
+**Examples**
+
 With `free.kat` holding `public V = Base + 1` and a load site that declares `Base = 10`, the row `M.V(10)` after `M = load('…free.kat')` evaluates to 11, and the bare `M.V` fails with `ArityMismatch`: the member's signature is `V(Base)`, and the site's `Base` is never seen. The written block keeps its site: `Base = 10` / `M = { public V = Base + 1 }` / `M.V` is `11`.
 
 - A module `public V = sum((1, 2))` at a site declaring `sum(xs) = 999` evaluates to 3 in every spelling. A module that itself declares `sum(xs) = 777` evaluates to 777.
@@ -4108,6 +4305,8 @@ With `free.kat` holding `public V = Base + 1` and a load site that declares `Bas
 - Declarations are per compiled program, values per run; there is no module cache across parses.
 - Failed loads are never cached. They are retried and charged again. Each cache-hit splice charges the distinct modules the cached view actually resolved, once per canonical URL (C# host policy, owner decision of 2026-11-30). With `t.kat` loading `a.kat` and `b.kat`, which each load `c.kat`, a second load of `t.kat` is charged the four texts once each. [Source loading and deferred modules](../design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules) defines the charge under SPLICES CHARGE THE AGGREGATE.
 - The canonicalization rules are host policy ([Source loading and deferred modules](../design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules)).
+
+**Examples**
 
 Two written declarations are two bindings: `A = { public R = randomInt(0, 1000000) }` / `B = { public R = randomInt(0, 1000000) }` / `A.R, B.R` is `S[109699, 550292]`. A module `r.kat` holding the same `public R` makes one binding of `A = load('…r.kat')` and `C = { public B = load('…r.kat') }`, so `A.R, C.B.R` shows one draw twice. A module holding `public T = tock()`, loaded as `A` and `B`, evaluates `A.T, B.T, A.T()` to `S[1, 1, 2]` with two host calls. A module with the member `R` and a drawing output row, held by `A` and `B`, gives different `A` and `B` (holder bindings) and equal `A.R` and `B.R` (one member binding). Two URLs serving identical bytes give two draws, and a written name opened from both is `AmbiguousOpen`.
 
@@ -4158,6 +4357,8 @@ Two written declarations are two bindings: `A = { public R = randomInt(0, 100000
 - `ParameterPropertyCollision` waits when it depends on an inferred parameter that a module could supply. Only deferred units undergo the additional enclosing-binding check.
 - Without a downloader there is no deferral: every directive is unavailable (MOD-11).
 
+**Examples**
+
 The branch below owns no load, so it runs without a downloader.
 
 ```katlang
@@ -4187,6 +4388,8 @@ The branch owning `open 'https://mods.test/lib.kat'`, with a module holding `pub
 **Qualifications**
 - [MOD-10](#law-mod-10) decides which errors precede selection. [Source loading and deferred modules](../design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules) covers failure reports and import sites. See [Scope visibility and module provenance](../design/language-rules/editor-semantics.md#scope-visibility-and-module-provenance) for analysis of incomplete programs.
 - [RUN-04](#law-run-04) gives the general rule for front-end errors.
+
+**Examples**
 
 ```katlang
 M = load('https://mods.test/nosuch.kat')
@@ -4218,6 +4421,8 @@ A property is a named algorithm that its owning algorithm declares: an immutable
 **Qualifications**
 - Duplicate branch patterns inside one clause family are a separate error, `DuplicateBranchPattern` (PAT-02). A repeated name inside one parameter pattern is not a duplicate declaration (NEED-04, PAT-09).
 - The C# front end rejects every source duplicate statically (`DuplicateProperty`), even in algorithms never evaluated. Both evaluators enforce the same rule on submitted trees before any of their rows run (owner decision of 2026-12-10, option A-1). Visibility and demand make no difference. The initial parse already checks the written declarations. The evaluator checks the materialized body when it joins a run ([FORMAL-08](#law-formal-08)). No lookup judges a duplicate or chooses between two declarations of a name.
+
+**Examples**
 
 ```katlang
 Rate = 5
@@ -4256,6 +4461,8 @@ A, B
   - An explicit call `A()` stays fresh and never reads or replaces an entry. Its owning successful zero-supply invocation may establish an empty entry (PROP-06).
   - Caching keeps one successful value per binding. A failure is never cached (PROP-09), and a demanded failure ends the run (VAL-10).
 
+**Examples**
+
 ```katlang
 B, A
 A = trace(1)
@@ -4291,6 +4498,8 @@ B = trace(2)
 - "Once" never crosses runs: separate runs never share entries. Within a run it is once per owning invocation (PROP-08).
 - Reusing a deterministic result preserves its value. Fresh capture can create a distinct call reference even without host effects (CR-3).
 
+**Examples**
+
 ```katlang
 Roll = randomInt(1, 1000000)
 Roll == Roll, Roll() == Roll(), Roll == Roll()
@@ -4314,6 +4523,8 @@ Eligibility follows actual call arity: `Only(*xs) = xs.count + tick() * 10` / `O
 **Qualifications**
 - Slots that invoke their argument (`map`, `filter` and `reduce` callbacks, loop steps, `f()` on a forwarded callable) perform an explicit call, fresh by PROP-06. They are not value consumers, and passing the property to them is no access: `f()` projects the callable without a value demand (NEED-06).
 - The mechanism lives in argument supply and callable projection, never in individual builtins (HO-04).
+
+**Examples**
 
 ```katlang
 A = tick() * 10
@@ -4347,6 +4558,8 @@ One draw describes every consumer: `Data = randomInt(1, 10), randomInt(1, 10), r
 - A parameterless owner called explicitly binds a fresh activation, with fresh bindings for its inner properties, including those that read no enclosing input ([PROP-08](#law-prop-08)). They run only on demand. For example, `B = { T = tick() ⏎ T + T }` / `B, B(), B(), B` is `S[2, 4, 6, 2]`. This holds however the zero-supply call is reached, a META `R.Algorithm()` from a root row included. A property-style read of the owner instead inherits its declaring activation (PROP-08), so for a `B` whose formula reads its member `V` as below, `B + B.V` evaluates `V` once and `B() + B.V` evaluates it twice.
 - An entry that such a call establishes holds the call's output (Q-83). A later bare read returns that output. A structural read of a member in the declaring invocation (`B.V` in the call of `F` that declares `B`) reads the declaring invocation's own value, which every such read there shares, so it can differ from the output (the example below). Publishing the call's output publishes none of the call's local entries into the declaring invocation, and another call of `F`, even with the same argument, is a new owning invocation (PROP-08).
 - A forwarding carrier is not such an owner: it binds no activation of its own (PROP-08), so `B() + B.V` evaluates `V` once when `V` is its forwarding target.
+
+**Examples**
 
 ```katlang
 A = tick()
@@ -4420,6 +4633,8 @@ The call-first order is the canonical case `hunt-cache-explicit-owner-call-binds
 - Identity here concerns the value channel. Callable identity is ALG-07 and DOT-09.
 - *Host contract (FORMAL-08).* A property declared in a host-built scope with no evaluator owner, such as the parent an opened inline block keeps or the head of a dotted open target, is owned by that scope object, compared by reference. Every such host level on a declaring chain counts by reference too, an empty or opens-only level and any ancestor included. Record-equal or `with`-copied host scopes are therefore different owners, and a host level never equals an evaluator-owned one. Rebuilt evaluator-owned levels keep their structural identity, so equivalent rebuilt owners share an entry. Lean represents host-object identity by one supplied token per object, an input contract it checks for consistency but cannot derive. No ordinary source program reaches these scopes.
 
+**Examples**
+
 ```katlang
 open M
 M = {
@@ -4488,6 +4703,8 @@ Read from outside every call, each declaration has its own run-scoped entry. (In
 - Loops follow the same law: each round owns fresh step-local bindings, even for properties that read no state. Undemanded properties do no work, and later reads share the published result (LOOP-02, PROP-09).
 - The accessibility of a local-only member from outside its owner is a separate rule (RES-08).
 - *Host contract (FORMAL-08).* A captured parameter read requires its own lexical activation: a host-built AST that declares a parameter-reading property exported is refused where its calculation reads, calls or transports the parameter on a chain where the parameter's owner has no activation (`UnknownName`; `LocalOnlyProperty` where it reaches a local-only member outside its owner), and inside the owner's call the read takes that call's binding. An exported calculation starts with empty inherited tiers and a fresh binding context, so an exported host property that reads a name no level binds is refused (`UnknownName`) whichever row reads it first, and a key computed inside the calculation on a chain with no activated level never names a reader's binding context. A free host parameter of a local-only property can otherwise read the caller's binding: a host-built local-only property that requires a name no enclosing level declares keeps the order-dependent outcomes measured on 2026-12-13 (`(7, 7)` or `(9, 9)`, by which reader comes first, in the evaluation-without-detachment report, § 9), a limit of this contract that no rule covers. The host supplies the exposure metadata, and the evaluator enforces it as supplied. A host level that names a parameter it never activates makes that parameter unavailable too. A property declared in an ownerless host-built scope follows PROP-04 to PROP-09, owned by the host scope object (PROP-07). A local-only host property has no declaring activation and keys on the access binding context.
+
+**Examples**
 
 ```katlang
 F(x) = {
@@ -4593,6 +4810,8 @@ repeat(Step(0), 3), tick()
 - Ownership is per key: another binding, or the same binding under another owning invocation, has its own owner. When `B` is entered by a property-style read, its lexical `V` and a structural `B.V` in the same declaring context are one key, so a read through either path while that key is active is re-entrant (PROP-08).
 - Within one run evaluation is serial, so the active owners are the evaluations on the current chain, and a re-entrant read never waits for its owner.
 
+**Examples**
+
 ```katlang
 A = if(tick() < 3, A + 1, 0)
 A, A
@@ -4649,6 +4868,8 @@ KatLang has a Boolean value kind. Only that kind has a truth value, and Booleans
 - `(true)` is `true` by redundant grouping (SYN-06). `[true]` is a one-element list, not a Boolean (SEQ-01).
 - The list of all value kinds is VAL-01.
 
+**Examples**
+
 ```katlang
 F(true) = 'yes'
 F(false) = 'no'
@@ -4672,6 +4893,8 @@ F(1 < 2), F(false), F(1), true == 1, [true, 1], (true), count((true, false))
 - `(true)` is accepted because it is the same node as `true`.
 - Where the flag sits and what `while` returns is LOOP-06. The callback shape of `filter` is HO-02 and HO-03.
 
+**Examples**
+
 ```katlang
 Sign(x) = if(x < 0, 'negative', 'non-negative')
 Sign(-2), Sign(0), range(1, 6).filter{x mod 2 == 0}
@@ -4691,6 +4914,8 @@ Each of these is a `TypeMismatch`: `if(1, 10, 20)`, `if([true], 10, 20)`, `if(()
 **Qualifications**
 - Booleans are unordered (CMP-04). `==` stays total, so `true == 1` is `false`, not an error (CMP-03).
 - `count` counts Booleans as ordinary items.
+
+**Examples**
 
 ```katlang
 ToNum(b) = if(b, 1, 0)
@@ -4715,6 +4940,8 @@ sum(map([3 > 1, 2 > 5, true], ToNum)), atoms((true, 1, [2, false])), count((true
 - The short circuit belongs to `and` and `or` only. Arithmetic operators never short-circuit (OP-03), a comparison chain evaluates every operand past a `false` link (CMP-02), and builtin `if` stays the one lazy selector (BOOL-05). A guard can be written with `and` as well as with `if`: `Safe(n, d) = d != 0 and n / d > 1` never divides by zero.
 - A loop step short-circuits like any other code: `Step(s) = s + 1, s < 5 and 60 / (5 - s) > 0` / `while(Step(0))` is `5`, and with `60 / (4 - s)` it is `DivisionByZero`.
 - Where `not` sits on the precedence ladder and the parse error for a misplaced `not` are OP-01 and OP-02. `()` is never an operator identity (OP-04, VAL-04); as an evaluated logical operand it is a non-Boolean rejected by BOOL-02.
+
+**Examples**
 
 ```katlang
 false and tick() == 1, true or tick() == 1, tick()
@@ -4748,6 +4975,8 @@ When the name resolves to the prelude builtin `if(condition, whenTrue, whenFalse
 - A named zero-parameter property in a slot is read through the run cache (PROP-05, PROP-06): `A = tick()` / `A, if(true, A, 0), if(false, 0, A), A()` is `S[1, 1, 1, 2]`.
 - Other lazy builtin slots (loop steps, `atoms`/`range` arity after supply formation and before slot demand) belong to LOOP, COLL and CALL.
 
+**Examples**
+
 ```katlang
 SafeDivide(n, d) = if(d == 0, 0, n / d)
 SafeDivide(10, 4), SafeDivide(1, 0), if(trace(false), trace(1), trace(2))
@@ -4771,6 +5000,8 @@ The host log is `trace(false), trace(2)`.
 - A spread is never a chain operand: `A* == A*` is the parse failure `MisplacedSpread` (SUP-05).
 - `not` negates the whole chain, and arithmetic binds inside operands (OP-01, OP-02).
 
+**Examples**
+
 ```katlang
 1 < 2 < 3, 1 != 2 != 1, 1 == 1 == 1, 1 < 2 == true, (1 < 2) == true, 3 < 2 < 1, 1 == 1 < 2
 ```
@@ -4789,6 +5020,8 @@ The host log is `trace(false), trace(2)`.
 
 **Qualifications**
 - Resource-limit errors and host cancellation also end a chain (RUN-03).
+
+**Examples**
 
 ```katlang
 trace(1) < trace(3) < trace(2) < trace(5)
@@ -4819,6 +5052,8 @@ A loop step agrees: `W(n) = n + 1, 0 <= trace(n) < 3` / `W(0).while` is `3`, wit
 - Only values can be compared. `A = {}` / `A == ()` is `MissingOutput`, because `{}` has no output (VAL-05). `A* == A*` is the parse failure `MisplacedSpread` (SUP-05), while the grouped `(A*) == A` is `true` for `A = 1, 2` and `false` for `A = [1, 2]` because capture produces a sequence (SUP-06).
 - In C# the structural and long-string work of an equality is charged as host resource policy and observes host cancellation (RUN-03). A refused charge is the run's terminal resource-limit error, never inequality.
 
+**Examples**
+
 ```katlang
 (1, (2, 3)) == (1, (2, 3)), [1, 2] == (1, 2), [7] == 7, (7) == 7, true == 1, 'a' == 1, () == (()), [] == (), 'a' != 'A', [[1], 2] == [[1], 2]
 ```
@@ -4836,6 +5071,8 @@ A loop step agrees: `W(n) = n + 1, 0 <= trace(n) < 3` / `W(0).while` is `3`, wit
 
 **Qualifications**
 - `order`/`orderDesc` use a separate relation, the stable sort under the Decimal128 total order (COLL-06). `min`/`max` use IEEE minimum/maximum (OP-13).
+
+**Examples**
 
 ```katlang
 2 < 3, -1 >= -1, 0.5 <= 1 / 2, 10 > 9.99
@@ -4858,6 +5095,8 @@ A loop step agrees: `W(n) = n + 1, 0 <= trace(n) < 3` / `W(0).while` is `3`, wit
 **Qualifications**
 - Lean's `Int` numbers have no NaN, no signed zero and no quantum, so on the exact-integer tier CMP-03 alone applies (FORMAL-04).
 - `order` uses a third relation (COLL-06). `min`/`max` decide `-0`/`0` by sign, while `==` does not (OP-13).
+
+**Examples**
 
 ```katlang
 N = (-2) ^ 0.5
@@ -4897,6 +5136,8 @@ Owned elsewhere and not restated here: the two-tier correspondence (FORMAL-04); 
 - A spread is not an operand. `A = (1, 2)` / `-A*, 0` is the parse failure `MisplacedSpread` at the closed `A*`, and so are `not A*, 0` and the attached line-final `-A*` and `not A*`. Only a detached `-A *` leaves line-final multiplication missing its operand (SYN-11).
 - Newline and line-final-star classification belong to SYN-08 and SYN-11.
 
+**Examples**
+
 ```katlang
 true or false and false, true xor true and false, 2 + 3 * 4, 10 - 4 - 3, 2 * 3 ^ 2, -2 ^ 2, 2 ^ 3 ^ 2, 2 ^ -2
 ```
@@ -4927,6 +5168,8 @@ The body groups as `testMode or ((mainOn and mainHealthy) xor (backupOn and back
 - Same-line `x * not y` reports `InvalidSpreadMarker` under the malformed-spread recovery classification. After an attached line-final star the spread is complete and a later-line `not` is its own row; after a detached one SYN-11 diagnoses the missing multiplication operand.
 - A line ending in `not` continues onto the next line (SYN-08).
 
+**Examples**
+
 ```katlang
 x = 1
 not x > 3, not true and false, not 1 < 2 < 3
@@ -4947,6 +5190,8 @@ not x > 3, not true and false, not 1 < 2 < 3
 
 **Qualifications**
 - Builtin argument slots are not operators. Their order follows CALL (argument assembly) and the builtin's own laziness (`if` demands only the selected branch).
+
+**Examples**
 
 ```katlang
 trace(1) + trace(2) * trace(3)
@@ -4970,6 +5215,8 @@ The host log is `trace(1), trace(2), trace(3)`. `trace(1) / trace(0) + trace(5)`
 - `==` and `!=` accept every kind (CMP-03). The ordering comparisons share the numeric-scalar rule (CMP-04).
 - Empty neutrality belongs only to the supply operations capture, collect and spread (SUP).
 - The operator kinds are Lean-modeled; the Math-argument kinds are C#-only (Math is not modeled).
+
+**Examples**
 
 `map([4, 9], sqrt)` is `L[2, 3]`, the explicit element-wise form.
 
@@ -4996,6 +5243,8 @@ A + 1
 - Which quantum a given operation produces is not constitutional; that a number's quantum survives into `.string` is OP-14.
 - Where Lean's `Int` core answers differently (its `/` truncates, `7 / 2 = 3`), that is a documented model limitation, not the runtime contract (FORMAL-04).
 
+**Examples**
+
 ```katlang
 0.1 + 0.2 == 0.3, 1 / 3, 7 / 2, -7 div 2, 2 ^ 100
 ```
@@ -5015,6 +5264,8 @@ A + 1
 - Validation comes first: `(1, 2) / 0` is `TypeMismatch`.
 - The analogous zero-base rule for `^` is OP-09 and reports `IllegalInEval`.
 - Lean has one zero, so it expresses only the literal and computed-zero cases. The `-0` and underflow instances are the C# extension of the same rule.
+
+**Examples**
 
 ```katlang
 1 / (1 - 1)
@@ -5040,6 +5291,8 @@ A + 1
 - Outside those exceptions, WHICH value a degenerate Math input returns (NaN, an infinity or a finite number; `atan2(0, 0)` is `0`) is the platform `Decimal128` function's verdict and is not constitutional. The rule is only that it is a value.
 - Lean `Int` has none of these values.
 
+**Examples**
+
 ```katlang
 Big = 1e6144 * 10
 Big, -Big, Big - Big, sqrt(-1), ln(0), -0, 0 * -1, 1 / Big == 0
@@ -5061,6 +5314,8 @@ Big, -Big, Big - Big, sqrt(-1), ln(0), -0, 0 * -1, 1 / Big == 0
 - `/` is ordinary rounded division (`-7 / 2` is `-3.5`), not truncation.
 - Specials keep IEEE behavior: `-7 div 8` is `-0`, and an overflowing quotient is a signed infinity.
 - A zero divisor: OP-06.
+
+**Examples**
 
 ```katlang
 -7 div 2, -7 mod 2, 7 mod -2, 7.5 div 2, 7.5 mod 2, 8999999999999999999999999999999999 div 3
@@ -5084,6 +5339,8 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 - In C#, if an integral power requires certified rounding and the result cannot be certified within the working precision limit, the operation fails with `IllegalInEval`. See [Numerics](../design/language-rules/evaluator-and-hosting.md#numerics) for precision and delegation.
 - Precedence: OP-01.
 
+**Examples**
+
 ```katlang
 0 ^ 0, 0 ^ 0.5, 2 ^ 10, 2 ^ -2, (-2) ^ 3, (-8) ^ (1 / 3), 2 ^ 10 == pow(2, 10), pow(2, -2) == Math.Pow(2, -2)
 ```
@@ -5105,6 +5362,8 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 **Qualifications**
 - A written nonzero significand that rounds to Decimal128 zero is a front-end `InvalidNumberLiteral` error at the literal. For example, `1e-7000` is rejected, `0e-7000` denotes zero, and `1e-6176` is a valid subnormal. Arithmetic such as `1e-6176 / 10` can still underflow to zero. See [literal boundary cases](../../dotnet/tests/KatLang.Tests/LexerNumericLiteralConversionTests.cs).
 - Positive-exponent quanta are not written by `.string` (OP-14 and below): `1e3.string` is `'1000'`.
+
+**Examples**
 
 ```katlang
 1_000.string, 1e3.string, 1.5e-2.string, 2e30.string, 12345678901234567890123456789012345678.string, 1.50.string, (-0).string
@@ -5131,6 +5390,8 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 - The library inventory is not constitutional. That Math arguments are value-role positions for implicit lifting is PAR-07.
 - Lean models no Math member and no native call (FORMAL-03).
 
+**Examples**
+
 ```katlang
 sqrt(16) == Math.Sqrt(16), map([-1, 2], Math.Abs), map([-1, 2], abs), (-1).abs, reduce([2, 3], pow, 1)
 ```
@@ -5153,6 +5414,8 @@ With `open Math` and `P(x, x) = x`, `map([-1, 2], Abs), Pi == pi, P(pi, pi)` is 
 - Lean's `evalAvgCounted` truncates (`avg((1, 2))` would be 1), a documented `Int` limitation. Where the exact mean of integer elements is an integer both models agree: `avg((1, 3)), avg((2, 4))` is `S[2, 3]`.
 - Empty or non-numeric collections are errors (COLL).
 
+**Examples**
+
 ```katlang
 avg((1, 1e34, -1e34)), avg((1e34, -1e34, 1)), sum((1, 1e34, -1e34)).string, sum((1e34, -1e34, 1)).string, avg((1, 2))
 ```
@@ -5174,6 +5437,8 @@ The two `avg` values agree, while the two `sum` values differ by order.
 - `==` and the ordering operators still treat the two zeros as one value (CMP-05).
 - `order` is a different relation (COLL-06). On Decimal128 the `Int` identities `min = first ∘ order` and `max = last ∘ order` do not hold: `first(order((0, -0)))` is `0` while `min` gives `-0`, and with NaN present `max((N, 1))` is `NaN` while `last(order((2, N, 1)))` is `2`.
 - The current runtime picks the first of same-signed ties for non-negative values and the last for negative ones (`min((1, 1.0))` is `1`, `min((-1, -1.0))` is `-1.0`). This is observation, not law.
+
+**Examples**
 
 ```katlang
 N = (1e6144 * 10) - (1e6144 * 10)
@@ -5201,6 +5466,8 @@ As a loop step, `S(s) = min((s, -0))` / `S(0).repeat(1)` is `-0`.
 - `.string` keeps its canonical spelling under every display setting. With no setting, display uses that same spelling ([Decimal places](../design/language-rules/evaluator-and-hosting.md#decimal-places-minimum-and-maximum-source-and-host)).
 - `.string` is VAL-11's in-language observer of a number's representation.
 - Lean `resultToString` writes `toString` of an `Int`; it agrees with the runtime on integers other than `-0` whose quantum exponent is 0 or positive. `2.50e1` and `3 - 1.0` are exact integers whose runtime text (`'25.0'`, `'2.0'`) differs from Lean's. The test encoder refuses quantum-bearing numbers, so no differential case observes the difference.
+
+**Examples**
 
 ```katlang
 1.50.string, (0.5 + 0.5).string, (0 * -1).string, sqrt(-1).string, ln(0).string, (2^200).string
@@ -5231,6 +5498,8 @@ Algorithms are not values: they travel on the **algorithm channel**, the CALLABL
 - A name free both inside a block and elsewhere in the enclosing algorithm belongs to the enclosing algorithm, whatever the order: `Apply(f) = f(1)` / `Mk = Apply({x + k}) + k` / `Mk(5)` is `11`, and so is `Apply(f) = f(1)` / `Mk = k + Apply({x + k})` / `Mk(5)`.
 - A name free only inside a block becomes a block parameter, so a callback block can have more parameters than the one element it receives: `Scale = values.map{n * factor}` / `Scale([1, 2])` is `ArityMismatch`.
 - A name that resolves to a property is no parameter, so the block can take no element: `x = 3` / `[1, 2].map{x * 2}` is `ArityMismatch`.
+
+**Examples**
 
 ```katlang
 Call0(g) = g()
@@ -5266,6 +5535,8 @@ A zero-parameter block crosses the channel, a one-parameter block is called, a b
 - A call reference is a value, not an algorithm (VAL-01). A bare value read of `R.Algorithm` is the captured callee's ordinary VALUE, never a callable result.
 - A runtime reference whose target has no callable identity is no callable when passed on (FWD-04).
 
+**Examples**
+
 ```katlang
 Inc(x) = x + 1
 Apply(f) = f(4)
@@ -5297,6 +5568,8 @@ Apply(Inc), Twice(Inc, 10), Twice({y * 3}, 1)
 **Qualifications**
 - The call gate admits only a name, an argumentless dot edge or a Grace name before `{`. A redundant group of one is erased to its content (SYN-06). `2 {x}` is the same-line separator error, not a call (SYN-07, SYN-09).
 
+**Examples**
+
 ```katlang
 Algo = func(9)
 Algo{a + 1}, Algo {a + 1}, Algo({a + 1}), Algo{a + 1, 5}, [1, 2].map{x * 2}, [1, 2].map {x * 2}
@@ -5322,6 +5595,8 @@ Algo{a + 1}, Algo {a + 1}, Algo({a + 1}), Algo{a + 1, 5}, [1, 2].map{x * 2}, [1,
 **Qualifications**
 - A capture has no callable identity (SUP-07). A dot result used as a receiver gains none merely by being a receiver (DOT-09, [Dot-call resolution](../design/language-rules/ownership-and-lookup.md#dot-call-resolution-and-missing-members-g-24)).
 - Captures are value-only at user calls, so they never take part in identity comparison. Clause-family binders apply the same comparison, and a successful incompatibility is a non-match, not an error (NEED-04, PAT-09).
+
+**Examples**
 
 ```katlang
 P(f, f) = f
@@ -5370,6 +5645,8 @@ Each consumer asks for exactly one observation of the binding the name resolved 
 - This rule consolidates the laws it cites. It supersedes none of them, erases none of their exceptions, and changes no syntax, operator, coercion or equality. Repeated-name matching and representative selection stay with NEED-04.
 - "Fresh" describes the invocation of the selected callable, not every computation beneath it. A deconstruction target's `a()` freshly invokes its projection and reads the separately cached right-hand side (VAR-06), and a value-only runtime reference answers a zero-supply call with its cell's VALUE (FWD-04).
 
+**Examples**
+
 ```katlang
 F = tick()
 F, F(), F + 0, F == 1, F
@@ -5407,6 +5684,8 @@ A(), B(), C(), F
 - A member that depends on a parameter needs that parameter's activation, which transport alone does not supply (RES-08): `Pair(x) = { public K = x` / `  x, x + 1 }` / `Use(p) = p.K` / `Use(Pair)` is `LocalOnlyProperty`.
 - A capture has no callable identity, so it passes none (SUP-07).
 - A clause-family binder keeps the callable as an ordinary binder does (PAT-07): `Inc(x) = x + 1` / `App(f, 0) = 0` / `App(f, n) = f(n)` / `R(z) = App(Inc, 5)` / `R(0)` is `6`. Written at the inferring root, `App(Inc, 5)` lifts `Inc` instead, because a family argument is a value role (PAR-07).
+
+**Examples**
 
 ```katlang
 Fact(0) = 1
@@ -5464,6 +5743,8 @@ Get(A), Get(Lib), Nav(C), Call(C)
 - A callback returns one value (HO-03). A loop step receives the current state slots and supplies rows to the loop (LOOP-02, LOOP-03). Both admit families and builtins (LOOP-08).
 - See [Lazy `reduce` accumulators](../design/language-rules/sequences-lists-and-calls.md#lazy-reduce-accumulators) for fold execution and failure reports.
 
+**Examples**
+
 ```katlang
 AddPair((x, y)) = x + y
 Cnt(*xs) = xs.count
@@ -5499,6 +5780,8 @@ map([1, 2], Only), Only
 - `reduce`'s `initial` is a value slot whose demand is deferred (HO-04, HO-02); with an empty collection it is demanded once and is the result: `Sub(e, acc) = acc - e` / `reduce([], Sub, 7)` is `7`.
 - A loop step's rows are its next state, not a call result (LOOP-03): `Step(x) = x, x` / `Step(5).repeat(1), map([5], Step)` is `S[S[5, 5], L[S[5, 5]]]`.
 - A callback body whose row is a completed loop returns that loop's one value (LOOP-07), and so does its spread: `Fib(x, y) = y, x + y` / `[0, 1].map({ Fib(x, 1).repeat(2) }), [0, 1].map({ Fib(x, 1).repeat(2)* })` is `S[L[S[1, 2], S[2, 3]], L[S[1, 2], S[2, 3]]]`.
+
+**Examples**
 
 ```katlang
 D(x) = x, x
@@ -5537,6 +5820,8 @@ reduce([1, 2], R, 0)
 - Projection happens at the first invocation: for `map`, when a position is first read, after its source position (COLL-04). Read as the run's result, `map([trace(1), 2], 5)` is `NotAnAlgorithm` with host log `[trace(1)]`, while `map([1], 7).count` is `1`: a stage that no consumer reads projects nothing.
 - A forwarded clause family returns its ordinary call result as a callback, exactly as when it is passed directly (HO-03, PAT-11).
 
+**Examples**
+
 ```katlang
 OnlyCount(*xs) = count(xs)
 ApplyMap(f, xs) = map(xs, f)
@@ -5572,6 +5857,8 @@ R(Step, [1, 2], Init), Init, reduce([1, 2], Step, Init)
 - An alias hop is no call, so it adds no activation (FWD-03).
 - Recursion through loop steps is outside the depth protocol (LOOP-02, RUN-03).
 
+**Examples**
+
 ```katlang
 Factorial = if(n == 0, 1, Factorial(n - 1) * n)
 IsEven(n) = if(n == 0, true, IsOdd(n - 1))
@@ -5606,6 +5893,8 @@ The prelude has 22 builtins: `if while repeat atoms range filter map order order
 - Shadowing a builtin name is RES-06's: a nearer property or parameter replaces it completely.
 - `.string` is a dot-only intrinsic, not a prelude callable (DOT); `load` is a directive (MOD); Math members have their own signatures (OP).
 
+**Examples**
+
 ```katlang
 order((3, 1, 2)), order([3, 1, 2]), order(5), count('abc'), take('abc', 1), contains('abc', 'a'), contains(('abc', 'a'), 'a')
 ```
@@ -5637,6 +5926,8 @@ Bare `count` at the root and `reduce([1, 2], {x + y})` are `ArityMismatch`, each
 - The `collection` slot and the value controls (`contains`'s `item`, `take`/`skip`'s `count`, `reduce`'s `initial`) are value positions: each is demanded at most once through the zero-argument value-demand law (CALL), `reduce`'s `initial` only when its fold reaches the start (HO-02); a named property is read through the property cache (PROP), and a failure is final. Callback controls receive the callable, are never VALUE-demanded, and are projected only when the builtin invokes them, so an empty collection, and a `map` or `filter` stage that no consumer reads, never projects them (HO-02, COLL-04, NEED-06).
 - The cardinality of the formed supply is checked before any non-spread demand, for builtins and user callables alike; each builtin then obtains its collection or retained slice (NEED-07). `skip` and `contains` read the collection's top-level positions at binding before demanding their controls. `take` validates its count before reading a position, and `reduce` defers `initial` (COLL-04, HO-02). `count(1 / 0, 2)` is `ArityMismatch`, while `take('a', 1 / 0)` is `DivisionByZero`: `'a'` is a valid one-item collection, so the count is demanded next.
 
+**Examples**
+
 ```katlang
 A = 1, 2
 B = 3, 4
@@ -5662,6 +5953,8 @@ sum((A*, B*)), sum((1, 2, 3)), [1, 2, 3].sum, A.count, count(A)
 - A parameter holds the value whole: `L(xs) = xs.count` / `L(range(1, 10)), L((1, 2, 3))` is `S[10, 3]`.
 - `count` needs the view's cardinality only: it reads no position of a list whose cardinality is known (a literal, or a `map` or `take` over known positions), and it makes a `filter` discover every match (COLL-04): `[trace(1), trace(2)].count` is `2` with an empty host log.
 - A `filter` that feeds `count` reads the same view: `7.filter{x > 1}.count` is `1` and `().filter{x > 1}.count` is `0`.
+
+**Examples**
 
 ```katlang
 count((1, [2], 3)), count([1, 2, 3]), count(7), count('abc'), count(true), count(()), count([]), count(((1, 2), (3, 4))), count(([], []))
@@ -5697,6 +5990,8 @@ In the same `F`, `sum(c.Arguments)` is `TypeMismatch`.
 - A stage is one list instance, so every reader of it shares its positions and verdicts: `M = [1, 2, 3].map{trace(x)}` / `M[1], M[1], M.count` is `S[2, 2, 3]` after one `trace(2)`. The other producers read their collection when they bind it, so their result holds values: `skip([trace(1), trace(2)], 1)` is `L[2]` after both traces.
 - See [Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) for stage execution, reservations and failure reports.
 
+**Examples**
+
 ```katlang
 take((1, 2, 3), 2) == [1, 2], take((1, 2, 3), 2) == (1, 2), take(((1, 2), (3, 4)), 1), range(3, 3), filter([1, 2], {x > 5}), map((1, 2), {x * 10}), distinct(((), ())), order(5)
 ```
@@ -5731,6 +6026,8 @@ G(take((1, 2, 3), 2)), G(take((1, 2, 3), 2)*), take((1, 2, 3), 2)*
 - `count`, `distinct`, `contains`, `first`, `last`, `take`, `skip`, `filter` and `map` accept any item kind.
 - IEEE specials are numbers: with `N = sqrt(-1)`, `sum((1, N))` is `NaN` (OP).
 
+**Examples**
+
 ```katlang
 sum(()), sum([]), count([]), order(()), orderDesc([]), distinct(()), take([], 3), skip((), 1), contains([], 1), filter([], {x > 0}), map((), {x})
 ```
@@ -5758,6 +6055,8 @@ sum(()), sum([]), count([]), order(()), orderDesc([]), distinct(()), take([], 3)
 - Zero sign, quantum ties and NaN exist only on the Decimal128 tier (C#-only; spec `order-is-stable`, `nan-equality-vs-ordering`). Lean models the integer shadow (`sortIntsAsc`, a stable insertion sort, and `sortIntsDesc` as its reverse), where ties and NaN are unobservable.
 - The position of NaN is the comparison convention of the C# numeric type and is not a chosen language law.
 
+**Examples**
+
 ```katlang
 N = (1e6144 * 10) - (1e6144 * 10)
 order((1.0, 1, 0.5)), orderDesc((1.0, 1)), order((0, -0)), orderDesc((0, -0)), order((1, N, -1)), orderDesc((1, N, -1))
@@ -5776,6 +6075,8 @@ order((1.0, 1, 0.5)), orderDesc((1.0, 1)), order((0, -0)), orderDesc((0, -0)), o
 - Numeric equality ignores Decimal128 quantum and zero sign, so among equal but distinguishable numbers the kept representative is the first written: `distinct((1.0, 1))` is `[1.0]` and `distinct((1, 1.0))` is `[1]`.
 - Both read their collection's positions in order when they bind it, and compare whole values, every position of an element and of the item included (CMP-03): `contains([[trace(1)], 2], [1])` is `true` after `[trace(1)]`.
 - NaN equals NaN under `==`, so `distinct` collapses NaNs and `contains((1, N), (-3) ^ 0.5)` is `true` with `N = (-2) ^ 0.5` (C#-only, spec `nan-equality-vs-ordering`).
+
+**Examples**
 
 ```katlang
 distinct((1, 2, 1, (1, 2), (1, 2), [1, 2], 'a', 'a', true, true)), contains([(1, 2)], (1, 2)), contains([[1, 2]], (1, 2)), contains([1.0], 1), distinct((1.0, 1)), contains((1, 2, 3), 2), contains([1, [2]], 2), contains([true], 1)
@@ -5802,6 +6103,8 @@ distinct((1, 2, 1, (1, 2), (1, 2), [1, 2], 'a', 'a', true, true)), contains([(1,
 - `take` validates its count before reading an element. With an ordinary list its prefix shares the source positions (COLL-04): `[1 / 0, 2].take(0)` is `L[]`, and `L = [tick(), tick()]` / `P = L.take(1)` / `P[0], L[0], tick()` is `S[1, 1, 2]`. With a retained collector, `Prefix(*xs) = xs.take(2)` / `Prefix(10, 1 / 0)` raises `DivisionByZero` as the kept cells are demanded. With an ordinary list, `[1 / 0, 2].take(2).count` is `2`. `skip` reads all top-level positions at binding, including those it discards.
 - Lean models the saturation over `Int` (`evalTakeCounted`, `evalSkipCounted`). It cannot write a fractional count, so whole-number validation is C#-only.
 
+**Examples**
+
 ```katlang
 Xs = [1, (2, 3), 4]
 take(Xs, 2), skip(Xs, 2), take(Xs, -1), skip(Xs, -1), take(Xs, 10), skip(Xs, 10), take(Xs, 0), [take(Xs, 2)*, skip(Xs, 2)*] == Xs, take(Xs, 2.0)
@@ -5823,6 +6126,8 @@ take(Xs, 2), skip(Xs, 2), take(Xs, -1), skip(Xs, -1), take(Xs, 10), skip(Xs, 10)
 - On the Decimal128 tier the elements are written in canonical integer form whatever the spelling of the bounds: `range(1.0, 3)` is `[1, 2, 3]` (C#-only, spec `range-integral-bound-quantum`). A bound beyond 1e34 in magnitude and a result beyond the collection limit are host policy (RUN); only their error kinds are visible. Lean models `inclusiveRange` over `Int`.
 - `range(…).filter(…).count` preserves range order: `range(5, 1).filter{trace(x) > 2}.count` traces 5, 4, 3, 2, 1.
 
+**Examples**
+
 ```katlang
 range(1, 5), range(5, 1), range(3, 3), range(-2, 2), range(1.0, 3), range(1, 4).count, range(1, 100).sum
 ```
@@ -5840,6 +6145,8 @@ range(1, 5), range(5, 1), range(3, 3), range(-2, 2), range(1.0, 3), range(1, 4).
 **Qualifications**
 - `atoms(1, 2)`, `atoms()` and `A = 1, 2` / `atoms(A*)` are arity errors.
 - `atoms` is not a truth view and not a numeric coercion (BOOLCMP). Its output size is bounded by the host collection limit (RUN).
+
+**Examples**
 
 ```katlang
 atoms(7), atoms([(1, 2), [3, [4]], 5]), atoms(('a', true, 1, [2, (3)])), atoms(()), atoms([]), atoms(((1, (2, 3)), 4)), count(atoms([[1, 2], [3]])), atoms(7) == 7
@@ -5874,6 +6181,8 @@ KatLang has two pattern languages that share one surface syntax, `Name(pattern) 
 
 - The two kinds share the kind law and singleton rule (PAT-06), collecting bindings inside a sequence or list pattern (PAT-04, VAR-02), closed inputs (PAT-04, PAR-04), one argument supply whose wrong count is `ArityMismatch` before any ordinary demand (CALL-02, NEED-05), demand only by inspection and plain binders that keep both channels (PAT-07), the one-value result (VAL-06), and eligibility as a loop step (LOOP-08).
 
+**Examples**
+
 ```katlang
 Area((w, h)) = w * h
 Kind(0) = 'zero'
@@ -5903,6 +6212,8 @@ Area((2, 3)), Kind(0), Kind(B)
 - A head that inspects its arguments is no catch-all. A repeated name imposes a compatibility check (PAT-09), and a literal, a list pattern or a sequence pattern constrains its argument (PAT-05, PAT-06), so `F(x, x)`, `F([x])` and `F((a, b))` each leave a following plain-binder fallback reachable when written first. A collecting binding nested in a list or sequence pattern is legal in a family (PAT-04) and leaves that pattern a constraint: `Tail([head, *rest])` consumes one list argument and can fall through to a later clause, while a collector directly among a family's call arguments and a `meta` binder are rejected. A clause of another arity keeps `BranchArityMismatch` (PAT-03) and receives no warning, and independent errors still apply: in `F(x)` / `F(0, 1)` / `F(0, 1)` both later heads have the wrong arity and the last is also `DuplicateBranchPattern`. A head that needed error recovery neither establishes a catch-all nor receives the warning.
 - General pattern-coverage analysis is outside the rule: a clause that several earlier clauses shadow together, or that a head other than a catch-all shadows (`K([x, *r])` before `K([*r, x])`), gets no diagnostic. Automatic reordering and run-time diagnostics for host-built trees are outside it too.
 
+**Examples**
+
 ```katlang
 Describe(0) = 'zero'
 Describe(n) = if(n > 0, 'positive', 'negative')
@@ -5929,6 +6240,8 @@ The catch-all written first in `Loose` shadows `Loose(0)`, which gets the warnin
 - An ordinary call does not observe the row count, because a family call result is one value (VAL-06): `F(0) = 0, 0` / `F(x) = x, x` / `Coll(*xs) = xs` / `Coll(F(1))` gives `L[S[1, 1]]`. A family used as a loop step supplies the selected clause's rows directly. `repeat` uses that supply as its next state (LOOP-03, LOOP-08). `while` reads its continuation flag first and returns the incoming state on `false` (LOOP-06). `Countdown(0) = 0, false` / `Countdown(n) = n - 1, true` / `Countdown(3).while` gives `0`, with two rows declared on both paths. VAL-08 lists the places where callables with equal call results and different written row counts differ.
 - A clause family marks its alternatives with clause heads, and builtin `if` takes exactly three arguments, a condition and two alternatives (BOOL-05). In `if` the parentheses tell the reader where each alternative begins and ends: `if(flag, (1, 2), 0)` and `if(flag, 1, (2, 0))` are two distinct groupings, and `if(flag, 1, 2, 0)` supplies four arguments and is `ArityMismatch`. A pair occupies one argument slot in `if` and one output row in a clause: `Choose(true) = (1, 2)` / `Choose(false) = 0` / `F(x) = Choose(x > 0)` / `F(1)` gives `S[1, 2]`, and so does `F(x) = if(x > 0, (1, 2), 0)` / `F(1)`. `Choose(true) = 1, 2` / `Choose(false) = 0` is `BranchOutputArityMismatch`: the clauses declare two rows and one row.
 - Nested structure may differ between clauses. `Area(('rect', w, h))` beside `Area(('sq', s))` is legal, and both heads of `M((a, b, c)) = 1` / `M(x) = 0` have arity 1: `M((a, b, c)) = 1` / `M(x) = 0` / `M((1, 2, 3)), M(5)` gives `S[1, 0]`.
+
+**Examples**
 
 ```katlang
 Pick(0, y) = y
@@ -5960,6 +6273,8 @@ Pick(A*), Pick(3, 4), Pick((0, 5)*)
 - A load-bearing branch is one deferred compilation unit (MOD-10): its elaboration errors, these and its own-level Grace verdict included, are reported when the unit is selected, except its fixed verdicts, which MOD-10 judges before selection: an undeclared name in a unit with only value loads is one, so `H(0) = 42` / `H(n) = { Tmp = load('lib')` / `Tmp + Missing }` / `H(0)` is refused at `Missing` before any fetch, while with `open 'lib'` in place of the value load `Missing` waits for the selection. A Grace marker on the clause's own binder is fixed too (`~n + 1` in `H(n) = { open 'lib'` / `~n + 1 }` is refused before any clause is selected, owner decision of 2026-12-14, option (c)), while a marker on a name a module of the unit may supply waits.
 - A nested collecting name belongs to its branch. Family lifting and bare forwarding still see whole outer argument slots (PAR-07, FWD-02): a position that one clause destructures and another names plainly is one slot of that plain name, so `First([head, *rest]) = head` / `First(xs) = 0` / `K = First + 1` / `K([7, 8])` gives `8` with `K(xs)`.
 - A wrong kind or too few elements for a collecting pattern only rejects its clause (PAT-06), and a wrong argument count is the family call's `ArityMismatch` before any clause is tried (PAT-03).
+
+**Examples**
 
 ```katlang
 Rate = 10
@@ -6022,6 +6337,8 @@ The named spelling agrees: `Apply(f) = f(1, 10)` / `F(0) = { B = y - ~x` / `Appl
 - Inside a structural pattern, literals are matched element-wise.
 - The empty patterns `()` and `[]` are valid, distinct structural patterns, each matching only the empty value of its own kind (PAT-06): `F(()) = 1` / `F(x) = 2` / `F(()), F([])` gives `S[1, 2]`.
 
+**Examples**
+
 ```katlang
 Kind(true) = 'bool'
 Kind(1) = 'one'
@@ -6052,6 +6369,8 @@ This rule owns the structural kind law for both pattern languages (PAT-01).
 **Qualifications**
 - A host-built tree carrying a singleton sequence pattern is `IllegalInEval` before evaluation (FORMAL-08). The whole-value spelling is `F(x)`; the one-element-list spelling is `F([x])`.
 - Assignment deconstruction is not a written pattern. `x, *y, z = RHS` is the unpacking receiver (VAR-05): it opens a lone sequence or list right-hand side, unpacks an argument view into its positions and treats a scalar as one item. It is not subject to this rule, and there is no bracketed deconstruction target.
+
+**Examples**
 
 ```katlang
 Kind([]) = 0
@@ -6089,6 +6408,8 @@ A written call forms its supply under CALL-02. Once the family accepts the count
 **Qualifications**
 - Passing a family as an argument to an ordinary callee is unaffected (PAT-11).
 - Turning a one-clause definition into a family makes none of its uninspected arguments strict and removes no callable identity at run time.
+
+**Examples**
 
 ```katlang
 Ten = 10
@@ -6137,6 +6458,8 @@ Written at the inferring root the same call lifts `Inc`: `Inc(x) = x + 1` / `App
 - Callbacks bind the same way (HO-01): `P((x, *rest)) = (x, rest)` / `map([(7, 8), (1, 2)], P)` gives `L[S[7, L[8]], S[1, L[2]]]`, and `P((x, *rest)) = (x, rest)` / `map([7], P)` is `TypeMismatch`.
 - In a clause family the same written pattern follows the same kind law and only rejects the clause (PAT-06), and its nested collector collects in the same way (PAT-04).
 
+**Examples**
+
 ```katlang
 PairSum((x, y)) = x + y
 S = 2, 3
@@ -6184,6 +6507,8 @@ A clause family uses the same traversal, but an incompatibility there is a non-m
 - A whole VALUE read of a collector materializes its slice. For example, `P(x, *r, (a, b)) = r` / `P(trace(1), trace(2), trace((3, 4)))` gives `L[2]` after `[trace(S[3, 4]), trace(2)]`.
 - Which contribution a successful repeated name binds, and what permuting its contributions preserves, is NEED-04's. The first failing contribution and the error kind follow this order, so they may change under permutation when different incompatibilities coexist.
 
+**Examples**
+
 ```katlang
 Bad = 1 / 0
 P(x, x, (a, b)) = a
@@ -6219,6 +6544,8 @@ The second `x` conflicts as soon as it is visited, so `(a, b)` is never inspecte
 - An unused fixed parameter never demands the family's value (CALL-06): `Fam(0) = 0` / `Fam(n) = n` / `K(x) = 7` / `K(Fam)` gives `7`.
 - Aliases of a family and bare forwarding to one, unnameable families included, are FWD-02's and FWD-03's.
 - A callback element is one argument, matched by the family's patterns under the kind law (HO-02, PAT-06): `Swap((0, b)) = (b, 0)` / `Swap((a, b)) = (b, a)` / `map([(1, 2)], Swap)` gives `L[S[2, 1]]`, and `Swap((0, b)) = (b, 0)` / `Swap((a, b)) = (b, a)` / `map([[1, 2]], Swap)` is `NoMatchingBranch`.
+
+**Examples**
 
 ```katlang
 Fact(0) = 1
@@ -6273,6 +6600,8 @@ Results and steps:
 - A spread in the step call is opened before earlier non-spread slots and before the count. `S(a, b) = a, b` / `S(trace(2), trace(3)*).repeat(trace(1))` logs `trace(3)`, `trace(1)`, `trace(2)`; without the `*` the order is 1, 2, 3.
 - A step row that reads a callable slot as a value demands its zero-argument value: `Inc(x) = x + 1` / `T(f, y) = f, y` / `K(z) = T(Inc, z).repeat(1)` / `K(0)` is `ArityMismatch`.
 
+**Examples**
+
 ```katlang
 Step(*xs) = xs.count
 Pair = 1, 2
@@ -6308,6 +6637,8 @@ With `.repeat(2)` the second iteration is `NotAnAlgorithm`: the state is then `S
 - `Step(a1, …, ak).repeat(1)` binds and dispatches like `Step(a1, …, ak)` over the same supply. LOOP-01 and LOOP-08 govern setup and projection. LOOP-07 compares the results.
 - A step is not a callback. A step receives k slots and may return any number of slots (HO-02, HO-03).
 - Inferred parameters are in first-occurrence order (PAR-05): `Step = b, a` has parameters `(b, a)` and is the identity; write `Step(a, b) = b, a` or `Step = b, ~a` to swap.
+
+**Examples**
 
 ```katlang
 Head((x, *rest)) = x
@@ -6350,6 +6681,8 @@ The step binds its own `n = 4`; reading the callback's `n = 3` would give 9.
 - A single parenthesized row is one slot: `S(x) = (x + 1, x < 3)` as a `while` step has the pair as its flag, a `TypeMismatch` (LOOP-06). `G(a, b) = (b, a + b)` produces one slot holding a sequence, so `G(0, 1).repeat(2)` is `ArityMismatch`, where `Fib(a, b) = b, a + b` produces two slots.
 - Builtin steps: `repeat(take([1, 2, 3], 2), 1)` is `L[1, 2]`, one slot, so `repeat(take([1, 2, 3], 2), 2)` is `take`'s own `ArityMismatch`. `while(first([()]))` is `TypeMismatch`: the `()` result is one slot, hence the flag, like its wrapper `Fi(c) = first(c)`.
 
+**Examples**
+
 ```katlang
 A = (1, 2), 9
 E(x, y) = (), y + 1
@@ -6379,8 +6712,6 @@ Patterns bind, rows produce:
 
 *C#-only by design: the rejection of a non-integral count (Decimal128 tier; Lean's count is an `Int`).*
 
-*Evidence.* [Ledger rows E-14 and E-15](../design/formal-correspondence-ledger.md#evaluator-and-heap) separate the Lean `repeat` driver from the comparison of one step with an ordinary call and give the premises of each.
-
 - The count is a value slot. It is demanded once, through the zero-argument value-demand law (CALL-05), before any non-spread initial slot is demanded. A spread written in the step call was already opened when `repeat` prepared the captured supply, after the inert capture and before the count is demanded: `Inc([1][5]*).repeat(1 / 0)` is `BadIndex`, and `Inc(1 / 0).repeat(-1)` is the count's `IllegalInEval` with the non-spread cell unevaluated.
 - Its value must be a whole number:
   - a string, Boolean, sequence, list or `()` gives `TypeMismatch`.
@@ -6392,6 +6723,10 @@ Patterns bind, rows produce:
 
 **Qualifications**
 - C# uses its largest supported iteration count for any larger valid count. See [Loop execution](../design/language-rules/sequences-lists-and-calls.md#loops-patterns-bind-rows-produce-spread-opens) for the bound and diagnostics.
+
+*Evidence.* [Ledger rows E-14 and E-15](../design/formal-correspondence-ledger.md#evaluator-and-heap) separate the Lean `repeat` driver from the comparison of one step with an ordinary call and give the premises of each.
+
+**Examples**
 
 ```katlang
 S(x) = trace(x) + 1
@@ -6430,6 +6765,8 @@ With `S(x) = x + 1`: `repeat(S(0), -1)` and `repeat(S(0), 2.5)` are `IllegalInEv
 - A flag that never becomes `false` runs until a host limit (RUN).
 - A flag written as a capture that normalizes to a Boolean, such as `(x < 3, ()*)`, `([x < 3]*)` or `((x < 3))`, is accepted (BOOL-02).
 
+**Examples**
+
 ```katlang
 S(i, acc) = i + 1, acc + i, i < 5
 while(S(0, 0))
@@ -6466,6 +6803,8 @@ The state may change kind: `S(x) = if(x == true, 0, true), x != 0` / `S(true).wh
 **Qualifications**
 - `count(repeat(…))` counts the elements of the one bound value through the post-binding collection view (COLL); it equals the slot count only because the final state is a sequence.
 - An unspread loop result contributes one value to its output row (VAL-07, [Root output-row counts](../design/language-rules/evaluator-and-hosting.md#root-output-row-counts-2026-11-20)).
+
+**Examples**
 
 ```katlang
 Fib(a, b) = b, a + b
@@ -6507,6 +6846,8 @@ The mismatched nestings `Pair(Pair(1)*)` and `Fib(Fib(0, 1))` are `ArityMismatch
 - Loops are steps like any builtin: with `Step = { x + 1 }`, `repeat(repeat(Step(0), 2), 1)` is `2` (the inner call's original argument cell `Step(0)` is the outer `meta step`), a second iteration is `repeat`'s own `ArityMismatch`, and `while(repeat(Step(0), 1))` is a `TypeMismatch` flag.
 - [RUN-01](#law-run-01) applies to every kind of step. See [Loop execution](../design/language-rules/sequences-lists-and-calls.md#loops-patterns-bind-rows-produce-spread-opens) for planning and step diagnostics.
 - A loop-step invocation charges one step and no dynamic depth (Q-39, RUN-03). A step whose invocation starts a loop nests loops: the outer loop is still running while the inner one runs. A host bounds how many loops run at once instead (RUN-03, loop nesting). A loop counts from its first round until it has finished, however many rounds it runs. A `repeat` of zero rounds never counts (LOOP-05), and a `while` whose first flag is `false` counts, because reading the flag is a round (LOOP-06). The limit is host policy and changes nothing about what a step may be or what an admitted loop computes.
+
+**Examples**
 
 ```katlang
 Step(0) = 0
@@ -6562,6 +6903,8 @@ This section fixes how source text becomes a program: the reserved vocabulary an
 - `meta` modifies a parameter only when it is directly followed on the same line by another pattern item: `Capture(meta operation) = operation`. `F(meta)`, `F(meta, x)` and `meta = 3` keep the ordinary name, and a misplaced modifier is `InvalidMetaParameter` (PAR-01).
 - A near match differing in case never resolves the name (RES-01).
 
+**Examples**
+
 ```katlang
 True = 1
 self = 2
@@ -6592,6 +6935,8 @@ True + self + empty + Open + when + π2, not false
 - The only Boolean literals are the keywords `true` and `false`.
 - Lexing is greedy and maximal: a literal never absorbs a following letter, and what it cannot absorb starts a new token.
 
+**Examples**
+
 ```katlang
 1_000, 1.5e-2, 'it is', true, -2, 0.1 + 0.2
 ```
@@ -6611,6 +6956,8 @@ True + self + empty + Open + when + π2, not false
 - A `#` outside a string literal starts a comment that runs to the next CR, LF or end of input; no whitespace is needed before it. `//` is not a comment: it is two division tokens, so `1 // 2` is `UnexpectedToken`. A `#` in the text of a string literal is text, and so is one inside a rejected double-quoted run, which the lexer never interprets (SYN-15).
 - Comments are invisible to every grammar decision: continuation, slot separation, declaration-head lookahead and star classification. Adding or removing a comment never changes the parse, and the newline that ends a comment keeps its full row and continuation meaning.
 - A physical line break is LF alone. `\r\n` breaks the line through its `\n`; a lone `\r` is whitespace that separates no rows. Backslash is no continuation. Every line rule in this section (SYN-07, SYN-08, SYN-10, SYN-11) is stated over these physical lines.
+
+**Examples**
 
 ```katlang
 # a leading comment
@@ -6638,6 +6985,11 @@ value
 - There is no output keyword: `Output` and `output` are ordinary names.
 - `public` prefixes only a property or clause definition, on the same line as the name, and a same-name clause family must be uniformly public or private. It never applies to `open`, a deconstruction or a row. Its only meaning is visibility to `open`: which names an `open` provides and which steps a dotted `open` target may take (RES-08, MOD-03, MOD-05). It affects neither exposure (RES-08, PROP-08) nor structural access.
 
+**Qualifications**
+- A program with no rows (`A = 1` / `B = 2`) has no program output. The engine reports it as no output and the raw evaluator as `MissingOutput`; that difference is host layering (VAL-05, RUN), not syntax.
+
+**Examples**
+
 ```katlang
 Total = Price * Count
 Output = 5
@@ -6652,7 +7004,6 @@ Count = 2
 - These are parse failures: `A = x = 1` (`UnexpectedToken`; `x == 1` is an expression row, failing later as `UnresolvedImplicitParams`); `Algo(x, y) = { Prop = 7 }` (`ExplicitParametersRequireOutput`, a Lean-modeled constraint, VAL-05); `Rate = 5` / `Rate = 6` (`DuplicateProperty`, PROP-01); `public x, y = 1, 2` and `public 1` (`UnexpectedToken`); `X = { public open M … }` (`InvalidOpenDeclaration`); a clause family with a `public` first clause and a private second one (`ClauseVisibilityMismatch`).
 - `open Lib` / `Lib = { public A = 1 ⏎ B = 2 ⏎ public F(0) = 10 ⏎ public F(n) = n + A ⏎ 0 }` / `A, F(0), F(5), Lib.B` gives `S[1, 10, 6, 2]`: structural access `Lib.B` reaches a private member (DOT-01).
 - `F(n) = n` / `F(0) = 100` / `G(0) = 100` / `G(n) = n` / `F(0), G(0)` gives `S[0, 100]`: clause order is selection order.
-- A program with no rows (`A = 1` / `B = 2`) has no program output. The engine reports it as no output and the raw evaluator as `MissingOutput`; that difference is host layering (VAL-05, RUN), not syntax.
 
 <a id="law-syn-05"></a>
 
@@ -6666,6 +7017,8 @@ Count = 2
 - In a parameter list or clause head, `( … )` is a sequence pattern and `[ … ]` a list pattern (PAT-06); neither delimiter groups inside a pattern. `[` is contextual: it begins a list pattern there, a selector list after a same-line receiver expression (SEQ-05), and a list expression everywhere else.
 - A definition whose entire body is one brace block (after redundant-group erasure) is that block, so its members are the definition's members.
 - Indentation and blank lines never create or close a scope.
+
+**Examples**
 
 ```katlang
 A = 10
@@ -6705,6 +7058,8 @@ The block-local `A` values (1 and 5) never leak, and the indented `Inner` is a r
 - A grouped dotted callee erases to the dot node, so `(Box.G)(2)` is a call on the argumentless edge `Box.G` while `Box.G(2)` attaches the arguments to the edge. A structural path carries its member's identity in callee position (DOT-09), so both are the member call. On a structural miss the grouped callee is a computed value, and calling it is `NotAnAlgorithm`. `(Box.V)()` is fresh, like `Box.V()`.
 - A redundant group leaves no semantic distinction. See [Parentheses group syntax](../design/language-rules/syntax.md#parentheses-group-syntax) for source locations.
 
+**Examples**
+
 ```katlang
 A = (1, 2)
 Coll(*xs) = xs
@@ -6740,10 +7095,13 @@ Every grouped read is the one cached read; only the explicit call `(T)()` evalua
 
 - In every expression list (root and body rows, groups, argument lists, list literals, definition bodies), `,` is the explicit slot separator.
 - Whitespace never separates. Two complete expressions on one physical line without a comma are `UnseparatedSameLineItem`. A same-line `[` after a completed expression is no second expression but that expression's postfix selection (SEQ-02, SEQ-05): `A [1]` is one expression.
+- A comma is also required between a spread slot and a following item on the same line, because `A* B` multiplies (SYN-11).
 - A physical newline separates slots only in the contexts that stay open across lines: root output, a brace body, and an open `(`, `[` or argument list. An independent next-line expression or declaration ends a simple definition body or an open target list; continuation grammar crosses LF under SYN-08. A newline is never a separator inside a parameter-pattern list.
 - A comma separates slots within its owning expression list. A trailing comma keeps the list open onto the next line, but a trailing comma before a closer is an error. A leading comma continues the owning expression list across LF, simple property, clause and deconstruction bodies included: `P = 1` newline `, 2` has two slots. Pattern lists and the open-target list keep their own separators. After the slot a comma introduced, ordinary grammar priority applies again: an independent next-line item ends a simple definition body.
 - `;` is never a separator, joiner or continuation (`UnsupportedSemicolon`).
 - An expression that continues (for example `1 -2`) is one slot, never two.
+
+**Examples**
 
 ```katlang
 F(x) = x
@@ -6765,7 +7123,6 @@ Q, F(1 -2)
 - `P = 1` newline `2` / `P` gives rows `S[2, 1]`: the body ended at the newline. `2` newline `(3)` gives `S[2, 3]`.
 - `F(a, b) = a - b` / `F(10` newline `3)` is `7`: a newline inside an open argument list.
 - `P = 1` newline `, 2` / `P` gives `S[1, 2]`, as `P = 1, 2` does.
-- A comma is also required between a spread slot and a following item on the same line, because `A* B` multiplies (SYN-11).
 
 <a id="law-syn-08"></a>
 
@@ -6783,6 +7140,8 @@ Q, F(1 -2)
 **Qualifications**
 - Design note: a complete line ends by default, and a continuing token announces itself on its own line; the previous line alone does not always settle whether an expression has ended.
 - The canonical role table is [Lexical identity and physical lines](../design/language-rules/syntax.md#lexical-identity-and-physical-lines-q-65).
+
+**Examples**
 
 ```katlang
 10
@@ -6813,6 +7172,8 @@ Q, F(1 -2)
 - `A` (a property read) and `A()` (an explicit zero-argument call) are distinct forms (PROP-06).
 - A written parameter list may be empty (Q-46). `F() = …` is a declaration head with no parameter, recognized where every clause head is (SYN-10): the name and `(` share a line, `)` and `=` share a line, and only whitespace, a newline or a comment may stand between the parentheses. What it declares is PAT-01's classification. The parentheses of a declaration do not choose the observation: `A` and `A()` remain the two distinct forms of the previous bullet, whichever way a definition that accepts zero arguments was written.
 
+**Examples**
+
 ```katlang
 F(x) = x * 2
 Sub(a, b) = a - b
@@ -6842,6 +7203,8 @@ F {
 
 **Qualifications**
 - The detached `A *` newline `B = 5` reports the dangling multiplication and preserves `B`; the attached `A*` newline `B = 5` is a completed spread row followed by the declaration (SYN-11).
+
+**Examples**
 
 ```katlang
 Add(a,
@@ -6874,6 +7237,8 @@ The pattern list spans lines inside the open head, and `A`'s body begins on the 
 - A leading star continues multiplication under SYN-08 unless it starts a collecting declaration.
 - After a completed spread, syntax that cannot stand alone still attaches backward: `A*` newline `.F` is the fluent `F(A*)`, and `A*` newline `+ B` is `MisplacedSpread`.
 - A root-final bare `Values*` is valid. A capture or brace creates one value and does not preserve root row cardinality: `X = (A*)` and `X = { A* }` are explicit closures.
+
+**Examples**
 
 ```katlang
 A = 3
@@ -6912,6 +7277,8 @@ B
 **Qualifications**
 - Changing the attachment of a line-final star can change whether an expression is complete (SYN-11, [The spread marker and attachment](../design/language-rules/syntax.md#the-spread-marker-syn-07b-and-the-marker-attachment-law)).
 
+**Examples**
+
 ```katlang
 Coll(*xs) = xs
 K = a - ~b
@@ -6944,6 +7311,8 @@ Coll(A*), K(10, 3), N * 2, N*2
 - The dot intrinsics `.string`, `.Invoke`, `.Arguments` and `.Algorithm` (DOT-08) and the reads of the root `MinDecimalPlaces` and `MaxDecimalPlaces` (RUN-06) are evaluator and engine decisions, not parse decisions.
 - Declaration recognition is purely syntactic lookahead: `Name =`, `Name(…) =`, either with an output-spreading marker before the `=` (`Name* =`, `Name(…)* =`), a binding-pattern head, `open`, `public`.
 
+**Examples**
+
 ```katlang
 T = true, 10, 20
 Twice(if) = if(if(1))
@@ -6970,6 +7339,8 @@ The spread expands to three arguments at evaluation, and the parameter named `if
 **Qualifications**
 - Recovery shapes, diagnostic multiplicity and wording are tooling, outside this law. The gate and its host-API caveats belong to RUN-04.
 
+**Examples**
+
 ```katlang
 A @= 1
 A, tick()
@@ -6994,6 +7365,8 @@ The recovery tree contains the declaration `A = 1`, but the program has no value
 **Qualifications**
 - One line can contain several rejected runs. For example, `"a \"b\" c"` is the run `"a \"`, the code `b\` and the run `" c"`.
 - The rejection is a recovery rule, not a supported spelling: the recovered text is never a string value, a pattern, an open target or a URL.
+
+**Examples**
 
 ```katlang
 '{x}', 'C:\new', 'say "hi"', 'a' == 'a', 'a # not a comment'
@@ -7039,6 +7412,8 @@ A **route** is one way the C# runtime evaluates a program. A **run** is one top-
 - A program without output is recognized from the root's own output rows (exception 3). `Rate = 7` is `NoProgramOutput`. `()` is a `Success` whose value is the empty sequence. `{}` is an `EvalFailure` with `MissingOutput`: the root has one output row, and it demands the empty body. `Settings = {` / `Rate = 7` / `}` / `Settings` is an `EvalFailure` with `MissingOutput` when that row demands `Settings` (VAL-05).
 - Lean terms are trees, so the sharing clause has no Lean counterpart. The plain/counted route is FORMAL-05.
 
+**Examples**
+
 ```katlang
 A = tock()
 Step(i, acc) = i + 1, acc + trace(i) + A
@@ -7080,6 +7455,8 @@ Load-free source keeps every written boundary, with or without a downloader: `X(
 - A deconstruction’s shared source is an ordinary cached property (PROP-04, VAR-06). See [Zero-argument property cache](../design/language-rules/evaluator-and-hosting.md#zero-argument-property-cache) for reuse of the binding calculation.
 - Concurrent and later runs of one parsed program reuse loaded modules and successfully compiled branches. They share no evaluation state. A failed load or materialization can be retried (MOD-09, MOD-10). See [Source loading and deferred modules](../design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules) for the caches and charges.
 - Unseeded runs are deliberately not reproducible (RAND-02).
+
+**Examples**
 
 ```katlang
 A = tock()
@@ -7130,10 +7507,13 @@ A, A, R, R, randomInt(0, 1000)
 **Qualifications**
 - These examples illustrate different amounts of stack headroom. For `A = A.string` / `A`, a synchronous route reaching the depth limit gives `EvaluationDepthExceeded`, while an asynchronous route reaching the stack backstop first gives `EvaluationStackExhausted`. For `F(x) = if(x < 40, F(x + 1), x)` / `F(0)`, a synchronous run with enough stack gives `40`, while a non-suspending asynchronous route can stop with `EvaluationStackExhausted`. Neither outcome is tied to a route.
 - The per-collection limit also bounds the flat numeric projection a host requests from a successful result, and it can refuse only that request (Q-40, RUN-06). With the default limits, `L = range(1, 60000)` / `[L, L]` evaluates to one row holding a list of two 60,000-item lists, and asking for its 120,000 numbers is refused with `CollectionSizeLimitExceeded` at the first excess item. A refused request is an answer to the host, like display overflow, and never an evaluation failure.
+- Source-processing limits are not among the resource-limit kinds. Per-source and aggregate length, module count, import depth and module-elaboration stack protection stay host and source policy, under the source-admission law above.
+
+**Examples**
+
 - Loop nesting: `Descend(0) = 0` / `Descend(n) = Descend(n - 1).repeat(1)` / `Descend(4)` is `0` with four loops running at once, and under a host limit of three it is `EvaluationLoopNestingExceeded` where the fourth loop would start. `Advance(x) = x + 1` / `Advance(0).repeat(1000)` needs a limit of one: a thousand rounds of one loop are one running loop.
 - With `MaxCollectionItems = 5`, `A = [1, 2, 3]` and `F(*xs) = 1`, the call `F(A*, A*, (1 / 0)*)` gives `DivisionByZero`. The first two spreads exceed the limit, but the third still runs. `F(A*, A*, trace(7)*)` performs one trace and is then refused with `CollectionSizeLimitExceeded`, and `F(A*, A*, trace(7))` is the same refusal with no trace, because an ordinary argument stays undemanded ([TransientSupplyBoundTests](../../dotnet/tests/KatLang.Tests/TransientSupplyBoundTests.cs)).
 - With enough stack and no earlier refusal, reading `F(x) = [x].map(F)` / `F(1)` whole gives `EvaluationDepthExceeded`, while `F(1).count` is `1`.
-- Source-processing limits are not among the resource-limit kinds. Per-source and aggregate length, module count, import depth and module-elaboration stack protection stay host and source policy, under the source-admission law above.
 
 The next examples use the default limits and enough stack to reach the deterministic verdict.
 
@@ -7177,6 +7557,8 @@ Each token governs its own phase: with only the evaluation token cancelled, `A @
 - A bare `load` that no binding provides is the front-end error `UnboundLoadReference` (MOD-07), so it never reaches evaluation.
 - Recovery shapes, diagnostic multiplicity and wording are not part of this law (SYN-14).
 
+**Examples**
+
 ```katlang
 trace(1), randomInt(0, 10)
 X = 1 2
@@ -7219,6 +7601,8 @@ Recovery is never evaluated: `A @= 1` / `A, tock()` is `UnexpectedCharacter`, an
 - Even an unused asynchronous operation can change whether the available host stack suffices. That environmental exception permits a resource refusal, never a different successful answer (RUN-01 exception 2).
 - Host-returned values are the host's responsibility. They are outside seeded reproducibility, and KatLang cannot bound what the host allocates before returning. The cumulative materialization budgets count what evaluation constructs, so they never charge a return (Q-40, RUN-03). With a per-collection limit of 3 and a cumulative item budget of 2, a host `Make` that returns `[1, 2, 3]` gives `Make(1).count` = `3`, while `[Make(1)*]` is `MaterializationLimitExceeded`, because the run builds the new three-item list; a four-item return is `CollectionSizeLimitExceeded` even when only its count is asked for. A returned argument keeps the one charge of its construction: with a host identity `Id`, `Id([1, 2, 3])` charges what `[1, 2, 3]` alone charges.
 - RUN-01 exception 4 covers entry restrictions. See [Async evaluation and host operations](../design/language-rules/evaluator-and-hosting.md#async-evaluation-and-host-operations) for registration, dispatch, suspension and propagation of exceptions.
+
+**Examples**
 
 ```katlang
 tock, tock(), tock, map([1, 2, 3], traceA)
@@ -7269,6 +7653,8 @@ F(10), G, tock
 - Cache: each read is the ordinary cached zero-argument read. It reuses an entry established by an earlier read or by an owning successful zero-supply call such as `MaxDecimalPlaces()` (PROP-06). Explicit calls stay fresh and never replace an established entry.
 - Scope: only the root's own declaration is a setting. Nested, opened, inline-opened, member, module, module-root and parameter declarations are ordinary bindings. A root declaration that is an alias reads its target (FWD-03). A declaration that cannot accept zero supplied arguments fails the run with its ordinary rejection: `MaxDecimalPlaces(x) = x` / `5` is `ArityMismatch`.
 - `L = range(1, 60000)` / `[L, L]` succeeds as one output row holding a two-entry list. Asking for its 120,000 numbers under the default limit gives `CollectionSizeLimitExceeded`. An invalid setting fails the run itself, and display overflow refuses only the rendering. See [The structured value and its flat numbers](../dotnet.md#the-structured-value-and-its-flat-numbers).
+
+**Examples**
 
 ```katlang
 MaxDecimalPlaces = 2
@@ -7323,6 +7709,8 @@ A / 3, A
 - The host-stack backstop can change which resource-limit error fires or whether one fires at all (RUN-01 exception 2).
 - A cell or list position retains its completed failure (NEED-02, SEQ-02). A failed property evaluation publishes nothing and leaves other bindings' entries intact (NEED-10, PROP-09). No later source read can observe this state because the failure ends the run.
 - The category rule does not settle every assignment by itself. With `A = x + 1`, the bare root row `A` gives `ArityMismatch` on a zero-argument demand (CALL-05), while the root formula `A + 0` gives `UnresolvedImplicitParams` for the missing root input (PAR-03, Q-42).
+
+**Examples**
 
 ```katlang
 A = trace(1) / 0
@@ -7388,6 +7776,8 @@ The taxonomy, one witness each: `map([1, 2], 1 / 0)` is `NotAnAlgorithm`, with t
 - Static validation is not evaluation: static errors in undemanded code still reject the program (NEED-05, RUN-07 (e)).
 - Supplied arguments run in the order they are first demanded, after every call's spread-first formation (CALL-02, CALL-03, NEED-03).
 
+**Examples**
+
 ```katlang
 Bad = trace(1) / 0
 Unused = trace(2)
@@ -7436,6 +7826,8 @@ Further points, each with the host log shown:
 - In C#, concurrent demands of one run, if any, still return distinct values. No new ordering guarantee is introduced for them.
 - The Lean laws are serial. C# routes, suspension and cancellation rest on C# evidence.
 
+**Examples**
+
 ```katlang
 A = tick()
 A(), A, A(), A
@@ -7465,6 +7857,8 @@ Forms: `tick` is `IllegalInEval`; `T = tick` / `T(), T()` is `S[1, 2]`; `tick(1 
 **Qualifications**
 - Draw order follows evaluation order, which is not always written order. Every callee forms its supply the same way, and a demanded failing argument never draws again when its parameter is read (CALL-06): the slot's one evaluation consumed its draws, and every read reuses its outcome.
 - One module, one draw: with one canonical URL `r`, `A = load(r)` / `C = { public B = load(r) }` / `A.R, C.B.R` reads one module binding and makes one draw (MOD-09).
+
+**Examples**
 
 ```katlang
 R = randomInt(0, 1000)
@@ -7502,6 +7896,8 @@ Draw order, with the first two words `699` and `292`:
 - Host-operation results are outside the guarantee.
 - The stream offers no cryptographic guarantee. See [Seeded randomness](../design/language-rules/evaluator-and-hosting.md#seeded-randomness) for the generator and entropy source.
 
+**Examples**
+
 `randomInt(0, 1000), randomInt(0, 1000)` is `S[699, 292]`: the second call draws the next word. `RandomSeed = 7` / `randomInt(0, 1000), randomInt(0, 1000)` is `S[699, 292]` too: the declared property seeds nothing. A different host seed gives a different, equally reproducible stream.
 
 ```katlang
@@ -7527,6 +7923,8 @@ Pair(randomInt(0, 1000)), Pair({ randomInt(0, 1000) })
 - The `|bound| ≤ 1e34` restriction for `randomInt` (`randomInt(0, 1e35)` is `IllegalInEval`) is a representability limit of Decimal128 integers. It is policy, not a law of the interval.
 - The sampling algorithms are internal.
 - Random functions are C#-only prelude callables. Each demands its arguments in parameter order and checks each before demanding the next (CALL-03): `randomInt('a', 1/0)` is `TypeMismatch` and the division never runs, and `randomInt(trace('a'), trace(1))` is `TypeMismatch` with host log `[trace('a')]`.
+
+**Examples**
 
 `F(x, y) = y` / `F({randomInt(5, 1)}, randomInt(0, 1000))` is `699`, like `F(x, y) = y` / `F({1}, randomInt(0, 1000))`: `x` is never demanded, so the invalid call never executes (NEED-03). `F(x, y) = y` / `F({randomInt(0, 5)}, randomInt(0, 1000))` is `699` too: the valid call is never demanded either. When the callee demands `x` first, `G(x, y) = x * 0 + y` / `G({randomInt(0, 5)}, randomInt(0, 1000))` is `292`, because `randomInt(0, 5)` drew the first word, and `G(x, y) = x * 0 + y` / `G({randomInt(5, 1)}, randomInt(0, 1000))` is `IllegalInEval`, which ends the run.
 
@@ -7580,12 +7978,13 @@ KatLang has two implementations of one meaning. The Lean model `lean/KatLang.lea
 
 **Qualifications**
 - Lean also models aspects of lifting, forwarding and signature validity. The signature completion kernel is a separate reference model (FORMAL-07). Evaluation of an already elaborated tree cannot establish that the front end made the right decisions.
-- *Evidence.* [Ledger rows FD-1 through FD-11](../design/formal-correspondence-ledger.md#front-end-decisions-fd) give the finite comparisons and the gaps, including alias formation in FD-6. See [SC-1](../design/formal-correspondence-ledger.md#signature-completion-sc-1) for signature selection and [E-18.12](../design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1) for exposure.
 - Some errors C# reports statically are also checked by Lean:
   - Before evaluation, with the same whole-program verdict: `explicitParamsRequireOutput`, `branchArityMismatch`, `branchOutputArityMismatch`, and the `illegalInEval` refusals of a singleton sequence pattern, more than one collector at a pattern level, a repeated name that includes a collector, a collecting binder directly among a clause family's call arguments, a misplaced `meta` parameter, and an alias target that is neither a static path nor a runtime row, or that closes a cycle. C#'s refusal of a `meta` clause-family binder has no Lean counterpart, because Lean's clause binder carries only its collecting flag. `duplicateProperty` belongs here too (owner decision of 2026-12-10, option A-1): both admission checks refuse a tree in which any level declares a name more than once (PROP-01, [FORMAL-08](#law-formal-08)).
   - During evaluation Lean checks `duplicateBranchPattern`, `badOpenForm`, `illegalInOpen`, and `OpenTargetIsParameter` as a run-time `badOpenForm`. The C# front end can reject a construct that evaluation never reaches. Such source programs fall outside the elaborated-program comparison.
 - A front-end mistake that yields a well-formed but wrong core tree is accepted by both evaluators. Only hand-written canonical expectations, the ownership table or — for the decisions the front-end decision differential covers (ledger FD-1..FD-5, FD-7..FD-11) — a `FrontEndDecisionCases` guard can catch it, and for exposure classification an `exposureAgrees` guard (Q-59).
 - C# has two `Expr` variants Lean lacks: `Grace`, stripped by elaboration, and `NativeCall`, the body of Math and host wrappers (FORMAL-03). The encoder refuses both.
+
+*Evidence.* [Ledger rows FD-1 through FD-11](../design/formal-correspondence-ledger.md#front-end-decisions-fd) give the finite comparisons and the gaps, including alias formation in FD-6. See [SC-1](../design/formal-correspondence-ledger.md#signature-completion-sc-1) for signature selection and [E-18.12](../design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1) for exposure.
 
 <a id="law-formal-03"></a>
 
@@ -7605,6 +8004,8 @@ KatLang has two implementations of one meaning. The Lean model `lean/KatLang.lea
 - Resource-limit outcomes fall outside this law, because they are not part of the shared observation (FORMAL-06). Their route dependence is RUN-03's.
 - **Source-level capture by the prelude.** The conservative-extension guarantee holds for elaborated core programs only. A C#-only prelude member is an ordinary prelude binding, so its spelling stops being a free name and is captured away from implicit-parameter promotion (RES-04). Adding a prelude member or configuring a host operation therefore changes the source-level meaning of every program that uses that spelling as a free name, and the Lean correspondence cannot see this, because it compares elaborated trees. `F = sign + 1` / `G = signs + 1` / `G(5), F(5)` is `S[6, 2]`: the alias `sign` is resolved and lifted, while the free name `signs` becomes an implicit parameter. At a site with only the Lean core prelude in scope, the promotion probe finds no Math member and promotes `sign` (`CoreTests/NameOwnership.lean`); the front-end decision differential never asks it about a C#-only prelude member (FORMAL-02, Q-35). In `Direction = sign(change)` / `Direction(-8)` / `Direction(0)` / `Direction(8)` only `change` becomes an input, and the rows are `-1`, `0` and `1` ([FrontEndHelperAuthorityTests](../../dotnet/tests/KatLang.Tests/FrontEndHelperAuthorityTests.cs)).
 - Modeled rules that C#-only features rely on include the property cache, ownership-first lookup and the parameter channels.
+
+**Examples**
 
 ```katlang
 abs(x) = 100
@@ -7642,6 +8043,8 @@ abs(-3), Math.Abs(-3)
 **Qualifications**
 - A fractional, non-finite, negative-zero or quantum-bearing literal excludes a case from the Lean comparison. A result can also leave the shared tier, for example through a quotient, overflow or `-0` from unary minus. See [The two-tier numeric model](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md#the-two-tier-numeric-model) for the comparison boundary.
 
+**Examples**
+
 ```katlang
 -7 div 2, -7 mod 2, 2 ^ 10, 3 < 5
 7 / 2, avg((1, 2)), 0.1 + 0.2 == 0.3, (1e40 div 7).string
@@ -7663,6 +8066,8 @@ The first row is shared tier. The second is Decimal128 tier.
 - See [Plain/counted ownership](../design/language-rules/evaluator-and-hosting.md#plaincounted-ownership) and the [alignment manifest](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md#plaincounted-evaluator-ownership-and-its-deliberate-exceptions) for the C# implementation and its exceptions.
 
 *Evidence.* [Ledger row E-1](../design/formal-correspondence-ledger.md#evaluator-and-heap) records the Lean value projections.
+
+**Examples**
 
 ```katlang
 F(x) = x, x
@@ -7690,6 +8095,8 @@ F(x) = x, x
 - The category collapse also hides C#-only arity variants (`EvalError.VariadicArityMismatch` maps to `arity`).
 - A non-terminating program has no Lean result: the Lean evaluator has no budget, and its internal incomplete outcome is never a compiled run's result. In C# such a run ends in a resource-limit error whose kind depends on the path. That outcome lies outside the correspondence (RUN-03).
 
+**Examples**
+
 ```katlang
 Add(x, y) = x + y
 Add((1, 2))
@@ -7709,7 +8116,6 @@ Add((1, 2))
   4. **Executable specifications** state required answers on their domain, such as the exposure judgment in FORMAL-02. A **guard** checks a particular assertion in Lean. Its force depends on what supplies the expected answer (FORMAL-01).
   5. **C# differentials** compare C# with Lean on a finite corpus. Native tests also compare execution routes and cover C#-only behavior alongside canonical cases (FORMAL-03, FORMAL-04).
   6. **Source inspection** supports claims made by reading. **Open** claims are specified but unproved.
-- See [Evaluator and heap](../design/formal-correspondence-ledger.md#evaluator-and-heap) for the production core and state invariants (E-1 to E-5), public admission and execution (E-6), binder premises and allocation (E-8 and E-9), and lazy and canonical values (E-24 and E-25). [E-18](../design/formal-correspondence-ledger.md#e-18-plan-conservativity) covers plan conservativity.
 - Scope limits on what a theorem establishes:
   - Theorems over the Lean SPECIFICATION functions of C#-only front-end passes, which the evaluator never calls, prove that specification, not the C# passes that decide the elaborated program.
   - `CoreArityAlgebra` is a non-authoritative extraction. Its connection to production covers allocation alone (E-9).
@@ -7718,6 +8124,8 @@ Add((1, 2))
 **Qualifications**
 - "Lean-modeled" never means "proved correct". Evaluator-level laws that ordinary programs depend on may be only executably checked on finite inputs.
 - Evidence labels in `docs/design/language-rules/` and in dated reports are history unless the ledger confirms them. Where they differ, the ledger is current.
+
+*Evidence.* See [Evaluator and heap](../design/formal-correspondence-ledger.md#evaluator-and-heap) for the production core and state invariants (E-1 to E-5), public admission and execution (E-6), binder premises and allocation (E-8 and E-9), and lazy and canonical values (E-24 and E-25). [E-18](../design/formal-correspondence-ledger.md#e-18-plan-conservativity) covers plan conservativity.
 
 <a id="law-formal-08"></a>
 
@@ -7748,11 +8156,13 @@ Add((1, 2))
   - *C# only.* [Structural preflight](../design/language-rules/evaluator-and-hosting.md#structural-depth-and-parser-budgets) checks depth and cycles first. The consuming run checks a materialized deferred body when it joins that run, before it executes (MOD-10).
 - [Zero-argument property cache](../design/language-rules/evaluator-and-hosting.md#zero-argument-property-cache) gives the fields, wiring, traversal, defensive checks and diagnostic precedence under THE ONE DECLARATION RULE (ORDER), THE INTERNAL OPERATION RULE and THE DUPLICATE NAME RULE. [SEMANTIC-ALIGNMENT](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md) distinguishes the two engines.
 
-*Evidence.* [Ledger row E-6](../design/formal-correspondence-ledger.md#evaluator-and-heap) covers public admission, its premises and the host-parent comparisons.
-
 **Qualifications**
 - The rule concerns successful elaborations. A result with diagnostics may keep recovery shapes or a refused `load` kept as written, and such a result is never evaluated (RUN-04).
 - Clauses (a), (b), (j), (k), (l) and (n), and the placement part of (p), have dedicated checkers, in Lean and C# or in C# alone. The others hold by construction and are pinned by inspecting their construction sites. Lean's `postElabInvariant` states only (j) and (k); it admits `sequenceConstruct` because the Lean model's `Expr` must represent internal nodes.
+
+*Evidence.* [Ledger row E-6](../design/formal-correspondence-ledger.md#evaluator-and-heap) covers public admission, its premises and the host-parent comparisons.
+
+**Examples**
 
 ```katlang
 x, y = 1, 2
