@@ -16,6 +16,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **Upkeep.** Keep titles and both suffixes in sync with the Constitution in the same edit. Links use the stable identifier, so a change of title leaves the link intact.
 - **History.** The [review log](constitution-review-log.md) includes the [former opening notes](constitution-review-log.md#history-moved-2026-12-15). The companion records refer to this index as the summary.
+- **Repeated names.** The owner has settled [NEED-04](constitution.md#law-need-04) and [PAT-09](constitution.md#law-pat-09). NEED-04 distinguishes the current evaluator behavior from the approved change awaiting implementation.
 
 ## VAL — Value model: kinds, canonical forms, value boundaries and counts
 
@@ -73,7 +74,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[NEED-01](constitution.md#law-need-01)** Supply computations in the caller environment
 - **[NEED-02](constitution.md#law-need-02)** One immutable completed VALUE outcome
 - **[NEED-03](constitution.md#law-need-03)** Executed demands determine effects
-- **[NEED-04](constitution.md#law-need-04)** Ordered pattern inspection and shared clause supply *(Open)*
+- **[NEED-04](constitution.md#law-need-04)** Ordered pattern inspection and shared clause supply
 - **[NEED-05](constitution.md#law-need-05)** Whole-source validation, then runtime demand phases
 - **[NEED-06](constitution.md#law-need-06)** CALLABLE projection and fresh invocation
 - **[NEED-07](constitution.md#law-need-07)** Lazy supply, eager collection VALUE
@@ -236,7 +237,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[PAT-06](constitution.md#law-pat-06)** Structural pattern delimiters select the value kind they destructure: a parenthesized pattern matches sequence values only, a bracketed pattern list values only, and a one-item sequence pattern is invalid
 - **[PAT-07](constitution.md#law-pat-07)** A clause family demands what its attempted patterns inspect and its selected body reads. Binders keep both channels of their cells
 - **[PAT-08](constitution.md#law-pat-08)** An ordinary structural parameter pattern consumes one argument and opens that argument's value exactly one level, through its own kind
-- **[PAT-09](constitution.md#law-pat-09)** A repeated name is a compatibility constraint over independently supplied arguments, never a merge or a rebinding *(Open)*
+- **[PAT-09](constitution.md#law-pat-09)** A repeated name is a compatibility constraint over independently supplied arguments, never a merge or a rebinding
 - **[PAT-10](constitution.md#law-pat-10)** A pattern list is inspected in written order after its cardinality check, and the first failure or conflict that inspection meets is reported
 - **[PAT-11](constitution.md#law-pat-11)** A clause family is an ordinary callable: it can be passed, called back and dot-called, its call result is one value, and a zero-argument value demand of it is NoMatchingBranch
 

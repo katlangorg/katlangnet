@@ -1699,7 +1699,24 @@ Swap(tick(), tick()), Ignore(tick()), tick()
 
 ### NEED-04 — Ordered pattern inspection and shared clause supply
 
-*Open: the design area of repeated-name interpretation is deferred; this states the implemented law.*
+**Approved change awaiting implementation (Option C).** All occurrences of a repeated name ([PAT-09](#law-pat-09)) must agree in one of two ways.
+
+- They all carry the same callable identity. The binder compares identities without demanding the callables' outputs.
+- They are all value-only arguments. Their values must be equal under `==` and their emitted counts must agree.
+
+A mixed group is incompatible, even if the callable would produce the supplied value. A successful group keeps the first argument's complete original binding.
+
+Consider `A = 7` / `B = 7` / `Bad = 1 / 0` / `Same(x, x) = true` / `Same(x, y) = false`. When the first clause fails to match, the second returns `false`. Each row is a separate call.
+
+| Call | Current evaluator | Approved Option C | What the first clause compares under Option C |
+| --- | --- | --- | --- |
+| `Same(A, 7)` or `Same(7, A)` | `true` | `false` | A callable and a plain value cannot agree. |
+| `Same(A(), 7)` | `true` | `true` | The call result and the number are equal values. |
+| `Same(A, A)` | `true` | `true` | Both arguments name the same definition. |
+| `Same(A, B)` | `false` | `false` | The definitions have different identities. |
+| `Same(Bad, 7)` or `Same(7, Bad)` | `DivisionByZero` | `false` | The mixed pair fails to match without evaluating `Bad`. |
+
+**Current evaluator behavior.** The following rules apply until Lean and C# implement the change.
 
 - After cardinality validation, patterns are traversed left to right, recursively in written order.
 - A non-repeated plain binder retains its complete cell: it neither projects CALLABLE nor demands VALUE.
@@ -6480,10 +6497,14 @@ Split((1, 2, 3)), Split((1, (2, 3))), LSplit([1, 2, 3]), LSplit([1])
 
 ### PAT-09 — A repeated name is a compatibility constraint over independently supplied arguments, never a merge or a rebinding
 
-*Open: repeated-parameter interpretation, `Same(x, x)` and structural equivalence are deferred with the NEED-04 design area. This rule restates NEED-04 by reference and settles nothing.*
+Parameter names establish binding relationships between argument positions. Different names establish independent bindings. Repeated names establish a single binding constrained by all corresponding arguments.
 
-- [NEED-04](#law-need-04) governs inspection, compatibility, which original contribution is bound and how a mismatch affects ordinary and family calls.
-- [PAT-02](#law-pat-02) governs how repeated positions affect duplicate clause heads.
+In `F(x, y) = x + y`, the two positions are independent. With `A = 1`, both `F(1, 1)` and `F(A, A)` give `2`. In the head `G(x, y, x)`, only the first and third positions must agree. The middle position may receive the very same argument.
+
+The pattern determines what it inspects. With `A = 7` / `IsSeven(7) = true` / `IsSeven(x) = false`, the [literal pattern](#law-pat-05) asks for a value, so `IsSeven(A)` gives `true`. In the [NEED-04 example](#law-need-04), the `7` in `Same(A, 7)` supplies an argument. The repeated `x` in the first clause determines how the two arguments must agree. To compare calculated values directly, use `Equal(x, y) = x == y`.
+
+- [NEED-04](#law-need-04) distinguishes the approved change from current behavior and governs inspection, compatibility, the retained binding and the consequences of a mismatch.
+- [PAT-02](#law-pat-02) governs structural equivalence of clause heads. Consistent renaming preserves repeated positions, so `F(x, x)` and `F(y, y)` are duplicates, while `F(x, x)` and `F(x, y)` are distinct.
 - For restrictions on collecting and `meta` names, see [VAR-02](#law-var-02) and [CR-1](#law-cr-1).
 
 <a id="law-pat-10"></a>

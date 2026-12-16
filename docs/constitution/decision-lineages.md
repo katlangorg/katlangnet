@@ -16839,3 +16839,13 @@ The VAR-03 note attributed this decision to the owner in November 2026. This rec
 3. **Implementation and review.** `8a989f33` (2026-11-06) preserved lazy slices through transparent references and `a6350e23` (2026-11-07) through transparent argument forwarding. The Constitution marker check of 2026-11-10 in the [review log](constitution-review-log.md#history-moved-2026-12-15) cites both commits and records that the index marker lagged behind the law.
 
 The [VAR-03 known-slice rule and its examples](constitution.md#law-var-03) are pinned by [CollectingCallableForwardingLawTests.TransparentReferences](../../dotnet/tests/KatLang.Tests/CollectingCallableForwardingLawTests.TransparentReferences.cs).
+
+## NEED-04 and PAT-09 — Option C, owner decision of 2026-12-16
+
+The owner approved strict separation of callable identity and value equality for repeated names. The decision closes the unnumbered design question in [NEED-04](constitution.md#law-need-04) and [PAT-09](constitution.md#law-pat-09). Implementation is pending at the time of this decision.
+
+1. **Reason.** With `A = 7` and `B = 7`, the current repeated-name pattern accepts `A` with `7` and `7` with `B`, yet rejects `A` with `B`. Option C rejects both mixed pairs. Programmers can compare the calculated values directly with `Equal(x, y) = x == y`.
+2. **Scope.** Callable agreement retains the existing identity relation, including declaring scope and captured activations. Transparent aliases share their target's identity. A braced forwarding carrier has its own identity. Value-only agreement retains structural value equality and the emitted count. A successful match keeps the first contribution intact. Ordinary calls and clause families continue to share one inspection rule.
+3. **Independent names.** Different names may receive equal values or the same algorithm. The owner declined a distinctness requirement or new syntax for it. Literal and structural patterns continue to inspect values. The rules for duplicate heads and catch-all clauses stay in force.
+
+This decision changes the mixed case of the earlier group rule. It preserves the prohibition on combining separate arguments into a new binding (Q-05), the common binder (Q-22) and numeric equality (Q-28). The [review log](constitution-review-log.md#repeated-names--option-c-approved-2026-12-16) records the implementation evidence at the decision date.
