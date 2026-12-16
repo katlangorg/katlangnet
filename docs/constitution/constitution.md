@@ -29,6 +29,12 @@ Implementation behavior alone never settles intent, and neither does the oldest 
 - **Error kinds** are the public `KatLangErrorCode` names, unless a law names a Lean constructor.
 - **Provenance.** Dated decision history is not repeated here. It is in `decision-lineages.md`, `issue-ledger.md` and `constitution-review-log.md`. The registry of open questions and past violations is `open-questions.md`.
 - **Change notes.** Add dated change notes for the Constitution and its index to the [review log](constitution-review-log.md).
+- **Changing a law.** Keep these updates in one patch.
+  1. Edit the law that owns the meaning. Review dependent laws, qualifications, examples and cross-references. Refer briefly to the owner wherever it already gives the full rule.
+  2. Keep the identifier and anchor through title changes. Give new laws unused identifiers. Retire a law in place with a one-line stub naming its successor where applicable. Never reuse an identifier. Update the law index as described under **Index**.
+  3. Preserve the exact scope of C#-only clauses and unresolved questions (see **Markers**). Reconcile the change with `open-questions.md` and the relevant decision records. Put dated explanations and evidence in the review log (see **Change notes**). Link current findings to tracked tests or Lean declarations.
+  4. Follow [Authority](#authority). Check meaning against `lean/KatLang.lean` where modeled and the relevant tracked evidence elsewhere. Keep implementation details in `docs/design/language-rules/`, alignment decisions in `dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md` and proof status in `docs/design/formal-correspondence-ledger.md`.
+- **Review.** The [automated checks](../testing-and-validation.md#subsystem-coverage-map) compare the laws with the index and check structure and links. Compare the patch with the pre-edit documents and the owning rule. Look for a law deleted from both files, a qualification narrowed without authority or a plausible but incorrect outcome. All three can escape the checks.
 
 ## Scope
 

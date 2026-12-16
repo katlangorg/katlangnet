@@ -1,0 +1,1200 @@
+namespace KatLang.Tests.LanguageSpec;
+
+/// <summary>
+/// Keeps the KatLang Semantic Constitution (<c>docs/constitution/constitution.md</c>) and its one law index
+/// (<c>constitution-summary.md</c>) consistent with each other and with their own conventions. The checks are
+/// <see cref="ConstitutionConsistency"/>: functions over text that read nothing else and change nothing. The first
+/// half of this class runs them on the two real documents; the second half proves on in-memory fixtures that each
+/// check reports a realistic mistake, one mistake at a time.
+/// <list type="bullet">
+///   <item>The laws and the index, both ways: families, identifiers, order, exact Markdown titles, anchors and
+///   link targets, a retired law's own stub included.</item>
+///   <item>The index markers, derived from the law-level notes; the exceptions are documented in
+///   <see cref="ConstitutionMarkerExceptions.Live"/>.</item>
+///   <item>Law structure: a rule for an active law, a single stub for a retired one, mergers that name a law and
+///   end, and the order of <c>**Qualifications**</c>, <c>**Examples**</c> and <c>**Related laws**</c>.</item>
+///   <item>Every fenced <c>katlang</c> program paired with its outcome line. No program is run and no outcome is
+///   inferred, rewritten or regenerated: a wrong outcome that looks right is for the reviewer and for the
+///   executable specification.</item>
+///   <item>Relative links, with the limits <see cref="ConstitutionConsistency.CheckLinks"/> states.</item>
+///   <item>Known regressions: dated change notes back in an introduction, a second index in the main document,
+///   and the superseded reading of <c>ArityMismatch</c> in VAL-08.</item>
+/// </list>
+/// The historical records of <c>docs/constitution/</c> are not scanned. Nothing here counts laws, words or examples.
+/// </summary>
+public class ConstitutionConsistencyTests
+{
+    private const string ConstitutionDirectory = "docs/constitution";
+
+    // ------------------------------------------------------------------------------------------------------------
+    // The real documents
+    // ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Constitution_ReadsAsFamiliesOfWellFormedLaws()
+        => AssertNoFindings(
+            LiveConstitution().Findings,
+            "The Constitution is not well formed (fences, family and law headings, anchors, retired stubs, law-level notes, sections, mergers)");
+
+    [Fact]
+    public void Index_ListsEveryLawOnce_InItsFamilyAndOrder_WithItsTitleAndAnchor()
+    {
+        var index = LiveIndex();
+        AssertNoFindings(
+            index.Findings.Concat(ConstitutionConsistency.CheckLawsAgainstIndex(LiveConstitution(), index)),
+            "The law index and the Constitution disagree");
+    }
+
+    [Fact]
+    public void IndexMarkers_FollowTheLawLevelNotes()
+        => AssertNoFindings(
+            ConstitutionConsistency.CheckMarkers(LiveConstitution(), LiveIndex(), ConstitutionMarkerExceptions.Live),
+            "An index marker and the note of its law disagree (exceptions: ConstitutionMarkerExceptions.Live)");
+
+    [Fact]
+    public void FencedPrograms_EachHaveOneOutcomeLine()
+        => AssertNoFindings(
+            ConstitutionConsistency.CheckExamples(LiveConstitution(), LiveIndex()),
+            "A fenced program and its outcome line are not paired");
+
+    [Fact]
+    public void Introductions_HoldNoDatedChangeNote_AndTheConstitutionNoIndexOfItsOwn()
+        => AssertNoFindings(
+            ConstitutionConsistency.CheckHistoryAndSingleIndex(LiveConstitution(), LiveIndex()),
+            "History or a second index returned to the reading documents");
+
+    [Fact]
+    public void RelativeLinks_ResolveToFilesAnchorsAndHeadings()
+    {
+        var constitution = LiveConstitution();
+        var index = LiveIndex();
+        AssertNoFindings(
+            ConstitutionConsistency.CheckLinks(constitution.Text, ResolveInRepository, line => constitution.LawAt(line)?.Id)
+                .Concat(ConstitutionConsistency.CheckLinks(index.Text, ResolveInRepository, index.EntryIdAt)),
+            "A relative link of a reading document does not resolve");
+    }
+
+    [Fact]
+    public void Val08_ReadsArityMismatch_AsNeed04DefinesIt()
+        => AssertNoFindings(
+            ConstitutionConsistency.CheckRepeatedNameArityWording(LiveConstitution()),
+            "VAL-08 and NEED-04 disagree on what ArityMismatch reports");
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Fixtures: the same checks on small in-memory documents
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A small Constitution in the live format. It holds what the checks must accept: a short law that only
+    /// delegates, a table, an ordered clause, a named subpart, a program that contains headings, links, an anchor
+    /// and an arrow line, inline KatLang that looks like a link, a fence that is no program, a merger chain, a
+    /// removal that is no merger, numbered and unnumbered Open notes, prose that merely mentions a question, a
+    /// dated fragment in a link, and the three kinds of marker exception.
+    /// </summary>
+    private static readonly string ValidConstitution = """
+        # Fixture Constitution
+
+        It states the fixture's laws. The [law index](constitution-summary.md) lists them, and the [review log](review-log.md#history-moved-2026-12-15) dates its changes.
+
+        ## How to read
+
+        - **Examples.** A fenced program is followed by `⇒` and its outcome. `A[0](1)` is KatLang, not a link.
+
+        ## Law index
+
+        See the [complete law index](constitution-summary.md).
+
+        ## VAL — Values
+
+        Family prose.
+
+        <a id="law-val-01"></a>
+
+        ### VAL-01 — Every value has `one` kind
+
+        - The rule, decided earlier (Q-42). See [CR-1](#law-cr-1).
+
+        **Qualifications**
+        - A qualification.
+
+        **Examples**
+
+        ```katlang
+        # a heading inside a program
+        ## NOT — a family
+        ### VAL-99 — not a law
+        [VAL-01](#law-val-77) and [gone](gone.md) are text here
+        <a id="law-val-55"></a>
+        ⇒ not an outcome
+        1, 2
+        ```
+        ⇒ `S[1, 2]`
+
+        `A[0](1)` is `2`, and `x` ⇒ `y` stays inline.
+
+        **Related laws**
+        - [CR-1](#law-cr-1) uses it.
+
+        <a id="law-val-02"></a>
+
+        ### VAL-02 — (retired: merged into VAL-01)
+
+        <a id="law-val-03"></a>
+
+        ### VAL-03 — (retired: text was removed, STR-03)
+
+        <a id="law-val-04"></a>
+
+        ### VAL-04 — (retired: merged into VAL-02)
+
+        <a id="law-val-11"></a>
+
+        ### VAL-11 — Representation
+
+        *C#-only in its representation clauses: Lean has one representation.*
+
+        - A rule.
+
+        ## REF — Call references: `meta`
+
+        <a id="law-cr-1"></a>
+
+        ### CR-1 — META is a binder capability
+
+        *Open: whether the fixture is ever settled (Q-82). More text.*
+
+        - The rule.
+
+        **The route**
+        - A named part of the rule.
+
+        *Evidence for Q-50.* Prose that mentions Q-50 confers no status.
+
+        <a id="law-cr-2"></a>
+
+        ### CR-2 — Inert capture
+
+        *Open: an unnumbered question.*
+
+        A delegation to [CR-1](#law-cr-1).
+
+        ## CALL — Calls and parameters
+
+        <a id="law-call-01"></a>
+
+        ### CALL-01 — A call selects one callee
+
+        *C#-only by design.*
+
+        1. Step one.
+
+        <a id="law-par-01"></a>
+
+        ### PAR-01 — A parameter binds
+
+        | Column | Law |
+        | --- | --- |
+        | x | VAL-01 |
+
+        ## LOOP — Loops
+
+        <a id="law-loop-03"></a>
+
+        ### LOOP-03 — The step's rows become the next state
+
+        - Rule.
+
+        ```text
+        not a program
+        ```
+
+        <a id="law-loop-04"></a>
+
+        ### LOOP-04 — (retired: merged into LOOP-03)
+
+        <a id="law-loop-05"></a>
+
+        ### LOOP-05 — `repeat` invokes the step `count` times
+
+        *C#-only by design: the rejection of a non-integral count (Decimal128 tier).*
+
+        - Rule.
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>The index of <see cref="ValidConstitution"/>, in the live entry format.</summary>
+    private static readonly string ValidIndex = """
+        # Fixture Constitution: law index
+
+        This index lists every law of the [Fixture Constitution](constitution.md). The markers are explained under [How to read](constitution.md#how-to-read).
+
+        - **Markers.** An entry with no marker is Current.
+
+        ## VAL — Values
+
+        - **[VAL-01](constitution.md#law-val-01)** Every value has `one` kind
+        - **[VAL-02](constitution.md#law-val-02)** (retired: merged into VAL-01)
+        - **[VAL-03](constitution.md#law-val-03)** (retired: text was removed, STR-03)
+        - **[VAL-04](constitution.md#law-val-04)** (retired: merged into VAL-02)
+        - **[VAL-11](constitution.md#law-val-11)** Representation *(C#-only)*
+
+        ## REF — Call references: `meta`
+
+        - **[CR-1](constitution.md#law-cr-1)** META is a binder capability *(Open Q-82)*
+        - **[CR-2](constitution.md#law-cr-2)** Inert capture *(Open)*
+
+        ## CALL — Calls and parameters
+
+        - **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*
+        - **[PAR-01](constitution.md#law-par-01)** A parameter binds
+
+        ## LOOP — Loops
+
+        - **[LOOP-03](constitution.md#law-loop-03)** The step's rows become the next state
+        - **[LOOP-04](constitution.md#law-loop-04)** (retired: merged into LOOP-03) *(C#-only)*
+        - **[LOOP-05](constitution.md#law-loop-05)** `repeat` invokes the step `count` times *(C#-only: non-integral count rejection)*
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>A companion record the fixture links to, with the explicit anchor its link names.</summary>
+    private const string ReviewLog = "# Review log\n\n<a id=\"history-moved-2026-12-15\"></a>\n\n## Former opening notes\n";
+
+    /// <summary>
+    /// The fixture's marker exceptions, one of each kind the live table has: a retired law whose label is
+    /// index-only (LOOP-04), a partial scope with the plain marker (VAL-11), and a partial scope whose qualification
+    /// both documents keep (LOOP-05).
+    /// </summary>
+    private static readonly ConstitutionMarkerExceptions FixtureExceptions = new(
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["LOOP-04"] = "C#-only" },
+        new Dictionary<string, ConstitutionPartialScope>(StringComparer.Ordinal)
+        {
+            ["VAL-11"] = new ConstitutionPartialScope("C#-only", null),
+            ["LOOP-05"] = new ConstitutionPartialScope("C#-only: non-integral count rejection", "non-integral count"),
+        });
+
+    [Fact]
+    public void ValidFixture_WithItsExceptions_HasNoFindings()
+        => AssertNoFindings(CheckFixture(ValidConstitution, ValidIndex), "The valid fixture is reported");
+
+    [Fact]
+    public void HeadingsAnchorsLinksAndArrowsInsideCode_AreNotRead()
+    {
+        var constitution = ConstitutionDocument.Read(ConstitutionConsistency.ConstitutionFile, ValidConstitution);
+
+        // The program of VAL-01 holds `## NOT — a family`, `### VAL-99 — not a law`, an anchor, two links and an
+        // arrow line. None of them is a family, a law, an anchor, a link or an outcome.
+        Assert.Equal(["VAL", "REF", "CALL", "LOOP"], constitution.Families.Select(static family => family.Code));
+        Assert.Equal(
+            ["VAL-01", "VAL-02", "VAL-03", "VAL-04", "VAL-11", "CR-1", "CR-2", "CALL-01", "PAR-01", "LOOP-03", "LOOP-04", "LOOP-05"],
+            constitution.Laws.Select(static law => law.Id));
+        Assert.Equal(constitution.Laws.Select(static law => law.AnchorId), constitution.Anchors.Select(static anchor => anchor.Id));
+        Assert.DoesNotContain("law-val-55", ConstitutionConsistency.Fragments(constitution.Text));
+
+        // Inline code is KatLang: `A[0](1)` is masked before links are looked for, and the mask keeps positions.
+        const string line = "`A[0](1)` is `2`, see [CR-1](#law-cr-1).";
+        var masked = ConstitutionConsistency.MaskCodeSpans(line);
+        Assert.Equal(line.Length, masked.Length);
+        Assert.DoesNotContain("A[0](1)", masked);
+        Assert.EndsWith(" is \u0001\u0001\u0001, see [CR-1](#law-cr-1).", masked);
+
+        // A title keeps its markup: the index is compared with `one` in backticks.
+        Assert.Equal("Every value has `one` kind", constitution.LawsById["VAL-01"].Title);
+    }
+
+    [Fact]
+    public void ATitleChangedInBothDocuments_KeepsItsAnchor_AndHasNoFindings()
+    {
+        var constitution = Change(ValidConstitution, "### VAL-01 — Every value has `one` kind", "### VAL-01 — Each value has exactly `one` kind");
+        var index = Change(ValidIndex, "** Every value has `one` kind", "** Each value has exactly `one` kind");
+
+        AssertNoFindings(CheckFixture(constitution, index), "A synchronized title change is reported");
+    }
+
+    [Fact]
+    public void NavigationAndDatedReferences_AreNeitherAnIndexNorChangeNotes()
+    {
+        var constitution = Change(ValidConstitution, "## How to read",
+            "> **[Earlier review](review-log.md#history-moved-2026-12-15)** See also `2026-12-15`.\n\n"
+            + "- [CR-1](#law-cr-1)\n\n[External](//example.org/page)\n\n## How to read");
+
+        AssertNoFindings(CheckFixture(constitution.ReplaceLineEndings("\r\n"), ValidIndex), "A navigation or history link is reported");
+    }
+
+    [Fact]
+    public void AQuestionNumberInAnInlineExample_DoesNotNumberAnOpenNote()
+    {
+        var constitution = Change(ValidConstitution, "*Open: an unnumbered question.*",
+            "*Open: whether the literal `'Q-42'` is accepted.*");
+
+        AssertNoFindings(CheckFixture(constitution, ValidIndex), "An example supplied a question number");
+    }
+
+    [Fact]
+    public void ATableComparingLawsInARule_IsNotAnIndex()
+    {
+        var constitution = Change(ValidConstitution, "| Column | Law |\n| --- | --- |\n| x | VAL-01 |",
+            "| Law | Applies when |\n| --- | --- |\n| CR-1 | first |\n| CR-2 | second |");
+
+        AssertNoFindings(CheckFixture(constitution, ValidIndex), "A rule table was read as an index");
+    }
+
+    /// <summary>
+    /// The limit of these checks, pinned so that nobody relies on them for it: a law removed from BOTH documents
+    /// leaves two documents that agree. Only a reviewer who compares the patch with the documents as they were
+    /// catches it, as the Constitution's How to read says.
+    /// </summary>
+    [Fact]
+    public void ALawRemovedFromBothDocuments_PassesEveryCheck()
+    {
+        var constitution = Change(
+            ValidConstitution,
+            "<a id=\"law-par-01\"></a>\n\n### PAR-01 — A parameter binds\n\n| Column | Law |\n| --- | --- |\n| x | VAL-01 |\n\n",
+            string.Empty);
+        var index = Change(ValidIndex, "- **[PAR-01](constitution.md#law-par-01)** A parameter binds\n", string.Empty);
+
+        AssertNoFindings(CheckFixture(constitution, index), "A law removed from both documents is reported");
+    }
+
+    /// <summary>
+    /// One mistake at a time: <paramref name="document"/> (<c>constitution</c> or <c>index</c>) has
+    /// <paramref name="before"/> replaced by <paramref name="after"/>, and the checks must report the finding the
+    /// remaining columns describe. A mistake can have further consequences (a renamed anchor also breaks the links
+    /// to it); the row names the diagnostic that identifies the mistake.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Mistakes))]
+    public void OneMistake_IsReportedWithItsDiagnostic(
+        string mistake,
+        string document,
+        string before,
+        string after,
+        string file,
+        string? lawId,
+        string problem,
+        string expected,
+        string actual)
+    {
+        Assert.Contains(document, new[] { "constitution", "index" });
+        var constitution = document == "constitution" ? Change(ValidConstitution, before, after) : ValidConstitution;
+        var index = document == "index" ? Change(ValidIndex, before, after) : ValidIndex;
+
+        var findings = CheckFixture(constitution, index);
+
+        Assert.True(
+            findings.Any(finding => finding.File == file
+                && finding.LawId == lawId
+                && finding.Problem == problem
+                && finding.Expected == expected
+                && finding.Actual == actual),
+            $"{mistake}: no finding in {file} for {lawId ?? "no law"} says '{problem}; expected {expected}; actual {actual}'. Reported:\n"
+            + string.Join("\n", findings));
+    }
+
+    public static TheoryData<string, string, string, string, string, string?, string, string, string> Mistakes() => new()
+    {
+        // ---- laws and index, both ways
+        {
+            "a law without an index entry", "index",
+            "- **[PAR-01](constitution.md#law-par-01)** A parameter binds\n", "",
+            "constitution.md", "PAR-01", ConstitutionProblem.LawMissingFromIndex,
+            "- **[PAR-01](constitution.md#law-par-01)** A parameter binds", "no entry"
+        },
+        {
+            "an index entry whose law is gone", "constitution",
+            "<a id=\"law-par-01\"></a>\n\n### PAR-01 — A parameter binds\n\n| Column | Law |\n| --- | --- |\n| x | VAL-01 |\n\n", "",
+            "constitution-summary.md", "PAR-01", ConstitutionProblem.EntryWithoutLaw,
+            "a ### PAR-01 — … heading in the Constitution", "none"
+        },
+        {
+            "an identifier used by two laws", "constitution",
+            "### CR-2 — Inert capture", "### CR-1 — Inert capture",
+            "constitution.md", "CR-1", ConstitutionProblem.DuplicateLaw,
+            "one heading per identifier", "a second heading"
+        },
+        {
+            "an identifier listed twice in the index", "index",
+            "- **[CR-2](constitution.md#law-cr-2)** Inert capture *(Open)*", "- **[CR-1](constitution.md#law-cr-1)** META is a binder capability *(Open Q-82)*",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.DuplicateEntry,
+            "one entry per identifier", "a second entry"
+        },
+        {
+            "a family moved in the index", "index",
+            "## CALL — Calls and parameters\n\n- **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*\n- **[PAR-01](constitution.md#law-par-01)** A parameter binds\n\n## LOOP — Loops\n\n- **[LOOP-03](constitution.md#law-loop-03)** The step's rows become the next state\n- **[LOOP-04](constitution.md#law-loop-04)** (retired: merged into LOOP-03) *(C#-only)*\n- **[LOOP-05](constitution.md#law-loop-05)** `repeat` invokes the step `count` times *(C#-only: non-integral count rejection)*",
+            "## LOOP — Loops\n\n- **[LOOP-03](constitution.md#law-loop-03)** The step's rows become the next state\n- **[LOOP-04](constitution.md#law-loop-04)** (retired: merged into LOOP-03) *(C#-only)*\n- **[LOOP-05](constitution.md#law-loop-05)** `repeat` invokes the step `count` times *(C#-only: non-integral count rejection)*\n\n## CALL — Calls and parameters\n\n- **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*\n- **[PAR-01](constitution.md#law-par-01)** A parameter binds",
+            "constitution-summary.md", null, ConstitutionProblem.FamilyOrder,
+            "CALL", "LOOP"
+        },
+        {
+            "two laws exchanged inside a family", "index",
+            "- **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*\n- **[PAR-01](constitution.md#law-par-01)** A parameter binds",
+            "- **[PAR-01](constitution.md#law-par-01)** A parameter binds\n- **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*",
+            "constitution-summary.md", "PAR-01", ConstitutionProblem.LawOrder,
+            "CALL-01", "PAR-01"
+        },
+        {
+            "a law listed under the family above its own", "index",
+            "## CALL — Calls and parameters\n\n- **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*\n",
+            "- **[CALL-01](constitution.md#law-call-01)** A call selects one callee *(C#-only)*\n\n## CALL — Calls and parameters\n\n",
+            "constitution-summary.md", "CALL-01", ConstitutionProblem.FamilyPlacement,
+            "CALL", "REF"
+        },
+        {
+            "a family heading reworded in the index only", "index",
+            "## LOOP — Loops", "## LOOP — Loop steps",
+            "constitution-summary.md", null, ConstitutionProblem.FamilyHeadingDrift,
+            "LOOP — Loops", "LOOP — Loop steps"
+        },
+        {
+            "a family missing from the index", "index",
+            "\n\n## LOOP — Loops\n\n- **[LOOP-03](constitution.md#law-loop-03)** The step's rows become the next state\n- **[LOOP-04](constitution.md#law-loop-04)** (retired: merged into LOOP-03) *(C#-only)*\n- **[LOOP-05](constitution.md#law-loop-05)** `repeat` invokes the step `count` times *(C#-only: non-integral count rejection)*", "",
+            "constitution.md", null, ConstitutionProblem.FamilyMissingFromIndex,
+            "## LOOP — Loops in constitution-summary.md", "no such heading"
+        },
+        {
+            "an index title that drifts", "index",
+            "META is a binder capability", "META is a binder",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.TitleDrift,
+            "META is a binder capability", "META is a binder"
+        },
+        {
+            "an index title that loses its markup", "index",
+            "Every value has `one` kind", "Every value has one kind",
+            "constitution-summary.md", "VAL-01", ConstitutionProblem.TitleDrift,
+            "Every value has `one` kind", "Every value has one kind"
+        },
+        {
+            "a law heading without the dash", "constitution",
+            "### CR-2 — Inert capture", "### CR-2 - Inert capture",
+            "constitution.md", "CR-2", ConstitutionProblem.MalformedLawHeading,
+            "### ID — Title", "### CR-2 - Inert capture"
+        },
+        {
+            "an index entry without its link", "index",
+            "- **[PAR-01](constitution.md#law-par-01)** A parameter binds", "- **PAR-01** A parameter binds",
+            "constitution-summary.md", "PAR-01", ConstitutionProblem.MalformedIndexEntry,
+            "- **[ID](constitution.md#law-id)** Title", "- **PAR-01** A parameter binds"
+        },
+        {
+            "a family code used by two families", "constitution",
+            "## CALL — Calls and parameters", "## REF — Calls and parameters",
+            "constitution.md", null, ConstitutionProblem.DuplicateFamily,
+            "one heading per family", "REF — Calls and parameters"
+        },
+        {
+            "a family left without a law", "constitution",
+            "## LOOP — Loops", "## TXT — Text\n\n## LOOP — Loops",
+            "constitution.md", null, ConstitutionProblem.EmptyFamily,
+            "at least one law under the family", "TXT — Text"
+        },
+        {
+            "a family heading without its code", "constitution",
+            "## LOOP — Loops", "## Loops",
+            "constitution.md", null, ConstitutionProblem.MalformedFamilyHeading,
+            "## CODE — Title", "## Loops"
+        },
+        {
+            "laws above the first family heading", "constitution",
+            "## VAL — Values\n\nFamily prose.\n\n", "",
+            "constitution.md", "VAL-01", ConstitutionProblem.LawOutsideFamily,
+            "a family heading above the law", "no family heading yet"
+        },
+        {
+            "an index family the Constitution does not have", "index",
+            "## LOOP — Loops", "## LOOPS — Loops",
+            "constitution-summary.md", null, ConstitutionProblem.FamilyNotInConstitution,
+            "a family heading of the Constitution", "LOOPS — Loops"
+        },
+        {
+            "index entries above the first family heading", "index",
+            "## VAL — Values\n\n", "",
+            "constitution-summary.md", "VAL-01", ConstitutionProblem.EntryOutsideFamily,
+            "index entries under a family heading", "- **[VAL-01](constitution.md#law-val-01)** Every value has `one` kind"
+        },
+
+        // ---- anchors and index targets
+        {
+            "a wrong anchor", "constitution",
+            "<a id=\"law-cr-1\"></a>", "<a id=\"law-cr1\"></a>",
+            "constitution.md", "CR-1", ConstitutionProblem.WrongAnchor,
+            "law-cr-1", "law-cr1"
+        },
+        {
+            "an anchor separated from its heading", "constitution",
+            "<a id=\"law-cr-2\"></a>\n\n### CR-2", "<a id=\"law-cr-2\"></a>\n\nA stray paragraph.\n\n### CR-2",
+            "constitution.md", null, ConstitutionProblem.OrphanAnchor,
+            "a law heading directly below the anchor", "law-cr-2"
+        },
+        {
+            "a law without its anchor", "constitution",
+            "<a id=\"law-call-01\"></a>\n\n", "",
+            "constitution.md", "CALL-01", ConstitutionProblem.MissingAnchor,
+            "<a id=\"law-call-01\"></a> above the heading", "no anchor line"
+        },
+        {
+            "an anchor identifier used twice", "constitution",
+            "<a id=\"law-cr-2\"></a>", "<a id=\"law-cr-1\"></a>",
+            "constitution.md", null, ConstitutionProblem.DuplicateAnchor,
+            "one anchor per identifier", "law-cr-1"
+        },
+        {
+            "an anchor in another form", "constitution",
+            "<a id=\"law-cr-2\"></a>", "<a name=\"law-cr-2\"></a>",
+            "constitution.md", null, ConstitutionProblem.MalformedAnchor,
+            "<a id=\"law-…\"></a> alone on its line", "<a name=\"law-cr-2\"></a>"
+        },
+        {
+            "an index link swapped to another law", "index",
+            "[CR-1](constitution.md#law-cr-1)", "[CR-1](constitution.md#law-cr-2)",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.WrongIndexTarget,
+            "constitution.md#law-cr-1", "constitution.md#law-cr-2"
+        },
+        {
+            "an index link with another path", "index",
+            "[VAL-01](constitution.md#law-val-01)", "[VAL-01](./constitution.md#law-val-01)",
+            "constitution-summary.md", "VAL-01", ConstitutionProblem.WrongIndexTarget,
+            "constitution.md#law-val-01", "./constitution.md#law-val-01"
+        },
+        {
+            "a retired entry linked to its successor", "index",
+            "[VAL-02](constitution.md#law-val-02)", "[VAL-02](constitution.md#law-val-01)",
+            "constitution-summary.md", "VAL-02", ConstitutionProblem.WrongIndexTarget,
+            "constitution.md#law-val-02", "constitution.md#law-val-01"
+        },
+
+        // ---- retired laws and mergers
+        {
+            "a missing retired stub", "constitution",
+            "<a id=\"law-val-03\"></a>\n\n### VAL-03 — (retired: text was removed, STR-03)\n\n", "",
+            "constitution-summary.md", "VAL-03", ConstitutionProblem.EntryWithoutLaw,
+            "a ### VAL-03 — … heading in the Constitution", "none"
+        },
+        {
+            "a retired law that keeps its former rule", "constitution",
+            "### VAL-03 — (retired: text was removed, STR-03)\n", "### VAL-03 — (retired: text was removed, STR-03)\n\n- The former rule.\n",
+            "constitution.md", "VAL-03", ConstitutionProblem.RetiredLawHasBody,
+            "the one-line stub alone", "- The former rule."
+        },
+        {
+            "a merger cycle", "constitution",
+            "(retired: merged into VAL-01)", "(retired: merged into VAL-04)",
+            "constitution.md", "VAL-02", ConstitutionProblem.MergerCycle,
+            "a merger chain that ends", "VAL-02 → VAL-04 → VAL-02"
+        },
+        {
+            "a merger into a law that does not exist", "constitution",
+            "(retired: merged into VAL-01)", "(retired: merged into VAL-77)",
+            "constitution.md", "VAL-02", ConstitutionProblem.MergerSuccessorMissing,
+            "a law VAL-77 in the Constitution", "none"
+        },
+        {
+            "a merger that names no successor", "constitution",
+            "(retired: merged into VAL-01)", "(retired: merged into the first law)",
+            "constitution.md", "VAL-02", ConstitutionProblem.MergerWithoutSuccessor,
+            "merged into ID", "(retired: merged into the first law)"
+        },
+        {
+            "a merger whose successor merely starts with a valid ID", "constitution",
+            "(retired: merged into VAL-01)", "(retired: merged into VAL-01x)",
+            "constitution.md", "VAL-02", ConstitutionProblem.MergerWithoutSuccessor,
+            "merged into ID", "(retired: merged into VAL-01x)"
+        },
+        {
+            "a retired stub without its reason", "constitution",
+            "### VAL-03 — (retired: text was removed, STR-03)", "### VAL-03 — (retired)",
+            "constitution.md", "VAL-03", ConstitutionProblem.MalformedRetiredStub,
+            "(retired: reason)", "(retired)"
+        },
+
+        // ---- markers
+        {
+            "a changed Open number", "index",
+            "*(Open Q-82)*", "*(Open Q-28)*",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.MarkerMismatch,
+            "*(Open Q-82)*", "*(Open Q-28)*"
+        },
+        {
+            "an Open number dropped from the index", "index",
+            "*(Open Q-82)*", "*(Open)*",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.MarkerMismatch,
+            "*(Open Q-82)*", "*(Open)*"
+        },
+        {
+            "a number added to an unnumbered Open marker", "index",
+            "Inert capture *(Open)*", "Inert capture *(Open Q-50)*",
+            "constitution-summary.md", "CR-2", ConstitutionProblem.MarkerMismatch,
+            "*(Open)*", "*(Open Q-50)*"
+        },
+        {
+            "a question renumbered in the law's note only", "constitution",
+            "(Q-82). More text.*", "(Q-83). More text.*",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.MarkerMismatch,
+            "*(Open Q-83)*", "*(Open Q-82)*"
+        },
+        {
+            "a scope marker lost from the index", "index",
+            "A call selects one callee *(C#-only)*", "A call selects one callee",
+            "constitution-summary.md", "CALL-01", ConstitutionProblem.MissingMarker,
+            "*(C#-only)*", "no marker"
+        },
+        {
+            "a scope note lost from the law", "constitution",
+            "*C#-only by design.*\n\n1. Step one.", "1. Step one.",
+            "constitution-summary.md", "CALL-01", ConstitutionProblem.UnexpectedMarker,
+            "no marker", "*(C#-only)*"
+        },
+        {
+            "a marker for a question that prose only mentions", "index",
+            "Every value has `one` kind", "Every value has `one` kind *(Open Q-42)*",
+            "constitution-summary.md", "VAL-01", ConstitutionProblem.UnexpectedMarker,
+            "no marker", "*(Open Q-42)*"
+        },
+        {
+            "the qualification of a partial scope dropped from the index", "index",
+            "*(C#-only: non-integral count rejection)*", "*(C#-only)*",
+            "constitution-summary.md", "LOOP-05", ConstitutionProblem.MarkerMismatch,
+            "*(C#-only: non-integral count rejection)*", "*(C#-only)*"
+        },
+        {
+            "the qualification of a partial scope dropped from the note", "constitution",
+            "*C#-only by design: the rejection of a non-integral count (Decimal128 tier).*", "*C#-only by design: host policy.*",
+            "constitution.md", "LOOP-05", ConstitutionProblem.PartialScopeLost,
+            "a note that keeps 'non-integral count'", "*C#-only by design: host policy.*"
+        },
+        {
+            "a partial scope widened to the whole law", "constitution",
+            "*C#-only in its representation clauses: Lean has one representation.*", "*C#-only by design.*",
+            "constitution.md", "VAL-11", ConstitutionProblem.PartialScopeLost,
+            "a note that names the C#-only part of the law", "*C#-only by design.*"
+        },
+        {
+            "a whole-law reason in place of a partial scope", "constitution",
+            "*C#-only in its representation clauses: Lean has one representation.*", "*C#-only by design: Lean has one representation.*",
+            "constitution.md", "VAL-11", ConstitutionProblem.PartialScopeLost,
+            "a note that names the C#-only part of the law", "*C#-only by design: Lean has one representation.*"
+        },
+        {
+            "a partial scope on a law that is not registered for one", "constitution",
+            "*C#-only by design.*\n\n1. Step one.", "*C#-only for its first step.*\n\n1. Step one.",
+            "constitution.md", "CALL-01", ConstitutionProblem.UnregisteredPartialScope,
+            "*C#-only by design…*, or the law registered as a partial scope", "*C#-only for its first step.*"
+        },
+        {
+            "the index-only label dropped from a retired entry", "index",
+            "(retired: merged into LOOP-03) *(C#-only)*", "(retired: merged into LOOP-03)",
+            "constitution-summary.md", "LOOP-04", ConstitutionProblem.MissingMarker,
+            "*(C#-only)*", "no marker"
+        },
+        {
+            "a label added to a retired entry that has none", "index",
+            "(retired: merged into VAL-01)", "(retired: merged into VAL-01) *(C#-only)*",
+            "constitution-summary.md", "VAL-02", ConstitutionProblem.UnexpectedMarker,
+            "no marker", "*(C#-only)*"
+        },
+        {
+            "a misspelled marker", "index",
+            "*(Open Q-82)*", "*(Opne Q-82)*",
+            "constitution-summary.md", "CR-1", ConstitutionProblem.MalformedMarker,
+            "*(C#-only)*, *(C#-only: scope)*, *(Open)* or *(Open Q-n)*", "*(Opne Q-82)*"
+        },
+        {
+            "a marker without its asterisks", "index",
+            "Inert capture *(Open)*", "Inert capture (Open)",
+            "constitution-summary.md", "CR-2", ConstitutionProblem.MalformedMarker,
+            "a marker written *(…)* after the title", "Inert capture (Open)"
+        },
+        {
+            "a note in a form the markers cannot be derived from", "constitution",
+            "*Open: an unnumbered question.*", "*Open (unnumbered).*",
+            "constitution.md", "CR-2", ConstitutionProblem.MalformedNote,
+            "*C#-only by design.*, *C#-only by design: reason.*, *C#-only in|for part.* or *Open: question.*", "*Open (unnumbered).*"
+        },
+        {
+            "a note moved below the rule", "constitution",
+            "*Open: an unnumbered question.*\n\nA delegation to [CR-1](#law-cr-1).", "A delegation to [CR-1](#law-cr-1).\n\n*Open: an unnumbered question.*",
+            "constitution.md", "CR-2", ConstitutionProblem.MisplacedNote,
+            "the note directly under the heading", "*Open: an unnumbered question.*"
+        },
+        {
+            "an Open note that names two questions", "constitution",
+            "(Q-82). More text.*", "(Q-82, Q-83). More text.*",
+            "constitution.md", "CR-1", ConstitutionProblem.OpenNoteNamesSeveralQuestions,
+            "one question number, or none", "Q-82, Q-83"
+        },
+        {
+            "a second law-level note", "constitution",
+            "*C#-only by design.*\n\n1. Step one.", "*C#-only by design.*\n\n*Open: a question.*\n\n1. Step one.",
+            "constitution.md", "CALL-01", ConstitutionProblem.SeveralNotes,
+            "one law-level note", "2 notes"
+        },
+        {
+            "two markers on one entry", "index",
+            "Inert capture *(Open)*", "Inert capture *(Open)* *(C#-only)*",
+            "constitution-summary.md", "CR-2", ConstitutionProblem.MalformedMarker,
+            "one marker per entry", "*(Open)* *(C#-only)*"
+        },
+
+        // ---- law structure
+        {
+            "an active law without a rule", "constitution",
+            "### PAR-01 — A parameter binds\n\n| Column | Law |\n| --- | --- |\n| x | VAL-01 |\n", "### PAR-01 — A parameter binds\n",
+            "constitution.md", "PAR-01", ConstitutionProblem.ActiveLawWithoutRule,
+            "a rule or a delegation under the heading", "an empty law"
+        },
+        {
+            "a rule that starts at its qualifications", "constitution",
+            "- The rule, decided earlier (Q-42). See [CR-1](#law-cr-1).\n\n", "",
+            "constitution.md", "VAL-01", ConstitutionProblem.ActiveLawWithoutRule,
+            "a rule or a delegation under the heading", "nothing before **Qualifications**"
+        },
+        {
+            "a program and outcome left in place of the rule", "constitution",
+            "A delegation to [CR-1](#law-cr-1).", "```katlang\n1\n```\n⇒ `1`",
+            "constitution.md", "CR-2", ConstitutionProblem.ActiveLawWithoutRule,
+            "a rule or a delegation under the heading", "only examples or evidence"
+        },
+        {
+            "a misplaced section", "constitution",
+            "**Qualifications**\n- A qualification.\n\n**Examples**\n", "**Examples**\n\n**Qualifications**\n- A qualification.\n",
+            "constitution.md", "VAL-01", ConstitutionProblem.SectionOrder,
+            "**Qualifications**, **Examples**, **Related laws** in that order", "**Qualifications** after **Examples**"
+        },
+        {
+            "a section label used twice", "constitution",
+            "- [CR-1](#law-cr-1) uses it.", "- [CR-1](#law-cr-1) uses it.\n\n**Related laws**\n- Again.",
+            "constitution.md", "VAL-01", ConstitutionProblem.RepeatedSection,
+            "one **Related laws** section", "a second label"
+        },
+        {
+            "a section without content", "constitution",
+            "**Qualifications**\n- A qualification.\n", "**Qualifications**\n",
+            "constitution.md", "VAL-01", ConstitutionProblem.EmptySection,
+            "content under **Qualifications**", "nothing"
+        },
+        {
+            "a section label that is almost right", "constitution",
+            "**Qualifications**\n- A qualification.", "**Qualifications.**\n- A qualification.",
+            "constitution.md", "VAL-01", ConstitutionProblem.MalformedSectionLabel,
+            "**Qualifications**, **Examples** or **Related laws**", "**Qualifications.**"
+        },
+
+        // ---- programs and outcomes
+        {
+            "a missing outcome", "constitution",
+            "⇒ `S[1, 2]`\n", "",
+            "constitution.md", "VAL-01", ConstitutionProblem.ProgramWithoutOutcome,
+            "⇒ and the outcome on the line after the closing fence", "a blank line"
+        },
+        {
+            "a program without an outcome in the index introduction", "index",
+            "- **Markers.**", "```katlang\n1\n```\n\n- **Markers.**",
+            "constitution-summary.md", null, ConstitutionProblem.ProgramWithoutOutcome,
+            "⇒ and the outcome on the line after the closing fence", "a blank line"
+        },
+        {
+            "an outcome separated from its program", "constitution",
+            "```\n⇒ `S[1, 2]`", "```\n\n⇒ `S[1, 2]`",
+            "constitution.md", "VAL-01", ConstitutionProblem.OrphanOutcome,
+            "a fenced katlang program directly above", "⇒ `S[1, 2]`"
+        },
+        {
+            "an empty outcome", "constitution",
+            "⇒ `S[1, 2]`", "⇒",
+            "constitution.md", "VAL-01", ConstitutionProblem.EmptyOutcome,
+            "an outcome after ⇒", "⇒"
+        },
+        {
+            "a second outcome", "constitution",
+            "⇒ `S[1, 2]`\n", "⇒ `S[1, 2]`\n⇒ `S[2, 1]`\n",
+            "constitution.md", "VAL-01", ConstitutionProblem.DuplicateOutcome,
+            "one outcome per program", "⇒ `S[2, 1]`"
+        },
+        {
+            "an outcome under a block that is no program", "constitution",
+            "not a program\n```\n", "not a program\n```\n⇒ `7`\n",
+            "constitution.md", "LOOP-03", ConstitutionProblem.OrphanOutcome,
+            "a fenced katlang program directly above", "⇒ `7`"
+        },
+        {
+            "a program fence that lost its language", "constitution",
+            "```katlang\n", "```\n",
+            "constitution.md", "VAL-01", ConstitutionProblem.FenceWithoutLanguage,
+            "```katlang with an outcome, or the language of the block", "```"
+        },
+        {
+            "a broken fence", "constitution",
+            "1, 2\n```\n⇒", "1, 2\n⇒",
+            "constitution.md", "VAL-01", ConstitutionProblem.FenceInsideFence,
+            "a closing fence line before another fence opens", "```text"
+        },
+        {
+            "a fence that never closes", "constitution",
+            "not a program\n```\n", "not a program\n",
+            "constitution.md", "LOOP-03", ConstitutionProblem.UnterminatedFence,
+            "a closing fence line", "the fence runs to the end of the document"
+        },
+        {
+            "a fence indented into an indented code block", "constitution",
+            "```text\nnot a program\n```", "    ```text\n    not a program\n    ```",
+            "constitution.md", "LOOP-03", ConstitutionProblem.IndentedFence,
+            "a fence indented by at most three spaces", "    ```text"
+        },
+
+        // ---- history and the one index
+        {
+            "a dated change note back in the Constitution's introduction", "constitution",
+            "## How to read", "> **VAL-01, owner decision of 2026-12-14, option (c).** One condition decides.\n\n## How to read",
+            "constitution.md", null, ConstitutionProblem.DatedChangeNote,
+            "dated change notes in constitution-review-log.md", "> **VAL-01, owner decision of 2026-12-14, option (c).** One condition decides."
+        },
+        {
+            "a dated change note back in the index's introduction", "index",
+            "- **Markers.**", "> **Q-50 — owner decision, recorded 2026-11-30.** A sequence with one item is that item.\n\n- **Markers.**",
+            "constitution-summary.md", null, ConstitutionProblem.DatedChangeNote,
+            "dated change notes in constitution-review-log.md", "> **Q-50 — owner decision, recorded 2026-11-30.** A sequence with one item is that item."
+        },
+        {
+            "a second index in the Constitution", "constitution",
+            "See the [complete law index](constitution-summary.md).", "| Law | Statement |\n| --- | --- |\n| VAL-01 | Every value has one kind |\n| CR-1 | META is a binder capability |",
+            "constitution.md", null, ConstitutionProblem.SecondIndex,
+            "the one linked index in constitution-summary.md and a short navigation link here", "2 index-shaped line(s), the first: | VAL-01 | Every value has one kind |"
+        },
+        {
+            "a second index pasted at the end of the last law", "constitution",
+            "(Decimal128 tier).*\n\n- Rule.", "(Decimal128 tier).*\n\n- Rule.\n\n| Law | Statement |\n| --- | --- |\n| CR-1 | META |\n| CR-2 | Capture |",
+            "constitution.md", null, ConstitutionProblem.SecondIndex,
+            "the one linked index in constitution-summary.md and a short navigation link here", "2 index-shaped line(s), the first: | CR-1 | META |"
+        },
+
+        // ---- links
+        {
+            "a link to a law anchor that does not exist", "constitution",
+            "A delegation to [CR-1](#law-cr-1).", "A delegation to [the first law](#law-cr-9).",
+            "constitution.md", "CR-2", ConstitutionProblem.BrokenFragment,
+            "an anchor or heading of this document", "#law-cr-9"
+        },
+        {
+            "a law link whose text names another law", "constitution",
+            "See [CR-1](#law-cr-1).", "See [CR-1](#law-cr-2).",
+            "constitution.md", "VAL-01", ConstitutionProblem.LinkTextNamesAnotherLaw,
+            "law-cr-1", "law-cr-2"
+        },
+        {
+            "a law link to a real heading outside the laws", "constitution",
+            "See [CR-1](#law-cr-1).", "See [CR-1](#how-to-read).",
+            "constitution.md", "VAL-01", ConstitutionProblem.LinkTextNamesAnotherLaw,
+            "law-cr-1", "how-to-read"
+        },
+        {
+            "a link to a file that does not exist", "constitution",
+            "(review-log.md#history-moved-2026-12-15)", "(reviews.md#history-moved-2026-12-15)",
+            "constitution.md", null, ConstitutionProblem.MissingLinkTarget,
+            "an existing file or directory, by a path relative to the document", "reviews.md"
+        },
+        {
+            "a fragment that no anchor or heading of its file answers", "constitution",
+            "(review-log.md#history-moved-2026-12-15)", "(review-log.md#history-moved-2026-12-16)",
+            "constitution.md", null, ConstitutionProblem.BrokenFragment,
+            "an anchor or heading of review-log.md", "#history-moved-2026-12-16"
+        },
+        {
+            "an index link to a heading that was renamed", "index",
+            "(constitution.md#how-to-read)", "(constitution.md#how-to-reed)",
+            "constitution-summary.md", null, ConstitutionProblem.BrokenFragment,
+            "an anchor or heading of constitution.md", "#how-to-reed"
+        },
+        {
+            "a link with nothing to lead to", "constitution",
+            "A delegation to [CR-1](#law-cr-1).", "A delegation to [CR-1](#).",
+            "constitution.md", "CR-2", ConstitutionProblem.EmptyLink,
+            "a path or a fragment", "#"
+        },
+        {
+            "a reference-style link definition", "constitution",
+            "Family prose.", "Family prose.\n\n[log]: review-log.md",
+            "constitution.md", null, ConstitutionProblem.ReferenceLinkDefinition,
+            "an inline link", "[log]: review-log.md"
+        },
+    };
+
+    [Fact]
+    public void Findings_ComeInStableOrder_WithFileLineLawExpectedAndActual()
+    {
+        // Two independent mistakes, given in the opposite order to the one they are reported in.
+        var index = Change(ValidIndex, "META is a binder capability", "META is a binder");
+        var constitution = Change(ValidConstitution, "⇒ `S[1, 2]`\n", string.Empty);
+
+        var findings = CheckFixture(constitution, index).Select(static finding => finding.ToString());
+
+        var closingFence = LineNumber(constitution, static line => line == "```");
+        var entry = LineNumber(index, static line => line.StartsWith("- **[CR-1]", StringComparison.Ordinal));
+        Assert.Equal(
+            [
+                $"constitution.md:{closingFence}: VAL-01: program has no outcome; expected ⇒ and the outcome on the line after the closing fence; actual a blank line",
+                $"constitution-summary.md:{entry}: CR-1: index title differs from the law heading; expected META is a binder capability; actual META is a binder",
+            ],
+            findings);
+    }
+
+    [Fact]
+    public void AnExceptionThatNoLongerApplies_IsReported()
+    {
+        // LOOP-04 becomes an active law again, and nothing in the fixture is named OP-14.
+        var constitution = Change(
+            ValidConstitution,
+            "### LOOP-04 — (retired: merged into LOOP-03)\n",
+            "### LOOP-04 — The former law, restored\n\n- Rule.\n");
+        var index = Change(ValidIndex, "(retired: merged into LOOP-03) *(C#-only)*", "The former law, restored");
+        var exceptions = new ConstitutionMarkerExceptions(
+            FixtureExceptions.RetiredIndexMarkers,
+            new Dictionary<string, ConstitutionPartialScope>(FixtureExceptions.PartialScopes, StringComparer.Ordinal)
+            {
+                ["OP-14"] = new ConstitutionPartialScope("C#-only", null),
+            });
+
+        var findings = ConstitutionConsistency.CheckAll(constitution, index, exceptions, FixtureFiles(constitution, index));
+
+        Assert.Equal(
+            [
+                (ConstitutionProblem.StaleMarkerException, "OP-14", "an active law for the partial scope", "no such law"),
+                (ConstitutionProblem.StaleMarkerException, "LOOP-04", "a retired law for the index-only marker", "an active law"),
+            ],
+            findings.Select(static finding => (finding.Problem, finding.LawId ?? string.Empty, finding.Expected, finding.Actual)));
+    }
+
+    [Fact]
+    public void DocumentsWithNothingToRead_AreReported_NotPassed()
+    {
+        // A fence that is never closed swallows every law after it. The inventories say so instead of passing.
+        var findings = ConstitutionConsistency.CheckAll("# Title\n\n```katlang\n## VAL — Values\n", "# Index\n", FixtureExceptions, static _ => null);
+
+        var problems = findings.Select(static finding => (finding.File, finding.Problem, finding.Expected)).ToList();
+        Assert.Contains(("constitution.md", ConstitutionProblem.UnterminatedFence, "a closing fence line"), problems);
+        Assert.Contains(("constitution.md", ConstitutionProblem.EmptyInventory, "at least one family heading"), problems);
+        Assert.Contains(("constitution.md", ConstitutionProblem.EmptyInventory, "at least one law"), problems);
+        Assert.Contains(("constitution.md", ConstitutionProblem.EmptyInventory, "at least one fenced katlang program"), problems);
+        Assert.Contains(("constitution.md", ConstitutionProblem.EmptyInventory, "at least one relative link"), problems);
+        Assert.Contains(("constitution-summary.md", ConstitutionProblem.EmptyInventory, "at least one index entry"), problems);
+    }
+
+    /// <summary>
+    /// The stated limits of fragment coverage. A fragment on a file that is not Markdown is not interpreted, so the
+    /// link passes while the file exists; the file itself is still required.
+    /// </summary>
+    [Fact]
+    public void AFragmentOnAFileThatIsNotMarkdown_IsNotInterpreted_ButTheFileMustExist()
+    {
+        var existing = Change(ValidConstitution, "Family prose.", "Family prose with [a probe](evidence/Probe.lean#L10) and [a folder](evidence/).");
+        AssertNoFindings(CheckFixture(existing, ValidIndex), "A link to an existing file that is not Markdown is reported");
+
+        var missing = Change(ValidConstitution, "Family prose.", "Family prose with [a probe](evidence/Missing.lean#L10).");
+        var finding = Assert.Single(CheckFixture(missing, ValidIndex));
+        Assert.Equal(ConstitutionProblem.MissingLinkTarget, finding.Problem);
+        Assert.Equal("evidence/Missing.lean", finding.Actual);
+    }
+
+    [Theory]
+    [InlineData("How to read", "how-to-read")]
+    [InlineData("NEED-04 — Ordered pattern inspection and shared clause supply", "need-04--ordered-pattern-inspection-and-shared-clause-supply")]
+    [InlineData("The `open` declaration", "the-open-declaration")]
+    [InlineData("Plain/counted ownership", "plaincounted-ownership")]
+    [InlineData("E-18.12 The static exposure model (F1)", "e-1812-the-static-exposure-model-f1")]
+    [InlineData("Passive root-property observations (IV-1/IV-2, 2026-10-21)", "passive-root-property-observations-iv-1iv-2-2026-10-21")]
+    [InlineData("See [the ledger](ledger.md) first", "see-the-ledger-first")]
+    public void HeadingSlug_FollowsTheRendererOnTheHeadingFormsTheseDocumentsLinkTo(string heading, string slug)
+        => Assert.Equal(slug, ConstitutionConsistency.HeadingSlug(heading));
+
+    [Fact]
+    public void ARepeatedHeading_AnswersToNumberedFragments_AndAnExplicitAnchorToItsId()
+    {
+        var text = MarkdownLines.Read("notes.md", "## Notes\n\n<a name=\"pinned\"></a>\n\n## Notes\n\n```\n## Hidden\n```\n\n| <a id=\"kl-02\"></a>KL-02 | row |\n");
+
+        Assert.Equal(["kl-02", "notes", "notes-1", "pinned"], ConstitutionConsistency.Fragments(text).Order(StringComparer.Ordinal));
+    }
+
+    // ---- VAL-08 against NEED-04
+
+    /// <summary>The two laws the wording check reads, in the qualified form the Constitution adopted.</summary>
+    private const string ArityWording =
+        "## VAL — Values\n\n"
+        + "<a id=\"law-val-08\"></a>\n\n"
+        + "### VAL-08 — Element count, supplied items and emitted count are distinct measures\n\n"
+        + "- Argument arity is checked against supplied items. \"Arity\" is metalanguage only.\n\n"
+        + "**Qualifications**\n"
+        + "- `ArityMismatch` reports a cardinality failure or, in an ordinary binder, unequal counted values for a repeated name (NEED-04).\n\n"
+        + "## NEED — Call by need\n\n"
+        + "<a id=\"law-need-04\"></a>\n\n"
+        + "### NEED-04 — Ordered pattern inspection and shared clause supply\n\n"
+        + "- Counted-value inequality is ordinary binding `BadArity`, public `ArityMismatch`.\n";
+
+    private const string QualifiedArityRule =
+        "- `ArityMismatch` reports a cardinality failure or, in an ordinary binder, unequal counted values for a repeated name (NEED-04).";
+
+    private const string SupersededArityRule =
+        "- Public error kinds use \"arity\" for supply and emitted-slot cardinality only (RUN-07). An element of the wrong kind is `TypeMismatch`.";
+
+    [Fact]
+    public void TheQualifiedArityRule_IsAccepted()
+        => AssertNoFindings(CheckArityWording(ArityWording), "The qualified rule of VAL-08 is reported");
+
+    [Fact]
+    public void TheSupersededArityRule_IsReportedInVal08()
+    {
+        var findings = CheckArityWording(Change(ArityWording, QualifiedArityRule, SupersededArityRule));
+
+        Assert.Equal(
+            [
+                (ConstitutionProblem.ArityQualificationMissing, "VAL-08", "none"),
+                (ConstitutionProblem.ArityWithoutRepeatedNameCase, "VAL-08", SupersededArityRule),
+            ],
+            findings.Select(static finding => (finding.Problem, finding.LawId ?? string.Empty, finding.Actual)));
+    }
+
+    [Fact]
+    public void ACardinalityReadingThatNamesRepeatedNamesInOtherWords_IsAccepted()
+    {
+        // The qualification can name the repeated binding directly or refer to NEED-04.
+        var reworded = Change(
+            ArityWording,
+            QualifiedArityRule,
+            "- `ArityMismatch` is a cardinality failure, and also the verdict on a repeated name whose values differ.\n- NEED-04 owns that second case of `ArityMismatch`.");
+
+        AssertNoFindings(CheckArityWording(reworded), "A reworded qualified rule is reported");
+    }
+
+    [Fact]
+    public void WhenNeed04NoLongerStatesThePremise_TheCheckFails_InsteadOfPassingOnAStaleQualification()
+    {
+        var findings = CheckArityWording(Change(ArityWording, "public `ArityMismatch`", "public `TypeMismatch`"));
+
+        var finding = Assert.Single(findings);
+        Assert.Equal(ConstitutionProblem.RepeatedNamePremiseMissing, finding.Problem);
+        Assert.Equal("NEED-04", finding.LawId);
+    }
+
+    [Fact]
+    public void WhenALawOfTheWordingCheckIsRetired_TheCheckFails_InsteadOfSkipping()
+    {
+        var retired = Change(
+            ArityWording,
+            "### NEED-04 — Ordered pattern inspection and shared clause supply\n\n- Counted-value inequality is ordinary binding `BadArity`, public `ArityMismatch`.\n",
+            "### NEED-04 — (retired: merged into VAL-08)\n");
+
+        var finding = Assert.Single(CheckArityWording(retired));
+        Assert.Equal(ConstitutionProblem.WordingCheckLawMissing, finding.Problem);
+        Assert.Equal("NEED-04", finding.LawId);
+    }
+
+    [Theory]
+    [InlineData("- Public error kinds use \"arity\" for supply and emitted-slot cardinality only (RUN-07).", true)]
+    [InlineData("- Public error kinds use “arity” for supply and emitted-slot cardinality only.", true)]
+    [InlineData("- `ArityMismatch` reports cardinality only.", true)]
+    [InlineData("- `ArityMismatch` reports a cardinality failure (RUN-07 (f)) or, in an ordinary binder, unequal counted values for a repeated name (NEED-04).", false)]
+    [InlineData("- Argument arity is checked against (b), never against (a) (CALL). \"Arity\" is metalanguage only: KatLang has no `arity` construct.", false)]
+    [InlineData("- `count` needs the view's cardinality only: it reads no position of a list whose cardinality is known.", false)]
+    [InlineData("- Public error kinds use \"arity\" for supply and\n  emitted-slot cardinality only.", true)]
+    [InlineData("- `'Public error kinds use \"arity\" for supply and emitted-slot cardinality only.'`", false)]
+    public void OnlyTheObsoleteArityClaimInVal08Prose_IsReported(string line, bool stale)
+    {
+        var changed = Change(ArityWording, QualifiedArityRule,
+            QualifiedArityRule + "\n" + line + "\n\n```katlang\n" + line + "\n```\n");
+
+        var findings = CheckArityWording(changed);
+        if (!stale)
+        {
+            AssertNoFindings(findings, "Valid wording or an illustration was reported");
+            return;
+        }
+
+        var finding = Assert.Single(findings);
+        Assert.Equal(ConstitutionProblem.ArityWithoutRepeatedNameCase, finding.Problem);
+        Assert.Equal("VAL-08", finding.LawId);
+        Assert.Equal(LineNumber(changed, candidate => candidate == line.Split('\n')[0]), finding.Line);
+    }
+
+    [Fact]
+    public void WrappingTheQualifiedRuleAndItsPremise_DoesNotChangeTheirMeaning()
+    {
+        var wrapped = Change(ArityWording, "ordinary binder, unequal", "ordinary binder,\n  unequal");
+        wrapped = Change(wrapped, "public `ArityMismatch`", "public\n  `ArityMismatch`");
+
+        AssertNoFindings(CheckArityWording(wrapped), "A wrapped clause was reported");
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static ConstitutionDocument LiveConstitution()
+        => ConstitutionDocument.Read(
+            ConstitutionConsistency.ConstitutionFile,
+            File.ReadAllText(Path.Combine(RepoRoot.Find(), ConstitutionDirectory, ConstitutionConsistency.ConstitutionFile)));
+
+    private static ConstitutionIndex LiveIndex()
+        => ConstitutionIndex.Read(
+            ConstitutionConsistency.IndexFile,
+            File.ReadAllText(Path.Combine(RepoRoot.Find(), ConstitutionDirectory, ConstitutionConsistency.IndexFile)));
+
+    /// <summary>
+    /// The one place these tests touch the file system for links: a path written in a reading document, resolved
+    /// against <c>docs/constitution</c> and kept inside the repository.
+    /// </summary>
+    private static ConstitutionLinkTarget? ResolveInRepository(string relativePath)
+    {
+        if (Path.IsPathRooted(relativePath) || relativePath.Contains('\0'))
+            return null;
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RepoRoot.Find()));
+        var full = Path.GetFullPath(Path.Combine(root, ConstitutionDirectory, relativePath));
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            return null;
+
+        if (Directory.Exists(full))
+            return new ConstitutionLinkTarget(null);
+
+        if (!File.Exists(full))
+            return null;
+
+        return new ConstitutionLinkTarget(full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? File.ReadAllText(full) : null);
+    }
+
+    private static IReadOnlyList<ConstitutionFinding> CheckFixture(string constitution, string index)
+        => ConstitutionConsistency.CheckAll(constitution, index, FixtureExceptions, FixtureFiles(constitution, index));
+
+    /// <summary>The files a fixture can link to, all in memory.</summary>
+    private static ConstitutionLinkResolver FixtureFiles(string constitution, string index)
+        => path => path switch
+        {
+            "constitution.md" => new ConstitutionLinkTarget(constitution),
+            "constitution-summary.md" => new ConstitutionLinkTarget(index),
+            "review-log.md" => new ConstitutionLinkTarget(ReviewLog),
+            "evidence/Probe.lean" or "evidence/" => new ConstitutionLinkTarget(null),
+            _ => null,
+        };
+
+    private static IReadOnlyList<ConstitutionFinding> CheckArityWording(string constitution)
+        => ConstitutionConsistency.InStableOrder(ConstitutionConsistency.CheckRepeatedNameArityWording(
+            ConstitutionDocument.Read(ConstitutionConsistency.ConstitutionFile, constitution)));
+
+    /// <summary>Replaces the one occurrence of <paramref name="before"/>, so a fixture edit cannot turn a mistake into no change.</summary>
+    private static string Change(string text, string before, string after)
+    {
+        var first = text.IndexOf(before, StringComparison.Ordinal);
+        Assert.True(first >= 0, $"The fixture does not contain:\n{before}");
+        Assert.True(
+            text.IndexOf(before, first + 1, StringComparison.Ordinal) < 0,
+            $"The fixture contains this text more than once:\n{before}");
+        return text[..first] + after + text[(first + before.Length)..];
+    }
+
+    private static int LineNumber(string text, Func<string, bool> isLine)
+    {
+        var lines = text.Split('\n');
+        var index = Array.FindIndex(lines, line => isLine(line));
+        Assert.True(index >= 0, "The fixture has no such line.");
+        return index + 1;
+    }
+
+    private static void AssertNoFindings(IEnumerable<ConstitutionFinding> findings, string summary)
+    {
+        var ordered = ConstitutionConsistency.InStableOrder(findings);
+        Assert.True(ordered.Count == 0, $"{summary} ({ordered.Count}):\n" + string.Join("\n", ordered));
+    }
+}
