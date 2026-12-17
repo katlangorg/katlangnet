@@ -462,6 +462,7 @@ public enum KatLang.DiagnosticCode : int
   UnreachableClauseAfterCatchAll = 71
   ReservedLoadBinding = 72
   LocalOnlyProperty = 73
+  DeconstructionCountMismatch = 74
 
 public enum KatLang.DiagnosticSeverity : int
   Hint = 1
@@ -1624,6 +1625,7 @@ public enum KatLang.KatLangErrorCode : int
   UnreachableClauseAfterCatchAll = 93
   ReservedLoadBinding = 94
   EvaluationLoopNestingExceeded = 95
+  DeconstructionCountMismatch = 96
 
 public sealed class KatLang.KatLangException : System.Exception
   ctor     public KatLangException(System.Collections.Generic.IReadOnlyList<KatLang.KatLangError> errors)

@@ -2175,7 +2175,7 @@ rest
 
 [Open in Playground](https://katlang.org/#1/8YL93XBVL)
 
-Without a collecting name, the number of names must match the number of items: `x, y = 1, 2, 3` is an error as soon as `x` or `y` is used. All the names of one deconstruction share one calculation of the right-hand side, which runs when the first of them is needed.
+Without a collecting name, the number of names must match the number of items: `x, y = 1, 2, 3` is an error as soon as `x` or `y` is used. When the written items alone show the mismatch, as they do here, KatLang also warns at the definition, even if neither name is used, and the program still runs. When the number of items depends on a call or another name, only the run can tell. All the names of one deconstruction share one calculation of the right-hand side, which runs when the first of them is needed.
 
 ---
 

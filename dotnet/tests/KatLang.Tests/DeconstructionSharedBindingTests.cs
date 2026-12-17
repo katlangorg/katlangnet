@@ -170,11 +170,20 @@ public class DeconstructionSharedBindingTests
     // ───────────────────────── deferred + errors ─────────────────────────
 
     [Fact]
-    public void UnusedInvalidDeconstruction_IsSilent_AndNeverBinds()
+    public void UnusedInvalidDeconstruction_IsWarnedByTheParse_AndNeverBinds()
     {
+        // The front end can prove this count wrong, so it warns (VAR-06); the run still binds nothing.
+        var warning = Assert.Single(Parser.Parse("x, y = 1\n0").Diagnostics);
+        Assert.Equal((DiagnosticCode.DeconstructionCountMismatch, DiagnosticSeverity.Warning), (warning.Code, warning.Severity));
         var (atoms, binds) = RunCountingBinds("x, y = 1\n0");
         Assert.Equal([0m], atoms);
         Assert.Equal(0, binds); // deferred: nothing demanded, nothing bound
+
+        // A count only the run knows is not warned about, and an unused mismatch stays unreported.
+        Assert.Empty(Parser.Parse("V = 1\nx, y = V\n0").Diagnostics);
+        (atoms, binds) = RunCountingBinds("V = 1\nx, y = V\n0");
+        Assert.Equal([0m], atoms);
+        Assert.Equal(0, binds);
     }
 
     [Fact]

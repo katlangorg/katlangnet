@@ -166,7 +166,7 @@
         1
       ]
     },
-    "explanation": "Without a collecting target the item count must match exactly: one supplied item cannot bind two targets."
+    "explanation": "Without a collecting target the item count must match exactly: one supplied item cannot bind two targets. The front end also warns at the assignment, and the error is raised when a target is read."
   },
   {
     "id": "decon-arity-over",
@@ -182,7 +182,7 @@
         3
       ]
     },
-    "explanation": "Three supplied items cannot bind two fixed targets."
+    "explanation": "Three supplied items cannot bind two fixed targets. The written count is certain, so the assignment is also warned about; the warning never replaces the error of reading a target."
   },
   {
     "id": "decon-unpacks-stored-value",

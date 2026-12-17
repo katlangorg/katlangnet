@@ -3189,3 +3189,32 @@ Documentation only, over `main` @ `1aaa6ed9`. No language rule, law, index entry
 **Counts.** The registry was recounted before and after the edit. Q: 84 IDs, from 77 to 79 resolved, 1 superseded, 0 partially resolved, from 6 to 4 needing a decision (Q-53, Q-66, Q-70 and Q-76), none before release. X: 52 entries, unchanged. PV was not recounted, and no PV entry changed.
 
 Earlier log entries are unchanged. The deferred O-6 decision is preserved in the dated CACHE-OWNER-D3 record in [decision-lineages.md](decision-lineages.md).
+
+## Provable deconstruction count mismatches — implemented 2026-12-17
+
+The C# front end implements the owner's [decision](decision-lineages.md#var-06--provable-count-mismatches-are-warned-about-owner-decision-of-2026-12-16-option-c) of 2026-12-16 on issue #157. An assignment whose written right-hand side proves that its items cannot fill the targets gets one warning where it is written. No program changes its result. Lean, the elaborated program, the grammar and the evaluator are unchanged.
+
+[VAR-06](constitution.md#law-var-06) loses its *Open* note and the suffix in the [index](constitution-summary.md). It gains two C#-only qualifications and an example, and its evaluation bullet says that the run checks the count of every deconstruction it reads. [VAR-05](constitution.md#law-var-05) said that a mismatch is reported only when a target is used. It now says that a mismatch is an error only then, and points to the warning. VAR-02, VAL-03, SUP-06, SEQ-02, NEED-01, RUN-07, FORMAL-02 and PAT-02 were reviewed and needed no edit. Titles, identifiers and anchors are unchanged. The [registry](open-questions.md) settles the item #157 of Q-70 and leaves Q-70 open for its other items, so the counts of questions do not change. The GitHub issue was not changed.
+
+Each row is a separate run. The runtime outcomes are the same before and after the change.
+
+| Program | Warning | Outcome |
+| --- | --- | --- |
+| `x, y = 1` / `7` | requires 2 items, exactly 1 | `7` |
+| `x, y = 1` / `x` | requires 2 items, exactly 1 | `ArityMismatch` |
+| `x, y = 1, 2, 3` / `7` | requires 2 items, exactly 3 | `7` |
+| `x, y = [1 / 0]` / `x` | requires 2 items, exactly 1 | `ArityMismatch` |
+| `x, *middle, z = [1]` / `7` | requires at least 2 items, exactly 1 | `7` |
+| `x, y = ([(1, 2)]*)` / `x + y` | none | `3` |
+| `x, *rest, z = 1, 2` / `rest` | none | `L[]` |
+| `Id(v) = v` / `x, y = Id(1)` / `x` | none, the count is unknown | `ArityMismatch` |
+
+- **C#.** `WarnOfDeconstructionCountMismatch` in [Parser.cs](../../dotnet/src/KatLang/Parser.cs) compares the count of [WrittenItemCount.cs](../../dotnet/src/KatLang/WrittenItemCount.cs) with the supplied-slot rule of the unpacking receiver. The runtime check, `BindNeedDeconstruction` in [Evaluator.Needs.cs](../../dotnet/src/KatLang/Evaluator.Needs.cs), is unchanged. The public values are `DiagnosticCode.DeconstructionCountMismatch` = 74 and `KatLangErrorCode.DeconstructionCountMismatch` = 96.
+- **Calls stay unknown.** `Id(1)` supplies one item, and the front end does not know it. A callee is resolved after parsing, no front-end fact says that a body returns its argument, and deriving one would repeat binding and evaluation.
+- **Canonical cases.** `decon-arity-under` and `decon-arity-over` in [deconstruction.json](../../conformance/features/deconstruction.json) keep their programs and outcomes. Their explanations name the warning.
+- **Tests.** [DeconstructionCountMismatchWarningTests](../../dotnet/tests/KatLang.Tests/DeconstructionCountMismatchWarningTests.cs) holds the decided table with its outcomes on six routes, laziness, spans, recovery, the diagnostic limit, and enumerated right-hand sides whose static count is compared with the count the evaluator refuses. [WarningDeliveryDecisionTests](../../dotnet/tests/KatLang.Tests/WarningDeliveryDecisionTests.cs) and the CLI's [WarningDeliveryCliTests](../../dotnet/tests/KatLang.CLI.Tests/WarningDeliveryCliTests.cs) cover delivery. [DeconstructionSharedBindingTests](../../dotnet/tests/KatLang.Tests/DeconstructionSharedBindingTests.cs) keeps zero binds for an unused mismatch.
+- **Proof limits.** The warning has no Lean counterpart and no theorem. Its agreement with the runtime count rests on the tests above. The [correspondence ledger](../design/formal-correspondence-ledger.md) was reviewed and needed no edit.
+- **Wording.** [MaintainedDocumentationConsistencyTests](../../dotnet/tests/KatLang.Tests/LanguageSpec/MaintainedDocumentationConsistencyTests.cs) refuses current-rule text that calls the Q-49 warning the only one or an unused mismatch always silent.
+- **Recovery review.** `ARejectedLiteral_SuppressesOnlyTheContainingAssignmentsWarning` in [DeconstructionCountMismatchWarningTests](../../dotnet/tests/KatLang.Tests/DeconstructionCountMismatchWarningTests.cs) covers out-of-range numbers, a non-ASCII digit and rejected strings inside lists. The parser now excludes these recovered assignments while retaining a valid warning on the next line.
+
+The earlier entries of this log and the records of issue #157 describe the silent mismatch and the single warning on their dates and are unchanged, apart from dated pointers.

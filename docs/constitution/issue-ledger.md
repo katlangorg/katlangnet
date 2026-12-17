@@ -418,7 +418,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 
 #### Deconstruction with one movable collecting binding
 
-**Steps:** #126 416e9c7 (06-19) PROPOSES+IMPLEMENTS x, y..., z = RHS with shared matcher, recursive lone-sequence opening, lone rest forbidden -> #138 ab7d2f5 (07-18) CHANGES rest to exact list, REAFFIRMS lone-rest ban -> #139 eab2468 (07-24) REVERSES ban (decon-lone-rest, not requested by the issue) -> opening becomes one level (structureItems?) -> d14f4a7 (09-13) CLARIFIES spread RHS / singleton-list opening -> f9615af F3 (09-22) diagnostics transparent -> open #157 pending
+**Steps:** #126 416e9c7 (06-19) PROPOSES+IMPLEMENTS x, y..., z = RHS with shared matcher, recursive lone-sequence opening, lone rest forbidden -> #138 ab7d2f5 (07-18) CHANGES rest to exact list, REAFFIRMS lone-rest ban -> #139 eab2468 (07-24) REVERSES ban (decon-lone-rest, not requested by the issue) -> opening becomes one level (structureItems?) -> d14f4a7 (09-13) CLARIFIES spread RHS / singleton-list opening -> f9615af F3 (09-22) diagnostics transparent -> open #157 pending *(2026-12-17: implemented as a warning, [VAR-06](constitution.md#law-var-06))*
 
 **Surviving semantics:** x, *y, z = RHS captures the RHS into one shared value, opens ONE lone sequence or list level, binds fixed front/back and collects the middle exactly into a list; *all = RHS alone is valid; sequence-valued items among the middle are never reopened; this unpacking never changes calls.
 
@@ -572,7 +572,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 
 #### I. Assignment deconstruction (pattern destructuring by assignment)
 
-**Steps:** #126 416e9c7 2026-06-19 proposes/implements `x, y..., z = RHS` via one shared matcher with singleton-boundary normalization (also for calls), lone rest banned -> e6c2bdc 07-11 removes call-side normalization -> #134 d202b74 07-16 lone list opens too -> #138 ab7d2f5 07-18 rest = exact list -> #139 eab2468 07-24 reverses lone-rest ban, respells `...name` -> #140 73648e9 07-29 respells `*name` -> d14f4a7 09-13 doc clarification -> F3 f9615af 09-22 synthetic $deconstruct frames diagnostically transparent -> C-full 702e7d7 09-23 reaffirms calls never open -> open #157 pending (static arity)
+**Steps:** #126 416e9c7 2026-06-19 proposes/implements `x, y..., z = RHS` via one shared matcher with singleton-boundary normalization (also for calls), lone rest banned -> e6c2bdc 07-11 removes call-side normalization -> #134 d202b74 07-16 lone list opens too -> #138 ab7d2f5 07-18 rest = exact list -> #139 eab2468 07-24 reverses lone-rest ban, respells `...name` -> #140 73648e9 07-29 respells `*name` -> d14f4a7 09-13 doc clarification -> F3 f9615af 09-22 synthetic $deconstruct frames diagnostically transparent -> C-full 702e7d7 09-23 reaffirms calls never open -> open #157 pending (static arity) *(2026-12-17: implemented as a warning, [VAR-06](constitution.md#law-var-06))*
 
 **Surviving semantics:** The RHS is evaluated once as a row of the enclosing body, captured, and a lone sequence or list opens exactly ONE level; then the ordinary prefix/collector/suffix binder applies with at most one collecting target (collects an exact list); a scalar RHS is one item; heads are flat (no nested patterns/literals); a call with the same supply never opens it. *(2026-11-28, current-rule pointer: since the owner decision recorded that day (Q-84, RESOLVED BY DECISION) an argument-view right-hand side `R.Arguments` is unpacked into its effective argument positions, lazily, instead of being one item; `constitution.md` VAR-05, `open-questions.md` Q-84.)*
 
@@ -3116,7 +3116,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
   - #144 extends the collecting binding to dot receivers;
   - #167 plus the September 23, 2026 C-full work **reaffirm** that collectors never open (`Coll(A)` is `[A]`);
   - S3/D1 (September 2026) refine the nested-pattern and failure order;
-  - open #157 (static deconstruction mismatch) is a pending successor.
+  - open #157 (static deconstruction mismatch) is a pending successor. *(2026-12-17: decided and implemented as a front-end warning, owner decision of 2026-12-16, Option C. See [the VAR-06 decision](decision-lineages.md#var-06--provable-count-mismatches-are-warned-about-owner-decision-of-2026-12-16-option-c).)*
 - **Classification:** PARTIALLY CURRENT
 - **Surviving part / superseded by:**
   - **Survives:**

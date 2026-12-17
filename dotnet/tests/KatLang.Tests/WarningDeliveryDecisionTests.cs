@@ -6,12 +6,14 @@ namespace KatLang.Tests;
 /// <summary>
 /// THE WARNING DELIVERY CONTRACT (option C, owner decision 2026-11-28:
 /// <c>docs/design/warning-delivery-owner-decision-brief-2026-11.md</c>; host statement
-/// <c>docs/dotnet.md</c> § Warnings). KatLang reports one warning, Q-49's
-/// <see cref="DiagnosticCode.UnreachableClauseAfterCatchAll"/>, and delivers it as a returned diagnostic of
+/// <c>docs/dotnet.md</c> § Warnings). KatLang delivers a warning as a returned diagnostic of
 /// the PARSE only: no result field, event or callback. These tests pin where it is created, where it
 /// travels and where it is dropped, over deterministic in-memory modules: an eager import, a selected
 /// deferred load, an untaken branch, repeated, failed and cancelled materializations, and a warning beside
 /// a later error. Public outcomes define the portable contract. The internal assertions explain how the C# loader produces them.
+/// Sections 1 to 4 use Q-49's <see cref="DiagnosticCode.UnreachableClauseAfterCatchAll"/>; section 5 repeats the
+/// deciding routes for VAR-06's <see cref="DiagnosticCode.DeconstructionCountMismatch"/>, which the same
+/// code-independent delivery carries.
 ///
 /// <para>What they establish: the root parse's bounded list (<see cref="ParseResult.Diagnostics"/>) is the
 /// structured warning surface, for written source and eager loads; a successfully cached module's warning enters it at its first load site, with the
@@ -30,6 +32,7 @@ public class WarningDeliveryDecisionTests
     private const string Broken = "https://katlang.org/q49-delivery/broken.kat";
     private const string Nesting = "https://katlang.org/q49-delivery/nesting.kat";
     private const string Missing = "https://katlang.org/q49-delivery/missing.kat";
+    private const string Counted = "https://katlang.org/q49-delivery/counted.kat";
 
     /// <summary>The catch-all on the module's line 1 shadows its line-2 clause.</summary>
     private const string LibrarySource = "public Describe(x) = 'any'\npublic Describe(0) = 'zero'\n";
@@ -97,6 +100,9 @@ public class WarningDeliveryDecisionTests
                     }
 
                     return ValueTask.FromResult("public V = 7");
+                case Counted:
+                    // The assignment on the module's line 2 supplies one item for two targets.
+                    return ValueTask.FromResult("public V = 7\nx, y = 1\n");
                 case Broken:
                     // The shadowed clause, then a stray closer: the module's own parse fails.
                     return ValueTask.FromResult(LibrarySource + ")\n");
@@ -515,5 +521,70 @@ public class WarningDeliveryDecisionTests
         var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(HangGuard));
         Assert.Equal(cancellation.Token, cancelled.CancellationToken);
         Assert.Equal(1, modules[Library]);
+    }
+
+    // ── 5. The deconstruction count warning travels the same way (VAR-06) ───
+
+    private const string CountedWarning =
+        $"[while loading {Counted}] Assignment pattern `x, y` requires 2 items, but the right-hand side provides exactly 1.";
+
+    [Fact]
+    public async Task CountWarning_OfAnEagerModule_StandsAtItsFirstLoadSite_Once()
+    {
+        const string source = $"A = load('{Counted}')\nB = load('{Counted}')\nA.V + B.V";
+        var modules = new Modules();
+
+        var parsed = await Parser.ParseAsync(source, modules.Options);
+
+        // The second load is served from the cache, so the module is parsed, and warns, once.
+        var warning = Assert.Single(parsed.Diagnostics);
+        Assert.False(parsed.HasErrors);
+        Assert.Equal((DiagnosticCode.DeconstructionCountMismatch, DiagnosticSeverity.Warning), (warning.Code, warning.Severity));
+        Assert.Equal(CountedWarning, warning.Message);
+        Assert.Equal(new SourceSpan(1, 5, 1, 5 + $"load('{Counted}')".Length), warning.Span);
+        Assert.Equal(1, modules[Counted]);
+
+        var run = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, modules.Options));
+        Assert.Equal(new Result.Atom(14), run.Value);
+    }
+
+    [Fact]
+    public async Task CountWarning_OfAModuleOnlyASelectedBranchLoads_IsPublicNowhere()
+    {
+        const string source = $"Pick(0) = 0\nPick(k) = {{\n    Lib = load('{Counted}')\n    Lib.V\n}}\nPick(1)";
+        var modules = new Modules();
+
+        var parsed = await SourceProvenance.ParseValidAsync(source, modules.Options);
+        Assert.Empty(parsed.Diagnostics);
+        Assert.Equal(0, modules[Counted]);
+
+        var evaluated = await Evaluator.RunAsync(new Expr.AlgorithmExpr(parsed.Root));
+        Assert.False(evaluated.IsError, evaluated.IsError ? evaluated.Error.ToString() : "");
+        Assert.Equal(new Result.Atom(7), evaluated.Value);
+        Assert.True(Region(parsed.Root, "Pick", 1).IsMaterialized);
+        Assert.Empty(parsed.Diagnostics);
+        Assert.Equal(1, modules[Counted]);
+
+        Assert.Equal(new Result.Atom(7), Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, modules.Options)).Value);
+    }
+
+    [Fact]
+    public async Task CountWarning_WrittenInADeferredBranchBody_IsTheRootsOwn()
+    {
+        // Deferral concerns the branch's modules; its written assignments belong to the parsed file.
+        const string source = $"Pick(0) = 0\nPick(k) = {{\n    Lib = load('{Counted}')\n    a, b, c = 1, 2\n    Lib.V\n}}\nPick(1)";
+        var modules = new Modules();
+
+        var parsed = await SourceProvenance.ParseValidAsync(source, modules.Options);
+
+        var warning = Assert.Single(parsed.Diagnostics);
+        Assert.Equal((DiagnosticCode.DeconstructionCountMismatch, DiagnosticSeverity.Warning), (warning.Code, warning.Severity));
+        Assert.Equal("Assignment pattern `a, b, c` requires 3 items, but the right-hand side provides exactly 2.", warning.Message);
+        Assert.Equal(new SourceSpan(4, 5, 4, 12), warning.Span);
+        Assert.Equal(0, modules[Counted]);
+
+        // Materializing the selected branch does not report the assignment a second time anywhere.
+        Assert.Equal(new Result.Atom(7), (await Evaluator.RunAsync(new Expr.AlgorithmExpr(parsed.Root))).Value);
+        Assert.Single(parsed.Diagnostics);
     }
 }

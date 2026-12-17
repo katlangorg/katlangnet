@@ -575,6 +575,13 @@ public class MaintainedDocumentationConsistencyTests
             @"\bdoes\s+not\s+check\s+whether\s+a\s+clause\s+can\s+ever\s+be\s+chosen\b|\bno\s+(?:other\s+)?reachability\s+(?:check|analysis|diagnostic)\s+exists\b|\bclause\s+after\s+a\s+catch-all\s+is\s+accepted\s+and\s+never\s+used\b|\bonly\s+structural\s+duplicates\s+are\s+diagnosed\b",
             "a clause after a catch-all receiving no diagnostic (superseded by Q-49: it gets the `UnreachableClauseAfterCatchAll` warning)"
         },
+        // The deconstruction count warning (VAR-06, issue #157, owner decision of 2026-12-16, Option C): an assignment
+        // whose written right-hand side proves a count mismatch is warned about, read or not. So no current text says
+        // that the reachability warning is the only one, or that an unused mismatch is always silent.
+        {
+            @"\bKatLang(?:['’]s|\s+reports)\s+(?:the\s+)?(?:one|only)\s+(?:Q-49\s+)?warning\b(?!\s+(?:per|for)\b)|\bthe\s+(?:one|only)\s+(?:warning\s+)?KatLang\s+reports\b|\bunused\s+(?:mismatched\s+|invalid\s+)?deconstruction\s+is\s+(?:always\s+)?silent\b|\bcount\s+mismatch\s+is\s+reported\s+only\s+when\b",
+            "one KatLang warning, or an unused count mismatch that is always silent (superseded by the owner decision of 2026-12-16, Option C: the front end warns about a mismatch the written right-hand side proves)"
+        },
         // The explicitly empty parameter list (Q-46, decided 2026-11-28): a written parameter list is complete and may
         // be empty, and a single `F() = body` declares an ordinary algorithm with zero parameters. So no current text
         // says that a written list is never empty, that `F()` is no clause head or an empty head a parse error, that

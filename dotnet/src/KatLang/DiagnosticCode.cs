@@ -619,4 +619,19 @@ public enum DiagnosticCode
     /// reference where the <c>open</c> is written; neither judgment rescues the other.
     /// </summary>
     LocalOnlyProperty = 73,
+
+    /// <summary>
+    /// A WARNING, never an error (VAR-06, issue #157; owner decision of 2026-12-16, Option C): the written right-hand
+    /// side of an assignment deconstruction surely supplies a number of items its targets cannot take, as in
+    /// <c>x, y = 1</c>. Fixed targets take exactly as many items as there are targets, and a pattern with a collecting
+    /// target (<c>x, *rest = …</c>) at least as many as its fixed targets. Reported once per written assignment, read
+    /// or not, over the target list from the first marker or name through the last name, with the required and the
+    /// supplied count. The supplied count is the one the assignment itself opens the captured right-hand side to, and
+    /// it is known only for literals, <c>()</c>, rows, groups, lists and declaration-free blocks made of them, and
+    /// spreads of those; a list position counts whatever it holds, unless it is a call, a name or a member path, which
+    /// the front end may spread. Everything else is unknown and gets no warning. An assignment the parser had to
+    /// recover gets its errors alone. The diagnostic is advisory: the program runs as before, and reading a target
+    /// still raises the evaluation's <see cref="KatLangErrorCode.ArityMismatch"/>. Reported for written source only.
+    /// </summary>
+    DeconstructionCountMismatch = 74,
 }

@@ -108,7 +108,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[VAR-03](constitution.md#law-var-03)** A retained collector slice preserves cells for re-spread and selective reads. A whole read demands every cell
 - **[VAR-04](constitution.md#law-var-04)** No binder carries supply provenance: binding sees only the supplied items
 - **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver
-- **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation *(Open Q-70)*
+- **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation
 - **[FWD-01](constitution.md#law-fwd-01)** Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S
 - **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)*
 - **[FWD-03](constitution.md#law-fwd-03)** Alias eligibility, transparent references and structural carriers

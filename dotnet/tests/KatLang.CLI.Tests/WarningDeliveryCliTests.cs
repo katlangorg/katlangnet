@@ -1,9 +1,10 @@
 namespace KatLang.CLI.Tests;
 
 /// <summary>
-/// Where the CLI shows KatLang's one warning, Q-49's unreachable clause after a catch-all, under the warning
-/// delivery contract (option C, owner decision 2026-11-28: <c>docs/design/warning-delivery-owner-decision-brief-2026-11.md</c>;
-/// user statement <c>docs/cli.md</c> § Output and exit status). <c>check</c> prints the root parse's list, which
+/// Where the CLI shows KatLang's warnings, Q-49's unreachable clause after a catch-all and VAR-06's provable
+/// deconstruction count mismatch, under the warning delivery contract (option C, owner decision 2026-11-28:
+/// <c>docs/design/warning-delivery-owner-decision-brief-2026-11.md</c>; user statement <c>docs/cli.md</c>
+/// § Output and exit status). <c>check</c> prints the root parse's list, which
 /// holds an EAGERLY loaded module's warning at its load site; <c>run</c> and <c>eval</c> print no warning, also
 /// beside an error; and a module that only a deferred branch loads is fetched by no <c>check</c> and reported by
 /// no command, the contract's deliberate limit. A clause written in such a branch's own body is root source, so
@@ -216,5 +217,83 @@ public sealed class WarningDeliveryCliTests
         Assert.Contains(Missing, run.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("unreachable", run.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Equal([Library, Missing], modules.RequestedUrls);
+    }
+
+    // ── The deconstruction count warning (VAR-06) ────────────────────────────────────
+
+    private const string CountMismatch = "Assignment pattern `x, y` requires 2 items, but the right-hand side provides exactly 1.";
+
+    [Theory]
+    [InlineData("x, y = 1\n7\n", "7")]
+    [InlineData("x, y = 1\n", "")]
+    public async Task CountMismatch_CheckWritesTheWarningAndSucceeds_RunAndEvalWriteOnlyTheValue(string source, string value)
+    {
+        using var file = new TempSourceFile(source);
+
+        var check = await Cli.InvokeAsync("check", file.Path);
+        var run = await Cli.InvokeAsync("run", file.Path);
+        var eval = await Cli.InvokeAsync("eval", source);
+
+        Assert.Equal(Success, check.ExitCode);
+        Assert.Equal("", check.Output);
+        Assert.Equal($"[1:1] {CountMismatch}{Environment.NewLine}", check.Error);
+        foreach (var result in new[] { run, eval })
+        {
+            Assert.Equal(Success, result.ExitCode);
+            Assert.Equal(value, result.TrimmedOutput);
+            Assert.Equal("", result.Error);
+        }
+    }
+
+    [Fact]
+    public async Task CountMismatch_ReadByTheProgram_RunWritesOnlyTheEvaluationError()
+    {
+        var eval = await Cli.InvokeAsync("eval", "x, y = 1\nx\n");
+
+        Assert.Equal(Failure, eval.ExitCode);
+        Assert.Equal("", eval.Output);
+        Assert.Contains(
+            "Assignment pattern `x, y` expects 2 values from the right-hand side, but it supplied 1 value.",
+            eval.TrimmedError,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(CountMismatch, eval.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CountMismatch_BesideTheOtherWarningAndAnError_CheckWritesAllThreeAndFails_RunWritesOnlyTheError()
+    {
+        using var file = new TempSourceFile("F(v) = 1\nF(0) = 2\nx, y = 1\nA = 1\nA = 2\nF(0)\n");
+
+        var check = await Cli.InvokeAsync("check", file.Path);
+        var run = await Cli.InvokeAsync("run", file.Path);
+
+        Assert.Equal(Failure, check.ExitCode);
+        Assert.Equal("", check.Output);
+        Assert.Equal(
+            "[2:1] This clause is unreachable because the earlier 'F(v)' clause on line 1 matches every argument.\n"
+                + $"[3:1] {CountMismatch}\n"
+                + "[5:1] Property 'A' is already defined.",
+            check.TrimmedError);
+        Assert.Equal(Failure, run.ExitCode);
+        Assert.Equal("", run.Output);
+        Assert.Equal("[5:1] Property 'A' is already defined.", run.TrimmedError);
+    }
+
+    [Fact]
+    public async Task CountMismatch_InAnEagerModule_CheckWritesItAtTheLoadSite_RunIsSilent()
+    {
+        const string counted = "https://katlang.org/q49-delivery/counted.kat";
+        static RecordingDownloader Modules() => new(new Dictionary<string, string> { [counted] = "public V = 7\nx, y = 1\n" });
+        using var file = new TempSourceFile($"Lib = load('{counted}')\nLib.V\n");
+
+        var check = await Cli.InvokeWithDownloaderAsync(Modules().DownloadAsync, "check", file.Path, "--allow-loading");
+        var run = await Cli.InvokeWithDownloaderAsync(Modules().DownloadAsync, "run", file.Path, "--allow-loading");
+
+        Assert.Equal(Success, check.ExitCode);
+        Assert.Equal("", check.Output);
+        Assert.Equal($"[1:7] [while loading {counted}] {CountMismatch}", check.TrimmedError);
+        Assert.Equal(Success, run.ExitCode);
+        Assert.Equal("7", run.TrimmedOutput);
+        Assert.Equal("", run.Error);
     }
 }

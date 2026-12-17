@@ -3799,11 +3799,15 @@ public class ParserTests
         // the binding-pattern form, so `x` was swallowed as a second open
         // target and the deconstruction was torn apart (opens [A, x], a lone
         // property `y`, plus a cascade diagnostic). The dangling comma now
-        // reports exactly one targeted diagnostic and the following
-        // deconstruction line stays one intact declaration.
+        // reports exactly one targeted error and the following
+        // deconstruction line stays one intact declaration, with the count
+        // warning of its own that the same line gets in a valid program.
         var result = Parser.ParseSyntax("open A,\nx, y = 1");
 
-        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            [DiagnosticCode.InvalidOpenTargetList, DiagnosticCode.DeconstructionCountMismatch],
+            result.Diagnostics.Select(static d => d.Code));
+        var diagnostic = result.Diagnostics[0];
         Assert.Equal(DiagnosticCode.InvalidOpenTargetList, diagnostic.Code);
         Assert.Contains("Expected an open target after ','", diagnostic.Message);
         // The span points at the dangling comma itself (line 1, column 7).
@@ -3817,6 +3821,7 @@ public class ParserTests
         // property plus one property per target, in declaration order.
         var canonical = Parser.ParseSyntax("open A\nx, y = 1");
         Assert.False(canonical.HasErrors);
+        Assert.Equal(Assert.Single(canonical.Diagnostics), result.Diagnostics[1]);
         Assert.Equal(
             global::KatLang.ParserFuzz.FrontEndFingerprint.ComputeParseResult(canonical.Root, []),
             global::KatLang.ParserFuzz.FrontEndFingerprint.ComputeParseResult(result.Root, []));
@@ -3919,8 +3924,10 @@ public class ParserTests
     {
         var result = Parser.ParseSyntax(source);
 
-        var diagnostic = Assert.Single(result.Diagnostics);
-        Assert.Equal(DiagnosticCode.InvalidOpenTargetList, diagnostic.Code);
+        // One error for the comma; the intact assignment on its own line keeps its count warning.
+        Assert.Equal(
+            [(DiagnosticCode.InvalidOpenTargetList, DiagnosticSeverity.Error), (DiagnosticCode.DeconstructionCountMismatch, DiagnosticSeverity.Warning)],
+            result.Diagnostics.Select(static d => (d.Code, d.Severity)));
         Assert.Equal("A", Assert.IsType<Expr.Resolve>(Assert.Single(result.Root.Opens)).Name);
         Assert.Equal(
             ["$deconstruct$0", "x", "y"],

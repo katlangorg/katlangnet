@@ -443,6 +443,8 @@ public class KatLangErrorCodeTests
             ["ReservedLoadBinding"] = 72,
             // The never-passing read (owner decision 2026-12-09, Option B).
             ["LocalOnlyProperty"] = 73,
+            // The second warning (VAR-06, owner decision 2026-12-16, Option C).
+            ["DeconstructionCountMismatch"] = 74,
         };
 
         // The retired STR-02 values are no member's value.
@@ -548,6 +550,7 @@ public class KatLangErrorCodeTests
             ["UnreachableClauseAfterCatchAll"] = 93,
             ["ReservedLoadBinding"] = 94,
             ["EvaluationLoopNestingExceeded"] = 95,
+            ["DeconstructionCountMismatch"] = 96,
         };
 
         // The retired STR-02 values (75-79) are no member's value.

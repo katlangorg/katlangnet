@@ -2391,7 +2391,7 @@ Repeated names are not constraints in deconstruction heads, where `x, x = 1, 1` 
 7. **2026-09-13, d14f4a7. Documentation only.** Clarifies spread and singleton-list deconstruction.
 8. **2026-09-22, F3, f9615af. Diagnostics.** Synthetic `$deconstruct$N` frames become diagnostically transparent.
 9. **2026-09-23, C-full, 702e7d7. Reaffirms** that calls never open.
-10. Open **#157** (static deconstruction arity) is the pending successor.
+10. Open **#157** (static deconstruction arity) is the pending successor. *(2026-12-17: decided and implemented. A provable count mismatch is warned about, owner decision of 2026-12-16, Option C. See [the VAR-06 decision](#var-06--provable-count-mismatches-are-warned-about-owner-decision-of-2026-12-16-option-c).)*
 11. **2026-09-29, with the structural-pattern model. Implementation (no behavior change).** The per-target helper's parameter becomes the explicit UNPACKING receiver (Lean `ParameterPattern.unpacking`, C# `UnpackingParameterPattern`, one node shared by every target) instead of a sequence-value pattern, because the new kind law would have made a sequence pattern reject a list or a scalar right-hand side. It opens a lone sequence or list through `spreadItems` and takes a scalar as one item, exactly as before; a right-hand side without output stays its own MissingOutput. No bracketed deconstruction target was added (the audit's decision: the receiver already accepts both kinds).
 
 **Surviving semantics.**
@@ -2462,7 +2462,7 @@ No correction is needed for #19, #20, #21, #22, #23, #24, #26, #27, #29, #39, #5
 11. **Zero-arity family branch.** A zero-arity branch (`acceptsZeroSuppliedArguments` family arm) is reachable only from host ASTs, because `F()` is a parse error (p28). Is it intended as surface syntax? *(2026-11-28: RESOLVED BY DECISION — Q-46: `F()` is a clause head, and a zero-arity FAMILY stays host-only for another reason: a lone `F()` clause is an ordinary algorithm, and a second clause either repeats the head or changes the arity. See § Q-46 at the end of this file.)*
 12. **Deconstruction heads and repeated names.** In deconstruction heads, repeated names are `DuplicateProperty` (p40), not equality constraints. This looks intentional, since targets are properties, but no doc contrasts it with parameter patterns.
 13. **Stale algebra docs.** Fix `lean/CoreArityAlgebra.md:351` and the corresponding `CoreArityAlgebraProofs.lean:777` duplicate-name sentence. (Fixed 2026-09-29 with the Q-05 implementation: both now say that surface KatLang does not reject duplicate parameter names, and state the constraint the extraction omits.)
-14. **Open #157** (static deconstruction arity). This is a pending successor to the deconstruction chain.
+14. **Open #157** (static deconstruction arity). This is a pending successor to the deconstruction chain. *(2026-12-17: decided and implemented. See [the VAR-06 decision](#var-06--provable-count-mismatches-are-warned-about-owner-decision-of-2026-12-16-option-c).)*
 
 
 ---
@@ -7891,7 +7891,7 @@ the `(A*).F` leading-collector exception, #144 segments, dada1b6).
 6. **2026-09-22 f9615af (F3) — REFINES** diagnostics: synthetic deconstruction frames are transparent.
 
 **Surviving today:** probe d1: `x, *y, z = (1, (2, 3), 4)` → `y` = `[(2, 3)]`; `*all = 1, (2, 3)` →
-`[1, (2, 3)]`. Pending successor: open issue #157 (static deconstruction arity).
+`[1, (2, 3)]`. Pending successor: open issue #157 (static deconstruction arity). *(2026-12-17: decided and implemented. See [the VAR-06 decision](#var-06--provable-count-mismatches-are-warned-about-owner-decision-of-2026-12-16-option-c).)*
 **Historical only:** lone-rest ban, recursive opening, sequence-valued rest.
 
 ### Chain 10 — Collect/spread syntax and terminology
@@ -16929,3 +16929,15 @@ Superseded statements that must NOT appear as current law: incompletion is an `E
 **Superseded statements that must NOT appear as current:** Lean identifies a host level that stands for a C# object by structure alone; O-6 is deferred; the extraction document tracks a paper tag; the paper pins the version of July 13.
 
 **Evidence.** The [Q-69 entry](open-questions.md#q-69) links the Lean declarations, guards and C# cases and explains what each establishes.
+
+## VAR-06 — provable count mismatches are warned about, owner decision of 2026-12-16 (Option C)
+
+The owner decided what happens when the written right-hand side of a deconstruction already shows that its items cannot fill the targets. The question was issue #157, an item of the post-release backlog Q-70. Lean keeps its runtime rule unchanged, and the C# front end gains the warning.
+
+1. **Before the decision.** `x, y = 1` / `7` was `7` and said nothing. The mismatch was an `ArityMismatch` when a target was first read, so an assignment that nothing read stayed unreported.
+2. **The decision.** The front end warns at the assignment when it can prove that the number of items available cannot satisfy the targets, also when no target is read. The program still runs. A count the front end does not know stays a question for the run.
+3. **Unchanged.** The check at the first read of a target, its `ArityMismatch` with both counts, laziness, the order of effects, the elaborated program, the grammar and the evaluation of host-built trees.
+4. **What counts as proof.** Literals, `()`, rows, groups, lists and declaration-free blocks made of them, and spreads of those. A list position counts without being read. `Id(v) = v` / `x, y = Id(1)` stays unknown: only resolving the callee and evaluating its body gives the count, the front end has no such fact, and `Id` is never recognized by its spelling.
+5. **Migration.** No program changes its result. A host that expects `ParseResult.Diagnostics` to be empty for such a source, or a script that expects `katlang check` to write nothing about it, now sees the warning.
+
+Superseded statements that must NOT appear as current law: an unused mismatched deconstruction is always silent, Q-49 is the only warning of the front end. The [review log](constitution-review-log.md#provable-deconstruction-count-mismatches--implemented-2026-12-17) records the evidence.

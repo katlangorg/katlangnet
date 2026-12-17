@@ -77,6 +77,11 @@ public sealed class Parser
     private int _lastReportedCharacterFill = -1;
     private int _recoveryBinderCounter;
 
+    // The lexer reports a rejected literal before the parser enters any assignment. Count
+    // consumption separately so even a placeholder inside a lazy list position marks its
+    // enclosing right-hand side as recovered. A skipped bad character is a different case.
+    private int _recoveredLiteralCount;
+
     // Reports of the reserved binding name (see ReportReservedBindingName): errors about a
     // well-formed declaration, which no recovery decision counts (RecoveryErrorCount).
     private long _reservedBindingNameReports;
@@ -867,6 +872,9 @@ public sealed class Parser
     {
         _tokenVisits++;
         var token = Current; // normalises _pos past any leading skipped tokens
+        if (token.Kind is TokenKind.Number or TokenKind.StringLiteral
+            && _lexicalErrorStarts.Count != 0 && HasLexicalErrorInHead(token, token))
+            _recoveredLiteralCount++;
         if (_pos < _tokens.Count - 1) _pos++;
         // skip any skipped tokens so the next Current call lands on a real token
         while (_pos < _tokens.Count - 1 && IsSkippedByGrammar(_tokens[_pos].Kind))
@@ -2804,6 +2812,8 @@ public sealed class Parser
     /// number of output rows the enclosing body has written so far — the structural
     /// written-order key of the hoisted right-hand side
     /// (<see cref="Algorithm.User.AssignmentDeconstructionRowIndex"/>).
+    /// An assignment read as written whose right-hand side surely supplies a count the targets cannot take
+    /// gets the advisory warning (<see cref="WarnOfDeconstructionCountMismatch"/>).
     /// </summary>
     private void ParseBindingPatternAssignment(
         List<Property> properties,
@@ -2812,6 +2822,9 @@ public sealed class Parser
         bool declarationsAllowed,
         int writtenRowIndex)
     {
+        var beginsAsWritten = BeginsAssignmentAsWritten();
+        var recoveryErrorsBefore = RecoveryErrorCount;
+        var filledCharacterBefore = _lastReportedCharacterFill;
         var targets = new List<BindingTarget>();
         while (true)
         {
@@ -2883,6 +2896,7 @@ public sealed class Parser
         }
 
         Expect(TokenKind.Equals);
+        var recoveredLiteralsBefore = _recoveredLiteralCount;
         var rhsBody = ParseOutputLine(preserveWrittenBlock: true);
 
         if (targets.Count(static target => target.Kind == ParameterKind.Collecting) > 1)
@@ -2911,6 +2925,14 @@ public sealed class Parser
             }
         }
 
+        // Decided before the name checks below: a target that collides with ANOTHER declaration is
+        // an independent error, and the pattern still says how many items it needs.
+        var readAsWritten = beginsAsWritten
+            && RecoveryErrorCount == recoveryErrorsBefore
+            && _lastReportedCharacterFill == filledCharacterBefore
+            && _recoveredLiteralCount == recoveredLiteralsBefore
+            && EndsAssignmentAsWritten();
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var target in targets)
         {
@@ -2925,8 +2947,70 @@ public sealed class Parser
             }
         }
 
-        AddDeconstructionProperties(targets, rhsBody, properties, declaredPropertyNames, writtenRowIndex);
+        var receiver = AddDeconstructionProperties(targets, rhsBody, properties, declaredPropertyNames, writtenRowIndex);
+
+        // Reported last, after the assignment's own errors, so it stands where the Q-49 warning of a
+        // clause does. A target repeated inside the pattern leaves no pattern to count.
+        if (readAsWritten && seen.Count == targets.Count)
+            WarnOfDeconstructionCountMismatch(receiver, rhsBody, targets[0], targets[^1]);
     }
+
+    /// <summary>
+    /// Whether the assignment at the current token leads its line or its enclosing <c>{</c>. After other content on the
+    /// line, error recovery chose where the target list starts: <c>a b, c = 1</c> may be a missing comma before three
+    /// targets. A reported character is no content (<see cref="IsSkippedByGrammar"/>).
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
+    private bool BeginsAssignmentAsWritten()
+    {
+        var first = Current;
+        var before = PreviousSignificantIndex(_pos);
+        return before < 0 || _tokens[before].Line != first.Line || _tokens[before].Kind == TokenKind.LBrace;
+    }
+
+    /// <summary>
+    /// Whether the assignment just parsed ends where its line or its enclosing delimiter does: a token left over on its
+    /// line means that the right-hand side is not the one the author wrote.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
+    private bool EndsAssignmentAsWritten()
+    {
+        var next = Current;
+        return next.Kind == TokenKind.EndOfFile || !IsSamePhysicalLineAsPreviousToken() || IsOwedCloser(next.Kind);
+    }
+
+    /// <summary>
+    /// Reports the advisory <see cref="DiagnosticCode.DeconstructionCountMismatch"/> WARNING (VAR-06, issue #157) when
+    /// the written right-hand side surely supplies a number of items the targets cannot take. The number is
+    /// <see cref="WrittenItemCount"/>'s, and whether the targets take it is the ONE supplied-slot rule
+    /// (<see cref="PatternLevelArity"/>) of the level INSIDE the unpacking receiver, which the runtime check reads too.
+    /// The span is the written target list, from its first marker or name through its last name. The message is
+    /// formatted only when the bounded list stores it.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
+    private void WarnOfDeconstructionCountMismatch(
+        UnpackingParameterPattern receiver, Algorithm rhsBody, BindingTarget first, BindingTarget last)
+    {
+        if (WrittenItemCount.OfCapturedRows(rhsBody.Output) is not { } supplied)
+            return;
+        var required = PatternLevelArity.Of(receiver.Items);
+        if (required.Accepts(supplied))
+            return;
+
+        _diagnostics.ReportWarning(
+            DiagnosticCode.DeconstructionCountMismatch,
+            CombineSpans(first.CollectMarkerSpan ?? first.NameSpan, last.NameSpan),
+            (receiver, required, supplied),
+            static mismatch => DeconstructionCountMismatchMessage(mismatch.receiver, mismatch.required, mismatch.supplied));
+    }
+
+    // The pattern is shown as written, within the bound of a source-derived name a diagnostic echoes.
+    private static string DeconstructionCountMismatchMessage(UnpackingParameterPattern receiver, PatternLevelArity required, int supplied)
+        => string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"Assignment pattern `{ExprNameRenderer.BoundDisplayName(receiver)}` requires "
+                + $"{(required.HasCollectingCapture ? "at least " : "")}{required.Minimum} {(required.Minimum == 1 ? "item" : "items")}, "
+                + $"but the right-hand side provides exactly {supplied}.");
 
     /// <summary>
     /// Elaborates a deconstruction pattern into properties. The right-hand side is
@@ -2956,8 +3040,9 @@ public sealed class Parser
     /// Synthetic constructs carry no source spans; only the target property names are
     /// source-backed declarations. The collect-marker metadata is the one additional
     /// source-backed syntax span retained on the synthetic binding pattern.
+    /// Returns that shared unpacking receiver.
     /// </summary>
-    private void AddDeconstructionProperties(
+    private UnpackingParameterPattern AddDeconstructionProperties(
         IReadOnlyList<BindingTarget> targets,
         Algorithm rhsBody,
         List<Property> properties,
@@ -2986,7 +3071,8 @@ public sealed class Parser
         // over the N written targets. Parameters/Params derive from it on demand, so
         // constructing a helper is O(1) in the capture count, and every walker meets the one
         // shared receiver node once.
-        IReadOnlyList<ParameterPattern> helperPatterns = [new UnpackingParameterPattern(captures)];
+        var receiver = new UnpackingParameterPattern(captures);
+        IReadOnlyList<ParameterPattern> helperPatterns = [receiver];
 
         // One identity token shared by every target helper of this deconstruction. The evaluator
         // keys its run-scoped shared-bind cache on it so the N helpers bind the shared N-capture
@@ -3023,6 +3109,8 @@ public sealed class Parser
             });
             declaredPropertyNames.Add(target.Name);
         }
+
+        return receiver;
     }
 
     /// <summary>

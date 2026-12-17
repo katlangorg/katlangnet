@@ -204,7 +204,8 @@ public class WideDeconstructionScalabilityTests(ITestOutputHelper output)
     [Fact]
     public void Semantics_UnreferencedWrongArityDeconstruction_DoesNotError()
     {
-        // Deferred semantics: an unused deconstruction never binds, so a wrong arity is silent.
+        // Deferred semantics: an unused deconstruction never binds, so a wrong arity raises no error. The
+        // front end warns about a count it can prove (DeconstructionCountMismatchWarningTests).
         Assert.Equal([5m], Atoms("x, y, z = (1, 2)\n5"));
     }
 

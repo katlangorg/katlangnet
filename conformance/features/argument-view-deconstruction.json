@@ -129,7 +129,7 @@
       }
     ],
     "explanation": "A call written without arguments has an empty view. A lone collecting target binds the empty list, and a fixed target has no argument to bind, which is the ordinary assignment arity error once a target is read.",
-    "notes": "Issue #207, Q-84 with VAR-06 (a count mismatch is reported only when a target is used)."
+    "notes": "Issue #207, Q-84 with VAR-06 (only the run knows a view's count, so a mismatch is reported when a target is used)."
   },
   {
     "id": "decon-argument-view-prefix-collector-suffix",

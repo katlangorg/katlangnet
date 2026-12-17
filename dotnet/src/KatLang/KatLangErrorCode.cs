@@ -399,4 +399,12 @@ public enum KatLangErrorCode
     /// existed when it was added.
     /// </summary>
     EvaluationLoopNestingExceeded = 95,
+
+    /// <summary>
+    /// Front-end <see cref="DiagnosticCode.DeconstructionCountMismatch"/>: a warning, so like
+    /// <see cref="UnreachableClauseAfterCatchAll"/> it never appears among the errors of a
+    /// <see cref="RunResult.ParseFailure"/>. Reading a target of such an assignment fails with
+    /// <see cref="ArityMismatch"/>, not with this code.
+    /// </summary>
+    DeconstructionCountMismatch = 96,
 }
