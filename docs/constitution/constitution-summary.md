@@ -168,7 +168,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 ## BOOLCMP — Booleans, truth, comparison chains, and builtin `if`
 
 - **[BOOL-01](constitution.md#law-bool-01)** `true`/`false` are a scalar kind of their own, written only as reserved literals, with no Boolean-specific structural rules
-- **[BOOL-02](constitution.md#law-bool-02)** Only a Boolean has a truth value *(Open Q-54)*
+- **[BOOL-02](constitution.md#law-bool-02)** Only a Boolean has a truth value
 - **[BOOL-03](constitution.md#law-bool-03)** A Boolean is never a number: no numeric projection, no implicit conversion
 - **[BOOL-04](constitution.md#law-bool-04)** `and` and `or` evaluate their right operand only when their Boolean left operand does not decide; `xor` evaluates both operands, left to right, before validating either; `not` takes one Boolean
 - **[BOOL-05](constitution.md#law-bool-05)** Builtin `if` demands its Boolean condition first, then exactly the selected branch; the unselected branch is never demanded

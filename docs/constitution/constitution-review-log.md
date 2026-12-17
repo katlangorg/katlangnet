@@ -3139,3 +3139,15 @@ The earlier outcomes follow from the contract COLL-06 stated at `f1f874da`.
 - **Validation state.** When this entry was written the .NET solution and the Lean model module compiled. The tests and Lean guards named above had not been run.
 
 The earlier entries of this log and the Q-28 records describe `orderDesc` as the exact reverse of `order` on their dates and are unchanged.
+
+## Operands of the truth view — Q-54 resolved by proof 2026-12-17
+
+Q-54 asked whether ordinary source can hand `Result.asBool?` a redundant singleton sequence around a Boolean, which the view reads as that Boolean. It cannot in the Lean evaluator: every operand a public run hands to the view is canonical, so an operand with a truth value is that Boolean itself. The owner approved a proof-first investigation and keeping the clause for values built directly. No language rule, evaluator definition, diagnostic or public API changed.
+
+[BOOL-02](constitution.md#law-bool-02) loses its *Open* note and the suffix in the [index](constitution-summary.md). Its qualification now states the result and links the ledger. Item 4 of the Constitution's Scope no longer calls the question open. The law's rule, examples, title, identifier and anchor are unchanged. VAL-03, LOOP-06, BOOL-04, BOOL-05, HO-02 and FORMAL-08 were reviewed and needed no edit. The [registry](open-questions.md#already-resolved-do-not-re-open) moves Q-54 to its resolved entries, which leaves seven open questions.
+
+- **The proof.** [BooleanOperands.lean](../../lean/KatLangArityLaws/BooleanOperands.lean) computes the evaluator step with its truth view as a parameter from the live definitions, and the kernel checks that it is `evalStep` at the production reading (`evalStep_live`). [BooleanOperandsProduction.lean](../../lean/KatLangArityLaws/BooleanOperandsProduction.lean) defines a supplied operand by a breakpoint, proves the breakpoint exact (`mem_checked_iff_supplied`) and proves the public theorem (`public_operands_canonical`). [BooleanOperandsRoutes.lean](../../lean/KatLangArityLaws/BooleanOperandsRoutes.lean) names the operand of each route, and [BooleanOperandsGuards.lean](../../lean/KatLangArityLaws/BooleanOperandsGuards.lean) holds the call-site inventory, the controls and the axiom pins.
+- **Why row E-25 was not enough.** It states that stored and returned values are canonical. It says nothing about an operand that a body builds, checks and discards, which no outcome shows. The new [ledger row E-40](../design/formal-correspondence-ledger.md#evaluator-and-heap) states the claim about operands. Row E-25 and its qualifications are unchanged.
+- **Proof limits.** The theorem is about the Lean evaluator. C#'s `Result.AsBool` and its callers are tested, not proved, and there is no verified translation from source text to a Lean tree.
+
+The earlier entries of this log and the Q-50 record call Q-54 open on their dates and are unchanged.
