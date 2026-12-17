@@ -3166,3 +3166,26 @@ Lean implements the owner's [decision](decision-lineages.md#run-03--incomplete-e
 - **Proof limits.** Lean proves that a completed outcome and its final state persist at every larger fuel. Q-82 adds no theorem of operational divergence or equivalence with the C# evaluator.
 
 The earlier entries of this log, the S6d lineage and the issue records name the former constructor on their dates and are unchanged.
+
+## Registry batch — Q-28, Q-55, O-6 and Q-69, 2026-12-17
+
+Documentation only, over `main` @ `1aaa6ed9`. No language rule, law, index entry, code, proof, test or generated file changed. The owner confirmed the closure of Q-55 and asked to record O-6 as resolved. The evidence answers all four items of Q-69.
+
+**Q-28.** Its [entry](open-questions.md#q-28--what-the-same-value-means-on-the-decimal128-tier-x-28-x-12-oq-num-01-fam-09--resolved-by-decision-2026-10-07-n-f-equality-is--a-repeated-name-keeps-the-first-equally-rich-representative) opens with a current summary. The dated record below it calls `orderDesc` the exact reverse of `order` and leaves its ties undecided, which the decision of 2026-12-16 on [COLL-06](constitution.md#law-coll-06) replaced. The question's status is unchanged.
+
+**Q-55.** Resolved through Q-27, implemented in `ad3d7dde` on 2026-10-05. The [entry](open-questions.md#q-55) links the C# and Lean code, their tests and the Lean theorem. The issue ledger's section on builtin diagnostics and two older questions in the decision lineages now point to the resolution.
+
+**O-6.** Resolved by the implementation of 2026-10-31 (`fd03fdaba`). [PROP-07](constitution.md#law-prop-07) and [FORMAL-08](constitution.md#law-formal-08) already describe it. The [lineage](decision-lineages.md#form-06-and-o-6--the-extraction-note-and-host-scope-identity-closed-2026-12-17-q-69) records the steps.
+
+**[Q-69](open-questions.md#q-69).** Resolved. FORM-06 item 3 asked which paper tag `lean/CoreArityAlgebra.md` tracks.
+
+- **Finding.** The document follows the extraction at each revision. The history note cited the sequence-only model even after the definitions and the rest of the document changed to exact lists and later to explicit supply.
+- **Versions.** The definitions were read at `ecd1b740`, `ab7d2f5d`, `fa381aef`, `dada1b6e`, `702e7d77`, `8b5c6229` and the current revision. At `ecd1b740` (2026-07-13) collecting is `captureVariadic := capture`. From `ab7d2f5d` it is `collect := Val.list`. `bindArgs` passes the supply to `bindPats` unchanged in every one of them except `dada1b6e`, where it first opens one level if the collector’s entire segment is a single unspread sequence argument.
+- **Corrected text.** The document's history note and one sentence of [sequences-lists-and-calls.md](../design/language-rules/sequences-lists-and-calls.md) said that a paper tag preserves the sequence-only version. Both now describe the extraction alone.
+- **Tags.** `git rev-parse` found none of `arity-algebra-2026-07-12`, `arity-algebra-2026-07-13`, `arity-algebra-2026-07-20` and `v0.8.251` in the checkout. `git ls-remote --tags` on the canonical repository succeeded and listed `v0.9.2`, `v0.9.3` and `v0.9.4` only. The commits that the July tags named are therefore not established here, and no tag was assigned by date.
+- **Version 0.8.251.** `KatLangVersion.props` at `8b5c6229fd71218e12fc6346d0bb75872ac78955` (2026-10-21) holds that version, and the extraction there has the current call binding. The commit is in the history of `main`.
+- **Manuscript evidence.** The sibling paper checkout, its release receipt and the recovered FORM-06 file were unavailable here. The brief supplies the wording of item 3 and reports that the manuscript at `9c06fcae` cited `arity-algebra-2026-07-20` and the working draft cited `v0.8.251`. Neither citation was independently verified. The local version and the reported receipt do not establish that a reader can obtain either tag today. Manuscript reproducibility is separate from Q-69.
+
+**Counts.** The registry was recounted before and after the edit. Q: 84 IDs, from 77 to 79 resolved, 1 superseded, 0 partially resolved, from 6 to 4 needing a decision (Q-53, Q-66, Q-70 and Q-76), none before release. X: 52 entries, unchanged. PV was not recounted, and no PV entry changed.
+
+Earlier log entries are unchanged. The deferred O-6 decision is preserved in the dated CACHE-OWNER-D3 record in [decision-lineages.md](decision-lineages.md).

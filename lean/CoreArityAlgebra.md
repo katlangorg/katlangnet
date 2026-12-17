@@ -9,13 +9,19 @@ files are an *extraction* from the authoritative model in
 everything that is not about arity (parser, evaluator, arithmetic, properties,
 implicit parameters, loops, builtins, strings, and unrelated error modes).
 
-> **History.** The original extraction (git tag `arity-algebra-2026-07-13`, the
-> version pinned by the paper) was sequence-only: collecting bindings went through
-> `captureVariadic := capture`, so a collected segment canonicalized to a sequence value and
-> a singleton collected segment collapsed to its item. The language has since made **all
-> collecting bindings collect exact immutable lists**, and this artifact tracks the
-> stabilized current model described below. Consult the pinned tag for the
-> historical model the current paper text describes.
+> **History.** This document follows the extraction as it evolves. The reference
+> to `arity-algebra-2026-07-13` in the note at `fa381aef` described the earlier
+> sequence-only model. To follow a paper citation, read the definitions and
+> proofs at the revision the paper cites.
+>
+> * At `ecd1b740` (2026-07-13), collecting went through `captureVariadic := capture`.
+>   A singleton segment collapsed to its item.
+> * `ab7d2f5d` (2026-07-18) introduced `collect := Val.list`. Collecting bindings
+>   have produced exact immutable lists since then.
+> * At `dada1b6e` (2026-09-21), a collector opened one level when its entire
+>   segment was a single unspread sequence argument.
+> * `702e7d77` (2026-09-23) removed that rule. Each argument without a spread
+>   is one supplied item, whatever its value.
 
 ## The one idea
 

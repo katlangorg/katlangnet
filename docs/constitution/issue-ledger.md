@@ -1186,7 +1186,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 
 **Steps:** #65 4e19be6 (04-25) ADDS dotted reduce initial-accumulator hint -> 8db1801/ba0d196/7590933 (05-10) signature-based arity messages -> 68b3607 (09-21) DELETES the dotted reduce hint (SEMANTIC-ALIGNMENT.md:336)
 
-**Surviving semantics:** Dotted and plain wrong-arity builtin calls report the identical ordinary ArityMismatch naming the signature. Open: ArityMismatch.Expected payload placeholder 0 for non-if builtins; BadArity vs IllegalInEval vs BadIndex error-kind non-uniformity.
+**Surviving semantics:** Dotted and plain wrong-arity builtin calls report the identical ordinary ArityMismatch naming the signature. Open: ArityMismatch.Expected payload placeholder 0 for non-if builtins; BadArity vs IllegalInEval vs BadIndex error-kind non-uniformity. *(2026-12-17) [Q-55](open-questions.md#q-55) is resolved through Q-27 (`ad3d7dde`, 2026-10-05). `Expected` carries each builtin's minimum accepted argument count. Q-27 also settled the error kinds ([FORMAL-06](constitution.md#law-formal-06)).*
 
 
 ## Part 2 — Per-issue entries (chronological)
@@ -4892,7 +4892,7 @@ No issue classification changes. New research findings are recorded in `artifact
 
 The 25 production-binder theorems remain accepted at their stated scope: cardinality-before-binder-effects, guarded allocation/conservation, minimum agreement, non-repeated all-plain heads, and allocation-only algebra correspondence. They do not establish full evaluator or binder-result refinement. Independent old/new probes now exercise successful CALLABLE projection, same/different declarations and activations, inherited VALUE/count/CALLABLE/need contexts, failures after inspection/allocation and family dispatch; see `../formal07-codex-independent-review/` for raw probes and final validation.
 
-The preexisting third X-02 host-signature omission (F7-D2) and fail-loud encoder omission (F7-D5) were repaired without changing valid written-program semantics. CoreTests now has 2,022 guard lines; ModelC has 45; the canonical corpus has 414 source cases and 334 Lean guard lines. Q-66 retains full binding-result/formation/demand refinement as open; Q-69 retains the paper tag and owner-less caching questions. Earlier dated decisions and supersession quotations are preserved. All six records were archived and restored byte-for-byte before editing; the independent review records the verified post-change archive and exact replacements.
+The preexisting third X-02 host-signature omission (F7-D2) and fail-loud encoder omission (F7-D5) were repaired without changing valid written-program semantics. CoreTests now has 2,022 guard lines; ModelC has 45; the canonical corpus has 414 source cases and 334 Lean guard lines. Q-66 retains full binding-result/formation/demand refinement as open; Q-69 retains the paper tag and owner-less caching questions. Earlier dated decisions and supersession quotations are preserved. All six records were archived and restored byte-for-byte before editing; the independent review records the verified post-change archive and exact replacements. *(2026-12-17) [Q-69](open-questions.md#q-69) is resolved. `afcdc715` (2026-10-23) and `fd03fdaba` (2026-10-31) settled host-scope caching. The extraction document follows its definitions and tracks no paper tag.*
 
 ## Q-80 — owner decision (task STR-02) — 2026-10-11
 
