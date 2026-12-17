@@ -32,8 +32,10 @@ Proofs and executable checks are kept in CoreArityAlgebraProofs.lean.
 
 Provenance table / implementation correspondence. Rows are correspondences by
 construction/inspection, cross-checked by CoreTests guards and by Result-level analogues in
-KatLangArityLaws.lean; the only machine-checked algebra-to-production theorem is the PROVED row,
-and it covers the ALLOCATION only:
+KatLangArityLaws.lean. KatLangArityLaws/BindingValues.lean proves the value correspondence
+(result_injective, items_result, normalize_result, result_capture, result_collect). The binder
+rows below and docs/design/formal-correspondence-ledger.md, row E-9, give the binding theorems
+and their domains.
 
 CoreArityAlgebra.lean           KatLang.lean correspondence
 -------------------------------------------------------------
@@ -78,12 +80,16 @@ Pat / bindArgs / bindPats       the Model-C binder's ALLOCATION needLevelSources
                                 collector and needAcceptsCardinality accepts":
                                 KatLangArityLaws
                                 algebra_binder_is_the_production_allocation
-                                (with two collectors production misallocates,
-                                two_collectors_misallocate; R5 proves total
-                                supply/collector control separately in
-                                KatLangArityLaws/NeedControl.lean; NOT modeled
-                                here: repeated-name constraints,
-                                structural/literal patterns or VALUE demand);
+                                (with two collectors production can misallocate,
+                                two_collectors_misallocate). The RESULT is
+                                proved for heads of distinct names with at
+                                most one collector: the returned bindings, read
+                                through the production demand, and the
+                                rejections (KatLangArityLaws/BindingResults.lean,
+                                binding_result, binding_rejection). NOT modeled
+                                here: repeated-name constraints, where the
+                                results differ, structural/literal patterns or
+                                VALUE demand;
                                 bindArgs binds
                                 that supply as it is
 bindDeconstruct                 the unpacking arm of bindNeedOne (spreadItems of
@@ -91,11 +97,13 @@ bindDeconstruct                 the unpacking arm of bindNeedOne (spreadItems of
                                 cross-checked, not proved
 bindCallback                    evalUserCallbackCallCounted: the ordinary binder
                                 bindNeedPatterns over ready cells, one per
-                                element (plus the reducer accumulator) —
-                                allocation proved via the bindPats row; that
-                                the callback route runs that binder is proved
-                                (KatLangArityLaws/EvaluatorInstallation.lean),
-                                its evaluation cross-checked by guards
+                                value — allocation and result proved via the
+                                bindPats row, and that the callback is the
+                                ordinary invocation for nonempty counted
+                                arguments in KatLangArityLaws/
+                                CallbackEvaluation.lean. A production reduce
+                                step supplies its accumulator as a deferred
+                                cell, which no value here models
 
 This file is not a full semantics of KatLang. It isolates only the arity
 machinery used by the paper.
@@ -360,8 +368,9 @@ modelled by `bindCallback ps [e]`, which is `bindArgs ps [e]` BY DEFINITION
 opens it. In production, `evalUserCallbackCallCounted` feeds `readyNeed` cells to
 `evalNeedUserSupply`, which binds them with `bindNeedPatterns` — body equations of the total
 evaluator core (`EvaluatorInstallation.user_callback_installs`, `user_supply_binds`, in
-`KatLangArityLaws/EvaluatorInstallation.lean`). Of the ALGEBRA's correspondence with that binder
-only the allocation step is proved (`algebra_binder_is_the_production_allocation`).
+`KatLangArityLaws/EvaluatorInstallation.lean`). The ALGEBRA's correspondence with that binder is
+proved for heads of distinct names with at most one collector
+(`KatLangArityLaws/BindingResults.lean`, `callback_rejects`, `callback_continues`).
 -/
 def bindCallback (ps : List Pat) (args : List Val) : Option Env :=
   bindArgs ps args

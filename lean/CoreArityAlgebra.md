@@ -131,7 +131,8 @@ algebra's collector theorems (all in `CoreArityAlgebraProofs.lean`, namespace
 `collector_lone_middle_is_exact_and_spread_opens`. (`KatLangArityLaws.lean` has the
 production allocation laws `lone_collector_collects_every_supplied_cell` /
 `lone_collecting_head_allocates_one_collector_over_its_supply`; the algebra theorems reach
-production only through `algebra_binder_is_the_production_allocation`, as ALLOCATION.)
+production through `algebra_binder_is_the_production_allocation`, as ALLOCATION, and through
+`KatLang.BindingResults.binding_result`, as the binder's RESULT; see Faithfulness.)
 
 **The callback law** is the same binder in the algebra: a callback operation supplies each
 value it passes — a `map`/`filter` element, a `reduce` element and accumulator
@@ -140,9 +141,10 @@ value it passes — a `map`/`filter` element, a `reduce` element and accumulator
 `callback_element_is_one_ordinary_argument`). In production,
 `evalUserCallbackCallCounted` reaches the ordinary `bindNeedPatterns` — a theorem about the
 evaluator's bodies (`user_callback_installs`, `user_supply_binds`,
-`KatLangArityLaws/EvaluatorInstallation.lean`). Its allocation step is proved (see Faithfulness),
-and since S5 so is the binder's
-correspondence over two Ready supplies of the same counted values formed at any two heaps
+`KatLangArityLaws/EvaluatorInstallation.lean`). For distinct names and at most one collector,
+the result for Ready cells of represented values is proved under [Faithfulness](#faithfulness).
+The separate S5 correspondence compares two Ready supplies of the same concrete, non-lazy
+counted values formed at any two heaps
 (`ready_supplies_bind_correspondingly`, `KatLangArityLaws/SupplyCorrespondence.lean`; with no
 channel premise at production, `production_ready_supplies_bind_correspondingly`,
 `KatLangArityLaws/SupplyCorrespondenceProduction.lean`); a
@@ -151,8 +153,8 @@ suspended written argument and its Ready value correspond only under explicit ch
 argument, so a two-fixed flat callee rejects it
 (`callback_two_fixed_rejects_structured_element`: `map([(1, 2)], Add)` fails
 like `Add((1, 2))`), and the reducer's accumulator is one argument beside the
-element (`callback_accumulator_is_one_ordinary_argument`: `Acc(x, *acc)`
-collects `[acc]`).
+element (`callback_accumulator_is_one_ordinary_argument` in the algebra). A production
+`reduce` step passes the accumulator cell still deferred. E-42 records that separate route.
 
 Assignment deconstruction instead opens ONE lone sequence or lone list of the
 whole supply (`loneStructure` characterizes exactly that supply shape). The
@@ -408,12 +410,10 @@ single movable collecting binding collects exactly the middle supply, for empty,
 and multiple middles and for leading/middle/trailing positions
 (`bindPats_leading_collecting`, `bindPats_middle_collecting`, `bindPats_trailing_collecting`,
 `bindPats_lone_collecting` are the shape instances). The environment is stated
-structurally, so no name-uniqueness premise is needed. Surface KatLang does
-not reject duplicate parameter names: the full model's binder treats a
-repeated name as an equality constraint over independently supplied values —
-every occurrence supplies its own value, and the check only restricts a
-binding, never merges contributions into one (Q-05) — which the extraction
-omits.
+structurally, so the algebra needs no name-uniqueness premise. KatLang excludes
+repetitions involving a collector. For a repeated ordinary name, all arguments
+must carry one callable identity or all must be value-only with equal counted
+values. Production retains the first cell (NEED-04). The extraction omits this check.
 
 The Lean algebra permits a lone collecting binding:
 `bindArgs [Pat.collecting "x"] xs` is the single collecting parameter
@@ -495,7 +495,7 @@ its slice), and that it is defined exactly when the production cardinality
 gate accepts and the level has at most one collector. The production binder
 that consumes that allocation is a total definition of `KatLang.lean` since
 the same change, so this is a theorem about the ALLOCATION step of the binder
-the evaluator calls — not about the binder's result. The algebra models no
+the evaluator calls — not about the binder's result, which is the next paragraph. The algebra models no
 repeated-name constraint (a `Pat` list may repeat a name, and `bindPats` then
 binds every occurrence positionally, while the production binder compares the
 occurrences, NEED-04, so on such a head `bindPats` success says nothing about
@@ -505,11 +505,24 @@ the total public `demandNeed` collector arm to `NeedDemand.materialize` by
 proves its exact list construction with `collector_success` in
 `KatLangArityLaws/NeedControl.lean`. Since R7 the `demandNeedRecursive` driver is a body of the total core;
 `makeCollectionListResult = (collectSegment ·, 1)` is a theorem
-(`make_collection_list_result_is_collect_segment`); `collect` corresponds to `collectSegment` by
-construction and executable guards. `bindDeconstruct`'s
-`openLoneStructure` is not covered either: production deconstruction is the
+(`make_collection_list_result_is_collect_segment`). `result_collect` in
+`KatLangArityLaws/BindingValues.lean` proves that `collect` corresponds to `collectSegment`.
+The proof excludes `bindDeconstruct`'s `openLoneStructure`. Production deconstruction is the
 unpacking arm of `bindNeedOne` (`Result.spreadItems` of the demanded value),
 cross-checked only.
+
+**Binding results (Q-66 item 1, December 2026).** `KatLangArityLaws/BindingResults.lean` compares
+what the two binders return, for every head of distinct names with at most one collector and every
+supply length. `binding_result` states that `bindArgs ps xs = some env` if and only if the production
+call side binds cells of those values and reading the returned addresses, through the evaluator's own
+demand, gives the names and values of `env`. `binding_rejection` states that `bindArgs ps xs = none`
+if and only if the production binder reports the arity mismatch, in the state it started from.
+`KatLangArityLaws/BindingValues.lean` embeds `Val` into `Result` (`result`): the embedding is injective
+and commutes with normalization, and a value is canonical here exactly when its image is canonical
+there. For a repeated name the two results differ (`repeated_name_counterexample`), and the algebra
+still has nothing for structural or literal patterns, callable identity or suspended arguments.
+Row E-9 of `docs/design/formal-correspondence-ledger.md` holds the exact statements. The algebra stays a
+model: the evaluator is the semantics.
 
 Every other behaviour encoded as a theorem was cross-checked against the real
 evaluator in `KatLang.lean`, including the subtle points (the C# names mentioned
@@ -537,7 +550,8 @@ binders were retired on 2026-10-12; production collectors materialize through
   cells to `evalNeedUserSupply`), and every clause-family attempt (`selectNeedFamilyBranch`,
   family mode) binds through the Model-C binder `bindNeedPatterns`; builtin callees bind by
   their argument roles instead. The binder's allocation `needLevelSources` is proved to be
-  `bindPats` under its guard (`algebra_binder_is_the_production_allocation`), and its collector
+  `bindPats` under its guard (`algebra_binder_is_the_production_allocation`), its result is compared
+  with `bindArgs` in `binding_result`, and its collector
   cell materializes through `makeCollectionListResult = (collectSegment ·, 1)`.
 * `bindDeconstruct` is `bindPats ∘ openLoneStructure`: assignment
   deconstruction is an unpacking receiver, so a single sequence- or

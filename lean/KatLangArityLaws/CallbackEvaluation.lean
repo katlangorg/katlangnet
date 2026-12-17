@@ -40,7 +40,8 @@ Not claimed:
   (`CallbackEvaluationGuards.plain_argument_is_not_ready`, with the guards beside it).
 * An alias resolved AFTER the arguments are allocated, as a dispatch over existing cells does. Resolving may
   allocate, so the heaps can differ.
-* Binding results: what environment a head produces for given arguments is Q-66 item 1, and is not used here.
+* Binding results: what environment a head produces for given arguments is `BindingResults.lean` (Q-66 item 1, ledger
+  E-9), and is not used here.
 * Anything about C#.
 -/
 

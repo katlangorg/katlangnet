@@ -3313,3 +3313,33 @@ The scope notes in the binder correspondence, the captured loop step, the [algeb
 **Counts.** Q-66 stays open for binding results, so every Q, PV and X total is unchanged.
 
 Earlier entries of this log, the lineages and the dated notes of the Q-66 row call callback evaluation open on their dates and are unchanged.
+
+## Binding results — Q-66 item 1, proved 2026-12-17
+
+Proofs, guards and records over `main` @ `fea6f44d`. This is the last of the three correspondences the owner chose for [Q-66](open-questions.md#can-wait) on 2026-12-17, after repeated spread and callback calls. No language rule, evaluator definition, definition of the algebra, diagnostic, C# code or generated file changed.
+
+The [arity algebra](../../lean/CoreArityAlgebra.lean) binds values to names. The evaluator binds names to cells, and a value appears when its cell is read. Until now Lean proved only that both allocate the arguments alike. The new modules, [one for values and reads](../../lean/KatLangArityLaws/BindingValues.lean) and [one for binding](../../lean/KatLangArityLaws/BindingResults.lean), compare the results. [Ledger row E-9](../design/formal-correspondence-ledger.md#evaluator-and-heap) holds the exact statements, and [FORMAL-07](constitution.md#law-formal-07) now states this scope.
+
+- **Domain.** Heads of distinct names with at most one collector, the empty head included, and argument lists of every length.
+- **What is bound.** Each name is bound once, in written order. A fixed name keeps its supplied cell. The collector gets one new cell over exactly the arguments left for it, which may be none. Binding reads nothing and changes no other cell.
+- **What is read.** For Ready cells built from represented values, the algebra binds an environment if and only if production succeeds and reading the returned cells gives the same names and values, including list boundaries and ordinary counts. Reads by name can repeat in any order. Reading the whole environment twice leaves the state from the first reading unchanged.
+- **Rejection.** The algebra binds nothing if and only if the ordinary binder reports the arity mismatch, leaving its entry state unchanged. An individual clause attempt would return a non-match. Family dispatch checks the count before trying a clause.
+- **Calls.** Both results hold for the supplied user call and for a user callback. A failure of the body comes after a successful binding and is kept apart from a rejection.
+- **Limits.** For a repeated name the results differ: the algebra binds both occurrences, and production compares them ([NEED-04](constitution.md#law-need-04)). A proof keeps the counterexample. Two collectors are refused at admission, so the theorem does not cover them. The algebra has no structural or literal patterns, callable identities or suspended arguments, and it was not extended.
+
+**The six items of Q-66.** Each was compared again with the ledger and its theorems.
+
+| Item | Result | Qualification |
+| --- | --- | --- |
+| (1) Refinement from `bindArgs` | Proved, E-9 | Distinct names and at most one collector, arbitrary addresses for binding, Ready cells of represented values for the two-way result. A repeated name gives a counterexample |
+| (2) A collector of any length | Allocation proved by `need_level_sources_around_the_collector` for every accepted length and position. Materialization by `collector_success` assumes successful reads, discharged for the cells of E-9 | Other cells can fail (`collector_failure_prefix`). E-11 covers transport along a retained chain with its stated lookup and fuel premises |
+| (3) Callback and direct call | Proved for nonempty counted arguments, E-42 | The ordinary invocation uses the same Ready supply. A written call needs matching formation. An arbitrary suspended argument may carry callable identity or a plan |
+| (4) `E**` and `(E*)*` | Proved for all operands, E-41 | Same completion, semantic error or counted value, and state. Equality of the internal missing-output origin is conditional (`origin_exact`). C# resource charges can differ |
+| (5) View equality | Proved for values: `positional_view_is_shared`, `spread_view_is_the_positional_view` | About values, not about evaluating an expression |
+| (6) The dot call | Proved on the extension route, E-17 | A successful probe selects extension fallback, the receiver is non-spread and the fallback is a name. The written call starts in the post-probe state. Error frames can differ and incomplete runs compare by outcome alone |
+
+**Recommendation.** Close Q-66 under Option B. All three chosen correspondences are proved, and the other items have the theorems above. What the table excludes is outside the algebra, false, or a stated premise, and the ledger keeps it. Formal verification of C# was never part of the option. The decision is the owner's.
+
+**Counts.** Q-66 stays open until that decision, so every Q, PV and X total is unchanged.
+
+Earlier entries of this log, the lineages and the dated notes of the Q-66 row call binding results open on their dates and are unchanged.

@@ -44,7 +44,8 @@ EVIDENCE CATEGORIES (R8/X-13, October 2026). Every theorem here is one of:
   names the production definitions it wraps (or, for the C#-shaped ones, the C# source it
   models — no theorem here proves C# code);
 * the ALGEBRA CORRESPONDENCE `algebra_binder_is_the_production_allocation` — the paper
-  algebra's binder is the production ALLOCATION under its guard, not the binder's result;
+  algebra's binder is the production ALLOCATION under its guard. The separate result on reading
+  the bound cells is in `KatLangArityLaws/BindingResults.lean` (ledger E-9);
 * a TRACE theorem (R3, the submodules `KatLangArityLaws/BinderTrace.lean` and
   `KatLangArityLaws/FamilyDispatch.lean`) — about THE production core (`NeedBinder`, the same
   definitions the production binder and dispatcher are) run in a local interpretation defined
@@ -5170,7 +5171,8 @@ private theorem need_pattern_of_algebra_first_collector (ps : List CoreArityAlge
     `collect` of its slice), and it is defined EXACTLY when the level has at most one collector
     (the X-02 condition) and the production cardinality gate accepts. So a `bindPats` theorem
     of `CoreArityAlgebraProofs.lean` is a theorem about this allocation under that guard. It is
-    NOT a theorem about the production binder's result: the algebra models no repeated-name
+    NOT a theorem about the production binder's result, which `KatLangArityLaws/BindingResults.lean`
+    compares for distinct names, at most one collector and represented values. The algebra models no repeated-name
     constraint (on a head that repeats a name `bindPats` binds every occurrence positionally,
     while the production binder compares them, NEED-04), no structural or literal pattern, and
     no `demandNeed`; with two collectors the production allocation misallocates

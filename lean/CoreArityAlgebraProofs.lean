@@ -772,14 +772,13 @@ exactly the middle supply, then the back captures. Leading, middle, trailing,
 and lone-collecting shapes and empty/singleton/multiple middles are all instances.
 
 The environment is stated structurally (an association list assembled
-positionally), so no name-uniqueness premise is needed: duplicate names in
-this abstract binder simply contribute multiple entries. (Surface KatLang does
-NOT reject duplicate parameter names: the full model's binder treats a repeated
-name as an equality CONSTRAINT over independently supplied values — every
-occurrence supplies its own value, and the binder's repeated-name check (`bindNeedName`) only
-restricts (Q-05) — which the extraction deliberately omits. Through
-`algebra_binder_is_the_production_allocation`, the theorems below describe the production
-ALLOCATION under its guard, never the production binder's result.)
+positionally), so no name-uniqueness premise is needed. Duplicate names in this abstract binder
+simply contribute multiple entries. Production forbids a repetition involving a collector.
+For repeated ordinary names `bindNeedName` requires one callable identity throughout or equal
+counted values throughout the value-only group and retains the first cell (NEED-04).
+Through `algebra_binder_is_the_production_allocation`, the theorems below describe production
+allocation under its guard. For represented values, distinct names and at most one collector,
+`KatLangArityLaws/BindingResults.lean` proves agreement of the binding results (ledger E-9).
 -/
 
 private theorem filter_isCollecting_eq_nil : ∀ {ps : List Pat},

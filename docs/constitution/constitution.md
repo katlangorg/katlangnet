@@ -8208,14 +8208,14 @@ Add((1, 2))
   6. **Source inspection** supports claims made by reading. **Open** claims are specified but unproved.
 - Scope limits on what a theorem establishes:
   - Theorems over the Lean SPECIFICATION functions of C#-only front-end passes, which the evaluator never calls, prove that specification, not the C# passes that decide the elaborated program.
-  - `CoreArityAlgebra` is a non-authoritative extraction. Its connection to production covers allocation alone (E-9).
+  - `CoreArityAlgebra` is a non-authoritative extraction. For distinct names and at most one collector, its argument binder agrees with the production binder on rejected counts and, for Ready cells of represented values, on the names and counted values read back. The allocation theorem also covers repeated names under its cardinality and single-collector conditions. Binding results can differ for repeated names. Multiple collectors at one level fail admission (E-9).
 - The Lean sources use no escape hatch: no `sorry`, `admit`, user `axiom` or `native_decide`. The theorem dependency audits report only `propext`, `Quot.sound` and `Classical.choice`. A successful `lake build` shows that the checked development builds, and nothing more about correspondence. `#eval` output and `-- EXPECTED:` comments are not verification.
 
 **Qualifications**
 - "Lean-modeled" never means "proved correct". Evaluator-level laws that ordinary programs depend on may be only executably checked on finite inputs.
 - Evidence labels in `docs/design/language-rules/` and in dated reports are history unless the ledger confirms them. Where they differ, the ledger is current.
 
-*Evidence.* See [Evaluator and heap](../design/formal-correspondence-ledger.md#evaluator-and-heap) for the production core and state invariants (E-1 to E-5), public admission and execution (E-6), binder premises and allocation (E-8 and E-9), and lazy and canonical values (E-24 and E-25). [E-18](../design/formal-correspondence-ledger.md#e-18-plan-conservativity) covers plan conservativity.
+*Evidence.* See [Evaluator and heap](../design/formal-correspondence-ledger.md#evaluator-and-heap) for the production core and state invariants (E-1 to E-5), public admission and execution (E-6), binder premises and binding results (E-8 and E-9), and lazy and canonical values (E-24 and E-25). [E-18](../design/formal-correspondence-ledger.md#e-18-plan-conservativity) covers plan conservativity.
 
 <a id="law-formal-08"></a>
 

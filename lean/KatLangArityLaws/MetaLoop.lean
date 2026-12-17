@@ -73,11 +73,10 @@ itself), and the finite loop beyond them, are
 proved in `FiniteLoopCorrespondence.lean` (FG-L1: `repeat_arm`, `while_arm`, `repeat_setup_stages`,
 `while_setup_stages`, `repeat_builtin_iff`, `while_builtin_iff`).
 
-NOT claimed (OPEN statements about whole evaluations, not installation facts; executable evidence
-in `MetaLoopGuards.lean` and the regenerated corpora): the rest of
-Q-66 — binder-result refinement (item (1); the dot-funnel item is `DotFunnel.lean`, E-17, `E** ≡ (E*)*` is
-`RepeatedSpreadProduction.lean`, E-41, and callback ≡ direct-call evaluation is `CallbackEvaluation.lean`, E-42) — and anything
-about C# async resolution, cancellation, J7 plan retention or diagnostics (C#-only,
+NOT claimed (executable evidence in `MetaLoopGuards.lean` and the regenerated corpora): the Q-66
+correspondences, which are separate results (the dot funnel is `DotFunnel.lean`, E-17, `E** ≡ (E*)*` is
+`RepeatedSpreadProduction.lean`, E-41, callback ≡ direct-call evaluation is `CallbackEvaluation.lean`, E-42, and binding
+results are `BindingResults.lean`, E-9), and anything about C# async resolution, cancellation, J7 plan retention or diagnostics (C#-only,
 `MetaLoopInterfaceTests`).
 -/
 
