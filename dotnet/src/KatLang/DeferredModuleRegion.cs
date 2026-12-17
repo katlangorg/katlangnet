@@ -52,7 +52,10 @@ namespace KatLang;
 /// changed shares the identity of an earlier elaboration of that declaration it agrees with,
 /// whether the program's own passes, a provisional view among them, or an earlier materialization
 /// gave it and whichever branch a run selected first, and otherwise holds a fresh elaboration
-/// identity linked to the written declaration (<see cref="DeclarationIdentity.Written"/>).
+/// identity linked to the written declaration (<see cref="DeclarationIdentity.Written"/>). A block
+/// of the provisional view that writes a <c>load</c> directive of its own is changed by loading,
+/// so it holds an elaboration identity too, which the loaded block never shares (owner decision
+/// of 2026-12-17, option (b)).
 /// The body then joins a run's program at the selection boundary, where
 /// every run, a run of the root a parse published included, compares it with the occurrences it
 /// admitted and every body it admitted before, the program's copy of a block of the branch with
@@ -214,9 +217,10 @@ internal sealed class DeferredModuleRegion
     internal StaticStructureDeferredContext? Structure { get; private init; }
 
     /// <summary>
-    /// The changed blocks of this provisional view, as identified by detection and resolution. A host may rebuild
-    /// the placeholder or edit its property list in place, so the list the host submits cannot tell a run which
-    /// form a copied identity names. Each pass records its blocks on its own fork before publication. Forks share
+    /// The blocks of this provisional view that hold an elaboration identity, as detection and resolution identified
+    /// them: the blocks they changed and the blocks that loading changes (<see cref="FrontEndElaborations"/>). A host
+    /// may rebuild the placeholder or edit its property list in place, so the list the host submits cannot tell a run
+    /// which form a copied identity names. Each pass records its blocks on its own fork before publication. Forks share
     /// the immutable tail and the blocks already kept by <see cref="MaterializedElaborations"/>.
     /// </summary>
     internal ImmutableStack<Algorithm> ProvisionalBlocks { get; private set; } = ImmutableStack<Algorithm>.Empty;

@@ -10,10 +10,12 @@ public sealed partial class DeclarationAdmissionTests
     // modules it loads were empty, and that view is the only form of the body a host can reach. A block the view changed
     // holds an elaboration identity, linked to the written declaration and shared with every elaboration it agrees with,
     // the later materialization included; a block it left as written keeps the written identity (owner decision of
-    // 2026-12-11, review-log item 6(c), option (b): the rule every front-end pass follows, FrontEndElaborations). So an
-    // unchanged copy of such a block is no second form of the materialized block: it joins and runs as the elaboration it
-    // is. A copy with another written body is a second form of its own identity and is refused where a run selects the
-    // branch (WrittenDeclarations.JoiningBodies).
+    // 2026-12-11, review-log item 6(c), option (b): the rule every front-end pass follows, FrontEndElaborations), unless
+    // loading changes it: a block that writes a `load` directive of its own is the form whose modules are not loaded, and
+    // it holds an elaboration identity of its own, which the loaded form never shares (owner decision of 2026-12-17,
+    // option (b)). So an unchanged copy of any block of the view is no second form of the materialized block: it joins
+    // and runs as the elaboration it is. A copy with another written body is a second form of its own identity and is
+    // refused where a run selects the branch (WrittenDeclarations.JoiningBodies).
 
     private static readonly BranchSite ViewedClause = new(null, "F", 0);
 
@@ -414,27 +416,381 @@ public sealed partial class DeclarationAdmissionTests
         }
     }
 
+    // ----- A BLOCK THAT LOADING CHANGES (owner decision of 2026-12-17, option (b)) ----------------------------------------
+    //
+    // Any block that loading changes holds an elaboration identity of its own, as a block does that any other front-end
+    // pass changes: the form whose modules are not loaded (the view's) and the loaded form are two elaborations of one
+    // written declaration, and they never share an identity. The view's block takes the new identity, so a body at a
+    // deferred branch and the same body at an eagerly loaded position, both loaded, keep sharing theirs.
+
+    private const string SecondLibraryUrl = "https://" + JoinHost + "/b.kat";
+
+    /// <summary>The modules of the loading cases: <c>lib.kat</c> declares <c>X = 41</c>, <c>b.kat</c> <c>Y = 42</c>, <c>other.kat</c> <c>B = 20</c>.</summary>
+    private static TextModules LoadingModules()
+        => new((LibraryUrl, "public X = 41\n"), (SecondLibraryUrl, "public Y = 42\n"), (OtherUrl, "public B = 20\n"));
+
+    /// <summary>The decided program: <c>Q</c> opens the module itself and the view leaves it as written.</summary>
+    private static string LoadingSource(string lastRow)
+        => "Holder = 0\nF(0) = {\n  Q = {\n    " + LoadingOpen + "\n    5\n  }\n  Q\n}\nF(n) = n\n" + lastRow + "\n";
+
+    // Each success here is a single number. Check the flat projection's value as well as its success.
+    private static async Task AssertLoadingOutcome(Route route, Algorithm.User program, string expected)
+    {
+        if (route == Route.FlatAsync && expected.StartsWith("ok ", StringComparison.Ordinal))
+        {
+            var result = await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(program));
+            Assert.True(result.IsOk);
+            Assert.Equal(Literal(expected[3..]), Assert.Single(result.Value));
+            return;
+        }
+
+        Assert.Equal(expected, await RunJoining(route, program));
+    }
+
     /// <summary>
-    /// WHAT THE RULE LEAVES AS IT WAS: a block the view left as written keeps the written identity, and the loader, which is
-    /// no elaborating pass, resolves the <c>load</c> directive such a block writes under that identity. So the materialized
-    /// <c>Q</c>, which opens the module, is another form than the view's <c>Q</c>, whose directive no pass resolved, and an
-    /// unchanged copy of the view's is still refused (review log, 2026-12-12: an open question). A property that is a module
-    /// is replaced by the module when the branch materializes, so nothing of it joins and any copy is admitted.
+    /// A BLOCK THE VIEW LEFT AS WRITTEN THAT WRITES A <c>load</c> DIRECTIVE OF ITS OWN HOLDS AN ELABORATION IDENTITY OF ITS
+    /// OWN. The view leaves <c>Q</c>, which opens a module, and the module property <c>M</c> as written, but loading
+    /// changes both: it resolves <c>Q</c>'s directive and replaces <c>M</c> by the module. So in the view each holds an
+    /// elaboration identity linked to the written declaration and recorded on the region, and the materialized <c>Q</c>,
+    /// whose open target is the module, keeps the written identity: the two forms differ in their open targets and never
+    /// share an identity. An unchanged copy of the view's <c>Q</c> joins and runs as the unloaded form it is, and one with
+    /// another row is refused with the message for its rows. Nothing of <c>M</c> joins, so any copy of it runs.
     /// </summary>
     [Fact]
-    public async Task ABlockTheViewLeftAsWritten_WithADirectiveOfItsOwn_IsJudgedAsBefore()
+    public async Task ABlockTheViewLeftAsWritten_WithADirectiveOfItsOwn_HoldsAnElaborationIdentityOfItsOwn()
     {
         foreach (var route in AsynchronousRoutes)
         {
             var root = await ParsedRoot("Holder = 0\nF(0) = {\n  Q = {\n    " + LoadingOpen + "\n    5\n  }\n  M = load('" + OtherUrl
                 + "')\n  Q + M.B\n}\nF(n) = n\nF(0)\n", new JoinModules().Options);
+            var region = BranchAt(root, ViewedClause).DeferredRegion!;
             var (q, m) = (Viewed(root, "Q"), Viewed(root, "M"));
-            Assert.False(q.Declaration!.IsElaboration);
-            Assert.False(m.Declaration!.IsElaboration);
-            Assert.Equal("illegal " + OpensMessage, await RunJoining(route, Holding(root, q with { })));
-            Assert.Equal(Expected(route, "ok 25"), await RunJoining(route, Holding(root, m with { })));
-            Assert.Equal(Expected(route, "ok 25"), await RunJoining(route, Holding(root, WithRow(m, N(6)))));
+            foreach (var (name, block) in new[] { ("Q", q), ("M", m) })
+            {
+                Assert.True(block.Declaration!.IsElaboration, name);
+                Assert.Same(BlockAt(region.RawBody, name).Declaration, block.Declaration.Written);
+                Assert.Contains(region.ProvisionalBlocks, recorded => ReferenceEquals(recorded.Declaration, block.Declaration));
+            }
+
+            await AssertLoadingOutcome(route, Holding(root, q with { }), "ok 25");
+            var loaded = BlockAt(Evaluated(root, ViewedClause)!, "Q");
+            Assert.Same(BlockAt(region.RawBody, "Q").Declaration, loaded.Declaration);
+            Assert.Equal(DeclarationField.Opens, WrittenDeclarations.Difference(q, loaded));
+            var changed = WithRow(q, N(6));
+            Assert.Equal("illegal " + OutputMessage, await RunJoining(route, Holding(root, changed)));
+            // Genuine changes to the opens and declarations still outrank the changed row, in admission order.
+            Assert.Equal("illegal " + OpensMessage, await RunJoining(route, Holding(root, changed with { Opens = [] })));
+            Assert.Equal("illegal " + DeclarationsMessage, await RunJoining(route,
+                Holding(root, changed with { Opens = [], Properties = [new Property("V", Declaring())] })));
+            await AssertLoadingOutcome(route, Holding(root, m with { }), "ok 25");
+            await AssertLoadingOutcome(route, Holding(root, WithRow(m, N(6))), "ok 25");
         }
+    }
+
+    /// <summary>The decided rows: what the host declares as <c>Holder</c>, the program's last row and the outcome.</summary>
+    public static TheoryData<string, string, string> DecidedLoadingRows => new()
+    {
+        { "unchanged copy", "F(0) + Holder", "ok 10" },
+        { "unchanged copy", "F(0)", "ok 5" },
+        { "unchanged copy", "F(1) + Holder", "ok 6" },
+        { "copy whose row is 6", "F(0) + Holder", "refused" },
+        { "copy whose row is 6", "F(1) + Holder", "ok 7" },
+        { "new block", "F(0) + Holder", "ok 10" },
+    };
+
+    /// <summary>
+    /// THE DECIDED TABLE, on every asynchronous route, with the copy declared as <c>Holder</c> in a copy of the root and by
+    /// an edit of the parsed root in place. The module is <c>public X = 41</c>. An unchanged copy of the view's <c>Q</c> is
+    /// admitted, whether or not the run selects the branch or reads the copy; a copy whose row is 6 is refused where the
+    /// branch is selected, with the message for its rows, and admitted where it is not; a new block with <c>Q</c>'s
+    /// contents runs. A row that selects <c>F(0)</c> fetches the module once, and no other row fetches.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DecidedLoadingRows))]
+    public async Task TheDecidedRows_OfABlockThatLoadingChanges(string holder, string lastRow, string outcome)
+    {
+        string[] fetched = lastRow.Contains("F(0)", StringComparison.Ordinal) ? [LibraryUrl] : [];
+        foreach (var route in AsynchronousRoutes)
+        {
+            foreach (var inPlace in new[] { false, true })
+            {
+                var modules = LoadingModules();
+                var root = await ParsedRoot(LoadingSource(lastRow), modules.Options);
+                var q = Viewed(root, "Q");
+                Assert.True(q.Declaration!.IsElaboration);
+                Algorithm copy = holder switch
+                {
+                    "unchanged copy" => q with { },
+                    "copy whose row is 6" => WithRow(q, N(6)),
+                    _ => new Algorithm.User(null, q.ParameterPatterns, q.Opens, q.Properties, q.Output),
+                };
+                var program = inPlace ? HoldingInPlace(root, copy) : Holding(root, copy);
+                await AssertLoadingOutcome(route, program, outcome == "refused" ? "illegal " + OutputMessage : outcome);
+                Assert.Equal(fetched, modules.Requests);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One shape of a loading change: <see cref="Source"/>, whose last row reads <c>Holder</c>; the block of the view the
+    /// host copies, under <see cref="Path"/> from the branch <c>F(0)</c>; the outcome with an unchanged copy; and a changed
+    /// copy, which is refused with <see cref="ChangedMessage"/> where the branch is selected.
+    /// </summary>
+    public sealed record LoadingChange(string Source, object[] Path, string Outcome, Func<Algorithm, Algorithm> Changed, string ChangedMessage);
+
+    // A property, not a field: the messages are fields of another part of this class, whose initialization order is unspecified.
+    private static Dictionary<string, LoadingChange> LoadingChanges => new()
+    {
+        ["an inner clause opens the module"] = new(
+            "Holder = 0\nF(0) = {\n  Q = {\n    K(0) = {\n      " + LoadingOpen + "\n      5\n    }\n    K(n) = n\n    K(0)\n  }\n  Q\n}\nF(n) = n\nF(0) + Holder\n",
+            ["Q"], "ok 10", block => WithRow(block, N(6)), OutputMessage),
+        // W is a structural forwarding carrier. Its copy holds the view's Q, so the changed copy changes Q's row.
+        ["a block that contains such a block"] = new(
+            "Holder = 0\nF(0) = {\n  W = {\n    Q = {\n      " + LoadingOpen + "\n      5\n    }\n    Q\n  }\n  W\n}\nF(n) = n\nF(0) + Holder\n",
+            ["W"], "ok 10", block => Assert.IsType<Algorithm.Alias>(block) with
+            {
+                Properties = [.. block.Properties.Select(member => member.Name == "Q" ? member.WithValue(WithRow(member.Value, N(6))) : member)],
+            }, OutputMessage),
+        ["a property that is a module"] = new(
+            "Holder = 0\nF(0) = {\n  Q = {\n    T = load('" + LibraryUrl + "')\n    5\n  }\n  Q\n}\nF(n) = n\nF(0) + Holder\n",
+            ["Q"], "ok 10", block => WithRow(block, N(6)), OutputMessage),
+        ["two branches load two modules"] = new(
+            "Holder = 0\nF(0) = {\n  Q = {\n    " + LoadingOpen + "\n    5\n  }\n  Q\n}\nF(1) = {\n  Q = {\n    open '" + SecondLibraryUrl
+            + "'\n    6\n  }\n  Q\n}\nF(n) = n\nF(0) + F(1) + Holder\n",
+            ["Q"], "ok 16", block => WithRow(block, N(6)), OutputMessage),
+        ["a nested block of a nested clause"] = new(
+            "Holder = 0\nF(0) = {\n  K(0) = {\n    Q = {\n      " + LoadingOpen + "\n      5\n    }\n    Q + 0\n  }\n  K(n) = n\n  K(0)\n}\nF(n) = n\nF(0) + Holder\n",
+            ["K", 0, "Q"], "ok 10", block => WithRow(block, N(6)), OutputMessage),
+    };
+
+    public static TheoryData<string> LoadingChangeNames => new(LoadingChanges.Keys);
+
+    /// <summary>
+    /// EVERY SHAPE OF A LOADING CHANGE IS ADMITTED UNCHANGED AND REFUSED CHANGED, on every asynchronous route, with the copy
+    /// made by <c>with</c> and by an edit in place: a block whose inner clause opens the module (refused over its open
+    /// targets before the rule, where the inner branch joins); a block that contains such a block; a block that declares a
+    /// property that is a module (refused over its own declarations before the rule); one of two branches that load two
+    /// modules; and a block inside a clause that the branch defers again. Each copied block holds an elaboration
+    /// identity, which the materialized body does not hold.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LoadingChangeNames))]
+    public async Task EveryShapeOfALoadingChange_IsAdmittedUnchanged_AndRefusedChanged(string name)
+    {
+        var change = LoadingChanges[name];
+        foreach (var route in AsynchronousRoutes)
+        {
+            foreach (var inPlace in new[] { false, true })
+            {
+                foreach (var changed in new[] { false, true })
+                {
+                    var root = await ParsedRoot(change.Source, LoadingModules().Options);
+                    var block = BlockAt(BranchAt(root, ViewedClause), change.Path);
+                    Assert.True(block.Declaration!.IsElaboration, name);
+                    var copy = changed ? change.Changed(block) : block with { };
+                    var program = inPlace ? HoldingInPlace(root, copy) : Holding(root, copy);
+                    await AssertLoadingOutcome(route, program, changed ? "illegal " + change.ChangedMessage : change.Outcome);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A BLOCK THAT LOADING CHANGES IN A LOADED MODULE'S OWN DEFERRED BRANCH is identified alike: the eagerly loaded module
+    /// declares <c>F</c>, whose clause opens another module on demand, and the view's <c>Q</c> there holds an elaboration
+    /// identity, while the module's other declarations keep their written identities. An unchanged copy of <c>Q</c> runs,
+    /// and one with another row is refused where the module's branch is selected.
+    /// </summary>
+    [Fact]
+    public async Task ABlockThatLoadingChanges_InALoadedModulesDeferredBranch_IsIdentifiedAlike()
+    {
+        const string familyUrl = "https://" + JoinHost + "/family.kat";
+        foreach (var route in AsynchronousRoutes)
+        {
+            foreach (var inPlace in new[] { false, true })
+            {
+                var modules = new TextModules((LibraryUrl, "public X = 41\n"),
+                    (familyUrl, "F(0) = {\n  Q = {\n    " + LoadingOpen + "\n    5\n  }\n  Q\n}\nF(n) = n\npublic G(x) = F(x)\n"));
+                var parsed = await ParsedRoot("open '" + familyUrl + "'\nHolder = 0\nG(0) + Holder\n", modules.Options);
+                var module = Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(parsed.Opens)).Algorithm;
+                var q = BlockAt(module, "F", 0, "Q");
+                Assert.True(q.Declaration!.IsElaboration);
+                Assert.False(BlockAt(module, "G").Declaration!.IsElaboration);
+                await AssertLoadingOutcome(route, inPlace ? HoldingInPlace(parsed, q with { }) : Holding(parsed, q with { }), "ok 10");
+                Assert.Equal([familyUrl, LibraryUrl], modules.Requests);
+                var refusing = await ParsedRoot("open '" + familyUrl + "'\nHolder = 0\nG(0) + Holder\n", modules.Options);
+                var copied = BlockAt(Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(refusing.Opens)).Algorithm, "F", 0, "Q");
+                Assert.Equal("illegal " + OutputMessage, await RunJoining(route,
+                    inPlace ? HoldingInPlace(refusing, WithRow(copied, N(6))) : Holding(refusing, WithRow(copied, N(6)))));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A RUN IS REFUSED AFTER ANOTHER RUN MATERIALIZED THE BRANCH: the parsed root's run materializes <c>F(0)</c>, and a
+    /// later run of a root holding a copy of the view's <c>Q</c> with another row is refused where it selects the branch,
+    /// against the same materialization, without another fetch; an unchanged copy then runs, and so does the parsed root
+    /// once an edit in place is undone. The branch is materialized and its module fetched once throughout.
+    /// </summary>
+    [Fact]
+    public async Task ARunIsRefused_AfterAnotherRunMaterializedTheBranch()
+    {
+        foreach (var route in AsynchronousRoutes)
+        {
+            var modules = LoadingModules();
+            var root = await ParsedRoot(LoadingSource("F(0) + Holder"), modules.Options);
+            var region = BranchAt(root, ViewedClause).DeferredRegion!;
+            var q = Viewed(root, "Q");
+            await AssertLoadingOutcome(route, root, "ok 5");
+            Assert.True(region.IsMaterialized);
+
+            Assert.Equal("illegal " + OutputMessage, await RunJoining(route, Holding(root, WithRow(q, N(6)))));
+            await AssertLoadingOutcome(route, Holding(root, q with { }), "ok 10");
+            var properties = Assert.IsAssignableFrom<IList<Property>>(root.Properties);
+            var index = properties.IndexOf(properties.Single(property => property.Name == "Holder"));
+            var original = properties[index];
+            properties[index] = original with { Value = WithRow(q, N(6)) };
+            Assert.Equal("illegal " + OutputMessage, await RunJoining(route, root));
+            properties[index] = original;
+            await AssertLoadingOutcome(route, root, "ok 5");
+            Assert.Equal(1, region.MaterializationAttempts);
+            Assert.Equal([LibraryUrl], modules.Requests);
+        }
+    }
+
+    private static DeferredModuleRegion UnloadedRegion(Algorithm body)
+    {
+        var loader = new ModuleLoader(new DiagnosticBag(), (_, _) => throw new InvalidOperationException("nothing is fetched"));
+        return new DeferredModuleRegion(loader, body, ModuleLoader.LoadContext.PropertyDef, 0, 0, null, []);
+    }
+
+    /// <summary>
+    /// THE UNLOADED FORM IS IDENTIFIED IN A PROVISIONAL VIEW ONLY (<see cref="FrontEndElaborations"/>). There a block the
+    /// pass left as written but that writes a <c>load</c> directive of its own, as an <c>open</c> target, in a row or as an
+    /// alias's target, receives an elaboration identity of its written declaration, shared with an earlier unloaded form
+    /// it agrees with and recorded on the region; a block whose directive is written in a block it holds is no unloaded
+    /// form itself. The next pass keeps the identity the view's block received, and a materialization's view of a branch
+    /// it defers again shares it. A loaded module's content, and a materialization's own body, whose directives are
+    /// resolved, are no provisional view.
+    /// </summary>
+    [Fact]
+    public void AnUnloadedForm_IsIdentifiedInAProvisionalViewOnly()
+    {
+        static Expr Directive() => new Expr.Call(R("load"), OutputBundle.From([new Expr.StringLiteral(LibraryUrl)]));
+        var opening = new Algorithm.User(null, [], [Directive()], [], [N(1)]);
+        var holder = new Algorithm.User(null, [], [], [], [Directive()]);
+        var alias = AliasTo(Directive());
+        var around = new Algorithm.User(null, [], [], [], [new Expr.AlgorithmExpr(opening)]);
+        var region = UnloadedRegion(around);
+        static DeclarationIdentity Identified(FrontEndElaborations table, Algorithm block) => table.Identify(block, block with { }).Declaration!;
+
+        var program = new MaterializedElaborations(conflicting: null, deferredBranchesOnly: true);
+        var detection = program.BeginProgramPass(ModuleUnitPass.Detection, CancellationToken.None);
+        Assert.Same(opening.Declaration, Identified(detection, opening));
+        DeclarationIdentity viewed;
+        using (detection.EnterDeferredBranch(region))
+        {
+            viewed = Identified(detection, opening);
+            Assert.True(viewed.IsElaboration);
+            Assert.Same(opening.Declaration, viewed.Written);
+            Assert.Same(viewed, Identified(detection, opening));
+            foreach (var block in new Algorithm[] { holder, alias })
+            {
+                var identity = Identified(detection, block);
+                Assert.True(identity.IsElaboration);
+                Assert.Same(block.Declaration, identity.Written);
+            }
+
+            Assert.Same(around.Declaration, Identified(detection, around));
+            using (detection.EnterModule())
+                Assert.Same(opening.Declaration, Identified(detection, opening));
+            Assert.Same(viewed, Identified(detection, opening));
+        }
+
+        Assert.Same(opening.Declaration, Identified(detection, opening));
+        Assert.Contains(region.ProvisionalBlocks, recorded => ReferenceEquals(recorded.Declaration, viewed));
+        // Three identities were given: one per distinct unloaded form.
+        Assert.Equal(3, program.RetainedEntries);
+
+        var resolution = program.BeginProgramPass(ModuleUnitPass.Resolution, CancellationToken.None);
+        var detected = opening.WithElaborationIdentity(viewed);
+        using (resolution.EnterDeferredBranch(region))
+            Assert.Same(viewed, resolution.Identify(detected, detected with { }).Declaration);
+
+        var materialization = program.BeginPass(ModuleUnitPass.Detection, CancellationToken.None);
+        Assert.Same(opening.Declaration, Identified(materialization, opening));
+        using (materialization.EnterDeferredBranch(region))
+            Assert.Same(viewed, Identified(materialization, opening));
+        Assert.Equal(3, program.RetainedEntries);
+    }
+
+    [Fact]
+    public void CheckingForAnUnloadedForm_FollowsSharedExpressionsWithoutEnteringNestedBlocks()
+    {
+        var nested = new Algorithm.User(null, [], [Call("load", new Expr.StringLiteral(LibraryUrl))], [], [N(1)]);
+        var shared = new Expr.AlgorithmExpr(nested);
+        var plain = new Algorithm.User(null, [], [], [], [shared, shared]);
+        var directive = new Expr.DotCall(nested.Opens[0], "Member");
+        var first = new Algorithm.User(null, [], [], [], [shared, directive, N(1)]);
+        var second = new Algorithm.User(null, [], [], [], [directive]);
+        var region = UnloadedRegion(plain);
+        var pass = new FrontEndElaborations(conflicting: null);
+        using var view = pass.EnterDeferredBranch(region);
+        Assert.Same(plain, pass.Identify(plain, plain));
+        Assert.True(pass.Identify(first, first).Declaration!.IsElaboration);
+        Assert.True(pass.Identify(second, second).Declaration!.IsElaboration);
+        Assert.Same(plain, pass.Identify(plain, plain));
+    }
+
+    /// <summary>Repeated edges still cost work even when every lookup after the first hits the directive memo.</summary>
+    [Fact]
+    public void CheckingForAnUnloadedForm_ObservesCancellationAcrossSharedOpenTargets()
+    {
+        var opens = Enumerable.Repeat<Expr>(R("A"), AstStructuralPreflight.CancellationCheckpointEdges).ToArray();
+        var block = new Algorithm.User(null, [], opens, [], [N(1)]);
+        var region = UnloadedRegion(block);
+        using var cancelled = new CancellationTokenSource();
+        var pass = new FrontEndElaborations(conflicting: null, cancellationToken: cancelled.Token);
+        using var view = pass.EnterDeferredBranch(region);
+        cancelled.Cancel();
+        var error = Assert.Throws<OperationCanceledException>(() => pass.Identify(block, block));
+        Assert.Equal(cancelled.Token, error.CancellationToken);
+        Assert.Empty(region.ProvisionalBlocks);
+    }
+
+    /// <summary>
+    /// COMPARING COPIES OF UNLOADED FORMS STAYS LINEAR. A branch body of n blocks, each opening the module itself: the run
+    /// of the parsed root compares nothing, and with one unchanged copy of every block each copy is compared once, with
+    /// the view's block of its identity, never with every block, and every further block adds the same nodes.
+    /// </summary>
+    [Fact]
+    public async Task ComparingCopiesOfUnloadedForms_IsLinear()
+    {
+        static async Task<(FrontEndTraversalObservations Plain, FrontEndTraversalObservations Copied)> Walk(int blocks)
+        {
+            var source = new StringBuilder("F(0) = {\n");
+            for (var block = 1; block <= blocks; block++)
+                source.Append($"  Q{block} = {{\n    {LoadingOpen}\n    {block}\n  }}\n");
+            source.Append("  Q1 + Q").Append(blocks).Append("\n}\nF(n) = n\nF(0)\n");
+            var root = await ParsedRoot(source.ToString(), new JoinModules().Options);
+            var (plain, copied) = (new FrontEndTraversalObservations(), new FrontEndTraversalObservations());
+            var value = $"ok {1 + blocks}";
+            Assert.Equal(value, await RunJoining(Route.ForcedTwin, root, plain));
+            var copies = root with
+            {
+                Properties = [.. root.Properties, .. Enumerable.Range(1, blocks).Select(block
+                    => new Property($"C{block}", Viewed(root, $"Q{block}") with { }))],
+            };
+            Assert.Equal(value, await RunJoining(Route.ForcedTwin, copies, copied));
+            return (plain, copied);
+        }
+
+        var (small, middle, large) = (await Walk(8), await Walk(16), await Walk(32));
+        Assert.Equal((0L, 0L), (small.Plain.JoiningBodyOccurrenceComparisons, large.Plain.JoiningBodyOccurrenceComparisons));
+        Assert.Equal((8L, 16L, 32L), (small.Copied.JoiningBodyOccurrenceComparisons, middle.Copied.JoiningBodyOccurrenceComparisons,
+            large.Copied.JoiningBodyOccurrenceComparisons));
+        Assert.Equal((middle.Copied.JoiningBodyNodes - small.Copied.JoiningBodyNodes) * 2, large.Copied.JoiningBodyNodes - middle.Copied.JoiningBodyNodes);
+        Assert.Equal((middle.Plain.JoiningBodyNodes - small.Plain.JoiningBodyNodes) * 2, large.Plain.JoiningBodyNodes - middle.Plain.JoiningBodyNodes);
     }
 
     /// <summary>

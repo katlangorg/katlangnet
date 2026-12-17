@@ -801,6 +801,15 @@ public class MaintainedDocumentationConsistencyTests
             @"\bmaterializations\s+keep\s+(?:the|their)\s+written(?:\s+identit(?:y|ies)\b|\s*$)|\bneither\s+do\s+(?:its\s+materializations|the\s+passes\s+of\s+its)\b|\beven\s+an\s+unchanged\s+copy\b|\bunchanged\s+where\s+the\s+placeholder's\s+provisional\s+view\s+elaborated\b",
             "a parsed program's materializations keeping their written identities, or an unchanged copy of a block that a placeholder's provisional view changed refused (superseded by the owner decision of 2026-12-11 on provisional views, option (b): a changed block holds an elaboration identity in every elaboration of a deferred branch, and a copy is held to the form its own identity names)"
         },
+        // A BLOCK THAT LOADING CHANGES HOLDS AN ELABORATION IDENTITY OF ITS OWN (owner decision of 2026-12-17, option (b);
+        // C# only): a block of a provisional view that writes a `load` directive of its own is the form whose modules are
+        // not loaded, so it holds an elaboration identity that the loaded form never shares, and an unchanged copy of it
+        // runs. So no current text says that such a block is the exception, or that a host's copy of such a block is refused
+        // whether or not the host changed it.
+        {
+            @"\bcopy\s+of\s+the\s+view's\s+(?:\S+\s+)?is\s+(?:still\s+)?refused\b|\bdirective\s+of\s+its\s+own\s+is\s+the\s+exception\b|\bis\s+refused,\s+changed\s+or\s+not\b|\bstill\s+refused\s+unchanged\b",
+            "an unchanged copy of a view's block that writes a `load` directive of its own refused where the branch is selected (superseded by the owner decision of 2026-12-17, option (b): a block that loading changes holds an elaboration identity of its own, which the loaded form never shares)"
+        },
         // A CHAIN OF `.Algorithm` LINKS NESTS ONE EVALUATION PER LINK (owner decision of 2026-12-11, option (c); C#
         // host-stack safety): since owner decision C2-1 no route decision projects, so using a chain of runtime links
         // projects each link's binding cell inside the previous link's, and the chain needs host stack in proportion to

@@ -93,7 +93,8 @@ internal enum DeclarationField
 /// Its front-end run identifies its elaborations as the program's admission run identified the program's
 /// (<see cref="FrontEndElaborations"/>, sharing <see cref="MaterializedElaborations"/> with the provisional views of the
 /// program's deferred branches and with its other materializations), so a block that the body's binding region, or the
-/// module it loaded, elaborated differently holds an identity of its own; and the run that selects the branch compares
+/// module it loaded, elaborated differently holds an identity of its own, and so does the view's form of a block that
+/// loading changes; and the run that selects the branch compares
 /// the body with the occurrences it admitted, with every body that joined it before and, where the program holds a copy
 /// of one of the branch's blocks, that copy with the form its identity names (<see cref="JoiningBodies"/>), with
 /// admission's messages and rank order, before evaluating it.</para>
@@ -333,9 +334,10 @@ internal static class WrittenDeclarations
     /// defers again. Of the two comparisons the conflict of the lower rank is reported, the written one first.</para>
     /// <para><b>A host's copy of a block of the branch</b> (owner decision of 2026-12-11, review-log item 6(c), option
     /// (b)). A host reaches the blocks of a deferred branch only through its placeholder, whose content is the branch's
-    /// PROVISIONAL VIEW, and a copy of a block keeps the block's identity. Where the view or the materialization changed
-    /// the block, the two hold different identities (<see cref="FrontEndElaborations"/>), so the joined body does not
-    /// hold the copy's. The copy is then held to the form ITS OWN identity names, when a body that holds a block of the
+    /// PROVISIONAL VIEW, and a copy of a block keeps the block's identity. Where the view, the materialization or loading
+    /// changed the block (a block of the view that writes a <c>load</c> directive of its own: owner decision of
+    /// 2026-12-17, option (b)), the two hold different identities (<see cref="FrontEndElaborations"/>), so the joined body
+    /// does not hold the copy's. The copy is then held to the form ITS OWN identity names, when a body that holds a block of the
     /// same written declaration joins: a copy under an elaboration identity to the block of the view
     /// (<see cref="ViewedElaborations"/>), and a copy under the written identity to the block as the branch's raw body
     /// writes it. An unchanged copy agrees, joins and runs as the elaboration it is; a changed one is a second form of
@@ -352,7 +354,7 @@ internal static class WrittenDeclarations
     /// walk of the run visited (a module view every body splices is walked once, and so is a raw body two branches
     /// share), and each new occurrence is compared once with the first occurrence of its identity under one
     /// <see cref="WrittenAgreement"/>: near-linear in the program and the bodies, however many join. A program that holds
-    /// no elaboration identity reads no provisional block. Otherwise the run reads the changed blocks recorded on each
+    /// no elaboration identity reads no provisional block. Otherwise the run reads the identified blocks recorded on each
     /// region once, without entering any placeholder. It walks a raw body for a copy only when the program holds the
     /// written identity of a block the joined body holds another elaboration of. The walks observe the run's token like
     /// admission's scan.</para>
@@ -396,7 +398,7 @@ internal static class WrittenDeclarations
             bodies._program.Reported = null;
             observations?.RecordJoiningBodyNodes(bodies._visited.Count);
             observations?.RecordJoiningBodyOccurrenceComparisons(bodies._program.Comparisons);
-            // Only a program that holds an elaboration identity can hold a copy of a block that a provisional view changed.
+            // Only a program that holds an elaboration identity can hold a copy of a block that a provisional view identified.
             if (bodies._program.HoldsElaborations)
             {
                 bodies._viewed = new(bodies._program);
@@ -536,7 +538,7 @@ internal static class WrittenDeclarations
             return rawNodes;
         }
 
-        // Reads the regions' records of changed blocks, for a program that can hold copies of those blocks.
+        // Reads the regions' records of identified blocks, for a program that can hold copies of those blocks.
         private void ReadViews(List<Algorithm> placeholders)
         {
             if (_viewed is null || placeholders.Count == 0)
@@ -583,7 +585,7 @@ internal static class WrittenDeclarations
             private readonly HashSet<DeferredModuleRegion> _visited = new(ReferenceEqualityComparer.Instance);
             private readonly Dictionary<DeclarationIdentity, List<DeclarationIdentity>> _waiting = [];
 
-            /// <summary>Indexes the changed blocks held by this program. Returns the number of records read.</summary>
+            /// <summary>Indexes the identified blocks held by this program. Returns the number of records read.</summary>
             internal int Read(List<Algorithm> placeholders, ValidationWork? work)
             {
                 var records = 0;
@@ -1626,8 +1628,8 @@ internal readonly record struct DeclarationPair(Algorithm First, Algorithm Next)
 /// publishes, memoizes or embeds it:
 /// <list type="bullet">
 /// <item>An elaboration that is its SOURCE's written declaration (<see cref="WrittenDeclarations.Same"/>; the source is
-/// what the pass elaborated) keeps its source's identity.</item>
-/// <item>An elaboration that changed what its source wrote receives an ELABORATION IDENTITY of the same written
+/// what the pass elaborated) keeps its source's identity unless it is the unloaded form described below.</item>
+/// <item>An elaboration changed by the pass or by loading receives an ELABORATION IDENTITY of the same written
 /// declaration (<see cref="DeclarationIdentity.NewElaboration"/>, <see cref="Algorithm.WithElaborationIdentity"/>):
 /// the identity of the earlier changed elaboration of that declaration it agrees with, whichever one that is, and a
 /// fresh one only when it agrees with none.</item>
@@ -1659,9 +1661,11 @@ internal readonly record struct DeclarationPair(Algorithm First, Algorithm Next)
 /// (<see cref="WrittenDeclarations.Difference"/>). One that changed is then compared with the one distinct elaboration
 /// its declaration has so far; once a declaration has two or more, with those of them that share its FINGERPRINT
 /// (<see cref="WrittenDeclarations.Fingerprints"/>), which is one fingerprint and, collisions aside, at most one
-/// comparison. So the work is near-linear in what the pass produces however many distinct elaborations a declaration
-/// has, and it observes the operation's cancellation. A pass keeps this table only when its output can hold one
-/// declaration twice (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>,
+/// comparison. In a provisional view an elaboration that agrees with its source is also asked whether it writes a
+/// <c>load</c> directive of its own: its own expressions are read, outside the blocks written there, each node once per
+/// pass however many blocks share it. So the work is near-linear in what the pass produces however many distinct
+/// elaborations a declaration has, and it observes the operation's cancellation. A pass keeps this table only when its
+/// output can hold one declaration twice (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>,
 /// <see cref="WrittenDeclarations.StandaloneElaborations"/>) or when the program holds a deferred branch
 /// (<see cref="StaticStructureOperation.HoldsDeferredRegions"/>). Any other program, a parsed one included, holds each
 /// declaration once and elaborates it once, so its passes give no identity and compare nothing.</para>
@@ -1673,7 +1677,16 @@ internal readonly record struct DeclarationPair(Algorithm First, Algorithm Next)
 /// of a block of the view (<c>Q = { A + 1 }</c> becomes <c>Q(A)</c>) and none of the materialized block. Both are
 /// identified by this rule (owner decisions of 2026-12-09, option 1, and of 2026-12-11, review-log item 6(c), option
 /// (b)): a block an elaboration changed holds an identity of its own, linked to the written declaration and shared with
-/// every elaboration it agrees with, and a block it left as written keeps the written identity. The materialization's
+/// every elaboration it agrees with, and a block it left as written keeps the written identity unless loading changes it.
+/// <b>A block that loading changes</b> (owner decision of 2026-12-17, option (b)): a block of a provisional view that
+/// writes a <c>load</c> directive of its own, as an <c>open</c> target, in a row or as an alias's target, is the form
+/// whose modules are not loaded, and loading changes it as surely as a pass would: the module loader resolves the
+/// directive, under the written identity, before the materialization's passes run. So in a provisional view such a block
+/// holds an elaboration identity even where the view left it as written (<see cref="Identify"/>), shared with every
+/// unloaded form it agrees with, and the loaded form, whose directive is the module, never agrees with it: the two are
+/// two elaborations of one written declaration and never share an identity. The blocks around it then differ by this
+/// rule. The loaded form keeps what the materialization's passes give it, so a body at a deferred branch and the same
+/// body at an eagerly loaded position, both loaded, still share their identities. The materialization's
 /// passes read the distinct elaborations the same pass of the program's own elaboration, its provisional views
 /// included, and of its earlier materializations gave an identity (<see cref="MaterializedElaborations"/>). So a
 /// materialized block shares the identity of the view's block it agrees with, the materializations of one written body
@@ -1740,12 +1753,12 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
     }
 
     /// <summary>
-    /// <paramref name="elaboration"/>, the pass's elaboration of <paramref name="source"/>, under its declaration identity:
-    /// unchanged when it is its source's written declaration, or when the input already holds its declaration in two
-    /// written forms; otherwise a copy under the identity of the earlier changed elaboration of that declaration it
-    /// agrees with, or under a fresh elaboration identity of the same written declaration when it agrees with none. A
-    /// builtin and a deferred placeholder are returned unchanged: neither is an occurrence of a declaration. So is
-    /// everything the pass elaborates outside a deferred branch when the table identifies those only.
+    /// Gives <paramref name="elaboration"/> the identity of an agreeing elaboration of <paramref name="source"/>,
+    /// or a fresh identity if none agrees. A change by loading counts like a change by this pass. In a provisional
+    /// view a block that writes its own <c>load</c> directive therefore receives an elaboration identity even if the
+    /// pass left it as written. Otherwise unchanged blocks keep their identities, as do conflicting host declarations.
+    /// Builtins and deferred placeholders are no occurrences of a declaration. A table that identifies only deferred
+    /// branches also leaves everything outside them unchanged.
     /// </summary>
     internal T Identify<T>(Algorithm source, T elaboration) where T : Algorithm
     {
@@ -1753,7 +1766,9 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
             || elaboration.Declaration is not { } declaration || !ReferenceEquals(declaration, source.Declaration))
             return elaboration;
         // The host's own change of a written declaration keeps its identity: admission refuses what of it the passes keep.
-        if (conflicting?.Contains(declaration) == true || WrittenDeclarations.Same(source, elaboration, _fingerprints.Work))
+        if (conflicting?.Contains(declaration) == true)
+            return elaboration;
+        if (WrittenDeclarations.Same(source, elaboration, _fingerprints.Work) && !IsUnloadedForm(declaration, elaboration))
             return elaboration;
 
         // At most one kept elaboration agrees: the two tables hold one per identity, and no two of them agree.
@@ -1771,6 +1786,65 @@ internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? co
         _provisional?.RecordProvisionalBlock(identified);
         return identified;
     }
+
+    // Whether `elaboration`, which the pass left as its source wrote it, is the UNLOADED FORM of its written declaration:
+    // in a provisional view, a block that still holds its written identity and writes a `load` directive of its own.
+    // Loading changes that block, so the view's form and the loaded form are two elaborations of one written declaration.
+    private bool IsUnloadedForm(DeclarationIdentity declaration, Algorithm elaboration)
+        => _provisional is not null && !declaration.IsElaboration && WritesLoadDirective(elaboration);
+
+    // Whether `block` writes a `load` directive of its own: in one of its own `open` targets, its rows or, for a callable
+    // alias, its target, outside the blocks written there, which are declarations of their own (a member's directive is
+    // the member's own, and the block that declares it differs from its loaded form in that member's identity).
+    private bool WritesLoadDirective(Algorithm block)
+    {
+        var opens = block.Opens;
+        for (var index = 0; index < opens.Count; index++)
+        {
+            if (HoldsLoadDirective(opens[index]))
+                return true;
+        }
+
+        // Algorithm.Output includes an alias's target and is empty for a family.
+        return HoldsLoadDirective(block.Output);
+    }
+
+    // Visit one edge at a time, including a repeated edge to a memoized node. Each frame resumes after its
+    // last child. A positive answer belongs to every ancestor still on the stack, so no sibling is needed.
+    // The preflight excludes cycles and a nested block is identified separately.
+    private bool HoldsLoadDirective(object root)
+    {
+        var known = _directives ??= new(ReferenceEqualityComparer.Instance);
+        var pending = _directivePending ??= new();
+        pending.Clear();
+        pending.Push((root, 0));
+        var found = false;
+        while (pending.TryPop(out var frame))
+        {
+            _fingerprints.Work?.Step();
+            var (node, next) = frame;
+            if (next == 0)
+            {
+                if (known.TryGetValue(node, out found))
+                    continue;
+                found = node is Expr expression && expression.TryGetUnresolvedLoadArguments(out _);
+            }
+
+            if (!found && node is not Expr.AlgorithmExpr && AstStructuralPreflight.TryGetChild(node, next, out var child))
+            {
+                pending.Push((node, next + 1));
+                pending.Push((child, 0));
+                continue;
+            }
+
+            known.Add(node, found);
+        }
+
+        return found;
+    }
+
+    private Dictionary<object, bool>? _directives;
+    private Stack<(object Node, int NextChild)>? _directivePending;
 }
 
 /// <summary>
@@ -1895,7 +1969,9 @@ internal sealed class ElaborationClasses
 /// change there holds an elaboration identity like any other and is kept here with the rest: a materialized block that
 /// agrees with it shares its identity, which is then the identity a host's copy of that placeholder block carries, and
 /// one that differs is held against the others and receives an identity of its own, so the host's copy is no second
-/// form of it.</para>
+/// form of it. So does a block there that writes a <c>load</c> directive of its own, which loading changes (owner
+/// decision of 2026-12-17, option (b); <see cref="FrontEndElaborations"/>): an unloaded form agrees only with unloaded
+/// forms, so a later view of the same body shares its identity and the loaded block never does.</para>
 /// <para><b>The host's own change</b> of a declaration the admitted tree holds in two written forms keeps its identity,
 /// as in an admission run: <paramref name="conflicting"/> is the admission operation's
 /// (<see cref="StaticStructureOperation.ConflictingDeclarations"/>). A change that a deferred branch's body holds is not

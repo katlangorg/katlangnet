@@ -46,7 +46,8 @@ namespace KatLang.Evaluation;
 /// program's elaboration stands in for the walk. A program's provisional views and its materializations are identified
 /// as admission identifies its elaborations (<see cref="MaterializedElaborations"/>), so a body that differs only
 /// because its binding region, or the module it loaded, elaborated it differently holds an identity of its own and is no
-/// conflict with another elaboration, a host's copy of the view's block included. A copy a host changed is compared
+/// conflict with another elaboration, a host's copy of the view's block included, and so does a block of the view that
+/// loading changes (one that writes a <c>load</c> directive of its own). A copy a host changed is compared
 /// with the block its own identity names, the view's or the raw body's. For a program that repeats a declaration the
 /// branch's raw body is compared with the host's other written forms of the declarations it holds
 /// (<see cref="WrittenDeclarations.WrittenForms"/>), which is where a host's change of a declaration that a deferred
