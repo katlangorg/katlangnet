@@ -52,7 +52,7 @@ private theorem mem_or_unchanged (stop : Stop) (n : Nat) (child : EvalCall) (t b
     its full state, the child's history is part of the parent's, even when the child exhausts fuel. -/
 private theorem child_entries (stop : Stop) (n : Nat) (parent child : EvalCall) (s t : EvalState) (proceed : stop parent s = false)
     (h : ∀ bad, (evalStep (override (BreakpointReplay.openBreakAt stop n) child t bad) parent).runState s =
-      (.error .fuelExhausted, bad)) :
+      (.incomplete, bad)) :
     (history stop n child t).entries ⊆
       (history stop (n + 1) parent s).entries := by
   intro e he
@@ -111,7 +111,6 @@ theorem written_prefix (arg : Expr) (n : Nat) (hn : ∀ name, arg ≠ .param nam
     simp only [show openExprName callee = "count" by simp [callee, openExprName]]
     change (withCtx (CtxMsg.call callee) (answer (resolved arg))).runState EvalState.empty = _
     rw [CallPlan.withCtx_run, override_at]
-    rfl
   apply child_entries firstUncovered (n + 11) (resolved arg) dispatch _ (writtenState arg) rfl
   · intro bad
     let answer := override (BreakpointReplay.openBreakAt firstUncovered (n + 11)) dispatch (writtenState arg) bad
@@ -125,7 +124,6 @@ theorem written_prefix (arg : Expr) (n : Nat) (hn : ∀ name, arg ≠ .param nam
   · intro bad
     rw [applyBuiltinCounted_sequence _ _ {} rfl, withNestedMissingOutput,
       EvalM.bind_runState, HeapInsertionBinderExits.evalAttempt_run, override_at]
-    rfl
   apply child_entries firstUncovered (n + 8) sequenceCall (binder arg) _ (writtenState arg) rfl
   · intro bad
     obtain ⟨k, hk⟩ := applyBuiltinCountedSequence_binder

@@ -30,10 +30,10 @@ namespace KatLang.BooleanOperands
 
 /-- The production reading, except that the operand `v` stops the run in the state `mark`. -/
 def stopAt (v : Result) (mark : EvalState) : View := fun w =>
-  if w == v then ⟨fun _ => (.error .fuelExhausted, mark)⟩ else live w
+  if w == v then ⟨fun _ => (.incomplete, mark)⟩ else live w
 
 theorem stopAt_self (v : Result) (mark : EvalState) :
-    stopAt v mark v = ⟨fun _ => (.error .fuelExhausted, mark)⟩ := by
+    stopAt v mark v = ⟨fun _ => (.incomplete, mark)⟩ := by
   simp [stopAt]
 
 theorem stopAt_other {v w : Result} (h : w ≠ v) (mark : EvalState) : stopAt v mark w = live w := by
@@ -42,7 +42,7 @@ theorem stopAt_other {v w : Result} (h : w ≠ v) (mark : EvalState) : stopAt v 
 /-- The computation `f` hands `v` to the truth view when it runs from `s`: a breakpoint there stops it, for
     every state the breakpoint leaves. -/
 def SuppliedBy {α : Type} (f : View → EvalM α) (s : EvalState) (v : Result) : Prop :=
-  ∀ mark, (f (stopAt v mark)).runState s = (.error .fuelExhausted, mark)
+  ∀ mark, (f (stopAt v mark)).runState s = (.incomplete, mark)
 
 /-- **THE OPERAND `v` IS SUPPLIED TO THE TRUTH VIEW** by the body of the request `c` from `s`, over the
     recursive answer `rec`. -/
@@ -74,6 +74,7 @@ theorem asked_answering (view : View) : asked (answering view) = view := by
   cases o with
   | error e => rfl
   | ok x => simp only [decode_encode]
+  | incomplete => rfl
 
 macro "checks_dialogue" : tactic =>
   `(tactic| without_info_trees
@@ -201,7 +202,7 @@ theorem uncanonicalState_not_cinv : ¬ CInv uncanonicalState := fun h =>
   canon_seq_length (h.cell (a := 0) rfl).1.1 rfl
 
 /-- One answer does not end in every state a breakpoint can choose. -/
-theorem not_every_mark {α : Type} (r : Answer α) : ¬ ∀ mark, r = (.error .fuelExhausted, mark) := fun h => by
+theorem not_every_mark {α : Type} (r : Answer α) : ¬ ∀ mark, r = (.incomplete, mark) := fun h => by
   have heq : ({} : EvalState) = uncanonicalState :=
     (congrArg Prod.snd (h {})).symm.trans (congrArg Prod.snd (h uncanonicalState))
   exact uncanonicalState_not_cinv (heq ▸ cinv_default)
@@ -222,7 +223,7 @@ theorem run_agrees {view : View} {α : Type} : ∀ d : Dialogue α,
 
 /-- A breakpoint at `v` stops a dialogue exactly when the dialogue checks `v`. -/
 theorem mem_operandsOf_iff {α : Type} (v : Result) : ∀ d : Dialogue α,
-    v ∈ operandsOf d ↔ ∀ mark, d.run (answering (stopAt v mark)) = (.error .fuelExhausted, mark)
+    v ∈ operandsOf d ↔ ∀ mark, d.run (answering (stopAt v mark)) = (.incomplete, mark)
   | .done r => ⟨fun h => (by cases h), fun h => absurd h (not_every_mark r)⟩
   | .ask c s k => by
     have ih := mem_operandsOf_iff v (k ((answering live c).runState s))
@@ -231,7 +232,7 @@ theorem mem_operandsOf_iff {α : Type} (v : Result) : ∀ d : Dialogue α,
       rcases question_cases c with ⟨w, rfl⟩ | ⟨hn, _⟩
       · obtain rfl : v = w := by simpa [operandOf] using hc
         have hstop : (answering (stopAt v mark) (.invokeCallReferenceValue v)).runState s =
-            (.error .fuelExhausted, mark) := by
+            (.incomplete, mark) := by
           show (encode <$> stopAt v mark v).runState s = _
           rw [stopAt_self]; rfl
         simp only [Dialogue.run, hstop]; rfl
@@ -281,7 +282,7 @@ theorem evalFuel_recCanon : ∀ n, RecCanon (evalFuel n)
   | 0 => fun _ _ _ _ => ⟨cinv_default, fun _ h => by cases h⟩
   | Nat.succ n => fun c hc s hs => by
     rw [evalFuel_succ]
-    by_cases h : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases h : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s h]; exact ⟨cinv_default, fun _ h => by cases h⟩
     · rw [normalize_of_complete _ s h]; exact evalStep_canon _ (evalFuel_recCanon n) c hc s hs
 

@@ -18,7 +18,7 @@ namespace KatLang.BodyAdmissionGuards
 def ctx0 : EvalCtx := { callStack := [preludeAlg] }
 
 /-- One production run from the empty state. -/
-def run {α : Type} (m : EvalM α) : Except Error α × EvalState := m.runState EvalState.empty
+def run {α : Type} (m : EvalM α) : EvalOutcome α × EvalState := m.runState EvalState.empty
 
 /-- The four production readers of one body: each one's outcome AND exit state, rendered exactly. -/
 def readers (a : Algorithm) : List String :=
@@ -30,7 +30,7 @@ def readers (a : Algorithm) : List String :=
 /-- Every reader fails with exactly `e` and leaves the entry state unchanged: nothing was entered,
     read, recorded or published. (An error renders the same whatever the reader's result type.) -/
 def refusedAtEntry (a : Algorithm) (e : Error) : Bool :=
-  readers a == List.replicate 4 (reprStr ((Except.error e : Except Error Unit), EvalState.empty))
+  readers a == List.replicate 4 (reprStr ((EvalOutcome.error e : EvalOutcome Unit), EvalState.empty))
 
 /-! ## 1. The admission (host-built bodies) -/
 
@@ -58,7 +58,7 @@ def family : Algorithm := .conditional none [] [⟨.litInt 0, alg [] [] [] [.num
 
 -- From a LATER entry state: one `tick()` already ran; the bare read leaves the counter at 1.
 #guard reprStr (run (do let _ ← runTick; evalAlgOutputPreparedCore (.builtin .tickBuiltin) ctx0 [])).1 ==
-  reprStr ((Except.error (bareBuiltinError .tickBuiltin) : Except Error Unit))
+  reprStr ((EvalOutcome.error (bareBuiltinError .tickBuiltin) : EvalOutcome Unit))
 #guard (run (do let _ ← runTick; evalAlgOutputPreparedCore (.builtin .tickBuiltin) ctx0 [])).2.tickCounter == 1
 -- CONTROL: the actual invocation is the builtin dispatch, which runs the primitive.
 #guard (run (applyBuiltinCounted .tickBuiltin [] ctx0 [])).2.tickCounter == 1
@@ -75,14 +75,14 @@ def paramBody : Algorithm := alg ["x"] [] [] [.num 1, .boolLiteral true]
 def preparedIs (a : Algorithm) (value : Result) (emitted : Nat) (slots : List Result) : Bool :=
   match (run (evalAlgOutputPreparedCore a ctx0 [])).1 with
   | .ok p => p.counted.1 == value && p.counted.2 == emitted && p.outputSlots == slots
-  | .error _ => false
+  | _ => false
 
 /-- A slot reader: the slot list. -/
 def slotsIs (read : Algorithm → EvalCtx → ValEnv → EvalM (List Result)) (a : Algorithm)
     (slots : List Result) : Bool :=
   match (run (read a ctx0 [])).1 with
   | .ok xs => xs == slots
-  | .error _ => false
+  | _ => false
 
 def seq12 : Result := .sequenceValue [.atom 1, .atom 2]
 

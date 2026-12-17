@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algPrivate publicProp runResultM Algorithm Error Result EvalState)
+open KatLang (alg algWithParameters algPrivate publicProp runResultM Algorithm Error Result EvalState EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ def aoRoot (out : List KatLang.Expr) : KatLang.Expr :=
 /-- The outcome of a run AND the binding contexts it opened, kept for a FAILED
     run too: `runResultM` from the empty state, read without discarding the
     state (as `evalAttempt` does). -/
-def runWithContexts (e : KatLang.Expr) : Except Error Result × Nat :=
+def runWithContexts (e : KatLang.Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM e).runState EvalState.empty
   (result, state.nextBindingContext - 1)
 
@@ -119,13 +119,13 @@ def aoContexts (out : List KatLang.Expr) : Nat :=
 def aoFailsWithDivByZero (out : List KatLang.Expr) : Bool :=
   match (runWithContexts (aoRoot out)).fst with
   | .error err => innermostIsDivByZero err
-  | .ok _ => false
+  | _ => false
 
 /-- The run of these rows succeeds with `expected`. -/
 def aoSucceedsWith (out : List KatLang.Expr) (expected : Result) : Bool :=
   match (runWithContexts (aoRoot out)).fst with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 def callOf (callee : String) (args : List KatLang.Expr) : KatLang.Expr :=
   .call (resolve callee) args
@@ -166,7 +166,7 @@ def callOf (callee : String) (args : List KatLang.Expr) : KatLang.Expr :=
 --    production writer and were retired on 2026-10-13 (their guards
 --    `readOfAlgorithmOnlyBinding` and the algorithm half of `readOfValuedBinding`
 --    with them). C#: `ParameterReadFallbackTests`.
-def readOfValuedBinding : Except Error Result :=
+def readOfValuedBinding : EvalOutcome Result :=
   let ctx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
   KatLang.runEvalM (KatLang.eval (param "x") ctx [("x", .atom 7)])
 
@@ -174,7 +174,7 @@ def readOfValuedBinding : Except Error Result :=
   | .ok (.atom 7) => true
   | _ => false
 
-def readOfUnboundParameter : Except Error Result × Nat :=
+def readOfUnboundParameter : EvalOutcome Result × Nat :=
   let ctx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
   let (result, state) := (KatLang.eval (param "x") ctx []).runState EvalState.empty
   (result, state.nextBindingContext)
@@ -215,7 +215,7 @@ def readOfUnboundParameter : Except Error Result × Nat :=
 -- demanding the parameterized property `Inc` with zero arguments, at the call.
 #guard match (runWithContexts (aoRoot [callOf "Plus" [resolve "Inc", num 5]])).fst with
   | .error err => innermostIsArityMismatch 1 0 err && hasContext "while evaluating property Inc" err
-  | .ok _ => false
+  | _ => false
 
 -- 8. An EXPLICIT invocation of the forwarded callable is still a fresh call (the
 --    `A` versus `A()` rule): `Call0(A)` reads A for the argument slot once and then
@@ -250,7 +250,7 @@ def readOfUnboundParameter : Except Error Result × Nat :=
 -- the parameter instead of the family. The C# engine already read the cell first.
 #guard match (runWithContexts (aoRoot [callOf "Show" [resolve "Inc"]])).fst with
   | .error err => innermostIsArityMismatch 1 0 err && hasContext "while evaluating property Inc" err
-  | .ok _ => false
+  | _ => false
 
 -- The cross-engine table. Each program is the C# elaborated AST of the source in
 -- its doc comment, encoded by `LeanAstEncoder`; the C# test class
@@ -322,6 +322,7 @@ def dsrObserve (program : Expr) : String :=
   match runResult program with
   | .ok value => "ok " ++ dsrNeutralResult value
   | .error err => dsrNeutralError err
+  | .incomplete => "incomplete"
 
 /-- `Inc(z) = z + 1` / `Show(v) = v.string` / `Show(Inc)` -/
 def dsrParameterizedProperty : Expr :=

@@ -103,24 +103,24 @@ def diagnostic (b : Builtin) (detail : String) : String :=
 def slot (b : Builtin) : String := if b == .mapBuiltin then "mapper" else "predicate"
 
 /-- The refusal: the internal metadata error with exactly this text, an arity wrapper. -/
-def refusedWith {α : Type} (text : String) : Except Error α → Bool
+def refusedWith {α : Type} (text : String) : EvalOutcome α → Bool
   | .error (.withContext message .badArity) => message == text
   | _ => false
 
-def isDivByZero {α : Type} : Except Error α → Bool
+def isDivByZero {α : Type} : EvalOutcome α → Bool
   | .error e => innermostIsDivByZero e
-  | .ok _ => false
+  | _ => false
 
-def isAtom (n : Int) : Except Error Result → Bool
+def isAtom (n : Int) : EvalOutcome Result → Bool
   | .ok (.atom m) => m == n
   | _ => false
 
-def built : Except Error Result → Bool
+def built : EvalOutcome Result → Bool
   | .ok (.listValue _) | .ok (.pendingList _) => true
   | _ => false
 
 /-- Each read's outcome, each read from the state the previous one ended in. -/
-def readsFrom (v : Result) : List Builtin → EvalState → List (Except Error Result)
+def readsFrom (v : Result) : List Builtin → EvalState → List (EvalOutcome Result)
   | [], _ => []
   | r :: rs, s =>
     let (o, s') := (read r v).runState s
@@ -161,7 +161,7 @@ def binderArgs (input : EvalM Result) (shape : BinderShape) : EvalM (List Resolv
 /-- `b` through the binder under the shape's metadata, as production runs a collection request: the construction's
     outcome, the state production's binder alone leaves, and the state the construction ends in. -/
 def binderRun (b : Builtin) (input : EvalM Result) (shape : BinderShape) :
-    Option (Except Error CountedResult × String × String) :=
+    Option (EvalOutcome CountedResult × String × String) :=
   match (binderArgs input shape).runState {} with
   | (.ok args, s) =>
     let md := shape.metadata b
@@ -239,7 +239,7 @@ def handBound (bound : BoundSequenceBuiltinArguments) : EvalRec := fun c =>
     builtin's own metadata; then gives the consumer that answer with the shape's controls. The construction's outcome,
     the state before the consumer and the state after it. -/
 def consumerRun (b : Builtin) (input : EvalM Result) (shape : ConsumerShape) :
-    Option (Except Error CountedResult × String × String) :=
+    Option (EvalOutcome CountedResult × String × String) :=
   let prepare : EvalM (List ResolvedArgumentAlgorithm × BoundSequenceBuiltinArguments × Nat) := do
     let v ← input
     let cell ← callbackCellOf (callbackFor b)
@@ -280,10 +280,11 @@ def consumerRun (b : Builtin) (input : EvalM Result) (shape : ConsumerShape) :
 
 /-- Builds the input and `b`'s stage over it with a supplied cell, then makes `reads` in order. -/
 def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads : List Builtin) :
-    Except Error Result × List (Except Error Result) :=
+    EvalOutcome Result × List (EvalOutcome Result) :=
   match (do stage b (<- input) f : EvalM Result).runState {} with
   | (.ok v, s) => (.ok v, readsFrom v reads s)
   | (.error e, _) => (.error e, [])
+  | (.incomplete, _) => (.incomplete, [])
 
 -- A mapper that fails at the second item: built; the first item is read; the second fails; the first stays readable.
 #guard [Source.ordinary, .pending].all fun src =>

@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 
 -- Test 6: Numbers.count as algorithm argument to Repeat
 -- repeat(Step(init), Numbers.count) where Numbers = [10,20,30]
@@ -25,7 +25,7 @@ def repeatArityRoot : Algorithm :=
 
 def test6 : Bool :=
   match runFlat (.algorithmExpr repeatArityRoot) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test6
@@ -47,7 +47,7 @@ def testAlg7 : Algorithm :=
 
 def test7 : Bool :=
   match runFlat (.algorithmExpr testAlg7) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test7
@@ -65,7 +65,7 @@ def receiver8 : Algorithm :=
 -- Use Atoms to force evaluation of the arg algorithm
 def test8 : Bool :=
   match runFlat (.call (.resolve "atoms") [.dotCall (.algorithmExpr receiver8) "X" none]) with
-  | Except.ok [42] => true
+  | EvalOutcome.ok [42] => true
   | _ => false
 
 #guard test8
@@ -81,8 +81,8 @@ def receiver9 : Algorithm :=
 
 def test9a : Bool :=
   match runResult (.dotCall (.algorithmExpr receiver9) "Inc" none) with
-  | Except.error err => innermostIsArityMismatch 1 0 err   -- Inc expects 1 arg, got 0
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err   -- Inc expects 1 arg, got 0
+  | _ => false
 
 #guard test9a
 #eval runResult (.dotCall (.algorithmExpr receiver9) "Inc" none)
@@ -91,7 +91,7 @@ def test9a : Bool :=
 -- a.Inc(5) where Inc(x) = x + 1 → 6
 def test9b : Bool :=
   match runFlat (.dotCall (.algorithmExpr receiver9) "Inc" (some [.num 5])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test9b
@@ -115,7 +115,7 @@ def test10 : Bool :=
         .dotCall (resolve "R") "Count" (some [.num 1])    -- count: R.Count(1) = 3
       ]
   ])) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard test10
@@ -152,7 +152,7 @@ def testAlg11 : Algorithm :=
 
 def test11 : Bool :=
   match runFlat (.algorithmExpr testAlg11) with
-  | Except.ok [24] => true
+  | EvalOutcome.ok [24] => true
   | _ => false
 
 #guard test11
@@ -175,7 +175,7 @@ def testAlg12 : Algorithm :=
 
 def test12 : Bool :=
   match runFlat (.algorithmExpr testAlg12) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test12
@@ -225,7 +225,7 @@ def recursiveDotCallRoot : Algorithm :=
 
 def test12a : Bool :=
   match runFlat (.algorithmExpr recursiveDotCallRoot) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test12a
@@ -238,8 +238,8 @@ def arityRemovedRoot13 : Algorithm :=
 
 def test13 : Bool :=
   match runResult (.algorithmExpr arityRemovedRoot13) with
-  | Except.error err => innermostIsUnknownName "arity" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "arity" err
+  | _ => false
 
 #guard test13
 #eval runResult (.algorithmExpr arityRemovedRoot13)
@@ -247,8 +247,8 @@ def test13 : Bool :=
 -- Test 14: inline sequence-value receiver no longer exposes arity
 def test14 : Bool :=
   match runResult (.dotCall (.capture [.num 1, .num 7]) "arity" none) with
-  | Except.error err => innermostIsUnknownName "arity" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "arity" err
+  | _ => false
 
 #guard test14
 #eval runResult (.dotCall (.capture [.num 1, .num 7]) "arity" none)
@@ -256,8 +256,8 @@ def test14 : Bool :=
 -- Test 14a: extra sequence-value receiver layer no longer exposes arity
 def test14a : Bool :=
   match runResult (.dotCall (.capture [.capture [.num 1, .num 7]]) "arity" none) with
-  | Except.error err => innermostIsUnknownName "arity" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "arity" err
+  | _ => false
 
 #guard test14a
 #eval runResult (.dotCall (.capture [.capture [.num 1, .num 7]]) "arity" none)
@@ -272,7 +272,7 @@ def countReceiverRoot14b : Algorithm :=
 
 def test14b : Bool :=
   match runFlat (.algorithmExpr countReceiverRoot14b) with
-  | Except.ok [2, 2, 2] => true
+  | EvalOutcome.ok [2, 2, 2] => true
   | _ => false
 
 #guard test14b
@@ -281,8 +281,8 @@ def test14b : Bool :=
 -- Test 14d: old length intrinsic name is no longer recognized
 def test14d : Bool :=
   match runResult (.dotCall (.capture [.num 1, .num 2]) "length" none) with
-  | Except.error err => innermostIsUnknownName "length" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "length" err
+  | _ => false
 
 #guard test14d
 #eval runResult (.dotCall (.capture [.num 1, .num 2]) "length" none)
@@ -303,7 +303,7 @@ def test15 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Inc", incAlg15), ("ApplyTwice", applyTwiceAlg15)] [
     .call (resolve "ApplyTwice") [resolve "Inc", .num 10]
   ])) with
-  | Except.ok [12] => true
+  | EvalOutcome.ok [12] => true
   | _ => false
 
 #guard test15
@@ -332,8 +332,8 @@ def test16SequenceValueArgDoesNotUnpack : Bool :=
     [("Inc", incAlg15), ("UsePair", usePairAlg16), ("Pair", pairArg16)] [
     .call (resolve "UsePair") [resolve "Inc", resolve "Pair"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard test16SequenceValueArgDoesNotUnpack
 
@@ -345,7 +345,7 @@ def test16SpreadSpreadsValues : Bool :=
     [("Inc", incAlg15), ("UsePair", usePairAlg16), ("Pair", pairArg16)] [
     .call (resolve "UsePair") [resolve "Inc", sequenceSpread (resolve "Pair")]
   ])) with
-  | Except.ok [31] => true
+  | EvalOutcome.ok [31] => true
   | _ => false
 
 #guard test16SpreadSpreadsValues
@@ -367,7 +367,7 @@ def dotCallBoundaryNormalCallsStillWork16a : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", dotCallBoundaryAddAlg16a)] [
     .call (resolve "F") [.num 3, .num 7]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard dotCallBoundaryNormalCallsStillWork16a
@@ -376,8 +376,8 @@ def dotCallBoundarySequenceValueDirectCallDoesNotUnpack16a : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", dotCallBoundaryAddAlg16a)] [
     .call (resolve "F") [.algorithmExpr dotCallBoundaryPairReceiverAlg16a]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard dotCallBoundarySequenceValueDirectCallDoesNotUnpack16a
 
@@ -385,7 +385,7 @@ def dotCallBoundaryScalarReceiverStillWorks16a : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", dotCallBoundaryAddAlg16a)] [
     .dotCall (.num 3) "F" (some [.num 7])
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard dotCallBoundaryScalarReceiverStillWorks16a
@@ -394,8 +394,8 @@ def dotCallBoundaryMultiOutputReceiverNoArgsFails16a : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", dotCallBoundaryAddAlg16a)] [
     .dotCall (.algorithmExpr dotCallBoundaryPairReceiverAlg16a) "F" none
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard dotCallBoundaryMultiOutputReceiverNoArgsFails16a
 
@@ -403,8 +403,8 @@ def dotCallBoundaryMultiOutputReceiverEmptyArgsFails16a : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", dotCallBoundaryAddAlg16a)] [
     .dotCall (.algorithmExpr dotCallBoundaryPairReceiverAlg16a) "F" (some [])
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard dotCallBoundaryMultiOutputReceiverEmptyArgsFails16a
 
@@ -415,8 +415,8 @@ def dotCallBoundaryCountedPathDoesNotSpread16a : Bool :=
       "count"
       none
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard dotCallBoundaryCountedPathDoesNotSpread16a
 
@@ -427,7 +427,7 @@ def dotCallBoundaryOneParamGetsSequenceValueReceiver16a : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("G", dotCallBoundarySequenceValueReceiverAlg16a)] [
     .dotCall (.algorithmExpr dotCallBoundaryPairReceiverAlg16a) "G" none
   ])) with
-  | Except.ok (.sequenceValue [.atom 3, .atom 7]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 3, .atom 7]) => true
   | _ => false
 
 #guard dotCallBoundaryOneParamGetsSequenceValueReceiver16a
@@ -443,8 +443,8 @@ def dotCallBoundaryFinalExplicitSequenceValueArgDoesNotUnpack16a : Bool :=
       .capture [.num 4, .num 5]
     ])
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard dotCallBoundaryFinalExplicitSequenceValueArgDoesNotUnpack16a
 
@@ -459,7 +459,7 @@ def dotCallBoundarySequenceSpreadSpreadsExtraArgs16a : Bool :=
       sequenceSpread (.capture [.num 4, .num 5])
     ])
   ])) with
-  | Except.ok [12] => true
+  | EvalOutcome.ok [12] => true
   | _ => false
 
 #guard dotCallBoundarySequenceSpreadSpreadsExtraArgs16a
@@ -484,8 +484,8 @@ def flatFixedIssue101PairDoesNotUnpack : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Pair", flatFixedIssue101PairAlg), ("Add", flatFixedIssue101AddAlg)] [
     .call (resolve "Add") [resolve "Pair"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard flatFixedIssue101PairDoesNotUnpack
 
@@ -493,8 +493,8 @@ def flatFixedIssue101AtomsDoesNotSpread : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Pair", flatFixedIssue101SequenceValuePairAlg), ("Add", flatFixedIssue101AddAlg)] [
     .call (resolve "Add") [.dotCall (resolve "Pair") "atoms" none]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard flatFixedIssue101AtomsDoesNotSpread
 
@@ -502,7 +502,7 @@ def flatFixedIssue101SeparateArgsWork : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Add", flatFixedIssue101AddAlg)] [
     .call (resolve "Add") [.num 10, .num 20]
   ])) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard flatFixedIssue101SeparateArgsWork
@@ -514,7 +514,7 @@ def flatFixedIssue101ExplicitIndexingWorks : Bool :=
       .index (resolve "Pair") [.num 1]
     ]
   ])) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard flatFixedIssue101ExplicitIndexingWorks
@@ -523,8 +523,8 @@ def flatFixedIssue101MixedPrefixDoesNotUnpack : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Tail", alg [] [] [] [.num 2, .num 3]), ("Use", flatFixedIssue101UseAlg)] [
     .call (resolve "Use") [.num 1, resolve "Tail"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard flatFixedIssue101MixedPrefixDoesNotUnpack
 
@@ -534,7 +534,7 @@ def flatFixedIssue101SequenceSpreadSpreadsArgs : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Tail", alg [] [] [] [.num 2, .num 3]), ("Use", flatFixedIssue101UseAlg)] [
     .call (resolve "Use") [.num 1, sequenceSpread (resolve "Tail")]
   ])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard flatFixedIssue101SequenceSpreadSpreadsArgs
@@ -579,7 +579,7 @@ def collectingParameterForwardingDirectCall : Bool :=
   ] [
     .call (resolve "Use") [sequenceSpread (sequenceItems [.num 1, .num 1, .num 2, .num 4, .num 4])]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard collectingParameterForwardingDirectCall
@@ -596,7 +596,7 @@ def collectingParameterForwardingCallbackBody : Bool :=
   ] [
     .call (resolve "Mode") [sequenceSpread (sequenceItems [.num 1, .num 1, .num 2, .num 4, .num 4])]
   ])) with
-  | Except.ok [2, 1, 2] => true
+  | EvalOutcome.ok [2, 1, 2] => true
   | _ => false
 
 #guard collectingParameterForwardingCallbackBody
@@ -628,7 +628,7 @@ def collectingParameterForwardingFullMode : Bool :=
   ] [
     .call (resolve "Mode") [sequenceSpread (sequenceItems [.num 1, .num 1, .num 2, .num 4, .num 4])]
   ])) with
-  | Except.ok [1, 4] => true
+  | EvalOutcome.ok [1, 4] => true
   | _ => false
 
 #guard collectingParameterForwardingFullMode
@@ -651,7 +651,7 @@ def collectingParameterForwardingNonVariadicCalleeConsumesCollectedList : Bool :
   ] [
     .call (resolve "Use") [sequenceSpread (sequenceItems [.num 10, .num 20, .num 30])]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard collectingParameterForwardingNonVariadicCalleeConsumesCollectedList
@@ -691,13 +691,13 @@ def collectingParameterForwardingSequenceValueVariadicPatternPreservesBehavior :
       .call (resolve callee) [sequenceSpread (sequenceItems [.num 10, .num 20, .num 30])]
     ]))
   (match run "UseList" with
-   | Except.ok [3] => true
+   | EvalOutcome.ok [3] => true
    | _ => false) &&
   (match run "UseSpread" with
-   | Except.ok [3] => true
+   | EvalOutcome.ok [3] => true
    | _ => false) &&
   (match run "Use" with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false)
 
 #guard collectingParameterForwardingSequenceValueVariadicPatternPreservesBehavior
@@ -732,7 +732,7 @@ def collectingParameterForwardingSequenceValueVariadicCaptureSpreadsCompatibleSl
   ] [
     .call (resolve "YSStep") [collectingParameterForwardingSequenceValueHistoryArg, .num 2, .num 3]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard collectingParameterForwardingSequenceValueVariadicCaptureSpreadsCompatibleSlot
@@ -762,7 +762,7 @@ def collectingParameterForwardingSequenceValueCaptureSpreadForwardsUnderAnyName 
   ] [
     .call (resolve "Use") [collectingParameterForwardingSequenceValueHistoryArg, .num 7]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard collectingParameterForwardingSequenceValueCaptureSpreadForwardsUnderAnyName
@@ -782,7 +782,7 @@ def collectingParameterForwardingSequenceValueCaptureForwardsSequenceValue : Boo
   ] [
     .call (resolve "Use") [collectingParameterForwardingSequenceValueHistoryArg, .num 99]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard collectingParameterForwardingSequenceValueCaptureForwardsSequenceValue
@@ -810,7 +810,7 @@ def collectingParameterForwardingSequenceValueCaptureOnlyExpandsInTargetVariadic
   ] [
     .call (resolve "Use") [collectingParameterForwardingSequenceValueHistoryArg, .num 99]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard collectingParameterForwardingSequenceValueCaptureOnlyExpandsInTargetVariadicSlot
@@ -835,7 +835,7 @@ def collectingParameterForwardingLoopStepSequenceValueCaptureSpreadsCompatibleSl
       (.dotCall (.call (resolve "YSStep") [collectingParameterForwardingSequenceValueHistoryArg, .num 2, .num 3]) "repeat" (some [.num 1]))
       [.num 0]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard collectingParameterForwardingLoopStepSequenceValueCaptureSpreadsCompatibleSlot
@@ -844,7 +844,7 @@ def flatFixedIssue101NestedSequenceValueBoundaryPreserved : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.num 1, .capture [.num 2, .num 3]])] [
     resolve "A"
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
   | _ => false
 
 #guard flatFixedIssue101NestedSequenceValueBoundaryPreserved
@@ -853,7 +853,7 @@ def flatFixedIssue101ExplicitOuterBodyGroupingEquivalent : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.capture [.num 1, .capture [.num 2, .num 3]]])] [
     resolve "A"
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
   | _ => false
 
 #guard flatFixedIssue101ExplicitOuterBodyGroupingEquivalent
@@ -865,7 +865,7 @@ def flatFixedIssue101SequenceSpreadFlattensNestedBlock : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.sequenceConstruct (.num 1) (sequenceSpread (.capture [.num 2, .num 3]))])] [
     resolve "A"
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard flatFixedIssue101SequenceSpreadFlattensNestedBlock
@@ -874,8 +874,8 @@ def flatFixedIssue101DotReceiverDoesNotUnpack : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Pair", flatFixedIssue101PairAlg), ("Add", flatFixedIssue101AddAlg)] [
     .dotCall (resolve "Pair") "Add" none
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard flatFixedIssue101DotReceiverDoesNotUnpack
 
@@ -883,8 +883,8 @@ def flatFixedIssue101SequenceSpreadDotReceiverDoesNotUnpack : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Pair", flatFixedIssue101PairAlg), ("Add", flatFixedIssue101AddAlg)] [
     .dotCall (sequenceSpreadReceiver (resolve "Pair")) "Add" none
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard flatFixedIssue101SequenceSpreadDotReceiverDoesNotUnpack
 
@@ -895,7 +895,7 @@ def dotCallBoundarySequenceBuiltinsStillExpand16a : Bool :=
     .dotCall (.algorithmExpr dotCallBoundaryPairReceiverAlg16a) "first" none,
     .dotCall (.algorithmExpr dotCallBoundaryPairReceiverAlg16a) "last" none
   ])) with
-  | Except.ok [10, 2, 3, 7] => true
+  | EvalOutcome.ok [10, 2, 3, 7] => true
   | _ => false
 
 #guard dotCallBoundarySequenceBuiltinsStillExpand16a
@@ -909,8 +909,8 @@ def test17 : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Inc", incAlg15), ("TakeFunc", takeFuncAlg17)] [
     .call (resolve "TakeFunc") [resolve "Inc", resolve "Inc"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 1 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 1 2 err
+  | _ => false
 
 #guard test17
 #eval runResult (.algorithmExpr (algPrivate [] [] [("Inc", incAlg15), ("TakeFunc", takeFuncAlg17)] [
@@ -930,7 +930,7 @@ def outer18 : Algorithm :=
 
 def test18 : Bool :=
   match runFlat (.algorithmExpr outer18) with
-  | Except.ok [12] => true
+  | EvalOutcome.ok [12] => true
   | _ => false
 
 #guard test18
@@ -961,7 +961,7 @@ def test19 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Apply", readInlineArgAlg19)] [
     .call (resolve "Apply") [.algorithmExpr constSevenAlg19]
   ])) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard test19
@@ -976,7 +976,7 @@ def test19SingleOutputBlockCrossesHigherOrderBoundary : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Apply", callInlineArgAlg19)] [
     .call (resolve "Apply") [.algorithmExpr constSevenAlg19]
   ])) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard test19SingleOutputBlockCrossesHigherOrderBoundary
@@ -988,7 +988,7 @@ def test19MultiOutput : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Apply", readInlineArgAlg19)] [
     .call (resolve "Apply") [.algorithmExpr twoValueAlg19]
   ])) with
-  | Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2] => true
   | _ => false
 
 #guard test19MultiOutput
@@ -1002,7 +1002,7 @@ def test19MultiOutputBlockCrossesHigherOrderBoundary : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Apply", callInlineArgAlg19)] [
     .call (resolve "Apply") [.algorithmExpr twoValueAlg19]
   ])) with
-  | Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2] => true
   | _ => false
 
 #guard test19MultiOutputBlockCrossesHigherOrderBoundary
@@ -1034,7 +1034,7 @@ def test19aRun : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Inc", incAlg15), ("Apply", applyClauseAlg19a)] [
     .call (resolve "Apply") [.num 9, resolve "Inc"]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test19aRun
@@ -1059,7 +1059,7 @@ def test19aSingleBinderRun : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Id", idClauseAlg19a)] [
     .call (resolve "Id") [.num 7]
   ])) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard test19aSingleBinderRun
@@ -1087,7 +1087,7 @@ def test19aMultiClauseRun : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", fallbackClauseAlg19a)] [
     .call (resolve "F") [.num 2]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test19aMultiClauseRun
@@ -1128,7 +1128,7 @@ def repeatedFlatClauseEqualArgumentsMatch : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", repeatedFlatClauseAlg)] [
     .call (resolve "F") [.num 1, .num 1]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard repeatedFlatClauseEqualArgumentsMatch
@@ -1137,7 +1137,7 @@ def repeatedFlatClauseUnequalArgumentsFail : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", repeatedFlatClauseAlg)] [
     .call (resolve "F") [.num 1, .num 2]
   ])) with
-  | Except.error err => innermostIsBadArity err
+  | EvalOutcome.error err => innermostIsBadArity err
   | _ => false
 
 #guard repeatedFlatClauseUnequalArgumentsFail
@@ -1167,7 +1167,7 @@ def repeatedSequenceValueClauseMatchesOnlyEqualItems : Bool :=
       ]
     ]))
   match equalCall, unequalCall with
-  | Except.ok [1], Except.error err => innermostIsBadArity err
+  | EvalOutcome.ok [1], EvalOutcome.error err => innermostIsBadArity err
   | _, _ => false
 
 #guard repeatedSequenceValueClauseMatchesOnlyEqualItems
@@ -1199,7 +1199,7 @@ def repeatedAcrossNestedClauseMatchesOnlyEqualItems : Bool :=
       ]
     ]))
   match equalCall, unequalCall with
-  | Except.ok [1], Except.error err => innermostIsBadArity err
+  | EvalOutcome.ok [1], EvalOutcome.error err => innermostIsBadArity err
   | _, _ => false
 
 #guard repeatedAcrossNestedClauseMatchesOnlyEqualItems
@@ -1213,7 +1213,7 @@ def precedenceColl (name : String) : KatLang.ParameterPattern := .capture { name
 
 -- `A = 5` and `B = 5 + 0`: equal values from two distinct callables (a callable-identity
 -- conflict, never a value conflict).
-def precedenceRun (patterns : List KatLang.ParameterPattern) (output call : KatLang.Expr) : Except Error Result :=
+def precedenceRun (patterns : List KatLang.ParameterPattern) (output call : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("P", algWithParameterPatterns patterns [] [] [output]),
     ("Bad", alg [] [] [] [.binary .div (.num 1) (.num 0)]),
@@ -1308,7 +1308,7 @@ def repeatedNameConstraintsRunLeftToRight : Bool :=
 -- callable first — and so does (A, A, 5), although A computes 5. (A, A, A) and
 -- (A(), 5, 5) succeed in every order. No value is demanded from a definition.
 def repeatedRun (patterns : List KatLang.ParameterPattern) (output : KatLang.Expr) (args : List KatLang.Expr)
-    : Except Error Result :=
+    : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("P", algWithParameterPatterns patterns [] [] [output]),
     ("A", alg [] [] [] [.num 5]),
@@ -1323,19 +1323,19 @@ def repeatedThreeCaptures : List KatLang.ParameterPattern :=
   [precedenceCap "f", precedenceCap "f", precedenceCap "f"]
 
 /-- The identity mismatch of two different callables in one repeated name. -/
-def isIdentityConflict (result : Except Error Result) : Bool :=
+def isIdentityConflict (result : EvalOutcome Result) : Bool :=
   match result with
   | .error err => innermostIsTypeMismatch "Repeated bind equality requires the same callable identity" err
   | _ => false
 
 /-- The value disagreement of a repeated name. -/
-def isValueConflict (result : Except Error Result) : Bool :=
+def isValueConflict (result : EvalOutcome Result) : Bool :=
   match result with
   | .error err => innermostIsBadArity err
   | _ => false
 
 /-- A callable identity beside a value-only argument in one repeated name, in either order. -/
-def isMixedConflict (result : Except Error Result) : Bool :=
+def isMixedConflict (result : EvalOutcome Result) : Bool :=
   match result with
   | .error err => innermostIsTypeMismatch "Repeated bind equality cannot mix a callable identity with a value" err
   | _ => false
@@ -1347,7 +1347,7 @@ def repeatedNameCompatibilityAndFirstFailure : Bool :=
   let b : KatLang.Expr := .resolve "B"
   let five : KatLang.Expr := .num 5
   let callA : KatLang.Expr := .call (.resolve "A") []
-  let binds (result : Except Error Result) : Bool :=
+  let binds (result : EvalOutcome Result) : Bool :=
     match result with | .ok (.atom 5) => true | _ => false
   -- (Inc, 5, A): every permutation fails, and Inc's VALUE is never demanded. Where Inc and A
   -- meet first their identities conflict; where 5 meets a callable first it is the mixture.
@@ -1433,7 +1433,7 @@ def twoOccurrenceRepeatsKeepThePairwiseRule : Bool :=
 -- Equal zero-argument values no longer permit choosing different callables by position.
 -- The same declaration is accepted through rebuilt views; distinct declarations reject.
 def repeatedCallableIdentityRun (args : List KatLang.Expr) (output : KatLang.Expr)
-    : Except Error Result :=
+    : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("A", algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 5]),
     ("B", algWithParameters [{ name := "xs", kind := .collecting }] [] []
@@ -1538,7 +1538,7 @@ def secondCollectingCaptureIsIllegalBeforeEvaluation : Bool :=
   let twoCollectors := [KatLang.ParameterPattern.sequenceValue [precedenceColl "a", precedenceColl "b"]]
   let viaMap (item : KatLang.Expr) :=
     precedenceRun twoCollectors (.listLiteral [.param "a"]) (.call (resolve "map") [.listLiteral [item], .resolve "P"])
-  let illegal : Except Error Result -> Bool
+  let illegal : EvalOutcome Result -> Bool
     | .error (.illegalInEval message) => message == KatLang.multipleCollectingBindingsPerLevelMessage
     | _ => false
   illegal (viaMap (.emptySequence 0)) && illegal (viaMap (.capture [.num 7, .num 8])) && illegal (viaMap (.num 7))
@@ -1559,7 +1559,7 @@ def repeatedFlatClauseUsesStructuralSequenceValueEquality : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2] => true
   | _ => false
 
 #guard repeatedFlatClauseUsesStructuralSequenceValueEquality
@@ -1593,7 +1593,7 @@ def repeatedCallableOnlyArgumentsMatchByIdentity : Bool :=
   ] [
     .call (resolve "ApplySame") [resolve "Inc", resolve "Inc"]
   ])) with
-  | Except.ok (.atom 2) => true
+  | EvalOutcome.ok (.atom 2) => true
   | _ => false
 
 #guard repeatedCallableOnlyArgumentsMatchByIdentity
@@ -1621,7 +1621,7 @@ def repeatedConditionalFallbackWorks : Bool :=
     .call (resolve "Equal") [.num 1, .num 1],
     .call (resolve "Equal") [.num 1, .num 2]
   ])) with
-  | Except.ok [1, 0] => true
+  | EvalOutcome.ok [1, 0] => true
   | _ => false
 
 #guard repeatedConditionalFallbackWorks
@@ -1655,7 +1655,7 @@ def repeatedSequenceValueConditionalFallbackWorks : Bool :=
       .capture [.num 5, .num 6]
     ]
   ])) with
-  | Except.ok [1, 0] => true
+  | EvalOutcome.ok [1, 0] => true
   | _ => false
 
 #guard repeatedSequenceValueConditionalFallbackWorks
@@ -1679,7 +1679,7 @@ def repeatedSequenceValueBinderCallbackEqualItemsMap : Bool :=
       .resolve "Same"
     ]
   ])) with
-  | Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2] => true
   | _ => false
 
 #guard repeatedSequenceValueBinderCallbackEqualItemsMap
@@ -1696,7 +1696,7 @@ def repeatedSequenceValueBinderCallbackUnequalItemMapFails : Bool :=
       .resolve "Same"
     ]
   ])) with
-  | Except.error err => innermostIsBadArity err
+  | EvalOutcome.error err => innermostIsBadArity err
   | _ => false
 
 #guard repeatedSequenceValueBinderCallbackUnequalItemMapFails
@@ -1735,7 +1735,7 @@ def repeatedSequenceValueConditionalCallbackFallthroughMap : Bool :=
       .resolve "Equal"
     ]
   ])) with
-  | Except.ok [1, 0] => true
+  | EvalOutcome.ok [1, 0] => true
   | _ => false
 
 #guard repeatedSequenceValueConditionalCallbackFallthroughMap
@@ -1771,7 +1771,7 @@ def callbackParamCollisionProgram : KatLang.Expr :=
 -- looping. (Before the fix the Lean model was non-terminating on this shape.)
 def callbackParamCollisionFailsCleanly : Bool :=
   match runResult callbackParamCollisionProgram with
-  | Except.error _ => true
+  | EvalOutcome.error _ => true
   | _ => false
 
 #guard callbackParamCollisionFailsCleanly
@@ -1790,7 +1790,7 @@ def test19b : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Inc", incAlg15), ("Apply", applyCondAlg19b)] [
     .call (resolve "Apply") [.num 9, resolve "Inc"]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test19b
@@ -1806,7 +1806,7 @@ def test19c : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Inc", incAlg15), ("Receiver", receiver19c)] [
     .dotCall (resolve "Receiver") "Apply" (some [.num 9, resolve "Inc"])
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test19c
@@ -1838,7 +1838,7 @@ def test19d : Bool :=
       .algorithmExpr evenPredicateAlg19d
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test19d
@@ -1888,7 +1888,7 @@ def test19e : Bool :=
       .capture [.num 2, .num 20]
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test19e
@@ -1908,7 +1908,7 @@ def test19e : Bool :=
 -- if(true, 5, 6) → [5]
 def test20 : Bool :=
   match runFlat (.call (resolve "if") [.boolLiteral true, .num 5, .num 6]) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test20
@@ -1918,7 +1918,7 @@ def test20 : Bool :=
 -- if(false, 5, 6) → [6]
 def test21 : Bool :=
   match runFlat (.call (resolve "if") [.boolLiteral false, .num 5, .num 6]) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test21
@@ -1964,7 +1964,7 @@ def shadowedFlatFixedCallee : Algorithm :=
 
 def testAlgChannelParamShadowsCallerValueFlat : Bool :=
   match runFlat (.algorithmExpr (shadowedCallRoot "G" shadowedFlatFixedCallee)) with
-  | Except.error err => innermostIsArityMismatch 1 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
   | _ => false
 
 #guard testAlgChannelParamShadowsCallerValueFlat
@@ -1989,7 +1989,7 @@ def shadowedPatternedRoot : Algorithm :=
 
 def testAlgChannelParamShadowsCallerValuePatterned : Bool :=
   match runFlat (.algorithmExpr shadowedPatternedRoot) with
-  | Except.error err => innermostIsArityMismatch 1 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
   | _ => false
 
 #guard testAlgChannelParamShadowsCallerValuePatterned
@@ -2014,7 +2014,7 @@ def shadowedCollectingRoot : Algorithm :=
 
 def testAlgChannelParamShadowsCallerValueCollecting : Bool :=
   match runFlat (.algorithmExpr shadowedCollectingRoot) with
-  | Except.error err => innermostIsArityMismatch 1 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
   | _ => false
 
 #guard testAlgChannelParamShadowsCallerValueCollecting
@@ -2036,7 +2036,7 @@ def ancestorParameterReaderRoot : Algorithm :=
 
 def testAncestorParameterStillVisible : Bool :=
   match runFlat (.algorithmExpr ancestorParameterReaderRoot) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard testAncestorParameterStillVisible
@@ -2056,7 +2056,7 @@ def dualChannelArgRoot : Algorithm :=
 
 def testDualChannelArgumentKeepsValueView : Bool :=
   match runFlat (.algorithmExpr dualChannelArgRoot) with
-  | Except.ok [42] => true
+  | EvalOutcome.ok [42] => true
   | _ => false
 
 #guard testDualChannelArgumentKeepsValueView
@@ -2095,9 +2095,9 @@ def valueShadowRoot (inner : Algorithm) (body : List KatLang.Expr) : Algorithm :
     .call (resolve "Apply") [resolve "Inc"]
   ]
 
-def expectNotCallableParamF (result : Except Error (List Int)) : Bool :=
+def expectNotCallableParamF (result : EvalOutcome (List Int)) : Bool :=
   match result with
-  | Except.error err => innermostIsNotAnAlgorithm "param(f)" err
+  | EvalOutcome.error err => innermostIsNotAnAlgorithm "param(f)" err
   | _ => false
 
 -- Flat fixed binding: Inner(f) = f(2), Inner(5).
@@ -2171,7 +2171,7 @@ def ancestorCallableCallee : Algorithm :=
 def testAncestorCallableStillVisible : Bool :=
   match runFlat (.algorithmExpr
     (valueShadowRoot ancestorCallableCallee [.call (resolve "Inner") [.num 5]])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard testAncestorCallableStillVisible
@@ -2192,7 +2192,7 @@ def algorithmShadowsValueRoot : Algorithm :=
 
 def testAlgorithmParamStillShadowsCallerValue : Bool :=
   match runFlat (.algorithmExpr algorithmShadowsValueRoot) with
-  | Except.error err => innermostIsArityMismatch 1 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
   | _ => false
 
 #guard testAlgorithmParamStillShadowsCallerValue
@@ -2264,6 +2264,7 @@ def pcnObserve (program : Expr) : String :=
   match runResult program with
   | .ok _ => "ok"
   | .error err => pcnNeutralError err
+  | .incomplete => "incomplete"
 
 -- The renderer itself: a parameter is its written name in every report that names a
 -- reference, and a dotted path from a parameter keeps that name.

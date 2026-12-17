@@ -1711,10 +1711,10 @@ public class HostParentDifferentialTests
     private static readonly Regex SentenceEnd = new(@"\.(?=\s)", RegexOptions.CultureInvariant);
     private static readonly Regex BacktickedSpan = new("`([^`]+)`", RegexOptions.CultureInvariant);
     private static readonly Regex StateFieldGuard = new(
-        @"^#guard \(\(runCountedM \w+\)\.runState EvalState\.empty\)\.2\.(?<name>\w+) ", RegexOptions.CultureInvariant);
+        @"^#guard finalCounter \w+ \(·\.(?<name>\w+)\) ", RegexOptions.CultureInvariant);
     private static readonly Regex FunctionGuard = new(@"^#guard !?(?<name>[A-Za-z][\w.]*) ", RegexOptions.CultureInvariant);
 
-    /// <summary>The observation a module guard line reads: the final-state field of a counted run, or its applied function.</summary>
+    /// <summary>The observation a module guard line reads: the final-state counter of a completed counted run, or its applied function.</summary>
     private static string? GuardedObservation(string line)
         => StateFieldGuard.Match(line) is { Success: true } field ? field.Groups["name"].Value
             : FunctionGuard.Match(line) is { Success: true } function ? function.Groups["name"].Value
@@ -1888,6 +1888,7 @@ public class HostParentDifferentialTests
         builder.Append('\n');
         builder.Append(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
+        LeanObsTemplate.AppendRunOutcomeContracts(builder);
         builder.Append(LeanObsTemplate.CacheObservationDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
         LeanObsTemplate.AppendCacheObservationContracts(builder);
@@ -1901,7 +1902,20 @@ public class HostParentDifferentialTests
             def structural (e : Expr) : Option String :=
               match runResult e with
               | .ok value => StructuralIdentity.encode value
-              | .error _ => none
+              | .error _ | .incomplete => none
+
+            /-- A counter of the final state of ONE counted run: `none` when the run is incomplete (RUN-03).
+                An incomplete run ends in the empty state, whose zero counters are no evidence, so a guard
+                at `some 0` holds only of a run that completed. -/
+            def finalCounterOf (outcome : EvalOutcome CountedResult) (state : EvalState) (counter : EvalState → Nat) : Option Nat :=
+              if outcome.isIncomplete then none else some (counter state)
+
+            def finalCounter (e : Expr) (counter : EvalState → Nat) : Option Nat :=
+              match (runCountedM e).runState EvalState.empty with
+              | (outcome, state) => finalCounterOf outcome state counter
+
+            #guard finalCounterOf .incomplete EvalState.empty (·.tickCounter) == none
+            #guard finalCounterOf (.error .divByZero) EvalState.empty (·.tickCounter) == some 0
 
 
             """.ReplaceLineEndings("\n"));
@@ -2028,9 +2042,9 @@ public class HostParentDifferentialTests
         }
     }
 
-    /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> ends with <paramref name="count"/> runtime declarations.</summary>
+    /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> completes with <paramref name="count"/> runtime declarations.</summary>
     internal static string RuntimeDeclarationGuard(string leanName, int count)
-        => $"#guard ((runCountedM {leanName}).runState EvalState.empty).2.nextRuntimeDeclaration == {count.ToString(CultureInfo.InvariantCulture)}";
+        => $"#guard finalCounter {leanName} (·.nextRuntimeDeclaration) == some {count.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// THE TICK GUARD COMPARES THE TWO ENGINES (2026-12-09): a case's reviewed <see cref="HostParentCase.ExpectedTickCount"/>
@@ -2096,9 +2110,9 @@ public class HostParentDifferentialTests
         return false;
     }
 
-    /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> ends with <paramref name="ticks"/> as its <c>tick()</c> counter.</summary>
+    /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> completes with <paramref name="ticks"/> as its <c>tick()</c> counter.</summary>
     internal static string TickGuard(string leanName, int ticks)
-        => $"#guard ((runCountedM {leanName}).runState EvalState.empty).2.tickCounter == {ticks.ToString(CultureInfo.InvariantCulture)}";
+        => $"#guard finalCounter {leanName} (·.tickCounter) == some {ticks.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// Q-59 on a source witness (<see cref="HostParentCase.JudgesExposure"/>): the classification its tree carries — the one

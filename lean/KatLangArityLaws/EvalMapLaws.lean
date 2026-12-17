@@ -39,9 +39,10 @@ theorem map_runState_ok_inv {α β : Type} {f : α → β} {x : EvalM α} {s s' 
     (h : (f <$> x).runState s = (.ok r, s')) : ∃ a, x.runState s = (.ok a, s') ∧ r = f a := by
   have e : (f <$> x).runState s = (x >>= fun a => pure (f a)).runState s := rfl
   rw [e, EvalM.bind_runState] at h
-  rcases hx : x.runState s with ⟨err | a, t⟩
+  rcases hx : x.runState s with ⟨err | a | _, t⟩
   · rw [hx] at h; cases h
   · rw [hx] at h; cases h; exact ⟨a, rfl, rfl⟩
+  · rw [hx] at h; cases h
 
 /-- The empty policy refuses or passes the collection on unchanged. -/
 theorem emptyPolicy_bind {α : Type} (b : Builtin) (metadata : SequenceBuiltinMetadata)

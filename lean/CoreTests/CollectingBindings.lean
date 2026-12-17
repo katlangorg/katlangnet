@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -29,7 +29,7 @@ def collectVar (name : String) : KatLang.ParameterPattern :=
   .capture { name := name, kind := .collecting }
 
 def runCollectDecon (targets : List KatLang.ParameterPattern) (observed : String)
-    (rhs : List KatLang.Expr) : Except KatLang.Error Result :=
+    (rhs : List KatLang.Expr) : EvalOutcome Result :=
   -- Mirror parser elaboration: the RHS is evaluated once into a shared
   -- property, and the unpacking receiver opens that single shared value.
   runResult (.algorithmExpr (algPrivate [] [] [("sharedRhs", alg [] [] [] rhs)]
@@ -41,7 +41,7 @@ def runCollectDecon (targets : List KatLang.ParameterPattern) (observed : String
 -- assignment `x = { }`.
 def deconRightHandSideWithoutOutputIsItsOwnMissingOutput : Bool :=
   match runCollectDecon [collectFix "x", collectFix "y"] "x" [] with
-  | Except.error err => KatLang.isMissingOutputError err
+  | EvalOutcome.error err => KatLang.isMissingOutputError err
   | _ => false
 
 #guard deconRightHandSideWithoutOutputIsItsOwnMissingOutput
@@ -50,13 +50,13 @@ def deconRightHandSideWithoutOutputIsItsOwnMissingOutput : Bool :=
 def deconCollectingCollectsEmptySingletonMultiple : Bool :=
   (match runCollectDecon [collectFix "head", collectVar "rest"] "rest"
       [.listLiteral [.num 1]] with
-   | Except.ok (Result.listValue []) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false) &&
   (match runCollectDecon [collectFix "head", collectVar "rest"] "rest"
       [.listLiteral [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 2]) => true | _ => false) &&
   (match runCollectDecon [collectFix "head", collectVar "rest"] "rest"
       [.listLiteral [.num 1, .num 2, .num 3]] with
-   | Except.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false)
 
 #guard deconCollectingCollectsEmptySingletonMultiple
 
@@ -64,13 +64,13 @@ def deconCollectingCollectsEmptySingletonMultiple : Bool :=
 def deconCollectingPositionsCollectLists : Bool :=
   (match runCollectDecon [collectVar "rest", collectFix "last"] "rest"
       [.listLiteral [.num 1, .num 2, .num 3]] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
   (match runCollectDecon [collectFix "first", collectVar "middle", collectFix "last"] "middle"
       [.listLiteral [.num 1, .num 2, .num 3, .num 4]] with
-   | Except.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false) &&
   (match runCollectDecon [collectFix "first", collectVar "middle", collectFix "last"] "middle"
       [.listLiteral [.num 1, .num 2]] with
-   | Except.ok (Result.listValue []) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false)
 
 #guard deconCollectingPositionsCollectLists
 
@@ -81,26 +81,26 @@ def deconCollectingPreservesStructuredSingletons : Bool :=
   -- first, *rest = [[1, 2], [3, 4]]  =>  rest = [[3, 4]]
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.listLiteral [.listLiteral [.num 1, .num 2], .listLiteral [.num 3, .num 4]]] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 3, Result.atom 4]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 3, Result.atom 4]]) => true
    | _ => false) &&
   -- first, *rest = 1, [2, 3]  =>  rest = [[2, 3]]
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.num 1, .listLiteral [.num 2, .num 3]] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 2, Result.atom 3]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 2, Result.atom 3]]) => true
    | _ => false) &&
   -- first, *rest = 1, (2, 3)  =>  rest = [(2, 3)]
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.num 1, .capture [.num 2, .num 3]] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 2, Result.atom 3]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 2, Result.atom 3]]) => true
    | _ => false) &&
   -- first, *rest = 1, []  =>  rest = [[]]
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.num 1, .listLiteral []] with
-   | Except.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
   -- first, *rest = 1, ()  =>  rest = [()]
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.num 1, .emptySequence 0] with
-   | Except.ok (Result.listValue [Result.sequenceValue []]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue []]) => true | _ => false)
 
 #guard deconCollectingPreservesStructuredSingletons
 
@@ -109,10 +109,10 @@ def deconCollectingPreservesStructuredSingletons : Bool :=
 def deconCollectingImplicitOpeningMatchesSpread : Bool :=
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.listLiteral [.num 1, .num 2, .num 3]] with
-   | Except.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false) &&
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
       [.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3])] with
-   | Except.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true | _ => false)
 
 #guard deconCollectingImplicitOpeningMatchesSpread
 
@@ -125,11 +125,11 @@ def deconCollectingImplicitOpeningMatchesSpread : Bool :=
 def deconSpreadCaptureCanOpenSingletonStructuredElementFurther : Bool :=
   (match runCollectDecon [collectFix "x", collectFix "y"] "x"
       [.listLiteral [.capture [.num 1, .num 2]]] with
-   | Except.error err => innermostIsArityMismatch 2 1 err
+   | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
    | _ => false) &&
   (match runCollectDecon [collectFix "x", collectFix "y"] "x"
       [.sequenceSpread (.listLiteral [.capture [.num 1, .num 2]])] with
-   | Except.ok (Result.atom 1) => true
+   | EvalOutcome.ok (Result.atom 1) => true
    | _ => false)
 
 #guard deconSpreadCaptureCanOpenSingletonStructuredElementFurther
@@ -141,7 +141,7 @@ def deconCollectingProvenanceIndependent : Bool :=
       [.num 1,
        .sequenceSpread (.listLiteral [.num 2, .num 3]),
        .sequenceSpread (.capture [.num 4, .num 5])] with
-  | Except.ok (Result.listValue [Result.atom 2, Result.atom 3, Result.atom 4, Result.atom 5]) =>
+  | EvalOutcome.ok (Result.listValue [Result.atom 2, Result.atom 3, Result.atom 4, Result.atom 5]) =>
       true
   | _ => false
 
@@ -150,42 +150,42 @@ def deconCollectingProvenanceIndependent : Bool :=
 def collectInspectAlg : Algorithm :=
   algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]
 
-def runCollectInspect (args : List KatLang.Expr) : Except KatLang.Error Result :=
+def runCollectInspect (args : List KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [("Inspect", collectInspectAlg)]
     [.call (resolve "Inspect") args]))
 
 -- Variadic capture matrix: Inspect(*items) = items.
 def variadicCaptureCollectsExactList : Bool :=
   (match runCollectInspect [] with
-   | Except.ok (Result.listValue []) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false) &&
   (match runCollectInspect [.num 7] with
-   | Except.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
   (match runCollectInspect [.num 1, .num 2, .num 3] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
    | _ => false) &&
   -- Inspect([1, 2]) => [[1, 2]]; Inspect([1, 2]*) => [1, 2]
   (match runCollectInspect [.listLiteral [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false) &&
   (match runCollectInspect [.sequenceSpread (.listLiteral [.num 1, .num 2])] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
   -- Inspect((1, 2)) => [(1, 2)]: a non-spread argument is ONE supplied item,
   -- so the collector collects the sequence value exactly as it collects a list
   -- (THE EXACT COLLECTOR LAW); only Inspect((1, 2)*) => [1, 2] supplies the
   -- pair's two items.
   (match runCollectInspect [.capture [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false) &&
   (match runCollectInspect [.sequenceSpread (.capture [.num 1, .num 2])] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
   -- Inspect((1, 2), 3) => [(1, 2), 3]: each argument is one collected item;
   -- Inspect(((1, 2), 3)) => [((1, 2), 3)]: the one argument stays one item.
   (match runCollectInspect [.capture [.num 1, .num 2], .num 3] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2], Result.atom 3]) =>
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2], Result.atom 3]) =>
        true
    | _ => false) &&
   (match runCollectInspect [.capture [.capture [.num 1, .num 2], .num 3]] with
-   | Except.ok (Result.listValue [Result.sequenceValue
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue
        [Result.sequenceValue [Result.atom 1, Result.atom 2], Result.atom 3]]) =>
        true
    | _ => false)
@@ -200,15 +200,15 @@ def variadicCaptureCollectsExactList : Bool :=
 -- neutrality at the collect boundary.
 def variadicCaptureEmptyStructureArguments : Bool :=
   (match runCollectInspect [.emptySequence 0] with
-   | Except.ok (Result.listValue [Result.sequenceValue []]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue []]) => true | _ => false) &&
   (match runCollectInspect [.emptySequence 0, .num 3] with
-   | Except.ok (Result.listValue [Result.sequenceValue [], Result.atom 3]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [], Result.atom 3]) => true | _ => false) &&
   (match runCollectInspect [.sequenceSpread (.emptySequence 0)] with
-   | Except.ok (Result.listValue []) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false) &&
   (match runCollectInspect [.listLiteral []] with
-   | Except.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
   (match runCollectInspect [.sequenceSpread (.listLiteral [])] with
-   | Except.ok (Result.listValue []) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false)
 
 #guard variadicCaptureEmptyStructureArguments
 
@@ -224,21 +224,21 @@ def collectMiddleAlg : Algorithm :=
     [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }]
     [] [] [.param "middle"]
 
-def runCollectMiddle (args : List KatLang.Expr) : Except KatLang.Error Result :=
+def runCollectMiddle (args : List KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [("Middle", collectMiddleAlg)]
     [.call (resolve "Middle") args]))
 
 def middleVariadicGroupedAndSpreadDirectCall : Bool :=
   (match runCollectMiddle
       [.num 10, .capture [.num 20, .num 30], .num 40] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 20, Result.atom 30]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 20, Result.atom 30]]) => true
    | _ => false) &&
   (match runCollectMiddle
       [.num 10, .sequenceSpread (.capture [.num 20, .num 30]), .num 40] with
-   | Except.ok (Result.listValue [Result.atom 20, Result.atom 30]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 20, Result.atom 30]) => true | _ => false) &&
   (match runCollectMiddle
       [.num 10, .capture [.num 20, .num 30], .num 35, .num 40] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 20, Result.atom 30], Result.atom 35]) =>
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 20, Result.atom 30], Result.atom 35]) =>
        true
    | _ => false)
 
@@ -254,23 +254,23 @@ def collectForwardAlg : Algorithm :=
     .call (resolve "Target") [sequenceSpread (.param "items")]
   ]
 
-def runCollectForward (args : List KatLang.Expr) : Except KatLang.Error Result :=
+def runCollectForward (args : List KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] []
     [("Target", collectTargetAlg), ("Forward", collectForwardAlg)]
     [.call (resolve "Forward") args]))
 
 def collectingForwardingRoundTripsExactList : Bool :=
   (match runCollectForward [] with
-   | Except.ok (Result.listValue []) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false) &&
   (match runCollectForward [.num 7] with
-   | Except.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
   (match runCollectForward [.num 1, .num 2] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
   (match runCollectForward [.listLiteral [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false) &&
   (match runCollectForward [.sequenceSpread (.listLiteral [.num 1, .num 2])] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false)
 
 #guard collectingForwardingRoundTripsExactList
 
@@ -283,7 +283,7 @@ def variadicForwardAsOnePassesWholeList : Bool :=
        .call (resolve "TargetOne") [.param "items"]
      ])]
     [.call (resolve "ForwardAsOne") [.num 1, .num 2]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
   | _ => false
 
 #guard variadicForwardAsOnePassesWholeList
@@ -295,32 +295,32 @@ def variadicForwardAsOnePassesWholeList : Bool :=
 -- (`Inspect(B, 0)` is `[(1, 2, 3), 0]` while `Inspect(B*, 0)` is
 -- `[1, 2, 3, 0]`).
 def variadicReceiverDistinctionObservable : Bool :=
-  let inspect (args : List KatLang.Expr) : Except KatLang.Error Result :=
+  let inspect (args : List KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] []
       [("Inspect", collectInspectAlg),
        ("A", alg [] [] [] [.listLiteral [.num 1, .num 2, .num 3]]),
        ("B", alg [] [] [] [.capture [.num 1, .num 2, .num 3]])]
       [.call (resolve "Inspect") args]))
   (match inspect [resolve "A"] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]]) =>
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]]) =>
        true
    | _ => false) &&
   (match inspect [sequenceSpread (resolve "A")] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
    | _ => false) &&
   (match inspect [resolve "B"] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]]) =>
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]]) =>
        true
    | _ => false) &&
   (match inspect [sequenceSpread (resolve "B")] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
    | _ => false) &&
   (match inspect [resolve "B", .num 0] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3], Result.atom 0]) =>
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3], Result.atom 0]) =>
        true
    | _ => false) &&
   (match inspect [sequenceSpread (resolve "B"), .num 0] with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3, Result.atom 0]) => true
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3, Result.atom 0]) => true
    | _ => false)
 
 #guard variadicReceiverDistinctionObservable
@@ -333,7 +333,7 @@ def variadicDotReceiverCollectsOneSlot : Bool :=
     [("Inspect", collectInspectAlg),
      ("A", alg [] [] [] [.listLiteral [.num 1, .num 2]])]
     [.dotCall (resolve "A") "Inspect" none])) with
-  | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
+  | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
   | _ => false
 
 #guard variadicDotReceiverCollectsOneSlot
@@ -366,15 +366,15 @@ def collectedSegmentComposesWithCollectionBuiltins : Bool :=
     .listLiteral [.listLiteral [.num 1, .num 2], .listLiteral [.num 3, .num 4]]
   (match runResult (.algorithmExpr (algPrivate [] [] [("Tail", tailAlg)]
       [.call (resolve "Tail") [rows]])) with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 3, Result.atom 4]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 3, Result.atom 4]]) => true
    | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("Tail", tailAlg)]
       [.dotCall (.call (resolve "Tail") [rows]) "count" none])) with
-   | Except.ok (Result.atom 1) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 1) => true | _ => false) &&
   -- skip([[1, 2], [3, 4]], 1) agrees with the collected segment of the same source.
   (match runResult (.algorithmExpr (alg [] [] []
       [.call (resolve "skip") [rows, .num 1]])) with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 3, Result.atom 4]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 3, Result.atom 4]]) => true
    | _ => false)
 
 #guard collectedSegmentComposesWithCollectionBuiltins
@@ -382,7 +382,7 @@ def collectedSegmentComposesWithCollectionBuiltins : Bool :=
 -- Scalar right-hand side: `first, *rest = 1` binds the empty list.
 def deconCollectingScalarRhsCollectsEmptyList : Bool :=
   match runCollectDecon [collectFix "first", collectVar "rest"] "rest" [.num 1] with
-  | Except.ok (Result.listValue []) => true
+  | EvalOutcome.ok (Result.listValue []) => true
   | _ => false
 
 #guard deconCollectingScalarRhsCollectsEmptyList
@@ -393,12 +393,12 @@ def deconCollectingScalarRhsCollectsEmptyList : Bool :=
 def ordinaryCaptureStaysCanonicalSequence : Bool :=
   (match runResult (.algorithmExpr (algPrivate [] []
       [("x", alg [] [] [] [.num 1, .num 2, .num 3])] [resolve "x"])) with
-   | Except.ok (Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+   | EvalOutcome.ok (Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
    | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] []
       [("x", alg [] [] [] [.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3])])]
       [resolve "x"])) with
-   | Except.ok (Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+   | EvalOutcome.ok (Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
    | _ => false)
 
 #guard ordinaryCaptureStaysCanonicalSequence
@@ -418,17 +418,17 @@ def callbackCollectAlg : Algorithm :=
   algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]
 
 def runCallbackMap (props : List (String × Algorithm)) (collection : KatLang.Expr)
-    (callbackName : String) : Except KatLang.Error Result :=
+    (callbackName : String) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] props
     [.call (resolve "map") [collection, resolve callbackName]]))
 
 -- [7].map(Collect) => [[7]]; [7, 8].map(Collect) => [[7], [8]].
 def restOnlyMapCallbackCollectsOneElementSlot : Bool :=
   (match runCallbackMap [("Collect", callbackCollectAlg)] (.listLiteral [.num 7]) "Collect" with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true | _ => false) &&
   (match runCallbackMap [("Collect", callbackCollectAlg)]
       (.listLiteral [.num 7, .num 8]) "Collect" with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 7],
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 7],
        Result.listValue [Result.atom 8]]) => true
    | _ => false)
 
@@ -441,21 +441,21 @@ def restOnlyMapCallbackCollectsOneElementSlot : Bool :=
 def restOnlyMapCallbackPreservesElementKind : Bool :=
   (match runCallbackMap [("Collect", callbackCollectAlg)]
       (.listLiteral [.listLiteral [.num 1, .num 2]]) "Collect" with
-   | Except.ok (Result.listValue [Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]]) =>
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]]) =>
        true
    | _ => false) &&
   (match runCallbackMap [("Collect", callbackCollectAlg)]
       (.listLiteral [.capture [.num 1, .num 2]]) "Collect" with
-   | Except.ok (Result.listValue [Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]]) =>
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]]) =>
        true
    | _ => false) &&
   (match runCallbackMap [("Collect", callbackCollectAlg)]
       (.listLiteral [.listLiteral []]) "Collect" with
-   | Except.ok (Result.listValue [Result.listValue [Result.listValue []]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.listValue []]]) => true
    | _ => false) &&
   (match runCallbackMap [("Collect", callbackCollectAlg)]
       (.listLiteral [.emptySequence 1]) "Collect" with
-   | Except.ok (Result.listValue [Result.listValue [Result.sequenceValue []]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.sequenceValue []]]) => true
    | _ => false)
 
 #guard restOnlyMapCallbackPreservesElementKind
@@ -464,7 +464,7 @@ def restOnlyMapCallbackPreservesElementKind : Bool :=
 def restOnlyMapCallbackDottedReceiverAgrees : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Collect", callbackCollectAlg)]
     [.dotCall (.listLiteral [.num 7]) "map" (some [resolve "Collect"])])) with
-  | Except.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true
+  | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true
   | _ => false
 
 #guard restOnlyMapCallbackDottedReceiverAgrees
@@ -491,24 +491,24 @@ def mixedVariadicMapCallbackBindsOneArgument : Bool :=
   -- item against two fixed positions — the ordinary arity error, as for
   -- F((1, 2, 3, 4)).
   (match runCallbackMap [("F", middleFlat)] row4 "F" with
-   | Except.error err => innermostIsArityMismatch 2 1 err
+   | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
    | _ => false) &&
   -- ... while the structured form F((first, *middle, last)) opens the element.
   (match runCallbackMap [("F", middleStructured)] row4 "F" with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 2, Result.atom 3]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 2, Result.atom 3]]) => true
    | _ => false) &&
   -- [(1, 2, 3)].map(Head) with Head(first, *rest) = rest: `first` binds the
   -- whole element and nothing is left to collect => [[]]
   (match runCallbackMap [("Head", headFlat)] row3 "Head" with
-   | Except.ok (Result.listValue [Result.listValue []]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true
    | _ => false) &&
   -- [7].map(Head): the scalar element is `first`, the rest is empty => [[]]
   (match runCallbackMap [("Head", headFlat)] (.listLiteral [.num 7]) "Head" with
-   | Except.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
   -- [(1, 2, 3)].map(Init) with Init(*init, last) = init: `last` binds the
   -- whole element => [[]]
   (match runCallbackMap [("Init", initFlat)] row3 "Init" with
-   | Except.ok (Result.listValue [Result.listValue []]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true
    | _ => false)
 
 #guard mixedVariadicMapCallbackBindsOneArgument
@@ -524,10 +524,10 @@ def restOnlyFilterCallbackIsKindSensitive : Bool :=
     [.compare .eq (.param "items") (.listLiteral [.listLiteral [.num 7]])]
   (match runResult (.algorithmExpr (algPrivate [] [] [("IsSingleSeven", isSingleSeven)]
       [.call (resolve "filter") [.listLiteral [.num 7, .num 8], resolve "IsSingleSeven"]])) with
-   | Except.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("P", isSingleSevenList)]
       [.call (resolve "filter") [.listLiteral [.listLiteral [.num 7], .listLiteral [.num 8]], resolve "P"]])) with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true | _ => false)
 
 #guard restOnlyFilterCallbackIsKindSensitive
 
@@ -543,12 +543,12 @@ def reducerElementSideVariadicCollects : Bool :=
   -- reduce([10], R, 99) => true: the single step observes items = [10], not 10.
   (match runResult (.algorithmExpr (algPrivate [] [] [("R", eqTen)]
       [.call (resolve "reduce") [.listLiteral [.num 10], resolve "R", .num 99]])) with
-   | Except.ok (Result.bool true) => true | _ => false) &&
+   | EvalOutcome.ok (Result.bool true) => true | _ => false) &&
   -- reduce((10, 20), R, ()) with R(*items, acc) = (acc*, items)
   -- => (10, [20]): each step appends the collected [element].
   (match runResult (.algorithmExpr (algPrivate [] [] [("R", track)]
       [.call (resolve "reduce") [.capture [.num 10, .num 20], resolve "R", .emptySequence 1]])) with
-   | Except.ok (Result.sequenceValue [Result.atom 10, Result.listValue [Result.atom 20]]) => true
+   | EvalOutcome.ok (Result.sequenceValue [Result.atom 10, Result.listValue [Result.atom 20]]) => true
    | _ => false)
 
 #guard reducerElementSideVariadicCollects
@@ -559,11 +559,11 @@ def reducerElementSideVariadicCollects : Bool :=
 def restOnlyReducerCollectsElementAndAccumulatorSlots : Bool :=
   (match runResult (.algorithmExpr (algPrivate [] [] [("R", callbackCollectAlg)]
       [.call (resolve "reduce") [.listLiteral [.num 10], resolve "R", .num 99]])) with
-   | Except.ok (Result.listValue [Result.atom 10, Result.atom 99]) => true
+   | EvalOutcome.ok (Result.listValue [Result.atom 10, Result.atom 99]) => true
    | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("R", callbackCollectAlg)]
       [.call (resolve "reduce") [.listLiteral [.listLiteral [.num 1, .num 2]], resolve "R", .listLiteral []]])) with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2],
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2],
        Result.listValue []]) => true
    | _ => false)
 
@@ -584,26 +584,26 @@ def forwardingElaborationKindsObservable : Bool :=
   let useOrdinary : Algorithm := alg ["items"] [] [] [
     .call (resolve "Target") [.param "items"]
   ]
-  let run (useAlg : Algorithm) (args : List KatLang.Expr) : Except KatLang.Error Result :=
+  let run (useAlg : Algorithm) (args : List KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] []
       [("Target", collectTargetAlg), ("Use", useAlg)]
       [.call (resolve "Use") args]))
   -- Use(items) = Target(items): Use([1, 2]) => [[1, 2]]; Use((1, 2)) => [(1, 2)].
   (match run useOrdinary [.listLiteral [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false) &&
   (match run useOrdinary [.capture [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false) &&
   (match run useOrdinary [.num 7] with
-   | Except.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
   -- Use(*items) = Target(items*): Use([1, 2]) => [[1, 2]] and
   -- Use((1, 2)) => [(1, 2)] (round trips).
   (match run collectForwardAlg [.listLiteral [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false) &&
   (match run collectForwardAlg [.capture [.num 1, .num 2]] with
-   | Except.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]) => true
+   | EvalOutcome.ok (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]) => true
    | _ => false)
 
 #guard forwardingElaborationKindsObservable

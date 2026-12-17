@@ -164,7 +164,7 @@ def reusedAcross (scene : Scene) (records : Nat) : Bool :=
 
 /-- Success scenes must complete their intervening calls, not merely retain the entry. -/
 def succeededAcross (scene : Scene) (records : Nat) : Bool :=
-  reusedAcross scene records && match scene.between with | .ok _ => true | .error _ => false
+  reusedAcross scene records && match scene.between with | .ok _ => true | _ => false
 
 /-- Failure witnesses pin the ordinary division error, ignoring only its diagnostic frames. -/
 def innermostDivByZero : Error → Bool
@@ -243,7 +243,7 @@ def program (rows : List Expr) : Expr :=
     [("Deep", deepAlg), ("Own", ownRows), ("Fresh", freshRows), ("Cons", consRows), ("Rd", rdRows),
      ("Coll", collectRows), ("Sq", sqRows), ("Sx", sxRows), ("Sk", skRows), ("Fl", flRows)] rows)
 
-def run (rows : List Expr) : Except Error Result × EvalState :=
+def run (rows : List Expr) : EvalOutcome Result × EvalState :=
   (runResultM (program rows)).runState EvalState.empty
 
 def entriesOf (name : Ident) (s : EvalState) : Nat :=
@@ -252,7 +252,7 @@ def entriesOf (name : Ident) (s : EvalState) : Nat :=
 /-- The outcome is `value`, `tick()` ran `ticks` times, and `name` has `entries` entries. -/
 def observed (rows : List Expr) (value : Result) (ticks : Nat) (name : Ident) (entries : Nat) : Bool :=
   let (outcome, state) := run rows
-  (match outcome with | .ok v => v == value | .error _ => false)
+  (match outcome with | .ok v => v == value | .error _ | .incomplete => false)
     && state.tickCounter == ticks && entriesOf name state == entries
 
 def seqOf (values : List Int) : Result := .sequenceValue (values.map Result.atom)
@@ -301,7 +301,7 @@ def whileOf (step : String) (state : List Expr) : Expr := callN "while" [callN s
 -- The run fails after the nested call; the final state keeps the entry and the records.
 #guard
   let (outcome, state) := run [callN "Fl" [.num 10]]
-  (match outcome with | .error e => innermostDivByZero e | .ok _ => false)
+  (match outcome with | .error e => innermostDivByZero e | .ok _ | .incomplete => false)
     && state.tickCounter == 1 && entriesOf "Q" state == 1 && state.lexicalActivations.size == 2
 
 /-! ## 6. The host fallback keeps its input conditions -/

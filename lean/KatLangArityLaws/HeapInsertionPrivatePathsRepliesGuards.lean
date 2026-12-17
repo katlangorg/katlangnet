@@ -226,17 +226,17 @@ def trackedExitB (k : Nat) (S : List PathCell) (prev s : EvalState) : Bool :=
   S.all (fun r => decide (k ≤ r.cell)) && privateOk s S && S.all (installedB s) && extendsB prev s && invOk s
 
 /-- A completed answer at a tracked exit. A successful answer is private and address-valid. -/
-def answerB {α : Type} (S : List PathCell) (s : EvalState) (o : Except Error α) (val : α → Result) : Bool :=
+def answerB {α : Type} (S : List PathCell) (s : EvalState) (o : EvalOutcome α) (val : α → Result) : Bool :=
   match o with
   | .ok v => valuePrivateB S (val v) && resultOk s.needs.size (val v)
-  | .error .fuelExhausted => false
+  | .incomplete => false
   | .error _ => true
 
 /-- The two replies of the bridge at the insertions `ιr` (read) and `ιt v` (tail), site `σ`, each over its own
     exit records, and the final comparison at `ιf`. `expected` pins the final records when given. -/
 def repliesAt (ιr : Insertion) (ιt : Result → Insertion) (ιf : Insertion) (σ : Site) (read : EvalM Result)
     (tail : Result → EvalM CountedResult) (tailPlan : Result → EvalM CountedResult) (x : EvalState)
-    (planned produced : Except Error CountedResult × EvalState) (expected : Option (List PathCell)) : Bool :=
+    (planned produced : EvalOutcome CountedResult × EvalState) (expected : Option (List PathCell)) : Bool :=
   let k := x.needs.size
   let r := read.runState x
   let rp := read.runState (embedPaths ιr [] x)
@@ -244,7 +244,7 @@ def repliesAt (ιr : Insertion) (ιt : Result → Insertion) (ιf : Insertion) (
   let R := bornAbove k produced.2
   invOk x &&
   -- the receiver read's reply, from no record
-  reprStr rp.1 == reprStr (shiftExcept (shiftResult σ) r.1) && insertedPathsB ιr R₁ rp.2 r.2 &&
+  reprStr rp.1 == reprStr (shiftOutcome (shiftResult σ) r.1) && insertedPathsB ιr R₁ rp.2 r.2 &&
     trackedExitB k R₁ x r.2 && answerB R₁ r.2 r.1 id &&
   -- the tail's reply, from the read's records
   (match r.1 with
@@ -252,9 +252,10 @@ def repliesAt (ιr : Insertion) (ιt : Result → Insertion) (ιf : Insertion) (
      let t := (tail v).runState r.2
      let tp := (tailPlan v).runState (embedPaths (ιt v) R₁ r.2)
      let R₂ := bornAbove k t.2
-     R₁.isPrefixOf R₂ && reprStr R₂ == reprStr R && reprStr tp.1 == reprStr (shiftExcept (shiftCounted σ) t.1) &&
+     R₁.isPrefixOf R₂ && reprStr R₂ == reprStr R && reprStr tp.1 == reprStr (shiftOutcome (shiftCounted σ) t.1) &&
        insertedPathsB (ιt v) R₂ tp.2 t.2 && trackedExitB k R₂ r.2 t.2 && answerB R₂ t.2 t.1 Prod.fst
-   | .error _ => reprStr R₁ == reprStr R) &&
+   | .error _ => reprStr R₁ == reprStr R
+   | .incomplete => false) &&
   -- the bridge's conclusion over the final records, tracked from the flight
   sameOutcome σ planned produced && insertedPathsB ιf R planned.2 produced.2 && trackedExitB k R x produced.2 &&
   answerB R produced.2 produced.1 Prod.fst &&
@@ -263,7 +264,7 @@ def repliesAt (ιr : Insertion) (ιt : Result → Insertion) (ιf : Insertion) (
    | none => true)
 
 def coreReplies (a : Nat) (shape : NeedPlan.CallShape) (receiver : Expr) (x : EvalState)
-    (produced : Except Error CountedResult × EvalState) (expected : Option (List PathCell)) : Bool :=
+    (produced : EvalOutcome CountedResult × EvalState) (expected : Option (List PathCell)) : Bool :=
   let k := x.needs.size
   let σ : Site := ⟨k, 2⟩
   repliesAt (planInsertion k a shape.callee shape.caller shape.values .evaluating)
@@ -274,7 +275,7 @@ def coreReplies (a : Nat) (shape : NeedPlan.CallShape) (receiver : Expr) (x : Ev
     ((ordinaryCall productionPlanRoute a shape .algorithm).runState x) produced expected
 
 def coreParamReplies (a : Nat) (shape : NeedPlan.CallShape) (name : Ident) (x : EvalState)
-    (produced : Except Error CountedResult × EvalState) (expected : Option (List PathCell)) : Bool :=
+    (produced : EvalOutcome CountedResult × EvalState) (expected : Option (List PathCell)) : Bool :=
   let k := x.needs.size
   let σ : Site := ⟨k, 1⟩
   match parameterAddressIn x.lexicalActivations name shape.caller with
@@ -368,7 +369,7 @@ def paramReplies (arg : Expr) (groupedForm : Bool := false) (expected : Option (
 -- FAILING CONTROLS. The wrong records fail.
 #guard !dotReplies deepDiscEq [.num 0] (some (deepDiscRecords.filter fun r => r.visiting.length < 2))
 -- An unfinished reply is outside the completed-run decider.
-#guard !answerB [] EvalState.empty (.error .fuelExhausted) (id : Result → Result)
+#guard !answerB [] EvalState.empty (.incomplete) (id : Result → Result)
 -- A pushed cell naming a record breaks privacy at the same heap order; a lost source breaks the installed triple.
 open KatLang.HeapInsertionPrivatePathsRunGuards.CycleBorn (before value) in
 #guard

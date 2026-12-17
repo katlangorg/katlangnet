@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate runFlat runResult Algorithm Error Result)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate runFlat runResult Algorithm Error Result EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (runEvalM runResultM EvalState)
 
@@ -70,7 +70,7 @@ def innermostIsUnresolvedImplicitParams (names : List KatLang.Ident) : Error -> 
     report the property written as an output row produces — never `unknownName x`. -/
 def rejectsAsPropertyArityOf (name : String) (out : List KatLang.Expr) : Bool :=
   match runResult (valueDemandRoot out) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch 1 0 err && hasContext s!"while evaluating property {name}" err
         && !(innermostIsUnknownName "x" err)
   | _ => false
@@ -110,7 +110,7 @@ def flatOk (out : List KatLang.Expr) (expected : List Int) : Bool :=
 -- with the collecting parameter bound to the exact empty list.
 def emptyListRow (row : KatLang.Expr) : Bool :=
   match runResult (valueDemandRoot [row]) with
-  | Except.ok (Result.listValue []) => true
+  | EvalOutcome.ok (Result.listValue []) => true
   | _ => false
 
 #guard emptyListRow (.call (resolve "if") [.boolLiteral true, resolve "Collect", .num 0])
@@ -121,7 +121,7 @@ def emptyListRow (row : KatLang.Expr) : Bool :=
 -- context, exactly as reading `g` directly does (Q-01).
 def parameterSlotKeepsOriginalFailure : Bool :=
   match runResult (valueDemandRoot [.call (resolve "ApplyInIf") [resolve "Inc"]]) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch 1 0 err && hasContext "while evaluating property Inc" err
         && !(innermostIsUnknownName "x" err)
   | _ => false
@@ -132,7 +132,7 @@ def parameterSlotKeepsOriginalFailure : Bool :=
 def blockSlotReportsUnresolvedImplicitParams : Bool :=
   match runResult (valueDemandRoot [.call (resolve "if")
       [.boolLiteral true, .algorithmExpr (alg ["x"] [] [] [.binary .add (.param "x") (.num 1)]), .num 0]]) with
-  | Except.error err => innermostIsUnresolvedImplicitParams ["x"] err
+  | EvalOutcome.error err => innermostIsUnresolvedImplicitParams ["x"] err
   | _ => false
 #guard blockSlotReportsUnresolvedImplicitParams
 
@@ -165,7 +165,7 @@ def blockSlotReportsUnresolvedImplicitParams : Bool :=
 def reduceInitialSlotRejectsFromSignature (initial : String) : Bool :=
   match runResult (valueDemandRoot [.call (resolve "reduce")
       [.listLiteral [.num 1, .num 2], resolve "Add", resolve initial]]) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while preparing reduce initial accumulator" err && innermostIsBadArity err
         && !(hasContext ("while evaluating property " ++ initial) err)
   | _ => false
@@ -179,13 +179,13 @@ def reduceInitialSlotRejectsFromSignature (initial : String) : Bool :=
 
 def zeroParameterStringReceiver : Bool :=
   match runResult (valueDemandRoot [.dotCall (resolve "A") "string" none]) with
-  | Except.ok (Result.str "7") => true
+  | EvalOutcome.ok (Result.str "7") => true
   | _ => false
 #guard zeroParameterStringReceiver
 
 def navigatedMemberStringReceiverRejectsBare : Bool :=
   match runResult (valueDemandRoot [.dotCall (.dotCall (resolve "Lib") "Sub" none) "string" none]) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch 1 0 err && !(innermostIsUnknownName "x" err)
   | _ => false
 #guard navigatedMemberStringReceiverRejectsBare
@@ -214,7 +214,7 @@ def familyDemandKeepsName (row : KatLang.Expr) : Bool :=
 -- (Structured: each element is one supplied input, which the collector collects as `[x]`.)
 #guard match runResult (valueDemandRoot [.call (resolve "map") [.listLiteral [.num 1, .num 2], resolve "Collect"]]) with
   | .ok value => value == .listValue [.listValue [.atom 1], .listValue [.atom 2]]
-  | .error _ => false
+  | _ => false
 #guard expectFlat (runFlat (.algorithmExpr (algPrivate [] [] [("F", valueDemandFamily)]
     [.call (resolve "map") [.listLiteral [.num 0, .num 1], resolve "F"]]))) [10, 2]
 
@@ -314,8 +314,8 @@ def zeroCallRow (name : KatLang.Ident) : KatLang.Expr := .call (resolve name) []
 
 def rowSucceeds (row : KatLang.Expr) : Bool :=
   match runResult (arityRoot signatureFamilies [row]) with
-  | Except.ok _ => true
-  | Except.error _ => false
+  | EvalOutcome.ok _ => true
+  | _ => false
 
 /-- THE METAMORPHIC LAW. For every signature family: bare-`F` zero-argument
     demand eligibility agrees with the legality of the ordinary call `F()`. It
@@ -334,7 +334,7 @@ def zeroDemandEligibilityMatchesZeroCallLegality : Bool :=
 
 def emptyListRowOf (row : KatLang.Expr) : Bool :=
   match runResult (arityRoot signatureFamilies [row]) with
-  | Except.ok (Result.listValue []) => true
+  | EvalOutcome.ok (Result.listValue []) => true
   | _ => false
 
 -- A bare collecting-only callable IS a valid value expression, at the root and
@@ -352,7 +352,7 @@ def emptyListRowOf (row : KatLang.Expr) : Bool :=
 -- The `string` intrinsic receiver is a value-demand position too: the demanded
 -- zero-argument value of a collecting-only callable renders.
 #guard (match runResult (arityRoot signatureFamilies [.dotCall (demandRow "OnlyCount") "string" none]) with
-        | Except.ok (Result.str "0") => true
+        | EvalOutcome.ok (Result.str "0") => true
         | _ => false)
 #guard expectFlat (runFlat (arityRoot signatureFamilies [demandRow "OnlyCount"])) [0]
 
@@ -362,7 +362,7 @@ def emptyListRowOf (row : KatLang.Expr) : Bool :=
     `GroupThenCollecting` is 1, not 3). -/
 def demandRejectsWithMinimum (name : KatLang.Ident) (minimum : Nat) : Bool :=
   match runResult (arityRoot signatureFamilies [demandRow name]) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch minimum 0 err
         && hasContext s!"while evaluating property {name}" err
   | _ => false
@@ -384,7 +384,7 @@ def demandRejectsWithMinimum (name : KatLang.Ident) (minimum : Nat) : Bool :=
     minimum, so the two reports cannot drift. -/
 def zeroCallRejectsWithMinimum (name : KatLang.Ident) (minimum : Nat) : Bool :=
   match runResult (arityRoot signatureFamilies [zeroCallRow name]) with
-  | Except.error err => innermostIsArityMismatch minimum 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch minimum 0 err
   | _ => false
 
 #guard zeroCallRejectsWithMinimum "Head" 1
@@ -403,7 +403,7 @@ def zeroCallRejectsWithMinimum (name : KatLang.Ident) (minimum : Nat) : Bool :=
 #guard match runResult (arityRoot signatureFamilies
     [.call (resolve "map") [.listLiteral [.num 1, .num 2], resolve "Only"]]) with
   | .ok value => value == .listValue [.listValue [.atom 1], .listValue [.atom 2]]
-  | .error _ => false
+  | _ => false
 #guard expectFlat (runFlat (arityRoot signatureFamilies
     [.call (resolve "map") [.listLiteral [.num 1, .num 2], resolve "Head"]])) [1, 2]
 
@@ -411,7 +411,7 @@ def zeroCallRejectsWithMinimum (name : KatLang.Ident) (minimum : Nat) : Bool :=
 -- builtin's own arity error (the very error `sum()` reports) rather than a
 -- parameter-list one.
 #guard (match runResult (arityRoot signatureFamilies [resolve "sum"]) with
-        | Except.error err => innermostIsArityMismatch 1 0 err
+        | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
         | _ => false)
 
 -- Host-built zero-capture signatures may not take a plain-output shortcut in
@@ -634,13 +634,13 @@ def inlineAliasRoot (out : List KatLang.Expr) : KatLang.Expr :=
     report — never `unresolvedImplicitParams`. -/
 def inlineAliasRejectsAsPropertyArity (name : String) (expected : Nat) (row : KatLang.Expr) : Bool :=
   match runResult (inlineAliasRoot [row]) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch expected 0 err && hasContext s!"while evaluating property {name}" err
   | _ => false
 
 def inlineAliasFailsWith (check : Error -> Bool) (row : KatLang.Expr) : Bool :=
   match runResult (inlineAliasRoot [row]) with
-  | Except.error err => check err
+  | EvalOutcome.error err => check err
   | _ => false
 
 -- The canonical witness `K(z) = count({ Inc })`: Inc's own cardinality, the same
@@ -800,6 +800,7 @@ def rirObserve (program : Expr) : String :=
   match runResult program with
   | .ok value => "ok " ++ rirNeutralResult value
   | .error err => rirNeutralError err
+  | .incomplete => "incomplete"
 
 /-- `Inc(x) = x + 1` / `Add(e, a) = e + a` / `Probe(unused) = reduce([1, 2], Add, Inc)` / `Probe(0)` -/
 def rirReduceInitialProperty : Expr :=

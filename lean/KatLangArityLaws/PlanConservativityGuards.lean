@@ -119,11 +119,11 @@ def flight (s : EvalState) (a : Nat) : Option (NeedPlan.CallShape × PlanRoute �
     | (.ok r, x) => some (shape, r, x)
     | _ => none
 
-def plannedAt (shape : NeedPlan.CallShape) (a : Nat) (x : EvalState) : Except Error CountedResult × EvalState :=
+def plannedAt (shape : NeedPlan.CallShape) (a : Nat) (x : EvalState) : EvalOutcome CountedResult × EvalState :=
   (NeedPlan.execute productionPlanRoute a shape).runState x
 
 def ordinaryAt (shape : NeedPlan.CallShape) (a : Nat) (r : PlanRoute) (x : EvalState) :
-    Except Error CountedResult × EvalState :=
+    EvalOutcome CountedResult × EvalState :=
   (ordinaryCall productionPlanRoute a shape r).runState x
 
 def sameOutcome (shape : NeedPlan.CallShape) (a : Nat) (r : PlanRoute) (x : EvalState) : Bool :=
@@ -150,7 +150,7 @@ def cellOf (s : EvalState) (src : Expr) : Option Nat :=
 def reached (decls : List (Ident × Algorithm)) : Option EvalState :=
   match runResultWithState (program decls [countOf (argsOf R)]) with
   | .ok (_, s) => some s
-  | .error _ => none
+  | _ => none
 
 /-- Runs `check` on the flight of the cell holding `src` in the reached state. -/
 def atFlight (decls : List (Ident × Algorithm)) (src : Expr)
@@ -188,13 +188,13 @@ def frames : Error → Nat
   | .withContext _ inner => frames inner + 1
   | _ => 0
 
-def cycleFrames (r : Except Error CountedResult) : Option Nat :=
+def cycleFrames (r : EvalOutcome CountedResult) : Option Nat :=
   match r with
   | .error e =>
     match KatLang.CallReferenceGuards.innermost e with
     | .demandCycle => some (frames e)
     | _ => none
-  | .ok _ => none
+  | _ => none
 
 def selfInvokeOutcomeDiffers : Bool :=
   atFlight selfInvokeDecls innerA fun _ a shape r x =>
@@ -227,7 +227,7 @@ def selfInvokeValueDiffers : Bool :=
 #guard match runResult (program selfInvokeDecls [firstOf (argsOf R)]) with
   | .error e =>
     (match KatLang.CallReferenceGuards.innermost e with | .demandCycle => true | _ => false) && frames e == 4
-  | .ok _ => false
+  | _ => false
 
 /-! ## Counterexample 2: the captured call's body reads its own argument view
 
@@ -274,7 +274,7 @@ def closureMemberStillConservative : Bool :=
 def conservativeFresh {α : Type} (setup : EvalM (α × Nat)) (expected? : Option Int := none)
     (expectRefFree : Bool := true) : Bool :=
   match setup.run EvalState.empty with
-  | .error _ => false
+  | .error _ | .incomplete => false
   | .ok ((_, a), s) =>
     match flight s a with
     | none => false
@@ -319,7 +319,7 @@ def metaFreeSources : List Expr :=
   | .ok ((_, a), s) => match flight s a with
     | some (_, _, x) => refFree x a
     | none => false
-  | .error _ => false
+  | _ => false
 
 /-- A root with META and loops INSIDE the flight: `Loop(n) = repeat(Inc(n), 3)`,
     `UseRef(x) = Capture(Sq(x)).Invoke() + x`, `Views(x) = count(Capture(Add(x, 1)).Arguments)`. -/
@@ -366,7 +366,7 @@ def referenceExclusionsFailPush : Bool :=
       noStoredRef x a && unreachableFromRefs x a && refFree x a && activeAt y a &&
       !noStoredRef y a && !unreachableFromRefs y a && !refFree y a
     | none => false
-  | .error _ => false
+  | _ => false
 #guard referenceExclusionsFailPush
 
 /-- `PlanCalls` includes this production META dispatch for every `Q` satisfying it. The Ready
@@ -384,7 +384,7 @@ def unrestrictedDispatchCreatesRef : Bool :=
         !noStoredRef y a && !unreachableFromRefs y a && !refFree y a
       | _ => false
     | none => false
-  | .error _ => false
+  | _ => false
 #guard unrestrictedDispatchCreatesRef
 
 end KatLang.PlanConservativityGuards

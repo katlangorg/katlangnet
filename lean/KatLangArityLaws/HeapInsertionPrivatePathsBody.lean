@@ -59,7 +59,7 @@ namespace KatLang.HeapInsertionPrivatePathsBody
 open KatLang.HeapInsertion KatLang.HeapInsertionPrivatePaths KatLang.AddressInvariant
 open KatLang.RecursiveMapWholeRead (pathValue matSusp matAlloc materializeVia_lazy_run
   materializationPath_pathValue suppliedArg markCompleted)
-open KatLang.HeapInsertionBinderExits (SimOn error_fuel_iff isIncomplete_eq_false map_ne_fuel verdict_shift)
+open KatLang.HeapInsertionBinderExits (SimOn error_fuel_iff verdict_shift)
 
 /-! ## 1. Growing records and the simulation over private paths -/
 
@@ -126,10 +126,10 @@ theorem PathsFrame.insertedPaths {ι : Insertion} {S : List PathCell} {s : EvalS
 def PathSim {α β : Type} (D G : List PathCell → EvalState → Prop) (ι : Insertion) (f : α → β)
     (mp : EvalM β) (mo : EvalM α) : Prop :=
   ∀ S s, D S s →
-    ((mp.runState (embedPaths ι S s)).1 = .error .fuelExhausted ↔ (mo.runState s).1 = .error .fuelExhausted) ∧
-    ((mo.runState s).1 ≠ .error .fuelExhausted →
+    ((mp.runState (embedPaths ι S s)).1 = .incomplete ↔ (mo.runState s).1 = .incomplete) ∧
+    ((mo.runState s).1 ≠ .incomplete →
       ∃ S', Grows s.needs.size S S' ∧ s.needs.size ≤ (mo.runState s).2.needs.size ∧ G S' (mo.runState s).2 ∧
-        mp.runState (embedPaths ι S s) = (Except.map f (mo.runState s).1, embedPaths ι S' (mo.runState s).2))
+        mp.runState (embedPaths ι S s) = (EvalOutcome.map f (mo.runState s).1, embedPaths ι S' (mo.runState s).2))
 
 theorem PathSim.mono {α β : Type} {D D' G G' : List PathCell → EvalState → Prop} {ι : Insertion} {f : α → β}
     {mp : EvalM β} {mo : EvalM α} (h : PathSim D G ι f mp mo) (hD : ∀ S s, D' S s → D S s)
@@ -180,16 +180,14 @@ theorem PathSim.bind {α β γ δ : Type} {D G : List PathCell → EvalState →
   simp only at hiff hrun
   cases o with
   | error e =>
-    by_cases he : e = .fuelExhausted
-    · subst he
-      have hop := hiff.2 rfl
-      subst hop
-      exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-    · have hne : (Except.error e : Except Error α) ≠ .error .fuelExhausted := fun h' => he (by injection h')
-      obtain ⟨S', hg, hz, hG, heq⟩ := hrun hne
-      injection heq with ho ht
-      subst ho ht
-      exact ⟨error_fuel_iff e, fun _ => ⟨S', hg, hz, hG, rfl⟩⟩
+    obtain ⟨S', hg, hz, hG, heq⟩ := hrun nofun
+    injection heq with ho ht
+    subst ho ht
+    exact ⟨error_fuel_iff e, fun _ => ⟨S', hg, hz, hG, rfl⟩⟩
+  | incomplete =>
+    have hop := hiff.2 rfl
+    subst hop
+    exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
   | ok a =>
     obtain ⟨S', hg, hz, hG, heq⟩ := hrun (fun h' => nomatch h')
     injection heq with ho ht
@@ -230,16 +228,14 @@ theorem PathSim.bindFrom {α β γ δ : Type} {D G H : List PathCell → EvalSta
   simp only at hiff hrun
   cases o with
   | error e =>
-    by_cases he : e = .fuelExhausted
-    · subst he
-      have hop := hiff.2 rfl
-      subst hop
-      exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-    · have hne : (Except.error e : Except Error α) ≠ .error .fuelExhausted := fun h' => he (by injection h')
-      obtain ⟨S', hg, hz, hG', heq⟩ := hrun hne
-      injection heq with ho ht
-      subst ho ht
-      exact ⟨error_fuel_iff e, fun _ => ⟨S', hg, hz, hGH _ _ hG', rfl⟩⟩
+    obtain ⟨S', hg, hz, hG', heq⟩ := hrun nofun
+    injection heq with ho ht
+    subst ho ht
+    exact ⟨error_fuel_iff e, fun _ => ⟨S', hg, hz, hGH _ _ hG', rfl⟩⟩
+  | incomplete =>
+    have hop := hiff.2 rfl
+    subst hop
+    exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
   | ok a =>
     obtain ⟨S', hg, hz, hG', heq⟩ := hrun (fun h' => nomatch h')
     injection heq with ho ht
@@ -262,15 +258,17 @@ theorem PathSim.attempt {α β : Type} {D G : List PathCell → EvalState → Pr
   rw [hm, hmp] at hiff
   rw [hm, hmp] at hrun
   simp only at hiff hrun ⊢
-  by_cases hc : o = .error .fuelExhausted
+  by_cases hc : o = .incomplete
   · have hcp := hiff.2 hc
     subst hc hcp
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
   · obtain ⟨S', hg, hz, hG, heq⟩ := hrun hc
     injection heq with ho ht
     subst ho ht
-    rw [isIncomplete_eq_false hc, isIncomplete_eq_false (map_ne_fuel f hc)]
-    exact ⟨⟨fun h' => (nomatch h'), fun h' => (nomatch h')⟩, fun _ => ⟨S', hg, hz, hG, rfl⟩⟩
+    cases o with
+    | incomplete => exact absurd rfl hc
+    | ok _ => exact ⟨iff_of_false nofun nofun, fun _ => ⟨S', hg, hz, hG, rfl⟩⟩
+    | error _ => exact ⟨iff_of_false nofun nofun, fun _ => ⟨S', hg, hz, hG, rfl⟩⟩
 
 /-- `withNestedMissingOutput` on both sides: it rewrites the error, never the state. -/
 theorem PathSim.nested {α β : Type} {D G : List PathCell → EvalState → Prop} {ι : Insertion} {f : α → β}
@@ -322,7 +320,7 @@ theorem pathSim_mapM {α β γ δ : Type} {G : List PathCell → EvalState → P
     (`HeapInsertionBinderExits.SimOn`) when the heap does not shrink. -/
 theorem pathSim_nil_of_simOn {α β : Type} {D P : EvalState → Prop} {ι : Insertion} {f : α → β} {mp : EvalM β}
     {mo : EvalM α} (h : SimOn D P ι f mp mo)
-    (hz : ∀ s, D s → (mo.runState s).1 ≠ .error .fuelExhausted → s.needs.size ≤ (mo.runState s).2.needs.size) :
+    (hz : ∀ s, D s → (mo.runState s).1 ≠ .incomplete → s.needs.size ≤ (mo.runState s).2.needs.size) :
     PathSim (fun S s => S = [] ∧ D s) (fun S s => S = [] ∧ P s) ι f mp mo := by
   intro S s ⟨hS, hs⟩
   subst hS
@@ -768,7 +766,7 @@ theorem pathRead_pathSim (ι : Insertion) (p : Nat) :
   refine ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨S, Grows.refl _ _, ?_, ⟨frame_markCompleted hf _ _,
     (pathRead_body_inserted ι S s r hf.2.1 hpc hr evalUnbounded evalUnbounded).2.2.1⟩, ?_⟩⟩
   · simp [markCompleted]
-  · show _ = ((Except.ok (retargetCounted ι.site (pathValue r.visiting, 1)) : Except Error CountedResult), _)
+  · show _ = ((EvalOutcome.ok (retargetCounted ι.site (pathValue r.visiting, 1)) : EvalOutcome CountedResult), _)
     rw [retargetCounted, retargetPath_pathValue]
 
 /-- **A body's simulation over production answers is the production call's.** -/
@@ -801,7 +799,7 @@ theorem PathSim.bridgedPaths {D : List PathCell → EvalState → Prop} {ι : In
   obtain ⟨-, hrun⟩ := h S s hs
   obtain ⟨S', hg, -, hf, heq⟩ := hrun hc
   refine ⟨S', hg, ?_, hf.1, hf.2, ?_⟩
-  · rw [heq, KatLang.PlanAlgorithmBridge.shiftExcept_eq_map]
+  · rw [heq, KatLang.PlanAlgorithmBridge.shiftOutcome_eq_map]
   · rw [heq]
 
 end KatLang.HeapInsertionPrivatePathsBody

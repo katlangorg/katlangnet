@@ -113,7 +113,7 @@ theorem simOn_of_allocates {α β : Type} {D G : EvalState → Prop} {ι : Inser
 
 /-- A stateless computation run on both sides, its outcome fixed by the value map. -/
 theorem simOn_fixed {α : Type} {D G : EvalState → Prop} (ι : Insertion) (f : α → α) (m : EvalM α)
-    (o : Except Error α) (hm : ∀ s, m.runState s = (o, s)) (hfix : Except.map f o = o) (hDG : ∀ s, D s → G s) :
+    (o : EvalOutcome α) (hm : ∀ s, m.runState s = (o, s)) (hfix : EvalOutcome.map f o = o) (hDG : ∀ s, D s → G s) :
     SimOn D G ι f m m := by
   refine ⟨fun s _ => ?_, fun s hs _ => by rw [hm]; exact hDG s hs⟩
   rw [hm, hm]
@@ -464,10 +464,10 @@ end Controls
 
 /-- A stateless computation whose outcome holds no address. -/
 def FixedOutcome (σ : Site) (m : EvalM CountedResult) : Prop :=
-  ∃ o, (∀ s, m.runState s = (o, s)) ∧ Except.map (shiftCounted σ) o = o
+  ∃ o, (∀ s, m.runState s = (o, s)) ∧ EvalOutcome.map (shiftCounted σ) o = o
 
 theorem fixed_pure (σ : Site) {v : CountedResult} (h : shiftCounted σ v = v) : FixedOutcome σ (pure v) :=
-  ⟨.ok v, fun _ => rfl, by rw [Except.map, h]⟩
+  ⟨.ok v, fun _ => rfl, by rw [EvalOutcome.map, h]⟩
 
 theorem fixed_error (σ : Site) (e : Error) : FixedOutcome σ (EvalM.error e) :=
   ⟨.error e, fun _ => rfl, rfl⟩
@@ -762,7 +762,7 @@ theorem sim_consumer (hans : Answers Q P ι recp reco) (b : Builtin) (metadata :
   · obtain ⟨cs, controls, t, ho⟩ := hp
     change (reco.bindSequenceBuiltinArguments b metadata args ctx).runState s = _ at ho
     have hne : ((reco.bindSequenceBuiltinArguments b metadata args ctx).runState s).1 ≠
-        .error .fuelExhausted := by rw [ho]; nofun
+        .incomplete := by rw [ho]; nofun
     have ht := hbind.2 s hs hne
     obtain ⟨hr, hstate⟩ := (hbind.1 s hs).2 hne
     rw [ho] at ht hr hstate
@@ -828,7 +828,7 @@ theorem collection_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Pro
     (`consumer_after_bodies`). -/
 theorem consumer_after_bind (ι : Insertion) (Q Q' : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (hbodies : Answers Q' P ι (evalStep recp) (evalStep reco))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)

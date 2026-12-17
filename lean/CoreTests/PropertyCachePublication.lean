@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algPrivate runResultM Algorithm Error Result EvalState)
+open KatLang (alg algPrivate runResultM Algorithm Error Result EvalState EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -108,7 +108,7 @@ def pubRoot (out : List KatLang.Expr) (depth : Int := 1) : KatLang.Expr :=
 /-- A run's outcome, the property names and values its cache holds (in publication
     order), and how many keys are still active — kept for a FAILED run too (`runState`
     retains the state exactly as `evalAttempt` does). -/
-def pubRun (out : List KatLang.Expr) (depth : Int := 1) : Except Error Result × List (String × Result) × Nat :=
+def pubRun (out : List KatLang.Expr) (depth : Int := 1) : EvalOutcome Result × List (String × Result) × Nat :=
   let (result, state) := (runResultM (pubRoot out depth)).runState EvalState.empty
   (result, state.zeroArgPropertyCache.map (fun entry => (entry.fst.propertyName, entry.snd.fst)),
    state.activeZeroArgProperties.length)

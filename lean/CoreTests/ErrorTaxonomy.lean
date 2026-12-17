@@ -65,6 +65,7 @@ def obsFine (e : Expr) : String :=
   match runCountedProgram e with
   | .ok (_, n) => s!"ok n={n}"
   | .error err => s!"err {fine err}"
+  | .incomplete => "incomplete"
 
 def case_guard_callability__map_number : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .num 5])])

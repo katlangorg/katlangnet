@@ -289,7 +289,7 @@ public class PublishedCallableInstancesLeanArtifactTests
         def alg? : Option Algorithm :=
           match ((resolveDotReceiver? target ctxIn).runState entry).1 with
           | .ok a => a
-          | .error _ => none
+          | .error _ | .incomplete => none
         /-- The probe's exit state: the head parameter's FIRST CALLABLE projection — a link's — ran. -/
         def probed : EvalState := ((resolveDotReceiver? target ctxIn).runState entry).2
         def owner : Algorithm := alg?.getD (alg [] [] [] [])
@@ -361,8 +361,8 @@ public class PublishedCallableInstancesLeanArtifactTests
         /-- **REACHED (4).** The production VALUE demand of the plan cell passes through that flight. -/
         theorem demand_passes :
             (demandNeed k).runState fin =
-              (let res := (NeedPlan.executeAlong productionPlanRoute k shape .call).runState x
-               (res.1, withState k (.completed res.1) res.2)) :=
+              KatLang.PlanAlgorithmBridge.shellOutcome k
+                ((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x) :=
           demand_passes_flight k fin x _ src ctxIn envIn shape .call plan_cell rfl rfl rfl flight nofun demand_done
 
         /-- The probe's own run over recorded data: the navigation core completes it from `entry`. -/

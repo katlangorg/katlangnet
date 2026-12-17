@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 
 --------------------------------------------------------------------------------
 -- missingOutput semantics tests
@@ -16,8 +16,8 @@ def missingOutputRootOnlyDefinitions : Algorithm :=
 
 def missingOutputRootOnlyDefinitionsFails : Bool :=
   match runResult (.algorithmExpr missingOutputRootOnlyDefinitions) with
-  | Except.error err => innermostIsMissingOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsMissingOutput err
+  | _ => false
 
 #guard missingOutputRootOnlyDefinitionsFails
 
@@ -25,7 +25,7 @@ def missingOutputRootWithTrailingOutput : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("T", alg [] [] [] [.num 4])] [
     .resolve "T"
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard missingOutputRootWithTrailingOutput
@@ -34,7 +34,7 @@ def missingOutputRootWithExplicitEmptyOutput : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("T", alg [] [] [] [.num 4])] [
     .emptySequence 0
   ])) with
-  | Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
 
 #guard missingOutputRootWithExplicitEmptyOutput
@@ -43,7 +43,7 @@ def missingOutputRootValueDoesNotEqualEmpty : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("T", alg [] [] [] [.num 4])] [
     .compare .eq (.resolve "T") (.emptySequence 0)
   ])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard missingOutputRootValueDoesNotEqualEmpty
@@ -54,8 +54,8 @@ def missingOutputMultipleDefinitionsRoot : Bool :=
     ("Tax", alg [] [] [] [.num 2]),
     ("Total", alg [] [] [] [.binary .add (.resolve "Price") (.resolve "Tax")])
   ] [])) with
-  | Except.error err => innermostIsMissingOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsMissingOutput err
+  | _ => false
 
 #guard missingOutputMultipleDefinitionsRoot
 
@@ -67,7 +67,7 @@ def missingOutputMultipleDefinitionsWithOutput : Bool :=
   ] [
     .resolve "Total"
   ])) with
-  | Except.ok [12] => true
+  | EvalOutcome.ok [12] => true
   | _ => false
 
 #guard missingOutputMultipleDefinitionsWithOutput
@@ -79,7 +79,7 @@ def missingOutputValid2Root : Algorithm :=
 
 def missingOutputValid2 : Bool :=
   match runFlat (.algorithmExpr missingOutputValid2Root) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard missingOutputValid2
@@ -101,7 +101,7 @@ def missingOutputValid3Root : Algorithm :=
 
 def missingOutputValid3 : Bool :=
   match runFlat (.algorithmExpr missingOutputValid3Root) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard missingOutputValid3
@@ -114,7 +114,7 @@ def missingOutputValid4Root : Algorithm :=
 
 def missingOutputValid4 : Bool :=
   match runFlat (.algorithmExpr missingOutputValid4Root) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard missingOutputValid4
@@ -124,10 +124,10 @@ def missingOutputError5Root : Algorithm :=
 
 def missingOutputError5 : Bool :=
   match runResult (.algorithmExpr missingOutputError5Root) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating property A" err
       && innermostIsMissingOutput err
-  | Except.ok _ => false
+  | _ => false
 
 #guard missingOutputError5
 
@@ -138,10 +138,10 @@ def missingOutputError6Root : Algorithm :=
 
 def missingOutputError6 : Bool :=
   match runResult (.algorithmExpr missingOutputError6Root) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating call to A" err
       && innermostIsMissingOutput err
-  | Except.ok _ => false
+  | _ => false
 
 #guard missingOutputError6
 
@@ -152,10 +152,10 @@ def missingOutputError6bRoot : Algorithm :=
 
 def missingOutputError6b : Bool :=
   match runResult (.algorithmExpr missingOutputError6bRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating call to A" err
       && innermostIsArityMismatch 0 1 err
-  | Except.ok _ => false
+  | _ => false
 
 #guard missingOutputError6b
 
@@ -166,10 +166,10 @@ def missingOutputError7Root : Algorithm :=
 
 def missingOutputError7 : Bool :=
   match runResult (.algorithmExpr missingOutputError7Root) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating property A" err
       && innermostIsMissingOutput err
-  | Except.ok _ => false
+  | _ => false
 
 #guard missingOutputError7
 
@@ -180,10 +180,10 @@ def missingOutputError8Root : Algorithm :=
 
 def missingOutputError8 : Bool :=
   match runResult (.algorithmExpr missingOutputError8Root) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating property A" err
       && innermostIsMissingOutput err
-  | Except.ok _ => false
+  | _ => false
 
 #guard missingOutputError8
 
@@ -206,10 +206,10 @@ def nestedMissingOutputRoot : Algorithm :=
 
 def nestedMissingOutputIsNotThePropertys : Bool :=
   match runResult (.algorithmExpr nestedMissingOutputRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsNestedMissingOutput err
       && !hasContext "while evaluating property H2" err
-  | Except.ok _ => false
+  | _ => false
 
 #guard nestedMissingOutputIsNotThePropertys
 
@@ -221,11 +221,11 @@ def namedOperandMissingOutputRoot : Algorithm :=
 
 def namedOperandMissingOutputKeepsItsOwnFrame : Bool :=
   match runResult (.algorithmExpr namedOperandMissingOutputRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating property G" err
       && !hasContext "while evaluating property H2" err
       && innermostIsMissingOutput err
-  | Except.ok _ => false
+  | _ => false
 
 #guard namedOperandMissingOutputKeepsItsOwnFrame
 
@@ -239,8 +239,8 @@ def missingOutputError9Root : Algorithm :=
 
 def missingOutputError9 : Bool :=
   match runResult (.algorithmExpr missingOutputError9Root) with
-  | Except.error err => innermostIsMissingOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsMissingOutput err
+  | _ => false
 
 #guard missingOutputError9
 
@@ -254,7 +254,7 @@ def missingOutputValid10Root : Algorithm :=
 
 def missingOutputValid10 : Bool :=
   match runFlat (.algorithmExpr missingOutputValid10Root) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard missingOutputValid10
@@ -281,7 +281,7 @@ def explicitEmptyNoOutputContainer : Algorithm :=
 
 def explicitEmptyProducesZeroValues : Bool :=
   match runCountedProgram explicitEmptyExpr, runFlat explicitEmptyExpr with
-  | Except.ok (.sequenceValue [], 0), Except.ok [] => true
+  | EvalOutcome.ok (.sequenceValue [], 0), EvalOutcome.ok [] => true
   | _, _ => false
 
 #guard explicitEmptyProducesZeroValues
@@ -294,7 +294,7 @@ def explicitEmptyCountsAsZero : Bool :=
     .dotCall (.algorithmExpr (alg [] [] [] [explicitEmptyExpr])) "count" none,
     .dotCall (.resolve "A") "count" none
   ])) with
-  | Except.ok [0, 0, 0, 0, 0] => true
+  | EvalOutcome.ok [0, 0, 0, 0, 0] => true
   | _ => false
 
 #guard explicitEmptyCountsAsZero
@@ -323,7 +323,7 @@ def explicitEmptyEquality : Bool :=
       (.dotCall (.num 0) "skip" (some [.num 1]))
       explicitEmptyExpr
   ])) with
-  | Except.ok (.sequenceValue [.bool true, .bool false, .bool true, .bool true,
+  | EvalOutcome.ok (.sequenceValue [.bool true, .bool false, .bool true, .bool true,
       .bool false, .bool false, .bool false]) => true
   | _ => false
 
@@ -337,7 +337,7 @@ def spreadEmptyJoinContributesNoItems : Bool :=
   match runCountedProgram (.sequenceConstruct
       (.sequenceConstruct (sequenceSpread (.num 1)) explicitEmptyExpr)
       (sequenceSpread (.num 2))) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2], 1) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2], 1) => true
   | _ => false
 
 #guard spreadEmptyJoinContributesNoItems
@@ -345,7 +345,7 @@ def spreadEmptyJoinContributesNoItems : Bool :=
 -- `()*` spreads the empty sequence value, contributing zero items.
 def spreadOfEmptyContributesNoItems : Bool :=
   match runCountedProgram (sequenceSpread explicitEmptyExpr) with
-  | Except.ok (.sequenceValue [], 0) => true
+  | EvalOutcome.ok (.sequenceValue [], 0) => true
   | _ => false
 
 #guard spreadOfEmptyContributesNoItems
@@ -359,7 +359,7 @@ def valuePositionSpreadWithSiblingSplices : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.num 1, .num 2])] [
     .capture [sequenceSpread (.resolve "A"), .num 99]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 99]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 99]) => true
   | _ => false
 
 #guard valuePositionSpreadWithSiblingSplices
@@ -370,7 +370,7 @@ def rootSpreadWithSiblingSplices : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.num 1, .num 2])] [
     sequenceSpread (.resolve "A"), .num 99
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 99]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 99]) => true
   | _ => false
 
 #guard rootSpreadWithSiblingSplices
@@ -381,7 +381,7 @@ def spreadSiblingsKeepWrittenEmptySlot : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .capture [sequenceSpread (.num 1), explicitEmptyExpr, sequenceSpread (.num 2)]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .sequenceValue [], .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [], .atom 2]) => true
   | _ => false
 
 #guard spreadSiblingsKeepWrittenEmptySlot
@@ -393,7 +393,7 @@ def spreadSeqLiteralEqualsFlatLiteral : Bool :=
     .compare .eq (.capture [sequenceSpread (.resolve "P"), .num 99])
       (.capture [.num 1, .num 2, .num 99])
   ])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard spreadSeqLiteralEqualsFlatLiteral
@@ -405,14 +405,14 @@ def spreadSeqLiteralEqualsFlatLiteral : Bool :=
 -- and call-argument slot. C#: `EvalSequenceSpreadOperandItems` Block arm.
 def directBlockSpreadMissingOutput : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [sequenceSpread (.algorithmExpr noOutputBraceAlg)])) with
-  | Except.error err => innermostIsSpreadMissingOutput err
+  | EvalOutcome.error err => innermostIsSpreadMissingOutput err
   | _ => false
 
 #guard directBlockSpreadMissingOutput
 
 def directBlockSpreadInListMissingOutput : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [sequenceSpread (.algorithmExpr noOutputBraceAlg)]])) with
-  | Except.error err => innermostIsSpreadMissingOutput err
+  | EvalOutcome.error err => innermostIsSpreadMissingOutput err
   | _ => false
 
 #guard directBlockSpreadInListMissingOutput
@@ -421,7 +421,7 @@ def directBlockSpreadCallArgMissingOutput : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", alg ["a"] [] [] [.param "a"])] [
     .call (.resolve "F") [sequenceSpread (.algorithmExpr noOutputBraceAlg)]
   ])) with
-  | Except.error err => innermostIsSpreadMissingOutput err
+  | EvalOutcome.error err => innermostIsSpreadMissingOutput err
   | _ => false
 
 #guard directBlockSpreadCallArgMissingOutput
@@ -433,7 +433,7 @@ def resolvedSpreadMissingOutput : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Bad", noOutputBraceAlg)] [
     sequenceSpread (.resolve "Bad")
   ])) with
-  | Except.error err => innermostIsSpreadMissingOutput err
+  | EvalOutcome.error err => innermostIsSpreadMissingOutput err
   | _ => false
 
 #guard resolvedSpreadMissingOutput
@@ -444,7 +444,7 @@ def directBlockSpreadOtherErrorPropagates : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     sequenceSpread (.algorithmExpr (alg [] [] [] [.resolve "nope"]))
   ])) with
-  | Except.error err => innermostIsUnknownName "nope" err && !innermostIsSpreadMissingOutput err
+  | EvalOutcome.error err => innermostIsUnknownName "nope" err && !innermostIsSpreadMissingOutput err
   | _ => false
 
 #guard directBlockSpreadOtherErrorPropagates
@@ -463,7 +463,7 @@ def directBlockSpreadOtherErrorPropagates : Bool :=
 -- sequenceConstruct ((), 1) drops the `()` leaf and singleton-collapses to 1 …
 def internalSequenceConstructDropsEmptyLeafAndCollapses : Bool :=
   match runResult (.sequenceConstruct (.emptySequence 0) (.num 1)) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard internalSequenceConstructDropsEmptyLeafAndCollapses
@@ -472,7 +472,7 @@ def internalSequenceConstructDropsEmptyLeafAndCollapses : Bool :=
 -- empty item visible. This pair is the intentional-difference contrast.
 def writtenParenthesesKeepEmptyItemVisible : Bool :=
   match runResult (.capture [.emptySequence 0, .num 1]) with
-  | Except.ok (.sequenceValue [.sequenceValue [], .atom 1]) => true
+  | EvalOutcome.ok (.sequenceValue [.sequenceValue [], .atom 1]) => true
   | _ => false
 
 #guard writtenParenthesesKeepEmptyItemVisible
@@ -480,7 +480,7 @@ def writtenParenthesesKeepEmptyItemVisible : Bool :=
 -- sequenceConstruct ((), ()) drops both leaves to the empty sequence value.
 def internalSequenceConstructBothEmptyLeavesDropToEmpty : Bool :=
   match runResult (.sequenceConstruct (.emptySequence 0) (.emptySequence 0)) with
-  | Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
 
 #guard internalSequenceConstructBothEmptyLeavesDropToEmpty
@@ -492,8 +492,8 @@ def internalSequenceConstructDropsEmptyBesidePair : Bool :=
     runResult (.sequenceConstruct (.capture [.num 1, .num 2]) (.emptySequence 0)),
     runResult (.algorithmExpr (alg [] [] [] [.capture [.capture [.num 1, .num 2], .emptySequence 0]]))
   with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]),
-    Except.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .sequenceValue []]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]),
+    EvalOutcome.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .sequenceValue []]) => true
   | _, _ => false
 
 #guard internalSequenceConstructDropsEmptyBesidePair
@@ -514,7 +514,7 @@ def internalSequenceConstructLoneBuiltinArgBindsLikeGroupedForm : Bool :=
       runResult (.call (.resolve "take") [
         .capture [.num 1, .num 2, .num 5]])
     with
-    | Except.error scErr, Except.error groupedErr =>
+    | EvalOutcome.error scErr, EvalOutcome.error groupedErr =>
         innermostIsArityMismatch 2 1 scErr && innermostIsArityMismatch 2 1 groupedErr
     | _, _ => false
   let scBindsLikeGroupedForm :=
@@ -524,12 +524,12 @@ def internalSequenceConstructLoneBuiltinArgBindsLikeGroupedForm : Bool :=
       runResult (.call (.resolve "sum") [
         .sequenceConstruct (.num 1) (.num 2)])
     with
-    | Except.ok (.listValue [.atom 1, .atom 2]), Except.ok (.atom 3) => true
+    | EvalOutcome.ok (.listValue [.atom 1, .atom 2]), EvalOutcome.ok (.atom 3) => true
     | _, _ => false
   let scStillDropsEmptyLeaves :=
     match runResult (.call (.resolve "sum") [
       .sequenceConstruct (.sequenceConstruct (.emptySequence 0) (.num 1)) (.num 2)]) with
-    | Except.ok (.atom 3) => true
+    | EvalOutcome.ok (.atom 3) => true
     | _ => false
   loneScErrsLikeGroupedSurfaceForm && scBindsLikeGroupedForm && scStillDropsEmptyLeaves
 
@@ -542,7 +542,7 @@ def emptyVsNestedEmptyEquality : Bool :=
     .compare .eq (.emptySequence 0) (.emptySequence 1),
     .compare .ne (.emptySequence 0) (.emptySequence 1)
   ])) with
-  | Except.ok (.sequenceValue [.bool true, .bool true, .bool false]) => true
+  | EvalOutcome.ok (.sequenceValue [.bool true, .bool true, .bool false]) => true
   | _ => false
 
 #guard emptyVsNestedEmptyEquality
@@ -553,7 +553,7 @@ def emptyAndNestedEmptyCount : Bool :=
     .call (.resolve "count") [.emptySequence 0],
     .call (.resolve "count") [.emptySequence 1]
   ])) with
-  | Except.ok [0, 0] => true
+  | EvalOutcome.ok [0, 0] => true
   | _ => false
 
 #guard emptyAndNestedEmptyCount
@@ -561,7 +561,7 @@ def emptyAndNestedEmptyCount : Bool :=
 -- (()) and ((())) evaluate to the canonical empty sequence value.
 def nestedEmptyStructureCanonicalizes : Bool :=
   match runResult (.emptySequence 1) with
-  | Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
 
 #guard nestedEmptyStructureCanonicalizes
@@ -571,7 +571,7 @@ def emptyIsOrdinaryIdentifier : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("empty", alg [] [] [] [.num 123])] [
     .resolve "empty"
   ])) with
-  | Except.ok [123] => true
+  | EvalOutcome.ok [123] => true
   | _ => false
 
 #guard emptyIsOrdinaryIdentifier
@@ -586,11 +586,11 @@ def blockOutputCanonicalizesNestedEmptyDepth : Bool :=
     runResult (.algorithmExpr (alg [] [] [] [.emptySequence 1])),
     runResult (.algorithmExpr (alg [] [] [] [.emptySequence 2]))
   with
-  | Except.ok (.sequenceValue []),
-    Except.ok (.sequenceValue []),
-    Except.ok (.sequenceValue []),
-    Except.ok (.sequenceValue []),
-    Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []),
+    EvalOutcome.ok (.sequenceValue []),
+    EvalOutcome.ok (.sequenceValue []),
+    EvalOutcome.ok (.sequenceValue []),
+    EvalOutcome.ok (.sequenceValue []) => true
   | _, _, _, _, _ => false
 
 #guard blockOutputCanonicalizesNestedEmptyDepth
@@ -600,14 +600,14 @@ def blockOutputCanonicalizesNestedEmptyDepth : Bool :=
 -- fail if evalAlgOutputCore dropped count-0 non-spread slots.
 def mixedOutputKeepsLeadingEmptySlot : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [.emptySequence 0, .num 1])) with
-  | Except.ok (.sequenceValue [.sequenceValue [], .atom 1]) => true
+  | EvalOutcome.ok (.sequenceValue [.sequenceValue [], .atom 1]) => true
   | _ => false
 
 #guard mixedOutputKeepsLeadingEmptySlot
 
 def mixedOutputKeepsMiddleEmptySlot : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [.num 1, .emptySequence 0, .num 2])) with
-  | Except.ok (.sequenceValue [.atom 1, .sequenceValue [], .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [], .atom 2]) => true
   | _ => false
 
 #guard mixedOutputKeepsMiddleEmptySlot
@@ -616,7 +616,7 @@ def mixedOutputKeepsMiddleEmptySlot : Bool :=
 -- `(()*, 1)` is just `1`.
 def mixedOutputSpreadOfEmptyContributesNoSlot : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [sequenceSpread (.emptySequence 0), .num 1])) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard mixedOutputSpreadOfEmptyContributesNoSlot
@@ -627,7 +627,7 @@ def collectionBuiltinAlwaysTrue : KatLang.Expr := .algorithmExpr (alg ["x"] [] [
 
 def filterNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
   match runResult (.call (.resolve "filter") [.emptySequence 1, collectionBuiltinAlwaysTrue]) with
-  | Except.ok (.listValue []) => true
+  | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard filterNestedEmptyInputCanonicalizesToEmptyCollection
@@ -636,28 +636,28 @@ def countFilterNestedEmptyInputCanonicalizesToZero : Bool :=
   match runResult (.call (.resolve "count") [
         .call (.resolve "filter") [.emptySequence 1, collectionBuiltinAlwaysTrue]
       ]) with
-  | Except.ok (.atom 0) => true
+  | EvalOutcome.ok (.atom 0) => true
   | _ => false
 
 #guard countFilterNestedEmptyInputCanonicalizesToZero
 
 def takeNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
   match runResult (.call (.resolve "take") [.emptySequence 1, .num 1]) with
-  | Except.ok (.listValue []) => true
+  | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard takeNestedEmptyInputCanonicalizesToEmptyCollection
 
 def skipNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
   match runResult (.call (.resolve "skip") [.emptySequence 1, .num 0]) with
-  | Except.ok (.listValue []) => true
+  | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard skipNestedEmptyInputCanonicalizesToEmptyCollection
 
 def distinctNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
   match runResult (.call (.resolve "distinct") [.emptySequence 1]) with
-  | Except.ok (.listValue []) => true
+  | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard distinctNestedEmptyInputCanonicalizesToEmptyCollection
@@ -677,7 +677,7 @@ def filterSingleKeptSequenceValueItemStaysExactElement : Bool :=
         ],
         keepFirstPair
       ]) with
-  | Except.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
   | _ => false
 
 #guard filterSingleKeptSequenceValueItemStaysExactElement
@@ -691,7 +691,7 @@ def spreadThenJoinIsOneSequenceValueArgument : Bool :=
     .call (.resolve "F") [.sequenceConstruct (sequenceSpread (.resolve "A")) (.num 2)]
   ]
   match runFlat (.algorithmExpr joined) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false
 
 #guard spreadThenJoinIsOneSequenceValueArgument
@@ -704,7 +704,7 @@ def sequenceConstructCallFunctionNotAnAlgorithm : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (.sequenceConstruct (.num 1) (.num 2)) [.num 3]
   ])) with
-  | Except.error err => innermostIsNotAnAlgorithm "sequence construct expression" err
+  | EvalOutcome.error err => innermostIsNotAnAlgorithm "sequence construct expression" err
   | _ => false
 
 #guard sequenceConstructCallFunctionNotAnAlgorithm
@@ -727,7 +727,7 @@ def deeplyNestedSpreadExpr (depth : Nat) : KatLang.Expr :=
 def deepNestedSequenceSpreadIsStackSafe : Bool :=
   match KatLang.runEvalM (KatLang.evalCounted (deeplyNestedSpreadExpr 8192)
       { callStack := [KatLang.preludeAlg] } []) with
-  | Except.ok (value, count) => KatLang.Result.hostAtoms value == [1] && count == 1
+  | EvalOutcome.ok (value, count) => KatLang.Result.hostAtoms value == [1] && count == 1
   | _ => false
 
 #guard deepNestedSequenceSpreadIsStackSafe
@@ -735,7 +735,7 @@ def deepNestedSequenceSpreadIsStackSafe : Bool :=
 def sequenceConstructEmitsOneConstructedSequenceValue : Bool :=
   match runResult (.sequenceConstruct (.num 1) (.num 2)),
         runFlat (.sequenceConstruct (.num 1) (.num 2)) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]), Except.ok [1, 2] => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]), EvalOutcome.ok [1, 2] => true
   | _, _ => false
 
 #guard sequenceConstructEmitsOneConstructedSequenceValue
@@ -744,8 +744,8 @@ def sequenceConstructCommaPriorityConstructsOneValue : Bool :=
   let joined := .sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3)
   match runResult (.algorithmExpr (alg [] [] [] [joined])),
         KatLang.runEvalM (KatLang.evalCounted joined { callStack := [KatLang.preludeAlg] } []) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]),
-    Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3], 1) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]),
+    EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3], 1) => true
   | _, _ => false
 
 #guard sequenceConstructCommaPriorityConstructsOneValue
@@ -754,8 +754,8 @@ def sequenceConstructExplicitSequenceValueBoundaryProtected : Bool :=
   let joined := .sequenceConstruct (.capture [.num 1, .num 2]) (.num 3)
   match runResult (.algorithmExpr (alg [] [] [] [joined])),
         KatLang.runEvalM (KatLang.evalCounted joined { callStack := [KatLang.preludeAlg] } []) with
-  | Except.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3]),
-    Except.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3], 1) => true
+  | EvalOutcome.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3]),
+    EvalOutcome.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3], 1) => true
   | _, _ => false
 
 #guard sequenceConstructExplicitSequenceValueBoundaryProtected
@@ -766,11 +766,11 @@ def sequenceConstructMaterializedCommaRows : Bool :=
   let table := .sequenceConstruct leftRow rightRow
   match runResult (.algorithmExpr (alg [] [] [] [table])),
         KatLang.runEvalM (KatLang.evalCounted table { callStack := [KatLang.preludeAlg] } []) with
-  | Except.ok (.sequenceValue [
+  | EvalOutcome.ok (.sequenceValue [
       .sequenceValue [.atom 1, .atom 2, .atom 3],
       .sequenceValue [.atom 4, .atom 5, .atom 6]
     ]),
-    Except.ok (.sequenceValue [
+    EvalOutcome.ok (.sequenceValue [
       .sequenceValue [.atom 1, .atom 2, .atom 3],
       .sequenceValue [.atom 4, .atom 5, .atom 6]
     ], 1) => true
@@ -782,8 +782,8 @@ def sequenceConstructNestedAssociativeAtConstructedValueLevel : Bool :=
   let leftNested := .sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3)
   let rightNested := .sequenceConstruct (.num 1) (.sequenceConstruct (.num 2) (.num 3))
   match runResult (.algorithmExpr (alg [] [] [] [leftNested])), runResult (.algorithmExpr (alg [] [] [] [rightNested])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]),
-    Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]),
+    EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]) => true
   | _, _ => false
 
 #guard sequenceConstructNestedAssociativeAtConstructedValueLevel
@@ -794,7 +794,7 @@ def explicitSequenceValueTripleStaysOneTopLevelValue : Bool :=
   let sequenceValueCount := .call (.resolve "count") [sequenceValueTriple]
   let constructedCount := .call (.resolve "count") [constructedTriple]
   match runResult (.algorithmExpr (alg [] [] [] [sequenceValueTriple])), runFlat sequenceValueCount, runFlat constructedCount with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]), Except.ok [3], Except.ok [3] => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]), EvalOutcome.ok [3], EvalOutcome.ok [3] => true
   | _, _, _ => false
 
 #guard explicitSequenceValueTripleStaysOneTopLevelValue
@@ -802,7 +802,7 @@ def explicitSequenceValueTripleStaysOneTopLevelValue : Bool :=
 def mixedCommaSequenceConstructPreservesRootSlots : Bool :=
   let mixed := alg [] [] [] [.num 1, .sequenceConstruct (.num 2) (.num 3)]
   match runResult (.algorithmExpr mixed) with
-  | Except.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
   | _ => false
 
 #guard mixedCommaSequenceConstructPreservesRootSlots
@@ -813,7 +813,7 @@ def sequenceSpreadAfterSequenceConstructMatchesSequenceValueForm : Bool :=
   let sequenceValue :=
     sequenceSpread (.capture [.sequenceConstruct (.num 1) (.num 2)])
   match runFlat concise, runFlat sequenceValue with
-  | Except.ok [1, 2], Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2], EvalOutcome.ok [1, 2] => true
   | _, _ => false
 
 #guard sequenceSpreadAfterSequenceConstructMatchesSequenceValueForm
@@ -833,7 +833,7 @@ def sequenceSpreadOpensTheConstructedSequenceValue : Bool :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("b", multiB), ("X", countValues)] [
       .call (.resolve "X") args
     ])) with
-    | Except.ok [n] => n == expected
+    | EvalOutcome.ok [n] => n == expected
     | _ => false
   countOf [sequenceSpread (.sequenceConstruct (.num 1) (.resolve "b"))] 2 &&
   countOf [.sequenceConstruct (.num 1) (.resolve "b")] 1 &&
@@ -844,20 +844,20 @@ def sequenceSpreadOpensTheConstructedSequenceValue : Bool :=
 
 def missingOutputBodyAsResultStillFails : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [missingOutputBodyExpr])) with
-  | Except.error err => innermostIsMissingOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsMissingOutput err
+  | _ => false
 
 #guard missingOutputBodyAsResultStillFails
 
 def missingOutputBodyCountStillFails : Bool :=
   let dotCount :=
     match runResult (.dotCall missingOutputBodyExpr "count" none) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   let plainCount :=
     match runResult (.call (.resolve "count") [missingOutputBodyExpr]) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   dotCount && plainCount
 
 #guard missingOutputBodyCountStillFails
@@ -865,16 +865,16 @@ def missingOutputBodyCountStillFails : Bool :=
 def missingOutputBodyEqualityStillFails : Bool :=
   let leftMissing :=
     match runResult (.compare .eq missingOutputBodyExpr explicitEmptyExpr) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   let rightMissing :=
     match runResult (.compare .eq explicitEmptyExpr missingOutputBodyExpr) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   let bothMissing :=
     match runResult (.compare .eq missingOutputBodyExpr missingOutputBodyExpr) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   leftMissing && rightMissing && bothMissing
 
 #guard missingOutputBodyEqualityStillFails
@@ -884,14 +884,14 @@ def missingOutputContainerPropertyStillFails : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] [("Lib", explicitEmptyNoOutputContainer)] [
       .dotCall (.resolve "Lib") "count" none
     ])) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   let equalityFails :=
     match runResult (.algorithmExpr (algPrivate [] [] [("Lib", explicitEmptyNoOutputContainer)] [
       .compare .eq (.resolve "Lib") explicitEmptyExpr
     ])) with
-    | Except.error err => innermostIsMissingOutput err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsMissingOutput err
+    | _ => false
   countFails && equalityFails
 
 #guard missingOutputContainerPropertyStillFails
@@ -908,15 +908,15 @@ def invalidExplicitParamClauseAlg : Algorithm :=
 
 def explicitParamsWithoutOutputRejected : Bool :=
   match KatLang.runEvalM (KatLang.validateExplicitParamOutputInvariant invalidExplicitParamClauseAlg) with
-  | Except.error Error.explicitParamsRequireOutput => true
+  | EvalOutcome.error Error.explicitParamsRequireOutput => true
   | _ => false
 
 #guard explicitParamsWithoutOutputRejected
 
 def explicitParamsWithoutOutputRejectedAtRun : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Algo", invalidExplicitParamClauseAlg)] [.num 0])) with
-  | Except.error err => innermostIsExplicitParamsRequireOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsExplicitParamsRequireOutput err
+  | _ => false
 
 #guard explicitParamsWithoutOutputRejectedAtRun
 
@@ -931,15 +931,15 @@ def zeroCaptureAlg : Algorithm :=
 
 def zeroCapturePatternWithoutOutputRejectedAtRoot : Bool :=
   match runResult (.algorithmExpr zeroCaptureAlg) with
-  | Except.error err => innermostIsExplicitParamsRequireOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsExplicitParamsRequireOutput err
+  | _ => false
 
 #guard zeroCapturePatternWithoutOutputRejectedAtRoot
 
 def zeroCapturePatternWithoutOutputRejectedInPropertyPosition : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("G", zeroCaptureAlg)] [.num 7])) with
-  | Except.error err => innermostIsExplicitParamsRequireOutput err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsExplicitParamsRequireOutput err
+  | _ => false
 
 #guard zeroCapturePatternWithoutOutputRejectedInPropertyPosition
 
@@ -950,7 +950,7 @@ def parameterizedChildPropertyWithoutOuterParamsStillValid : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Algo", parameterizedChildPropertyContainer)] [
     .dotCall (.resolve "Algo") "Prop" (some [.num 1, .num 2])
   ])) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard parameterizedChildPropertyWithoutOuterParamsStillValid
@@ -968,7 +968,7 @@ def outer3 : Algorithm :=
 
 def test3 : Bool :=
   match runFlat (.algorithmExpr outer3) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test3

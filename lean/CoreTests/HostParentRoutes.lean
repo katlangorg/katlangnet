@@ -403,9 +403,14 @@ def openValueText : NeedState → String
   | .completed (.ok _) => "ok"
   | .completed (.error err) => "err " ++ errCategory err
 
+/-- Ordinary errors retain the heap. An incomplete run supplies no route or tick evidence. -/
+private def completedState? (c : ProgramCase) : Option EvalState :=
+  let (outcome, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  outcome.completed?.map fun _ => state
+
 /-- HP-25 records the route and the state of the value independently, in allocation order. -/
 def openPlanRouteStates (c : ProgramCase) : Option (List String) := do
-  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  let state ← completedState? c
   guard (state.needs.size ≤ 1024)
   let mut entries := #[]
   for cell in state.needs do
@@ -443,11 +448,11 @@ private def providedByOpen (name : Ident) (caller : EvalCtx) (state : EvalState)
   | [] => false
   | owner :: _ =>
     (lookupLexicalDirect owner name).isNone &&
-      ((lookupLexicalPropertyRaw owner name caller).runState state).1.isOk
+      (((lookupLexicalPropertyRaw owner name caller).runState state).1 matches .ok _)
 
 /-- Allocation order of demanded plain calls through an `open`, excluding links' receiver cells. -/
 def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
-  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  let state ← completedState? c
   let receivers := suppliedLinkReceivers state.needs
   let mut names := #[]
   for a in List.range state.needs.size do
@@ -460,7 +465,7 @@ def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
 
 /-- Allocation order of plain dotted plans. Every witness must have selected a route. -/
 def openPlainRouteOrder (c : ProgramCase) : Option (List String) := do
-  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  let state ← completedState? c
   let receivers := suppliedLinkReceivers state.needs
   let mut names := #[]
   for a in List.range state.needs.size do
@@ -491,7 +496,7 @@ def openInvokeOf (a : Nat) : EvalCall → Bool
 /-- HP-28 observes the tick at entry to each invocation of a named call or extension.
     Each such callee ticks once. Two plans at one tick would make the observation ambiguous. -/
 def openInvokeTicks (c : ProgramCase) : Option (List Nat) := do
-  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  let state ← completedState? c
   let plans := (List.range state.needs.size).filter fun a =>
     match state.needs[a]?.bind openInvokeCallee? with
     | some (name, caller) => providedByOpen name caller state

@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -96,7 +96,7 @@ def test63 : Bool :=
       .resolve "KeepTenSequenceValue"
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test63
@@ -109,7 +109,7 @@ def test64 : Bool :=
       .resolve "KeepTenSequenceValue"
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test64
@@ -122,7 +122,7 @@ def test65 : Bool :=
       .resolve "KeepFourSequenceValue"
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test65
@@ -135,7 +135,7 @@ def test66 : Bool :=
       .resolve "RejectFourSequenceValue"
     ]
   ])) with
-  | Except.ok [1, 2, 3, 4] => true
+  | EvalOutcome.ok [1, 2, 3, 4] => true
   | _ => false
 
 #guard test66
@@ -155,8 +155,8 @@ def sequenceBoundaryLawFilterCommaRangeSourcePreservesBoundary : Bool :=
       .resolve "IsEven"
     ]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 3 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 3 err
+  | _ => false
 
 #guard sequenceBoundaryLawFilterCommaRangeSourcePreservesBoundary
 
@@ -170,7 +170,7 @@ def sequenceBoundaryLawFilterSequenceSpreadRangeSourceExpands : Bool :=
       .resolve "IsEven"
     ]
   ])) with
-  | Except.ok [4, 6, 8] => true
+  | EvalOutcome.ok [4, 6, 8] => true
   | _ => false
 
 #guard sequenceBoundaryLawFilterSequenceSpreadRangeSourceExpands
@@ -187,7 +187,7 @@ def sequenceBoundaryLawFilterNamedSingleSourcePreservesBoundary : Bool :=
       .resolve "IsEven"
     ]
   ])) with
-  | Except.ok [4, 6] => true
+  | EvalOutcome.ok [4, 6] => true
   | _ => false
 
 #guard sequenceBoundaryLawFilterNamedSingleSourcePreservesBoundary
@@ -201,7 +201,7 @@ def sequenceBoundaryLawFilterDotReceiverExpands : Bool :=
   ] [
     .dotCall (.resolve "Data") "filter" (some [.resolve "IsEven"])
   ])) with
-  | Except.ok [4, 6] => true
+  | EvalOutcome.ok [4, 6] => true
   | _ => false
 
 #guard sequenceBoundaryLawFilterDotReceiverExpands
@@ -220,8 +220,8 @@ def sequenceBoundaryLawFilterCommaNamedSourcePreservesBoundary : Bool :=
       .resolve "IsEven"
     ]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 3 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 3 err
+  | _ => false
 
 #guard sequenceBoundaryLawFilterCommaNamedSourcePreservesBoundary
 
@@ -238,7 +238,7 @@ def sequenceBoundaryLawFilterSequenceSpreadNamedSourceExpands : Bool :=
       .resolve "IsEven"
     ]
   ])) with
-  | Except.ok [4, 6, 8] => true
+  | EvalOutcome.ok [4, 6, 8] => true
   | _ => false
 
 #guard sequenceBoundaryLawFilterSequenceSpreadNamedSourceExpands
@@ -254,7 +254,7 @@ def test67 : Bool :=
       .resolve "KeepFourSequenceValue"
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test67
@@ -279,12 +279,12 @@ def test68 : Bool :=
   (match runResult (.algorithmExpr (algPrivate [] [] [("KeepPair", keepPairAlg67)] [
     .call (resolve "filter") [pairs, .resolve "KeepPair"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("KeepPair", keepPairPatternAlg68)] [
     .call (resolve "filter") [pairs, .resolve "KeepPair"]
   ])) with
-  | Except.ok (.listValue [
+  | EvalOutcome.ok (.listValue [
       .sequenceValue [.atom 2, .atom 20],
       .sequenceValue [.atom 4, .atom 40]
     ]) => true
@@ -304,7 +304,7 @@ def filterPredicateRejected (predicate : Algorithm) (description : String) : Boo
       .resolve "Bad"
     ]
   ])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsBooleanRequired "filter predicate result" description err
   | _ => false
 
@@ -356,7 +356,7 @@ def test73b : Bool :=
       .resolve "Keep"
     ]
   ])) with
-  | Except.ok (.listValue [.atom 2, .atom 3]) => true
+  | EvalOutcome.ok (.listValue [.atom 2, .atom 3]) => true
   | _ => false
 
 #guard test73b
@@ -366,7 +366,7 @@ def test73b : Bool :=
 -- and the supplied count 0
 def test74 : Bool :=
   match runResult (.call (resolve "filter") []) with
-  | Except.error err => innermostIsArityMismatch 2 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 0 err
   | _ => false
 
 #guard test74
@@ -381,14 +381,14 @@ def test75 : Bool :=
     (.call (resolve "range") [.num 1, .num 5])
     "filter"
     (some [.num 1])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       !hasContext "while evaluating filter predicate for item 0: 1 (filter passes each iterated collection item as collected; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact)" err &&
       innermostIsNotAnAlgorithm "filter predicate" err
   | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("P", alg [] [] [] [.num 1])] [
     .dotCall (.call (resolve "range") [.num 1, .num 5]) "filter" (some [resolve "P"])
   ])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating filter predicate for item 0: 1 (filter passes each iterated collection item as collected; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact)" err &&
       innermostIsArityMismatch 0 1 err
   | _ => false)
@@ -526,7 +526,7 @@ def sequenceBoundaryLawAocNamedReduceSource : Bool :=
   ] [
     resolve "Part2"
   ])) with
-  | Except.ok [31] => true
+  | EvalOutcome.ok [31] => true
   | _ => false
 
 #guard sequenceBoundaryLawAocNamedReduceSource
@@ -539,7 +539,7 @@ def test76 : Bool :=
       "reduce"
       (some [.resolve "Add", .num 0])
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard test76
@@ -553,7 +553,7 @@ def test77 : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok [11111] => true
+  | EvalOutcome.ok [11111] => true
   | _ => false
 
 #guard test77
@@ -567,7 +567,7 @@ def test77a : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test77a
@@ -581,7 +581,7 @@ def test78 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard test78
@@ -598,7 +598,7 @@ def test79 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok (.atom 0) => true
+  | EvalOutcome.ok (.atom 0) => true
   | _ => false
 
 #guard test79
@@ -615,7 +615,7 @@ def test80 : Bool :=
       .capture [.num 7, .num 9]
     ]
   ])) with
-  | Except.ok (.sequenceValue [.atom 7, .atom 9]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 7, .atom 9]) => true
   | _ => false
 
 #guard test80
@@ -631,7 +631,7 @@ def test81 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [60] => true
+  | EvalOutcome.ok [60] => true
   | _ => false
 
 #guard test81
@@ -645,7 +645,7 @@ def test82 : Bool :=
       .capture [.num 0, .num 0]
     ]
   ])) with
-  | Except.ok (.sequenceValue [.atom 4, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 4, .atom 4]) => true
   | _ => false
 
 #guard test82
@@ -660,7 +660,7 @@ def test83 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
 
 #guard test83
@@ -675,7 +675,7 @@ def test84 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok (.sequenceValue [.sequenceValue [.sequenceValue [.atom 0, .atom 1], .atom 2], .atom 3]) => true
+  | EvalOutcome.ok (.sequenceValue [.sequenceValue [.sequenceValue [.atom 0, .atom 1], .atom 2], .atom 3]) => true
   | _ => false
 
 #guard test84
@@ -688,7 +688,7 @@ def test84a : Bool :=
       .num 1
     ]
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 3 1 err
   | _ => false
 
 #guard test84a
@@ -703,7 +703,7 @@ def test84b : Bool :=
       .resolve "Add"
     ]
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
   | _ => false
 
 #guard test84b
@@ -717,7 +717,7 @@ def test84c : Bool :=
   ])] [
     .dotCall (resolve "Values") "reduce" (some [.num 0])
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
   | _ => false
 
 #guard test84c
@@ -793,7 +793,7 @@ def test85 : Bool :=
       "map"
       (some [.resolve "Double"])
   ])) with
-  | Except.ok [2, 4, 6, 8, 10] => true
+  | EvalOutcome.ok [2, 4, 6, 8, 10] => true
   | _ => false
 
 #guard test85
@@ -818,7 +818,7 @@ def test85a : Bool :=
       "map"
       (some [.resolve "Factorial"])
   ])) with
-  | Except.ok [1, 1, 2, 6, 24] => true
+  | EvalOutcome.ok [1, 1, 2, 6, 24] => true
   | _ => false
 
 #guard test85a
@@ -831,7 +831,7 @@ def test86 : Bool :=
       .resolve "TakeMiddle"
     ]
   ])) with
-  | Except.ok [0, 0, 0, 0, 0] => true
+  | EvalOutcome.ok [0, 0, 0, 0, 0] => true
   | _ => false
 
 #guard test86
@@ -844,7 +844,7 @@ def test86a : Bool :=
       .resolve "Double"
     ]
   ])) with
-  | Except.ok [2, 4, 6, 8, 10] => true
+  | EvalOutcome.ok [2, 4, 6, 8, 10] => true
   | _ => false
 
 #guard test86a
@@ -857,7 +857,7 @@ def test87 : Bool :=
       .resolve "Tag"
     ]
   ])) with
-  | Except.ok [0, 0, 0, 0, 0] => true
+  | EvalOutcome.ok [0, 0, 0, 0, 0] => true
   | _ => false
 
 #guard test87
@@ -873,7 +873,7 @@ def test88 : Bool :=
       .resolve "CountMembers"
     ]
   ])) with
-  | Except.ok (.listValue []) => true
+  | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard test88
@@ -896,12 +896,12 @@ def test89 : Bool :=
   (match runFlat (.algorithmExpr (algPrivate [] [] [("TakeValue", takePairValueAlg89)] [
     .call (resolve "map") [pairs, .resolve "TakeValue"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("TakeValue", takePairValuePatternAlg89)] [
     .call (resolve "map") [pairs, .resolve "TakeValue"]
   ])) with
-  | Except.ok [10, 20, 30] => true
+  | EvalOutcome.ok [10, 20, 30] => true
   | _ => false)
 
 #guard test89
@@ -914,7 +914,7 @@ def test90 : Bool :=
       .resolve "PairWithSquare"
     ]
   ])) with
-  | Except.ok (.listValue [
+  | EvalOutcome.ok (.listValue [
       .sequenceValue [.atom 0, .atom 0],
       .sequenceValue [.atom 0, .atom 0],
       .sequenceValue [.atom 0, .atom 0]
@@ -931,7 +931,7 @@ def test91 : Bool :=
       .resolve "Empty"
     ]
   ])) with
-  | Except.ok (.listValue [.sequenceValue [], .sequenceValue [], .sequenceValue []]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [], .sequenceValue [], .sequenceValue []]) => true
   | _ => false
 
 #guard test91
@@ -944,7 +944,7 @@ def test92 : Bool :=
       .resolve "Pair"
     ]
   ])) with
-  | Except.ok (.listValue [
+  | EvalOutcome.ok (.listValue [
       .sequenceValue [.atom 1, .atom 0],
       .sequenceValue [.atom 2, .atom 0],
       .sequenceValue [.atom 3, .atom 0]
@@ -963,7 +963,7 @@ def filterZeroParameterWrapperRetainsArity : Bool :=
   ] [.call (.resolve "count") [.call (.resolve "filter") [
     .call (.resolve "range") [.num 1, .num 3], .resolve "D"
   ]]])) with
-  | Except.error err => innermostIsArityMismatch 0 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
   | _ => false
 
 #guard filterZeroParameterWrapperRetainsArity
@@ -1057,7 +1057,7 @@ def s3DirectAndMapBindAlike (patterns : List KatLang.ParameterPattern) (names : 
 
 /-- Two outcomes of the same supplied values agree: equal results, or the same
     innermost error. -/
-def s3SameOutcome (expected actual : Except Error Result) : Bool :=
+def s3SameOutcome (expected actual : EvalOutcome Result) : Bool :=
   match expected, actual with
   | .ok e, .ok a => e == a
   | .error e, .error a => reprStr (innermostError e) == reprStr (innermostError a)
@@ -1121,7 +1121,7 @@ def s3CallbackScalarCells : Bool :=
     runResult (s3Program patterns names (.call (resolve "map") [.listLiteral [value], .resolve "P"]))
   let direct (patterns : List KatLang.ParameterPattern) (names : List String) (value : KatLang.Expr) :=
     runResult (s3Program patterns names (.call (resolve "P") [value]))
-  let wrongKind (result : Except Error Result) : Bool :=
+  let wrongKind (result : EvalOutcome Result) : Bool :=
     match result with
     | .error err => innermostIsAnyTypeMismatch err
     | _ => false
@@ -1173,7 +1173,7 @@ def s3FilterAndReduceBindLikeCalls : Bool :=
     [.listLiteral [.param "a", .param "r", .param "acc"]]
   let run (name : String) (callee : Algorithm) (output : KatLang.Expr) :=
     runResult (.algorithmExpr (algPrivate [] [] [(name, callee)] [output]))
-  let wrongKind (result : Except Error Result) : Bool :=
+  let wrongKind (result : EvalOutcome Result) : Bool :=
     match result with
     | .error err => innermostIsAnyTypeMismatch err
     | _ => false

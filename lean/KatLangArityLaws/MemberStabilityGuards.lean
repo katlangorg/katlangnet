@@ -76,7 +76,7 @@ def decls : List (Ident × Algorithm) :=
 def root : Algorithm := algPrivate [] [.resolve "OLib"] decls []
 def ctx : EvalCtx := preludeCtx root
 
-def run (rows : List Expr) : Except Error Result :=
+def run (rows : List Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [.resolve "OLib"] decls rows))
 
 /-! ## `member_bridge_settled`: the settledness premise and the conclusion -/
@@ -90,7 +90,8 @@ def formationAt (c : EvalCtx) (s' : EvalState) (owner : Algorithm) (p : PropDef)
     match (NeedSupply.form evalSupplySpread c [] args).runState t with
     | (.ok _, u) => some (some u)
     | (.error _, _) => some none
-  | (.error _, _) => none
+    | (.incomplete, _) => none
+  | _ => none
 
 /-- The hypotheses and the conclusion of `member_bridge_settled` for `target.N(args)` written in
     context `c`, supplied as a fresh plan cell from `s₀`: the probe selects a declared member and the
@@ -321,7 +322,7 @@ def memberOriginRemintsRuntimeIdentity (args : List Expr) : Bool :=
         let produced := (reCountValueBoundary <$> evalCounted src ctx []).runState s
         same ((projectNeedStructuralMember (.dotMember target "V" (.resolve "V") none) ctx).runState s)
           (.ok (some (childOfInContext owner p.alg ctx)), s') &&
-        reprStr nav.1 == reprStr (Except.ok (some owner) : Except Error (Option Algorithm)) &&
+        reprStr nav.1 == reprStr (EvalOutcome.ok (some owner) : EvalOutcome (Option Algorithm)) &&
         nav.2.nextRuntimeDeclaration == s'.nextRuntimeDeclaration + 1 &&
         reprStr { nav.2 with nextRuntimeDeclaration := s'.nextRuntimeDeclaration } == reprStr s' &&
         (match planned.1, produced.1 with

@@ -32,7 +32,7 @@ namespace KatLang.CollectionConsumerGuards
 def fuel : Nat := 400
 
 /-- The outcome of the bounded run. -/
-def outcome (e : Expr) : Except Error Result :=
+def outcome (e : Expr) : EvalOutcome Result :=
   ((PublicRunBridge.runResultWith (evalFuel fuel) e).runState EvalState.empty).1
 
 /-- The bounded run completes with the outcome of the production run. -/
@@ -44,13 +44,13 @@ def settles (e : Expr) : Bool :=
 def valueIs (e : Expr) (expected : Result) : Bool :=
   settles e && match outcome e with
     | .ok value => value == expected
-    | .error _ => false
+    | _ => false
 
 /-- The bounded run settles with an error that satisfies `p`. -/
 def failsWith (p : Error → Bool) (e : Expr) : Bool :=
   settles e && match outcome e with
     | .error err => p err
-    | .ok _ => false
+    | _ => false
 
 /-- Programs over the declarations of `CoreTests/BuiltinArgumentRoles.lean`: `Id`, `Bad = Id(1) / 0`,
     `A = Id(5)`, `Add(e, a) = e + a`, `Pick(e, a) = e`, `Inc(z) = z + 1`, … -/

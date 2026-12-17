@@ -70,7 +70,7 @@ def hostStep : ResolvedArgumentAlgorithm := { need := 3 }
 
 theorem host_demand (a : Nat) (v : Result) (h : hostState.needs[a]? = some (completedCell v)) :
     (demandNeedRecursive a).runState hostState = (.ok (v, Result.valueCount v), hostState) :=
-  demand_completed a hostState _ _ h rfl nofun
+  demand_completed a hostState _ _ h rfl
 
 theorem host_argument (a : Nat) (v : Result) (h : hostState.needs[a]? = some (completedCell v)) :
     (evalUnbounded (.evalArgumentValueCounted (stepCellArgument (a, none)))).runState hostState =
@@ -196,7 +196,7 @@ theorem one_round_without_plainRows_is_false :
 #guard reprStr (hostFinal.needs[4]?.map (fun c => (c.suspension, c.state))) ==
   reprStr (some (NeedSuspension.ready (Result.deferred 0, 1), NeedState.completed (.ok (Result.atom 5, 1))))
 #guard reprStr ((repeatAfterSetup evalUnbounded hostStep EvalCtx.empty [] "S" 1 hostCells).runState hostState).1 ==
-  reprStr (Except.ok (loopResultCounted [.atom 5]) : Except Error CountedResult)
+  reprStr (EvalOutcome.ok (loopResultCounted [.atom 5]) : EvalOutcome CountedResult)
 
 -- Both receivers dispatch through runNeedStepWith. A builtin contributes one atomic slot:
 -- repeat exposes it (host_round), but while must use that same slot as its Boolean flag.
@@ -243,24 +243,24 @@ def stepCtx : EvalCtx := { callStack := [preludeAlg] }
 def firstState (args : List Expr) : List NeedSupply.Sourced × EvalState :=
   match (args.mapM (fun e => do let c ← supplyNeed e stepCtx []; pure (c, some e))).runState EvalState.empty with
   | (.ok cells, s) => (cells, s)
-  | (.error _, s) => ([], s)
+  | (.error _, s) | (.incomplete, s) => ([], s)
 
 /-- The first round's state with the step supplied after it, as a written block in the loop's context. -/
 def withStep (a : Algorithm) (args : List Expr) : ResolvedArgumentAlgorithm × List NeedSupply.Sourced × EvalState :=
   let (cells, s) := firstState args
   match (supplyNeed (.algorithmExpr a) stepCtx []).runState s with
   | (.ok step, s) => ({ need := step }, cells, s)
-  | (.error _, s) => ({ need := s.needs.size }, cells, s)
+  | (.error _, s) | (.incomplete, s) => ({ need := s.needs.size }, cells, s)
 
-def viaStep (a : Algorithm) (args : List Expr) : Except Error (List Result) × EvalState :=
+def viaStep (a : Algorithm) (args : List Expr) : EvalOutcome (List Result) × EvalState :=
   let (cells, s) := firstState args
   (runNeedStepSlots a stepCtx [] cells "S").runState s
 
-def viaRepeat (a : Algorithm) (args : List Expr) (n : Nat) : Except Error CountedResult × EvalState :=
+def viaRepeat (a : Algorithm) (args : List Expr) (n : Nat) : EvalOutcome CountedResult × EvalState :=
   let (step, cells, s) := withStep a args
   (repeatAfterSetup evalUnbounded step stepCtx [] "S" n cells).runState s
 
-def viaWhile (a : Algorithm) (args : List Expr) : Except Error CountedResult × EvalState :=
+def viaWhile (a : Algorithm) (args : List Expr) : EvalOutcome CountedResult × EvalState :=
   let (step, cells, s) := withStep a args
   (whileAfterSetup evalUnbounded step stepCtx [] "S" cells).runState s
 
@@ -269,9 +269,9 @@ def isBare : Result → Bool
   | _ => false
 
 /-- The emitted slots: none is a bare deferred item. -/
-def plainSlots : Except Error (List Result) → Bool
+def plainSlots : EvalOutcome (List Result) → Bool
   | .ok ys => !ys.any isBare
-  | .error _ => false
+  | _ => false
 
 /-- The Ready ALIAS cells of a heap: Ready cells holding a deferred item, with their state. -/
 def aliases (s : EvalState) : List (Nat × Nat × NeedState) :=
@@ -290,14 +290,14 @@ def hasAliasChain (s : EvalState) : Bool :=
 
 -- Deferred positions bound by a list pattern: the slots are the positions' VALUES; the binder's two
 -- aliases (cells 3 and 4, over positions 1 and 2) completed with those values.
-#guard reprStr (viaStep pStep [.listLiteral [lazyNum 1, lazyNum 2]]).1 == reprStr (Except.ok [Result.atom 1, .atom 2] : Except Error (List Result))
+#guard reprStr (viaStep pStep [.listLiteral [lazyNum 1, lazyNum 2]]).1 == reprStr (EvalOutcome.ok [Result.atom 1, .atom 2] : EvalOutcome (List Result))
 #guard reprStr (aliases (viaStep pStep [.listLiteral [lazyNum 1, lazyNum 2]]).2) ==
   reprStr [(3, 1, NeedState.completed (.ok (Result.atom 1, 1))), (4, 2, NeedState.completed (.ok (Result.atom 2, 1)))]
 -- Control: written constants are stored as values, so the same step allocates no alias.
-#guard reprStr (viaStep pStep [.listLiteral [.num 1, .num 2]]).1 == reprStr (Except.ok [Result.atom 1, .atom 2] : Except Error (List Result))
+#guard reprStr (viaStep pStep [.listLiteral [.num 1, .num 2]]).1 == reprStr (EvalOutcome.ok [Result.atom 1, .atom 2] : EvalOutcome (List Result))
 #guard (aliases (viaStep pStep [.listLiteral [.num 1, .num 2]]).2).isEmpty
 -- Through a value-only parameter cell: `Id`'s parameter is the alias itself, read for its value.
-#guard reprStr (viaStep qStep [.listLiteral [lazyNum 1]]).1 == reprStr (Except.ok [Result.atom 1] : Except Error (List Result))
+#guard reprStr (viaStep qStep [.listLiteral [lazyNum 1]]).1 == reprStr (EvalOutcome.ok [Result.atom 1] : EvalOutcome (List Result))
 #guard (aliases (viaStep qStep [.listLiteral [lazyNum 1]]).2).length == 1
 -- Nested list: the slot is a LIST still holding a deferred position — plain, though not concrete.
 #guard match (viaStep nStep [.listLiteral [.listLiteral [lazyNum 1]]]).1 with
@@ -324,7 +324,7 @@ def hasAliasChain (s : EvalState) : Bool :=
   | _ => false
 -- One round of `P`: the loop value is the row supply, read through the state cells.
 #guard reprStr (viaRepeat pStep [.listLiteral [lazyNum 1, lazyNum 2]] 1).1 ==
-  reprStr (Except.ok (Result.sequenceValue [.atom 1, .atom 2], 1) : Except Error CountedResult)
+  reprStr (EvalOutcome.ok (Result.sequenceValue [.atom 1, .atom 2], 1) : EvalOutcome CountedResult)
 -- `while` reads its flag first: two accepted swaps, then a false round; aliases only below themselves.
 #guard match (viaWhile whStep [.listLiteral [lazyNum 1, lazyNum 2], .num 2]).1 with
   | .ok (.sequenceValue [.listValue [.deferred _, .deferred _], .atom 0], 1) => true
@@ -337,12 +337,13 @@ def hasAliasChain (s : EvalState) : Bool :=
 def decls : List (Ident × Algorithm) :=
   [("P", pStep), ("Q", qStep), ("N", nStep), ("Sw", swStep), ("Wh", whStep)]
 
-def run (rows : List Expr) : Except Error Result := runResult (.algorithmExpr (algPrivate [] [] decls rows))
+def run (rows : List Expr) : EvalOutcome Result := runResult (.algorithmExpr (algPrivate [] [] decls rows))
 
-def obs (r : Except Error Result) : String :=
+def obs (r : EvalOutcome Result) : String :=
   match r with
   | .ok v => reprStr v
   | .error _ => "error"
+  | .incomplete => "incomplete"
 
 def sameAsCall (step : Expr) : Bool :=
   match run [callN "repeat" [step, .num 1]], run [step] with

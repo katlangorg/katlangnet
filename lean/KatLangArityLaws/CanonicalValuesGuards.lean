@@ -148,7 +148,7 @@ def program (rows : List Expr) : Expr := .algorithmExpr (Algorithm.mk none [] []
 def returns (rows : List Expr) (v : Result) : Bool :=
   match runResultWithState (program rows) with
   | .ok (r, s) => r == v && orphanFreeResult r && cinvOk s
-  | .error _ => false
+  | _ => false
 
 def seven : Result := .atom 7
 def eight : Result := .atom 8

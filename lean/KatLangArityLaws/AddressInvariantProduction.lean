@@ -50,6 +50,7 @@ theorem SoundOver.value {pre : Array NeedCell → Prop} {m : EvalM CountedResult
   cases o with
   | error e => exact ⟨v, g, fun _ h => by cases h⟩
   | ok out => exact ⟨v, g, fun x hx => by cases hx; exact r out rfl⟩
+  | incomplete => exact ⟨v, g, fun _ h => by cases h⟩
 
 /-- The production answer keeps the call contract (`RecSound` form). -/
 theorem production_recSound_all : RecSound evalUnbounded := production_recSound evalStep_sound
@@ -147,7 +148,7 @@ theorem production_form_failure_retains_prefix (ctx : EvalCtx) (env : ValEnv) (l
 /-- FG-H1's production supply theorem, now WITHOUT the `SpreadSound` premise (over `Inv`). -/
 theorem formNeedSupplySourced_inv (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (vs : Inv s) (vc : ValidCtx s.needs ctx) (ve : VEV s.needs env)
-    {o : Except Error (List NeedSupply.Sourced)} {t : EvalState}
+    {o : EvalOutcome (List NeedSupply.Sourced)} {t : EvalState}
     (hr : (formNeedSupplySourced args ctx env).runState s = (o, t)) :
     StateValid t ∧ Inv t ∧ (∀ a, a < s.needs.size → a < t.needs.size) ∧ ∀ xs, o = .ok xs → ValidSourced t.needs xs := by
   obtain ⟨v, g, r⟩ := production_formNeedSupplySourced args ctx env s vs ⟨vc, ve⟩

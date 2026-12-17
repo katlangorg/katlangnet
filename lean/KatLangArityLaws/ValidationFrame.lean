@@ -34,9 +34,9 @@ explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toErr
   in form (an `attach`ed `forM`, an explicit `match` on an optional child), the equation is proved,
   otherwise it is the unfolding.
 * **The error set** (§ 2): every violation translates to a `ValidatorError`, by cases on the
-  closed violation type (`AdmissionViolation.validatorError`), so no translation is the incomplete
-  outcome (`AdmissionViolation.toError_ne_fuelExhausted`), and the validator's error set is exactly
-  the translation's range (`validatorError_iff`).
+  closed violation type (`AdmissionViolation.validatorError`), and the validator's error set is exactly
+  the translation's range (`validatorError_iff`). A refusal is an `Error`, and incompletion is not
+  one, so no translation can be the incomplete outcome.
 * **The validator frame** (§ 3): the lift returns its entry state and the translated outcome
   (`lift_runState`, hence `validate_runState`), whose errors are validator errors
   (`ValidatorRange.translate`, `checkProgramAdmission_range`). So `validate_frame` — the
@@ -395,9 +395,6 @@ theorem familyDirectCollector : ValidatorError (.illegalInEval familyDirectColle
   .illegal _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))))))
 
-/-- No validator error is the incomplete outcome. -/
-theorem ne_fuelExhausted {e : Error} (h : ValidatorError e) : e ≠ .fuelExhausted := by
-  cases h <;> intro h' <;> cases h'
 end ValidatorError
 
 /-- **THE ERROR SET BY CONSTRUCTION.** Every violation the admission check can return translates
@@ -419,10 +416,6 @@ theorem _root_.KatLang.AdmissionViolation.validatorError (v : AdmissionViolation
   · exact .branchOutputArity _ _ _
   · exact .aliasTarget _
   · exact ValidatorError.aliasCycle
-
-/-- No translated violation is the incomplete outcome. -/
-theorem _root_.KatLang.AdmissionViolation.toError_ne_fuelExhausted (v : AdmissionViolation) : v.toError ≠ .fuelExhausted :=
-  v.validatorError.ne_fuelExhausted
 
 /-- The validator's error set IS the range of the translation: every validator error translates
     one violation, and every translation is a validator error. -/
@@ -473,7 +466,7 @@ theorem ValidatorRange.translate {α : Type} (x : Except AdmissionViolation α) 
 /-- THE LIFT of a pure outcome into `EvalM` (`monadLift`, the model's `MonadLift (Except Error)
     EvalM` instance): it returns the outcome and its entry state, whatever that state is. -/
 theorem lift_runState {α : Type} (x : Except Error α) (s : EvalState) :
-    (monadLift x : EvalM α).runState s = (x, s) := by
+    (monadLift x : EvalM α).runState s = (.ofExcept x, s) := by
   cases x <;> rfl
 
 /-! ## 3. The validators are validation steps -/
@@ -493,14 +486,14 @@ theorem checkAlgorithmAdmission_range (a : Algorithm) (name : Ident) :
     `AdmissionViolation.toError`, and that entry state. -/
 theorem validate_runState (e : Expr) (s : EvalState) :
     (validateExplicitParamOutputInvariantExpr e).runState s =
-      ((checkProgramAdmission e).mapError AdmissionViolation.toError, s) :=
+      (.ofExcept ((checkProgramAdmission e).mapError AdmissionViolation.toError), s) :=
   lift_runState _ _
 
 /-- The validation of one algorithm tree returns its translated pure check's outcome and the
     entry state. -/
 theorem validateAlgorithm_runState (a : Algorithm) (name : Ident) (s : EvalState) :
     (validateExplicitParamOutputInvariant a name).runState s =
-      ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) :=
+      (.ofExcept ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError), s) :=
   lift_runState _ _
 
 /-- **THE VALIDATOR FRAME.** The validation leaves the state unchanged and fails only with a
@@ -509,13 +502,13 @@ theorem validate_frame (e : Expr) (s : EvalState) :
     ((validateExplicitParamOutputInvariantExpr e).runState s).2 = s ∧
     ∀ err, ((validateExplicitParamOutputInvariantExpr e).runState s).1 = .error err → ValidatorError err := by
   rw [validate_runState]
-  exact ⟨rfl, checkProgramAdmission_range e⟩
+  exact ⟨rfl, fun err h => checkProgramAdmission_range e err (EvalOutcome.ofExcept_eq_error.1 h)⟩
 
 /-- The validation never yields the incomplete outcome. -/
 theorem validate_never_incomplete (e : Expr) (s : EvalState) :
     ¬ PublicRunBridge.Incomplete ((validateExplicitParamOutputInvariantExpr e).runState s).1 := by
-  intro h
-  exact ((validate_frame e s).2 _ h).ne_fuelExhausted rfl
+  rw [validate_runState]
+  exact EvalOutcome.ofExcept_ne_incomplete _
 
 /-- The validation's outcome does not depend on the entry state. -/
 theorem validate_state_independent (e : Expr) (s s' : EvalState) :
@@ -533,7 +526,7 @@ order, pure; every split below reads it. -/
 /-- The incoming entry returns its translated pure check's outcome and the entry state. -/
 theorem validateIncoming_runState (e : Expr) (s : EvalState) :
     (validateIncomingProgram e).runState s =
-      ((checkIncomingProgram e).mapError AdmissionViolation.toError, s) :=
+      (.ofExcept ((checkIncomingProgram e).mapError AdmissionViolation.toError), s) :=
   lift_runState _ _
 
 /-- The incoming check, translated, fails only with a validator error. -/
@@ -666,6 +659,7 @@ theorem export_after_sound (m : EvalM Result) (hm : SoundOver Inv (fun _ => True
   rw [hrun] at hv hr
   cases o with
   | error err => exact ⟨hv, fun r h => by cases h⟩
+  | incomplete => exact ⟨hv, fun r h => by cases h⟩
   | ok v =>
     simp only
     rw [exportRunValue_runState]
@@ -735,29 +729,34 @@ theorem public_inv_from_empty (e : Expr) (rootRows : RootRowInputs) :
 
 /-! ## 6. Frames of arbitrary EvalM computations -/
 
-/-- A VALIDATION STEP: it never changes the state, its outcome does not depend on the state, and it
-    fails only with a validator error. -/
+/-- A VALIDATION STEP: it never changes the state, its outcome does not depend on the state, it
+    always completes, and it fails only with a validator error. -/
 structure Frame {α : Type} (m : EvalM α) : Prop where
   state : ∀ s, (m.runState s).2 = s
   indep : ∀ s s', (m.runState s).1 = (m.runState s').1
+  complete : ∀ s, (m.runState s).1 ≠ .incomplete
   errors : ∀ s err, (m.runState s).1 = .error err → ValidatorError err
 
 namespace Frame
 
 theorem pure' {α : Type} (a : α) : Frame (pure a : EvalM α) :=
-  ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ h => by cases h⟩
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ => nofun, fun _ _ h => by cases h⟩
 
 theorem error' {α : Type} {e : Error} (h : ValidatorError e) : Frame (EvalM.error e : EvalM α) :=
-  ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ he => by cases he; exact h⟩
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ => nofun, fun _ _ he => by cases he; exact h⟩
 
 /-- A step that fails at once frames whatever follows it. -/
 theorem error_bind {α β : Type} {e : Error} {k : α → EvalM β} (h : ValidatorError e) :
     Frame (EvalM.error e >>= k) :=
-  ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ he => by cases he; exact h⟩
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ => nofun, fun _ _ he => by cases he; exact h⟩
+
+/-- An incomplete step is no frame, and neither is anything it starts (`complete`). -/
+theorem not_incomplete_bind {α β : Type} {k : α → EvalM β} : ¬ Frame (EvalM.incomplete >>= k) :=
+  fun h => h.complete EvalState.empty rfl
 
 theorem bind' {α β : Type} {m : EvalM α} {k : α → EvalM β} (hm : Frame m) (hk : ∀ a, Frame (k a)) :
     Frame (m >>= k) := by
-  refine ⟨fun s => ?_, fun s s' => ?_, fun s err he => ?_⟩
+  refine ⟨fun s => ?_, fun s s' => ?_, fun s => ?_, fun s err he => ?_⟩
   · rw [EvalM.bind_runState]
     have h2 := hm.state s
     rcases hr : m.runState s with ⟨o, t⟩
@@ -765,6 +764,7 @@ theorem bind' {α β : Type} {m : EvalM α} {k : α → EvalM β} (hm : Frame m)
     cases o with
     | ok a => exact (hk a).state _
     | error e => rfl
+    | incomplete => rfl
   · rw [EvalM.bind_runState, EvalM.bind_runState]
     have h1 := hm.indep s s'
     have h2 := hm.state s
@@ -776,6 +776,15 @@ theorem bind' {α β : Type} {m : EvalM α} {k : α → EvalM β} (hm : Frame m)
     cases o with
     | ok a => exact (hk a).indep _ _
     | error e => rfl
+    | incomplete => rfl
+  · rw [EvalM.bind_runState]
+    have hc := hm.complete s
+    rcases hr : m.runState s with ⟨o, t⟩
+    rw [hr] at hc
+    cases o with
+    | ok a => exact (hk a).complete _
+    | error e => nofun
+    | incomplete => exact absurd rfl hc
   · rw [EvalM.bind_runState] at he
     rcases hr : m.runState s with ⟨o, t⟩
     rw [hr] at he
@@ -784,6 +793,7 @@ theorem bind' {α β : Type} {m : EvalM α} {k : α → EvalM β} (hm : Frame m)
     | error e =>
       have hee : e = err := by simpa using he
       subst hee; exact hm.errors s e (by rw [hr])
+    | incomplete => cases he
 
 theorem ite' {α : Type} {c : Prop} [Decidable c] {m m' : EvalM α} (h : Frame m) (h' : Frame m') :
     Frame (if c then m else m') := by

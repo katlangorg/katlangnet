@@ -50,24 +50,24 @@ open KatLang.RecursiveMapWholeRead (pathValue)
 
 /-- The binder's run before insertion. -/
 def bindRun (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
-    Except Error BoundSequenceBuiltinArguments × EvalState :=
+    EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (bindSequenceBuiltinArguments b (metadataOf b) as EvalCtx.empty).runState st
 
 /-- The binder's run on the shifted call from the embedding. -/
 def plannedBindRun (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
-    Except Error BoundSequenceBuiltinArguments × EvalState :=
+    EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (bindSequenceBuiltinArguments b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι st)
 
 /-- The binder at one base: its binding shifted, its exit related by `embed` (no record). -/
 def binderInserted (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) : Bool :=
-  reprStr (plannedBindRun ι b st as).1 == reprStr (Except.map (shiftBound ι.site) (bindRun b st as).1) &&
+  reprStr (plannedBindRun ι b st as).1 == reprStr (EvalOutcome.map (shiftBound ι.site) (bindRun b st as).1) &&
     insertedB ι (plannedBindRun ι b st as).2 (bindRun b st as).2
 
 /-- The binder and the consumer at one base with the records `S`: the value shifted, the exit related by
     `embedPaths`. -/
 def consumerInsertedPaths (ι : Insertion) (S : List PathCell) (b : Builtin) (st : EvalState)
     (as : List ResolvedArgumentAlgorithm) : Bool :=
-  reprStr (plannedStep ι b st as).1 == reprStr (shiftExcept (shiftCounted ι.site) (producedStep b st as).1) &&
+  reprStr (plannedStep ι b st as).1 == reprStr (shiftOutcome (shiftCounted ι.site) (producedStep b st as).1) &&
     insertedPathsB ι S (plannedStep ι b st as).2 (producedStep b st as).2
 
 /-- The suspension of cell `a` of a state, printed. -/
@@ -79,12 +79,12 @@ def suspensionAt (st : EvalState) (a : Nat) : String := reprStr ((st.needs[a]?).
     `[1]` at 8, which names position 1. -/
 def nestedRecords : List PathCell := [⟨5, []⟩, ⟨8, [1]⟩]
 
-def nestedProduced : Except Error CountedResult × EvalState := producedStep .distinctBuiltin nestedHeap (cellArgs [3])
+def nestedProduced : EvalOutcome CountedResult × EvalState := producedStep .distinctBuiltin nestedHeap (cellArgs [3])
 
 -- The binder binds the lazy item `[position 1]` as the ordinary alternative and allocates nothing; at every base its
 -- binding is shifted and its exit is related by `embed`.
 #guard reprStr (bindRun .distinctBuiltin nestedHeap (cellArgs [3])).1 ==
-  reprStr (Except.ok (.ordinary { items := [.listValue [.deferred 1]] } []) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.ordinary { items := [.listValue [.deferred 1]] } []) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard (bindRun .distinctBuiltin nestedHeap (cellArgs [3])).2.needs.size == nestedHeap.needs.size
 #guard (insertionBases nestedHeap).all fun base =>
   binderInserted (insertionAt base) .distinctBuiltin nestedHeap (cellArgs [3])
@@ -137,7 +137,7 @@ def containsHeap : EvalState :=
     The searched value is concrete and allocates nothing. -/
 def containsRecords : List PathCell := [⟨6, []⟩, ⟨9, [1]⟩]
 
-def containsProduced : Except Error CountedResult × EvalState :=
+def containsProduced : EvalOutcome CountedResult × EvalState :=
   producedStep .containsBuiltin containsHeap (cellArgs [3, 4])
 
 #guard reprStr containsProduced.1 == okValue (.bool true)

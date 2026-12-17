@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 
 --------------------------------------------------------------------------------
 -- Higher-order dot fallback: the ELABORATED lexical-fallback identity
@@ -25,7 +25,7 @@ def higherOrderPlainCallControl : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("K", higherOrderPlainCallK)] [
     .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard higherOrderPlainCallControl
@@ -40,7 +40,7 @@ def higherOrderDotParamMemberResolvesStoredParamFallback : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("K", higherOrderDotParamK)] [
     .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard higherOrderDotParamMemberResolvesStoredParamFallback
@@ -57,7 +57,7 @@ def higherOrderDotParamMemberResolvesCapturedParameter : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("K", higherOrderDotCapturedParamK)] [
     .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard higherOrderDotParamMemberResolvesCapturedParameter
@@ -81,7 +81,7 @@ def higherOrderImmediateParentLexicalFallbackMatchesDirectCall : Bool :=
       ("K", higherOrderImmediateParentK)
     ] [.call (.resolve "K") [.num 7]])
   ] [.resolve "Outer"])) with
-  | Except.ok [9, 9] => true
+  | EvalOutcome.ok [9, 9] => true
   | _ => false
 
 #guard higherOrderImmediateParentLexicalFallbackMatchesDirectCall
@@ -105,7 +105,7 @@ def higherOrderGrandparentLexicalFallbackMatchesDirectCall : Bool :=
       ] [.call (.resolve "K") [.num 7]])
     ] [.resolve "Inner"])
   ] [.resolve "Outer"])) with
-  | Except.ok [17, 17] => true
+  | EvalOutcome.ok [17, 17] => true
   | _ => false
 
 #guard higherOrderGrandparentLexicalFallbackMatchesDirectCall
@@ -116,8 +116,8 @@ def higherOrderValueBoundPlainCallIsParamError : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("K", higherOrderPlainCallK)] [
     .call (.resolve "K") [.num 7, .num 5]
   ])) with
-  | Except.error err => innermostIsNotAnAlgorithm "param(t)" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsNotAnAlgorithm "param(t)" err
+  | _ => false
 
 #guard higherOrderValueBoundPlainCallIsParamError
 
@@ -125,8 +125,8 @@ def higherOrderValueBoundDotCallIsParamError : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("K", higherOrderDotParamK)] [
     .call (.resolve "K") [.num 7, .num 5]
   ])) with
-  | Except.error err => innermostIsNotAnAlgorithm "param(t)" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsNotAnAlgorithm "param(t)" err
+  | _ => false
 
 #guard higherOrderValueBoundDotCallIsParamError
 
@@ -149,8 +149,8 @@ def higherOrderShadowedDotMemberStaysLexical : Bool :=
   ] [
     .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
   ])) with
-  | Except.error err => innermostIsArityMismatch 0 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
+  | _ => false
 
 #guard higherOrderShadowedDotMemberStaysLexical
 
@@ -164,7 +164,7 @@ def higherOrderLocalParamBeatsProperty : Bool :=
   ] [
     .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard higherOrderLocalParamBeatsProperty
@@ -177,7 +177,7 @@ def higherOrderBuiltinBoundParamDotCall : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("K", higherOrderDotParamK)] [
     .call (.resolve "K") [.capture [.num 1, .num 2, .num 3], .resolve "count"]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard higherOrderBuiltinBoundParamDotCall
@@ -193,8 +193,8 @@ def higherOrderUnelaboratedDotKeepsLexicalFallback : Bool :=
   ] [
     .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
   ])) with
-  | Except.error err => innermostIsUnknownName "t" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "t" err
+  | _ => false
 
 #guard higherOrderUnelaboratedDotKeepsLexicalFallback
 
@@ -230,7 +230,7 @@ def sourceOrderedDirectCallInvokesBoundAlgorithm : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("K", sourceOrderedDirectCallK)] [
     .call (.resolve "K") [.algorithmExpr higherOrderDotIncrement, .num 7]
   ])) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard sourceOrderedDirectCallInvokesBoundAlgorithm
@@ -240,19 +240,19 @@ def graceDotMemberInvokesBoundAlgorithm : Bool :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("K", ordinaryDotEdgeK)] [
       .call (.resolve "K") [.num 7, .algorithmExpr higherOrderDotIncrement]
     ])) with
-    | Except.ok [8] => true
+    | EvalOutcome.ok [8] => true
     | _ => false
   let postfixGraced :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("K", postfixGraceDotK)] [
       .call (.resolve "K") [.algorithmExpr higherOrderDotIncrement, .num 7]
     ])) with
-    | Except.ok [8] => true
+    | EvalOutcome.ok [8] => true
     | _ => false
   let prefixGraced :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("K", prefixMemberGraceDotK)] [
       .call (.resolve "K") [.algorithmExpr higherOrderDotIncrement, .num 7]
     ])) with
-    | Except.ok [8] => true
+    | EvalOutcome.ok [8] => true
     | _ => false
   ordinary && postfixGraced && prefixGraced
 
@@ -276,7 +276,7 @@ def graceDotSplitRoot (edge : KatLang.Expr) : KatLang.Expr :=
 
 def ordinaryDotKeepsStructuralPrecedence : Bool :=
   match runFlat (graceDotSplitRoot (.dotCall (.resolve "Obj") "V" none)) with
-  | Except.ok [42] => true
+  | EvalOutcome.ok [42] => true
   | _ => false
 
 #guard ordinaryDotKeepsStructuralPrecedence
@@ -284,7 +284,7 @@ def ordinaryDotKeepsStructuralPrecedence : Bool :=
 def writtenCallReachesLexicalDeclaration : Bool :=
   match runFlat (graceDotSplitRoot
     (.call (.resolve "V") [.resolve "Obj"])) with
-  | Except.ok [99] => true
+  | EvalOutcome.ok [99] => true
   | _ => false
 
 #guard writtenCallReachesLexicalDeclaration
@@ -303,7 +303,7 @@ def graceDotExtraArgs : Bool :=
   ] [
     .dotMember (.num 3) "F" (.resolve "F") (some [.num 1, .num 2])
   ])) with
-  | Except.ok [312] => true
+  | EvalOutcome.ok [312] => true
   | _ => false
 
 #guard graceDotExtraArgs
@@ -327,7 +327,7 @@ def graceDotCountItemsRoot (edge : KatLang.Expr) : KatLang.Expr :=
 def namedReceiverIsOneArgumentAtLoneCollector : Bool :=
   match runFlat (graceDotCountItemsRoot
     (.dotCall (.resolve "S") "CountItems" none)) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard namedReceiverIsOneArgumentAtLoneCollector
@@ -335,15 +335,15 @@ def namedReceiverIsOneArgumentAtLoneCollector : Bool :=
 def writtenGroupReceiverIsOneItemAndSpreadSuppliesRows : Bool :=
   (match runFlat (graceDotCountItemsRoot
     (.dotCall (.capture [.num 1, .num 2]) "CountItems" none)) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false) &&
   (match runFlat (graceDotCountItemsRoot
     (.dotCall (.sequenceSpread (.capture [.num 1, .num 2])) "CountItems" none)) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false) &&
   (match runFlat (graceDotCountItemsRoot
     (.dotCall (.sequenceSpread (.resolve "S")) "CountItems" none)) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false)
 
 #guard writtenGroupReceiverIsOneItemAndSpreadSuppliesRows
@@ -358,7 +358,7 @@ def graceDotChainOrdinaryString : Bool :=
   ] [
     .call (.resolve "K") [.algorithmExpr higherOrderDotIncrement, .num 7]
   ])) with
-  | Except.ok (KatLang.Result.str "8") => true
+  | EvalOutcome.ok (KatLang.Result.str "8") => true
   | _ => false
 
 #guard graceDotChainOrdinaryString
@@ -373,18 +373,18 @@ def dotStringIntrinsicIsSharedByBothSpellings : Bool :=
     .algorithmExpr (algPrivate [] [] [("string", stringFn)] [edge])
   let dotEdgeIntrinsic :=
     match runResult (root (.dotCall (.num 5) "string" none)) with
-    | Except.ok (KatLang.Result.str "5") => true
+    | EvalOutcome.ok (KatLang.Result.str "5") => true
     | _ => false
   let writtenCallReachesDeclaration :=
     match runResult (root (.call (.resolve "string") [.num 5])) with
-    | Except.ok (KatLang.Result.atom 105) => true
+    | EvalOutcome.ok (KatLang.Result.atom 105) => true
     | _ => false
   let callWithoutDeclaration :=
     match runResult (.algorithmExpr (algPrivate [] [] [] [
       .call (.resolve "string") [.num 5]
     ])) with
-    | Except.error err => innermostIsUnknownName "string" err
-    | Except.ok _ => false
+    | EvalOutcome.error err => innermostIsUnknownName "string" err
+    | _ => false
   dotEdgeIntrinsic && writtenCallReachesDeclaration && callWithoutDeclaration
 
 #guard dotStringIntrinsicIsSharedByBothSpellings
@@ -403,7 +403,7 @@ def ordinaryDottedOpenTargetResolves : Bool :=
     [.dotCall (.resolve "M") "C" none]
     [privateProp "M" outer]
     [.resolve "V"])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard ordinaryDottedOpenTargetResolves
@@ -425,17 +425,17 @@ def userCollectingDotCallCountItemsRoot : Algorithm :=
 -- `(1, 2)*.CountItems` is `CountItems(1, 2)`, `items = [1, 2]`, count 2.
 def userCollectingDotCallReceiverBindsLikeWrittenCall : Bool :=
   (match runFlat (.algorithmExpr userCollectingDotCallCountItemsRoot) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("CountItems", userCollectingDotCallCountItemsAlg)] [
     .call (.resolve "CountItems") [.capture [.num 1, .num 2]]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("CountItems", userCollectingDotCallCountItemsAlg)] [
     .dotCall (.sequenceSpread (.capture [.num 1, .num 2])) "CountItems" none
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false)
 
 #guard userCollectingDotCallReceiverBindsLikeWrittenCall
@@ -457,17 +457,17 @@ def userCollectingDotCallMeanRoot : Algorithm :=
 -- both the numeric sum rejects the structured element.
 def userCollectingDotCallSpreadReceiverSumsSuppliedItems : Bool :=
   (match runFlat (.algorithmExpr userCollectingDotCallMeanRoot) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("Mean", userCollectingDotCallMeanAlg)] [
     .dotCall (.capture [.num 1, .num 2]) "Mean" none
   ])) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("Mean", userCollectingDotCallMeanAlg)] [
     .dotCall (.listLiteral [.num 1, .num 2]) "Mean" none
   ])) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false)
 
 #guard userCollectingDotCallSpreadReceiverSumsSuppliedItems
@@ -484,7 +484,7 @@ def userNonCollectingDotCallCountOneRoot : Algorithm :=
 
 def userNonCollectingDotCallReceiverIsOneSequenceArgument : Bool :=
   match runFlat (.algorithmExpr userNonCollectingDotCallCountOneRoot) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard userNonCollectingDotCallReceiverIsOneSequenceArgument
@@ -509,7 +509,7 @@ def flatCollectingSlotQmeanNormalRoot : Algorithm :=
 -- Supplying the items is the explicit-spread call `Qmean(Vector*)` below.
 def flatCollectingSlotQmeanSingleGroupedArgumentIsNumericConstraintError : Bool :=
   match runResult (.algorithmExpr flatCollectingSlotQmeanNormalRoot) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard flatCollectingSlotQmeanSingleGroupedArgumentIsNumericConstraintError
@@ -523,7 +523,7 @@ def flatCollectingSlotQmeanExplicitRoot : Algorithm :=
 -- separate argument slots, so `args = [1, 2, 3]` and the mean is 2.
 def flatCollectingSlotQmeanExplicitSpreadSuppliesItems : Bool :=
   match runFlat (.algorithmExpr flatCollectingSlotQmeanExplicitRoot) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard flatCollectingSlotQmeanExplicitSpreadSuppliesItems
@@ -538,7 +538,7 @@ def flatCollectingSlotQmeanDotRoot : Algorithm :=
 -- call above.
 def flatCollectingSlotQmeanDotCallMatchesGroupedCall : Bool :=
   match runResult (.algorithmExpr flatCollectingSlotQmeanDotRoot) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard flatCollectingSlotQmeanDotCallMatchesGroupedCall
@@ -562,13 +562,13 @@ def flatCollectingSlotCountValuesRoot : Algorithm :=
 -- count 1 — while `Count(Values*)` supplies the two items (count 2).
 def flatCollectingSlotMultiOutputPropertyIsOneArgument : Bool :=
   (match runFlat (.algorithmExpr flatCollectingSlotCountValuesRoot) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] []
       [("Values", flatCollectingSlotValuesAlg), ("Count", flatCollectingSlotCountAlg)] [
     .call (.resolve "Count") [sequenceSpread (.resolve "Values")]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false)
 
 #guard flatCollectingSlotMultiOutputPropertyIsOneArgument
@@ -585,7 +585,7 @@ def flatCollectingSlotCountSequenceValuePairRoot : Algorithm :=
 -- collects `args = [(10, 20)]`, so the count is 1.
 def flatCollectingSlotVisibleSequenceValueIsOneArgument : Bool :=
   match runFlat (.algorithmExpr flatCollectingSlotCountSequenceValuePairRoot) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard flatCollectingSlotVisibleSequenceValueIsOneArgument
@@ -609,13 +609,13 @@ def flatCollectingSlotSumNormalRoot : Algorithm :=
 -- `Sum(Values*, 7)` binds `values = [10, 20]` and sums to 37.
 def flatCollectingSlotGroupedMiddleArgumentIsOneItemAfterSuffix : Bool :=
   (match runResult (.algorithmExpr flatCollectingSlotSumNormalRoot) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] []
       [("Values", flatCollectingSlotValuesAlg), ("Sum", flatCollectingSlotSumAlg)] [
     .call (.resolve "Sum") [sequenceSpread (.resolve "Values"), .num 7]
   ])) with
-  | Except.ok [37] => true
+  | EvalOutcome.ok [37] => true
   | _ => false)
 
 #guard flatCollectingSlotGroupedMiddleArgumentIsOneItemAfterSuffix
@@ -627,7 +627,7 @@ def flatCollectingSlotSumExplicitRoot : Algorithm :=
 
 def flatCollectingSlotExplicitSpreadCanSatisfySuffix : Bool :=
   match runFlat (.algorithmExpr flatCollectingSlotSumExplicitRoot) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard flatCollectingSlotExplicitSpreadCanSatisfySuffix
@@ -643,7 +643,7 @@ def flatCollectingSlotSumSingleNormalRoot : Algorithm :=
 -- the numeric body fails.
 def flatCollectingSlotNormalSegmentDoesNotSatisfySuffixBySpreading : Bool :=
   match runResult (.algorithmExpr flatCollectingSlotSumSingleNormalRoot) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard flatCollectingSlotNormalSegmentDoesNotSatisfySuffixBySpreading
@@ -657,7 +657,7 @@ def flatCollectingSlotSumDotMissingSuffixRoot : Algorithm :=
 -- one leading argument unless explicit spread is used.
 def flatCollectingSlotDotReceiverDoesNotSatisfySuffixBySpreading : Bool :=
   match runResult (.algorithmExpr flatCollectingSlotSumDotMissingSuffixRoot) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard flatCollectingSlotDotReceiverDoesNotSatisfySuffixBySpreading
@@ -672,13 +672,13 @@ def flatCollectingSlotSumDotSuffixRoot : Algorithm :=
 -- sequence element, matching the plain call; `Values*.Sum(7)` is 37.
 def flatCollectingSlotDotReceiverWithSuffixMatchesGroupedCall : Bool :=
   (match runResult (.algorithmExpr flatCollectingSlotSumDotSuffixRoot) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] []
       [("Values", flatCollectingSlotValuesAlg), ("Sum", flatCollectingSlotSumAlg)] [
     .dotCall (sequenceSpread (.resolve "Values")) "Sum" (some [.num 7])
   ])) with
-  | Except.ok [37] => true
+  | EvalOutcome.ok [37] => true
   | _ => false)
 
 #guard flatCollectingSlotDotReceiverWithSuffixMatchesGroupedCall
@@ -693,8 +693,8 @@ def flatFixedSlotAddPairRoot : Algorithm :=
 
 def flatFixedCallStillDoesNotAutoSpread : Bool :=
   match runResult (.algorithmExpr flatFixedSlotAddPairRoot) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard flatFixedCallStillDoesNotAutoSpread
 
@@ -705,7 +705,7 @@ def flatFixedSlotAddPairExplicitRoot : Algorithm :=
 
 def flatFixedCallExplicitSpreadStillWorks : Bool :=
   match runFlat (.algorithmExpr flatFixedSlotAddPairExplicitRoot) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard flatFixedCallExplicitSpreadStillWorks
@@ -731,7 +731,7 @@ def collectingForwardingTopLevelRoot : Algorithm :=
 
 def collectingForwardingTopLevelCaptureStillWorks : Bool :=
   match runFlat (.algorithmExpr collectingForwardingTopLevelRoot) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard collectingForwardingTopLevelCaptureStillWorks
@@ -751,7 +751,7 @@ def collectingForwardingBareNamePassesOneListArgument : Bool :=
   ] [
     .call (.resolve "Use") [.num 1, .num 2, .num 3]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard collectingForwardingBareNamePassesOneListArgument
@@ -770,7 +770,7 @@ def collectingForwardingSequenceValueRoot : Algorithm :=
 
 def collectingForwardingSequenceValueCaptureStillWorks : Bool :=
   match runFlat (.algorithmExpr collectingForwardingSequenceValueRoot) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard collectingForwardingSequenceValueCaptureStillWorks
@@ -789,7 +789,7 @@ def sequenceValueCollectingBoundaryRoot : Algorithm :=
 
 def sequenceValueCollectingBoundaryDoesNotUseFlatSlotSpread : Bool :=
   match runFlat (.algorithmExpr sequenceValueCollectingBoundaryRoot) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceValueCollectingBoundaryDoesNotUseFlatSlotSpread
@@ -854,7 +854,7 @@ def explicitCallSiteSequenceValueMatrixRoot : Algorithm :=
 -- `(1, (2, 3))` count 2.
 def sequenceValueCollectingParameterIgnoresRedundantCallSiteGrouping : Bool :=
   match runFlat (.algorithmExpr explicitCallSiteSequenceValueMatrixRoot) with
-  | Except.ok [1, 1, 3, 3, 3, 2, 2] => true
+  | EvalOutcome.ok [1, 1, 3, 3, 3, 2, 2] => true
   | _ => false
 
 #guard sequenceValueCollectingParameterIgnoresRedundantCallSiteGrouping
@@ -871,11 +871,11 @@ def nestedSequenceValueCollectingParameterOpensOneRealBoundaryPerLevel : Bool :=
     ] [.call (.resolve "CountSequenceValue3") [argument]]
   let rejects (depth : Nat) : Bool :=
     match runResult (.algorithmExpr (root (explicitCallSiteSequenceValue123 depth))) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   let listOpens : Bool :=
     match runFlat (.algorithmExpr (root (.listLiteral [explicitCallSiteSequenceValue123 0]))) with
-    | Except.ok [3] => true
+    | EvalOutcome.ok [3] => true
     | _ => false
   rejects 0 && rejects 1 && rejects 2 && listOpens
 
@@ -897,7 +897,7 @@ def explicitPropertyReferenceSequenceValueRoot : Algorithm :=
 -- (count 3 at every depth): grouping is never a written level.
 def explicitPropertyReferenceGroupingIsErased : Bool :=
   match runFlat (.algorithmExpr explicitPropertyReferenceSequenceValueRoot) with
-  | Except.ok [3, 3, 3] => true
+  | EvalOutcome.ok [3, 3, 3] => true
   | _ => false
 
 #guard explicitPropertyReferenceGroupingIsErased
@@ -921,8 +921,8 @@ def test4 : Bool :=
     | .ambiguousOpen name _ => name == "G"
     | _ => false
   match runResult (.algorithmExpr caller4) with
-  | Except.error err => isAmbiguousG err
-  | Except.ok _ => false
+  | EvalOutcome.error err => isAmbiguousG err
+  | _ => false
 
 #guard test4
 -- EXPECTED: Expect.error (Error.ambiguousOpen "G" [...])
@@ -948,7 +948,7 @@ def openPrivateHeadLaterRoot : Algorithm :=
 
 def openPrivateHeadLaterWorks : Bool :=
   match runFlat (.algorithmExpr openPrivateHeadLaterRoot) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard openPrivateHeadLaterWorks
@@ -958,8 +958,8 @@ def openDoesNotExposePrivateMemberRoot : Algorithm :=
 
 def openDoesNotExposePrivateMember : Bool :=
   match runResult (.algorithmExpr openDoesNotExposePrivateMemberRoot) with
-  | Except.error err => innermostIsUnknownName "Hidden" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "Hidden" err
+  | _ => false
 
 #guard openDoesNotExposePrivateMember
 
@@ -968,10 +968,10 @@ def openMissingHeadRoot : Algorithm :=
 
 def openMissingHeadStillErrors : Bool :=
   match runResult (.algorithmExpr openMissingHeadRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while resolving open: Missing" err
       && innermostIsUnknownName "Missing" err
-  | Except.ok _ => false
+  | _ => false
 
 #guard openMissingHeadStillErrors
 
@@ -980,10 +980,10 @@ def openBuiltinTargetRoot : Algorithm :=
 
 def openBuiltinTargetStillIllegal : Bool :=
   match runResult (.algorithmExpr openBuiltinTargetRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while resolving open: if" err
       && innermostIsIllegalInOpen "builtin 'if'" err
-  | Except.ok _ => false
+  | _ => false
 
 #guard openBuiltinTargetStillIllegal
 
@@ -992,10 +992,10 @@ def openQualifiedPrivatePathRoot : Algorithm :=
 
 def openQualifiedPrivatePathStillRestricted : Bool :=
   match runResult (.algorithmExpr openQualifiedPrivatePathRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while resolving open: Lib.PrivateSub" err
       && innermostIsNotPublicProperty "Lib" "PrivateSub" err
-  | Except.ok _ => false
+  | _ => false
 
 #guard openQualifiedPrivatePathStillRestricted
 
@@ -1023,7 +1023,7 @@ def publicWrapperPrivateHelperOpenRoot : Algorithm :=
 
 def publicWrapperPrivateHelperImportsPublicApi : Bool :=
   match runFlat (.algorithmExpr publicWrapperPrivateHelperOpenRoot) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard publicWrapperPrivateHelperImportsPublicApi
@@ -1035,8 +1035,8 @@ def publicWrapperPrivateHelperHiddenRoot : Algorithm :=
 
 def publicWrapperPrivateHelperKeepsPrivateHelperHidden : Bool :=
   match runResult (.algorithmExpr publicWrapperPrivateHelperHiddenRoot) with
-  | Except.error err => innermostIsUnknownName "PrivateHelper" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "PrivateHelper" err
+  | _ => false
 
 #guard publicWrapperPrivateHelperKeepsPrivateHelperHidden
 
@@ -1059,7 +1059,7 @@ def openedMemberBuiltinIfRoot : Algorithm :=
 
 def openedMemberBuiltinIfWorks : Bool :=
   match runFlat (.algorithmExpr openedMemberBuiltinIfRoot) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard openedMemberBuiltinIfWorks
@@ -1076,7 +1076,7 @@ def openedMemberBuiltinSumRoot : Algorithm :=
 
 def openedMemberBuiltinSumWorks : Bool :=
   match runFlat (.algorithmExpr openedMemberBuiltinSumRoot) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard openedMemberBuiltinSumWorks
@@ -1093,7 +1093,7 @@ def inlineOpenedMemberBuiltinSumRoot : Algorithm :=
 
 def inlineOpenedMemberBuiltinSumWorks : Bool :=
   match runFlat (.algorithmExpr inlineOpenedMemberBuiltinSumRoot) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard inlineOpenedMemberBuiltinSumWorks
@@ -1110,7 +1110,7 @@ def inlineOpenedMemberBuiltinSumShadowRoot : Algorithm :=
 
 def inlineOpenedMemberBuiltinSumIgnoresOpenerShadow : Bool :=
   match runFlat (.algorithmExpr inlineOpenedMemberBuiltinSumShadowRoot) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard inlineOpenedMemberBuiltinSumIgnoresOpenerShadow
@@ -1134,7 +1134,7 @@ def openedMemberDefinitionSiteCaptureRoot : Algorithm :=
 
 def openedMemberUsesDefinitionSiteNotOpenerSite : Bool :=
   match runFlat (.algorithmExpr openedMemberDefinitionSiteCaptureRoot) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard openedMemberUsesDefinitionSiteNotOpenerSite
@@ -1155,8 +1155,8 @@ def outer5 : Algorithm :=
 
 def test5a : Bool :=
   match runResult (.algorithmExpr outer5) with
-  | Except.error err => innermostIsArityMismatch 1 0 err   -- structural G found but arity mismatch (no fallback to lexical)
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err   -- structural G found but arity mismatch (no fallback to lexical)
+  | _ => false
 
 #guard test5a
 -- EXPECTED: Except.error (arityMismatch 1 0)
@@ -1168,7 +1168,7 @@ def test5b : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("G", lexicalG)] [
     .dotCall (.algorithmExpr receiver5) "G" (some [.num 5])
   ])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test5b
@@ -1209,7 +1209,7 @@ def chainedStructuralMemberBeatsExtension : Bool :=
   ] [
     .dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard chainedStructuralMemberBeatsExtension
@@ -1223,7 +1223,7 @@ def chainedStructuralMemberBeatsNestedExtension : Bool :=
       .dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none
     ])
   ] [.resolve "Outer"])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard chainedStructuralMemberBeatsNestedExtension
@@ -1244,7 +1244,7 @@ def chainedExtensionFallbackComposes : Bool :=
     .call (.resolve "B") [.call (.resolve "A") [.num 3]],
     .call (.resolve "B") [.dotCall (.num 3) "A" none]
   ])) with
-  | Except.ok [50, 50, 50] => true
+  | EvalOutcome.ok [50, 50, 50] => true
   | _ => false
 
 #guard chainedExtensionFallbackComposes
@@ -1266,7 +1266,7 @@ def chainedNestedStructuralMembers : Bool :=
   ] [
     .dotCall (.dotCall (.dotCall (.resolve "A") "B" none) "C" none) "D" none
   ])) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard chainedNestedStructuralMembers
@@ -1282,7 +1282,7 @@ def chainedPrivateIntermediateIsReachable : Bool :=
   ] [
     .dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard chainedPrivateIntermediateIsReachable
@@ -1303,8 +1303,8 @@ def chainedLocalOnlyIntermediateIsAnError : Bool :=
   ] [
     .dotCall (.dotCall (.resolve "G") "Sub" none) "Q" none
   ])) with
-  | Except.error err => innermostIsLocalOnlyProperty "G" "Sub" (.localCapturedAncestorParams ["x"]) err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsLocalOnlyProperty "G" "Sub" (.localCapturedAncestorParams ["x"]) err
+  | _ => false
 
 #guard chainedLocalOnlyIntermediateIsAnError
 
@@ -1326,8 +1326,8 @@ def chainedConditionalIntermediateIsAnError : Bool :=
   ] [
     .dotCall (.dotCall (.resolve "C") "Q" none) "R" none
   ])) with
-  | Except.error err => innermostIsLocalOnlyProperty "C" "Q" .localConditional err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsLocalOnlyProperty "C" "Q" .localConditional err
+  | _ => false
 
 #guard chainedConditionalIntermediateIsAnError
 
@@ -1340,7 +1340,7 @@ def chainedStringIntrinsicReadsMemberValue : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Lib", chainedStringLib)] [
     .dotCall (.dotCall (.resolve "Lib") "Sub" none) "string" none
   ])) with
-  | Except.ok (.str "7") => true
+  | EvalOutcome.ok (.str "7") => true
   | _ => false
 
 #guard chainedStringIntrinsicReadsMemberValue
@@ -1362,7 +1362,7 @@ def chainedCaptureReceiverFallsBack : Bool :=
   ] [
     .dotCall (.capture [.dotCall (.resolve "Lib") "Sub" none]) "Q" none
   ])) with
-  | Except.ok [50] => true
+  | EvalOutcome.ok [50] => true
   | _ => false
 
 #guard chainedCaptureReceiverFallsBack
@@ -1374,7 +1374,7 @@ def chainedExplicitCallReceiverIsAValue : Bool :=
   ] [
     .dotCall (.dotCall (.resolve "Lib") "Sub" (some [])) "Q" none
   ])) with
-  | Except.ok [50] => true
+  | EvalOutcome.ok [50] => true
   | _ => false
 
 #guard chainedExplicitCallReceiverIsAValue
@@ -1392,7 +1392,7 @@ def chainedArgumentBearingEdgeCallsStructuralMember : Bool :=
   ] [
     .dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" (some [.num 5])
   ])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard chainedArgumentBearingEdgeCallsStructuralMember
@@ -1409,7 +1409,7 @@ def chainedFreeCallLawHolds : Bool :=
     .dotCall (.dotCall (.resolve "Lib") "Sub" none) "F" (some [.num 2]),
     .call (.resolve "F") [.dotCall (.resolve "Lib") "Sub" none, .num 2]
   ])) with
-  | Except.ok [502, 502] => true
+  | EvalOutcome.ok [502, 502] => true
   | _ => false
 
 #guard chainedFreeCallLawHolds

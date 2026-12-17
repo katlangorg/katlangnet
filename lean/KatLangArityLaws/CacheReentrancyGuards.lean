@@ -32,13 +32,13 @@ def atoms (values : List Int) : Result := .sequenceValue (values.map Result.atom
 /-- The outcome, the full counted entries (property name, value, count, in publication order), the
     owner-set size and the tick counter of a run. The state is kept on failure too. -/
 def run (decls : List (Ident × Algorithm)) (rows : List Expr) :
-    Except Error Result × List (Ident × Result × Nat) × Nat × Nat :=
+    EvalOutcome Result × List (Ident × Result × Nat) × Nat × Nat :=
   let (result, state) := (runResultM (.algorithmExpr (algPrivate [] [] decls rows))).runState EvalState.empty
   (result,
    state.zeroArgPropertyCache.map (fun (e : ZeroArgPropertyCacheKey × CountedResult) => (e.1.propertyName, e.2)),
    state.activeZeroArgProperties.length, state.tickCounter)
 
-def okRun (outcome : Except Error Result × List (Ident × Result × Nat) × Nat × Nat) (value : Result)
+def okRun (outcome : EvalOutcome Result × List (Ident × Result × Nat) × Nat × Nat) (value : Result)
     (entries : List (Ident × Result × Nat)) (ticks : Nat) : Bool :=
   match outcome with
   | (.ok v, cache, active, n) => v == value && cache == entries && active == 0 && n == ticks
@@ -48,7 +48,7 @@ def innermost : Error → Error
   | .withContext _ inner => innermost inner
   | e => e
 
-def failedRun (outcome : Except Error Result × List (Ident × Result × Nat) × Nat × Nat)
+def failedRun (outcome : EvalOutcome Result × List (Ident × Result × Nat) × Nat × Nat)
     (entries : List (Ident × Result × Nat)) (ticks : Nat) : Bool :=
   match outcome with
   | (.error e, cache, active, n) =>
@@ -161,7 +161,7 @@ def holds (r : ZeroArgPropertyRequest) (s : EvalState) : Option CountedResult :=
 def outcomeIs (r : ZeroArgPropertyRequest) (s : EvalState) (v : CountedResult) : Bool :=
   match ((request r).runState s).1 with
   | .ok counted => counted == v
-  | .error _ => false
+  | _ => false
 
 def active : EvalState := { activeZeroArgProperties := [key] }
 def established : EvalState := { zeroArgPropertyCache := [(key, (.atom 9, 3))] }
@@ -180,9 +180,9 @@ def established : EvalState := { zeroArgPropertyCache := [(key, (.atom 9, 3))] }
 
 /-! ## 7. The incomplete boundary (synthetic scenes)
 
-`fuelExhausted` is the model's incomplete outcome: not a language failure, not cancellation. -/
+`EvalOutcome.incomplete` is the model's incomplete outcome: not a language failure, not cancellation. -/
 
-def isIncomplete {α : Type} (o : Except Error α) : Bool := o.isIncomplete
+def isIncomplete {α : Type} (o : EvalOutcome α) : Bool := o.isIncomplete
 
 def body (rec : EvalRec) (r : ZeroArgPropertyRequest) : EvalM CountedResult :=
   EvalBody.evalZeroArgPropertyAccessCounted rec .lexical ownerAlg (localP body1) body1 EvalCtx.empty [] r
@@ -190,7 +190,7 @@ def coreCall (r : ZeroArgPropertyRequest) : EvalCall :=
   .evalZeroArgPropertyAccessCounted .lexical ownerAlg (localP body1) body1 EvalCtx.empty [] r
 
 /-- An answer that keeps the state, so that the raw body's own exit is visible. -/
-def stall : EvalRec := fun _ => ⟨fun s => (.error .fuelExhausted, s)⟩
+def stall : EvalRec := fun _ => ⟨fun s => (.incomplete, s)⟩
 
 -- A RAW body over a stalled answer is incomplete, publishes nothing and KEEPS its mark: no cleanup
 -- (`owner_incomplete_keeps_mark`).

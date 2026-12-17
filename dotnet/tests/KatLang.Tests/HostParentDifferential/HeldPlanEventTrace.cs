@@ -373,7 +373,7 @@ public static class HeldPlanEventTrace
         theorem heldBreakAt_succ_runState (stop : List Nat → EvalCall → EvalState → Bool) (enclosing : List Nat) (n : Nat)
             (c : EvalCall) (s : EvalState) :
             (heldBreakAt stop enclosing (n + 1) c).runState s =
-              if stop enclosing c s then ((.error .fuelExhausted, {}) : Except Error c.Ret × EvalState)
+              if stop enclosing c s then ((.incomplete, {}) : EvalOutcome c.Ret × EvalState)
               else ((evalStep (heldBreakAt stop ((heldCallAddress? c).toList ++ enclosing) n) c).normalizeIncomplete).runState s := by
           show (EvalM.normalizeIncomplete ((get : EvalM EvalState) >>= fun st =>
               if stop enclosing c st = true then (EvalM.incomplete : EvalM c.Ret)
@@ -435,8 +435,9 @@ public static class HeldPlanEventTrace
           | .withContext _ inner => heldPlanUnwrap inner
           | e => e
 
-        def heldPlanVerdictOf {α : Type} : Except Error α → String
+        def heldPlanVerdictOf {α : Type} : EvalOutcome α → String
           | .ok _ => "ok"
+          | .incomplete => "incomplete"
           | .error e =>
             match heldPlanUnwrap e with
             | .localOnlyProperty _ name _ => "refused " ++ name
@@ -486,7 +487,8 @@ public static class HeldPlanEventTrace
             at one clock would merge into one; C#'s trace then has one more, so such a case fails rather than passes. -/
         def heldPlanTrace (identity : Bool) (c : ProgramCase) : Option (EvalState × List HeldPlanEvent) := do
           let (outcome, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
-          guard (state.needs.size ≤ 1024)
+          -- An incomplete run ends in the empty state: that it holds no plan is no evidence.
+          guard (!outcome.isIncomplete && state.needs.size ≤ 1024)
           let plans := heldPlans state
           if plans.isEmpty then return (state, [])
           let root ← openRunRoot? c.expr
@@ -498,7 +500,7 @@ public static class HeldPlanEventTrace
             | .error e => match heldPlanUnwrap e with
               | .localOnlyProperty owner name _ => ["refused " ++ name, "refused " ++ owner]
               | inner => ["error " ++ errCategory inner]
-            | .ok _ => []
+            | .ok _ | .incomplete => []
           let mut out : Array HeldPlanEvent := #[]
           for t in clocks do
             let mut found : List (Nat × HeldPlanEventKind) := []

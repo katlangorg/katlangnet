@@ -3,7 +3,7 @@ import CoreTests.Common
 import CoreTests.DotReceiverSegments
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -28,6 +28,8 @@ inductive BuiltinApplyOutcome where
   | succeeded
   | arityRejected
   | failedOtherwise
+  /-- The run established neither a value nor an error (RUN-03). No case expects it. -/
+  | incomplete
   deriving BEq, Repr
 
 def builtinProbeCtx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
@@ -42,16 +44,17 @@ def builtinProbeArgs (args : List Algorithm) : KatLang.EvalM (List KatLang.Resol
 
 /-- Apply a builtin through both the plain and the counted dispatch path. -/
 def builtinApplyResults (b : KatLang.Builtin) (args : List Algorithm)
-    : List (Except Error Unit) :=
+    : List (EvalOutcome Unit) :=
   [ (KatLang.runEvalM (builtinProbeArgs args >>= fun supplied =>
       KatLang.applyBuiltin b supplied builtinProbeCtx [])).map (fun _ => ()),
     (KatLang.runEvalM (builtinProbeArgs args >>= fun supplied =>
       KatLang.applyBuiltinCounted b supplied builtinProbeCtx [])).map (fun _ => ()) ]
 
-def classifyBuiltinApply : Except Error Unit -> BuiltinApplyOutcome
+def classifyBuiltinApply : EvalOutcome Unit -> BuiltinApplyOutcome
   | .ok _ => .succeeded
   | .error err =>
       if innermostIsAnyArityMismatch err then .arityRejected else .failedOtherwise
+  | .incomplete => .incomplete
 
 def applyBuiltinOutcomes (b : KatLang.Builtin) (args : List Algorithm)
     : List BuiltinApplyOutcome :=
@@ -174,7 +177,7 @@ def builtinArityRejectionCarriesMinimum (b : KatLang.Builtin) (maxArgCount : Nat
       (builtinApplyResults b (builtinProbeArgsFor b argCount)).all fun result =>
         match result with
         | .error err => innermostIsArityMismatch (builtinWrittenMinimumArity b) argCount err
-        | .ok _ => false
+        | _ => false
 
 #guard (builtinArityParityTargets.filter (fun b => !(builtinArityRejectionCarriesMinimum b))).map
   KatLang.builtinDisplayName == []
@@ -229,7 +232,7 @@ def builtinEmptyPolicyFailuresAreNotArityErrors : Bool :=
         && (applyBuiltinOutcomes b [emptyArg]).all (· == .failedOtherwise)
         && (builtinApplyResults b [emptyArg]).all fun
             | .error err => expected err
-            | .ok _ => false
+            | _ => false
 
 #guard builtinEmptyPolicyFailuresAreNotArityErrors
 
@@ -365,11 +368,9 @@ def ifBranchSequenceValue : Algorithm :=
   alg [] [] [] [.capture [.num 1, .num 2, .num 3]]
 
 /-- Run counted `if` with a Boolean condition and two branch algorithms. -/
-def ifCountedResult (cond : Bool) (t e : Algorithm) : Except KatLang.Error KatLang.CountedResult :=
-  match (builtinProbeArgs [builtinProbeBoolArg cond, t, e] >>= fun supplied =>
-      KatLang.applyBuiltinCounted .ifBuiltin supplied builtinProbeCtx []).run KatLang.EvalState.empty with
-  | .ok (counted, _) => .ok counted
-  | .error err => .error err
+def ifCountedResult (cond : Bool) (t e : Algorithm) : EvalOutcome KatLang.CountedResult :=
+  KatLang.runEvalM (builtinProbeArgs [builtinProbeBoolArg cond, t, e] >>= fun supplied =>
+    KatLang.applyBuiltinCounted .ifBuiltin supplied builtinProbeCtx [])
 
 def ifCountedCollapsesMultiOutputTrueBranch : Bool :=
   match ifCountedResult true ifBranchThreeOutputs ifBranchThreeOutputs with
@@ -425,7 +426,7 @@ def ifSpreadSourceThreeOutputs : Algorithm :=
   alg [] [] [] [.boolLiteral true, .num 2, .num 3]
 
 /-- Run the root program `X = <source>` / `if(X*)`, counted. -/
-def ifSpreadCallResult (source : Algorithm) : Except KatLang.Error KatLang.CountedResult :=
+def ifSpreadCallResult (source : Algorithm) : EvalOutcome KatLang.CountedResult :=
   runCountedProgram (.algorithmExpr (algPrivate [] [] [("X", source)]
     [.call (resolve "if") [.sequenceSpread (resolve "X")]]))
 
@@ -555,12 +556,12 @@ def dotCallParityCaseHolds (c : DotCallParityCase) : Bool :=
   let atomsMatch :=
     match c.expectedAtoms, plain with
     | some expected, .ok (value, _) => Result.hostAtoms value == expected
-    | some _, .error _ => false
+    | some _, .error _ | some _, .incomplete => false
     | none, _ => true
   let valueMatch :=
     match c.expectedValue, plain with
     | some expected, .ok (value, _) => value == expected
-    | some _, .error _ => false
+    | some _, .error _ | some _, .incomplete => false
     | none, _ => true
   parity && outcome == c.expected && atomsMatch && valueMatch
 
@@ -687,7 +688,7 @@ def dotCallParityCacheCasesWriteCache : Bool :=
           (dotCallParityCtx dotCallParityProg) []).run
           KatLang.EvalState.empty with
       | .ok (_, state) => !state.zeroArgPropertyCache.isEmpty
-      | .error _ => false
+      | _ => false
 
 #guard dotCallParityCacheCasesWriteCache
 
@@ -724,7 +725,7 @@ def callProjectionParityCaseHolds (c : CallProjectionParityCase) : Bool :=
   let atomsMatch :=
     match c.expectedAtoms, plain with
     | some expected, .ok (value, _) => Result.hostAtoms value == expected
-    | some _, .error _ => false
+    | some _, .error _ | some _, .incomplete => false
     | none, _ => true
   parity && outcome == c.expected && atomsMatch
 
@@ -873,7 +874,7 @@ def evalProjectionParityAt (e : KatLang.Expr) (expectOk : Bool) : Bool :=
         value == countedValue && reprStr plainState == reprStr countedState
     | .error plainErr, .error countedErr => reprStr plainErr == reprStr countedErr
     | _, _ => false
-  parity && plain.isOk == expectOk
+  parity && (plain matches .ok _) == expectOk
 
 def evalProjectionParityFailures : List String :=
   (evalProjectionProbes.filter (fun (_, e, expectOk) => !evalProjectionParityAt e expectOk)).map

@@ -33,8 +33,10 @@ by `rfl`, so any drift of `runResultM` breaks this module. Over it, with standar
   `public_of_fuel` (a completed fuel result IS the public result).
 * **The four-way case statement** `public_fuel_cases` over the fuel family (completed value,
   completed ordinary failure, incomplete at `n` but completing later, incomplete at every fuel),
-  phrased through ONE predicate `Incomplete`, the interface its statements use for the incomplete
-  representation (Constitution Q-82, open). The bridge proofs also use the core's normal-form laws.
+  phrased through ONE predicate `Incomplete`: the outcome is `EvalOutcome.incomplete`, which is
+  neither a value nor an `Error` (Constitution RUN-03). A completed ordinary failure is therefore
+  complete by its type (`failure_not_incomplete`), and its case needs no premise saying so. The
+  bridge proofs also use the core's normal-form laws.
 
 THE PREFIX. Identification (`identifyPropertyExpr`) and root wiring (`wireToCaller`) are total
 since FG-I1, validation (`validateExplicitParamOutputInvariantExpr` → `validate*Tree`, `aliasCount`,
@@ -56,10 +58,10 @@ state (`public_inv`, `public_inv_from_empty`). What identification and root wiri
 
 NOT claimed here: the admitted set (which trees validation accepts — `AdmittedSet`, E-6 Tier 3,
 with the public run over it: `public_refused`, `public_admitted`, `public_incomplete_iff_root`);
-any entry-state invariant at the public root call beyond `Inv` (e.g. "no stored incomplete
-outcome"); that a public incomplete outcome means divergence (in the kernel it means that the root
-call is incomplete at every fuel from the ENTRY state — validation never yields it and returns its
-entry state — and a crafted entry state can re-raise a stored one); transitive opacity-freedom in
+any entry-state invariant at the public root call beyond `Inv`; that a public incomplete outcome means
+divergence (in the kernel it means that the root call is incomplete at every fuel from the ENTRY
+state — validation never yields it and returns its entry state; no entry state can re-raise a
+stored one, because a cell stores only a completed `Except Error`); transitive opacity-freedom in
 core (since E-6 Tier 3 no KatLang constant on the path is opaque — the leaves and the `Repr`
 printers are total — but `reprStr` still runs core's `partial` layout `Std.Format.pretty`). Not a
 Lean/C# claim
@@ -70,13 +72,22 @@ outcome only.
 
 namespace KatLang.PublicRunBridge
 
-/-- THE ONE PREDICATE through which the public laws read the incomplete representation (R7:
-    `Error.fuelExhausted`; Constitution Q-82, open). It isolates their statements from that choice;
-    `incomplete_iff` exposes the current representation to the proofs. -/
-def Incomplete {α : Type} (o : Except Error α) : Prop := o = .error .fuelExhausted
+/-- THE ONE PREDICATE through which the public laws read incompletion: the run established
+    neither a value nor an error (Constitution RUN-03). `incomplete_iff` exposes the constructor
+    to the proofs. -/
+def Incomplete {α : Type} (o : EvalOutcome α) : Prop := o = .incomplete
 
-theorem incomplete_iff {α : Type} (o : Except Error α) : Incomplete o ↔ o = .error .fuelExhausted :=
+theorem incomplete_iff {α : Type} (o : EvalOutcome α) : Incomplete o ↔ o = .incomplete :=
   Iff.rfl
+
+/-- **Every ordinary failure is a completed outcome.** No `Error` denotes incompletion. -/
+theorem failure_not_incomplete {α : Type} (err : Error) : ¬ Incomplete (.error err : EvalOutcome α) :=
+  fun h => by cases h
+
+/-- Every completed value or failure (`EvalOutcome.ofExcept`) is a completed outcome. -/
+theorem completed_not_incomplete {α : Type} (outcome : Except Error α) :
+    ¬ Incomplete (.ofExcept outcome : EvalOutcome α) := by
+  cases outcome <;> exact fun h => by cases h
 
 /-- `runResultM`'s body, its admission prefix `withAdmittedProgram` unfolded, with the evaluator
     answer `rec` at its root call: the run-value call `evalRunValue`, written in both value
@@ -114,7 +125,7 @@ def OneCallAt {α : Type} (f : EvalRec → EvalM α) (s : EvalState) : Prop :=
 /-- The bind lemma: one production call followed by a fixed continuation completes with `r`
     exactly when the same composition over the core completes with `r` at some fuel. -/
 theorem bind_bridge {α : Type} (c : EvalCall) (k : c.Ret → EvalM α) (t : EvalState)
-    (r : Except Error α × EvalState) :
+    (r : EvalOutcome α × EvalState) :
     ((evalUnbounded c >>= k).runState t = r ∧ ¬ Incomplete r.1) ↔
     ∃ n, (evalFuel n c >>= k).runState t = r ∧ ¬ Incomplete r.1 := by
   constructor
@@ -130,13 +141,13 @@ theorem bind_bridge {α : Type} (c : EvalCall) (k : c.Ret → EvalM α) (t : Eva
     · have hp := (production_completes_iff c t _).2 ⟨n, rfl, hn⟩
       refine ⟨?_, hc⟩
       rw [EvalM.bind_runState, hp.1, ← EvalM.bind_runState]; exact hr
-    · have hi : (evalFuel n c).runState t = (.error .fuelExhausted, {}) := Classical.not_not.mp hn
+    · have hi : (evalFuel n c).runState t = (.incomplete, {}) := Classical.not_not.mp hn
       rw [EvalM.bind_runState, hi] at hr
       exact absurd (by rw [← hr]; rfl) hc
 
 /-- A one-call composition bridges production and the core. -/
 theorem oneCall_bridge {α : Type} (f : EvalRec → EvalM α) (s : EvalState) (h : OneCallAt f s)
-    (r : Except Error α × EvalState) :
+    (r : EvalOutcome α × EvalState) :
     ((f evalUnbounded).runState s = r ∧ ¬ Incomplete r.1) ↔
     ∃ n, (f (evalFuel n)).runState s = r ∧ ¬ Incomplete r.1 := by
   rcases h with hind | ⟨c, k, t, hcall⟩
@@ -155,7 +166,7 @@ theorem oneCall_fuel_stable {α : Type} (f : EvalRec → EvalM α) (s : EvalStat
   · rw [hcall, hcall] at *
     by_cases hn : Completes (evalFuel n c) t
     · rw [EvalM.bind_runState, EvalM.bind_runState, completed_stable hnm c t hn]
-    · have hi : (evalFuel n c).runState t = (.error .fuelExhausted, {}) := Classical.not_not.mp hn
+    · have hi : (evalFuel n c).runState t = (.incomplete, {}) := Classical.not_not.mp hn
       rw [EvalM.bind_runState, hi] at hc
       exact absurd rfl hc
 
@@ -266,14 +277,17 @@ theorem runResultWith_oneCall (e : Expr) (rootRows : RootRowInputs) (s : EvalSta
   have hsplit : ∀ rec : EvalRec, (runResultWith rec e rootRows).runState s =
       match (validateIncomingProgram e).runState s with
       | (.error err, t₀) => (.error err, t₀)
+      | (.incomplete, t₀) => (.incomplete, t₀)
       | (.ok _, t₀) =>
         match (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState t₀ with
         | (.ok _, t) => (rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState t
-        | (.error err, t) => (.error err, t) := fun rec => by
+        | (.error err, t) => (.error err, t)
+        | (.incomplete, t) => (.incomplete, t) := fun rec => by
     rw [runResultWith_split, EvalM.bind_runState]
     rcases (validateIncomingProgram e).runState s with ⟨o₀, t₀⟩
     cases o₀ with
     | error => rfl
+    | incomplete => rfl
     | ok =>
       dsimp only
       rw [EvalM.bind_runState]
@@ -286,12 +300,14 @@ theorem runResultWith_oneCall (e : Expr) (rootRows : RootRowInputs) (s : EvalSta
   rcases v₀ with ⟨o₀, t₀⟩
   cases o₀ with
   | error err => exact .inl (fun _ _ => rfl)
+  | incomplete => exact .inl (fun _ _ => rfl)
   | ok _ =>
   dsimp only
   generalize (validateExplicitParamOutputInvariantExpr e').runState t₀ = v
   rcases v with ⟨o, t⟩
   cases o with
   | error err => exact .inl (fun _ _ => rfl)
+  | incomplete => exact .inl (fun _ _ => rfl)
   | ok u =>
     rcases rootRun_shape e' rootRows with hind | ⟨c, k, hcall⟩
     · exact .inl (fun rec rec' => by simp only [hind rec rec'])
@@ -302,7 +318,7 @@ theorem runResultWith_oneCall (e : Expr) (rootRows : RootRowInputs) (s : EvalSta
 /-- **THE PUBLIC BRIDGE.** From every entry state, the public run completes with `r` (outcome AND
     final state) exactly when the same public composition over the total core completes with `r`
     at some fuel. Parametric in the prefix. -/
-theorem public_bridge (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (r : Except Error Result × EvalState) :
+theorem public_bridge (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (r : EvalOutcome Result × EvalState) :
     ((runResultM e rootRows).runState s = r ∧ ¬ Incomplete r.1) ↔
     ∃ n, (runResultWith (evalFuel n) e rootRows).runState s = r ∧ ¬ Incomplete r.1 :=
   oneCall_bridge (fun rec => runResultWith rec e rootRows) s (runResultWith_oneCall e rootRows s) r
@@ -347,7 +363,7 @@ theorem public_deterministic (e : Expr) (rootRows : RootRowInputs) (s : EvalStat
 /-! ## The four-way case statement over the fuel family -/
 
 /-- The public composition over the core at fuel `n`, from `s`. -/
-abbrev atFuel (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : Except Error Result × EvalState :=
+abbrev atFuel (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : EvalOutcome Result × EvalState :=
   (runResultWith (evalFuel n) e rootRows).runState s
 
 /-- The four cases of the fuel family at fuel `n`. Only `Incomplete` reads the incomplete
@@ -355,9 +371,8 @@ abbrev atFuel (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : 
 inductive FuelCase (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : Prop where
   /-- completed with a value -/
   | value (v : Result) (t : EvalState) (h : atFuel e rootRows s n = (.ok v, t))
-  /-- completed with an ordinary failure -/
-  | failure (err : Error) (t : EvalState) (hne : ¬ Incomplete (.error err : Except Error Result))
-      (h : atFuel e rootRows s n = (.error err, t))
+  /-- completed with an ordinary failure: ANY `Error`, with no premise excluding one -/
+  | failure (err : Error) (t : EvalState) (h : atFuel e rootRows s n = (.error err, t))
   /-- incomplete at `n`, completed at some larger fuel -/
   | incompleteAt (h : Incomplete (atFuel e rootRows s n).1) (m : Nat) (hnm : n < m)
       (hm : ¬ Incomplete (atFuel e rootRows s m).1)
@@ -381,7 +396,8 @@ theorem public_fuel_cases (e : Expr) (rootRows : RootRowInputs) (s : EvalState) 
     rcases r with ⟨o, t⟩
     cases o with
     | ok v => exact .value v t hr
-    | error err => exact .failure err t hn hr
+    | error err => exact .failure err t hr
+    | incomplete => exact absurd rfl hn
 
 /-- The cases are exclusive: a completed fuel is never incomplete everywhere. -/
 theorem fuelCase_completed_not_everywhere (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat)
@@ -395,10 +411,10 @@ theorem public_of_value (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n
   rw [public_of_fuel e rootRows s n (by rw [h']; intro hi; cases hi), h']
 
 theorem public_of_failure (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) (err : Error) (t : EvalState)
-    (hne : ¬ Incomplete (.error err : Except Error Result)) (h : atFuel e rootRows s n = (.error err, t)) :
+    (h : atFuel e rootRows s n = (.error err, t)) :
     (runResultM e rootRows).runState s = (.error err, t) := by
   have h' : (runResultWith (evalFuel n) e rootRows).runState s = (.error err, t) := h
-  rw [public_of_fuel e rootRows s n (by rw [h']; exact hne), h']
+  rw [public_of_fuel e rootRows s n (by rw [h']; exact failure_not_incomplete err), h']
 
 theorem public_of_incompleteAt (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (m : Nat)
     (hm : ¬ Incomplete (atFuel e rootRows s m).1) : (runResultM e rootRows).runState s = atFuel e rootRows s m :=

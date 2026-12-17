@@ -80,6 +80,7 @@ def finalState (e : Expr) : EvalState :=
   match runResultWithState e with
   | .ok (_, s) => s
   | .error _ => {}
+  | .incomplete => {}
 
 /-- All three checks on a run's final state, at the evaluator's fuel `n`. -/
 def heapChecks (n : Nat) (e : Expr) : Bool :=
@@ -201,18 +202,18 @@ def insAt (base : Nat) : Insertion := { base := base, cells := [{ suspension := 
 def countArgs (a : Nat) : List ResolvedArgumentAlgorithm := [{ need := a }]
 
 def prodBind (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
-    Except Error BoundSequenceBuiltinArguments × EvalState :=
+    EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec .countBuiltin ((sequenceBuiltinMetadata? .countBuiltin).getD {}) as
     EvalCtx.empty).runState st
 
 def planBind (ι : Insertion) (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
-    Except Error BoundSequenceBuiltinArguments × EvalState :=
+    EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec .countBuiltin ((sequenceBuiltinMetadata? .countBuiltin).getD {})
     (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι st)
 
 /-- The plan side's binder is production's, its binding shifted and its final state embedded. -/
 def insertedAt (ι : Insertion) (rec : EvalRec) (as : List ResolvedArgumentAlgorithm) (st : EvalState) : Bool :=
-  reprStr (planBind ι rec as st).1 == reprStr (Except.map (shiftBound ι.site) (prodBind rec as st).1) &&
+  reprStr (planBind ι rec as st).1 == reprStr (EvalOutcome.map (shiftBound ι.site) (prodBind rec as st).1) &&
     reprStr (planBind ι rec as st).2 == reprStr (embed ι (prodBind rec as st).2)
 
 def twoHopState : EvalState := finalState (twoHop "count")
@@ -246,7 +247,7 @@ def witness (target : Nat) (more : Array NeedCell) : EvalState :=
   { needs := #[{ suspension := .expression (.resolve "r") caller0 [] }] ++ more,
     lexicalActivations := #[{ values := [], needs := [("x", target)] }] }
 
-def hop0 (s : EvalState) : Except Error (Option Nat) :=
+def hop0 (s : EvalState) : EvalOutcome (Option Nat) :=
   ((EvalBody.transparentRetainedCell? (evalFuel 50) (.resolve "r") caller0).runState s).1
 
 /-- Cell 0's caller names activation 0, whose snapshot binds `x` to the YOUNGER collector at 1. -/
@@ -259,15 +260,15 @@ def selfLoop : EvalState := witness 0 #[]
 #guard !bornB climb
 #guard !bornB selfLoop
 -- Production's hop climbs to cell 1, and the walk binds that collector's slice.
-#guard reprStr (hop0 climb) == reprStr (Except.ok (some 1) : Except Error (Option Nat))
+#guard reprStr (hop0 climb) == reprStr (EvalOutcome.ok (some 1) : EvalOutcome (Option Nat))
 #guard !hopsDescendB (evalFuel 50) climb
 #guard reprStr ((EvalBody.retainedSliceAt? (evalFuel 50) 0).runState climb).1 ==
-  reprStr (Except.ok (some []) : Except Error (Option (List Nat)))
+  reprStr (EvalOutcome.ok (some []) : EvalOutcome (Option (List Nat)))
 -- Production's hop loops on cell 0: the walk misses at every fuel tried, so it never settles.
-#guard reprStr (hop0 selfLoop) == reprStr (Except.ok (some 0) : Except Error (Option Nat))
+#guard reprStr (hop0 selfLoop) == reprStr (EvalOutcome.ok (some 0) : EvalOutcome (Option Nat))
 #guard (List.range 12).all fun n =>
   reprStr ((EvalBody.retainedCellSlice? (evalFuel 50) n 0).runState selfLoop).1 ==
-    reprStr (Except.ok none : Except Error (Option (List Nat)))
+    reprStr (EvalOutcome.ok none : EvalOutcome (Option (List Nat)))
 
 -- A cycle reaches the limit, including when its ordinary and extended walks happen to agree.
 #guard exhaustedBinder (.bindSequenceBuiltinArguments .countBuiltin {} (countArgs 0) EvalCtx.empty) selfLoop
@@ -298,7 +299,7 @@ example : CellsBorn EvalState.empty ∧
 -- The compiled walk from the absent address 0 of the empty heap misses at every fuel tried, in the empty state.
 #guard (List.range 6).all fun n =>
   reprStr ((EvalBody.retainedCellSlice? (evalFuel 50) n 0).runState EvalState.empty) ==
-    reprStr ((Except.ok none : Except Error (Option (List Nat))), EvalState.empty)
+    reprStr ((EvalOutcome.ok none : EvalOutcome (Option (List Nat))), EvalState.empty)
 
 -- A live cell of a born heap settles within the bound: the two-hop heap's outer reference cell, in three inspections.
 #guard (residual? (evalFuel 300) 3 5 twoHopState).isNone && (residual? (evalFuel 300) 2 5 twoHopState).isSome

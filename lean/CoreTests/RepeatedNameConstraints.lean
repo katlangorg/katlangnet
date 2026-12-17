@@ -3,7 +3,7 @@ import CoreTests.Common
 
 namespace KatLangTests
 open KatLang (alg algWithParameterPatterns algPrivate runResultM Algorithm Error Result EvalState
-  ParameterPattern)
+  ParameterPattern EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -173,7 +173,7 @@ def rnRoot (out : List KatLang.Expr) : KatLang.Expr :=
     out)
 
 /-- The outcome of a run AND the binding contexts it opened, kept for a FAILED run too. -/
-def rnRun (out : List KatLang.Expr) : Except Error Result × Nat :=
+def rnRun (out : List KatLang.Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM (rnRoot out)).runState EvalState.empty
   (result, state.nextBindingContext - 1)
 
@@ -182,12 +182,12 @@ def rnContexts (out : List KatLang.Expr) : Nat := (rnRun out).snd
 def rnFailsWith (check : Error -> Bool) (out : List KatLang.Expr) : Bool :=
   match (rnRun out).fst with
   | .error err => check err
-  | .ok _ => false
+  | _ => false
 
 def rnSucceedsWith (out : List KatLang.Expr) (expected : Result) : Bool :=
   match (rnRun out).fst with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 def rnCall (callee : String) (args : List KatLang.Expr) : KatLang.Expr := .call (resolve callee) args
 
@@ -400,7 +400,7 @@ def rnNeedKeeps (arguments : List KatLang.Expr) (keptIndex : Nat) (callable : Bo
             && projected.isSome == callable)
       | _ => pure false) with
   | .ok kept => kept
-  | .error _ => false
+  | _ => false
 
 def rnNeedFails (arguments : List KatLang.Expr) (check : Error -> Bool) : Bool :=
   match KatLang.runEvalM (do let (outcome, _) <- rnNeedBind arguments; pure outcome) with

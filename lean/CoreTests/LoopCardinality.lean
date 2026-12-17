@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -136,7 +136,7 @@ def repeatedNameStepRowsAreTheNextState : Bool :=
     if spread then [sequenceSpread (.capture [one, second])] else [one, second]
   let dup (spread : Bool) (second : KatLang.Expr) : Algorithm :=
     alg ["x", "x"] [] [] (rows spread second)
-  let run (step : Algorithm) (out : List KatLang.Expr) : Except Error Result :=
+  let run (step : Algorithm) (out : List KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] [("Dup", step)] out))
   let twice := [KatLang.Expr.call (resolve "repeat") [.call (resolve "Dup") [.num 1, .num 1], .num 2]]
   let same := KatLang.Expr.binary .add (.param "x") (.num 1)
@@ -170,7 +170,7 @@ def structuralStepRowsAreOrdinaryRows : Bool :=
     [sequenceSpread (.param "h"), .binary .add (.param "n") (.num 1)]
   let grow := algWithParameterPatterns [.listValue [lcColl "h"], lcCap "n"] [] []
     [.listLiteral [sequenceSpread (.param "h"), .param "n"], .binary .add (.param "n") (.num 1)]
-  let run (props : List (Prod String Algorithm)) (out : KatLang.Expr) : Except Error Result :=
+  let run (props : List (Prod String Algorithm)) (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   (match run [("Step", oneSlot)] (.call (resolve "repeat") [.call (resolve "Step") [lcPair 0 1], .num 3]) with
    | .ok value => value == .sequenceValue [.atom 2, .atom 3]

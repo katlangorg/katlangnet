@@ -410,13 +410,13 @@ theorem calleeName_spec {P : Array NeedCell → Prop} {a : Nat} :
 theorem reify_spec {P : Array NeedCell → Prop} {a : Nat} :
     SoundI P (NeedPlan.reify a) (fun r h => r.plan < h.size) := by
   intro _ s vs _
-  have hrun : (NeedPlan.reify a).runState s = (NeedPlan.reifyResult s.needs a, s) := by
+  have hrun : (NeedPlan.reify a).runState s = (.ofExcept (NeedPlan.reifyResult s.needs a), s) := by
     unfold NeedPlan.reify
     rw [KatLang.CallPlan.bind_run, KatLang.CallPlan.get_run]
     exact KatLang.CallPlan.lift_run _ _
   rw [hrun]
   refine ⟨vs, HeapExt.refl _, fun x hx => ?_⟩
-  simp only at hx
+  replace hx := EvalOutcome.ofExcept_eq_ok.1 hx
   unfold NeedPlan.reifyResult at hx
   split at hx
   · rename_i shape hsh
@@ -514,7 +514,7 @@ theorem suspendedValue_verdict_spec {P : Array NeedCell → Prop}
     exact SoundI.conseq (suspendedValue_spec hev hr hd hreq) (fun _ _ _ hx => ⟨hx, fun hs => False.elim hs⟩)
 
 open KatLang.RecursiveMapWholeRead (markEvaluating markCompleted)
-open KatLang.HeapInsertionPrivatePathsRun (step_suspended_run finishAt)
+open KatLang.HeapInsertionPrivatePathsRun (step_suspended_run finishAt finishAt_ofExcept)
 
 /-- Recover the exact builtin result at the point where a verdict VALUE will be memoized. -/
 private theorem memoOrigin_of_suspension {ev route demand a s cell r t}
@@ -544,6 +544,7 @@ private theorem memoOrigin_of_suspension {ev route demand a s cell r t}
         obtain ⟨bit, rfl⟩ := vx
         cases run
         exact ⟨s, cell, _, hc, he, hs, prod, HeapExt.refl _⟩
+      | incomplete => cases run
     | _ => simp [he, VerdictSusp, VerdictCallee] at hv
   | _ => simp [he, VerdictSusp] at hv
 
@@ -566,22 +567,18 @@ private theorem suspendedDemand_sound {ev route demand a} {st : EvalState} {cell
   obtain ⟨vt, ext, result⟩ := valid
   have g : HeapExt st.needs t.needs := markExt.trans ext
   change Inv (finishAt a (o, t)).2 ∧ _
-  unfold finishAt
-  cases hi : o.isIncomplete with
-  | true =>
-    simp only [↓reduceIte]
-    exact ⟨vt, g, fun _ e => by cases e⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    have lastExt : HeapExt t.needs (markCompleted t a o).needs :=
+  rcases EvalOutcome.incomplete_or_completed o with rfl | ⟨done, rfl⟩
+  · exact ⟨vt, g, fun _ e => by cases e⟩
+  · rw [finishAt_ofExcept]
+    have lastExt : HeapExt t.needs (markCompleted t a done).needs :=
       HeapExt.modify _ a _ (fun _ _ => rfl)
     refine ⟨inv_modify vt a _ (fun c ac => ⟨rfl, (vt.cells a c ac).with_state ?_ ?_⟩),
       g.trans lastExt, fun r e => CRV.mono lastExt (result r e).1⟩
-    · cases o with
+    · cases done with
       | error _ => trivial
       | ok r => exact (result r rfl).1
     · intro hv r eq
-      have success : o = .ok r := by injection eq
+      have success : EvalOutcome.ofExcept done = .ok r := EvalOutcome.ofExcept_eq_ok.2 (by injection eq)
       have same : c.suspension = cell.suspension := by
         obtain ⟨c', ac', same⟩ := g a cell hc
         rw [ac] at ac'

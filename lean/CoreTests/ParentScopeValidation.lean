@@ -3,7 +3,7 @@ import CoreTests.Common
 
 namespace KatLangTests.ParentScopeValidation
 open KatLang (alg algWithParameterPatterns publicProp privateProp runResult Algorithm Error Result
-  ParameterPattern Pattern ScopeCtx PropDef)
+  ParameterPattern Pattern ScopeCtx PropDef EvalOutcome)
 open KatLang (resolve param num call)
 
 --------------------------------------------------------------------------------
@@ -48,26 +48,26 @@ def heldBy (scope : ScopeCtx) : KatLang.Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (.mk (some scope) [] [] [] [num 1])] [num 42])
 
 /-- The pre-evaluation pass's own verdict on a program (`runResultM` runs it before evaluation). -/
-def preEvaluation (e : KatLang.Expr) : Except Error Unit :=
+def preEvaluation (e : KatLang.Expr) : EvalOutcome Unit :=
   KatLang.runEvalM (KatLang.validateExplicitParamOutputInvariantExpr e)
 
 /-- The pass refuses `e` with an error satisfying `check`, and so does the run. -/
 def refusedWith (check : Error -> Bool) (e : KatLang.Expr) : Bool :=
   (match preEvaluation e with
    | .error err => check err
-   | .ok _ => false) &&
+   | _ => false) &&
   (match runResult e with
    | .error err => check err
-   | .ok _ => false)
+   | _ => false)
 
 /-- The pass accepts `e` and the run produces `expected`. -/
 def acceptedAs (expected : Result) (e : KatLang.Expr) : Bool :=
   (match preEvaluation e with
    | .ok _ => true
-   | .error _ => false) &&
+   | _ => false) &&
   (match runResult e with
    | .ok value => value == expected
-   | .error _ => false)
+   | _ => false)
 
 --------------------------------------------------------------------------------
 -- 1. Valid parent scopes keep working: the opened block reads the scope's members, a
@@ -149,7 +149,7 @@ def placements : List (List PropDef -> KatLang.Expr) := [
 #guard placements.all fun place =>
   match preEvaluation (place [valueMember, stepMember]) with
   | .ok _ => true
-  | .error _ => false
+  | _ => false
 
 --------------------------------------------------------------------------------
 -- 3. A scope's own `open` targets are validated too, against the scope's chain.
@@ -231,7 +231,7 @@ def openingAll (scopes : List ScopeCtx) : KatLang.Expr :=
 #guard refusedWith (innermostIsIllegalInEval KatLang.aliasCycleMessage) (openingAll [safeScope, cyclicScope])
 #guard match preEvaluation (openingAll [safeScope]) with
   | .ok _ => true
-  | .error _ => false
+  | _ => false
 
 -- An inner A = B selects the outer B = A, whose A is the outer terminal step. The repeated
 -- spelling is no cycle: every hop uses its declaring scope. Loop admission sees the target.

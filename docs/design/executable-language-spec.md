@@ -158,7 +158,9 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   test-side Lean exporter `lean/CoreTests/StructuralIdentity.lean` (KL-07
   pilot, HP-17a/b; `docs/design/differential-observations.md`). A case with a
   reviewed `tick()` count (`HostParentCase.ExpectedTickCount`) also guards the
-  final `tickCounter` of Lean's counted run at that count. Since 2026-12-09 the
+  final `tickCounter` of Lean's counted run at that count. The guard reads it
+  through `finalCounter`, which is `none` for an incomplete run, so a count of
+  `0` is evidence of a completed run. Since 2026-12-09 the
   generator first requires the same count of C#'s generic, optimized and
   suspending async routes (the plain and counted routes report none;
   `HostParentDifferentialTests.RequireReviewedTicks`), so these guards compare
@@ -399,7 +401,11 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
 
 The six evaluation artifacts above embed the same observation machinery (`neutral`,
 `errCategory`, `runCountedM`, `obs`, and Q-67's `sharedError`/`errorObs`),
-emitted from the single C# constant `LeanObsTemplate.SharedDefinitions`. The
+emitted from the single C# constant `LeanObsTemplate.SharedDefinitions`. `obsOf` and
+`errorObsOf` classify the outcomes of the two Lean routes before any error is read. An
+incomplete route (`EvalOutcome.incomplete`, RUN-03) is neither a value nor an error, so it
+satisfies no completed expectation, also when both routes are incomplete. Each artifact
+guards this on hand-written outcomes (`LeanObsTemplate.AppendRunOutcomeContracts`). The
 counted runner `runCountedM` admits its program through the model's admission
 prefix `withAdmittedProgram` (the incoming check of the program as received,
 declaration identification, then the public admission entry), the ONE

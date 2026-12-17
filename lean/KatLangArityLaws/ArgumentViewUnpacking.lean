@@ -88,7 +88,8 @@ theorem unpackedHead_run (rec : EvalRec) (targets : List NeedPattern) (cell : Na
               let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM readyNeed
               pure (targets.map NeedPattern.fixedBinder, opened) : EvalM (List NeedPattern × List Nat))
           | _ => pure ([.unpack targets], [cell])).runState t
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   show ((rec.demandNeedRecursive cell >>= fun r =>
       (match r.fst with
        | .argView plan => (do
@@ -99,6 +100,7 @@ theorem unpackedHead_run (rec : EvalRec) (targets : List NeedPattern) (cell : Na
        | _ => pure ([.unpack targets], [cell]))) : EvalM (List NeedPattern × List Nat)).runState s = _
   rw [EvalM.bind_runState]
   rcases (rec.demandNeedRecursive cell).runState s with ⟨_ | ⟨value, n⟩, t⟩
+  · rfl
   · rfl
   · rfl
 
@@ -130,7 +132,8 @@ theorem view_run (rec : EvalRec) (targets : List NeedPattern) (cell plan : Nat)
             let _ <- needCardinalityGate targets positions.length false (pure (some ()))
             let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM readyNeed
             pure (targets.map NeedPattern.fixedBinder, opened)) : EvalM (List NeedPattern × List Nat)).runState u
-       | (.error e, u) => (.error e, u)) := by
+       | (.error e, u) => (.error e, u)
+       | (.incomplete, u) => (.incomplete, u)) := by
   rw [unpackedHead_run, hvalue]
   show ((rec.argumentViewCells plan >>= fun positions => (do
       let _ <- needCardinalityGate targets positions.length false (pure (some ()))

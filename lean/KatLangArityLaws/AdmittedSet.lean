@@ -432,7 +432,7 @@ theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
 theorem validate_ok_iff (e : Expr) (s : EvalState) :
     ((validateExplicitParamOutputInvariantExpr e).runState s).1 = .ok () ↔ Admitted e := by
   rw [validate_runState]
-  exact (ok_mapError _ _).trans (checkProgramAdmission_ok_iff e)
+  exact EvalOutcome.ofExcept_eq_ok.trans ((ok_mapError _ _).trans (checkProgramAdmission_ok_iff e))
 
 /-- Its complement: the validation fails — with a validator error, leaving the state unchanged —
     exactly outside the admitted set. -/
@@ -449,7 +449,7 @@ theorem validate_error_iff (e : Expr) (s : EvalState) :
 theorem validateAlgorithm_ok_iff (a : Algorithm) (name : Ident) (s : EvalState) :
     ((validateExplicitParamOutputInvariant a name).runState s).1 = .ok () ↔ AdmittedRoot a name := by
   rw [validateAlgorithm_runState]
-  exact (ok_mapError _ _).trans (checkAlgorithmAdmission_ok_iff a name)
+  exact EvalOutcome.ofExcept_eq_ok.trans ((ok_mapError _ _).trans (checkAlgorithmAdmission_ok_iff a name))
 
 /-! ## 4. The public run over the admitted set -/
 
@@ -524,8 +524,8 @@ theorem public_admitted (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h
 /-- **PUBLIC INCOMPLETION, OUTCOME FORM.** From any entry state, the public outcome is the
     incomplete one exactly when the received program is admitted and the root step's outcome is
     incomplete: admission contributes no incompletion (`validate_never_incomplete`) and hands the
-    root step the entry state itself. A statement about outcomes only (`Incomplete`); it neither
-    excludes nor endorses a public incomplete outcome (Q-82, open). -/
+    root step the entry state itself. A statement about outcomes only (`Incomplete`): it does not say
+    that a public run can or cannot be incomplete (RUN-03). -/
 theorem public_incomplete_iff_root (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
     Incomplete ((runResultM e rootRows).runState s).1 ↔
       AdmittedReceived e ∧ Incomplete ((rootRun evalUnbounded (identified e) rootRows).runState s).1 := by
@@ -533,8 +533,7 @@ theorem public_incomplete_iff_root (e : Expr) (rootRows : RootRowInputs) (s : Ev
   · rw [public_admitted e rootRows s h]; exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
   · obtain ⟨err, hr, herr⟩ := public_refused_received e rootRows s h
     rw [hr]
-    exact ⟨fun hi => absurd hi (by unfold Incomplete; intro he; cases he; exact herr.ne_fuelExhausted rfl),
-      fun hi => absurd hi.1 h⟩
+    exact ⟨fun hi => absurd hi (failure_not_incomplete err), fun hi => absurd hi.1 h⟩
 
 /-- **PUBLIC INCOMPLETION FROM `EvalState.empty`.** The public run from the empty state is
     incomplete exactly when the received program is admitted and the root step over the total core
@@ -557,10 +556,7 @@ theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
           (.error v.toError, EvalState.empty) := fun n => by
         rw [runResultWith_split_pure, hc]
       simp only [hsplit]
-      exact ⟨fun hi => absurd (hi 0) (by
-          unfold Incomplete; intro he
-          exact v.toError_ne_fuelExhausted (Except.error.inj he)),
-        fun hi => absurd hi.1 h⟩
+      exact ⟨fun hi => absurd (hi 0) (failure_not_incomplete v.toError), fun hi => absurd hi.1 h⟩
 
 /-! ## 5. The refusals of the rules before the walk
 
@@ -855,6 +851,15 @@ theorem passes_error_bind {α : Type} {e : Error} {k : α → EvalM PUnit} :
     Passes (EvalM.error e >>= k) ↔ False :=
   ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
 
+/-- An incomplete check passes nothing: it established no outcome. -/
+theorem passes_incomplete : Passes (EvalM.incomplete : EvalM PUnit) ↔ False :=
+  ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
+
+/-- An incomplete check leaves its whole continuation unvisited, and so passes nothing. -/
+theorem passes_incomplete_bind {α : Type} {k : α → EvalM PUnit} :
+    Passes (EvalM.incomplete >>= k) ↔ False :=
+  ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
+
 theorem passes_ite {c : Prop} [Decidable c] {m m' : EvalM PUnit} :
     Passes (if c then m else m') ↔ (c → Passes m) ∧ (¬ c → Passes m') := by
   by_cases hc : c <;> simp [hc]
@@ -873,6 +878,7 @@ theorem passes_bind {m : EvalM PUnit} {k : PUnit → EvalM PUnit} (hm : Frame m)
       cases o with
       | ok u => rfl
       | error e => cases hs
+      | incomplete => cases hs
     refine ⟨hm', fun s => ?_⟩
     have hs := h s
     rw [EvalM.bind_runState] at hs
@@ -908,7 +914,7 @@ theorem passes_forIn {α : Type} (l : List α) (g : α → EvalM PUnit) (hg : �
         intro s; have hs := h s
         rw [EvalM.bind_runState, EvalM.bind_runState] at hs
         rcases hr : (g x).runState s with ⟨o, t⟩
-        rw [hr] at hs; cases o with | ok u => rfl | error e => cases hs
+        rw [hr] at hs; cases o with | ok u => rfl | error e => cases hs | incomplete => cases hs
       refine ⟨hgx, fun s => ?_⟩
       have hs := h s
       rw [EvalM.bind_runState, EvalM.bind_runState] at hs

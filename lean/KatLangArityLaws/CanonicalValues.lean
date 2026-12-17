@@ -537,6 +537,7 @@ theorem CSound.bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {Q : α 
     cases out with
     | error e => exact ⟨vt, fun _ h => by cases h⟩
     | ok a => exact hf a (rt a rfl) t vt
+    | incomplete => exact ⟨vt, fun _ h => by cases h⟩
 
 theorem CSound.pure {α : Type} {Q : α → Prop} (x : α) (h : Q x) : CSound (pure x : EvalM α) Q :=
   fun _ vs => ⟨vs, fun y hy => by cases hy; exact h⟩
@@ -583,13 +584,15 @@ theorem CSound.attempt {α : Type} {m : EvalM α} {Q : α → Prop} (hm : CSound
   rcases m.runState s with ⟨o, t⟩
   intro vt rt
   dsimp only at vt rt ⊢
-  split
-  · exact ⟨vt, fun r hr => by cases hr⟩
-  · refine ⟨vt, fun r hr => ?_⟩
+  cases o with
+  | ok x =>
+    refine ⟨vt, fun r hr => ?_⟩
     cases hr
     intro y hy
     cases hy
-    exact rt y rfl
+    exact rt x rfl
+  | error e => exact ⟨vt, fun r hr => by cases hr; nofun⟩
+  | incomplete => exact ⟨vt, fun r hr => by cases hr⟩
 
 theorem CSound.withCtx {α : Type} {m : EvalM α} {Q : α → Prop} (c : String) (hm : CSound m Q) :
     CSound (withCtx c m) Q := by
@@ -643,6 +646,7 @@ theorem CSound.map {α β : Type} {m : EvalM α} (f : α → β) {Q : α → Pro
   cases o with
   | ok x => exact ⟨vt, fun y hy => by cases hy; exact hq _ (rt x rfl)⟩
   | error e => exact ⟨vt, fun _ h => by cases h⟩
+  | incomplete => exact ⟨vt, fun _ h => by cases h⟩
 
 /-- A rethrowing handler (`tryCatchThe`, `NeedBinder.captureMeta`) keeps the contract. -/
 theorem CSound.tryCatch {α : Type} {m : EvalM α} {handler : Error → EvalM α} {Q : α → Prop}
@@ -651,21 +655,21 @@ theorem CSound.tryCatch {α : Type} {m : EvalM α} {handler : Error → EvalM α
   obtain ⟨vt, rt⟩ := hm s vs
   have hrun : (tryCatchThe Error m handler).runState s =
       (match m.runState s with
-        | (.error err, next) =>
-            if (Except.error err : Except Error Unit).isIncomplete then (.error err, next)
-            else (handler err).runState next
-        | (.ok a, next) => (.ok a, next)) := rfl
+        | (.error err, next) => (handler err).runState next
+        | (.incomplete, next) => (.incomplete, next)
+        | (.ok a, next) => (.ok a, next)) := by
+    unfold tryCatchThe
+    dsimp only [MonadExceptOf.tryCatch]
+    rcases m.runState s with ⟨o, t⟩
+    cases o <;> rfl
   rw [hrun]
   cases hr : m.runState s with
   | mk out t =>
     rw [hr] at vt rt
     cases out with
     | ok a => exact ⟨vt, rt⟩
-    | error err =>
-      dsimp only
-      split
-      · exact ⟨vt, fun _ h => by cases h⟩
-      · exact hh err t vt
+    | error err => exact hh err t vt
+    | incomplete => exact ⟨vt, fun _ h => by cases h⟩
 
 /-- `monadLift` of a pure `Except`: its success is the lifted value. -/
 theorem CSound.lift {α : Type} (e : Except Error α) :
@@ -712,6 +716,8 @@ theorem CSound.mapM {α β : Type} {f : α → EvalM β} {q : β → Prop} (xs :
             rcases List.mem_cons.mp mz with rfl | mz
             · exact rt _ rfl
             · exact hq z mz
+          | incomplete => exact ⟨vu, fun _ h => by cases h⟩
+      | incomplete => exact ⟨vt, fun _ h => by cases h⟩
 
 /-! ## The call contracts
 
@@ -928,7 +934,7 @@ theorem canon_transfer (hbody : BodyCanon) :
     have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
     have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne; exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
       rcases hstep with hi | he

@@ -75,7 +75,7 @@ def runFrom (m : EvalM Unit) (s : EvalState) : String := reprStr (m.runState s)
 /-- What the decision promises from `s`: its refusal, or success, with the state unchanged. -/
 def promised (a : Algorithm) (s : EvalState) : String :=
   reprStr ((match ActivatedBody.admissionError? a with
-    | some e => (Except.error e : Except Error Unit)
+    | some e => (EvalOutcome.error e : EvalOutcome Unit)
     | none => .ok ()), s)
 
 #guard fixtures.all fun a => runFrom (ActivatedBody.check a) EvalState.empty == promised a EvalState.empty
@@ -104,7 +104,7 @@ def readersFrom (a : Algorithm) (s : EvalState) : List String :=
 /-- Every reader fails with the decision's refusal and leaves the entry state `s` unchanged. -/
 def refusedFrom (a : Algorithm) (s : EvalState) : Bool :=
   match ActivatedBody.admissionError? a with
-  | some e => readersFrom a s == List.replicate 4 (reprStr ((Except.error e : Except Error Unit), s))
+  | some e => readersFrom a s == List.replicate 4 (reprStr ((EvalOutcome.error e : EvalOutcome Unit), s))
   | none => false
 
 -- ENTRY: a refused body, from the later entry state too.
@@ -116,7 +116,7 @@ def refusedFrom (a : Algorithm) (s : EvalState) : Bool :=
 #guard ((whileVerdictSlots paramBody ctx0 []).runState later).1 matches .ok (some [.atom 1])
 
 /-- Run the property-demand body with production answers for its recursive requests. -/
-def propertyRead (a : Algorithm) (s : EvalState) : Except Error CountedResult × EvalState :=
+def propertyRead (a : Algorithm) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
   (EvalBody.evalPropertyDemandCounted evalUnbounded a ctx0 []).runState s
 
 /-- Owners without written output: with a required parameter, and collecting-only. -/
@@ -126,7 +126,7 @@ def collectOwner : Algorithm := algWithParameters [{ name := "xs", kind := .coll
 
 -- A parameterless owner: the refusal from the entry state, before its declaring context is read.
 #guard reprStr (propertyRead noOutput later) ==
-  reprStr ((Except.error (Error.missingOutput .own) : Except Error Unit), later)
+  reprStr ((EvalOutcome.error (Error.missingOutput .own) : EvalOutcome Unit), later)
 -- DEMAND FIRST. A required parameter: the binder rejects the empty supply with its arity error,
 -- although the decision refuses the body.
 #guard decision noOutputParamOwner == refusal (.missingOutput .own)
@@ -134,7 +134,7 @@ def collectOwner : Algorithm := algWithParameters [{ name := "xs", kind := .coll
 -- Collecting-only: the binding of the empty supply allocates `xs`'s cell and mints the bound
 -- context, THEN the refusal — from the state that binding left.
 #guard reprStr (propertyRead noOutputCollectOwner later).1 ==
-  reprStr ((Except.error (Error.missingOutput .own) : Except Error Unit))
+  reprStr ((EvalOutcome.error (Error.missingOutput .own) : EvalOutcome Unit))
 #guard (propertyRead noOutputCollectOwner later).2.nextBindingContext == later.nextBindingContext + 1
 #guard (propertyRead noOutputCollectOwner later).2.needs.size == later.needs.size + 1
 -- A successful read of the same shape: the same binding, then the entry and its row.
@@ -143,7 +143,7 @@ def collectOwner : Algorithm := algWithParameters [{ name := "xs", kind := .coll
 
 /-- NEGATIVE CONTROL (never a production path): the admission hoisted BEFORE a property read's
     binding. -/
-def hoistedRead (a : Algorithm) (s : EvalState) : Except Error CountedResult × EvalState :=
+def hoistedRead (a : Algorithm) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
   (do ActivatedBody.check a; EvalBody.evalPropertyDemandCounted evalUnbounded a ctx0 []).runState s
 
 -- It reports the missing output where the read reports the binder's arity error …
@@ -164,15 +164,15 @@ def readersAtFuel (n : Nat) (a : Algorithm) (s : EvalState) : List String :=
 -- the entry state.
 #guard refused.all fun a =>
   match ActivatedBody.admissionError? a with
-  | some e => readersAtFuel 1 a later == List.replicate 4 (reprStr ((Except.error e : Except Error Unit), later))
+  | some e => readersAtFuel 1 a later == List.replicate 4 (reprStr ((EvalOutcome.error e : EvalOutcome Unit), later))
   | none => false
 -- At fuel 0 nothing is asked: the request is incomplete.
 #guard readersAtFuel 0 noOutput later ==
-  List.replicate 4 (reprStr ((Except.error Error.fuelExhausted : Except Error Unit), EvalState.empty))
+  List.replicate 4 (reprStr ((.incomplete : EvalOutcome Unit), EvalState.empty))
 -- CONTROL: an admitted body at fuel 1 needs its rows, a child request, so it is incomplete; at
 -- production it completes.
 #guard readersAtFuel 1 twoRows later ==
-  List.replicate 4 (reprStr ((Except.error Error.fuelExhausted : Except Error Unit), EvalState.empty))
+  List.replicate 4 (reprStr ((.incomplete : EvalOutcome Unit), EvalState.empty))
 #guard ((evalAlgOutputPreparedCore twoRows ctx0 []).runState later).1 matches .ok _
 
 end KatLang.BodyAdmissionDecisionGuards

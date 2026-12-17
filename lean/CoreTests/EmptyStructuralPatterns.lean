@@ -19,7 +19,7 @@ import CoreTests.Common
 namespace KatLangTests.EmptyStructuralPatterns
 open KatLang
 
-private def run (props : List (Prod Ident Algorithm)) (out : List Expr) : Except Error Result :=
+private def run (props : List (Prod Ident Algorithm)) (out : List Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] props out))
 
 private def yields (props : List (Prod Ident Algorithm)) (out : List Expr) (expected : Result) : Bool :=

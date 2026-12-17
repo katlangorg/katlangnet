@@ -56,17 +56,17 @@ def isMixedConflict : Except Conflict GState → Bool
 
 def isOk : Except Conflict GState → Bool
   | .ok _ => true
-  | .error _ => false
+  | _ => false
 
 /-- The representative's address. -/
 def repAt : Except Conflict GState → Option Nat
   | .ok g => g.rep.map Contribution.address
-  | .error _ => none
+  | _ => none
 
 /-- The representative's counted VALUE. -/
 def repValue : Except Conflict GState → Option CountedResult
   | .ok g => g.rep.map Contribution.value
-  | .error _ => none
+  | _ => none
 
 /-! ## The optional-callable trap -/
 

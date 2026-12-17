@@ -46,7 +46,7 @@ def openBreakAt (stop : EvalCall → EvalState → Bool) : Nat → EvalRec
 theorem normalizeIncomplete_runState {α : Type} (m : EvalM α) (s : EvalState) :
     m.normalizeIncomplete.runState s =
       (match m.runState s with
-       | (.error .fuelExhausted, _) => ((.error .fuelExhausted, {}) : Except Error α × EvalState)
+       | (.incomplete, _) => ((.incomplete, {}) : EvalOutcome α × EvalState)
        | r => r) := rfl
 
 theorem get_runState (s : EvalState) : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
@@ -55,7 +55,7 @@ theorem get_runState (s : EvalState) : (get : EvalM EvalState).runState s = (.ok
     one fuel lower, normalized exactly as `evalFuel_succ` normalizes it. -/
 theorem openBreakAt_succ_runState (stop : EvalCall → EvalState → Bool) (n : Nat) (c : EvalCall) (s : EvalState) :
     (openBreakAt stop (n + 1) c).runState s =
-      if stop c s then ((.error .fuelExhausted, {}) : Except Error c.Ret × EvalState)
+      if stop c s then ((.incomplete, {}) : EvalOutcome c.Ret × EvalState)
       else ((evalStep (openBreakAt stop n) c).normalizeIncomplete).runState s := by
   show (EvalM.normalizeIncomplete ((get : EvalM EvalState) >>= fun st =>
       if stop c st = true then (EvalM.incomplete : EvalM c.Ret) else evalStep (openBreakAt stop n) c)).runState s = _
@@ -141,7 +141,7 @@ of EVERY node. -/
 
 /-- An ordinary derivation (`Derives`) none of whose nodes is a call entered at a stop point. -/
 inductive AvoidingDerives (stop : EvalCall → EvalState → Bool) :
-    Nat → (c : EvalCall) → EvalState → Except Error c.Ret × EvalState → Prop where
+    Nat → (c : EvalCall) → EvalState → EvalOutcome c.Ret × EvalState → Prop where
   | step (n : Nat) (rec : EvalRec)
       (hrec : ∀ (c' : EvalCall) (s' : EvalState), Completes (rec c') s' →
         AvoidingDerives stop n c' s' ((rec c').runState s'))
@@ -150,7 +150,7 @@ inductive AvoidingDerives (stop : EvalCall → EvalState → Bool) :
       AvoidingDerives stop (n + 1) c s (((evalStep rec c).normalizeIncomplete).runState s)
 
 theorem avoidingDerives_complete {stop : EvalCall → EvalState → Bool} {n : Nat} {c : EvalCall} {s : EvalState}
-    {r : Except Error c.Ret × EvalState} (h : AvoidingDerives stop n c s r) :
+    {r : EvalOutcome c.Ret × EvalState} (h : AvoidingDerives stop n c s r) :
     (openBreakAt stop n c).runState s = r ∧ Completes (openBreakAt stop n c) s := by
   induction h with
   | step n rec hrec c s hstop hc ih =>
@@ -172,7 +172,7 @@ theorem avoidingDerives_complete {stop : EvalCall → EvalState → Bool} {n : N
 /-- **THE REPLAY'S RELATIONAL SEMANTICS** (the analogue of `derives_iff_fuel`): the replay at fuel `n` completes with
     `r` exactly when the ordinary evaluator derives `r` at height `n` avoiding every stop point. -/
 theorem avoidingDerives_iff (stop : EvalCall → EvalState → Bool) (n : Nat) (c : EvalCall) (s : EvalState)
-    (r : Except Error c.Ret × EvalState) :
+    (r : EvalOutcome c.Ret × EvalState) :
     AvoidingDerives stop n c s r ↔ ((openBreakAt stop n c).runState s = r ∧ Completes (openBreakAt stop n c) s) := by
   constructor
   · exact avoidingDerives_complete
@@ -196,7 +196,7 @@ theorem avoidingDerives_iff (stop : EvalCall → EvalState → Bool) (n : Nat) (
 
 /-- An avoiding derivation is an ordinary derivation of the same result at the same height. -/
 theorem avoidingDerives_derives {stop : EvalCall → EvalState → Bool} {n : Nat} {c : EvalCall} {s : EvalState}
-    {r : Except Error c.Ret × EvalState} (h : AvoidingDerives stop n c s r) : Derives n c s r := by
+    {r : EvalOutcome c.Ret × EvalState} (h : AvoidingDerives stop n c s r) : Derives n c s r := by
   induction h with
   | step n rec _ c s _ hc ih => exact Derives.step n rec (fun c' s' hc' => ih c' s' hc') c s hc
 
@@ -271,7 +271,7 @@ theorem openNameRun_replay (stop : EvalCall → EvalState → Bool) (n : Nat) (r
     (openNameRun (openBreakAt stop n) root).runState s = (openNameRun (evalFuel n) root).runState s ∨
       checkProgramAdmission (.algorithmExpr root) = .ok () ∧
         (openBreakAt stop n (openRunCall root)).IsIncompleteAt s ∧
-        (openNameRun (openBreakAt stop n) root).runState s = (.error .fuelExhausted, {}) := by
+        (openNameRun (openBreakAt stop n) root).runState s = (.incomplete, {}) := by
   cases hv : checkProgramAdmission (.algorithmExpr root) with
   | error e =>
     left
@@ -326,7 +326,7 @@ theorem openReplayStops_true (stop : EvalCall → EvalState → Bool) (n : Nat) 
     cases h
   · refine ⟨hv, ?_, (openBreakAt_stops_iff stop n (openRunCall root) s).1 hi⟩
     intro hinc
-    have hrun : (openNameRun (evalFuel n) root).runState s = (.error .fuelExhausted, {}) := by
+    have hrun : (openNameRun (evalFuel n) root).runState s = (.incomplete, {}) := by
       rw [openNameRun_runState_ok _ root s hv, EvalM.bind_runState]
       unfold EvalM.IsIncompleteAt at hinc
       rw [hinc]
@@ -391,7 +391,8 @@ theorem history_answer (stop : Stop) (n : Nat) (c : EvalCall) (s : EvalState) :
       rcases (evalStep (openBreakAt stop n) c).runState s with ⟨o,t⟩
       cases o with
       | ok => rfl
-      | error e => cases e <;> rfl
+      | error _ => rfl
+      | incomplete => rfl
 
 theorem ordinary_history_answer (n : Nat) (c : EvalCall) (s : EvalState) :
     (history (fun _ _ => false) n c s).answer = (evalFuel n c).runState s := by
@@ -406,7 +407,7 @@ theorem openBreakAt_ordered_prefix (stop : Stop) (n : Nat) (c : EvalCall) (s : E
     (replay.entries, (openBreakAt stop n c).runState s) =
       match firstStop stop ordinary.entries with
       | none => (ordinary.entries, (evalFuel n c).runState s)
-      | some prefixEntries => (prefixEntries, (.error .fuelExhausted, {})) := by
+      | some prefixEntries => (prefixEntries, (.incomplete, {})) := by
   dsimp only
   rw [← history_answer, ← ordinary_history_answer, history_prefix]
   unfold History.truncate

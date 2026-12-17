@@ -120,6 +120,7 @@ theorem Disc.bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     cases out with
     | error e => exact k
     | ok x => exact Records.trans k (hf x t)
+    | incomplete => exact k
 
 omit inst in
 theorem Disc.map {α β : Type} {m : EvalM α} (f : α → β) (hm : Disc R m) : Disc R (f <$> m) := by
@@ -139,7 +140,12 @@ theorem disc_lift {α : Type} (o : Except Error α) : Disc R (monadLift o : Eval
 
 omit inst in
 theorem Disc.attempt {α : Type} {m : EvalM α} (hm : Disc R m) : Disc R (evalAttempt m) := by
-  intro s; rw [evalAttempt_run]; split <;> exact hm s
+  intro s
+  rw [evalAttempt_run]
+  have k := hm s
+  revert k
+  rcases m.runState s with ⟨o, t⟩
+  cases o <;> exact id
 
 theorem Disc.withCtx {α : Type} {m : EvalM α} (c : String) (hm : Disc R m) : Disc R (withCtx c m) := by
   unfold KatLang.withCtx
@@ -236,6 +242,7 @@ theorem At.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → EvalM
     cases out with
     | error e => exact hm
     | ok x => exact Records.trans hm (hf x t)
+    | incomplete => exact hm
 
 omit inst in
 theorem At.set {st t : EvalState} (h : R st.needs t.needs) : At R st (set t : EvalM PUnit) := h
@@ -369,18 +376,15 @@ theorem disc_projectionStep (project : NeedSuspension → EvalM (Option Algorith
         (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
       rcases r with ⟨outcome, t⟩
       have k12 := Records.trans k1 k2
-      cases hinc : outcome.isIncomplete with
-      | false =>
-        rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hs hr hinc]
-        exact Records.trans k12 (Records.frame (R := R) t.needs a
-          (fun c => { c with callable := .projected outcome }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
-      | true =>
-        have hrun : (NeedProjection.step project a).runState s = (.error .fuelExhausted, t) := by
+      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+      · have hrun : (NeedProjection.step project a).runState s = (.incomplete, t) := by
           simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
           simp only [KatLang.NeedControl.Projection.setCallable] at hr
           rw [evalAttempt_run, hr]
-          simp only [hinc, ite_true]
         rw [hrun]; exact k12
+      · rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell done hc hs hr]
+        exact Records.trans k12 (Records.frame (R := R) t.needs a
+          (fun c => { c with callable := .projected done }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
 
 /-- **THE ONE WRITER OF A CALLEE RECORD.** A recorded callee is returned with no write; an unrecorded one
     is established after the route and the one supply, on the cell `a` that was read as a written
@@ -417,6 +421,8 @@ theorem disc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
               with ⟨_ | x, u⟩ <;> rw [hsu] at k2
             · exact Records.trans k1 k2
             · exact Records.record a _ cell hc hcal (by rw [hshape]; rfl) hW (Records.trans k1 k2)
+            · exact Records.trans k1 k2
+        · exact k1
 
 /-- **THE OTHER WRITER OF A CALLEE RECORD: a loop setup's step established without recording a route**
     (owner decision C2-1, 2026-12-10). A recorded callee is returned with no write; an unrecorded one is
@@ -440,6 +446,7 @@ theorem disc_deferredCalleeCell (a : Nat) (r : PlanRoute) (hW : W a) : Disc R (N
           with ⟨_ | x, u⟩ <;> rw [hsu] at k2
         · exact k2
         · exact Records.record a _ cell hc hcal (by rw [hshape]; rfl) hW k2
+        · exact k2
 
 /-- **The loop setup's step** (`NeedPlan.loopCalleeCell`): after the state read that decides it
     (`NeedPlan.loopDefersRoute`, which writes nothing), `disc_deferredCalleeCell` when the step's supply
@@ -489,6 +496,7 @@ theorem disc_receiverCell (a : Nat) : Disc R (NeedLink.receiverCell a) := by
           · exact k
           · exact Records.trans k (Records.frame (R := R) u.needs a
               (fun cell => { cell with receiver := some x }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
+          · exact k
       | ready v =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
@@ -655,6 +663,7 @@ theorem disc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
         rw [lift_run]
         exact Records.trans (Records.trans k1 k2)
           (Records.stateWrite (R := R) t.needs a (.completed outcome) (by nofun))
+      | incomplete => exact Records.trans k1 k2
   · exact At.of_disc (disc_throw _)
 theorem disc_reify (a : Nat) : Disc R (NeedPlan.reify a) :=
   disc_of_needs _ (fun s => by rw [reify_inert])

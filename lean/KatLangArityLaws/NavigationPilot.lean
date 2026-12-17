@@ -49,8 +49,8 @@ theorem agree_stateFree {K : Contract} (ho : Ordered K) {α : Type} {s : EvalSta
 
 /-- A pure step as `<$>` leaves it after a bind (`pure ∘ g`), under the trivial result predicate. -/
 theorem agree_comp_pure {K : Contract} (ho : Ordered K) {β γ : Type} {s : EvalState} (g : β → γ) (x : β) :
-    Agree K s (Function.comp (fun a => (EvalM.mk (pure a) : EvalM γ)) g x)
-      (Function.comp (fun a => (EvalM.mk (pure a) : EvalM γ)) g x) (fun _ _ => True) :=
+    Agree K s (Function.comp (fun a => (EvalM.mk (fun state => (.ok a, state)) : EvalM γ)) g x)
+      (Function.comp (fun a => (EvalM.mk (fun state => (.ok a, state)) : EvalM γ)) g x) (fun _ _ => True) :=
   Agree.pure ho (g x) (fun _ => trivial)
 
 /-- A caught computation, under the trivial result predicate. -/

@@ -181,8 +181,8 @@ def programs : List Expr := [nestedEq, discEq, deepDiscEq]
 
 /-! ## 1. The runs -/
 
-#guard reprStr (KatLang.PlanRouteBridgeGuards.run [discEq]) == reprStr (Except.ok (Result.bool true) : Except Error Result)
-#guard reprStr (KatLang.PlanRouteBridgeGuards.run [deepDiscEq]) == reprStr (Except.ok (Result.bool true) : Except Error Result)
+#guard reprStr (KatLang.PlanRouteBridgeGuards.run [discEq]) == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result)
+#guard reprStr (KatLang.PlanRouteBridgeGuards.run [deepDiscEq]) == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result)
 
 /-- Expected path cells, their numbers, and their allocators, relative to the flight's one-cell heap. -/
 def nestedBirths : List Birth := [(⟨4, []⟩, none), (⟨8, [1]⟩, some 4), (⟨11, []⟩, none)]
@@ -244,7 +244,7 @@ def shiftRecords (k : Nat) (S : List PathCell) : List PathCell := S.map fun r =>
 
 /-- At the flight of `target.Algorithm(0)` over the context that also declares the internal materializer `M`:
     production's run, the plan's run and the flight state. -/
-def runsAtM (target : Expr) : Option (EvalState × (Except Error CountedResult × EvalState) × (Except Error CountedResult × EvalState)) :=
+def runsAtM (target : Expr) : Option (EvalState × (EvalOutcome CountedResult × EvalState) × (EvalOutcome CountedResult × EvalState)) :=
   let src := algoCall target [.num 0]
   match (supplyNeed src ctxM []).runState EvalState.empty with
   | (.ok a, s) =>
@@ -262,7 +262,7 @@ def forgedFlat (k : Int) : Expr := eqE (callM (lst [tick]) (lst [.num k])) (lst 
 
 def agreesM (target : Expr) : Bool :=
   match runsAtM target with
-  | some (x, produced, planned) => reprStr planned.1 == reprStr (shiftExcept (shiftCounted ⟨x.needs.size, 2⟩) produced.1)
+  | some (x, produced, planned) => reprStr planned.1 == reprStr (shiftOutcome (shiftCounted ⟨x.needs.size, 2⟩) produced.1)
   | none => false
 
 def forgedDispatchStops (target : Expr) : Bool :=
@@ -307,7 +307,7 @@ def verdictLeakState : EvalState :=
 
 def verdictLeakRecords : List PathCell := [⟨2, [1]⟩, ⟨4, []⟩]
 
-def verdictError (shown : String) : Except Error CountedResult :=
+def verdictError (shown : String) : EvalOutcome CountedResult :=
   .error (.typeMismatch s!"filter predicate result must be a Boolean value (true or false), but was a list value with 1 element: {shown}")
 
 def verdictLeakDiffers : Bool :=
@@ -316,8 +316,8 @@ def verdictLeakDiffers : Bool :=
   let d := stepRun (embedPaths ins [⟨4, []⟩] verdictLeakState) (ins.site.addr 3) (ins.site.addr 4)
   verdictLeakRecords.all (pathCellB verdictLeakState) &&
   reprStr p.1 == reprStr (verdictError "[1]") && reprStr q.1 == reprStr (verdictError "[3]") &&
-  reprStr q.1 != reprStr (Except.map (shiftCounted ins.site) p.1) &&
-  reprStr d.1 == reprStr (Except.map (shiftCounted ins.site) p.1)
+  reprStr q.1 != reprStr (EvalOutcome.map (shiftCounted ins.site) p.1) &&
+  reprStr d.1 == reprStr (EvalOutcome.map (shiftCounted ins.site) p.1)
 
 #guard verdictLeakDiffers
 

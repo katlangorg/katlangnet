@@ -37,27 +37,27 @@ def formed (st : EvalState) : List Int :=
 
 def rows (n : Nat) : List Expr := (List.range n).map fun i => .num (Int.ofNat i)
 
-def runRound (round : EvalM (Option (List Result))) : Except Error (Option (List Result)) × List Int :=
+def runRound (round : EvalM (Option (List Result))) : EvalOutcome (Option (List Result)) × List Int :=
   let (out, st) := round.runState EvalState.empty
   (out, formed st)
 
-def isStop : Except Error (Option (List Result)) → Bool
+def isStop : EvalOutcome (Option (List Result)) → Bool
   | .ok none => true
   | _ => false
 
-def isNext (expected : List Result) : Except Error (Option (List Result)) → Bool
+def isNext (expected : List Result) : EvalOutcome (Option (List Result)) → Bool
   | .ok (some next) => next == expected
   | _ => false
 
-def isDivByZero : Except Error (Option (List Result)) → Bool
+def isDivByZero : EvalOutcome (Option (List Result)) → Bool
   | .error .divByZero => true
   | _ => false
 
-def isTypeMismatch : Except Error (Option (List Result)) → Bool
+def isTypeMismatch : EvalOutcome (Option (List Result)) → Bool
   | .error (.typeMismatch _) => true
   | _ => false
 
-def isNoFlag : Except Error (Option (List Result)) → Bool
+def isNoFlag : EvalOutcome (Option (List Result)) → Bool
   | .error (.withContext _ .badArity) => true
   | _ => false
 

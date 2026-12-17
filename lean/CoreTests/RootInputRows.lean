@@ -46,12 +46,14 @@ private def outcome (e : Expr) (rootRows : RootRowInputs := []) : String :=
   match runResult e rootRows with
   | .ok value => "ok " ++ reprStr (Result.hostAtoms value)
   | .error err => kind err
+  | .incomplete => "incomplete"
 
 /-- The counted runner fails a root through the same definition (`missingRootInputs`). -/
 private def countedOutcome (e : Expr) (rootRows : RootRowInputs := []) : String :=
   match runCountedProgram e rootRows with
   | .ok counted => "ok " ++ reprStr (Result.hostAtoms counted.fst)
   | .error err => kind err
+  | .incomplete => "incomplete"
 
 private def x : Expr := .param "x"
 private def y : Expr := .param "y"
@@ -202,7 +204,7 @@ private def unreadMalformed (inputs : List Ident) (rows : List Expr) : Expr :=
   | _ => false
 #guard match runRawCountedProgram (unreadMalformed ["x"] [x]) [["x"]] with
   | .error err => kind err == "missing [x]"
-  | .ok _ => false
+  | _ => false
 
 -- The run result boundary: a call reference (`R = Capture(Sq(5))`, `Capture(meta op) = op`) is
 -- internal to its run. The public run refuses a result that holds one, as the plain public run
@@ -211,16 +213,16 @@ private def heldCall (rows : List Expr) : Expr :=
   program [] [privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]),
     privateProp "Sq" (alg ["x"] [] [] [.binary .mul x x]),
     privateProp "R" (alg [] [] [] [call "Capture" [call "Sq" [.num 5]]])] rows
-private def leavesRun {α : Type} : Except Error α -> Bool
+private def leavesRun {α : Type} : EvalOutcome α -> Bool
   | .error (.typeMismatch message) => message == callReferenceLeavesRunMessage
   | _ => false
 #guard leavesRun (runCountedProgram (heldCall [one, .resolve "R"]))
   && leavesRun (runResult (heldCall [one, .resolve "R"]))
 #guard match runRawCountedProgram (heldCall [one, .resolve "R"]) with
   | .ok (value, emitted) => value.containsCallRef && emitted == 2
-  | .error _ => false
+  | _ => false
 #guard match runCountedProgram (heldCall [.dotCall (.resolve "R") "Invoke" (some [])]) with
   | .ok (value, emitted) => value == .atom 25 && emitted == 1
-  | .error _ => false
+  | _ => false
 
 end KatLangTests.RootInputRows

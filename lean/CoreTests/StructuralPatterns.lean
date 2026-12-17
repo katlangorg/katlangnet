@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -26,7 +26,7 @@ open KatLang (Pattern CondBranch)
 
 private def spLit (s : String) : KatLang.Expr := .stringLiteral s
 
-private def spRun (props : List (Prod String Algorithm)) (out : KatLang.Expr) : Except Error Result :=
+private def spRun (props : List (Prod String Algorithm)) (out : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] props [out]))
 
 private def spIs (props : List (Prod String Algorithm)) (expected : Result) (out : KatLang.Expr) : Bool :=

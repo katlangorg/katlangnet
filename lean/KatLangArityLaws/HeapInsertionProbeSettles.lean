@@ -113,6 +113,7 @@ theorem okPost_bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {Q : α 
   rcases hmr : m.runState s with ⟨_ | a, s'⟩ <;> rw [hmr] at hr
   · cases hr
   · exact hf a (hm s a s' hmr) s' b t hr
+  · cases hr
 
 /-- Sequencing after a head about whose value nothing is needed. -/
 theorem okPost_bind_any {α β : Type} {m : EvalM α} {f : α → EvalM β} {P : β → Prop}
@@ -133,13 +134,10 @@ theorem okPost_attempt {α : Type} {m : EvalM α} {P : α → Prop} (hm : OkPost
   rw [HeapInsertionBinderExits.evalAttempt_run] at hr
   rcases hmr : m.runState s with ⟨o, u⟩
   rw [hmr] at hr
-  dsimp only at hr
-  split at hr
-  · cases hr
-  · injection hr with h1 _
-    injection h1 with h1
-    subst h1
-    exact hm s a u hmr
+  cases o with
+  | ok _ => cases hr; exact hm s _ _ hmr
+  | error _ => cases hr
+  | incomplete => cases hr
 
 /-- `withCtx` reframes an error and keeps every success. -/
 theorem okPost_withCtx {α : Type} {m : EvalM α} {P : α → Prop} (msg : String) (hm : OkPost m P) :
@@ -991,7 +989,7 @@ theorem recStatic_evalStep {rec : EvalRec} (h : RecStatic rec) : RecStatic (eval
 theorem OkPost.normalize {α : Type} {m : EvalM α} {P : α → Prop} (hm : OkPost m P) :
     OkPost m.normalizeIncomplete P := by
   intro s a t hr
-  by_cases hi : (m.runState s).1 = .error .fuelExhausted
+  by_cases hi : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hi] at hr
     cases hr
   · rw [normalize_of_complete m s hi] at hr
@@ -1071,7 +1069,7 @@ theorem Kept.of_fields {s t : EvalState} (hn : t.needs = s.needs) (ha : t.lexica
 
 /-- **THE KEEPING CONTRACT** of a recursive evaluator: every request that completes keeps `Kept`. -/
 def RecKeeps (rec : EvalRec) : Prop :=
-  ∀ c s, ((rec c).runState s).1 ≠ .error .fuelExhausted → Kept s ((rec c).runState s).2
+  ∀ c s, ((rec c).runState s).1 ≠ .incomplete → Kept s ((rec c).runState s).2
 
 /-- Every fuel iterate keeps the contract (`evalFuel_disciplined`, `activations_kept_core`). -/
 theorem recKeeps_evalFuel (n : Nat) : RecKeeps (evalFuel n) := fun c s hne =>
@@ -1084,7 +1082,7 @@ theorem recKeeps_evalUnbounded : RecKeeps evalUnbounded := fun c s _ =>
 
 /-- A run of `m` that completes keeps `Kept`. -/
 def KeepsNF {α : Type} (m : EvalM α) : Prop :=
-  ∀ s, (m.runState s).1 ≠ .error .fuelExhausted → Kept s (m.runState s).2
+  ∀ s, (m.runState s).1 ≠ .incomplete → Kept s (m.runState s).2
 
 /-- `m` leaves the heap and the activation array as they are. -/
 def Inert {α : Type} (m : EvalM α) : Prop :=
@@ -1107,6 +1105,7 @@ theorem inert_bind {α β : Type} {m : EvalM α} {f : α → EvalM β} (hm : Ine
   | ok a =>
     dsimp only
     exact ⟨(hf a t).1.trans ht.1, (hf a t).2.trans ht.2⟩
+  | incomplete => exact ht
 
 theorem inert_stateFree {α : Type} {m : EvalM α} (h : MemberSettled.StateFree m) : Inert m := by
   obtain ⟨o, ho⟩ := h
@@ -1134,12 +1133,11 @@ theorem keepsNF_bind {α β : Type} {m : EvalM α} {f : α → EvalM β} (hm : K
   generalize m.runState s = p at hne hk ⊢
   obtain ⟨o, t⟩ := p
   cases o with
-  | error e =>
-    dsimp only at hne hk ⊢
-    exact hk (fun h' => hne (by injection h' with h'; rw [h']))
+  | error e => exact hk nofun
   | ok a =>
     dsimp only at hne hk ⊢
     exact (hk (fun h' => nomatch h')).trans (hf a t hne)
+  | incomplete => exact absurd rfl hne
 
 theorem keepsNF_attempt {α : Type} {m : EvalM α} (hm : KeepsNF m) : KeepsNF (evalAttempt m) := by
   intro s hne
@@ -1147,15 +1145,9 @@ theorem keepsNF_attempt {α : Type} {m : EvalM α} (hm : KeepsNF m) : KeepsNF (e
   rw [HeapInsertionBinderExits.evalAttempt_run] at hne ⊢
   generalize m.runState s = p at hne hk ⊢
   obtain ⟨o, t⟩ := p
-  dsimp only at hne hk ⊢
-  by_cases hi : o.isIncomplete = true
-  · simp only [hi, ↓reduceIte] at hne
-    exact absurd rfl hne
-  · have ho : o ≠ .error .fuelExhausted := fun he => hi (by rw [he]; rfl)
-    have ht : (if o.isIncomplete = true then ((.error .fuelExhausted : Except Error (Except Error α)), t)
-        else (.ok o, t)).2 = t := by split <;> rfl
-    rw [ht]
-    exact hk ho
+  cases o with
+  | incomplete => exact absurd rfl hne
+  | ok _ | error _ => exact hk nofun
 
 theorem keepsNF_rec {rec : EvalRec} (hk : RecKeeps rec) (c : EvalCall) : KeepsNF (rec c) := hk c
 
@@ -1421,6 +1413,7 @@ theorem hop_descends {rec : EvalRec} (hst : RecStatic rec) (hk : RecKeeps rec) {
               rw [hK.2.lookup (Nat.lt_of_lt_of_le hid hbound)] at hact
               exact hacts id act hid hact _ hmem
         · cases hrun
+    | incomplete => cases hrun
   · cases hrun
 
 /-! ## 7. The walk settles within the heap -/
@@ -1669,6 +1662,7 @@ theorem settles_of_no_residual (rec : EvalRec) : ∀ n a s, residual? rec n a s 
             | none => exact .ends hc hs hr (fun _ he => nomatch he)
             | some next =>
               exact .hop hc hs hr (settles_of_no_residual rec n next t (by simpa [residual?, hc, hs, hr] using h))
+          | incomplete => exact .ends hc hs hr (fun _ he => nomatch he)
         | collector | ready | applied => exact .stops hc (fun _ _ _ he => by rw [hs] at he; cases he)
 
 /-- At an exhausted bound the extra fuel runs precisely from the first uninspected address, in the state left by
@@ -1693,6 +1687,7 @@ theorem run_at_residual (rec : EvalRec) : ∀ n a s b t, residual? rec n a s = s
               rw [Nat.succ_add, EvalBody.retainedCellSlice?, get_bind_run, hc]
               simp only [hs, EvalM.bind_runState, hr]
               exact run_at_residual rec n next u b t (by simpa [residual?, hc, hs, hr] using h) k
+          | incomplete => simp [residual?, hc, hs, hr] at h
 
 /-- A hit or an error at the original bound proves settlement on every heap, including at a reachable binder. -/
 theorem settles_of_nonmiss (rec : EvalRec) (n a : Nat) (s : EvalState)
@@ -1756,6 +1751,7 @@ theorem retained_exit_settles (b : Builtin) (m : SequenceBuiltinMetadata) (args 
         change ((EvalBody.retainedCellSlice? evalUnbounded s.needs.size a).runState s).1 = .ok (some found) at h
         rw [h]
         nofun
+    | incomplete => cases body
   · rw [HeapInsertionBinderExits.body_arity _ _ _ _ _ (by rw [hi]; simp; omega)] at body
     cases body
 
@@ -1913,7 +1909,7 @@ theorem public_entry_settles_allFuel (program : Expr) (rows : RootRowInputs) (d 
   change out.isIncomplete = false
   apply Bool.eq_false_iff.mpr
   intro hi
-  rw [Except.isIncomplete_eq_true hi] at replay
+  rw [EvalOutcome.isIncomplete_eq_true hi] at replay
   cases replay
 
 /-- Settlement at the fuel used for the public replay. -/

@@ -348,6 +348,7 @@ public class SemanticExplorerLeanArtifactTests
         builder.Append('\n');
         builder.Append(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
+        LeanObsTemplate.AppendRunOutcomeContracts(builder);
         LeanObsTemplate.AppendProjectionContracts(builder);
         builder.Append(LeanObsTemplate.CacheObservationDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");

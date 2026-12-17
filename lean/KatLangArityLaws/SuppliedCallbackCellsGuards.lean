@@ -72,7 +72,7 @@ def bindRow (b : Builtin) (source : EvalM Result) (controls : List (EvalM Resolv
     pure (← bindSequenceBuiltinArguments b (own b) (coll :: cs) EvalCtx.empty, coll :: cs)
   match run.runState {} with
   | (.ok r, _) => some r
-  | (.error _, _) => none
+  | _ => none
 
 def isOrdinary : BoundSequenceBuiltinArguments → Bool
   | .ordinary .. => true
@@ -140,7 +140,7 @@ def emptyPending (b : Builtin) : Option (Result × Nat × Result × Bool) :=
     pure (stage, allocated, count, untouched)
   match run.runState {} with
   | (.ok r, _) => some r
-  | (.error _, _) => none
+  | _ => none
 
 def isEmptyPending : Result → Bool
   | .pendingList [] => true

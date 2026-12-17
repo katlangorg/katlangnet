@@ -429,7 +429,7 @@ theorem competing_refused : checkProgramAdmission (competing true true true true
   | _ => false
 #guard match runResult (competing false false false false) with
   | .ok value => reprStr value == reprStr (Result.atom 7)
-  | .error _ => false
+  | _ => false
 
 /-- The converse does not hold: a host token on an algorithm is misplaced, with no activated host
     level. -/

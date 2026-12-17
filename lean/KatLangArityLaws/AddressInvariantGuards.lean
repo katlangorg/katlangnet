@@ -442,7 +442,7 @@ def fixtures : List (Ident × Algorithm) :=
 def stateOf (e : Expr) : Option (Result × EvalState) :=
   match runResultWithState e with
   | .ok p => some p
-  | .error _ => none
+  | _ => none
 
 /-- The run succeeds with `v`, its final heap is nonempty, and its final state passes `invOk`. -/
 def keeps (rows : List Expr) (v : Result) : Bool :=
@@ -584,7 +584,7 @@ def nestedPayload : Result := .listValue [.sequenceValue [.callRef 0, .argView 0
 -- that keeps `Inv` (`production_sound_all` claims every outcome).
 #guard match (eval (CallReferenceGuards.program [] [callF "Add" [.num 5, .binary .div (.num 1) (.num 0)]]) rootCtx []).runState
     EvalState.empty with
-  | (.error e, s) => CallPlanGuards.failsAs (Except.error e : Except Error Result) .divByZero &&
+  | (.error e, s) => CallPlanGuards.failsAs (EvalOutcome.error e : EvalOutcome Result) .divByZero &&
       s.needs.size > 0 && invOk s
   | _ => false
 
@@ -597,7 +597,7 @@ def nestedPayload : Result := .listValue [.sequenceValue [.callRef 0, .argView 0
     `Inv` holds of it: `incomplete_core_state`), whatever the entry state. -/
 theorem incomplete_core_empty :
     (evalFuel 0 (.evalCounted (.num 1) rootCtx [])).runState HeapAddressValidityGuards.oneReady =
-      (.error .fuelExhausted, {}) := rfl
+      (.incomplete, {}) := rfl
 
 #guard invOk {}
 #guard invOk HeapAddressValidityGuards.oneReady

@@ -1140,6 +1140,7 @@ theorem EvalBody.zeroArgPropertyPublication_sound (rec : EvalRec) (hrec : RecSou
             dsimp only
             rw [EvalM.bind_runState, set_run']
             exact ⟨inv_of_fields v2 rfl rfl rfl rfl, g2, fun _ hx => by cases hx⟩
+        | incomplete => exact ⟨v2, g2, fun _ hx => by cases hx⟩
   · exact hcalc
 
 /-- The access keeps the call contract: an exported binding runs the publication law in the exported

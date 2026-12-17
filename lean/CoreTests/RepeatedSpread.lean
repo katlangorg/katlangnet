@@ -100,12 +100,12 @@ def everySpellingCollectsThePredictedSupply : Bool :=
           spellings.all fun (layers, spell) =>
             (runResult (root value [.call (resolve "Coll") [spell operand]])).toOption
               == some (predictedSupply layers v)
-    | .error _ => false
+    | _ => false
 
 #guard everySpellingCollectsThePredictedSupply
 
 /-- Evaluate one expression directly (no root), counted. -/
-def counted (e : Expr) : Except Error CountedResult :=
+def counted (e : Expr) : EvalOutcome CountedResult :=
   runEvalM (do
     let (value, count) <- evalCounted e { callStack := [preludeAlg] } []
     -- The operand value and the spread's items are compared as WHOLE values (lazy collections,
@@ -123,8 +123,8 @@ def directSpreadReturnsThePredictedCountedResult : Bool :=
           | .ok (result, count) =>
               let predicted := spreadSupplyResult (reopenSpreadLayers layers v.spreadItems)
               result == predicted.fst && count == predicted.snd
-          | .error _ => false
-    | .error _ => false
+          | _ => false
+    | _ => false
 
 #guard directSpreadReturnsThePredictedCountedResult
 
@@ -182,7 +182,7 @@ def repeatedSpreadSuppliesHaveTheirPinnedShapes : Bool :=
 def contextsOpened (value : Expr) (out : List Expr) : Option Nat :=
   match (runResultM (root value out)).runState EvalState.empty with
   | (.ok _, state) => some (state.nextBindingContext - 1)
-  | (.error _, _) => none
+  | _ => none
 
 /-- 4. A fresh call operand `Id(v)` runs ONCE under every spelling — also when its supply changes
 across the layers (a lone structured item) — while writing the call twice runs it twice. -/

@@ -54,20 +54,20 @@ def callF (arg : Expr) : Expr := .call (.resolve "F") [arg]
 def start {α : Type} (setup : EvalM α) : Option (α × EvalState) :=
   match setup.run EvalState.empty with
   | .ok r => some r
-  | .error _ => none
+  | _ => none
 
-def run {α : Type} (m : EvalM α) (s : EvalState) : Except Error α × EvalState :=
+def run {α : Type} (m : EvalM α) (s : EvalState) : EvalOutcome α × EvalState :=
   m.runState s
 
-def refOk (r : Except Error NeedPlan.CallReference) (a : Nat) : Bool :=
+def refOk (r : EvalOutcome NeedPlan.CallReference) (a : Nat) : Bool :=
   match r with
   | .ok ref => ref.plan == a
-  | .error _ => false
+  | _ => false
 
-def valueIs (r : Except Error CountedResult) (v : Int) : Bool :=
+def valueIs (r : EvalOutcome CountedResult) (v : Int) : Bool :=
   match r with
   | .ok (value, _) => value == .atom v
-  | .error _ => false
+  | _ => false
 
 /-- The innermost error under its context frames. -/
 def innermostError : Error -> Error
@@ -75,16 +75,16 @@ def innermostError : Error -> Error
   | err => err
 
 /-- `r` failed, and its innermost error is exactly `expected` (constructor and payload). -/
-def failsAs {α : Type} (r : Except Error α) (expected : Error) : Bool :=
+def failsAs {α : Type} (r : EvalOutcome α) (expected : Error) : Bool :=
   match r with
-  | .ok _ => false
   | .error err => reprStr (innermostError err) == reprStr expected
+  | _ => false
 
 -- The observer rejects success, another constructor and another payload, through frames.
-#guard failsAs (.error (.withContext "c" (.withContext "d" .divByZero)) : Except Error Nat) .divByZero
-#guard !failsAs (.ok 1 : Except Error Nat) .divByZero
-#guard !failsAs (.error (.withContext "c" .badArity) : Except Error Nat) .divByZero
-#guard !failsAs (.error (.arityMismatch 1 3) : Except Error Nat) (.arityMismatch 1 2)
+#guard failsAs (.error (.withContext "c" (.withContext "d" .divByZero)) : EvalOutcome Nat) .divByZero
+#guard !failsAs (.ok 1 : EvalOutcome Nat) .divByZero
+#guard !failsAs (.error (.withContext "c" .badArity) : EvalOutcome Nat) .divByZero
+#guard !failsAs (.error (.arityMismatch 1 3) : EvalOutcome Nat) (.arityMismatch 1 2)
 
 /-- The META refusal of a cell that is not a supplied call computation. -/
 def metaRefusal : Error := .notAnAlgorithm "meta: not a supplied call computation"
@@ -323,7 +323,7 @@ def recoveredFailureThenMeta : Bool :=
       let r ← reifyNeedCall a
       pure (v, r)
     match run observe s0 with
-    | (.ok (v, r), s1) => failsAs v .divByZero && r.plan == a && completedAt s1 a
+    | (.ok (v, r), s1) => failsAs (.ofExcept v) .divByZero && r.plan == a && completedAt s1 a
     | _ => false
   | none => false
 #guard recoveredFailureThenMeta
@@ -591,10 +591,10 @@ def refusals : Bool :=
     [n, r, k, d, c, b, 99].all fun address =>
       (match run (reifyNeedCall address) s0 with
        | (.error _, s) => reprStr s == reprStr s0
-       | (.ok _, _) => false) &&
+       | _ => false) &&
       (match run (invokeNeedCall ⟨address⟩) s0 with
        | (.error _, s) => reprStr s == reprStr s0
-       | (.ok _, _) => false)
+       | _ => false)
   | none => false
 #guard refusals
 

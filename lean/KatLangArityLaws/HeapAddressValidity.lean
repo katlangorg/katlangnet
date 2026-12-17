@@ -49,8 +49,7 @@ are clauses of FG-H1-FU-01's stronger invariant `Inv`, `AddressInvariant.lean`):
 formed supply and caller tier (`NeedSuspension.applied`), prepared plan supplies,
 `NeedCell.callee` / `receiver`, `EvalState.aliasCells`, the value environment
 `ValEnv`, and `EvalCtx.headScope` activation indices. No acyclicity of VALUE/CALLABLE
-dependencies is claimed: backward collector edges are one edge kind only. `Error.fuelExhausted`
-(the R7 incomplete outcome) is treated like every other outcome by the STATE guarantees (they hold
+dependencies is claimed: backward collector edges are one edge kind only. `EvalOutcome.incomplete` is treated like every other outcome by the STATE guarantees (they hold
 for every run), and the RESULT guarantees speak only of `.ok`; nothing here claims completion.
 -/
 
@@ -263,6 +262,7 @@ theorem Sound.bind {α β : Type} {pre : Array NeedCell → Prop} {m : EvalM α}
     | ok a =>
       obtain ⟨vu, gu, ru⟩ := hf a t vt ⟨hpre () _ _ gt ps, rt a rfl⟩
       exact ⟨vu, Nat.le_trans gt gu, ru⟩
+    | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 theorem Sound.pure {α : Type} {pre : Array NeedCell → Prop} {post : α → Array NeedCell → Prop}
     (x : α) (h : ∀ heap, pre heap → post x heap) : Sound pre (pure x : EvalM α) post :=
@@ -318,6 +318,8 @@ theorem Sound.mapM {α β : Type} {pre : Array NeedCell → Prop} {f : α → Ev
             rcases List.mem_cons.mp mz with rfl | mz
             · exact hq _ _ _ gu (rt _ rfl)
             · exact ru ys rfl z mz
+          | incomplete => exact ⟨vu, Nat.le_trans gt gu, fun _ h => by cases h⟩
+      | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 /-! ## Allocation -/
 
@@ -535,6 +537,8 @@ theorem form_append_failure (spread : NeedSupply.SpreadEval) (ctx : EvalCtx) (en
           | ok tl =>
             cases hl
             rw [ih t1 tl hr]
+          | incomplete => cases hl
+      | incomplete => cases hl
 
 /-! ## Activations and parameter contexts -/
 
@@ -762,10 +766,9 @@ theorem Sound.tryCatch {α : Type} {pre : Array NeedCell → Prop} {m : EvalM α
   obtain ⟨vt, gt, rt⟩ := hm s vs ps
   have hrun : (tryCatchThe Error m handler).runState s =
       (match m.runState s with
-        | (.error err, next) =>
-            if (Except.error err : Except Error Unit).isIncomplete then (.error err, next)
-            else (handler err).runState next
-        | (.ok a, next) => (.ok a, next)) := rfl
+        | (.error err, next) => (handler err).runState next
+        | (.ok a, next) => (.ok a, next)
+        | (.incomplete, next) => (.incomplete, next)) := rfl
   rw [hrun]
   cases hr : m.runState s with
   | mk out t =>
@@ -774,10 +777,9 @@ theorem Sound.tryCatch {α : Type} {pre : Array NeedCell → Prop} {m : EvalM α
     | ok a => exact ⟨vt, gt, rt⟩
     | error err =>
       dsimp only
-      split
-      · exact ⟨vt, gt, fun _ h => by cases h⟩
-      · obtain ⟨vu, gu, ru⟩ := hh err t vt (hpre () _ _ gt ps)
-        exact ⟨vu, Nat.le_trans gt gu, ru⟩
+      obtain ⟨vu, gu, ru⟩ := hh err t vt (hpre () _ _ gt ps)
+      exact ⟨vu, Nat.le_trans gt gu, ru⟩
+    | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 /-- `NeedPlan.reify` is a pure read. -/
 theorem reify_readonly (a : Nat) (s : EvalState) :

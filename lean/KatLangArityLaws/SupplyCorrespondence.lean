@@ -95,19 +95,21 @@ theorem extends_trans {t t' t'' : Table} (h1 : Extends t t') (h2 : Extends t' t'
 
 theorem extends_cons (t : Table) (p : Nat × Nat) : Extends t (p :: t) := fun _ h => List.mem_cons_of_mem _ h
 
-/-- Corresponding outcomes: two successes related by `P`, or the SAME error. -/
-def ResCorr {α β : Type} (P : α → β → Prop) : Except Error α → Except Error β → Prop
+/-- Corresponding outcomes: two successes related by `P`, the SAME error, or incompletion on both
+    sides. A completed outcome never corresponds to an incomplete one. -/
+def ResCorr {α β : Type} (P : α → β → Prop) : EvalOutcome α → EvalOutcome β → Prop
   | .ok a, .ok b => P a b
   | .error e1, .error e2 => e1 = e2
+  | .incomplete, .incomplete => True
   | _, _ => False
 
 /-- A state relation indexed by an address table. -/
 abbrev StateRel := Table → EvalState → EvalState → Prop
 
-/-- Two completed runs correspond from table `t`: some extension of `t` relates the final states
-    and the outcomes. -/
+/-- Two runs correspond from table `t`: some extension of `t` relates the final states and the
+    outcomes. -/
 def RunCorr {α β : Type} (R : StateRel) (P : Table → α → β → Prop) (t : Table)
-    (r1 : Except Error α × EvalState) (r2 : Except Error β × EvalState) : Prop :=
+    (r1 : EvalOutcome α × EvalState) (r2 : EvalOutcome β × EvalState) : Prop :=
   ∃ t', Extends t t' ∧ R t' r1.2 r2.2 ∧ ResCorr (P t') r1.1 r2.1
 
 /-- THE SIMULATION JUDGEMENT: from any two states related at `t`, the two computations' runs
@@ -139,7 +141,7 @@ theorem sim_captureMeta {P : Table → Nat → Nat → Prop} (R : StateRel) (t :
   revert r c
   rcases x.runState s1 with ⟨e1 | a1, u1⟩ <;> rcases y.runState s2 with ⟨e2 | a2, u2⟩ <;>
     intro r c <;> simp only [ResCorr] at c ⊢ <;>
-    first | (subst c; exact ⟨r, rfl⟩) | exact ⟨r, c⟩ | exact c.elim
+    first | (subst c; exact ⟨r, rfl⟩) | exact ⟨r, c⟩ | exact ⟨r, trivial⟩ | exact c.elim
 
 theorem sim_bind {α β γ δ : Type} (R : StateRel) (P : Table → α → β → Prop)
     (Q : Table → γ → δ → Prop) (t : Table) (x : EvalM α) (y : EvalM β)
@@ -150,10 +152,12 @@ theorem sim_bind {α β γ δ : Type} (R : StateRel) (P : Table → α → β �
   obtain ⟨t1, e1, r1, c1⟩ := hxy s1 s2 hR
   simp only [runEval_bind]
   rcases h1 : runEval x s1 with ⟨e | a, u1⟩ <;> rcases h2 : runEval y s2 with ⟨e' | b, u2⟩ <;>
-    rw [h1, h2] at c1 r1 <;> simp only [ResCorr] at c1 <;> simp only [thenRun_ok, thenRun_error]
+    rw [h1, h2] at c1 r1 <;> simp only [ResCorr] at c1 <;>
+    simp only [thenRun_ok, thenRun_error, thenRun_incomplete]
   · subst c1; exact ⟨t1, e1, r1, by simp [ResCorr]⟩
   · obtain ⟨t2, e2, r2, c2⟩ := hfg t1 a b e1 c1 u1 u2 r1
     exact ⟨t2, extends_trans e1 e2, r2, c2⟩
+  · exact ⟨t1, e1, r1, by simp [ResCorr]⟩
 
 theorem sim_mono {α β : Type} (R : StateRel) (P Q : Table → α → β → Prop) (t : Table)
     (x : EvalM α) (y : EvalM β) (h : Sim R P t x y) (hPQ : ∀ t a b, P t a b → Q t a b) :
@@ -164,16 +168,18 @@ theorem sim_mono {α β : Type} (R : StateRel) (P Q : Table → α → β → Pr
   revert c
   cases (runEval x s1).1 <;> cases (runEval y s2).1 <;> simp only [ResCorr] <;> first | exact id | exact hPQ _ _ _
 
-/-- The two runs of an EQUAL-outcome simulation, split into their two cases. -/
+/-- The two runs of an EQUAL-outcome simulation, split into their three cases. -/
 theorem sim_eq_cases {α : Type} {R : StateRel} {t : Table} {x y : EvalM α}
     (h : Sim R (fun _ v w => v = w) t x y) {s1 s2 : EvalState} (hR : R t s1 s2) :
     (∃ t' e u1 u2, Extends t t' ∧ R t' u1 u2 ∧ runEval x s1 = (.error e, u1) ∧ runEval y s2 = (.error e, u2)) ∨
-    (∃ t' v u1 u2, Extends t t' ∧ R t' u1 u2 ∧ runEval x s1 = (.ok v, u1) ∧ runEval y s2 = (.ok v, u2)) := by
+    (∃ t' v u1 u2, Extends t t' ∧ R t' u1 u2 ∧ runEval x s1 = (.ok v, u1) ∧ runEval y s2 = (.ok v, u2)) ∨
+    (∃ t' u1 u2, Extends t t' ∧ R t' u1 u2 ∧ runEval x s1 = (.incomplete, u1) ∧ runEval y s2 = (.incomplete, u2)) := by
   obtain ⟨t', e, r, c⟩ := h s1 s2 hR
   rcases h1 : runEval x s1 with ⟨e1 | v1, u1⟩ <;> rcases h2 : runEval y s2 with ⟨e2 | v2, u2⟩ <;>
     rw [h1, h2] at c r <;> simp only [ResCorr] at c
   · subst c; exact Or.inl ⟨t', e1, u1, u2, e, r, rfl, rfl⟩
-  · subst c; exact Or.inr ⟨t', v1, u1, u2, e, r, rfl, rfl⟩
+  · subst c; exact Or.inr (Or.inl ⟨t', v1, u1, u2, e, r, rfl, rfl⟩)
+  · exact Or.inr (Or.inr ⟨t', u1, u2, e, r, rfl, rfl⟩)
 
 /-! ## A pointwise relation of two lists -/
 
@@ -235,9 +241,10 @@ theorem cells_length {t : Table} {c1 c2 : List Nat} (h : Cells t c1 c2) : c1.len
 def ValCorr (_ : Table) (v w : CountedResult) : Prop := v = w ∧ v.1.isLazy = false
 
 theorem res_corr_imp {α β : Type} {P Q : α → β → Prop} (h : ∀ a b, P a b → Q a b) :
-    ∀ {o1 : Except Error α} {o2 : Except Error β}, ResCorr P o1 o2 → ResCorr Q o1 o2
+    ∀ {o1 : EvalOutcome α} {o2 : EvalOutcome β}, ResCorr P o1 o2 → ResCorr Q o1 o2
   | .ok _, .ok _, c => h _ _ c
   | .error _, .error _, c => c
+  | .incomplete, .incomplete, c => c
   | .ok _, .error _, c => c.elim
   | .error _, .ok _, c => c.elim
 
@@ -254,13 +261,14 @@ theorem sim_val_eq {R : StateRel} {t : Table} {x y : EvalM CountedResult} (h : S
   sim_imp (fun _ _ _ c => c.1) h
 
 /-- Equal completed outcomes of two corresponding VALUE reads, and their concreteness. -/
-theorem res_val_eq {t : Table} {o1 o2 : Except Error CountedResult} (h : ResCorr (ValCorr t) o1 o2) :
+theorem res_val_eq {t : Table} {o1 o2 : EvalOutcome CountedResult} (h : ResCorr (ValCorr t) o1 o2) :
     o1 = o2 ∧ ∀ v, o1 = .ok v → v.1.isLazy = false := by
   cases o1 with
   | error e1 =>
     cases o2 with
     | error e2 => exact ⟨by simp only [ResCorr] at h; rw [h], fun _ hv => by cases hv⟩
     | ok _ => exact h.elim
+    | incomplete => exact h.elim
   | ok v1 =>
     cases o2 with
     | error _ => exact h.elim
@@ -268,6 +276,12 @@ theorem res_val_eq {t : Table} {o1 o2 : Except Error CountedResult} (h : ResCorr
       obtain ⟨hv, hc⟩ := (show ValCorr t v1 v2 from h)
       subst hv
       exact ⟨rfl, fun v hv => by cases hv; exact hc⟩
+    | incomplete => exact h.elim
+  | incomplete =>
+    cases o2 with
+    | error _ => exact h.elim
+    | ok _ => exact h.elim
+    | incomplete => exact ⟨rfl, fun _ hv => by cases hv⟩
 
 /-! ### Concrete values open to concrete items -/
 
@@ -941,13 +955,13 @@ theorem materialize_sim (recur : Nat → EvalM CountedResult)
 
 theorem nested_run {α : Type} (m : EvalM α) (s : EvalState) :
     runEval (withNestedMissingOutput m) s =
-      let r := runEval m s
-      (r.1.mapError Error.nestMissingOutput, r.2) := by
+      (match runEval m s with
+       | (.ok value, t) => (.ok value, t)
+       | (.error err, t) => (.error err.nestMissingOutput, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [runEval, withNestedMissingOutput, KatLang.CallPlan.bind_run, KatLang.CallPlan.evalAttempt_run]
   rcases m.runState s with ⟨out, t⟩
-  cases out with
-  | ok _ => rfl
-  | error err => cases err <;> rfl
+  cases out <;> rfl
 
 /-- Corresponding outcomes stay corresponding when a missing output is marked nested: a value
     is kept and equal errors are mapped alike (any result relation). -/
@@ -957,23 +971,28 @@ theorem sim_nested_gen {α : Type} {R : StateRel} {P : Table → α → α → P
   obtain ⟨u, hu, hr, c⟩ := h s1 s2 hR
   refine ⟨u, hu, ?_⟩
   simp only [nested_run]
-  refine ⟨hr, ?_⟩
-  revert c
-  generalize (runEval x s1).1 = o1
-  generalize (runEval y s2).1 = o2
-  intro c
-  cases o1 <;> cases o2 <;> simp_all [ResCorr, Except.mapError]
+  revert c hr
+  rcases runEval x s1 with ⟨o1, t1⟩
+  rcases runEval y s2 with ⟨o2, t2⟩
+  intro hr c
+  cases o1 <;> cases o2 <;> simp_all [ResCorr]
 
 /-- Equal completed outcomes stay equal when collector materialization marks element failures nested. -/
 theorem sim_nested {α : Type} {R : StateRel} {t : Table} {x y : EvalM α}
     (h : Sim R (fun _ v w => v = w) t x y) :
     Sim R (fun _ v w => v = w) t (withNestedMissingOutput x) (withNestedMissingOutput y) := by
   intro s1 s2 hR
-  rcases sim_eq_cases h hR with ⟨u, e, t1, t2, hu, hr, hx, hy⟩ | ⟨u, v, t1, t2, hu, hr, hx, hy⟩
-  all_goals
-    refine ⟨u, hu, ?_⟩
+  rcases sim_eq_cases h hR with ⟨u, e, t1, t2, hu, hr, hx, hy⟩ | ⟨u, v, t1, t2, hu, hr, hx, hy⟩ |
+    ⟨u, t1, t2, hu, hr, hx, hy⟩
+  · refine ⟨u, hu, ?_⟩
     simp only [nested_run, hx, hy]
     exact ⟨hr, rfl⟩
+  · refine ⟨u, hu, ?_⟩
+    simp only [nested_run, hx, hy]
+    exact ⟨hr, rfl⟩
+  · refine ⟨u, hu, ?_⟩
+    simp only [nested_run, hx, hy]
+    exact ⟨hr, trivial⟩
 
 theorem suspended_value_sim (ev1 ev2 : Expr → EvalCtx → ValEnv → EvalM CountedResult) (route : NeedPlan.Route)
     (recur : Nat → EvalM CountedResult)
@@ -998,7 +1017,7 @@ theorem suspended_value_sim (ev1 ev2 : Expr → EvalCtx → ValEnv → EvalM Cou
   | .collector _, .expression _ _ _, h => by cases h
   | .collector _, .ready _, h => by cases h
 
-theorem res_corr_eq {α : Type} {o1 o2 : Except Error α} (h : ResCorr (fun v w => v = w) o1 o2) : o1 = o2 := by
+theorem res_corr_eq {α : Type} {o1 o2 : EvalOutcome α} (h : ResCorr (fun v w => v = w) o1 o2) : o1 = o2 := by
   cases o1 <;> cases o2 <;> simp_all [ResCorr]
 
 /-- THE PRODUCTION VALUE SHELL meets the VALUE premise on corresponding cells: `NeedDemand.step`
@@ -1017,9 +1036,9 @@ theorem step_sim (ev : Nat → Expr → EvalCtx → ValEnv → EvalM CountedResu
   cases hs : c1.state with
   | completed o =>
     have hs2 : c2.state = .completed o := hst ▸ hs
-    have e1 : runEval (NeedDemand.step (ev a1) route recur a1) s1 = (o, s1) :=
+    have e1 : runEval (NeedDemand.step (ev a1) route recur a1) s1 = (.ofExcept o, s1) :=
       KatLang.NeedControl.Memo.completed_sticky (ev a1) route recur a1 s1 c1 o h1 hs
-    have e2 : runEval (NeedDemand.step (ev a2) route recur a2) s2 = (o, s2) :=
+    have e2 : runEval (NeedDemand.step (ev a2) route recur a2) s2 = (.ofExcept o, s2) :=
       KatLang.NeedControl.Memo.completed_sticky (ev a2) route recur a2 s2 c2 o h2 hs2
     rw [e1, e2]
     refine ⟨t, extends_refl t, hR, ?_⟩
@@ -1048,23 +1067,21 @@ theorem step_sim (ev : Nat → Expr → EvalCtx → ValEnv → EvalM CountedResu
     simp only at ho r1
     obtain ⟨ho, hoc⟩ := ho
     subst ho
-    cases hinc : o1.isIncomplete with
-    | true =>
-      have e1 := KatLang.NeedControl.Memo.suspended_incomplete (ev a1) route recur a1 s1 u1 c1 o1 h1 hs hv1 hinc
-      have e2 := KatLang.NeedControl.Memo.suspended_incomplete (ev a2) route recur a2 s2 u2 c2 o1 h2 hs2 hv2 hinc
+    rcases EvalOutcome.incomplete_or_completed o1 with rfl | ⟨done, rfl⟩
+    · have e1 := KatLang.NeedControl.Memo.suspended_incomplete (ev a1) route recur a1 s1 u1 c1 h1 hs hv1
+      have e2 := KatLang.NeedControl.Memo.suspended_incomplete (ev a2) route recur a2 s2 u2 c2 h2 hs2 hv2
       show RunCorr HeapCorr _ t ((NeedDemand.step (ev a1) route recur a1).runState s1)
         ((NeedDemand.step (ev a2) route recur a2).runState s2)
       rw [e1, e2]
-      exact ⟨t1, x1, r1, rfl⟩
-    | false =>
-    have e1 := KatLang.NeedControl.Memo.suspended_retains_state (ev a1) route recur a1 s1 u1 c1 o1 h1 hs hv1 hinc
-    have e2 := KatLang.NeedControl.Memo.suspended_retains_state (ev a2) route recur a2 s2 u2 c2 o1 h2 hs2 hv2 hinc
+      exact ⟨t1, x1, r1, trivial⟩
+    have e1 := KatLang.NeedControl.Memo.suspended_retains_state (ev a1) route recur a1 s1 u1 c1 done h1 hs hv1
+    have e2 := KatLang.NeedControl.Memo.suspended_retains_state (ev a2) route recur a2 s2 u2 c2 done h2 hs2 hv2
     show RunCorr HeapCorr _ t ((NeedDemand.step (ev a1) route recur a1).runState s1)
       ((NeedDemand.step (ev a2) route recur a2).runState s2)
     rw [e1, e2]
     refine ⟨t1, x1, heap_modify t1 u1 u2 a1 a2 _ r1 (x1 _ ha)
       (state_update_corr t1 _ (fun v h => hoc v (by cases h; rfl))), ?_⟩
-    cases o1 with
+    cases done with
     | error e => rfl
     | ok v => exact ⟨rfl, hoc v rfl⟩
 

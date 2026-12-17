@@ -66,7 +66,7 @@ def agreesWithRefFree (x : EvalState) (a : Nat) : Bool :=
 def atFresh {α : Type} (setup : EvalM (α × Nat))
     (check : Nat → NeedPlan.CallShape → PlanRoute → EvalState → Bool) : Bool :=
   match setup.run EvalState.empty with
-  | .error _ => false
+  | .error _ | .incomplete => false
   | .ok ((_, a), s) =>
     match flight s a with
     | some (shape, r, x) => check a shape r x
@@ -109,7 +109,7 @@ def hasRefToSuspendedPlan (s : EvalState) : Bool :=
    reference despite containing no explicit META declaration. -/
 #guard match runResultWithState (.algorithmExpr loopOnlyRoot) with
   | .ok (v, s) => v == .atom 8 && !storedRefFreeB s && hasRefToSuspendedPlan s
-  | .error _ => false
+  | _ => false
 
 /- Entry checks alone do not exclude a user body that captures a call internally. -/
 #guard admissibleAndConservative (freshMeta (callN "UseRef" [.num 3]))

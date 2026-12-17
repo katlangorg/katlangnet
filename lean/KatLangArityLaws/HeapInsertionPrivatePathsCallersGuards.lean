@@ -41,8 +41,8 @@ structure ReadAt where
   a : Nat
   shape : NeedPlan.CallShape
   x : EvalState
-  produced : Except Error Result × EvalState
-  planned : Except Error Result × EvalState
+  produced : EvalOutcome Result × EvalState
+  planned : EvalOutcome Result × EvalState
 
 def readAt (c : EvalCtx) (target : Expr) : Option ReadAt :=
   let src := algoCall target [.num 0]
@@ -64,7 +64,7 @@ def ReadAt.ι (r : ReadAt) : Insertion :=
 
 /-- The outcome equation of `cread` at the flight with no record on entry. -/
 def ReadAt.agrees (r : ReadAt) : Bool :=
-  reprStr r.planned.1 == reprStr (shiftExcept (shiftResult r.σ) r.produced.1)
+  reprStr r.planned.1 == reprStr (shiftOutcome (shiftResult r.σ) r.produced.1)
 
 /-- The refused tail from production's state `so` under records `S`, at the tail insertion `ι`: production's run is
     the kind rejection at `so`, and the plan side's run, on the shifted value from `embedPaths ι S so`, is the same
@@ -74,8 +74,8 @@ def tailRefused (σ : Site) (ι : Insertion) (S : List PathCell) (so : EvalState
   let prod := (algorithmOfValue v (some args) c env).runState so
   let plan := (algorithmOfValue (shiftResult σ v) (some args) c env).runState (embedPaths ι S so)
   reprStr prod.1 ==
-      reprStr (Except.error (.typeMismatch (algorithmRequiresCallReferenceMessage v)) : Except Error CountedResult) &&
-    reprStr plan.1 == reprStr (shiftExcept (shiftCounted σ) prod.1) &&
+      reprStr (EvalOutcome.error (.typeMismatch (algorithmRequiresCallReferenceMessage v)) : EvalOutcome CountedResult) &&
+    reprStr plan.1 == reprStr (shiftOutcome (shiftCounted σ) prod.1) &&
     reprStr prod.2 == reprStr so && reprStr plan.2 == reprStr (embedPaths ι S so)
 
 /-! ## 1. The refused tail -/
@@ -91,8 +91,8 @@ def refusedKinds : List Result :=
 
 -- The message names the kind, and the shift does not change it.
 #guard reprStr ((algorithmOfValue (.bool true) (some []) ctxM []).runState EvalState.empty).1 ==
-  reprStr (Except.error (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true")
-    : Except Error CountedResult)
+  reprStr (EvalOutcome.error (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true")
+    : EvalOutcome CountedResult)
 #guard refusedKinds.all fun v =>
   algorithmRequiresCallReferenceMessage (shiftResult ⟨1, 2⟩ v) == algorithmRequiresCallReferenceMessage v
 
@@ -115,8 +115,8 @@ def sourceRead : Option ReadAt := readAt KatLang.PlanRouteBridgeGuards.ctx neste
 #guard match sourceRead with
   | some r =>
     reprStr ((algorithmOfValue (.callRef r.a) (some r.shape.args) r.shape.caller r.shape.values).runState r.x).1 !=
-      reprStr (Except.error (.typeMismatch (algorithmRequiresCallReferenceMessage (.callRef r.a)))
-        : Except Error CountedResult)
+      reprStr (EvalOutcome.error (.typeMismatch (algorithmRequiresCallReferenceMessage (.callRef r.a)))
+        : EvalOutcome CountedResult)
   | none => false
 
 /-! ## 2. The comparison receiver at the source flight -/
@@ -125,9 +125,9 @@ def sourceRead : Option ReadAt := readAt KatLang.PlanRouteBridgeGuards.ctx neste
   | some r =>
     -- the static resolution answers no algorithm and leaves the state
     (let head := (evalUnbounded (.resolveDotReceiver? nestedEq r.shape.caller)).runState r.x
-     reprStr head.1 == reprStr (Except.ok none : Except Error (Option Algorithm)) && reprStr head.2 == reprStr r.x) &&
+     reprStr head.1 == reprStr (EvalOutcome.ok none : EvalOutcome (Option Algorithm)) && reprStr head.2 == reprStr r.x) &&
     -- production's value is a Boolean; the plan side answers it, under the records the read leaves
-    reprStr r.produced.1 == reprStr (Except.ok (Result.bool true) : Except Error Result) &&
+    reprStr r.produced.1 == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result) &&
     r.agrees &&
     insertedPathsB r.ι (observedPaths r.produced.2) r.planned.2 r.produced.2 &&
     -- The read grew the empty entry record list. Each observed record names a cell born after entry.
@@ -140,20 +140,20 @@ def sourceRead : Option ReadAt := readAt KatLang.PlanRouteBridgeGuards.ctx neste
 def forged (k : Int) : Expr := eqE (.call (.resolve "M") [lst [tick], lst [.num k]]) (lst [.num 1])
 
 /-- Production's and the plan side's receiver-read outcomes at the forged flight. -/
-def forgedRead (k : Int) : Option (Except Error Result × Except Error Result × Bool) :=
+def forgedRead (k : Int) : Option (EvalOutcome Result × EvalOutcome Result × Bool) :=
   (readAt ctxM (forged k)).map fun r => (r.produced.1, r.planned.1, r.agrees)
 
-def cycleInM : Except Error Result := .error (.withContext "while evaluating call to M" .demandCycle)
+def cycleInM : EvalOutcome Result := .error (.withContext "while evaluating call to M" .demandCycle)
 
 -- `k = 3`: production's read reports the cycle, the plan side's completes with the Boolean.
 #guard match forgedRead 3 with
   | some (o, p, agrees) => !agrees && reprStr o == reprStr cycleInM &&
-      reprStr p == reprStr (Except.ok (Result.bool true) : Except Error Result)
+      reprStr p == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result)
   | none => false
 -- `k = 5`: the reverse.
 #guard match forgedRead 5 with
   | some (o, p, agrees) => !agrees && reprStr p == reprStr cycleInM &&
-      reprStr o == reprStr (Except.ok (Result.bool true) : Except Error Result)
+      reprStr o == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result)
   | none => false
 -- The five controls have equal receiver-read outcomes.
 #guard [0, 1, 2, 4, 6].all fun k => match forgedRead k with
@@ -171,7 +171,7 @@ def cycleInM : Except Error Result := .error (.withContext "while evaluating cal
       tailRefused r.σ (planInsertion r.x.needs.size r.a r.shape.callee r.shape.caller r.shape.values
           (.completed (receiverMemo r.σ (.ok v)))) (observedPaths r.produced.2) r.produced.2 v r.shape.args
         r.shape.caller r.shape.values
-    | .error _ => false
+    | _ => false
   | none => false
 
 set_option maxRecDepth 8192 in

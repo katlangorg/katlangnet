@@ -42,18 +42,18 @@ def decls : List (Ident × Algorithm) :=
 
 def program (rows : List Expr) : Expr := .algorithmExpr (algPrivate [] [] decls rows)
 
-def run (rows : List Expr) : Except Error Result := runResult (program rows)
+def run (rows : List Expr) : EvalOutcome Result := runResult (program rows)
 
-def heapSize (rows : List Expr) : Nat :=
-  match runResultWithState (program rows) with
-  | .ok (_, s) => s.needs.size
-  | .error _ => 0
+def sameHeapSize (left right : List Expr) : Bool :=
+  match runResultWithState (program left), runResultWithState (program right) with
+  | .ok (_, s), .ok (_, t) => s.needs.size == t.needs.size
+  | _, _ => false
 
-def valueIs (r : Except Error Result) (v : Result) : Bool :=
-  match r with | .ok value => value == v | .error _ => false
+def valueIs (r : EvalOutcome Result) (v : Result) : Bool :=
+  match r with | .ok value => value == v | _ => false
 
 /-- The outer frame and the inner error of a failed run. -/
-def frameOf (r : Except Error Result) : Option (String × String) :=
+def frameOf (r : EvalOutcome Result) : Option (String × String) :=
   match r with
   | .error (.withContext frame inner) => some (frame, reprStr inner)
   | _ => none
@@ -62,13 +62,13 @@ def frameOf (r : Except Error Result) : Option (String × String) :=
 
 #guard valueIs (run [dot (.num 5) "Inc" none]) (.atom 6)
 #guard valueIs (run [callN "Inc" [.num 5]]) (.atom 6)
-#guard heapSize [dot (.num 5) "Inc" none] == heapSize [callN "Inc" [.num 5]]
+#guard sameHeapSize [dot (.num 5) "Inc" none] [callN "Inc" [.num 5]]
 -- A computed value receiver is the ordinary first argument too.
 #guard valueIs (run [dot (add (.num 2) (.num 3)) "Inc" none]) (.atom 6)
 -- With extra arguments the receiver LEADS: `10.Sub(3)` is `Sub(10, 3)` = 7, never `Sub(3, 10)`.
 #guard valueIs (run [dot (.num 10) "Sub" (some [.num 3])]) (.atom 7)
 #guard valueIs (run [callN "Sub" [.num 10, .num 3]]) (.atom 7)
-#guard heapSize [dot (.num 10) "Sub" (some [.num 3])] == heapSize [callN "Sub" [.num 10, .num 3]]
+#guard sameHeapSize [dot (.num 10) "Sub" (some [.num 3])] [callN "Sub" [.num 10, .num 3]]
 
 /-! ## The same outcome AND the same final state, from one entry state -/
 
@@ -98,11 +98,11 @@ def writtenCount : Expr := callN "count" [.listLiteral [.num 1, .num 2]]
 
 #guard valueIs (run [dot (callN "Inc" [.num 0]) "repeat" (some [.num 3])]) (.atom 3)
 #guard valueIs (run [callN "repeat" [callN "Inc" [.num 0], .num 3]]) (.atom 3)
-#guard heapSize [dot (callN "Inc" [.num 0]) "repeat" (some [.num 3])] ==
-  heapSize [callN "repeat" [callN "Inc" [.num 0], .num 3]]
+#guard sameHeapSize [dot (callN "Inc" [.num 0]) "repeat" (some [.num 3])]
+  [callN "repeat" [callN "Inc" [.num 0], .num 3]]
 #guard valueIs (run [dot (callN "Step" [.num 0]) "while" none]) (.atom 3)
 #guard valueIs (run [callN "while" [callN "Step" [.num 0]]]) (.atom 3)
-#guard heapSize [dot (callN "Step" [.num 0]) "while" none] == heapSize [callN "while" [callN "Step" [.num 0]]]
+#guard sameHeapSize [dot (callN "Step" [.num 0]) "while" none] [callN "while" [callN "Step" [.num 0]]]
 
 /-! ## The route premise is computable and discriminating -/
 

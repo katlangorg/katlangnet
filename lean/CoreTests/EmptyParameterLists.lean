@@ -35,7 +35,7 @@ private def body (out : List Expr) : Algorithm := alg [] [] [] out
 private def clause (pattern : Pattern) (out : List Expr) : CondBranch :=
   { pattern := pattern, body := body out }
 
-private def run (props : List (Prod Ident Algorithm)) (out : List Expr) : Except Error Result :=
+private def run (props : List (Prod Ident Algorithm)) (out : List Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] props out))
 
 private def yields (props : List (Prod Ident Algorithm)) (out : List Expr) (expected : Result) : Bool :=

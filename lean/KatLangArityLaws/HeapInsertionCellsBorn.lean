@@ -101,10 +101,10 @@ def Asks (rec : EvalRec) (P : EvalCall → EvalState → Prop) {α : Type} : Dia
 open Classical in
 /-- `rec`, except that the request `c₀` from `s₀` is answered incomplete in the state `bad`. -/
 noncomputable def override (rec : EvalRec) (c₀ : EvalCall) (s₀ bad : EvalState) : EvalRec := fun c =>
-  ⟨fun s => if c = c₀ ∧ s = s₀ then (.error .fuelExhausted, bad) else (rec c).runState s⟩
+  ⟨fun s => if c = c₀ ∧ s = s₀ then (.incomplete, bad) else (rec c).runState s⟩
 
 theorem override_at (rec : EvalRec) (c₀ : EvalCall) (s₀ bad : EvalState) :
-    (override rec c₀ s₀ bad c₀).runState s₀ = (.error .fuelExhausted, bad) := by
+    (override rec c₀ s₀ bad c₀).runState s₀ = (.incomplete, bad) := by
   simp [override]
 
 theorem override_off (rec : EvalRec) (c₀ : EvalCall) (s₀ bad : EvalState) (c : EvalCall) (s : EvalState)
@@ -116,7 +116,7 @@ theorem override_off (rec : EvalRec) (c₀ : EvalCall) (s₀ bad : EvalState) (c
     dialogue return exactly that answer. -/
 theorem asks_or_stops (rec : EvalRec) (P : EvalCall → EvalState → Prop) {α : Type} :
     ∀ d : Dialogue α, Asks rec P d ∨
-      ∃ c₀ s₀, ¬ P c₀ s₀ ∧ ∀ bad, d.run (override rec c₀ s₀ bad) = (.error .fuelExhausted, bad)
+      ∃ c₀ s₀, ¬ P c₀ s₀ ∧ ∀ bad, d.run (override rec c₀ s₀ bad) = (.incomplete, bad)
   | .done _ => .inl trivial
   | .ask c s k => by
     by_cases hP : P c s
@@ -137,7 +137,7 @@ theorem asks_or_stops (rec : EvalRec) (P : EvalCall → EvalState → Prop) {α 
 /-- **EVERY REQUEST OF A BODY IS MADE INSIDE THE CONTRACT.** For a contract the body of `c` keeps on every outcome,
     whose postcondition refuses some state after an incomplete outcome. -/
 theorem Contract.asks (K : Contract) {C : EvalCall → Prop} (hbody : K.BodyAt C)
-    (hbad : ∀ c s, K.Pre c s → ∃ bad, ¬ K.Post c s (.error .fuelExhausted, bad))
+    (hbad : ∀ c s, K.Pre c s → ∃ bad, ¬ K.Post c s (.incomplete, bad))
     (rec : EvalRec) (hrec : K.Rec rec) (c : EvalCall) (s : EvalState) (hc : C c) (hpre : K.Pre c s) :
     Asks rec K.Pre (body c s) := by
   rcases asks_or_stops rec K.Pre (body c s) with ok | ⟨c₀, s₀, hn, hrun⟩
@@ -184,8 +184,8 @@ theorem completes_of_not_incomplete {n : Nat} {c : EvalCall} {s : EvalState}
     request made inside it: every entry of the ordered history at every fuel satisfies the precondition, and a
     completed run satisfies the postcondition. `hstay`: an answer may stop at once in its entry state. -/
 theorem Contract.history_entries (K : Contract) (hbody : K.Body)
-    (hbad : ∀ c s, K.Pre c s → ∃ bad, ¬ K.Post c s (.error .fuelExhausted, bad))
-    (hstay : ∀ c s, K.Pre c s → K.Post c s (.error .fuelExhausted, s)) :
+    (hbad : ∀ c s, K.Pre c s → ∃ bad, ¬ K.Post c s (.incomplete, bad))
+    (hstay : ∀ c s, K.Pre c s → K.Post c s (.incomplete, s)) :
     ∀ n c s, K.Pre c s →
       (∀ e ∈ (history (fun _ _ => false) n c s).entries, K.Pre e.call e.state) ∧
         (Completes (evalFuel n c) s → K.Post c s ((evalFuel n c).runState s)) := by
@@ -216,7 +216,7 @@ theorem Contract.history_entries (K : Contract) (hbody : K.Body)
     · have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
       have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
       rw [evalFuel_succ] at hne ⊢
-      by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+      by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
       · rw [normalize_of_incomplete _ s hraw] at hne
         exact absurd rfl hne
       · rw [normalize_of_complete _ s hraw]
@@ -689,6 +689,7 @@ theorem BSound.bind {α β : Type} {P : EvalState → Prop} {m : EvalM α} {f : 
     | ok a =>
       obtain ⟨vu, gu, ru⟩ := hf a t vt ⟨hp _ _ gt ps, rt a rfl⟩
       exact ⟨vu, gt.trans gu, ru⟩
+    | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 theorem BSound.pure {α : Type} {P : EvalState → Prop} {Q : α → EvalState → Prop} (x : α)
     (h : ∀ s, P s → Q x s) : BSound P (Pure.pure x : EvalM α) Q :=
@@ -714,11 +715,12 @@ theorem BSound.attempt {α : Type} {P : EvalState → Prop} {m : EvalM α} {Q : 
   intro s vs ps
   obtain ⟨v, g, r⟩ := hm s vs ps
   rw [HeapInsertionBinderExits.evalAttempt_run]
-  split
-  · exact ⟨v, g, fun _ h => by cases h⟩
-  · refine ⟨v, g, fun y hy x hx => ?_⟩
-    cases hy
-    exact r x hx
+  rcases hr : m.runState s with ⟨o, t⟩
+  rw [hr] at v g r
+  cases o with
+  | ok a => exact ⟨v, g, fun y hy x hx => by cases hy; cases hx; exact r a rfl⟩
+  | error e => exact ⟨v, g, fun y hy x hx => by cases hy; cases hx⟩
+  | incomplete => exact ⟨v, g, fun _ h => by cases h⟩
 
 /-- `withNestedMissingOutput` reframes an error and keeps every success and every state. -/
 theorem BSound.nested {α : Type} {P : EvalState → Prop} {m : EvalM α} {Q : α → EvalState → Prop}
@@ -1168,6 +1170,27 @@ theorem form_ordinary (spread spread' : NeedSupply.SpreadEval) (ctx : EvalCtx) (
       slot_ordinary spread' ctx env e (h e List.mem_cons_self),
       form_ordinary spread spread' ctx env rest (fun e' he' => h e' (List.mem_cons_of_mem _ he'))]
 
+/-- A supply of ordinary written arguments runs no recursive call, so it never ends incomplete. -/
+theorem form_ordinary_completes (spread : NeedSupply.SpreadEval) (ctx : EvalCtx) (env : ValEnv) :
+    ∀ (args : OutputBundle) (s : EvalState), (∀ e ∈ args, ∀ operand, e ≠ .sequenceSpread operand) →
+      ((NeedSupply.form spread ctx env args).runState s).1 ≠ .incomplete
+  | [], _, _ => nofun
+  | e :: rest, s, h => by
+    show ((NeedSupply.slot spread ctx env e >>= fun head => NeedSupply.form spread ctx env rest >>= fun tail =>
+        pure (head ++ tail)).runState s).1 ≠ .incomplete
+    rw [slot_ordinary spread ctx env e (h e List.mem_cons_self), EvalM.bind_runState, EvalM.bind_runState]
+    rcases AlgorithmProjectionLaws.supply_shape e ctx env s with ⟨err, he⟩ | ⟨a, t, ha, _⟩
+    · rw [he]; nofun
+    · rw [ha]
+      show ((NeedSupply.form spread ctx env rest >>= fun tail => pure ([(a, some e)] ++ tail)).runState t).1 ≠ .incomplete
+      have ih := form_ordinary_completes spread ctx env rest t (fun e' he' => h e' (List.mem_cons_of_mem _ he'))
+      rw [EvalM.bind_runState]
+      rcases hr : (NeedSupply.form spread ctx env rest).runState t with ⟨o, u⟩
+      rw [hr] at ih
+      cases o with
+      | ok _ | error _ => nofun
+      | incomplete => exact absurd rfl ih
+
 /-- **A BUILTIN CALL OVER WRITTEN ARGUMENTS REACHES ITS BINDER IN A BORN STATE.** The call
     `evalResolvedCallCounted (.builtin b) args ctx env …` is entered in a reached state `s`, with its caller valid
     in the heap (E-5's `CallPre`, which holds at every reached request: `public_entries_inv`) and its arguments and
@@ -1229,12 +1252,13 @@ theorem builtin_call_binder_born (b : Builtin) (metadata : SequenceBuiltinMetada
         fun rec => applyBuiltinCountedSequence_binder rec b metadata _ ctx env,
         ⟨suppliedArguments_valid hsrc.1, HeapAddressValidity.ValidCtx.mono hg.1 hpre.2.1⟩,
         fun k => probeFuel_evalUnbounded ht.born b _ k⟩
+    | incomplete => exact absurd (by rw [hr]) (form_ordinary_completes spread₀ ctx env args s hargs)
 
 /-! ## 9. Every reached request, given the per-body obligation -/
 
 /-- The combined contract refuses a state outside `Inv`. -/
 theorem bornContract_refuses (c : EvalCall) (s : EvalState) :
-    ¬ bornContract.Post c s (.error .fuelExhausted, outsideInv) :=
+    ¬ bornContract.Post c s (.incomplete, outsideInv) :=
   fun h => outsideInv_not_inv h.1.inv
 
 /-- **EVERY ENTRY OF A RUN IS REACHED**, given the per-body obligation of the combined contract on every call
@@ -1726,6 +1750,7 @@ theorem stageCallback_bsound {P : EvalState → Prop} (b : Builtin) (metadata : 
   cases o with
   | error _ => exact ⟨hs, Grows.refl s, fun _ h => by cases h⟩
   | ok _ => exact callbackCell_bsound b _ _ 0 hreq s hs hp
+  | incomplete => exact ⟨hs, Grows.refl s, fun _ h => by cases h⟩
 
 /-! ### The binding cell of a runtime-target alias -/
 

@@ -54,7 +54,7 @@ structure Ordered (K : Contract) : Prop where
 /-- **THE COMBINED JUDGMENT.** From the invariant state `s`: if the run of `m` completes, the run of
     `m'` is the same run, the exit state is invariant and extends `s`, and a success satisfies `Q`. -/
 def Agree (K : Contract) {α : Type} (s : EvalState) (m m' : EvalM α) (Q : α → EvalState → Prop) : Prop :=
-  K.inv s → (m.runState s).1 ≠ .error .fuelExhausted →
+  K.inv s → (m.runState s).1 ≠ .incomplete →
     m'.runState s = m.runState s ∧ K.inv (m.runState s).2 ∧ K.ext s (m.runState s).2 ∧
       ∀ x, (m.runState s).1 = .ok x → Q x (m.runState s).2
 
@@ -77,7 +77,7 @@ theorem Agree.error {α : Type} {s : EvalState} {Q : α → EvalState → Prop} 
 omit ho in
 /-- A computation that asks the answer nothing, from a one-run fact about it. -/
 theorem Agree.same {α : Type} {s : EvalState} {m : EvalM α} {Q : α → EvalState → Prop}
-    (h : K.inv s → (m.runState s).1 ≠ .error .fuelExhausted →
+    (h : K.inv s → (m.runState s).1 ≠ .incomplete →
       K.inv (m.runState s).2 ∧ K.ext s (m.runState s).2 ∧ ∀ x, (m.runState s).1 = .ok x → Q x (m.runState s).2) :
     Agree K s m m Q := fun hi hne => ⟨rfl, h hi hne⟩
 
@@ -101,12 +101,15 @@ theorem Agree.bind {α β : Type} {s : EvalState} {m m' : EvalM α} {f f' : α �
   | error e =>
     have hb : (m >>= f).runState s = (.error e, t) := by rw [bind_run, hrun]
     rw [hb] at hdone
-    have hne : e ≠ .fuelExhausted := fun he => hdone (by rw [he])
-    have hm' := hm hi (by rw [hrun]; exact fun h => hne (Except.error.inj h))
+    have hm' := hm hi (by rw [hrun]; nofun)
     rw [hrun] at hm'
     rw [hb]
     refine ⟨?_, hm'.2.1, hm'.2.2.1, fun _ hx => by cases hx⟩
     rw [bind_run, hm'.1]
+  | incomplete =>
+    have hb : (m >>= f).runState s = (.incomplete, t) := by rw [bind_run, hrun]
+    rw [hb] at hdone
+    exact absurd rfl hdone
   | ok a =>
     have hb : (m >>= f).runState s = (f a).runState t := by rw [bind_run, hrun]
     rw [hb] at hdone
@@ -131,20 +134,16 @@ theorem Agree.attempt {α : Type} {s : EvalState} {m m' : EvalM α} {Q : α → 
     Agree K s (evalAttempt m) (evalAttempt m') (fun r t => ∀ x, r = .ok x → Q x t) := by
   intro hi hdone
   rcases hrun : m.runState s with ⟨o, t⟩
-  cases hinc : o.isIncomplete with
-  | true =>
-    have hoe := Except.isIncomplete_eq_true hinc
-    subst hoe
-    rw [evalAttempt_runState_of_incomplete m s t hrun] at hdone
+  rcases EvalOutcome.incomplete_or_completed o with rfl | ⟨done, rfl⟩
+  · rw [evalAttempt_runState_of_incomplete m s t hrun] at hdone
     exact absurd rfl hdone
-  | false =>
-    have hne : o ≠ .error .fuelExhausted := by
-      intro h; subst h; cases hinc
-    have hm' := hm hi (by rw [hrun]; exact hne)
+  · have hm' := hm hi (by rw [hrun]; exact EvalOutcome.ofExcept_ne_incomplete done)
     rw [hrun] at hm'
-    rw [evalAttempt_runState_of_complete m s t o hrun hinc,
-      evalAttempt_runState_of_complete m' s t o hm'.1 hinc]
-    exact ⟨rfl, hm'.2.1, hm'.2.2.1, fun r hr => by cases hr; exact hm'.2.2.2⟩
+    rw [evalAttempt_runState_of_complete m s t done hrun,
+      evalAttempt_runState_of_complete m' s t done hm'.1]
+    refine ⟨rfl, hm'.2.1, hm'.2.2.1, fun r hr x hx => ?_⟩
+    cases hr
+    exact hm'.2.2.2 x (by rw [hx]; rfl)
 
 omit ho in
 /-- **THE LEAF: a recursive call.** Over an answer that keeps the contract, a call whose precondition

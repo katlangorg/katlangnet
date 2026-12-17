@@ -67,30 +67,30 @@ theorem suppliedBy_bind {m : EvalM α} {f : View → α → EvalM β} :
       cases h
       rw [EvalM.bind_runState, hm]
       exact hs mark
+  · refine ⟨fun h => absurd (fun mark => ?_) (not_every_mark (α := β) (.incomplete, t)), ?_⟩
+    · have := h mark
+      rw [EvalM.bind_runState, hm] at this
+      exact this
+    · rintro ⟨_, _, h, _⟩; cases h
 
 /-- Reframing a failure neither makes nor hides a stop. -/
-private theorem reframed_stopped {g : Error → Error} (hg : ∀ e, g e = .fuelExhausted → e = .fuelExhausted)
-    {m : EvalM α} {mark : EvalState} :
+private theorem reframed_stopped {g : Error → Error} {m : EvalM α} {mark : EvalState} :
     (evalAttempt m >>= fun r => match r with
       | .ok a => pure a
-      | .error e => (.error (g e) : EvalM α)).runState s = (.error .fuelExhausted, mark) ↔
-      m.runState s = (.error .fuelExhausted, mark) := by
+      | .error e => (.error (g e) : EvalM α)).runState s = (.incomplete, mark) ↔
+      m.runState s = (.incomplete, mark) := by
   rw [EvalM.bind_runState]
-  rcases h : m.runState s with ⟨e | a, t⟩
-  · by_cases he : e = .fuelExhausted
-    · subst he; rw [evalAttempt_runState_of_incomplete m s t h]
-    · have hc : (Except.error e : Except Error α).isIncomplete = false := by
-        cases e <;> first | rfl | exact absurd rfl he
-      rw [evalAttempt_runState_of_complete m s t _ h hc]
-      refine ⟨fun h => absurd (hg e ?_) he, fun h => absurd (by cases h; rfl) he⟩
-      exact Except.error.inj (congrArg Prod.fst h)
-  · rw [evalAttempt_runState_of_complete m s t _ h rfl]
+  rcases h : m.runState s with ⟨e | a | _, t⟩
+  · rw [evalAttempt_runState_of_complete m s t (.error e) h]
     exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
+  · rw [evalAttempt_runState_of_complete m s t (.ok a) h]
+    exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
+  · rw [evalAttempt_runState_of_incomplete m s t h]
 
 private theorem withCtx_stopped {message : String} {m : EvalM α} {mark : EvalState} :
-    (withCtx message m).runState s = (.error .fuelExhausted, mark) ↔
-      m.runState s = (.error .fuelExhausted, mark) :=
-  reframed_stopped (g := Error.withContext message) (fun _ h => by cases h)
+    (withCtx message m).runState s = (.incomplete, mark) ↔
+      m.runState s = (.incomplete, mark) :=
+  reframed_stopped (g := Error.withContext message)
 
 /-- A context frame neither hides nor adds an operand. -/
 theorem suppliedBy_withCtx {message : String} {f : View → EvalM α} :
@@ -100,8 +100,7 @@ theorem suppliedBy_withCtx {message : String} {f : View → EvalM α} :
 /-- Nor does the marking of a nested missing output, which encloses every builtin arm. -/
 theorem suppliedBy_nested {f : View → EvalM α} :
     SuppliedBy (fun view => withNestedMissingOutput (f view)) s v ↔ SuppliedBy f s v :=
-  forall_congr' fun _ => reframed_stopped (g := Error.nestMissingOutput) (fun e h => by
-    cases e <;> first | rfl | cases h | (rename_i o; cases o <;> cases h))
+  forall_congr' fun _ => reframed_stopped (g := Error.nestMissingOutput)
 
 /-- The operand is supplied by a computation whose checks form a dialogue, or the breakpoint leaves its
     production outcome unchanged. -/
@@ -136,7 +135,7 @@ variable {α : Type} {s : EvalState} {v : Result}
 /-- A test of the value `w`: it checks `w` first, returns its truth value without touching the state, and fails
     where there is none. -/
 structure Tests (test : View → EvalM Bool) (w : Result) : Prop where
-  stops : ∀ mark s, (test (stopAt w mark)).runState s = (.error .fuelExhausted, mark)
+  stops : ∀ mark s, (test (stopAt w mark)).runState s = (.incomplete, mark)
   reads : ∀ view, view w = live w → test view = test live
   accepts : ∀ b s, Result.asBool? w = some b → (test live).runState s = (.ok b, s)
   rejects : ∀ s, Result.asBool? w = none → ∃ e, (test live).runState s = (.error e, s)
@@ -348,15 +347,13 @@ variable {rec : EvalRec} {ctx : EvalCtx} {env : ValEnv} {s : EvalState} {v : Res
 
 private theorem attempt_ok {α : Type} {m : EvalM α} {r : α} {t : EvalState} :
     (evalAttempt m).runState s = (.ok (.ok r), t) ↔ m.runState s = (.ok r, t) := by
-  rcases hm : m.runState s with ⟨e | a, t'⟩
-  · refine ⟨fun h => ?_, fun h => (by cases h)⟩
-    by_cases he : e = .fuelExhausted
-    · subst he; rw [evalAttempt_runState_of_incomplete m s t' hm] at h; cases h
-    · have hc : (Except.error e : Except Error α).isIncomplete = false := by
-        cases e <;> first | rfl | exact absurd rfl he
-      rw [evalAttempt_runState_of_complete m s t' _ hm hc] at h; cases h
-  · rw [evalAttempt_runState_of_complete m s t' _ hm rfl]
+  rcases hm : m.runState s with ⟨e | a | _, t'⟩
+  · rw [evalAttempt_runState_of_complete m s t' (.error e) hm]
+    exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
+  · rw [evalAttempt_runState_of_complete m s t' (.ok a) hm]
     exact ⟨fun h => (by cases h; rfl), fun h => (by cases h; rfl)⟩
+  · rw [evalAttempt_runState_of_incomplete m s t' hm]
+    exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
 
 private theorem attempt_frame_ok {α : Type} {message : String} {m : EvalM α} {r : α} {t : EvalState} :
     (evalAttempt (withCtx message m)).runState s = (.ok (.ok r), t) ↔ m.runState s = (.ok r, t) := by
@@ -368,6 +365,7 @@ private theorem attempt_frame_ok {α : Type} {message : String} {m : EvalM α} {
   · cases a with
     | error e => exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
     | ok a => exact ⟨fun h => (by cases h; rfl), fun h => (by cases h; rfl)⟩
+  · exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
 
 /-- The loop of a `filter` step: the callback's value for the first item, then, if it was a Boolean, the rest. -/
 theorem filterLoop_operand {predicate : Algorithm} {index : Nat} {item : CountedResult}
@@ -512,6 +510,7 @@ private theorem discovered_row {form : Expr → EvalM (List Result)} : ∀ {rows
         obtain ⟨e', he, hd⟩ := discovered_row h
         exact ⟨e', List.mem_cons_of_mem _ he, hd⟩
       | cons x xs => cases h; exact ⟨e, List.mem_cons_self, s, hf⟩
+    · rw [hf] at h; cases h
 
 /-- **A `while` step body** checks the last item of one of its formed rows. -/
 theorem while_operand {a : Algorithm} (h : Supplied rec (.whileVerdictSlots a ctx env) s v) :

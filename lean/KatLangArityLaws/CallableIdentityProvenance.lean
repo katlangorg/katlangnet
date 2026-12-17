@@ -218,7 +218,7 @@ theorem production_head_walk_success_aligned
     (hd : ModelSuccessAligned M) :
     ∃ w t, walkHead M ps cells family = some w ∧
       runEval (bindNeedPatterns (NeedChannels.shell ev route demand written) ps cells family) s
-        = (w.1.map (Option.map NeedBindState.bound), t) ∧
+        = (.ofExcept (w.1.map (Option.map NeedBindState.bound)), t) ∧
       ProdRel w.2.1 t ∧ ∀ addresses : List Nat, CallableTransOn (addresses.map (contrib w.2.1.obs)) := by
   obtain ⟨w, t, hw, ht, hr⟩ := production_head_walk ev route demand written M s ps cells family hs hp hf
   exact ⟨w, t, hw, ht, hr, fun addresses =>
@@ -245,7 +245,7 @@ theorem production_head_walk_follows (T : PresenceTable)
     (hd : ModelFollows T M) :
     ∃ w t, walkHead M ps cells family = some w ∧
       runEval (bindNeedPatterns (NeedChannels.shell ev route demand written) ps cells family) s
-        = (w.1.map (Option.map NeedBindState.bound), t) ∧
+        = (.ofExcept (w.1.map (Option.map NeedBindState.bound)), t) ∧
       ProdRel w.2.1 t ∧ ∀ addresses : List Nat, CallableTransOn (addresses.map (contrib w.2.1.obs)) :=
   production_head_walk_success_aligned ev route demand written M s ps cells family hs hp hf
     (model_success_aligned_of_follows T M hd)
@@ -294,11 +294,10 @@ theorem publication_heap_follows (T : PresenceTable)
     (s t : EvalState) (cell : NeedCell) (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hu : cell.callable = .unprojected)
     (hr : (project cell.suspension).runState
-      (NeedControl.Projection.setCallable a .projecting s) = (outcome, t))
-    (hcomplete : outcome.isIncomplete = false)
+      (NeedControl.Projection.setCallable a .projecting s) = (.ofExcept outcome, t))
     (ht : HeapFollows T t) (ho : ∀ alg, outcome = .ok (some alg) → Follows T alg) :
     HeapFollows T ((NeedProjection.step project a).runState s).2 := by
-  rw [NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hu hr hcomplete]
+  rw [NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hu hr]
   apply heapFollows_setCallable T t a _ ht
   intro alg h
   cases h

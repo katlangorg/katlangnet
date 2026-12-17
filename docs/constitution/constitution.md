@@ -7559,8 +7559,6 @@ A, A, R, R, randomInt(0, 1000)
 
 ### RUN-03 — Runtime protection is host policy: it may stop a run, never redefine it
 
-*Open: Q-82 — whether Lean's incomplete outcome stays a constructor of `Error`. It is no resource limit and no language error, and no C# kind corresponds to it.*
-
 - **An encountered resource-limit failure is terminal for the run.** A host limit can prevent a result. It can never turn one successful value into another.
 - Nothing evaluates after the refusal. No later argument, callee body, iteration, output row, memo read, CALLABLE projection, random draw or host operation runs. Neither forwarding, an arity verdict, an earlier ordinary failure nor a consumer’s choice can absorb or replace it.
 - A demanded cell keeps the refusal as its terminal completion, and the run retains the error. The cell never restarts (NEED-02, NEED-09).
@@ -7596,6 +7594,7 @@ A, A, R, R, randomInt(0, 1000)
 
 **Qualifications**
 - These examples illustrate different amounts of stack headroom. For `A = A.string` / `A`, a synchronous route reaching the depth limit gives `EvaluationDepthExceeded`, while an asynchronous route reaching the stack backstop first gives `EvaluationStackExhausted`. For `F(x) = if(x < 40, F(x + 1), x)` / `F(0)`, a synchronous run with enough stack gives `40`, while a non-suspending asynchronous route can stop with `EvaluationStackExhausted`. Neither outcome is tied to a route.
+- **Incomplete evaluation in Lean is no failure.** Lean has no resource limit. One attempt of its evaluator core runs at a fuel, a proof index that no program or host can observe. Lean represents incomplete evaluation separately from language errors. A completed evaluation produces a value or an ordinary error. Incompletion means that the current evaluation attempt established neither. Increasing fuel preserves every completed outcome and its final state. Incompletion at a finite fuel establishes no claim of divergence. Lean fuel has no corresponding KatLang error or C# resource limit.
 - The per-collection limit also bounds the flat numeric projection a host requests from a successful result, and it can refuse only that request (Q-40, [RUN-06](#law-run-06)). A refused request is an answer to the host, like display overflow, and never an evaluation failure.
 - Source-processing limits are not among the resource-limit kinds. Per-source and aggregate length, module count, import depth and module-elaboration stack protection stay host and source policy, under the source-admission law above.
 
@@ -8182,7 +8181,7 @@ F(x) = x, x
 **Qualifications**
 - The public-failure checks distinguish success, dynamic failure and parse rejection, and shared payload guards exist for reviewed fields. Exact messages and frames, host limits and universal demand traces stay outside this observation.
 - The category collapse also hides C#-only arity variants (`EvalError.VariadicArityMismatch` maps to `arity`).
-- A non-terminating program has no Lean result: the Lean evaluator has no budget, and its internal incomplete outcome is never a compiled run's result. In C# such a run ends in a resource-limit error whose kind depends on the path. That outcome lies outside the correspondence (RUN-03).
+- A non-terminating program has no Lean result: the Lean evaluator has no budget, and a compiled run never returns an incomplete outcome. An incomplete attempt is no error and satisfies no neutral observation ([RUN-03](#law-run-03)). In C# such a run ends in a resource-limit error whose kind depends on the path. That outcome lies outside the correspondence (RUN-03).
 
 **Examples**
 

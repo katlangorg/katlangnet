@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -122,7 +122,7 @@ def truthIfCall (cond : KatLang.Expr) : KatLang.Expr :=
 
 def ifConditionRejected (cond : KatLang.Expr) (description : String) : Bool :=
   match runFlat (truthIfCall cond) with
-  | Except.error err => innermostIsBooleanRequired "if condition" description err
+  | EvalOutcome.error err => innermostIsBooleanRequired "if condition" description err
   | _ => false
 
 #guard ifConditionRejected (.listLiteral [.num 1]) "a list value with 1 element: [1]"
@@ -149,7 +149,7 @@ def ifConditionRejected (cond : KatLang.Expr) (description : String) : Bool :=
 -- boundary normalizes away exactly as it does for numbers.
 def ifSelects (cond : KatLang.Expr) (expected : Int) : Bool :=
   match runFlat (truthIfCall cond) with
-  | Except.ok [value] => value == expected
+  | EvalOutcome.ok [value] => value == expected
   | _ => false
 
 #guard ifSelects (.boolLiteral true) 10
@@ -170,7 +170,7 @@ def ifSelects (cond : KatLang.Expr) (expected : Int) : Bool :=
 -- `[1, 2, 3]` constructs ONE exact list value.
 def listLiteralConstructsExactValue : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [.num 1, .num 2, .num 3]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
   | _ => false
 
 #guard listLiteralConstructsExactValue
@@ -179,11 +179,11 @@ def listLiteralConstructsExactValue : Bool :=
 -- erasure and no empty-nesting collapse applies to list structure.
 def listExactnessPreserved : Bool :=
   (match runResult (.algorithmExpr (alg [] [] [] [.listLiteral []])) with
-   | Except.ok (Result.listValue []) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [.num 7]])) with
-   | Except.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 7]) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [.listLiteral [.num 7]]])) with
-   | Except.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.listValue [Result.atom 7]]) => true | _ => false)
 
 #guard listExactnessPreserved
 
@@ -214,7 +214,7 @@ def listEqualityIsKindExact : Bool :=
 -- A non-spread `()` element stays one visible list element.
 def listKeepsVisibleEmptyElement : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [.num 1, .emptySequence 0, .num 2]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.sequenceValue [], Result.atom 2]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.sequenceValue [], Result.atom 2]) => true
   | _ => false
 
 #guard listKeepsVisibleEmptyElement
@@ -226,7 +226,7 @@ def spreadCaptureConvertsListToSequence : Bool :=
     [("A", alg [] [] [] [.listLiteral [.num 1, .num 2, .num 3]]),
      ("B", alg [] [] [] [sequenceSpread (.resolve "A")])]
     [.resolve "B"])) with
-  | Except.ok (Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3]) => true
   | _ => false
 
 #guard spreadCaptureConvertsListToSequence
@@ -236,13 +236,13 @@ def spreadCaptureConvertsListToSequence : Bool :=
 def listSpreadEdgeCasesOpenOneBoundary : Bool :=
   (match runResult (.algorithmExpr (algPrivate [] []
       [("A", alg [] [] [] [.listLiteral []])] [sequenceSpread (.resolve "A")])) with
-   | Except.ok (Result.sequenceValue []) => true | _ => false) &&
+   | EvalOutcome.ok (Result.sequenceValue []) => true | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] []
       [("A", alg [] [] [] [.listLiteral [.num 7]])] [sequenceSpread (.resolve "A")])) with
-   | Except.ok (Result.atom 7) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 7) => true | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] []
       [("A", alg [] [] [] [.listLiteral [.listLiteral [.num 7]]])] [sequenceSpread (.resolve "A")])) with
-   | Except.ok (Result.listValue [Result.atom 7]) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue [Result.atom 7]) => true | _ => false)
 
 #guard listSpreadEdgeCasesOpenOneBoundary
 
@@ -252,7 +252,7 @@ def listLiteralSpreadElements : Bool :=
   match runResult (.algorithmExpr (algPrivate [] []
     [("A", alg [] [] [] [.num 1, .num 2, .num 3])]
     [.listLiteral [.num 0, sequenceSpread (.resolve "A"), .num 4]])) with
-  | Except.ok (Result.listValue
+  | EvalOutcome.ok (Result.listValue
       [Result.atom 0, Result.atom 1, Result.atom 2, Result.atom 3, Result.atom 4]) => true
   | _ => false
 
@@ -262,10 +262,10 @@ def listLiteralSpreadElements : Bool :=
 def emptyListSpreadIsNeutralInListLiteral : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
       [.listLiteral [.num 1, sequenceSpread (.listLiteral []), .num 2]])) with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.listLiteral [.num 1, .listLiteral [], .num 2]])) with
-   | Except.ok (Result.listValue [Result.atom 1, Result.listValue [], Result.atom 2]) => true
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.listValue [], Result.atom 2]) => true
    | _ => false)
 
 #guard emptyListSpreadIsNeutralInListLiteral
@@ -276,7 +276,7 @@ def callPreservesListBoundary : Bool :=
     [("F", alg ["a"] [] [] [.param "a"]),
      ("A", alg [] [] [] [.listLiteral [.num 1, .num 2]])]
     [.call (.resolve "F") [.resolve "A"]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
   | _ => false
 
 #guard callPreservesListBoundary
@@ -312,7 +312,7 @@ def mixedVariadicCallKeepsLoneListWhole : Bool :=
         [.param "first"]),
      ("A", alg [] [] [] [.listLiteral [.num 1, .num 2]])]
     [.call (.resolve "F") [.resolve "A"]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
   | _ => false
 
 #guard mixedVariadicCallKeepsLoneListWhole
@@ -341,7 +341,7 @@ def listCollectingCaptureCollectsExactList : Bool :=
   match runResult (.algorithmExpr (algPrivate [] []
     [("d", alg [] [] [] [.listLiteral [.num 1, .num 2, .num 3]])]
     [.call helper [.resolve "d"]])) with
-  | Except.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 2, Result.atom 3]) => true
   | _ => false
 
 #guard listCollectingCaptureCollectsExactList
@@ -354,7 +354,7 @@ def deconstructionDoesNotOpenListRecursively : Bool :=
   match runResult (.algorithmExpr (algPrivate [] []
     [("d", alg [] [] [] [.listLiteral [.listLiteral [.num 1, .num 2], .num 3]])]
     [.call helper [.resolve "d"]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
   | _ => false
 
 #guard deconstructionDoesNotOpenListRecursively
@@ -379,7 +379,7 @@ def builtinSiblingListsCountAsItems : Bool :=
     [2] &&
   (match runResult (.algorithmExpr (alg [] [] []
     [.call (.resolve "count") [.listLiteral [], .listLiteral []]])) with
-   | Except.error err => innermostIsArityMismatch 1 2 err
+   | EvalOutcome.error err => innermostIsArityMismatch 1 2 err
    | _ => false)
 
 #guard builtinSiblingListsCountAsItems
@@ -400,11 +400,11 @@ def builtinNestedListStaysOneItem : Bool :=
 def builtinSpreadListFollowsFixedArity : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
     [.call (.resolve "count") [sequenceSpread (.listLiteral [.num 1, .num 2, .num 3])]])) with
-   | Except.error err => innermostIsArityMismatch 1 3 err
+   | EvalOutcome.error err => innermostIsArityMismatch 1 3 err
    | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
     [.call (.resolve "sum") [sequenceSpread (.listLiteral [.num 1, .num 2, .num 3])]])) with
-   | Except.error err => innermostIsArityMismatch 1 3 err
+   | EvalOutcome.error err => innermostIsArityMismatch 1 3 err
    | _ => false) &&
   expectFlat (runFlat (.algorithmExpr (alg [] [] []
     [.call (.resolve "count") [.capture [sequenceSpread (.listLiteral [.num 1, .num 2, .num 3])]]]))) [3]
@@ -418,7 +418,7 @@ def indexingPreservesSelectedList : Bool :=
   match runResult (.algorithmExpr (algPrivate [] []
     [("A", alg [] [] [] [.capture [.num 0, .listLiteral [.num 1, .num 2]]])]
     [.index (.resolve "A") [.num 1]])) with
-  | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
+  | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true
   | _ => false
 
 #guard indexingPreservesSelectedList
@@ -429,16 +429,16 @@ def indexingPreservesSelectedList : Bool :=
 def listIndexingSelectsElement : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2, .num 3]) [.num 0]])) with
-   | Except.ok (Result.atom 1) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 1) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2, .num 3]) [.num 1]])) with
-   | Except.ok (Result.atom 2) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 2) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2, .num 3]) [.num 2]])) with
-   | Except.ok (Result.atom 3) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 3) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 7]) [.num 0]])) with
-   | Except.ok (Result.atom 7) => true | _ => false)
+   | EvalOutcome.ok (Result.atom 7) => true | _ => false)
 
 #guard listIndexingSelectsElement
 
@@ -448,10 +448,10 @@ def listIndexingNestedElementStaysList : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral
         [.listLiteral [.num 1, .num 2], .listLiteral [.num 3, .num 4]]) [.num 0]])) with
-   | Except.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
+   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.atom 2]) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.listLiteral []]) [.num 0]])) with
-   | Except.ok (Result.listValue []) => true | _ => false)
+   | EvalOutcome.ok (Result.listValue []) => true | _ => false)
 
 #guard listIndexingNestedElementStaysList
 
@@ -460,7 +460,7 @@ def listIndexingChainedSelectsOneLevelAtATime : Bool :=
   match runResult (.algorithmExpr (alg [] [] []
     [.index (.index (.listLiteral
       [.listLiteral [.num 1, .num 2], .listLiteral [.num 3, .num 4]]) [.num 1]) [.num 0]])) with
-  | Except.ok (Result.atom 3) => true
+  | EvalOutcome.ok (Result.atom 3) => true
   | _ => false
 
 #guard listIndexingChainedSelectsOneLevelAtATime
@@ -500,22 +500,22 @@ def listIndexingSequenceElementIsOneValue : Bool :=
 def listIndexingOutOfRangeIsBadIndex : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral []) [.num 0]])) with
-   | Except.error err => innermostIsBadIndex err | _ => false) &&
+   | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2]) [.num 2]])) with
-   | Except.error err => innermostIsBadIndex err | _ => false) &&
+   | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2]) [.num 100]])) with
-   | Except.error err => innermostIsBadIndex err | _ => false) &&
+   | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2]) [.num (-1)]])) with
-   | Except.error err => innermostIsBadIndex err | _ => false) &&
+   | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2, .num 3]) [.num 3000000000]])) with
-   | Except.error err => innermostIsBadIndex err | _ => false) &&
+   | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.capture [.num 1, .num 2, .num 3]) [.num 3000000000]])) with
-   | Except.error err => innermostIsBadIndex err | _ => false)
+   | EvalOutcome.error err => innermostIsBadIndex err | _ => false)
 
 #guard listIndexingOutOfRangeIsBadIndex
 
@@ -526,11 +526,11 @@ def listIndexingOutOfRangeIsBadIndex : Bool :=
 def listIndexingSelectorValidationUnchanged : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2]) [.listLiteral [.num 0]]])) with
-   | Except.error err => innermostIsTypeMismatch "Expected a number, got a list value with 1 element: [0]" err
+   | EvalOutcome.error err => innermostIsTypeMismatch "Expected a number, got a list value with 1 element: [0]" err
    | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.listLiteral [.num 1, .num 2]) [.stringLiteral "0"]])) with
-   | Except.error err => innermostIsTypeMismatch "Expected a number, got a string" err | _ => false)
+   | EvalOutcome.error err => innermostIsTypeMismatch "Expected a number, got a string" err | _ => false)
 
 #guard listIndexingSelectorValidationUnchanged
 
@@ -689,13 +689,13 @@ def openExprNameRendersIndexSourceFaithfully : Bool :=
 def listIndexingBuiltinResultsDirectlyIndexable : Bool :=
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.call (.resolve "range") [.num 1, .num 3]) [.num 2]])) with
-   | Except.ok (Result.atom 3) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 3) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.dotCall (.listLiteral [.num 3, .num 1, .num 2]) "order" none) [.num 0]])) with
-   | Except.ok (Result.atom 1) => true | _ => false) &&
+   | EvalOutcome.ok (Result.atom 1) => true | _ => false) &&
   (match runResult (.algorithmExpr (alg [] [] []
       [.index (.call (.resolve "take") [.listLiteral [.num 1, .num 2, .num 3], .num 2]) [.num 1]])) with
-   | Except.ok (Result.atom 2) => true | _ => false)
+   | EvalOutcome.ok (Result.atom 2) => true | _ => false)
 
 #guard listIndexingBuiltinResultsDirectlyIndexable
 
@@ -717,7 +717,7 @@ def stackedSpreadAgreesWithGroupedCompositionalForm : Bool :=
     let grouped := runResult (program value
       (.sequenceSpread (.capture [.sequenceSpread (.resolve "A")])))
     match stacked, grouped with
-    | Except.ok s, Except.ok g => s == g && s == expected
+    | EvalOutcome.ok s, EvalOutcome.ok g => s == g && s == expected
     | _, _ => false
   agrees (.listLiteral [.listLiteral [.num 7]]) (Result.atom 7) &&
   agrees (.listLiteral [.listLiteral [.num 1, .num 2]])
@@ -743,7 +743,7 @@ def stackedSpreadMultiItemFixedPoint : Bool :=
   let grouped := runResult (multiA
     (.sequenceSpread (.capture [.sequenceSpread (.resolve "A")])))
   match stacked, grouped with
-  | Except.ok s, Except.ok g =>
+  | EvalOutcome.ok s, EvalOutcome.ok g =>
       s == g &&
       s == Result.sequenceValue
         [Result.listValue [Result.atom 1, Result.atom 2],
@@ -759,7 +759,7 @@ def stackedSpreadMixedSupplyStaysUnopened : Bool :=
   match runResult (.algorithmExpr (algPrivate [] []
       [("A", alg [] [] [] [.listLiteral [.listLiteral [.num 1, .num 2], .num 3]])]
       [.sequenceSpread (.sequenceSpread (.resolve "A"))])) with
-  | Except.ok r =>
+  | EvalOutcome.ok r =>
       r == Result.sequenceValue [Result.listValue [Result.atom 1, Result.atom 2], Result.atom 3]
   | _ => false
 

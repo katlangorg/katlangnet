@@ -52,11 +52,11 @@ open KatLang.HeapInsertionPendingStagesGuards (producedStep plannedStep inserted
 
 /-- The binder's answer before insertion. -/
 def producedBind (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
-    Except Error BoundSequenceBuiltinArguments :=
+    EvalOutcome BoundSequenceBuiltinArguments :=
   ((bindSequenceBuiltinArguments b (metadataOf b) as EvalCtx.empty).runState st).1
 
 def plannedBind (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
-    Except Error BoundSequenceBuiltinArguments :=
+    EvalOutcome BoundSequenceBuiltinArguments :=
   ((bindSequenceBuiltinArguments b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι st)).1
 
 def cellArgs (cells : List Nat) : List ResolvedArgumentAlgorithm :=
@@ -70,7 +70,7 @@ def heapOf (cells : List NeedCell) : EvalState := { needs := (planCell :: cells)
 /-- With plan cell zero, every insertion base from one through the entry heap size satisfies the size bounds. -/
 def insertionBases (st : EvalState) : List Nat := List.range' 1 st.needs.size
 
-def okValue (v : Result) : String := reprStr (Except.ok (v, 1) : Except Error CountedResult)
+def okValue (v : Result) : String := reprStr (EvalOutcome.ok (v, 1) : EvalOutcome CountedResult)
 
 /-! ## The ordinary alternative -/
 
@@ -151,9 +151,9 @@ def viewHeap : EvalState :=
     ready (.argView 1)]
 
 #guard reprStr (producedBind .countBuiltin viewHeap (cellArgs [2])) ==
-  reprStr (Except.ok (.argumentView 1) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.argumentView 1) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard reprStr (plannedBind (insertionAt 1) .countBuiltin viewHeap (cellArgs [2])) ==
-  reprStr (Except.ok (.argumentView 2) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.argumentView 2) : EvalOutcome BoundSequenceBuiltinArguments)
 -- `count` prepares the supply (two cells) and demands no argument; `first` and `last` demand one.
 #guard reprStr (producedStep .countBuiltin viewHeap (cellArgs [2])).1 == okValue (.atom 2)
 #guard (producedStep .countBuiltin viewHeap (cellArgs [2])).2.needs.size == 5
@@ -169,9 +169,9 @@ def sliceHeap : EvalState :=
   heapOf [ready (.atom 10), ready (.atom 20), { suspension := .collector [1, 2] }, ready (.atom 1)]
 
 #guard reprStr (producedBind .takeBuiltin sliceHeap (cellArgs [3, 4])) ==
-  reprStr (Except.ok (.retainedSlice [1, 2] [.wholeNumber 1]) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.retainedSlice [1, 2] [.wholeNumber 1]) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard reprStr (plannedBind (insertionAt 2) .takeBuiltin sliceHeap (cellArgs [3, 4])) ==
-  reprStr (Except.ok (.retainedSlice [1, 3] [.wholeNumber 1]) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.retainedSlice [1, 3] [.wholeNumber 1]) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard reprStr (producedStep .countBuiltin sliceHeap (cellArgs [3])).1 == okValue (.atom 2)
 #guard reprStr (producedStep .firstBuiltin sliceHeap (cellArgs [3])).1 == okValue (.atom 10)
 #guard reprStr (producedStep .lastBuiltin sliceHeap (cellArgs [3])).1 == okValue (.atom 20)
@@ -185,9 +185,9 @@ def sliceHeap : EvalState :=
 -- The arity refusal, nothing read; a failing collection demand, recorded in its cell on both sides.
 def badHeap : EvalState := heapOf [{ suspension := .expression (resolve "nope") EvalCtx.empty [] }]
 #guard reprStr (producedStep .countBuiltin takeHeap (cellArgs [2, 3])).1 ==
-  reprStr (Except.error (Error.arityMismatch 1 2) : Except Error CountedResult)
+  reprStr (EvalOutcome.error (Error.arityMismatch 1 2) : EvalOutcome CountedResult)
 #guard reprStr (producedStep .distinctBuiltin badHeap (cellArgs [1])).1 ==
-  reprStr (Except.error (Error.unknownName "nope") : Except Error CountedResult)
+  reprStr (EvalOutcome.error (Error.unknownName "nope") : EvalOutcome CountedResult)
 #guard (insertionBases takeHeap).all fun base => insertedStep (insertionAt base) .countBuiltin takeHeap (cellArgs [2, 3])
 #guard (insertionBases badHeap).all fun base => insertedStep (insertionAt base) .distinctBuiltin badHeap (cellArgs [1])
 #guard match ((producedStep .distinctBuiltin badHeap (cellArgs [1])).2.needs[1]?).map NeedCell.state with
@@ -222,7 +222,7 @@ def nestedHeap : EvalState :=
   okValue (.listValue [.listValue [.listValue [.atom 7]]])
 #guard (insertionBases nestedHeap).all fun base =>
   reprStr (plannedStep (insertionAt base) .distinctBuiltin nestedHeap (cellArgs [3])).1 ==
-    reprStr (shiftExcept (shiftCounted (insertionAt base).site) (producedStep .distinctBuiltin nestedHeap (cellArgs [3])).1)
+    reprStr (shiftOutcome (shiftCounted (insertionAt base).site) (producedStep .distinctBuiltin nestedHeap (cellArgs [3])).1)
 #guard !insertedStep (insertionAt 1) .distinctBuiltin nestedHeap (cellArgs [3])
 #guard [2, 3, 4].all fun base => insertedStep (insertionAt base) .distinctBuiltin nestedHeap (cellArgs [3])
 
@@ -272,7 +272,7 @@ theorem w_keeps (c : EvalCall) : Keeps W (recO c) := by
 
 /-- The two oracles meet `BodyInserted`'s premise from every state of the domain. -/
 theorem w_simulates (c : EvalCall) :
-    Simulates W (embed ι₁) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι₁.site c) o₁) (recP (shiftCall ι₁.site c))
+    Simulates W (embed ι₁) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι₁.site c) o₁) (recP (shiftCall ι₁.site c))
       (recO c) := by
   cases c
   case bindSequenceBuiltinArguments b md args ctx =>

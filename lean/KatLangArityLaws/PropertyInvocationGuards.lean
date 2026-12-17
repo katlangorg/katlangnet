@@ -80,7 +80,7 @@ def leaves (rows : List Expr) (value : Result) (ticks : Nat) (entries : List (Id
   CallReferenceGuards.valueIs result value && published state == some (ticks, entries)
 
 /-- The expected failure occurs before any tick or publication and leaves no active owner. -/
-def failsCleanly (rows : List Expr) (expected : Except Error Result → Bool) : Bool :=
+def failsCleanly (rows : List Expr) (expected : EvalOutcome Result → Bool) : Bool :=
   let (result, state) := (runResultM (carrierProgram rows)).runState EvalState.empty
   expected result && published state == some (0, [])
 

@@ -1081,7 +1081,7 @@ theorem sim_argumentViewBuiltin_over_bodies {Q : EvalCall → Prop} {P : EvalSta
     cells a demand computes. -/
 theorem consumer_after_bodies (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (bc : BodyCalls Q) (hexec : AlgorithmExecutionReached P ι recp reco) (hw : WriteClosed P)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
@@ -1101,7 +1101,7 @@ theorem consumer_after_bodies (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
 theorem consumer_after_bodies_framed (ι : Insertion) (Q : EvalCall → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps (Framed ι.base ι.plan) (reco c))
     (hrec : ∀ c, Q c → Simulates (Framed ι.base ι.plan) (embed ι)
-      (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁) (recp (shiftCall ι.site c)) (reco c))
+      (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁) (recp (shiftCall ι.site c)) (reco c))
     (bc : BodyCalls Q) (hexec : AlgorithmExecution (Framed ι.base ι.plan) ι recp reco)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)

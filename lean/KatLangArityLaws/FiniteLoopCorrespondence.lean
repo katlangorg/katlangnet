@@ -155,11 +155,11 @@ has no such bridge, so the relational lemmas stay stated for every monotone one.
 
 /-- `B` completes from `s` with `r` over some fuel iterate. -/
 def CompletedAt {α : Type} (B : EvalRec → EvalM α) (s : EvalState)
-    (r : Except Error α × EvalState) : Prop :=
-  r.1 ≠ .error .fuelExhausted ∧ ∃ k, (B (evalFuel k)).runState s = r
+    (r : EvalOutcome α × EvalState) : Prop :=
+  r.1 ≠ .incomplete ∧ ∃ k, (B (evalFuel k)).runState s = r
 
 theorem CompletedAt.production {α : Type} {B : EvalRec → EvalM α} {s : EvalState}
-    {r : Except Error α × EvalState} (hB : monotone B) (h : CompletedAt B s r) :
+    {r : EvalOutcome α × EvalState} (hB : monotone B) (h : CompletedAt B s r) :
     (B evalUnbounded).runState s = r := by
   obtain ⟨hr, k, hk⟩ := h
   rcases hB _ _ (evalFuel_approx_production k) s with hi | he
@@ -167,7 +167,7 @@ theorem CompletedAt.production {α : Type} {B : EvalRec → EvalM α} {s : EvalS
   · rw [← he]; exact hk
 
 theorem CompletedAt.eventually {α : Type} {B : EvalRec → EvalM α} {s : EvalState}
-    {r : Except Error α × EvalState} (hB : monotone B) (h : CompletedAt B s r) :
+    {r : EvalOutcome α × EvalState} (hB : monotone B) (h : CompletedAt B s r) :
     ∃ k, ∀ K, k ≤ K → (B (evalFuel K)).runState s = r := by
   obtain ⟨hr, k, hk⟩ := h
   refine ⟨k, fun K hK => ?_⟩
@@ -178,8 +178,8 @@ theorem CompletedAt.eventually {α : Type} {B : EvalRec → EvalM α} {s : EvalS
     fuel the other (`FuelReached`). The sequential, evaluator call and evaluator body lemmas below
     share this proof with `DotFunnel.completedAt_finite_iff`. -/
 theorem completedAt_iff_of_finite {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) (s : EvalState)
-    (r : Except Error α × EvalState) :
-    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
+    (r : EvalOutcome α × EvalState) :
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .incomplete) := by
   constructor
   · intro h; exact ⟨h.production hB.1, h.1⟩
   · rintro ⟨h, hr⟩
@@ -193,25 +193,25 @@ theorem completedAt_iff_of_finite {α : Type} {B : EvalRec → EvalM α} (hB : F
     relational lemmas of this module stay stated for every monotone computation; this specializes
     them where an ordered dialogue is proved. -/
 theorem completedAt_iff_of_sequential {α : Type} {B : EvalRec → EvalM α}
-    (hB : EvaluatorDialogue.Sequential B) (s : EvalState) (r : Except Error α × EvalState) :
-    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+    (hB : EvaluatorDialogue.Sequential B) (s : EvalState) (r : EvalOutcome α × EvalState) :
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .incomplete) :=
   completedAt_iff_of_finite hB.finite s r
 
 /-- One evaluator call completes over the fuel chain exactly where it completes over production:
     the call is sequential (`EvaluatorDialogue.seq_ask`). -/
-theorem completedAt_call (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
+theorem completedAt_call (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState) :
     CompletedAt (fun rec => rec c) s r ↔
-      ((evalUnbounded c).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+      ((evalUnbounded c).runState s = r ∧ r.1 ≠ .incomplete) :=
   completedAt_iff_of_sequential (EvaluatorDialogue.seq_ask c) s r
 
-theorem completedAt_const {α : Type} (m : EvalM α) (s : EvalState) (r : Except Error α × EvalState) :
-    CompletedAt (fun _ => m) s r ↔ (m.runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+theorem completedAt_const {α : Type} (m : EvalM α) (s : EvalState) (r : EvalOutcome α × EvalState) :
+    CompletedAt (fun _ => m) s r ↔ (m.runState s = r ∧ r.1 ≠ .incomplete) :=
   ⟨fun ⟨hr, _, hk⟩ => ⟨hk, hr⟩, fun ⟨h, hr⟩ => ⟨hr, 0, h⟩⟩
 
-theorem body_of_normalized {α : Type} (m : EvalM α) (s : EvalState) (r : Except Error α × EvalState)
-    (hr : r.1 ≠ .error .fuelExhausted) (h : m.normalizeIncomplete.runState s = r) :
+theorem body_of_normalized {α : Type} (m : EvalM α) (s : EvalState) (r : EvalOutcome α × EvalState)
+    (hr : r.1 ≠ .incomplete) (h : m.normalizeIncomplete.runState s = r) :
     m.runState s = r := by
-  by_cases hn : (m.runState s).1 = .error .fuelExhausted
+  by_cases hn : (m.runState s).1 = .incomplete
   · exfalso
     dsimp only [EvalM.normalizeIncomplete] at h
     rcases hrun : m.runState s with ⟨o, t⟩
@@ -224,9 +224,9 @@ theorem body_of_normalized {α : Type} (m : EvalM α) (s : EvalState) (r : Excep
 /-- **Completion of one evaluator operation IS completion of its body over the fuel chain**, with
     the same outcome and state. The body is sequential (`EvaluatorDialogue.evalStep_sequential`),
     and production folds and unfolds through it (`production_folds`, `production_unfolds`). -/
-theorem completedAt_step (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
+theorem completedAt_step (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState) :
     CompletedAt (fun rec => evalStep rec c) s r ↔
-      ((evalUnbounded c).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
+      ((evalUnbounded c).runState s = r ∧ r.1 ≠ .incomplete) := by
   rw [completedAt_iff_of_sequential (EvaluatorDialogue.evalStep_sequential c)]
   constructor
   · rintro ⟨h, hr⟩
@@ -234,12 +234,23 @@ theorem completedAt_step (c : EvalCall) (s : EvalState) (r : Except Error c.Ret 
   · rintro ⟨h, hr⟩
     exact ⟨(production_unfolds c s (by unfold ProductionCompletes; rw [h]; exact hr)).trans h, hr⟩
 
-theorem error_ne_fuel {α β : Type} {e : Error} (h : (Except.error e : Except Error α) ≠ .error .fuelExhausted) :
-    (Except.error e : Except Error β) ≠ .error .fuelExhausted :=
-  fun h' => h (by injection h' with h''; rw [h''])
+/-- An ordinary error read as a completed outcome is that error, in the same state. -/
+theorem error_completed {α : Type} {e : Error} {s t : EvalState} {r : Except Error α}
+    (h : ((.error e, s) : EvalOutcome α × EvalState) = (.ofExcept r, t)) : r = .error e ∧ t = s := by
+  cases r <;> cases h; exact ⟨rfl, rfl⟩
+
+/-- A value read as a completed outcome is that value, in the same state. -/
+theorem ok_completed {α : Type} {a : α} {s t : EvalState} {r : Except Error α}
+    (h : ((.ok a, s) : EvalOutcome α × EvalState) = (.ofExcept r, t)) : r = .ok a ∧ t = s := by
+  cases r <;> cases h; exact ⟨rfl, rfl⟩
+
+/-- An incomplete run is no completed outcome's run. -/
+theorem incomplete_not_completed {α : Type} {s t : EvalState} {r : Except Error α}
+    (h : ((.incomplete, s) : EvalOutcome α × EvalState) = (.ofExcept r, t)) : False :=
+  EvalOutcome.ofExcept_ne_incomplete r (congrArg Prod.fst h).symm
 
 theorem completedAt_bind_ok {α β : Type} {B : EvalRec → EvalM α} {K : EvalRec → α → EvalM β}
-    {s t : EvalState} {a : α} {r : Except Error β × EvalState}
+    {s t : EvalState} {a : α} {r : EvalOutcome β × EvalState}
     (hB : monotone B) (hK : monotone (fun rec => K rec a))
     (h₁ : CompletedAt B s (.ok a, t)) (h₂ : CompletedAt (fun rec => K rec a) t r) :
     CompletedAt (fun rec => B rec >>= K rec) s r := by
@@ -253,10 +264,10 @@ theorem completedAt_bind_error {α β : Type} {B : EvalRec → EvalM α} {K : Ev
     {s t : EvalState} {e : Error} (h : CompletedAt B s (.error e, t)) :
     CompletedAt (fun rec => B rec >>= K rec) s (.error e, t) := by
   obtain ⟨hr, k, hk⟩ := h
-  exact ⟨error_ne_fuel hr, k, by rw [EvalM.bind_runState, hk]⟩
+  exact ⟨nofun, k, by rw [EvalM.bind_runState, hk]⟩
 
 theorem completedAt_bind_inv {α β : Type} {B : EvalRec → EvalM α} {K : EvalRec → α → EvalM β}
-    {s : EvalState} {r : Except Error β × EvalState}
+    {s : EvalState} {r : EvalOutcome β × EvalState}
     (h : CompletedAt (fun rec => B rec >>= K rec) s r) :
     (∃ a t, CompletedAt B s (.ok a, t) ∧ CompletedAt (fun rec => K rec a) t r) ∨
     (∃ e t, r = (.error e, t) ∧ CompletedAt B s (.error e, t)) := by
@@ -269,34 +280,30 @@ theorem completedAt_bind_inv {α β : Type} {B : EvalRec → EvalM α} {K : Eval
   | error e =>
     simp only at hk
     subst hk
-    exact .inr ⟨e, t, rfl, ⟨error_ne_fuel hr, k, hrun⟩⟩
+    exact .inr ⟨e, t, rfl, ⟨nofun, k, hrun⟩⟩
+  | incomplete =>
+    simp only at hk
+    subst hk
+    exact absurd rfl hr
 
 /-! ## 2. The two readings of one activated body
 
 `evalAlgOutputSlots` (the loop) and `evalAlgOutputCounted` (the ordinary call) both enter the body
 once and run `evalCounted` on every row. They differ in the row rule and in nesting. -/
 
-theorem nest_fuel : Error.nestMissingOutput .fuelExhausted = .fuelExhausted := rfl
-
-theorem nest_ne_fuel (e : Error) (h : e ≠ .fuelExhausted) : e.nestMissingOutput ≠ .fuelExhausted := by
-  cases e <;> first | exact absurd rfl h | (simp [Error.nestMissingOutput])
-
 theorem nested_run {α : Type} (m : EvalM α) (s : EvalState) :
     (withNestedMissingOutput m).runState s =
       (match m.runState s with
        | (.ok a, t) => (.ok a, t)
-       | (.error e, t) => (.error e.nestMissingOutput, t)) := by
+       | (.error e, t) => (.error e.nestMissingOutput, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   unfold withNestedMissingOutput
   rw [EvalM.bind_runState]
   rcases h : m.runState s with ⟨o, t⟩
   cases o with
-  | ok a => rw [evalAttempt_runState_of_complete m s t _ h rfl]; rfl
-  | error e =>
-    by_cases he : e = .fuelExhausted
-    · subst he; rw [evalAttempt_runState_of_incomplete m s t h]; rfl
-    · have hc : (Except.error e : Except Error α).isIncomplete = false := by
-        cases e <;> first | exact absurd rfl he | rfl
-      rw [evalAttempt_runState_of_complete m s t _ h hc]; rfl
+  | ok a => rw [evalAttempt_runState_of_complete m s t (.ok a) h]; rfl
+  | error e => rw [evalAttempt_runState_of_complete m s t (.error e) h]; rfl
+  | incomplete => rw [evalAttempt_runState_of_incomplete m s t h]
 
 /-- A row a loop state and an ordinary output read alike: a spread, or a value-boundary count. -/
 def RowBoundary (e : Expr) : CountedResult → Prop :=
@@ -350,7 +357,8 @@ theorem collect_rel (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) (acc : Lis
     match (OutputRows.formLeftToRight (formOutputRow ctx env) rows).runState s with
     | (.ok ys, t) => ∃ m, (rowsCollect ctx env rows acc n).runState s =
         (.ok { counted := (combineOutputSlots (acc.reverse ++ ys), m), outputSlots := acc.reverse ++ ys }, t)
-    | (.error e, t) => (rowsCollect ctx env rows acc n).runState s = (.error e.nestMissingOutput, t) := by
+    | (.error e, t) => (rowsCollect ctx env rows acc n).runState s = (.error e.nestMissingOutput, t)
+    | (.incomplete, t) => (rowsCollect ctx env rows acc n).runState s = (.incomplete, t) := by
   induction rows generalizing acc n s with
   | nil => exact ⟨n, by rw [List.append_nil]; rfl⟩
   | cons e rest ih =>
@@ -376,6 +384,8 @@ theorem collect_rel (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) (acc : Lis
           obtain ⟨m, hm⟩ := hi
           refine ⟨m, ?_⟩
           simp only [hm, List.reverse_append, List.reverse_reverse, List.append_assoc]
+        | incomplete => exact hi
+      | incomplete => rfl
     · rw [collect_cons_plain ctx env e rest acc n hsp, EvalM.bind_runState, nested_run]
       rcases hrun : (evalCounted e ctx env).runState s with ⟨o, s₁⟩
       rw [hrun] at h
@@ -394,24 +404,27 @@ theorem collect_rel (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) (acc : Lis
           obtain ⟨m, hm⟩ := hi
           refine ⟨m, ?_⟩
           simp only [hm, List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
+        | incomplete => exact hi
+      | incomplete => rfl
 
 theorem finite_evalAttempt {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) :
     Finite (fun rec => evalAttempt (B rec)) := by
   refine ⟨monotone_evalAttempt B hB.1, ?_⟩
   intro s hc
-  have run_eq : ∀ m : EvalM α, (evalAttempt m).runState s =
-      (let (result, nextState) := m.runState s
-       if result.isIncomplete then (.error .fuelExhausted, nextState) else (.ok result, nextState)) := fun _ => rfl
   have hc' : ProductionCompletes (B evalUnbounded) s := by
     unfold ProductionCompletes at hc ⊢
-    rw [run_eq] at hc
     intro hf
     rcases hrun : (B evalUnbounded).runState s with ⟨o, t⟩
-    rw [hrun] at hf hc
+    rw [hrun] at hf
     cases hf
+    rw [evalAttempt_runState_of_incomplete _ _ _ hrun] at hc
     exact hc rfl
   obtain ⟨m, hm⟩ := hB.2 s hc'
-  exact ⟨m, by rw [run_eq, run_eq, hm]⟩
+  have run_eq : ∀ m m' : EvalM α, m.runState s = m'.runState s → (evalAttempt m).runState s = (evalAttempt m').runState s := by
+    intro m m' h
+    unfold evalAttempt
+    simp only [h]
+  exact ⟨m, run_eq _ _ hm⟩
 
 theorem finite_nested {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) :
     Finite (fun rec => withNestedMissingOutput (B rec)) := by
@@ -461,11 +474,11 @@ theorem counted_eq_prepared (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
   rw [h₁, h₂]
 
 /-- What the ordinary reading observes of a row supply. -/
-structure ReaderAgreement (L : Except Error (List Result) × EvalState)
-    (O : Except Error CountedResult × EvalState) : Prop where
-  completes : L.1 ≠ .error .fuelExhausted ↔ O.1 ≠ .error .fuelExhausted
+structure ReaderAgreement (L : EvalOutcome (List Result) × EvalState)
+    (O : EvalOutcome CountedResult × EvalState) : Prop where
+  completes : L.1 ≠ .incomplete ↔ O.1 ≠ .incomplete
   ok : ∀ ys t, L = (.ok ys, t) → ∃ m, O = (.ok (combineOutputSlots ys, m), t)
-  error : ∀ e t, e ≠ .fuelExhausted → L = (.error e, t) → O = (.error e.nestMissingOutput, t)
+  error : ∀ e t, L = (.error e, t) → O = (.error e.nestMissingOutput, t)
 
 /-- **THE TWO READINGS OF ONE ACTIVATED BODY.** On a checked non-builtin body whose rows all have
     value-boundary counts on this run, the loop reader and the ordinary output reader perform the
@@ -510,7 +523,8 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
   have hcounted : (evalAlgOutputCounted a ctx env).runState s =
       (match (evalAlgOutputPreparedCore a ctx env).runState s with
        | (.ok out, t) => (.ok out.counted, t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
     rw [counted_eq_prepared, EvalM.bind_runState]
     rcases (evalAlgOutputPreparedCore a ctx env).runState s with ⟨_ | _, _⟩ <;> rfl
   have hOc : ProductionCompletes (evalAlgOutputCounted a ctx env) s ↔
@@ -518,35 +532,38 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
     unfold ProductionCompletes
     rw [hcounted]
     rcases (evalAlgOutputPreparedCore a ctx env).runState s with ⟨_ | _, _⟩
-    · exact ⟨error_ne_fuel, error_ne_fuel⟩
+    · exact iff_of_true nofun nofun
     · exact iff_of_true (fun h' => nomatch h') (fun h' => nomatch h')
+    · exact iff_of_false (fun h => h rfl) (fun h => h rfl)
   -- The fold side of the comparison.
   generalize hF : (OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output).runState
     (enteredState a ctx env s) = F at hrel
   have hcore : ProductionCompletes (rowsCollect (enteredCtx a ctx s) env a.output [] 0)
-      (enteredState a ctx env s) ↔ F.1 ≠ .error .fuelExhausted := by
+      (enteredState a ctx env s) ↔ F.1 ≠ .incomplete := by
     unfold ProductionCompletes
     rcases F with ⟨_ | ys, t⟩
-    · rename_i e
-      dsimp only at hrel
+    · dsimp only at hrel
       rw [hrel]
-      cases e <;> simp [Error.nestMissingOutput]
+      exact iff_of_true nofun nofun
     · dsimp only at hrel
       obtain ⟨m, hm⟩ := hrel
       rw [hm]
       exact iff_of_true (fun h' => nomatch h') (fun h' => nomatch h')
-  have hFL : ProductionCompletes (evalAlgOutputSlots a ctx env) s ↔ F.1 ≠ .error .fuelExhausted := by
+    · dsimp only at hrel
+      rw [hrel]
+      exact iff_of_false (fun h => h rfl) (fun h => h rfl)
+  have hFL : ProductionCompletes (evalAlgOutputSlots a ctx env) s ↔ F.1 ≠ .incomplete := by
     refine hL.trans ?_
     unfold ProductionCompletes; rw [hF]
-  have hOF : ProductionCompletes (evalAlgOutputCounted a ctx env) s ↔ F.1 ≠ .error .fuelExhausted :=
+  have hOF : ProductionCompletes (evalAlgOutputCounted a ctx env) s ↔ F.1 ≠ .incomplete :=
     hOc.trans (hP₁.trans ((rowsCore_completes_iff _ _ _ _).trans hcore))
-  have hrowsEq : F.1 ≠ .error .fuelExhausted →
+  have hrowsEq : F.1 ≠ .incomplete →
       (evalOutputRowsPreparedCore a.output (enteredCtx a ctx s) env).runState (enteredState a ctx env s) =
         (rowsCollect (enteredCtx a ctx s) env a.output [] 0).runState (enteredState a ctx env s) :=
     fun hc => rowsCore_eq _ _ _ _ (hcore.2 hc)
   refine ⟨hFL.trans hOF.symm, ?_, ?_⟩
   · intro ys t hl
-    have hFc : F.1 ≠ .error .fuelExhausted := hFL.1 (by unfold ProductionCompletes; rw [hl]; nofun)
+    have hFc : F.1 ≠ .incomplete := hFL.1 (by unfold ProductionCompletes; rw [hl]; nofun)
     have hFv : F = (.ok ys, t) := by rw [← hF, ← hLeq (hFL.2 hFc), hl]
     subst hFv
     dsimp only at hrel
@@ -554,9 +571,8 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
     refine ⟨m, ?_⟩
     rw [hcounted, hPeq (hP₁.2 ((rowsCore_completes_iff _ _ _ _).2 (hcore.2 hFc))), hrowsEq hFc, hm]
     rfl
-  · intro e t he hl
-    have hFc : F.1 ≠ .error .fuelExhausted := hFL.1 (by
-      unfold ProductionCompletes; rw [hl]; intro h'; apply he; injection h')
+  · intro e t hl
+    have hFc : F.1 ≠ .incomplete := hFL.1 (by unfold ProductionCompletes; rw [hl]; nofun)
     have hFv : F = (.error e, t) := by rw [← hF, ← hLeq (hFL.2 hFc), hl]
     subst hFv
     dsimp only at hrel
@@ -566,10 +582,10 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
 
 /-- A wrapper with a pointwise outcome map neither creates nor hides incompleteness. -/
 theorem completedAt_transform {α : Type} {W : EvalM α → EvalM α}
-    (φ : Except Error α × EvalState → Except Error α × EvalState)
+    (φ : EvalOutcome α × EvalState → EvalOutcome α × EvalState)
     (hφ : ∀ m s, (W m).runState s = φ (m.runState s))
-    (hfuel : ∀ x, (φ x).1 ≠ .error .fuelExhausted ↔ x.1 ≠ .error .fuelExhausted)
-    (B : EvalRec → EvalM α) (s : EvalState) (r : Except Error α × EvalState) :
+    (hfuel : ∀ x, (φ x).1 ≠ .incomplete ↔ x.1 ≠ .incomplete)
+    (B : EvalRec → EvalM α) (s : EvalState) (r : EvalOutcome α × EvalState) :
     CompletedAt (fun rec => W (B rec)) s r ↔ ∃ x, CompletedAt B s x ∧ φ x = r := by
   constructor
   · rintro ⟨hr, k, hk⟩
@@ -579,27 +595,20 @@ theorem completedAt_transform {α : Type} {W : EvalM α → EvalM α}
     exact ⟨(hfuel x).2 hx, k, by rw [hφ, hk]⟩
 
 /-- The outcome map of `withNestedMissingOutput`. -/
-def nestOutcome {α : Type} : Except Error α × EvalState → Except Error α × EvalState
+def nestOutcome {α : Type} : EvalOutcome α × EvalState → EvalOutcome α × EvalState
   | (.ok a, t) => (.ok a, t)
   | (.error e, t) => (.error e.nestMissingOutput, t)
+  | (.incomplete, t) => (.incomplete, t)
 
-theorem nestOutcome_fuel {α : Type} (x : Except Error α × EvalState) :
-    (nestOutcome x).1 ≠ .error .fuelExhausted ↔ x.1 ≠ .error .fuelExhausted := by
-  rcases x with ⟨_ | a, t⟩
-  · rename_i e
-    constructor
-    · intro h h'
-      apply h
-      injection h' with h''
-      subst h''
-      rfl
-    · intro h h'
-      apply nest_ne_fuel e (fun he => h (by rw [he]))
-      injection h'
-  · exact ⟨fun _ => nofun, fun _ => nofun⟩
+theorem nestOutcome_fuel {α : Type} (x : EvalOutcome α × EvalState) :
+    (nestOutcome x).1 ≠ .incomplete ↔ x.1 ≠ .incomplete := by
+  rcases x with ⟨_ | _ | _, t⟩
+  · exact iff_of_true nofun nofun
+  · exact iff_of_true nofun nofun
+  · exact iff_of_false (fun h => h rfl) (fun h => h rfl)
 
 theorem nested_transform {α : Type} (B : EvalRec → EvalM α) (s : EvalState)
-    (r : Except Error α × EvalState) :
+    (r : EvalOutcome α × EvalState) :
     CompletedAt (fun rec => withNestedMissingOutput (B rec)) s r ↔
       ∃ x, CompletedAt B s x ∧ nestOutcome x = r :=
   completedAt_transform nestOutcome
@@ -607,9 +616,9 @@ theorem nested_transform {α : Type} (B : EvalRec → EvalM α) (s : EvalState)
     nestOutcome_fuel B s r
 
 /-- The outcome map of `withCtx`. -/
-def ctxOutcome {α : Type} (c : String) : Except Error α × EvalState → Except Error α × EvalState
+def ctxOutcome {α : Type} (c : String) : EvalOutcome α × EvalState → EvalOutcome α × EvalState
   | (.ok a, t) => (.ok a, t)
-  | (.error .fuelExhausted, t) => (.error .fuelExhausted, t)
+  | (.incomplete, t) => (.incomplete, t)
   | (.error e, t) => (.error (Error.withContext c e), t)
 
 theorem ctx_run {α : Type} (c : String) (m : EvalM α) (s : EvalState) :
@@ -618,24 +627,19 @@ theorem ctx_run {α : Type} (c : String) (m : EvalM α) (s : EvalState) :
   rw [EvalM.bind_runState]
   rcases h : m.runState s with ⟨o, t⟩
   cases o with
-  | ok a => rw [evalAttempt_runState_of_complete m s t _ h rfl]; rfl
-  | error e =>
-    by_cases he : e = .fuelExhausted
-    · subst he; rw [evalAttempt_runState_of_incomplete m s t h]; rfl
-    · have hc : (Except.error e : Except Error α).isIncomplete = false := by
-        cases e <;> first | exact absurd rfl he | rfl
-      rw [evalAttempt_runState_of_complete m s t _ h hc]
-      cases e <;> first | exact absurd rfl he | rfl
+  | ok a => rw [evalAttempt_runState_of_complete m s t (.ok a) h]; rfl
+  | error e => rw [evalAttempt_runState_of_complete m s t (.error e) h]; rfl
+  | incomplete => rw [evalAttempt_runState_of_incomplete m s t h]; rfl
 
-theorem ctxOutcome_fuel {α : Type} (c : String) (x : Except Error α × EvalState) :
-    (ctxOutcome c x).1 ≠ .error .fuelExhausted ↔ x.1 ≠ .error .fuelExhausted := by
-  rcases x with ⟨_ | a, t⟩
-  · rename_i e
-    cases e <;> simp [ctxOutcome]
-  · exact ⟨fun _ => nofun, fun _ => nofun⟩
+theorem ctxOutcome_fuel {α : Type} (c : String) (x : EvalOutcome α × EvalState) :
+    (ctxOutcome c x).1 ≠ .incomplete ↔ x.1 ≠ .incomplete := by
+  rcases x with ⟨_ | _ | _, t⟩
+  · exact iff_of_true nofun nofun
+  · exact iff_of_true nofun nofun
+  · exact Iff.rfl
 
 theorem ctx_transform {α : Type} (c : String) (B : EvalRec → EvalM α) (s : EvalState)
-    (r : Except Error α × EvalState) :
+    (r : EvalOutcome α × EvalState) :
     CompletedAt (fun rec => withCtx c (B rec)) s r ↔ ∃ x, CompletedAt B s x ∧ ctxOutcome c x = r :=
   completedAt_transform (ctxOutcome c) (ctx_run c) (ctxOutcome_fuel c) B s r
 
@@ -655,9 +659,10 @@ def ordinaryValue (ys : List Result) : CountedResult :=
   reCountValueBoundary (combineOutputSlots ys, 0)
 
 /-- The ordinary outcome a completed loop reading determines. -/
-def ordinaryOutcome : Except Error (List Result) × EvalState → Except Error CountedResult × EvalState
+def ordinaryOutcome : EvalOutcome (List Result) × EvalState → EvalOutcome CountedResult × EvalState
   | (.ok ys, u) => (.ok (ordinaryValue ys), u)
   | (.error e, u) => (.error e.nestMissingOutput, u)
+  | (.incomplete, u) => (.incomplete, u)
 
 /-- The loop reading of an activation. -/
 def loopRead (A : EvalRec → EvalM Activation) (rec : EvalRec) : EvalM (List Result) :=
@@ -677,26 +682,28 @@ theorem monotone_read_counted (p : Activation) :
       pure (reCountValueBoundary r)) :=
   (by dialogue : EvaluatorDialogue.Sequential _).monotone
 
-theorem completedAt_slots (p : Activation) (t : EvalState) (r : Except Error (List Result) × EvalState) :
+theorem completedAt_slots (p : Activation) (t : EvalState) (r : EvalOutcome (List Result) × EvalState) :
     CompletedAt (fun rec => rec.evalAlgOutputSlots p.1 p.2.1 p.2.2) t r ↔
-      ((evalAlgOutputSlots p.1 p.2.1 p.2.2).runState t = r ∧ r.1 ≠ .error .fuelExhausted) :=
+      ((evalAlgOutputSlots p.1 p.2.1 p.2.2).runState t = r ∧ r.1 ≠ .incomplete) :=
   completedAt_call (.evalAlgOutputSlots p.1 p.2.1 p.2.2) t r
 
-theorem completedAt_counted (p : Activation) (t : EvalState) (r : Except Error CountedResult × EvalState) :
+theorem completedAt_counted (p : Activation) (t : EvalState) (r : EvalOutcome CountedResult × EvalState) :
     CompletedAt (fun rec => rec.evalAlgOutputCounted p.1 p.2.1 p.2.2) t r ↔
-      ((evalAlgOutputCounted p.1 p.2.1 p.2.2).runState t = r ∧ r.1 ≠ .error .fuelExhausted) :=
+      ((evalAlgOutputCounted p.1 p.2.1 p.2.2).runState t = r ∧ r.1 ≠ .incomplete) :=
   completedAt_call (.evalAlgOutputCountedCore p.1 p.2.1 p.2.2) t r
 
-theorem completedAt_recounted (p : Activation) (t u : EvalState) (o : Except Error CountedResult)
+theorem completedAt_recounted (p : Activation) (t u : EvalState) (o : EvalOutcome CountedResult)
     (h : CompletedAt (fun rec => rec.evalAlgOutputCounted p.1 p.2.1 p.2.2) t (o, u)) :
     CompletedAt (fun rec => rec.evalAlgOutputCounted p.1 p.2.1 p.2.2 >>= fun r =>
       pure (reCountValueBoundary r)) t
-      (match o with | .ok c => .ok (reCountValueBoundary c) | .error e => .error e, u) := by
+      (match o with
+        | .ok c => .ok (reCountValueBoundary c) | .error e => .error e | .incomplete => .incomplete, u) := by
   obtain ⟨hr, k, hk⟩ := h
   refine ⟨?_, k, ?_⟩
   · cases o with
     | ok c => exact nofun
-    | error e => exact hr
+    | error e => exact nofun
+    | incomplete => exact hr
   · rw [EvalM.bind_runState, hk]
     cases o <;> rfl
 
@@ -704,25 +711,24 @@ theorem ordinaryValue_of_combined (ys : List Result) (m : Nat) :
     reCountValueBoundary (combineOutputSlots ys, m) = ordinaryValue ys := rfl
 
 theorem reader_forward (p : Activation) (t : EvalState) (hd : ActivationDomain p t)
-    (r : Except Error (List Result) × EvalState) (hr : r.1 ≠ .error .fuelExhausted)
+    (r : EvalOutcome (List Result) × EvalState) (hr : r.1 ≠ .incomplete)
     (hrun : (evalAlgOutputSlots p.1 p.2.1 p.2.2).runState t = r) :
     CompletedAt (fun rec => rec.evalAlgOutputCounted p.1 p.2.1 p.2.2 >>= fun x =>
       pure (reCountValueBoundary x)) t (ordinaryOutcome r) := by
   have hag := reader_agreement p.1 hd.notBuiltin hd.passes p.2.1 p.2.2 t hd.rows
   rcases r with ⟨_ | ys, u⟩
   · rename_i e
-    have he : e ≠ .fuelExhausted := fun he => hr (by rw [he])
-    have hO := hag.error e u he hrun
-    exact completedAt_recounted p t u _ ((completedAt_counted p t _).2 ⟨hO, by
-      intro h'; apply nest_ne_fuel e he; injection h'⟩)
+    have hO := hag.error e u hrun
+    exact completedAt_recounted p t u _ ((completedAt_counted p t _).2 ⟨hO, nofun⟩)
   · obtain ⟨m, hO⟩ := hag.ok ys u hrun
     exact completedAt_recounted p t u _ ((completedAt_counted p t _).2 ⟨hO, nofun⟩)
+  · exact absurd rfl hr
 
 /-- **A shared activation.** Two receivers of one activation complete together; a completed loop
     reading determines the ordinary reading. -/
 theorem shared_activation_forward (A : EvalRec → EvalM Activation) (hA : monotone A) (s : EvalState)
     (hdom : ∀ p t, CompletedAt A s (.ok p, t) → ActivationDomain p t)
-    (r : Except Error (List Result) × EvalState) (h : CompletedAt (loopRead A) s r) :
+    (r : EvalOutcome (List Result) × EvalState) (h : CompletedAt (loopRead A) s r) :
     CompletedAt (ordinaryRead A) s (ordinaryOutcome r) := by
   have hOmono : ∀ p : Activation, monotone (fun rec : EvalRec => rec.evalAlgOutputCounted p.1 p.2.1 p.2.2 >>= fun r =>
       pure (reCountValueBoundary r)) := monotone_read_counted
@@ -737,7 +743,7 @@ theorem shared_activation_forward (A : EvalRec → EvalM Activation) (hA : monot
 /-- The converse: a completed ordinary reading comes from a completed loop reading. -/
 theorem shared_activation_backward (A : EvalRec → EvalM Activation) (hA : monotone A) (s : EvalState)
     (hdom : ∀ p t, CompletedAt A s (.ok p, t) → ActivationDomain p t)
-    (r : Except Error CountedResult × EvalState) (h : CompletedAt (ordinaryRead A) s r) :
+    (r : EvalOutcome CountedResult × EvalState) (h : CompletedAt (ordinaryRead A) s r) :
     ∃ rL, CompletedAt (loopRead A) s rL := by
   rcases completedAt_bind_inv h with ⟨p, t, hp, hrest⟩ | ⟨e, t, rfl, herr⟩
   · obtain ⟨x, hx, hxe⟩ := (nested_transform A s _).1 hp
@@ -754,11 +760,13 @@ theorem shared_activation_backward (A : EvalRec → EvalM Activation) (hA : mono
       have hslots : ProductionCompletes (evalAlgOutputSlots p.1 p.2.1 p.2.2) t := hag.completes.2 hcounted
       have hL := (completedAt_slots p t _).2 ⟨rfl, hslots⟩
       exact ⟨_, completedAt_bind_ok hA (monotone_read_slots p) hx hL⟩
+    · cases hxe
   · obtain ⟨x, hx, hxe⟩ := (nested_transform A s _).1 herr
     rcases x with ⟨_ | a, u⟩
     · cases hxe
       exact ⟨_, completedAt_bind_error hx⟩
     · cases hxe
+    · exact absurd rfl hx.1
 
 /-- **A shared SEQUENTIAL activation, over production.** For a sequential activation — the two the
     loop step and the ordinary call run are (`userActivation`, `familyActivation`) — the fuel-chain
@@ -769,7 +777,7 @@ theorem shared_activation_backward (A : EvalRec → EvalM Activation) (hA : mono
 theorem shared_activation_forward_of_sequential (A : EvalRec → EvalM Activation)
     (hA : EvaluatorDialogue.Sequential A) (s : EvalState)
     (hdom : ∀ p t, (A evalUnbounded).runState s = (.ok p, t) → ActivationDomain p t)
-    (r : Except Error (List Result) × EvalState) (hr : r.1 ≠ .error .fuelExhausted)
+    (r : EvalOutcome (List Result) × EvalState) (hr : r.1 ≠ .incomplete)
     (h : (loopRead A evalUnbounded).runState s = r) :
     (ordinaryRead A evalUnbounded).runState s = ordinaryOutcome r := by
   have hL : EvaluatorDialogue.Sequential (fun rec => loopRead A rec) := by unfold loopRead; dialogue
@@ -802,28 +810,28 @@ theorem shared_activation_backward_of_sequential (A : EvalRec → EvalM Activati
 
 /-- What the two receivers observe of one step over one supply. `wrap` is the loop receiver's own
     error frame (`id` for a user step, the step's call frame for a family). -/
-structure StepAgreement (wrap : Error → Error) (L : Except Error (List Result) × EvalState)
-    (O : Except Error CountedResult × EvalState) : Prop where
-  completes : L.1 ≠ .error .fuelExhausted ↔ O.1 ≠ .error .fuelExhausted
+structure StepAgreement (wrap : Error → Error) (L : EvalOutcome (List Result) × EvalState)
+    (O : EvalOutcome CountedResult × EvalState) : Prop where
+  completes : L.1 ≠ .incomplete ↔ O.1 ≠ .incomplete
   ok : ∀ ys t, L = (.ok ys, t) → O = (.ok (ordinaryValue ys), t)
-  error : ∀ e t, e ≠ .fuelExhausted → L = (.error e, t) →
+  error : ∀ e t, L = (.error e, t) →
     ∃ e₀, e = wrap e₀ ∧ O = (.error e₀.nestMissingOutput, t)
 
 theorem shared_agreement (A : EvalRec → EvalM Activation) (hA : monotone A) (s : EvalState)
     (hdom : ∀ p t, CompletedAt A s (.ok p, t) → ActivationDomain p t)
     (W : EvalM (List Result) → EvalM (List Result))
-    (φ : Except Error (List Result) × EvalState → Except Error (List Result) × EvalState)
+    (φ : EvalOutcome (List Result) × EvalState → EvalOutcome (List Result) × EvalState)
     (hφ : ∀ m s, (W m).runState s = φ (m.runState s))
-    (hfuel : ∀ x, (φ x).1 ≠ .error .fuelExhausted ↔ x.1 ≠ .error .fuelExhausted)
+    (hfuel : ∀ x, (φ x).1 ≠ .incomplete ↔ x.1 ≠ .incomplete)
     (wrap : Error → Error)
     (hok : ∀ ys t, φ (.ok ys, t) = (.ok ys, t))
-    (herr : ∀ e t, e ≠ .fuelExhausted → φ (.error e, t) = (.error (wrap e), t))
-    (L : Except Error (List Result) × EvalState) (O : Except Error CountedResult × EvalState)
+    (herr : ∀ e t, φ (.error e, t) = (.error (wrap e), t))
+    (L : EvalOutcome (List Result) × EvalState) (O : EvalOutcome CountedResult × EvalState)
     (hLrun : ∀ r, CompletedAt (fun rec => W (loopRead A rec)) s r ↔
-      (L = r ∧ r.1 ≠ .error .fuelExhausted))
-    (hOrun : ∀ r, CompletedAt (ordinaryRead A) s r ↔ (O = r ∧ r.1 ≠ .error .fuelExhausted)) :
+      (L = r ∧ r.1 ≠ .incomplete))
+    (hOrun : ∀ r, CompletedAt (ordinaryRead A) s r ↔ (O = r ∧ r.1 ≠ .incomplete)) :
     StepAgreement wrap L O := by
-  have fwd : L.1 ≠ .error .fuelExhausted → ∃ x, x.1 ≠ .error .fuelExhausted ∧ φ x = L ∧
+  have fwd : L.1 ≠ .incomplete → ∃ x, x.1 ≠ .incomplete ∧ φ x = L ∧
       O = ordinaryOutcome x := by
     intro hc
     obtain ⟨x, hx, hxe⟩ := (completedAt_transform φ hφ hfuel (loopRead A) s L).1 ((hLrun L).2 ⟨rfl, hc⟩)
@@ -833,11 +841,9 @@ theorem shared_agreement (A : EvalRec → EvalM Activation) (hA : monotone A) (s
     obtain ⟨x, hx, -, hOe⟩ := fwd hc
     rw [hOe]
     rcases x with ⟨_ | ys, u⟩
-    · rename_i e
-      intro h'
-      apply nest_ne_fuel e (fun he => hx (by rw [he]))
-      injection h'
     · exact nofun
+    · exact nofun
+    · exact absurd rfl hx
   · intro hc
     obtain ⟨rL, hrL⟩ := shared_activation_backward A hA s hdom O ((hOrun O).2 ⟨rfl, hc⟩)
     have := (hLrun _).1 ((completedAt_transform φ hφ hfuel (loopRead A) s _).2 ⟨rL, hrL, rfl⟩)
@@ -846,17 +852,19 @@ theorem shared_agreement (A : EvalRec → EvalM Activation) (hA : monotone A) (s
     obtain ⟨x, hx, hxe, hOe⟩ := fwd (by rw [hl]; nofun)
     rw [hl] at hxe
     rcases x with ⟨_ | ys', u⟩
-    · rename_i e; rw [herr e u (fun he => hx (by rw [he]))] at hxe; cases hxe
+    · rename_i e; rw [herr e u] at hxe; cases hxe
     · rw [hok] at hxe; cases hxe; exact hOe
-  · intro e t he hl
-    obtain ⟨x, hx, hxe, hOe⟩ := fwd (by rw [hl]; intro h'; apply he; injection h')
+    · exact absurd rfl hx
+  · intro e t hl
+    obtain ⟨x, hx, hxe, hOe⟩ := fwd (by rw [hl]; nofun)
     rw [hl] at hxe
     rcases x with ⟨_ | ys', u⟩
     · rename_i e₀
-      rw [herr e₀ u (fun he => hx (by rw [he]))] at hxe
+      rw [herr e₀ u] at hxe
       cases hxe
       exact ⟨e₀, rfl, hOe⟩
     · rw [hok] at hxe; cases hxe
+    · exact absurd rfl hx
 
 /-! ### The user step -/
 
@@ -900,9 +908,9 @@ theorem finite_userActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (ce
 /-- A user activation completes over the fuel chain exactly where it completes over production,
     with the same outcome and state. -/
 theorem completedAt_userActivation_iff (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat)
-    (s : EvalState) (r : Except Error Activation × EvalState) :
+    (s : EvalState) (r : EvalOutcome Activation × EvalState) :
     CompletedAt (userActivation a ctx env cells) s r ↔
-      ((userActivation a ctx env cells evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+      ((userActivation a ctx env cells evalUnbounded).runState s = r ∧ r.1 ≠ .incomplete) :=
   completedAt_iff_of_sequential (B := fun rec => userActivation a ctx env cells rec)
     (by unfold userActivation; dialogue) s r
 
@@ -941,6 +949,8 @@ theorem user_loop_body (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : V
     rcases (needBindingContext ctx b).runState t with ⟨_ | n, u⟩
     · rfl
     · rfl
+    · rfl
+  · rfl
 
 theorem user_ordinary_body (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : ValEnv)
     (cells : List Nat) (rec : EvalRec) :
@@ -957,6 +967,7 @@ theorem user_ordinary_body (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env
   · dsimp only
     rw [ite_eq_right (by simp [Algorithm.output])]
     simp only [EvalM.bind_runState, needBindingContext_run, hview, pure_runState]
+  · rfl
 
 
 /-- The rows of a user step are at value boundaries on this run: for each completed binding from
@@ -980,7 +991,7 @@ theorem user_activation_domain_of_production (a : Algorithm) (h : UserStep a) (c
   unfold userActivation at hp
   rw [EvalM.bind_runState] at hp
   rcases hb : (EvalBody.bindUserHead evalUnbounded (calleePatterns a) cells).runState s with
-    ⟨_ | (_ | b), t₁⟩
+    ⟨_ | (_ | b) | _, t₁⟩
   · rw [hb] at hp; cases hp
   · rw [hb] at hp; cases hp
   · rw [hb] at hp
@@ -992,6 +1003,8 @@ theorem user_activation_domain_of_production (a : Algorithm) (h : UserStep a) (c
     · rw [hnb] at hp
       cases hp
       exact ⟨hn, h.checks, hrows b t₁ next _ hb hnb⟩
+    · rw [hnb] at hp; cases hp
+  · rw [hb] at hp; cases hp
 
 /-- `user_activation_domain_of_production` over the fuel chain: the activation is sequential, so
     a completion over some fuel iterate is its completion over production
@@ -1018,7 +1031,7 @@ theorem user_step_agreement (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (en
   refine shared_agreement (userActivation a ctx env (cells.map Prod.fst))
     (monotone_userActivation a ctx env (cells.map Prod.fst)) s
     (user_activation_domain a h ctx env (cells.map Prod.fst) s hrows) id id (fun _ _ => rfl) (fun _ => Iff.rfl) id
-    (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ ?_ ?_
+    (fun _ _ => rfl) (fun _ _ => rfl) _ _ ?_ ?_
   · intro r
     have h1 := completedAt_step (.runNeedStepSlots a ctx env cells name) s r
     rw [show (fun rec => evalStep rec (.runNeedStepSlots a ctx env cells name)) =
@@ -1053,10 +1066,10 @@ theorem finite_familyActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (
 /-- A family activation completes over the fuel chain exactly where it completes over production,
     with the same outcome and state. -/
 theorem completedAt_familyActivation_iff (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat)
-    (name : String) (s : EvalState) (r : Except Error Activation × EvalState) :
+    (name : String) (s : EvalState) (r : EvalOutcome Activation × EvalState) :
     CompletedAt (familyActivation a ctx env cells name) s r ↔
       ((familyActivation a ctx env cells name evalUnbounded).runState s = r ∧
-        r.1 ≠ .error .fuelExhausted) :=
+        r.1 ≠ .incomplete) :=
   completedAt_iff_of_sequential (B := fun rec => familyActivation a ctx env cells name rec)
     (by unfold familyActivation; dialogue) s r
 
@@ -1091,9 +1104,7 @@ theorem family_step_agreement (p : Option ScopeCtx) (o : List Expr) (br : List C
   let c := s!"while evaluating call to {name}"
   refine shared_agreement (familyActivation (.conditional p o br d) ctx env (cells.map Prod.fst) name) hm s
     (fun p' t hp => hrows p' t (hp.production hm)) (withCtx c) (ctxOutcome c) (ctx_run c) (ctxOutcome_fuel c)
-    (Error.withContext c) (fun _ _ => rfl) ?_ _ _ ?_ ?_
-  · intro e t he
-    cases e <;> first | exact absurd rfl he | rfl
+    (Error.withContext c) (fun _ _ => rfl) (fun _ _ => rfl) _ _ ?_ ?_
   · intro r
     have h1 := completedAt_step (.runNeedStepSlots (.conditional p o br d) ctx env cells name) s r
     rw [show (fun rec => evalStep rec (.runNeedStepSlots (.conditional p o br d) ctx env cells name)) =
@@ -1124,9 +1135,9 @@ theorem finite_withCtx {α : Type} (c : String) {B : EvalRec → EvalM α} (hB :
 
 /-- The outcome of a builtin step: the application's outcome, its ONE result as ONE row. -/
 def builtinStepOutcome (c : String) :
-    Except Error CountedResult × EvalState → Except Error (List Result) × EvalState
+    EvalOutcome CountedResult × EvalState → EvalOutcome (List Result) × EvalState
   | (.ok out, t) => (.ok (loopStepBuiltinRows out), t)
-  | (.error .fuelExhausted, t) => (.error .fuelExhausted, t)
+  | (.incomplete, t) => (.incomplete, t)
   | (.error e, t) => (.error (Error.withContext c e), t)
 
 /-- A builtin step at production, with no binder premise: it completes exactly when its ordinary
@@ -1149,14 +1160,14 @@ theorem builtin_step_run (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : L
         ((applyBuiltinCountedResolved b (stepArguments cells) ctx env).runState s) := by
     rw [ctx_run, EvalM.bind_runState]
     rcases (applyBuiltinCountedResolved b (stepArguments cells) ctx env).runState s with ⟨_ | _, _⟩
-    · rename_i e; cases e <;> rfl
-    · rfl
-  have hfuel : ∀ x : Except Error CountedResult × EvalState,
-      (builtinStepOutcome s!"while evaluating call to {name}" x).1 ≠ .error .fuelExhausted ↔
-        x.1 ≠ .error .fuelExhausted := by
-    rintro ⟨_ | _, t⟩
-    · rename_i e; cases e <;> simp [builtinStepOutcome]
+    all_goals rfl
+  have hfuel : ∀ x : EvalOutcome CountedResult × EvalState,
+      (builtinStepOutcome s!"while evaluating call to {name}" x).1 ≠ .incomplete ↔
+        x.1 ≠ .incomplete := by
+    rintro ⟨_ | _ | _, t⟩
     · exact iff_of_true nofun nofun
+    · exact iff_of_true nofun nofun
+    · exact iff_of_false (fun h => h rfl) (fun h => h rfl)
   have hbc : ProductionCompletes (withCtx s!"while evaluating call to {name}"
       (applyBuiltinCountedResolved b (stepArguments cells) ctx env >>= fun out =>
         pure (loopStepBuiltinRows out))) s ↔
@@ -1301,7 +1312,7 @@ theorem plainSlot_of_concrete {value : Result} (h : value.isLazy = false) : Plai
 /-- The rows a completed step emitted are plain slots (`PlainSlot`). A premise, not a theorem of
     every state (`FiniteLoopPlainRowsGuards.host_round_not_plain`); discharged for plain-row steps
     and reduced to the call's result for builtin steps in `FiniteLoopSurface.lean` § 5. -/
-def PlainRows (L : Except Error (List Result) × EvalState) : Prop :=
+def PlainRows (L : EvalOutcome (List Result) × EvalState) : Prop :=
   ∀ ys t, L = (.ok ys, t) → ∀ y ∈ ys, PlainSlot y
 
 theorem demand_ready (a : Nat) (s : EvalState) (c : NeedCell) (v : CountedResult)
@@ -1312,16 +1323,16 @@ theorem demand_ready (a : Nat) (s : EvalState) (c : NeedCell) (v : CountedResult
   refine production_of_answer_free (.demandNeedRecursive a) s _ (fun rec => ?_) nofun
   show (NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a).runState s = _
   refine KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s
-    { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } c (.ok v) hc hs ?_ rfl
+    { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } c (.ok v) hc hs ?_
   rw [hsusp]
   obtain ⟨r, count⟩ := v
   cases r <;> first | rfl | exact absurd rfl (hv _)
 
 /-- The VALUE demand of a COMPLETED cell, at production: its stored outcome, nothing changed. -/
 theorem demand_completed (a : Nat) (s : EvalState) (c : NeedCell) (o : Except Error CountedResult)
-    (hc : s.needs[a]? = some c) (hs : c.state = .completed o) (ho : o ≠ .error .fuelExhausted) :
-    (demandNeedRecursive a).runState s = (o, s) := by
-  refine production_of_answer_free (.demandNeedRecursive a) s _ (fun rec => ?_) ho
+    (hc : s.needs[a]? = some c) (hs : c.state = .completed o) :
+    (demandNeedRecursive a).runState s = (.ofExcept o, s) := by
+  refine production_of_answer_free (.demandNeedRecursive a) s _ (fun rec => ?_) (EvalOutcome.ofExcept_ne_incomplete o)
   show (NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a).runState s = _
   exact KatLang.NeedControl.Memo.completed_sticky _ _ _ a s c o hc hs
 
@@ -1332,29 +1343,24 @@ theorem demand_completed (a : Nat) (s : EvalState) (c : NeedCell) (o : Except Er
     `demand_ready`, where a Ready cell holding a plain slot completes with that slot.
 
     `NeedControl.Memo.suspended_retains_state` accounts for the alias cell update in the
-    position's exit state `t`. The existing `ho` then discharges the completion premise of
-    `production_eq_of_step` without a separate fuel witness. -/
+    position's exit state `t`. `hpos` reports a COMPLETED outcome `o`, which discharges the
+    completion premise of `production_eq_of_step` without a separate fuel witness. -/
 theorem demand_ready_alias (a position k : Nat) (s : EvalState) (c : NeedCell)
     (hc : s.needs[a]? = some c) (hs : c.state = .suspended) (hsusp : c.suspension = .ready (.deferred position, k))
     (o : Except Error CountedResult) (t : EvalState)
     (hpos : (demandNeedRecursive position).runState
-      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (o, t))
-    (ho : o ≠ .error .fuelExhausted) :
+      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (.ofExcept o, t)) :
     (demandNeedRecursive a).runState s =
-      (o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
-  have hcomplete : o.isIncomplete = false := by
-    cases o with
-    | ok _ => rfl
-    | error e => cases e <;> first | exact absurd rfl ho | rfl
+      (.ofExcept o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
   have hbody : (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a)
       (EvalRec.planRoute evalUnbounded) (EvalRec.demandNeedRecursive evalUnbounded) a).runState s =
-      (o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
-    refine KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s _ c o hc hs ?_ hcomplete
+      (.ofExcept o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
+    refine KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s _ c o hc hs ?_
     rw [hsusp]
     exact hpos
   have hdone : ProductionCompletes (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a)
       (EvalRec.planRoute evalUnbounded) (EvalRec.demandNeedRecursive evalUnbounded) a) s := by
-    unfold ProductionCompletes; rw [hbody]; exact ho
+    unfold ProductionCompletes; rw [hbody]; exact EvalOutcome.ofExcept_ne_incomplete o
   exact (production_eq_of_step (.demandNeedRecursive a)
     (fun rec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
     (fun _ => rfl) s hdone).trans hbody
@@ -1370,8 +1376,8 @@ theorem demand_ready_alias_completed (a position k : Nat) (s : EvalState) (c p :
     rw [KatLang.CallPlan.modify_get]
     simp only [hne, hp, ite_false]
   have hpos := demand_completed position
-    { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } p (.ok v) hp' hps nofun
-  exact demand_ready_alias a position k s c hc hs hsusp (.ok v) _ hpos nofun
+    { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } p (.ok v) hp' hps
+  exact demand_ready_alias a position k s c hc hs hsusp (.ok v) _ hpos
 
 /-- Read a list of state cells as the loop's final slots. -/
 abbrev materialize (final : List Nat) : EvalM (List Result) :=
@@ -1451,6 +1457,8 @@ theorem repeatDriver_succ (rec : EvalRec) (n : Nat) (cells : List NeedSupply.Sou
       · rfl
       · dsimp only
         rw [alloc_run]
+      · rfl
+  · rfl
 
 /-- `repeat` composes: `m + n` rounds are `m` rounds, then `n` over the resulting cells. -/
 theorem repeatDriver_add (rec : EvalRec) (m n : Nat) (cells : List NeedSupply.Sourced) :
@@ -1481,13 +1489,13 @@ inductive RepeatTrace : Nat → List NeedSupply.Sourced → EvalState → Except
       RepeatTrace n (readyState s₂.needs.size slots) (pushReady s₂ slots) r t →
       RepeatTrace (n + 1) cells s r t
   | projectError {n : Nat} {cells : List NeedSupply.Sourced} {s t : EvalState} {e : Error} :
-      e ≠ .fuelExhausted → (invokeNeed step).runState s = (.error e, t) →
+      (invokeNeed step).runState s = (.error e, t) →
       RepeatTrace (n + 1) cells s (.error e) t
   | refused {n : Nat} {cells : List NeedSupply.Sourced} {s t : EvalState} :
       (invokeNeed step).runState s = (.ok none, t) →
       RepeatTrace (n + 1) cells s (.error (Error.notAnAlgorithm (invokingSlotRole .repeatBuiltin))) t
   | stepError {n : Nat} {cells : List NeedSupply.Sourced} {s s₁ t : EvalState} {alg : Algorithm} {e : Error} :
-      e ≠ .fuelExhausted → (invokeNeed step).runState s = (.ok (some alg), s₁) →
+      (invokeNeed step).runState s = (.ok (some alg), s₁) →
       (runNeedStepSlots alg ctx env cells name).runState s₁ = (.error e, t) →
       RepeatTrace (n + 1) cells s (.error e) t
 
@@ -1496,10 +1504,12 @@ theorem repeatRound_run (rec : EvalRec) (cells : List NeedSupply.Sourced) (s : E
     (repeatRound step ctx env name rec cells).runState s =
       (match (rec.invokeNeed step).runState s with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok none, t) => (.error (Error.notAnAlgorithm (invokingSlotRole .repeatBuiltin)), t)
        | (.ok (some a), s₁) =>
          match (rec.runNeedStepSlots a ctx env cells name).runState s₁ with
          | (.error e, t) => (.error e, t)
+         | (.incomplete, t) => (.incomplete, t)
          | (.ok ys, s₂) => (.ok (readyState s₂.needs.size ys), pushReady s₂ ys)) := by
   simp only [repeatRound, EvalM.bind_runState]
   rcases (rec.invokeNeed step).runState s with ⟨_ | o, s₁⟩
@@ -1512,69 +1522,69 @@ theorem repeatRound_run (rec : EvalRec) (cells : List NeedSupply.Sourced) (s : E
       · rfl
       · dsimp only
         rw [alloc_run]
+      · rfl
+  · rfl
 
 /-- **FINITE `repeat` CORRESPONDENCE.** A finite derivation of `n` rounds IS a completed production
     driver run of `n` rounds, in both directions: outcome and state. -/
 theorem repeat_trace_iff (n : Nat) (cells : List NeedSupply.Sourced) (s t : EvalState) (r : Except Error (List NeedSupply.Sourced)) :
     RepeatTrace step ctx env name n cells s r t ↔
-      ((repeatDriver step ctx env name evalUnbounded n cells).runState s = (r, t) ∧
-        r ≠ .error .fuelExhausted) := by
+      (repeatDriver step ctx env name evalUnbounded n cells).runState s = (.ofExcept r, t) := by
   constructor
   · intro h
     induction h with
-    | done cells s => exact ⟨rfl, nofun⟩
+    | done cells s => rfl
     | @next n cells s s₁ s₂ t alg slots r hi hs _ ih =>
-      refine ⟨?_, ih.2⟩
       rw [repeatDriver_succ, EvalM.bind_runState, repeatRound_run]
       simp only [EvalRec.invokeNeed, EvalRec.runNeedStepSlots]
       rw [show evalUnbounded (.invokeNeed step) = invokeNeed step from rfl, hi]
       simp only
       rw [show evalUnbounded (.runNeedStepSlots alg ctx env cells name) = runNeedStepSlots alg ctx env cells name from rfl, hs]
-      exact ih.1
-    | @projectError n cells s t e he hi =>
-      refine ⟨?_, fun h => he (by injection h)⟩
+      exact ih
+    | @projectError n cells s t e hi =>
       rw [repeatDriver_succ, EvalM.bind_runState, repeatRound_run]
       simp only [EvalRec.invokeNeed]
       rw [show evalUnbounded (.invokeNeed step) = invokeNeed step from rfl, hi]
+      rfl
     | @refused n cells s t hi =>
-      refine ⟨?_, nofun⟩
       rw [repeatDriver_succ, EvalM.bind_runState, repeatRound_run]
       simp only [EvalRec.invokeNeed]
       rw [show evalUnbounded (.invokeNeed step) = invokeNeed step from rfl, hi]
-    | @stepError n cells s s₁ t alg e he hi hs =>
-      refine ⟨?_, fun h => he (by injection h)⟩
+      rfl
+    | @stepError n cells s s₁ t alg e hi hs =>
       rw [repeatDriver_succ, EvalM.bind_runState, repeatRound_run]
       simp only [EvalRec.invokeNeed, EvalRec.runNeedStepSlots]
       rw [show evalUnbounded (.invokeNeed step) = invokeNeed step from rfl, hi]
       simp only
       rw [show evalUnbounded (.runNeedStepSlots alg ctx env cells name) = runNeedStepSlots alg ctx env cells name from rfl, hs]
-  · rintro ⟨h, hr⟩
+      rfl
+  · intro h
     induction n generalizing cells s with
     | zero =>
-      cases h
+      obtain ⟨rfl, rfl⟩ := ok_completed h
       exact .done _ _
     | succ n ih =>
       rw [repeatDriver_succ, EvalM.bind_runState, repeatRound_run] at h
       simp only [EvalRec.invokeNeed, EvalRec.runNeedStepSlots] at h
       rw [show evalUnbounded (.invokeNeed step) = invokeNeed step from rfl] at h
       rcases hi : (invokeNeed step).runState s with ⟨_ | o, s₁⟩
-      · rename_i e
-        rw [hi] at h
-        cases h
-        exact .projectError (fun he => hr (by rw [he])) hi
+      · rw [hi] at h
+        obtain ⟨rfl, rfl⟩ := error_completed h
+        exact .projectError hi
       · rw [hi] at h
         cases o with
-        | none => cases h; exact .refused hi
+        | none => obtain ⟨rfl, rfl⟩ := error_completed h; exact .refused hi
         | some a =>
           simp only at h
           rw [show evalUnbounded (.runNeedStepSlots a ctx env cells name) = runNeedStepSlots a ctx env cells name from rfl] at h
           rcases hs : (runNeedStepSlots a ctx env cells name).runState s₁ with ⟨_ | ys, s₂⟩
-          · rename_i e
-            rw [hs] at h
-            cases h
-            exact .stepError (fun he => hr (by rw [he])) hi hs
+          · rw [hs] at h
+            obtain ⟨rfl, rfl⟩ := error_completed h
+            exact .stepError hi hs
           · rw [hs] at h
             exact .next hi hs (ih _ _ h)
+          · rw [hs] at h; exact (incomplete_not_completed h).elim
+      · rw [hi] at h; exact (incomplete_not_completed h).elim
 
 /-! ## 6. Finite `while`: the condition-first stopping and error traces -/
 
@@ -1586,10 +1596,12 @@ theorem whileBody_run (rec : EvalRec) (cells : List NeedSupply.Sourced) (s : Eva
     (EvalBody.whileLoop rec step ctx env name cells).runState s =
       (match (rec.invokeNeed step).runState s with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok none, t) => (.error (Error.notAnAlgorithm (invokingSlotRole .whileBuiltin)), t)
        | (.ok (some a), s₁) =>
          match (rec.runNeedWhileRound a ctx env cells name).runState s₁ with
          | (.error e, t) => (.error e, t)
+         | (.incomplete, t) => (.incomplete, t)
          | (.ok none, t) => (.ok cells, t)
          | (.ok (some ys), s₂) =>
            (rec.whileLoop step ctx env name (readyState s₂.needs.size ys)).runState (pushReady s₂ ys)) := by
@@ -1608,6 +1620,8 @@ theorem whileBody_run (rec : EvalRec) (cells : List NeedSupply.Sourced) (s : Eva
           simp only [EvalM.bind_runState]
           rw [show (List.mapM (fun value => readyNeed (value, Result.valueCount value)) ys).runState s₂ = _ from alloc_run ys s₂]
           rfl
+      · rfl
+  · rfl
 
 /-- **THE FINITE `while` DERIVATION**, indexed by its accepted transitions. Every step is the
     production `invokeNeed` and the production condition-first round; `stop` retains the ENTERING
@@ -1625,13 +1639,13 @@ inductive WhileTrace : Nat → List NeedSupply.Sourced → EvalState → Except 
       WhileTrace n (readyState s₂.needs.size slots) (pushReady s₂ slots) r t →
       WhileTrace (n + 1) cells s r t
   | projectError {cells : List NeedSupply.Sourced} {s t : EvalState} {e : Error} :
-      e ≠ .fuelExhausted → (invokeNeed step).runState s = (.error e, t) →
+      (invokeNeed step).runState s = (.error e, t) →
       WhileTrace 0 cells s (.error e) t
   | refused {cells : List NeedSupply.Sourced} {s t : EvalState} :
       (invokeNeed step).runState s = (.ok none, t) →
       WhileTrace 0 cells s (.error (Error.notAnAlgorithm (invokingSlotRole .whileBuiltin))) t
   | roundError {cells : List NeedSupply.Sourced} {s s₁ t : EvalState} {alg : Algorithm} {e : Error} :
-      e ≠ .fuelExhausted → (invokeNeed step).runState s = (.ok (some alg), s₁) →
+      (invokeNeed step).runState s = (.ok (some alg), s₁) →
       (runNeedWhileRound alg ctx env cells name).runState s₁ = (.error e, t) →
       WhileTrace 0 cells s (.error e) t
 
@@ -1645,112 +1659,119 @@ theorem whileProduction_step (cells : List NeedSupply.Sourced) (s : EvalState)
 /-- A derivation is a completed production run. -/
 theorem while_of_trace {n : Nat} {cells : List NeedSupply.Sourced} {s t : EvalState} {r : Except Error (List NeedSupply.Sourced)}
     (h : WhileTrace step ctx env name n cells s r t) :
-    (whileDriver step ctx env name cells).runState s = (r, t) ∧ r ≠ .error .fuelExhausted := by
+    (whileDriver step ctx env name cells).runState s = (.ofExcept r, t) := by
   induction h with
   | @stop cells s s₁ t alg hi hr =>
     have hb : (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s = (.ok cells, t) := by
       rw [whileBody_run]
-      show (match (invokeNeed step).runState s with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
+      show (match (invokeNeed step).runState s with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
       rw [hi]
-      show (match (runNeedWhileRound alg ctx env cells name).runState s₁ with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some ys), s₂) => _) = _
+      show (match (runNeedWhileRound alg ctx env cells name).runState s₁ with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some ys), s₂) => _) = _
       rw [hr]
-    exact ⟨(whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; nofun)).trans hb, nofun⟩
+    exact (whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; nofun)).trans hb
   | @next n cells s s₁ s₂ t alg slots r hi hr _ ih =>
-    have hb : (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s = (r, t) := by
+    have hb : (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s = (.ofExcept r, t) := by
       rw [whileBody_run]
-      show (match (invokeNeed step).runState s with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
+      show (match (invokeNeed step).runState s with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
       rw [hi]
-      show (match (runNeedWhileRound alg ctx env cells name).runState s₁ with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some ys), s₂) => _) = _
+      show (match (runNeedWhileRound alg ctx env cells name).runState s₁ with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some ys), s₂) => _) = _
       rw [hr]
-      exact ih.1
-    exact ⟨(whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; exact ih.2)).trans hb, ih.2⟩
-  | @projectError cells s t e he hi =>
+      exact ih
+    exact (whileProduction_step step ctx env name cells s
+      (by unfold ProductionCompletes; rw [hb]; exact EvalOutcome.ofExcept_ne_incomplete r)).trans hb
+  | @projectError cells s t e hi =>
     have hb : (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s = (.error e, t) := by
       rw [whileBody_run]
-      show (match (invokeNeed step).runState s with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
+      show (match (invokeNeed step).runState s with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
       rw [hi]
-    have hne : (Except.error e : Except Error (List NeedSupply.Sourced)) ≠ .error .fuelExhausted := fun h => he (by injection h)
-    exact ⟨(whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; exact hne)).trans hb, hne⟩
+    exact (whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; nofun)).trans hb
   | @refused cells s t hi =>
     have hb : (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s =
         (.error (Error.notAnAlgorithm (invokingSlotRole .whileBuiltin)), t) := by
       rw [whileBody_run]
-      show (match (invokeNeed step).runState s with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
+      show (match (invokeNeed step).runState s with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
       rw [hi]
-    exact ⟨(whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; nofun)).trans hb, nofun⟩
-  | @roundError cells s s₁ t alg e he hi hr =>
+    exact (whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; nofun)).trans hb
+  | @roundError cells s s₁ t alg e hi hr =>
     have hb : (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s = (.error e, t) := by
       rw [whileBody_run]
-      show (match (invokeNeed step).runState s with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
+      show (match (invokeNeed step).runState s with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some a), s₁) => _) = _
       rw [hi]
-      show (match (runNeedWhileRound alg ctx env cells name).runState s₁ with | (.error e, t) => _ | (.ok none, t) => _ | (.ok (some ys), s₂) => _) = _
+      show (match (runNeedWhileRound alg ctx env cells name).runState s₁ with
+        | (.error e, t) => _ | (.incomplete, t) => _ | (.ok none, t) => _ | (.ok (some ys), s₂) => _) = _
       rw [hr]
-    have hne : (Except.error e : Except Error (List NeedSupply.Sourced)) ≠ .error .fuelExhausted := fun h => he (by injection h)
-    exact ⟨(whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; exact hne)).trans hb, hne⟩
+    exact (whileProduction_step step ctx env name cells s (by unfold ProductionCompletes; rw [hb]; nofun)).trans hb
 
-theorem subcall_production (c : EvalCall) (k : Nat) (s : EvalState) (r : Except Error c.Ret × EvalState)
-    (h : (evalFuel k c).runState s = r) (hr : r.1 ≠ .error .fuelExhausted) :
+theorem subcall_production (c : EvalCall) (k : Nat) (s : EvalState) (r : EvalOutcome c.Ret × EvalState)
+    (h : (evalFuel k c).runState s = r) (hr : r.1 ≠ .incomplete) :
     (evalUnbounded c).runState s = r :=
   ((completedAt_call c s r).1 ⟨hr, k, h⟩).1
 
 /-- A completed core run at any fuel has a finite derivation. -/
 theorem trace_of_fuel (k : Nat) : ∀ (cells : List NeedSupply.Sourced) (s t : EvalState) (r : Except Error (List NeedSupply.Sourced)),
-    (evalFuel k (.whileLoop step ctx env name cells)).runState s = (r, t) →
-    r ≠ .error .fuelExhausted → ∃ n, WhileTrace step ctx env name n cells s r t := by
+    (evalFuel k (.whileLoop step ctx env name cells)).runState s = (.ofExcept r, t) →
+    ∃ n, WhileTrace step ctx env name n cells s r t := by
   induction k with
   | zero =>
-    intro cells s t r h hr
-    cases h
-    exact absurd rfl hr
+    intro cells s t r h
+    exact absurd (congrArg Prod.fst h).symm (EvalOutcome.ofExcept_ne_incomplete r)
   | succ k ih =>
-    intro cells s t r h hr
+    intro cells s t r h
     rw [evalFuel_succ] at h
-    have hb := body_of_normalized _ s (r, t) hr h
-    change (EvalBody.whileLoop (evalFuel k) step ctx env name cells).runState s = (r, t) at hb
+    have hb := body_of_normalized _ s (.ofExcept r, t) (EvalOutcome.ofExcept_ne_incomplete r) h
+    change (EvalBody.whileLoop (evalFuel k) step ctx env name cells).runState s = (.ofExcept r, t) at hb
     rw [whileBody_run] at hb
     rcases hi : (EvalRec.invokeNeed (evalFuel k) step).runState s with ⟨_ | o, s₁⟩
     · rename_i e
       rw [hi] at hb
-      cases hb
-      have hne : e ≠ .fuelExhausted := fun he => hr (by rw [he])
-      exact ⟨0, .projectError hne (subcall_production (.invokeNeed step) k s _ hi (fun h' => hne (by injection h')))⟩
+      obtain ⟨rfl, rfl⟩ := error_completed hb
+      exact ⟨0, .projectError (subcall_production (.invokeNeed step) k s _ hi nofun)⟩
     · rw [hi] at hb
       have hip := subcall_production (.invokeNeed step) k s (.ok o, s₁) hi nofun
       cases o with
       | none =>
-        cases hb
+        obtain ⟨rfl, rfl⟩ := error_completed hb
         exact ⟨0, .refused hip⟩
       | some a =>
         simp only at hb
         rcases hrd : (EvalRec.runNeedWhileRound (evalFuel k) a ctx env cells name).runState s₁ with ⟨_ | o', s₂⟩
         · rename_i e
           rw [hrd] at hb
-          cases hb
-          have hne : e ≠ .fuelExhausted := fun he => hr (by rw [he])
-          exact ⟨0, .roundError hne hip (subcall_production (.runNeedWhileRound a ctx env cells name) k s₁ _ hrd
-            (fun h' => hne (by injection h')))⟩
+          obtain ⟨rfl, rfl⟩ := error_completed hb
+          exact ⟨0, .roundError hip (subcall_production (.runNeedWhileRound a ctx env cells name) k s₁ _ hrd
+            nofun)⟩
         · rw [hrd] at hb
           have hrp := subcall_production (.runNeedWhileRound a ctx env cells name) k s₁ (.ok o', s₂) hrd nofun
           cases o' with
           | none =>
-            cases hb
+            obtain ⟨rfl, rfl⟩ := ok_completed hb
             exact ⟨0, .stop hip hrp⟩
           | some ys =>
-            obtain ⟨n, hn⟩ := ih _ _ _ _ hb hr
+            obtain ⟨n, hn⟩ := ih _ _ _ _ hb
             exact ⟨n + 1, .next hip hrp hn⟩
+        · rw [hrd] at hb; exact (incomplete_not_completed hb).elim
+    · rw [hi] at hb; exact (incomplete_not_completed hb).elim
 
 /-- **FINITE `while` CORRESPONDENCE.** A completed production driver run — a false round after finite
     accepted transitions, or an ordinary error after a finite prefix — IS a finite derivation,
-    and conversely: outcome and state. Fuel exhaustion is not an outcome of either side. -/
+    and conversely: outcome and state. An incomplete run has no derivation, and the equation names a completed outcome. -/
 theorem while_trace_iff (cells : List NeedSupply.Sourced) (s t : EvalState) (r : Except Error (List NeedSupply.Sourced)) :
     (∃ n, WhileTrace step ctx env name n cells s r t) ↔
-      ((whileDriver step ctx env name cells).runState s = (r, t) ∧ r ≠ .error .fuelExhausted) := by
+      ((whileDriver step ctx env name cells).runState s = (.ofExcept r, t)) := by
   constructor
   · rintro ⟨n, h⟩
     exact while_of_trace step ctx env name h
-  · rintro ⟨h, hr⟩
-    obtain ⟨hc, k, hk⟩ := (completedAt_call (.whileLoop step ctx env name cells) s (r, t)).2 ⟨h, hr⟩
-    exact trace_of_fuel step ctx env name k cells s t r hk hr
+  · intro h
+    obtain ⟨-, k, hk⟩ := (completedAt_call (.whileLoop step ctx env name cells) s (.ofExcept r, t)).2
+      ⟨h, EvalOutcome.ofExcept_ne_incomplete r⟩
+    exact trace_of_fuel step ctx env name k cells s t r hk
 
 end Drivers
 
@@ -1947,18 +1968,20 @@ inductive Finished : Except Error (List NeedSupply.Sourced) → EvalState → Ex
       (materialize (final.map Prod.fst)).runState t = (.ok slots, u) →
       Finished (.ok final) t (.ok (loopResultCounted slots)) u
   | materializeFailed {final : List NeedSupply.Sourced} {t u : EvalState} {e : Error} :
-      e ≠ .fuelExhausted → (materialize (final.map Prod.fst)).runState t = (.error e, u) →
+      (materialize (final.map Prod.fst)).runState t = (.error e, u) →
       Finished (.ok final) t (.error e) u
 
 theorem finish_iff (driver : EvalM (List NeedSupply.Sourced)) (s u : EvalState) (r : Except Error CountedResult) :
-    ((finishLoop evalUnbounded driver).runState s = (r, u) ∧ r ≠ .error .fuelExhausted) ↔
-      ∃ d t, (driver.runState s = (d, t) ∧ d ≠ .error .fuelExhausted) ∧ Finished d t r u := by
+    (finishLoop evalUnbounded driver).runState s = (.ofExcept r, u) ↔
+      ∃ d t, driver.runState s = (.ofExcept d, t) ∧ Finished d t r u := by
   have hrun : (finishLoop evalUnbounded driver).runState s =
       (match driver.runState s with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok final, t) =>
          match (materialize (final.map Prod.fst)).runState t with
          | (.error e, v) => (.error e, v)
+         | (.incomplete, v) => (.incomplete, v)
          | (.ok slots, v) => (.ok (loopResultCounted slots), v)) := by
     show (driver >>= fun fc => materialize (fc.map Prod.fst) >>= fun ys => pure (loopResultCounted ys)).runState s = _
     rw [EvalM.bind_runState]
@@ -1966,35 +1989,38 @@ theorem finish_iff (driver : EvalM (List NeedSupply.Sourced)) (s u : EvalState) 
     · rfl
     · simp only [EvalM.bind_runState]
       rcases (materialize (fc.map Prod.fst)).runState t with ⟨_ | _, _⟩ <;> rfl
+    · rfl
   rw [hrun]
   constructor
-  · rintro ⟨h, hr⟩
-    rcases hd : driver.runState s with ⟨_ | fc, t⟩
+  · intro h
+    rcases hd : driver.runState s with ⟨_ | fc | _, t⟩
     · rename_i e
       rw [hd] at h
-      cases h
-      exact ⟨_, _, ⟨rfl, error_ne_fuel hr⟩, .failed⟩
+      obtain ⟨rfl, rfl⟩ := error_completed h
+      exact ⟨.error e, _, rfl, .failed⟩
     · rw [hd] at h
       simp only at h
-      rcases hm : (materialize (fc.map Prod.fst)).runState t with ⟨_ | ys, v⟩
+      rcases hm : (materialize (fc.map Prod.fst)).runState t with ⟨_ | ys | _, v⟩
       · rename_i e
         rw [hm] at h
-        cases h
-        exact ⟨_, _, ⟨rfl, nofun⟩, .materializeFailed (fun he => hr (by rw [he])) hm⟩
+        obtain ⟨rfl, rfl⟩ := error_completed h
+        exact ⟨.ok fc, _, rfl, .materializeFailed hm⟩
       · rw [hm] at h
-        cases h
-        exact ⟨_, _, ⟨rfl, nofun⟩, .materialized hm⟩
-  · rintro ⟨d, t, ⟨hd, hne⟩, hf⟩
+        obtain ⟨rfl, rfl⟩ := ok_completed h
+        exact ⟨.ok fc, _, rfl, .materialized hm⟩
+      · rw [hm] at h; exact (incomplete_not_completed h).elim
+    · rw [hd] at h; exact (incomplete_not_completed h).elim
+  · rintro ⟨d, t, hd, hf⟩
     rw [hd]
     cases hf with
-    | failed => exact ⟨rfl, error_ne_fuel hne⟩
-    | materialized hm => simp only [hm]; exact ⟨trivial, nofun⟩
-    | materializeFailed he hm => simp only [hm]; exact ⟨trivial, fun h => he (by injection h)⟩
+    | failed => rfl
+    | materialized hm => simp only [EvalOutcome.ofExcept_ok, hm]
+    | materializeFailed hm => simp only [EvalOutcome.ofExcept_ok, EvalOutcome.ofExcept_error, hm]
 
 /-- **FINITE `repeat`, post-setup.** The real rounds and the final boundary, both directions. -/
 theorem repeat_after_setup_iff (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (name : String) (n : Nat) (cells : List NeedSupply.Sourced) (s u : EvalState) (r : Except Error CountedResult) :
-    ((repeatAfterSetup evalUnbounded step ctx env name n cells).runState s = (r, u) ∧ r ≠ .error .fuelExhausted) ↔
+    (repeatAfterSetup evalUnbounded step ctx env name n cells).runState s = (.ofExcept r, u) ↔
       ∃ d t, RepeatTrace step ctx env name n cells s d t ∧ Finished d t r u := by
   unfold repeatAfterSetup
   rw [finish_iff]
@@ -2007,7 +2033,7 @@ theorem repeat_after_setup_iff (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx
 /-- **FINITE `while`, post-setup.** The real rounds and the final boundary, both directions. -/
 theorem while_after_setup_iff (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (name : String) (cells : List NeedSupply.Sourced) (s u : EvalState) (r : Except Error CountedResult) :
-    ((whileAfterSetup evalUnbounded step ctx env name cells).runState s = (r, u) ∧ r ≠ .error .fuelExhausted) ↔
+    (whileAfterSetup evalUnbounded step ctx env name cells).runState s = (.ofExcept r, u) ↔
       ∃ k d t, WhileTrace step ctx env name k cells s d t ∧ Finished d t r u := by
   unfold whileAfterSetup
   rw [finish_iff]
@@ -2035,9 +2061,10 @@ theorem repeat_trace_zero (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (en
   · rintro ⟨rfl, rfl⟩; exact .done _ _
 
 /-- The observable of a one-round `repeat` over one completed step supply. -/
-def oneRoundOutcome : Except Error (List Result) × EvalState → Except Error CountedResult × EvalState
+def oneRoundOutcome : EvalOutcome (List Result) × EvalState → EvalOutcome CountedResult × EvalState
   | (.ok ys, t) => (.ok (loopResultCounted ys), pushCompleted t ys)
   | (.error e, t) => (.error e, t)
+  | (.incomplete, t) => (.incomplete, t)
 
 /-- **COUNT ONE, WITH NO PREMISE ON THE SLOTS.** From a retained step projected to `alg`: ONE
     invocation over the ORIGINAL cells, its slots allocated as the next Ready cells, and THOSE CELLS'
@@ -2050,13 +2077,16 @@ theorem repeat_one_round_materialized (step : ResolvedArgumentAlgorithm) (ctx : 
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       (match (runNeedStepSlots alg ctx env cells name).runState s₁ with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok ys, s₂) =>
          match (materialize (readyAddrs s₂.needs.size ys)).runState (pushReady s₂ ys) with
          | (.error e, u) => (.error e, u)
+         | (.incomplete, u) => (.incomplete, u)
          | (.ok zs, u) => (.ok (loopResultCounted zs), u)) := by
   have hdriver : (repeatDriver step ctx env name evalUnbounded 1 cells).runState s =
       (match (runNeedStepSlots alg ctx env cells name).runState s₁ with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok ys, s₂) => (.ok (readyState s₂.needs.size ys), pushReady s₂ ys)) := by
     rw [repeatDriver_succ, EvalM.bind_runState, repeatRound_run]
     simp only [EvalRec.invokeNeed, EvalRec.runNeedStepSlots]
@@ -2072,6 +2102,7 @@ theorem repeat_one_round_materialized (step : ResolvedArgumentAlgorithm) (ctx : 
   · simp only [EvalM.bind_runState]
     rw [retainedSourced_fst]
     rcases (materialize (readyAddrs s₂.needs.size ys)).runState (pushReady s₂ ys) with ⟨_ | zs, u⟩ <;> rfl
+  · rfl
 
 /-- **COUNT ONE, THE REAL SEQUENCE.** From a retained step projected to `alg`: ONE invocation over
     the ORIGINAL cells (`runNeedStepSlots`, whatever the callable category), the emitted slots
@@ -2094,6 +2125,7 @@ theorem repeat_one_round (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env
   · dsimp only
     rw [materialize_ready ys s₂.needs (pushReady s₂ ys) rfl (hplain ys s₂ rfl)]
     rfl
+  · rfl
 
 /-- The two value observations agree exactly on canonical slots. -/
 theorem loop_value_of_canonical (ys : List Result) (h : ∀ y ∈ ys, y.normalize = y) :
@@ -2303,7 +2335,7 @@ theorem repeat_tail_capture_fails (c : ResolvedArgumentAlgorithm) (bindings : Ne
 
 /-- The captured supply's failure precedes the count: nothing of the count is demanded. -/
 theorem repeat_capture_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan cnt : Nat)
-    (s t : EvalState) (e : Error) (he : e ≠ .fuelExhausted) (h : RepeatPrefix a c ctx env plan cnt s)
+    (s t : EvalState) (e : Error) (h : RepeatPrefix a c ctx env plan cnt s)
     (hv : (NeedPlan.loopViewCells evalSupplySpread (selectPlanRouteWith resolveDotReceiver?) argumentViewCells plan).runState (adapterRead s plan) =
       (.error e, t)) :
     (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.error e.nestMissingOutput, t) := by
@@ -2311,7 +2343,7 @@ theorem repeat_capture_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     rw [repeat_body_prefix a c ctx env plan cnt s h]
     exact repeat_tail_capture_fails c _ ctx env _ t e (capture_view_fails _ s t plan e rfl hv)
   rw [repeat_arm_production a c ctx env s (by
-    unfold ProductionCompletes; rw [hbody]; intro h'; apply he; injection h'), hbody]
+    unfold ProductionCompletes; rw [hbody]; nofun), hbody]
   rfl
 
 theorem repeat_tail_capture_ok (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx)
@@ -2320,6 +2352,7 @@ theorem repeat_tail_capture_ok (c : ResolvedArgumentAlgorithm) (bindings : NeedE
     (repeatTail evalUnbounded c bindings ctx env).runState s =
       (match (countDemand evalUnbounded c bindings).runState s₃ with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok n, s₄) =>
          if n < 0 then (.error (Error.illegalInEval "Repeat count must be >= 0"), s₄)
          else
@@ -2334,10 +2367,11 @@ theorem repeat_tail_capture_ok (c : ResolvedArgumentAlgorithm) (bindings : NeedE
     by_cases hn : n < 0
     · simp only [hn, ite_true]; rfl
     · simp only [hn, ite_false]
+  · rfl
 
 /-- A count failure happens after the capture, before any iteration. -/
 theorem repeat_count_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan cnt stepCell : Nat)
-    (s s₂ s₃ t : EvalState) (sourced : List NeedSupply.Sourced) (e : Error) (he : e ≠ .fuelExhausted)
+    (s s₂ s₃ t : EvalState) (sourced : List NeedSupply.Sourced) (e : Error)
     (h : RepeatPrefix a c ctx env plan cnt s) (hc : CaptureRun plan (adapterRead s plan) s₂ s₃ sourced stepCell)
     (hcount : (countDemand evalUnbounded c (repeatBindings s cnt)).runState s₃ = (.error e, t)) :
     (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.error e.nestMissingOutput, t) := by
@@ -2345,7 +2379,7 @@ theorem repeat_count_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (
     rw [repeat_body_prefix a c ctx env plan cnt s h,
       repeat_tail_capture_ok c _ ctx env _ s₃ _ _ (capture_run _ s s₂ s₃ plan stepCell sourced rfl hc), hcount]
   rw [repeat_arm_production a c ctx env s (by
-    unfold ProductionCompletes; rw [hbody]; intro h'; apply he; injection h'), hbody]
+    unfold ProductionCompletes; rw [hbody]; nofun), hbody]
   rfl
 
 /-- A negative count fails after setup and count validation: no step projection, no iteration, no
@@ -2389,11 +2423,12 @@ theorem arm_transfer {P Body After : EvalM CountedResult} {s s₄ : EvalState}
     (hiff : ProductionCompletes P s ↔ ProductionCompletes Body s)
     (harm : ProductionCompletes Body s → P.runState s = nestOutcome (Body.runState s))
     (hst : Body.runState s = After.runState s₄) (r : Except Error CountedResult) (u : EvalState) :
-    (P.runState s = (r, u) ∧ r ≠ .error .fuelExhausted) ↔
-      ∃ r₀, (After.runState s₄ = (r₀, u) ∧ r₀ ≠ .error .fuelExhausted) ∧ nestOutcome (r₀, u) = (r, u) := by
+    P.runState s = (.ofExcept r, u) ↔
+      ∃ r₀, After.runState s₄ = (.ofExcept r₀, u) ∧ nestOutcome (.ofExcept r₀, u) = (.ofExcept r, u) := by
   constructor
-  · rintro ⟨hp, hr⟩
-    have hpc : ProductionCompletes P s := by unfold ProductionCompletes; rw [hp]; exact hr
+  · intro hp
+    have hpc : ProductionCompletes P s := by
+      unfold ProductionCompletes; rw [hp]; exact EvalOutcome.ofExcept_ne_incomplete r
     have hbc := hiff.1 hpc
     have hn := harm hbc
     rw [hp] at hn
@@ -2402,15 +2437,13 @@ theorem arm_transfer {P Body After : EvalM CountedResult} {s s₄ : EvalState}
     rcases hrun : After.runState s₄ with ⟨r₀, v⟩
     rw [hrun] at hn hbc
     cases r₀ with
-    | ok x => cases hn; exact ⟨_, ⟨rfl, nofun⟩, rfl⟩
-    | error e => cases hn; exact ⟨_, ⟨rfl, hbc⟩, rfl⟩
-  · rintro ⟨r₀, ⟨ha, hr₀⟩, hn⟩
-    have hbc : ProductionCompletes Body s := by unfold ProductionCompletes; rw [hst, ha]; exact hr₀
+    | ok x => obtain ⟨rfl, rfl⟩ := ok_completed hn.symm; exact ⟨.ok x, rfl, rfl⟩
+    | error e => obtain ⟨rfl, rfl⟩ := error_completed hn.symm; exact ⟨.error e, rfl, rfl⟩
+    | incomplete => exact absurd rfl hbc
+  · rintro ⟨r₀, ha, hn⟩
+    have hbc : ProductionCompletes Body s := by
+      unfold ProductionCompletes; rw [hst, ha]; exact EvalOutcome.ofExcept_ne_incomplete r₀
     rw [harm hbc, hst, ha, hn]
-    refine ⟨rfl, ?_⟩
-    have := (nestOutcome_fuel (r₀, u)).2 hr₀
-    rw [hn] at this
-    exact this
 
 /-- **THE PUBLIC FINITE `repeat` THEOREM.** From a completed setup of the real builtin, production
     `repeat` over `n` rounds completes with `(r, u)` EXACTLY when the finite derivation over the
@@ -2419,9 +2452,9 @@ theorem repeat_builtin_iff {a c : ResolvedArgumentAlgorithm} {ctx : EvalCtx} {en
     {s s₂ s₃ s₄ : EvalState} {sourced : List NeedSupply.Sourced} {stepCell : Nat} {n : Int} {name : String}
     (h : RepeatSetup a c ctx env plan cnt s s₂ s₃ s₄ sourced stepCell n name)
     (r : Except Error CountedResult) (u : EvalState) :
-    ((applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (r, u) ∧ r ≠ .error .fuelExhausted) ↔
+    (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.ofExcept r, u) ↔
       ∃ r₀ d t, RepeatTrace (stepArgument stepCell) ctx env name n.toNat sourced s₄ d t ∧
-        Finished d t r₀ u ∧ nestOutcome (r₀, u) = (r, u) := by
+        Finished d t r₀ u ∧ nestOutcome (.ofExcept r₀, u) = (.ofExcept r, u) := by
   rw [arm_transfer (repeat_completes_iff a c ctx env s) (repeat_arm_production a c ctx env s)
     (repeat_setup_stages h) r u]
   constructor
@@ -2446,21 +2479,22 @@ theorem repeat_builtin_count_one {a c : ResolvedArgumentAlgorithm} {ctx : EvalCt
     let L := (runNeedStepSlots alg ctx env sourced name).runState s₅
     let O := (evalNeedUserSupply alg (sourced.map Prod.fst) ctx env).runState s₅
     (ProductionCompletes (applyBuiltinCounted .repeatBuiltin [a, c] ctx env) s ↔
-      O.1 ≠ .error .fuelExhausted) ∧
+      O.1 ≠ .incomplete) ∧
     (∀ ys t, L = (.ok ys, t) →
       (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s =
         (.ok (loopResultCounted ys), pushCompleted t ys) ∧ O = (.ok (ordinaryValue ys), t)) ∧
-    (∀ e t, e ≠ .fuelExhausted → L = (.error e, t) →
+    (∀ e t, L = (.error e, t) →
       (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.error e.nestMissingOutput, t) ∧
         O = (.error e.nestMissingOutput, t)) := by
   intro L O
   obtain ⟨hag, hone⟩ := count_one_user (stepArgument stepCell) ctx env name _ s₄ s₅ alg hi hd hrows hplain
   have hbody : (repeatBody evalUnbounded a c ctx env).runState s = oneRoundOutcome L := by
     rw [repeat_setup_stages h]; exact hone
-  have hLone : (oneRoundOutcome L).1 ≠ .error .fuelExhausted ↔ L.1 ≠ .error .fuelExhausted := by
-    rcases L with ⟨_ | _, _⟩
-    · exact ⟨error_ne_fuel, error_ne_fuel⟩
+  have hLone : (oneRoundOutcome L).1 ≠ .incomplete ↔ L.1 ≠ .incomplete := by
+    rcases L with ⟨_ | _ | _, _⟩
     · exact iff_of_true nofun nofun
+    · exact iff_of_true nofun nofun
+    · exact iff_of_false (fun h => h rfl) (fun h => h rfl)
   refine ⟨?_, ?_, ?_⟩
   · refine (repeat_completes_iff a c ctx env s).trans ?_
     unfold ProductionCompletes
@@ -2472,10 +2506,10 @@ theorem repeat_builtin_count_one {a c : ResolvedArgumentAlgorithm} {ctx : EvalCt
     refine ⟨?_, hag.ok ys t hL⟩
     rw [repeat_arm_production a c ctx env s hc, hbody, hL]
     rfl
-  · intro e t he hL
+  · intro e t hL
     have hc : ProductionCompletes (repeatBody evalUnbounded a c ctx env) s := by
-      unfold ProductionCompletes; rw [hbody, hL]; intro h'; apply he; injection h'
-    obtain ⟨e₀, rfl, hO⟩ := hag.error e t he hL
+      unfold ProductionCompletes; rw [hbody, hL]; nofun
+    obtain ⟨e₀, rfl, hO⟩ := hag.error e t hL
     refine ⟨?_, hO⟩
     rw [repeat_arm_production a c ctx env s hc, hbody, hL]
     rfl
@@ -2510,9 +2544,9 @@ theorem while_builtin_iff {a : ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env :
     {s s₂ s₃ : EvalState} {sourced : List NeedSupply.Sourced} {stepCell : Nat} {name : String}
     (h : WhileSetup a ctx env plan s s₂ s₃ sourced stepCell name)
     (r : Except Error CountedResult) (u : EvalState) :
-    ((applyBuiltinCounted .whileBuiltin [a] ctx env).runState s = (r, u) ∧ r ≠ .error .fuelExhausted) ↔
+    (applyBuiltinCounted .whileBuiltin [a] ctx env).runState s = (.ofExcept r, u) ↔
       ∃ r₀ k d t, WhileTrace (stepArgument stepCell) ctx env name k sourced s₃ d t ∧
-        Finished d t r₀ u ∧ nestOutcome (r₀, u) = (r, u) := by
+        Finished d t r₀ u ∧ nestOutcome (.ofExcept r₀, u) = (.ofExcept r, u) := by
   rw [arm_transfer (while_completes_iff a ctx env s) (while_arm_production a ctx env s)
     (while_setup_stages h) r u]
   constructor
@@ -2529,7 +2563,7 @@ theorem while_false_first (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (en
     (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
     (hr : (runNeedWhileRound alg ctx env cells name).runState s₁ = (.ok none, t)) :
     (whileDriver step ctx env name cells).runState s = (.ok cells, t) :=
-  (while_of_trace step ctx env name (.stop hi hr)).1
+  while_of_trace step ctx env name (.stop hi hr)
 
 /-! ## 10. Retained effects -/
 
@@ -2547,7 +2581,7 @@ theorem Retained.refl (s : EvalState) : Retained s s :=
 theorem Retained.trans {s t u : EvalState} (h₁ : Retained s t) (h₂ : Retained t u) : Retained s u :=
   ⟨h₁.heap.trans h₂.heap, h₁.links.trans h₂.links, fun k v hl => h₂.cache k v (h₁.cache k v hl)⟩
 
-theorem Retained.ofRun (c : EvalCall) {s t : EvalState} {o : Except Error c.Ret}
+theorem Retained.ofRun (c : EvalCall) {s t : EvalState} {o : EvalOutcome c.Ret}
     (h : (evalUnbounded c).runState s = (o, t)) : Retained s t := by
   have hd := KatLang.EvaluatorDiscipline.evalUnbounded_disciplined c s
   have hl := KatLang.MemoLinks.evalUnbounded_linkDisc c s
@@ -2570,9 +2604,9 @@ theorem repeat_trace_retained {step : ResolvedArgumentAlgorithm} {ctx : EvalCtx}
   induction h with
   | done => exact .refl _
   | next hi hs _ ih => exact (Retained.ofRun _ hi).trans ((Retained.ofRun _ hs).trans ((Retained.pushReady _ _).trans ih))
-  | projectError _ hi => exact .ofRun _ hi
+  | projectError hi => exact .ofRun _ hi
   | refused hi => exact .ofRun _ hi
-  | stepError _ hi hs => exact (Retained.ofRun _ hi).trans (.ofRun _ hs)
+  | stepError hi hs => exact (Retained.ofRun _ hi).trans (.ofRun _ hs)
 
 /-- **NO ROLLBACK (`while`).** A false round's discovery effects stay. -/
 theorem while_trace_retained {step : ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv} {name : String}
@@ -2581,9 +2615,9 @@ theorem while_trace_retained {step : ResolvedArgumentAlgorithm} {ctx : EvalCtx} 
   induction h with
   | stop hi hs => exact (Retained.ofRun _ hi).trans (.ofRun _ hs)
   | next hi hs _ ih => exact (Retained.ofRun _ hi).trans ((Retained.ofRun _ hs).trans ((Retained.pushReady _ _).trans ih))
-  | projectError _ hi => exact .ofRun _ hi
+  | projectError hi => exact .ofRun _ hi
   | refused hi => exact .ofRun _ hi
-  | roundError _ hi hs => exact (Retained.ofRun _ hi).trans (.ofRun _ hs)
+  | roundError hi hs => exact (Retained.ofRun _ hi).trans (.ofRun _ hs)
 
 /-- **THE COMPLETED PROJECTION IS REUSED ACROSS ROUNDS.** Lean re-enters the projection capability
     each round; once the step cell holds a completed CALLABLE outcome, every later state reached
@@ -2592,7 +2626,7 @@ theorem while_trace_retained {step : ResolvedArgumentAlgorithm} {ctx : EvalCtx} 
 theorem projection_reused {s t : EvalState} (hr : Retained s t) (cell : Nat) (c : NeedCell)
     (outcome : Except Error (Option Algorithm)) (hc : s.needs[cell]? = some c)
     (ho : c.callable = .projected outcome) :
-    (invokeNeed (stepArgument cell)).runState t = (outcome, t) := by
+    (invokeNeed (stepArgument cell)).runState t = (.ofExcept outcome, t) := by
   obtain ⟨c', hc', hk⟩ := hr.links cell c hc
   have hdel : evalUnbounded (.invokeNeed (stepArgument cell)) =
       evalUnbounded (.projectNeedCallable cell) >>= pure :=
@@ -2691,7 +2725,7 @@ theorem runNeedStepSlots_completes_iff (step : Algorithm) (ctx : EvalCtx) (env :
     (`RepeatTrace.next_of_dispatch`, `RepeatTrace.stepError_of_dispatch`). -/
 theorem runNeedStepSlots_run_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (cells : List NeedSupply.Sourced) (name : String) (s : EvalState)
-    (r : Except Error (List Result) × EvalState) (hr : r.1 ≠ .error .fuelExhausted) :
+    (r : EvalOutcome (List Result) × EvalState) (hr : r.1 ≠ .incomplete) :
     (runNeedStepSlots step ctx env cells name).runState s = r ↔
       (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
         (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name).runState s = r := by
@@ -2790,8 +2824,7 @@ DERIVES only that premise. Its other premises stay free assumptions of the deriv
 constructor it calls:
 
 * the projection `(invokeNeed step).runState s = (.ok (some alg), s₁)`;
-* the completed dispatch run itself, with its outcome and exit state, and for an error that the
-  error is not `fuelExhausted`. Nothing here proves that a dispatch completes. E-7's shape
+* the completed dispatch run itself, with its outcome and exit state. Nothing here proves that a dispatch completes. E-7's shape
   equations state the dispatch of each step shape (`runNeedStepSlots_user_folds`,
   `runNeedStepSlots_family_folds`, `builtin_step_run`, `alias_step_run`; for `while`,
   `WhileRoundProduction.runNeedWhileRound_user_folds` and its siblings);
@@ -2819,14 +2852,14 @@ theorem RepeatTrace.next_of_dispatch {n : Nat} {cells : List NeedSupply.Sourced}
 /-- `RepeatTrace.stepError` with its round premise supplied by a dispatch completing with an
     ordinary error, in the state that dispatch left. -/
 theorem RepeatTrace.stepError_of_dispatch {n : Nat} {cells : List NeedSupply.Sourced} {s s₁ t : EvalState}
-    {alg : Algorithm} {e : Error} (he : e ≠ .fuelExhausted)
+    {alg : Algorithm} {e : Error}
     (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
     (hd : (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
         (fun target => runNeedStepSlots target ctx env cells name) alg ctx env cells name).runState s₁ =
       (.error e, t)) :
     RepeatTrace step ctx env name (n + 1) cells s (.error e) t :=
-  .stepError he hi
-    ((runNeedStepSlots_run_iff alg ctx env cells name s₁ (.error e, t) (fun h => he (by injection h))).2 hd)
+  .stepError hi
+    ((runNeedStepSlots_run_iff alg ctx env cells name s₁ (.error e, t) nofun).2 hd)
 
 /-- `WhileTrace.stop` with its round premise supplied by a dispatch completing with the false
     verdict (`WhileRoundProduction.runNeedWhileRound_run_iff`). -/
@@ -2855,15 +2888,15 @@ theorem WhileTrace.next_of_dispatch {n : Nat} {cells : List NeedSupply.Sourced} 
 /-- `WhileTrace.roundError` with its round premise supplied by a dispatch completing with an
     ordinary error, in the state that dispatch left. -/
 theorem WhileTrace.roundError_of_dispatch {cells : List NeedSupply.Sourced} {s s₁ t : EvalState}
-    {alg : Algorithm} {e : Error} (he : e ≠ .fuelExhausted)
+    {alg : Algorithm} {e : Error}
     (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
     (hd : (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
         (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
         (fun target => runNeedWhileRound target ctx env cells name) alg ctx env cells name).runState s₁ =
       (.error e, t)) :
     WhileTrace step ctx env name 0 cells s (.error e) t :=
-  .roundError he hi
-    ((runNeedWhileRound_run_iff alg ctx env cells name s₁ (.error e, t) (fun h => he (by injection h))).2 hd)
+  .roundError hi
+    ((runNeedWhileRound_run_iff alg ctx env cells name s₁ (.error e, t) nofun).2 hd)
 
 end DispatchTraces
 

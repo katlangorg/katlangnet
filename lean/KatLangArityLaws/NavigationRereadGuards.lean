@@ -75,7 +75,8 @@ def selected (ctx : EvalCtx) (name : Ident) : Algorithm :=
   | top :: _ =>
       (match ((lookupLexicalPropertyRaw top name ctx).runState EvalState.empty).1 with
        | .ok r => r.alg
-       | .error _ => alg [] [] [] [])
+       | .error _ => alg [] [] [] []
+       | .incomplete => alg [] [] [] [])
   | [] => alg [] [] [] []
 
 /-- The context the cell at `a` was supplied in. -/
@@ -144,14 +145,14 @@ theorem mark_in_flight : (inFlight.needs[0]?).map NeedCell.callable = some .proj
     (`NeedControl.Projection.unprojected_publishes`). -/
 theorem flight_state (project : NeedSuspension → EvalM (Option Algorithm)) (cell : NeedCell)
     (hc : established.needs[0]? = some cell) (outcome : Except Error (Option Algorithm)) (t : EvalState)
-    (hrun : (project cell.suspension).runState inFlight = (outcome, t)) (hcomplete : outcome.isIncomplete = false) :
+    (hrun : (project cell.suspension).runState inFlight = (.ofExcept outcome, t)) :
     (NeedProjection.step project 0).runState established =
-      (outcome, KatLang.NeedControl.Projection.setCallable 0 (.projected outcome) t) := by
+      (.ofExcept outcome, KatLang.NeedControl.Projection.setCallable 0 (.projected outcome) t) := by
   have hcal : cell.callable = .unprojected := by
     have h := unprojected_before
     rw [hc] at h
     exact Option.some.inj h
-  exact KatLang.NeedControl.Projection.unprojected_publishes project 0 established t cell outcome hc hcal hrun hcomplete
+  exact KatLang.NeedControl.Projection.unprojected_publishes project 0 established t cell outcome hc hcal hrun
 
 /-- **The route decision FAILS and the chase recovers**: the receiver path of `SA = SA.Algorithm`
     leads back into the structure chase in progress — a cycle inside the decision — and the caught

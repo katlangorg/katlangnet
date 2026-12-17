@@ -28,7 +28,7 @@ def subInsideLib (targets : List KatLang.Expr) : KatLang.Expr :=
 def evaluatesTo (e : KatLang.Expr) (expected : Result) : Bool :=
   match runResult e with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 /-- The innermost error is the open ambiguity of `name`. -/
 def innermostAmbiguity (name : String) : Error -> Bool
@@ -40,7 +40,7 @@ def innermostAmbiguity (name : String) : Error -> Bool
 def ambiguousX (e : KatLang.Expr) : Bool :=
   match runResult e with
   | .error err => innermostAmbiguity "X" err
-  | .ok _ => false
+  | _ => false
 
 -- One declaration through two spellings is one provider, in either order.
 def libSub : KatLang.Expr := .dotCall (.resolve "Lib") "Sub" none

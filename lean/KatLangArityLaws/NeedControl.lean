@@ -20,10 +20,9 @@ theorem bind_run {α β : Type} (m : EvalM α) (f : α → EvalM β) (st : EvalS
     (m >>= f).runState st =
       (match m.runState st with
        | (.ok a, next) => (f a).runState next
-       | (.error e, next) => (.error e, next)) := by
-  simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rcases m.runState st with ⟨out, next⟩
-  cases out <;> rfl
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) := by
+  exact EvalM.bind_runState _ _ _
 theorem allocate_run (s : NeedSuspension) (st : EvalState) :
     (allocateNeed s).runState st =
       (.ok st.needs.size, { st with needs := st.needs.push { suspension := s } }) := rfl
@@ -173,6 +172,7 @@ theorem nonshrinking_bind {α β : Type} (m : EvalM α) (f : α → EvalM β)
     cases result with
     | error e => exact h
     | ok a => exact Nat.le_trans h (hf a next)
+    | incomplete => exact h
 
 theorem two_allocations_fresh {α : Type} (middle : EvalM α) (hm : Nonshrinking middle)
     (left right : NeedSuspension) (s : EvalState) (a b : Nat)
@@ -193,11 +193,12 @@ theorem two_allocations_fresh {α : Type} (middle : EvalM α) (hm : Nonshrinking
     cases result with
     | error e => cases hresult
     | ok value =>
-      have hp := Except.ok.inj hresult
+      have hp := EvalOutcome.ok.inj hresult
       change (s.needs.size, next.needs.size) = (a, b) at hp
       rcases Prod.mk.inj hp with ⟨ha, hb⟩
       change s.needs.size + 1 ≤ next.needs.size at hsize
       omega
+    | incomplete => cases hresult
 
 
 
@@ -215,19 +216,17 @@ theorem bind_run {α β : Type} (m : EvalM α) (f : α → EvalM β) (st : EvalS
     (m >>= f).runState st =
       (match m.runState st with
        | (.ok a, next) => (f a).runState next
-       | (.error e, next) => (.error e, next)) := by
-  simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rcases m.runState st with ⟨out, next⟩
-  cases out <;> rfl
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) := by
+  exact EvalM.bind_runState _ _ _
 
 theorem map_run {α β : Type} (f : α → β) (m : EvalM α) (st : EvalState) :
     (f <$> m).runState st =
       (match m.runState st with
        | (.ok a, next) => (.ok (f a), next)
-       | (.error e, next) => (.error e, next)) := by
-  simp only [Functor.map, bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rcases m.runState st with ⟨out, next⟩
-  cases out <;> rfl
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) := by
+  exact EvalM.bind_runState _ _ _
 
 theorem first_failure (demand : Nat → EvalM CountedResult)
     (a : Nat) (rest : List Nat) (s t : EvalState) (e : Error)
@@ -317,7 +316,7 @@ namespace KatLang.NeedControl.Memo
 theorem completed_sticky (ev) (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult)
     (a : Nat) (s : EvalState) (cell : NeedCell) (outcome : Except Error CountedResult)
     (hc : s.needs[a]? = some cell) (hs : cell.state = .completed outcome) :
-    (step ev route demand a).runState s = (outcome, s) := by
+    (step ev route demand a).runState s = (.ofExcept outcome, s) := by
   simp only [step, KatLang.NeedControl.Collector.bind_run, KatLang.NeedControl.Provenance.get_run, hc, hs]
   cases outcome <;> rfl
 
@@ -325,24 +324,21 @@ theorem suspended_retains_state (ev) (route : NeedPlan.Route) (demand : Nat → 
     (a : Nat) (s t : EvalState) (cell : NeedCell) (outcome : Except Error CountedResult)
     (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
     (hr : (suspendedValue ev route demand a cell.suspension).runState
-      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (outcome, t))
-    (hcomplete : outcome.isIncomplete = false) :
+      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (.ofExcept outcome, t)) :
     (step ev route demand a).runState s =
-      (outcome, { t with needs := t.needs.modify a (fun c => { c with state := .completed outcome }) }) := by
+      (.ofExcept outcome, { t with needs := t.needs.modify a (fun c => { c with state := .completed outcome }) }) := by
   simp only [step, KatLang.NeedControl.Collector.bind_run, KatLang.NeedControl.Provenance.get_run, hc, hs,
-    EvalM.modify_runState, evalAttempt_runState_of_complete _ _ _ _ hr hcomplete]
+    EvalM.modify_runState, evalAttempt_runState_of_complete _ _ _ _ hr]
   cases outcome <;> rfl
 
 /-- R7: an INCOMPLETE computation completes nothing: the cell stays `evaluating` in the
     computation's final state and the incomplete outcome propagates. -/
 theorem suspended_incomplete (ev) (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult)
-    (a : Nat) (s t : EvalState) (cell : NeedCell) (outcome : Except Error CountedResult)
+    (a : Nat) (s t : EvalState) (cell : NeedCell)
     (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
     (hr : (suspendedValue ev route demand a cell.suspension).runState
-      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (outcome, t))
-    (hinc : outcome.isIncomplete = true) :
-    (step ev route demand a).runState s = (.error .fuelExhausted, t) := by
-  rw [Except.isIncomplete_eq_true hinc] at hr
+      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (.incomplete, t)) :
+    (step ev route demand a).runState s = (.incomplete, t) := by
   simp only [step, KatLang.NeedControl.Collector.bind_run, KatLang.NeedControl.Provenance.get_run, hc, hs,
     EvalM.modify_runState, evalAttempt_runState_of_incomplete _ _ _ hr]
 
@@ -400,14 +396,16 @@ open KatLang.NeedControl.Collector NeedSupply NeedDemand KatLang.NeedControl.Pro
 
 /-- A complete retained-state schedule, including the state of a failing callback.
     This is an observation of a finite list of callbacks, not a heap interpreter. -/
-def schedule {α β : Type} (f : α → EvalM β) : List α → EvalState → Except Error (List β) × EvalState
+def schedule {α β : Type} (f : α → EvalM β) : List α → EvalState → EvalOutcome (List β) × EvalState
   | [], s => (.ok [], s)
   | a :: rest, s =>
     match (f a).runState s with
     | (.error e, t) => (.error e, t)
+    | (.incomplete, t) => (.incomplete, t)
     | (.ok v, t) =>
       match schedule f rest t with
       | (.error e, u) => (.error e, u)
+      | (.incomplete, u) => (.incomplete, u)
       | (.ok vs, u) => (.ok (v :: vs), u)
 
 theorem mapM_loop_schedule {α β : Type} (f : α → EvalM β) (xs : List α)
@@ -416,7 +414,7 @@ theorem mapM_loop_schedule {α β : Type} (f : α → EvalM β) (xs : List α)
       let r := schedule f xs s
       (r.1.map (acc.reverse ++ ·), r.2) := by
   induction xs generalizing acc s with
-  | nil => simp [List.mapM.loop, schedule, pure_run, Except.map]
+  | nil => simp [List.mapM.loop, schedule, pure_run, EvalOutcome.map]
   | cons a rest ih =>
     simp only [List.mapM.loop, bind_run, schedule]
     cases h : (f a).runState s with
@@ -428,7 +426,8 @@ theorem mapM_loop_schedule {α β : Type} (f : α → EvalM β) (xs : List α)
         rw [ih]
         cases hr : schedule f rest t with
         | mk tail u =>
-          cases tail <;> simp [List.reverse_cons, List.append_assoc, Except.map]
+          cases tail <;> simp [List.reverse_cons, List.append_assoc, EvalOutcome.map]
+      | incomplete => rfl
 
 theorem mapM_schedule {α β : Type} (f : α → EvalM β) (xs : List α) (s : EvalState) :
     (xs.mapM f).runState s = schedule f xs s := by
@@ -468,15 +467,19 @@ theorem schedule_failure_prefix {α β : Type} (f : α → EvalM β) (leading ta
             cases eq.2
             rw [ih u ht]
           | ok vs => cases h
+          | incomplete => cases h
+      | incomplete => exact h
 
 theorem formation_step (ev) (ctx : EvalCtx) (env : ValEnv) (a : Expr) (rest : OutputBundle)
     (s : EvalState) :
     (form ev ctx env (a :: rest)).runState s =
       match (slot ev ctx env a).runState s with
       | (.error e, t) => (.error e, t)
+      | (.incomplete, t) => (.incomplete, t)
       | (.ok head, t) =>
         match (form ev ctx env rest).runState t with
         | (.error e, u) => (.error e, u)
+        | (.incomplete, u) => (.incomplete, u)
         | (.ok tail, u) => (.ok (head ++ tail), u) := by
   simp only [form, bind_run]
   cases h : (slot ev ctx env a).runState s with
@@ -487,6 +490,7 @@ theorem formation_step (ev) (ctx : EvalCtx) (env : ValEnv) (a : Expr) (rest : Ou
       dsimp only
       cases ht : (form ev ctx env rest).runState t with
       | mk tail u => cases tail <;> rfl
+    | incomplete => rfl
 
 theorem formation_failure_prefix (ev) (ctx : EvalCtx) (env : ValEnv)
     (leading tail : OutputBundle) (s t : EvalState) (e : Error)
@@ -513,6 +517,8 @@ theorem formation_failure_prefix (ev) (ctx : EvalCtx) (env : ValEnv)
             cases eq.2
             rw [ih u ht]
           | ok vs => cases h
+          | incomplete => cases h
+      | incomplete => exact h
 
 /-- Explicit Ready allocation schedule: order, per-item value count, metadata, and state. -/
 def readyRun : List Result → EvalState → List Sourced × EvalState
@@ -634,15 +640,14 @@ theorem suspended_publishes (ev) (route : NeedPlan.Route) (demand : Nat → Eval
     (a : Nat) (s t : EvalState) (cell current : NeedCell) (outcome : Except Error CountedResult)
     (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
     (hr : (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
-      {s with needs := s.needs.modify a (fun c => {c with state := .evaluating})} = (outcome, t))
+      {s with needs := s.needs.modify a (fun c => {c with state := .evaluating})} = (.ofExcept outcome, t))
     (valid : a < s.needs.size) (nonshrinking : s.needs.size ≤ t.needs.size)
-    (present : t.needs[a]? = some current) (identity : current.suspension = cell.suspension)
-    (hcomplete : outcome.isIncomplete = false) :
-    ((NeedDemand.step ev route demand a).runState s).1 = outcome ∧
+    (present : t.needs[a]? = some current) (identity : current.suspension = cell.suspension) :
+    ((NeedDemand.step ev route demand a).runState s).1 = .ofExcept outcome ∧
     ((NeedDemand.step ev route demand a).runState s).2.needs[a]? =
       some {current with state := .completed outcome} ∧
     current.suspension = cell.suspension ∧ a < t.needs.size := by
-  rw [KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell outcome hc hs hr hcomplete]
+  rw [KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell outcome hc hs hr]
   exact ⟨rfl, completion_publication t a current outcome present, identity,
     size_preserves_valid_address s t a valid nonshrinking⟩
 
@@ -651,7 +656,7 @@ theorem completed_reuse_after_publication (ev) (route : NeedPlan.Route) (demand 
     (s : EvalState) (a : Nat) (current : NeedCell) (outcome : Except Error CountedResult)
     (h : s.needs[a]? = some current) :
     let t := {s with needs := s.needs.modify a (fun c => {c with state := .completed outcome})}
-    (NeedDemand.step ev route demand a).runState t = (outcome, t) := by
+    (NeedDemand.step ev route demand a).runState t = (.ofExcept outcome, t) := by
   exact KatLang.NeedControl.Memo.completed_sticky ev route demand a _ _ outcome (completion_publication s a current outcome h) rfl
 
 
@@ -666,9 +671,10 @@ theorem computation_ext {α : Type} {x y : EvalM α} (h : x.runState = y.runStat
 theorem evalM_associativity {α β γ : Type} (x : EvalM α) (f : α → EvalM β) (g : β → EvalM γ) :
     ((x >>= f) >>= g) = (x >>= fun a => f a >>= g) := by
   apply computation_ext
-  change ((x.runState >>= fun a => (f a).runState) >>= fun b => (g b).runState) =
-    (x.runState >>= fun a => (f a).runState >>= fun b => (g b).runState)
-  exact bind_assoc x.runState (fun a => (f a).runState) (fun b => (g b).runState)
+  funext s
+  simp only [Collector.bind_run]
+  cases x.runState s with
+  | mk outcome next => cases outcome <;> rfl
 
 /-- The public sourced entry point is the ONE total formation core at `evalSupplySpread`.
     The evaluator's call sites install the same core over their own spread capability
@@ -723,7 +729,7 @@ theorem binder_composition (channels : NeedChannels) (patterns : List NeedPatter
 theorem completed_reuse (a : Nat) (s : EvalState) (cell : NeedCell)
     (outcome : Except Error CountedResult) (hc : s.needs[a]? = some cell)
     (hs : cell.state = .completed outcome) :
-    (demandNeed a).runState s = (outcome, s) :=
+    (demandNeed a).runState s = (.ofExcept outcome, s) :=
   Memo.completed_sticky (evalSuppliedAt a) productionPlanRoute demandNeedRecursive a s cell outcome hc hs
 
 theorem evaluating_cycle (ev) (route : NeedPlan.Route) (recur : Nat → EvalM CountedResult) (a : Nat)
@@ -791,6 +797,7 @@ theorem schedule_nonshrinking {α β : Type} (f : α → EvalM β) (xs : List α
         | mk out u =>
           rw [hs] at ht
           cases out <;> exact Nat.le_trans ha ht
+      | incomplete => exact ha
 
 theorem collector_nonshrinking (recur : Nat → EvalM CountedResult)
     (hr : ∀ a, Nonshrinking (recur a)) (slice : List Nat) :
@@ -835,6 +842,7 @@ theorem formation_nonshrinking (ev) (ctx : EvalCtx) (env : ValEnv)
         | mk tail u =>
           rw [hr] at ht
           cases tail <;> exact Nat.le_trans ha ht
+      | incomplete => exact ha
 
 /-- Publication preserves the post-callback CALLABLE memo, including a memoized error.
     The hypothesis names the current cell, not the snapshot read before evaluation. -/
@@ -916,7 +924,7 @@ theorem demand_write_preserves_callable_channel (s : EvalState) (a : Nat) (state
 theorem projected_sticky (project : NeedSuspension → EvalM (Option Algorithm)) (a : Nat)
     (s : EvalState) (cell : NeedCell) (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .projected outcome) :
-    (NeedProjection.step project a).runState s = (outcome, s) := by
+    (NeedProjection.step project a).runState s = (.ofExcept outcome, s) := by
   simp only [NeedProjection.step, bind_run, get_run, hc, hs]
   cases outcome <;> rfl
 
@@ -942,13 +950,12 @@ theorem invalid_address (project : NeedSuspension → EvalM (Option Algorithm)) 
 theorem unprojected_publishes (project : NeedSuspension → EvalM (Option Algorithm)) (a : Nat)
     (s t : EvalState) (cell : NeedCell) (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .unprojected)
-    (hr : (project cell.suspension).runState (setCallable a .projecting s) = (outcome, t))
-    (hcomplete : outcome.isIncomplete = false) :
+    (hr : (project cell.suspension).runState (setCallable a .projecting s) = (.ofExcept outcome, t)) :
     (NeedProjection.step project a).runState s =
-      (outcome, setCallable a (.projected outcome) t) := by
+      (.ofExcept outcome, setCallable a (.projected outcome) t) := by
   simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
   simp only [setCallable] at hr
-  simp only [evalAttempt_runState_of_complete _ _ _ _ hr hcomplete]
+  simp only [evalAttempt_runState_of_complete _ _ _ _ hr]
   cases outcome <;> rfl
 
 /-- P3 publication: when the cell is still present after the computation, the published
@@ -957,14 +964,13 @@ theorem unprojected_publishes (project : NeedSuspension → EvalM (Option Algori
 theorem unprojected_publication_sticky (project : NeedSuspension → EvalM (Option Algorithm)) (a : Nat)
     (s t : EvalState) (cell current : NeedCell) (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .unprojected)
-    (hr : (project cell.suspension).runState (setCallable a .projecting s) = (outcome, t))
-    (present : t.needs[a]? = some current) (other : NeedSuspension → EvalM (Option Algorithm))
-    (hcomplete : outcome.isIncomplete = false) :
+    (hr : (project cell.suspension).runState (setCallable a .projecting s) = (.ofExcept outcome, t))
+    (present : t.needs[a]? = some current) (other : NeedSuspension → EvalM (Option Algorithm)) :
     ((NeedProjection.step project a).runState s).2.needs[a]? =
       some { current with callable := .projected outcome } ∧
     (NeedProjection.step other a).runState ((NeedProjection.step project a).runState s).2 =
-      (outcome, ((NeedProjection.step project a).runState s).2) := by
-  rw [unprojected_publishes project a s t cell outcome hc hs hr hcomplete]
+      (.ofExcept outcome, ((NeedProjection.step project a).runState s).2) := by
+  rw [unprojected_publishes project a s t cell outcome hc hs hr]
   have hat := setCallable_at t a (.projected outcome) current present
   exact ⟨hat, projected_sticky other a _ _ outcome hat rfl⟩
 
@@ -973,13 +979,12 @@ theorem unprojected_publication_sticky (project : NeedSuspension → EvalM (Opti
 theorem unprojected_value_channel (project : NeedSuspension → EvalM (Option Algorithm)) (a : Nat)
     (s t : EvalState) (cell : NeedCell) (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .unprojected)
-    (hr : (project cell.suspension).runState (setCallable a .projecting s) = (outcome, t)) (b : Nat)
-    (hcomplete : outcome.isIncomplete = false) :
+    (hr : (project cell.suspension).runState (setCallable a .projecting s) = (.ofExcept outcome, t)) (b : Nat) :
     (((NeedProjection.step project a).runState s).2.needs[b]?).map (fun c => (c.suspension, c.state, c.plan)) =
       (t.needs[b]?).map (fun c => (c.suspension, c.state, c.plan)) ∧
     ((setCallable a .projecting s).needs[b]?).map (fun c => (c.suspension, c.state, c.plan)) =
       (s.needs[b]?).map (fun c => (c.suspension, c.state, c.plan)) := by
-  rw [unprojected_publishes project a s t cell outcome hc hs hr hcomplete]
+  rw [unprojected_publishes project a s t cell outcome hc hs hr]
   exact ⟨(setCallable_preserves_value_channel t a _ b).1,
     (setCallable_preserves_value_channel s a _ b).1⟩
 
@@ -989,13 +994,12 @@ theorem suspended_callable_channel (ev) (route : NeedPlan.Route) (demand : Nat �
     (a : Nat) (s t : EvalState) (cell : NeedCell) (outcome : Except Error CountedResult)
     (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
     (hr : (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
-      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (outcome, t)) (b : Nat)
-    (hcomplete : outcome.isIncomplete = false) :
+      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (.ofExcept outcome, t)) (b : Nat) :
     (((NeedDemand.step ev route demand a).runState s).2.needs[b]?).map NeedCell.callable =
       (t.needs[b]?).map NeedCell.callable ∧
     ((s.needs.modify a (fun c => { c with state := .evaluating }))[b]?).map NeedCell.callable =
       (s.needs[b]?).map NeedCell.callable := by
-  rw [Memo.suspended_retains_state ev route demand a s t cell outcome hc hs hr hcomplete]
+  rw [Memo.suspended_retains_state ev route demand a s t cell outcome hc hs hr]
   exact ⟨(demand_write_preserves_callable_channel t a _ b).1,
     (demand_write_preserves_callable_channel s a _ b).1⟩
 
@@ -1011,7 +1015,7 @@ theorem self_reentry_publishes_cycle (inner : NeedSuspension → EvalM (Option A
       some { cell with callable := .projected (.error .demandCycle) } := by
   have hp := setCallable_at s a .projecting cell hc
   have hr := projecting_reentry_cycle inner a (setCallable a .projecting s) _ hp rfl
-  rw [unprojected_publishes (fun _ => NeedProjection.step inner a) a s _ cell _ hc hs hr rfl,
+  rw [unprojected_publishes (fun _ => NeedProjection.step inner a) a s _ cell (.error .demandCycle) hc hs hr,
     setCallable_twice]
   exact ⟨rfl, setCallable_at s a _ cell hc⟩
 
@@ -1037,6 +1041,7 @@ theorem transparent_bind {α β : Type} (a : Nat) (m : EvalM α) (f : α → Eva
     cases out with
     | error e => rfl
     | ok x => exact hf x next v
+    | incomplete => rfl
 
 /-- P10: for a transparent (identity-only) computation the `projecting` marker is
     unobservable. The shell's outcome and final state are those of running the computation on
@@ -1044,13 +1049,13 @@ theorem transparent_bind {α β : Type} (a : Nat) (m : EvalM α) (f : α → Eva
 theorem transparent_projection_is_marker_free (project : NeedSuspension → EvalM (Option Algorithm))
     (a : Nat) (s : EvalState) (cell : NeedCell)
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .unprojected)
-    (ht : CallableTransparent a (project cell.suspension))
-    (hcomplete : ((project cell.suspension).runState s).1.isIncomplete = false) :
+    (ht : CallableTransparent a (project cell.suspension)) (outcome : Except Error (Option Algorithm))
+    (hcomplete : ((project cell.suspension).runState s).1 = .ofExcept outcome) :
     (NeedProjection.step project a).runState s =
-      (((project cell.suspension).runState s).1,
-        setCallable a (.projected ((project cell.suspension).runState s).1)
-          ((project cell.suspension).runState s).2) := by
-  rw [unprojected_publishes project a s _ cell _ hc hs (ht s .projecting) hcomplete, setCallable_twice]
+      (.ofExcept outcome, setCallable a (.projected outcome) ((project cell.suspension).runState s).2) := by
+  have hr := ht s .projecting
+  rw [hcomplete] at hr
+  rw [unprojected_publishes project a s _ cell outcome hc hs hr, setCallable_twice]
 
 /-- The production suspension arms that need no written resolution are transparent:
     produced data, a collector slice, a deferred application and a capture carry no identity. -/
@@ -1086,7 +1091,8 @@ theorem identityless_projection (written : Expr → EvalCtx → EvalM (Option Al
       simp only [NeedProjection.suspended, h source caller values hsus, ite_true]
       rfl
   rw [transparent_projection_is_marker_free _ a s cell hc hs
-    (suspended_transparent_without_written written a cell.suspension h) (by rw [hnone]; rfl)]
+    (suspended_transparent_without_written written a cell.suspension h) (.ok none) (by rw [hnone]; rfl)]
   rw [hnone]
+  rfl
 
 end KatLang.NeedControl.Projection

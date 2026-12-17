@@ -44,6 +44,7 @@ def observe (e : Expr) : String :=
   | (.ok value, _) => neutral value
   | (.error (.illegalInEval message), _) => "refused: " ++ message
   | (.error err, _) => "err " ++ reprStr err
+  | (.incomplete, _) => "incomplete"
 
 /-- Whether the public run refuses `e` with the admission violation `v` and returns the entry state:
     nothing was looked up, evaluated or published. -/
@@ -56,7 +57,7 @@ def refusedWith (e : Expr) (v : AdmissionViolation) : Bool :=
 def verdict (e : Expr) : Option AdmissionViolation :=
   match checkProgramAdmission e with
   | .error v => some v
-  | .ok _ => none
+  | _ => none
 
 /-! ## 1. One list of own `open` targets -/
 

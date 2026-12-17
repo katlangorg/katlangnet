@@ -42,14 +42,16 @@ theorem bind_run {α β : Type} (m : EvalM α) (f : α → EvalM β) (st : EvalS
     (m >>= f).runState st =
       (match m.runState st with
        | (.ok a, next) => (f a).runState next
-       | (.error e, next) => (.error e, next)) :=
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) :=
   KatLang.NeedControl.Allocation.bind_run m f st
 
 theorem map_run {α β : Type} (f : α → β) (m : EvalM α) (st : EvalState) :
     (f <$> m).runState st =
       (match m.runState st with
        | (.ok a, next) => (.ok (f a), next)
-       | (.error e, next) => (.error e, next)) :=
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) :=
   KatLang.NeedControl.Collector.map_run f m st
 
 theorem get_run (s : EvalState) : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
@@ -59,12 +61,14 @@ theorem modify_run (f : EvalState → EvalState) (s : EvalState) :
 theorem throw_run {α : Type} (e : Error) (s : EvalState) :
     (throw e : EvalM α).runState s = (.error e, s) := rfl
 theorem lift_run {α : Type} (o : Except Error α) (s : EvalState) :
-    (monadLift o : EvalM α).runState s = (o, s) := by
+    (monadLift o : EvalM α).runState s = (.ofExcept o, s) := by
   cases o <;> rfl
 theorem evalAttempt_run {α : Type} (m : EvalM α) (s : EvalState) :
     (evalAttempt m).runState s =
-      (if (m.runState s).1.isIncomplete then (.error .fuelExhausted, (m.runState s).2)
-       else (.ok (m.runState s).1, (m.runState s).2)) := rfl
+      (match m.runState s with
+       | (.ok value, next) => (.ok (.ok value), next)
+       | (.error err, next) => (.ok (.error err), next)
+       | (.incomplete, next) => (.incomplete, next)) := rfl
 
 /-- The lookup writes no state. -/
 theorem captured_readonly (name : Ident) (ctx : EvalCtx) (s : EvalState) :
@@ -74,7 +78,7 @@ theorem captured_readonly (name : Ident) (ctx : EvalCtx) (s : EvalState) :
   · rw [h]; exact ht
 
 theorem captured_state {name : Ident} {ctx : EvalCtx} {s t : EvalState}
-    {o : Except Error (Option ParameterActivation)}
+    {o : EvalOutcome (Option ParameterActivation)}
     (h : (capturedParameterActivation? name ctx).runState s = (o, t)) :
     t = s := by
   have := captured_readonly name ctx s
@@ -88,6 +92,7 @@ theorem parameter_address_readonly (name : Ident) (ctx : EvalCtx) (s : EvalState
   · rename_i heq
     simp only [pure_run]
     exact captured_state heq
+  · exact captured_state (by assumption)
   · exact captured_state (by assumption)
 
 theorem collector_slice_readonly (address : Nat) (s : EvalState) :
@@ -113,6 +118,7 @@ theorem spread_slice_readonly (operand : Expr) (ctx : EvalCtx) (s : EvalState) :
       | some address =>
         rw [collector_slice_readonly address next]
         exact hstate
+    | incomplete => exact hstate
   all_goals rfl
 
 /-- The spread slice's lookup leaves the heap as it found it. -/
@@ -143,6 +149,10 @@ theorem supply_cases (source : Expr) (caller : EvalCtx) (values : ValEnv) (s : E
         | some a =>
           left
           rw [KatLang.NeedControl.Allocation.supply_param_transports name caller values _ _ activation a h hl]
+      | incomplete =>
+        left
+        unfold supplyNeed
+        simp only [bind_run, h]
   · right
     have hn : ∀ name, source ≠ .param name := fun name he => hp ⟨name, he⟩
     rw [KatLang.NeedControl.Allocation.supply_nonparameter source caller values s hn]
@@ -306,6 +316,7 @@ theorem Disciplined.bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     cases out with
     | error e => exact k
     | ok x => exact k.trans (hf x t)
+    | incomplete => exact k
 
 theorem Disciplined.map {α β : Type} {m : EvalM α} (f : α → β) (hm : Disciplined m) :
     Disciplined (f <$> m) := by
@@ -335,8 +346,11 @@ theorem disciplined_lift {α : Type} (o : Except Error α) : Disciplined (monadL
 theorem Disciplined.attempt {α : Type} {m : EvalM α} (hm : Disciplined m) :
     Disciplined (evalAttempt m) := by
   intro s
+  have k := hm s
   rw [evalAttempt_run]
-  split <;> exact hm s
+  rcases hr : m.runState s with ⟨out, t⟩
+  rw [hr] at k
+  cases out <;> exact k
 
 theorem Disciplined.withCtx {α : Type} {m : EvalM α} (c : String) (hm : Disciplined m) :
     Disciplined (withCtx c m) := by
@@ -450,7 +464,7 @@ theorem prepare_prepared (ev : NeedSupply.SpreadEval) (a : Nat)
     (shape : NeedPlan.CallShape) (s : EvalState) (cell : NeedCell)
     (outcome : Except Error (List NeedSupply.Sourced))
     (h : s.needs[a]? = some cell) (hp : cell.plan = .prepared outcome) :
-    (NeedPlan.prepare ev a shape).runState s = (outcome, s) := by
+    (NeedPlan.prepare ev a shape).runState s = (.ofExcept outcome, s) := by
   simp only [NeedPlan.prepare, bind_run, get_run, h, hp]
   cases outcome <;> rfl
 
@@ -464,23 +478,22 @@ theorem prepare_preparing (ev : NeedSupply.SpreadEval) (a : Nat)
 
 /-- **First preparation.** An unprepared plan marks itself `preparing`, runs the ONE former
     `NeedSupply.form` exactly once over the plan's own written arguments in the plan's CALLER
-    context, and records the outcome (success or failure) as `prepared`. -/
+    context, and records the COMPLETED outcome (success or failure) as `prepared`. -/
 theorem prepare_unprepared (ev : NeedSupply.SpreadEval) (a : Nat)
     (shape : NeedPlan.CallShape) (s : EvalState) (cell : NeedCell)
+    {outcome : Except Error (List NeedSupply.Sourced)}
     (h : s.needs[a]? = some cell) (hp : cell.plan = .unprepared)
     (hcomplete : ((NeedSupply.form ev shape.caller shape.values shape.args).runState
-      (withPlan a .preparing s)).1.isIncomplete = false) :
+      (withPlan a .preparing s)).1 = .ofExcept outcome) :
     (NeedPlan.prepare ev a shape).runState s =
-      (let r := (NeedSupply.form ev shape.caller shape.values shape.args).runState (withPlan a .preparing s)
-       (r.1, withPlan a (.prepared r.1) r.2)) := by
+      (.ofExcept outcome, withPlan a (.prepared outcome)
+        ((NeedSupply.form ev shape.caller shape.values shape.args).runState (withPlan a .preparing s)).2) := by
   simp only [NeedPlan.prepare, bind_run, get_run, h, hp, setSupply_run, evalAttempt_run]
   revert hcomplete
   cases (NeedSupply.form ev shape.caller shape.values shape.args).runState (withPlan a .preparing s) with
   | mk out t =>
-    intro hcomplete
-    cases out with
-    | ok _ => rfl
-    | error e => cases e <;> first | rfl | (simp [Except.isIncomplete] at hcomplete)
+    rintro rfl
+    cases outcome <;> rfl
 
 /-- R7: an INCOMPLETE formation records nothing: the plan stays `preparing` and the incomplete
     outcome propagates with the formation's state. -/
@@ -488,11 +501,16 @@ theorem prepare_unprepared_incomplete (ev : NeedSupply.SpreadEval) (a : Nat)
     (shape : NeedPlan.CallShape) (s : EvalState) (cell : NeedCell)
     (h : s.needs[a]? = some cell) (hp : cell.plan = .unprepared)
     (hinc : ((NeedSupply.form ev shape.caller shape.values shape.args).runState
-      (withPlan a .preparing s)).1.isIncomplete = true) :
+      (withPlan a .preparing s)).1 = .incomplete) :
     (NeedPlan.prepare ev a shape).runState s =
-      (.error .fuelExhausted, ((NeedSupply.form ev shape.caller shape.values shape.args).runState
+      (.incomplete, ((NeedSupply.form ev shape.caller shape.values shape.args).runState
         (withPlan a .preparing s)).2) := by
-  simp only [NeedPlan.prepare, bind_run, get_run, h, hp, setSupply_run, evalAttempt_run, hinc, ite_true]
+  simp only [NeedPlan.prepare, bind_run, get_run, h, hp, setSupply_run, evalAttempt_run]
+  revert hinc
+  cases (NeedSupply.form ev shape.caller shape.values shape.args).runState (withPlan a .preparing s) with
+  | mk out t =>
+    rintro rfl
+    rfl
 
 
 theorem modify_get (h : Array NeedCell) (a b : Nat) (f : NeedCell → NeedCell) :
@@ -542,13 +560,11 @@ theorem disciplined_prepare (ev : NeedSupply.SpreadEval)
     | prepared o => rw [prepare_prepared ev a shape s cell o h hp]; exact HeapKept.refl _
     | preparing => rw [prepare_preparing ev a shape s cell h hp]; exact HeapKept.refl _
     | unprepared =>
-      cases hinc : ((NeedSupply.form ev shape.caller shape.values shape.args).runState
-          (withPlan a .preparing s)).1.isIncomplete with
-      | true =>
-        rw [prepare_unprepared_incomplete ev a shape s cell h hp hinc]
+      rcases EvalOutcome.incomplete_or_completed ((NeedSupply.form ev shape.caller shape.values shape.args).runState
+          (withPlan a .preparing s)).1 with hinc | ⟨outcome, hinc⟩
+      · rw [prepare_unprepared_incomplete ev a shape s cell h hp hinc]
         exact (keep_withPlan_preparing s a cell h hp).trans
           (disciplined_form ev hev shape.caller shape.values shape.args (withPlan a .preparing s))
-      | false =>
       rw [prepare_unprepared ev a shape s cell h hp hinc]
       dsimp only
       generalize hr : (NeedSupply.form ev shape.caller shape.values shape.args).runState
@@ -635,12 +651,14 @@ theorem routeOf_fresh (classify : NeedPlan.CallShape → EvalM PlanRoute) (a : N
     (NeedPlan.routeOf classify a shape).runState s =
       (match (classify shape).runState s with
        | (.ok r, t) => (.ok (recordRoute a r t).1, (recordRoute a r t).2)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [NeedPlan.routeOf, bind_run, get_run, h, hr]
   rcases (classify shape).runState s with ⟨_ | r, t⟩
   · rfl
   · simp only [recordRoute]
     cases hb : (t.needs[a]?).bind NeedCell.route <;> first | rfl | (simp only [hb]; rfl)
+  · rfl
 
 theorem keep_recordRoute (a : Nat) (r : PlanRoute) (t : EvalState) :
     HeapKept t.needs (recordRoute a r t).2.needs := by
@@ -670,6 +688,7 @@ theorem disciplined_routeOf (classify : NeedPlan.CallShape → EvalM PlanRoute)
       rcases hc : (classify shape).runState s with ⟨_ | r, t⟩ <;> rw [hc] at k
       · exact k
       · exact k.trans (keep_recordRoute a r t)
+      · exact k
 
 /-- The callee supplier is disciplined: at most one supplied cell (`supplyNeed`) or, on the
     `.Algorithm` route, ONE link cell born with its invocation role (D-3). -/
@@ -857,13 +876,11 @@ theorem disciplined_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResu
         cell.suspension (withState a .evaluating s)
       generalize hr : (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
         (withState a .evaluating s) = r at kv
-      rcases r with ⟨outcome, t⟩
-      cases hinc : outcome.isIncomplete with
-      | true =>
-        rw [KatLang.NeedControl.Memo.suspended_incomplete ev route demand a s t cell outcome h hs hr hinc]
+      rcases r with ⟨out, t⟩
+      rcases EvalOutcome.incomplete_or_completed out with rfl | ⟨outcome, rfl⟩
+      · rw [KatLang.NeedControl.Memo.suspended_incomplete ev route demand a s t cell h hs hr]
         exact (keep_withState_evaluating s a cell h hs).trans kv
-      | false =>
-      rw [KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell outcome h hs hr hinc]
+      rw [KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell outcome h hs hr]
       -- The completion is entry-anchored: the ENTRY cell `a` was `suspended`, so it had no
       -- completed VALUE to overwrite, through the `evaluating` mark and the evaluation.
       refine HeapKeeps.modify_anchor ((keep_withState_evaluating s a cell h hs).trans kv) a _ ?_
@@ -875,7 +892,7 @@ theorem disciplined_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResu
 /-! ## META: stable, inert reification (actual `NeedPlan.reify`) -/
 
 theorem reify_run (a : Nat) (s : EvalState) :
-    (NeedPlan.reify a).runState s = (NeedPlan.reifyResult s.needs a, s) := by
+    (NeedPlan.reify a).runState s = (.ofExcept (NeedPlan.reifyResult s.needs a), s) := by
   simp only [NeedPlan.reify, bind_run, get_run]
   cases NeedPlan.reifyResult s.needs a <;> rfl
 
@@ -901,7 +918,7 @@ theorem reify_repeated (a : Nat) (s : EvalState) :
   rw [bind_run, reify_run]
   cases h : NeedPlan.reifyResult s.needs a with
   | error e => rfl
-  | ok r => simp only [bind_run, reify_run, h]; rfl
+  | ok r => simp only [bind_run, reify_run, EvalOutcome.ofExcept_ok, h]; rfl
 
 /-- META refuses what is not a supported supplied call, with no effect. -/
 theorem reify_refuses (a : Nat) (s : EvalState) (h : NeedPlan.shapeAt? s.needs a = none) :
@@ -973,7 +990,7 @@ theorem completed_survives {α : Type} (m : EvalM α) (hm : Disciplined m)
     (demand : Nat → EvalM CountedResult) (a : Nat) (s : EvalState) (cell : NeedCell)
     (outcome : Except Error CountedResult)
     (hc : s.needs[a]? = some cell) (hs : cell.state = .completed outcome) :
-    (NeedDemand.step ev route demand a).runState (m.runState s).2 = (outcome, (m.runState s).2) := by
+    (NeedDemand.step ev route demand a).runState (m.runState s).2 = (.ofExcept outcome, (m.runState s).2) := by
   obtain ⟨c', hc', k⟩ := hm s a cell hc
   exact KatLang.NeedControl.Memo.completed_sticky ev route demand a _ c' outcome hc' (k.completed outcome hs)
 
@@ -984,7 +1001,7 @@ theorem prepared_survives {α : Type} (m : EvalM α) (hm : Disciplined m)
     (ev : NeedSupply.SpreadEval) (a : Nat) (shape : NeedPlan.CallShape)
     (s : EvalState) (cell : NeedCell) (outcome : Except Error (List NeedSupply.Sourced))
     (hc : s.needs[a]? = some cell) (hp : cell.plan = .prepared outcome) :
-    (NeedPlan.prepare ev a shape).runState (m.runState s).2 = (outcome, (m.runState s).2) := by
+    (NeedPlan.prepare ev a shape).runState (m.runState s).2 = (.ofExcept outcome, (m.runState s).2) := by
   obtain ⟨c', hc', k⟩ := hm s a cell hc
   exact prepare_prepared ev a shape _ c' outcome hc' (k.prepared outcome hp)
 
@@ -992,19 +1009,19 @@ theorem prepared_survives {α : Type} (m : EvalM α) (hm : Disciplined m)
     disciplined evaluator, which keeps the cell present). -/
 theorem prepare_records (ev : NeedSupply.SpreadEval)
     (hev : ∀ e c v, Disciplined (ev e c v)) (a : Nat) (shape : NeedPlan.CallShape)
-    (s : EvalState) (cell : NeedCell) (h : s.needs[a]? = some cell) (hp : cell.plan = .unprepared)
+    (s : EvalState) (cell : NeedCell) {outcome : Except Error (List NeedSupply.Sourced)}
+    (h : s.needs[a]? = some cell) (hp : cell.plan = .unprepared)
     (hcomplete : ((NeedSupply.form ev shape.caller shape.values shape.args).runState
-      (withPlan a .preparing s)).1.isIncomplete = false) :
+      (withPlan a .preparing s)).1 = .ofExcept outcome) :
     ∃ c', ((NeedPlan.prepare ev a shape).runState s).2.needs[a]? = some c' ∧
-      c'.plan = .prepared ((NeedPlan.prepare ev a shape).runState s).1 ∧
-      ((NeedPlan.prepare ev a shape).runState s).1 =
-        ((NeedSupply.form ev shape.caller shape.values shape.args).runState (withPlan a .preparing s)).1 := by
+      c'.plan = .prepared outcome ∧
+      ((NeedPlan.prepare ev a shape).runState s).1 = .ofExcept outcome := by
   rw [prepare_unprepared ev a shape s cell h hp hcomplete]
   dsimp only
   have h1 : (withPlan a .preparing s).needs[a]? = some { cell with plan := .preparing } := by
     simp [withPlan, modify_get, h]
   obtain ⟨c1, hc1, _⟩ := disciplined_form ev hev shape.caller shape.values shape.args _ a _ h1
-  refine ⟨{ c1 with plan := .prepared _ }, ?_, rfl, rfl⟩
+  refine ⟨{ c1 with plan := .prepared outcome }, ?_, rfl, rfl⟩
   simp only [withPlan] at hc1 ⊢
   simp [modify_get, hc1]
 
@@ -1027,13 +1044,14 @@ theorem withCtx_run {α : Type} (c : String) (m : EvalM α) (st : EvalState) :
     (withCtx c m).runState st =
       (match m.runState st with
        | (.ok a, t) => (.ok a, t)
-       | (.error e, t) =>
-         (.error (if (Except.error e : Except Error Unit).isIncomplete then e else Error.withContext c e), t)) := by
+       | (.error e, t) => (.error (Error.withContext c e), t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [withCtx, bind_run, evalAttempt_run]
   rcases m.runState st with ⟨out, t⟩
   cases out with
   | ok a => rfl
-  | error e => cases e <;> rfl
+  | error e => rfl
+  | incomplete => rfl
 
 /-- With its route recorded, a plan's execution IS its execution along that route: the route is
     read, not classified again, and changes nothing. -/
@@ -1071,6 +1089,9 @@ theorem executeAlong_prepared (route : NeedPlan.Route) (a : Nat) (shape : NeedPl
       dsimp only
       obtain ⟨c2, hc2, kc⟩ := (k1.trans k2) a cell hc
       rw [prepare_prepared route.spread a _ t2 c2 (.ok cells) hc2 (kc.prepared _ hp)]
+      rfl
+    | incomplete => rfl
+  | incomplete => rfl
 
 /-- **A prepared plan with a recorded route executes over exactly its cells** (META-S3-4: every
     callable route — call, member, `.Algorithm`, extension). -/
@@ -1118,11 +1139,12 @@ theorem invoke_and_value_share_cells (ev : Expr → EvalCtx → ValEnv → EvalM
     (hc : s.needs[a]? = some cell) (hshape : NeedPlan.ofSuspension? cell.suspension = some shape)
     (hr : cell.route = some r) (hi : r ≠ .intrinsic)
     (hp : cell.plan = .prepared (.ok cells)) (hs : cell.state = .suspended)
-    (hcomplete : ((callOver route a shape r cells).runState (withState a .evaluating s)).1.isIncomplete = false) :
+    {outcome : Except Error CountedResult}
+    (hcomplete : ((callOver route a shape r cells).runState (withState a .evaluating s)).1 = .ofExcept outcome) :
     (NeedPlan.invoke route ⟨a⟩).runState s = (callOver route a shape r cells).runState s ∧
     (NeedDemand.step ev route demand a).runState s =
-      (let res := (callOver route a shape r cells).runState (withState a .evaluating s)
-       (res.1, withState a (.completed res.1) res.2)) := by
+      (.ofExcept outcome, withState a (.completed outcome)
+        ((callOver route a shape r cells).runState (withState a .evaluating s)).2) := by
   have hsa : NeedPlan.shapeAt? s.needs a = some shape := by simp [NeedPlan.shapeAt?, hc, hshape]
   refine ⟨?_, ?_⟩
   · rw [invoke_run route a s shape hsa]
@@ -1146,7 +1168,8 @@ theorem invoke_and_value_share_cells (ev : Expr → EvalCtx → ValEnv → EvalM
     rw [← hsus] at hv
     generalize hres : (callOver route a shape r cells).runState (withState a .evaluating s) = res at hv hcomplete
     rcases res with ⟨o, t⟩
-    exact KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell o hc hs hv hcomplete
+    obtain rfl : o = .ofExcept outcome := hcomplete
+    exact KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell outcome hc hs hv
 
 /-! ## Observation order -/
 
@@ -1224,6 +1247,7 @@ theorem suspended_call_is_plan (ev : Expr → EvalCtx → ValEnv → EvalM Count
     cases r with
     | intrinsic => exact absurd rfl hcallable
     | _ => rfl
+  · intro _; rfl
 
 /-- **A captured non-callable intrinsic keeps its ordinary VALUE** (D-1A): with that route, the
     suspended computation is the ordinary evaluation of the written expression (after the route). -/
@@ -1281,12 +1305,12 @@ theorem production_value_executes_plan (a : Nat) (s : EvalState) (cell : NeedCel
     (e : Expr) (c : EvalCtx) (v : ValEnv) (shape : NeedPlan.CallShape) (r : PlanRoute)
     (hc : s.needs[a]? = some cell) (hsus : cell.suspension = .expression e c v)
     (hshape : NeedPlan.callShape? e c v = some shape) (hs : cell.state = .suspended)
-    (hr : cell.route = some r) (hi : r ≠ .intrinsic)
+    (hr : cell.route = some r) (hi : r ≠ .intrinsic) {outcome : Except Error CountedResult}
     (hcomplete : ((NeedPlan.execute productionPlanRoute a shape).runState
-      (withState a .evaluating s)).1.isIncomplete = false) :
+      (withState a .evaluating s)).1 = .ofExcept outcome) :
     (demandNeed a).runState s =
-      (let res := (NeedPlan.execute productionPlanRoute a shape).runState (withState a .evaluating s)
-       (res.1, withState a (.completed res.1) res.2)) := by
+      (.ofExcept outcome, withState a (.completed outcome)
+        ((NeedPlan.execute productionPlanRoute a shape).runState (withState a .evaluating s)).2) := by
   rw [production_demand]
   have he : (withState a .evaluating s).needs[a]? = some { cell with state := .evaluating } := by
     simp [withState, modify_get, hc]
@@ -1296,8 +1320,9 @@ theorem production_value_executes_plan (a : Nat) (s : EvalState) (cell : NeedCel
   generalize hres : (NeedPlan.execute productionPlanRoute a shape).runState
     (withState a .evaluating s) = res at hcomplete
   rcases res with ⟨o, t⟩
+  obtain rfl : o = .ofExcept outcome := hcomplete
   rw [hres] at hv
-  exact KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s t cell o hc hs hv hcomplete
+  exact KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s t cell outcome hc hs hv
 
 /-- (Historical name of the M1.5 boundary; R7 PROVES it: `productionDiscipline_holds` in
     `KatLangArityLaws/EvaluatorDiscipline.lean`.) The production callbacks are disciplined (they keep every existing cell's suspension, completed VALUE and
@@ -1414,7 +1439,7 @@ theorem prepare_allocates_fresh_cell (ev : NeedSupply.SpreadEval)
     (withPlan a .preparing s) hn
   have hf := KatLang.NeedControl.Formation.ordinary_singleton ev shape.caller shape.values e
     (withPlan a .preparing s) _ _ hs hsup
-  rw [prepare_unprepared ev a shape s cell h hp (by rw [hargs, hf]; rfl)]
+  rw [prepare_unprepared ev a shape s cell (outcome := .ok _) h hp (by rw [hargs, hf]; rfl)]
   rw [hargs, hf]
   simp [withPlan_size]
 
@@ -1530,7 +1555,7 @@ theorem fresh_plan_is_ordinary_call
     (((NeedPlan.execute route a shape).runState s).2 = ((ordinaryCall route a shape r).runState s).2 ∨
       (∃ o, ((NeedPlan.execute route a shape).runState s).2 =
         withPlan a (.prepared o) ((ordinaryCall route a shape r).runState s).2) ∨
-      (((NeedPlan.execute route a shape).runState s).1 = .error .fuelExhausted ∧
+      (((NeedPlan.execute route a shape).runState s).1 = .incomplete ∧
         ((NeedPlan.execute route a shape).runState s).2 =
           withPlan a .preparing ((ordinaryCall route a shape r).runState s).2)) := by
   rw [execute_recorded route a shape s cell r hc hr hi]
@@ -1562,11 +1587,10 @@ theorem fresh_plan_is_ordinary_call
         have := congrArg (fun st : EvalState => (st.needs[a]?).map NeedCell.plan) r2keep
         simp [withPlan, modify_get, hc2] at this
         exact this
-      cases hinc : ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
-          t2).1.isIncomplete with
-      | true =>
-        have hinc' : ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
-            (withPlan a .preparing t2)).1.isIncomplete = true := by
+      rcases EvalOutcome.incomplete_or_completed ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
+          t2).1 with hinc | ⟨prepared, hinc⟩
+      · have hinc' : ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
+            (withPlan a .preparing t2)).1 = .incomplete := by
           rw [oform t2 .preparing (valid_of_get hc2)]; exact hinc
         rw [prepare_unprepared_incomplete route.spread a eff t2 c2 hc2 hp2 hinc',
           oform t2 .preparing (valid_of_get hc2)]
@@ -1574,26 +1598,25 @@ theorem fresh_plan_is_ordinary_call
           at hinc
         rcases r3 with ⟨o3, t3⟩
         dsimp only at hinc ⊢
-        rw [Except.isIncomplete_eq_true hinc]
+        rw [hinc]
         exact ⟨rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
-      | false =>
-      rw [prepare_unprepared route.spread a eff t2 c2 hc2 hp2
+      rw [prepare_unprepared route.spread a eff t2 c2 (outcome := prepared) hc2 hp2
         (by rw [oform t2 .preparing (valid_of_get hc2)]; exact hinc)]
-      dsimp only
       rw [oform t2 .preparing (valid_of_get hc2)]
       generalize hr3 : (NeedSupply.form route.spread eff.caller eff.values eff.args).runState t2 = r3
         at hinc
       rcases r3 with ⟨o3, t3⟩
       dsimp only at hinc ⊢
       rw [withPlan_withPlan]
-      cases o3 with
+      subst hinc
+      cases prepared with
       | error e => exact ⟨rfl, Or.inr (Or.inl ⟨.error e, rfl⟩)⟩
       | ok cells =>
-        dsimp only
         have hv3 : a < t3.needs.size := by
           obtain ⟨c3, hc3, _⟩ := disciplined_form route.spread hev eff.caller eff.values eff.args t2 a c2 hc2
           rw [hr3] at hc3
           exact valid_of_get hc3
+        simp only [EvalOutcome.ofExcept_ok]
         rw [odispatch normal cells t3 (.prepared (.ok cells)) hv3]
         generalize (route.dispatch (NeedPlan.dispatchOriginIn t1.needs a eff r) normal cells eff.caller eff.values
           (NeedPlan.dispatchNameIn t1.needs a eff r)).runState t3 = r4
@@ -1601,6 +1624,9 @@ theorem fresh_plan_is_ordinary_call
         cases o4 with
         | error e => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
         | ok v => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
+        | incomplete => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
+    | incomplete => exact ⟨rfl, Or.inl rfl⟩
+  | incomplete => exact ⟨rfl, Or.inl rfl⟩
 
 theorem captured_withPlan (name : Ident) (ctx : EvalCtx) (a : Nat) (p : NeedPlanSupply)
     (s : EvalState) :
@@ -1612,8 +1638,8 @@ theorem captured_withPlan (name : Ident) (ctx : EvalCtx) (a : Nat) (p : NeedPlan
   · rfl
   · rfl
   · rename_i id _
-    show (Except.ok (withPlan a p s).lexicalActivations[id]?, withPlan a p s) =
-      (Except.ok s.lexicalActivations[id]?, withPlan a p s)
+    show (EvalOutcome.ok (withPlan a p s).lexicalActivations[id]?, withPlan a p s) =
+      (EvalOutcome.ok s.lexicalActivations[id]?, withPlan a p s)
     rfl
 
 /-- **Deliberate sharing.** A fresh plan whose argument is a parameter bound to an existing cell
@@ -1635,9 +1661,9 @@ theorem prepare_transports_parameter (ev : NeedSupply.SpreadEval)
     (withPlan a .preparing s) (withPlan a .preparing s) activation c hc' hl
   have hf := KatLang.NeedControl.Formation.ordinary_singleton ev shape.caller shape.values (.param name)
     (withPlan a .preparing s) _ _ (fun _ h => by cases h) hsup
-  rw [prepare_unprepared ev a shape s cell h hp (by rw [hargs, hf]; rfl)]
+  rw [prepare_unprepared ev a shape s cell (outcome := .ok _) h hp (by rw [hargs, hf]; rfl)]
   rw [hargs, hf]
-  simp only [withPlan_withPlan]
+  simp only [withPlan_withPlan, EvalOutcome.ofExcept_ok]
 
 /-- Non-vacuity of `fresh_plan_is_ordinary_call`'s callback contracts: heap-free callbacks (and
     an argument-free plan) satisfy all of them. This witnesses abstract satisfiability only,

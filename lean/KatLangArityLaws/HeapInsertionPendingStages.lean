@@ -126,7 +126,7 @@ theorem allocateNeedAs_inserted (ι : Insertion) (role : NeedInvocationRole) (su
     embedding of production's final state; production's heap does not shrink. -/
 def Allocates {α β : Type} (ι : Insertion) (f : α → β) (mp : EvalM β) (mo : EvalM α) : Prop :=
   ∀ s, ι.base ≤ s.needs.size →
-    mp.runState (embed ι s) = (Except.map f (mo.runState s).1, embed ι (mo.runState s).2) ∧
+    mp.runState (embed ι s) = (EvalOutcome.map f (mo.runState s).1, embed ι (mo.runState s).2) ∧
       s.needs.size ≤ (mo.runState s).2.needs.size
 
 theorem allocates_pure {α β : Type} (ι : Insertion) (f : α → β) (a : α) :
@@ -158,6 +158,8 @@ theorem allocates_bind {α β γ δ : Type} {ι : Insertion} {f : α → β} {g 
   · rw [hmo] at hgrow
     obtain ⟨hrun', hgrow'⟩ := hk a t (Nat.le_trans hb hgrow)
     exact ⟨hrun', Nat.le_trans hgrow hgrow'⟩
+  · rw [hmo] at hgrow
+    exact ⟨rfl, hgrow⟩
 
 /-- **An allocation**, from the allocation law: the plan side allocates the shifted suspension at the shifted
     address. -/
@@ -526,7 +528,7 @@ theorem pendingStep_inserted (ι : Insertion) (hplan : ι.plan < ι.base) (recp 
       (.ok (shiftBound ι.site (.pendingCandidates cs controls)), embed ι s₁))
     (hexit : PendingExit b controls) :
     (evalStep recp (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env))).runState (embed ι s₀) =
-      (Except.map (shiftCounted ι.site)
+      (EvalOutcome.map (shiftCounted ι.site)
           ((evalStep reco (.applyBuiltinCountedSequence b metadata args ctx env)).runState s₀).1,
         embed ι ((evalStep reco (.applyBuiltinCountedSequence b metadata args ctx env)).runState s₀).2) := by
   cases hexit with
@@ -560,7 +562,7 @@ theorem pendingStep_inserted (ι : Insertion) (hplan : ι.plan < ι.base) (recp 
     requests need simulation and preservation. The allocation conditions apply when the binder returns. -/
 theorem pendingStep_after_bind_inserted (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop)
     (recp reco : EvalRec) (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
@@ -580,7 +582,7 @@ theorem pendingStep_after_bind_inserted (ι : Insertion) (Q : EvalCall → Prop)
     (hsize : ι.base ≤ s₃.needs.size) (hplan : ι.plan < ι.base) (hexit : PendingExit b controls) :
     let c := EvalCall.applyBuiltinCountedSequence b metadata args ctx env
     (evalStep (evalStep recp) (shiftCall ι.site c)).runState (embed ι s₀) =
-      (Except.map (shiftCounted ι.site) ((evalStep (evalStep reco) c).runState s₀).1,
+      (EvalOutcome.map (shiftCounted ι.site) ((evalStep (evalStep reco) c).runState s₀).1,
         embed ι ((evalStep (evalStep reco) c).runState s₀).2) := by
   obtain ⟨hb, hbp⟩ := bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx hQ hQc
     hitems harity hP hprobe hprobep hdemand hvalue hpending hcontrols
@@ -596,9 +598,9 @@ def BodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count 
     (S : EvalRec → EvalState → Prop) : Prop :=
   ∀ ι : Insertion, ι.base = base → ι.cells.length = count → ι.plan = plan →
     ∀ recp reco : EvalRec, (∀ c, Q c → Keeps P (reco c)) →
-      (∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+      (∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
         (recp (shiftCall ι.site c)) (reco c)) →
-      Simulates (fun s => P s ∧ S reco s) (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+      Simulates (fun s => P s ∧ S reco s) (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
         (evalStep recp (shiftCall ι.site c)) (evalStep reco c)
 
 /-- With every state selected, the fragments at the calls of the domain ARE `BodyInserted`. -/
@@ -639,9 +641,9 @@ theorem pendingExitAt_iff (b : Builtin) (metadata : SequenceBuiltinMetadata) (ar
   ⟨fun ⟨cs, controls, s₁, h, _⟩ => ⟨cs, controls, s₁, h⟩,
    fun ⟨cs, controls, s₁, h⟩ => ⟨cs, controls, s₁, h, pendingExit_total b controls⟩⟩
 
-theorem except_map_fuel_iff {α β : Type} (f : α → β) (o : Except Error α) :
-    Except.map f o = .error .fuelExhausted ↔ o = .error .fuelExhausted := by
-  cases o <;> simp [Except.map]
+theorem except_map_fuel_iff {α β : Type} (f : α → β) (o : EvalOutcome α) :
+    EvalOutcome.map f o = .incomplete ↔ o = .incomplete := by
+  cases o <;> simp [EvalOutcome.map]
 
 /-- **THE DISCHARGED FRAGMENT.** `BodyInserted`'s obligation at the consumer call
     `applyBuiltinCountedSequence b metadata args ctx env`, on the states where its binder request answers a pending
@@ -689,7 +691,7 @@ theorem appends_allocateAs (role : NeedInvocationRole) (susp : NeedSuspension) :
   intro s
   let cell : NeedCell := { suspension := susp, invocation := role }
   refine ⟨s.needs.size, #[cell], rfl, ?_⟩
-  change ((Except.ok s.needs.size : Except Error Nat), { s with needs := s.needs.push cell }) = _
+  change ((EvalOutcome.ok s.needs.size : EvalOutcome Nat), { s with needs := s.needs.push cell }) = _
   rw [Array.push_eq_append]
 
 theorem appends_allocateNeed (susp : NeedSuspension) : Appends 1 (allocateNeed susp) :=

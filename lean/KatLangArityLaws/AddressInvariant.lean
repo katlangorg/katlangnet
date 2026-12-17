@@ -26,7 +26,7 @@ invariant-indexed Hoare triple `SoundI`:
   property-cache value; every recorded alias cell. `Inv.toStateValid`, `empty_inv`; the executable
   reading `AddressInvariantGuards.invOk` decides it (`invOk_iff`).
 * `SoundI P m Q`: from every `Inv` state satisfying the (monotone) heap predicate `P`, every
-  outcome — success, ordinary error, `fuelExhausted` — ends in an `Inv` state with a heap no
+  outcome — success, ordinary error, incompletion — ends in an `Inv` state with a heap no
   smaller, and a success satisfies `Q` in the final heap; combinators (`bind`, `pure`, `mapM`,
   `attempt`, `withCtx`, loops) and the write-point lemmas of every production writer.
 * `CallPre c` / `CallPost c`: the structural call contract of every `EvalCall`, defined by cases
@@ -39,7 +39,7 @@ Every address here is a NEED-HEAP address. Out of domain (never bounded by the h
 / `PropDef` / `Error` (none carries a `Result`), `ScopeCtx.activation` (a lexical-activation
 index), binding contexts, declaration identities, cache keys and their `reprStr` text,
 `Expr.emptySequence` depth and arity counts. No acyclicity, termination or first-writer law is
-claimed. The incomplete outcome `Error.fuelExhausted` is treated like every other outcome; the
+claimed. The incomplete outcome `EvalOutcome.incomplete` is treated like every other outcome; the
 fuel core's normalized incomplete state is handled only through `Completes` / `completedPart` /
 `production_incomplete_state` (`sound_transfer`, `production_sound`).
 -/
@@ -476,6 +476,7 @@ theorem SoundI.bind {α β : Type} {P : Array NeedCell → Prop} {m : EvalM α} 
     | ok a =>
       obtain ⟨vu, gu, ru⟩ := hf a (HMono.and hp (hq a)) t vt ⟨hp _ _ gt ps, rt a rfl⟩
       exact ⟨vu, Nat.le_trans gt gu, ru⟩
+    | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 theorem SoundI.pure {α : Type} {P : Array NeedCell → Prop} {Q : α → Array NeedCell → Prop}
     (x : α) (h : ∀ heap, P heap → Q x heap) : SoundI P (pure x : EvalM α) Q :=
@@ -545,6 +546,7 @@ theorem SoundAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → 
     | ok a =>
       obtain ⟨vu, gu, ru⟩ := hf a (HMono.and hp (hq a)) t vt ⟨hp _ _ gt ps, rt a rfl⟩
       exact ⟨vu, Nat.le_trans gt gu, ru⟩
+    | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 theorem SoundAt.setState {st t : EvalState} (vt : Inv t) (g : st.needs.size ≤ t.needs.size) :
     SoundAt st (MonadState.set t : EvalM PUnit) (fun _ _ => True) := ⟨vt, g, fun _ _ => trivial⟩
@@ -598,6 +600,8 @@ theorem SoundI.mapM {α β : Type} {P : Array NeedCell → Prop} {f : α → Eva
             rcases List.mem_cons.mp mz with rfl | mz
             · exact hq _ _ _ gu (rt _ rfl)
             · exact ru ys rfl z mz
+          | incomplete => exact ⟨vu, Nat.le_trans gt gu, fun _ h => by cases h⟩
+      | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 /-- The postcondition of a captured outcome: a success satisfies `Q`. -/
 def ExcV {α : Type} (Q : α → Array NeedCell → Prop) (r : Except Error α) (h : Array NeedCell) : Prop :=
@@ -635,21 +639,23 @@ theorem SoundI.attempt {α : Type} {P : Array NeedCell → Prop} {m : EvalM α}
     SoundI P (evalAttempt m) (ExcV Q) := by
   intro hp s vs ps
   obtain ⟨vt, gt, rt⟩ := hm hp s vs ps
-  have hrun : (evalAttempt m).runState s =
-      (if (m.runState s).1.isIncomplete then (.error .fuelExhausted, (m.runState s).2)
-       else (.ok (m.runState s).1, (m.runState s).2)) := rfl
-  rw [hrun]
+  rw [KatLang.CallPlan.evalAttempt_run]
   revert vt gt rt
   rcases m.runState s with ⟨o, t⟩
   intro vt gt rt
-  dsimp only at vt gt rt ⊢
-  split
-  · exact ⟨vt, gt, fun r hr => by cases hr⟩
-  · refine ⟨vt, gt, fun r hr => ?_⟩
+  cases o with
+  | incomplete => exact ⟨vt, gt, fun r hr => by cases hr⟩
+  | error e =>
+    refine ⟨vt, gt, fun r hr => ?_⟩
     cases hr
     intro y hy
     cases hy
-    exact rt y rfl
+  | ok x =>
+    refine ⟨vt, gt, fun r hr => ?_⟩
+    cases hr
+    intro y hy
+    cases hy
+    exact rt _ rfl
 
 theorem SoundI.withCtx {α : Type} {P : Array NeedCell → Prop} {m : EvalM α}
     {Q : α → Array NeedCell → Prop} (c : String) (hm : SoundI P m Q) (hq : PMono Q) :
@@ -703,7 +709,8 @@ theorem SoundI.map {α β : Type} {P : Array NeedCell → Prop} {m : EvalM α} (
   intro hp s vs ps
   have hrun : (f <$> m).runState s = (match m.runState s with
       | (.ok a, next) => (.ok (f a), next)
-      | (.error e, next) => (.error e, next)) := by
+      | (.error e, next) => (.error e, next)
+      | (.incomplete, next) => (.incomplete, next)) := by
     show (m >>= (fun a => Pure.pure (f a))).runState s = _
     rw [EvalM.bind_runState]
     rcases m.runState s with ⟨o, t⟩
@@ -716,6 +723,7 @@ theorem SoundI.map {α β : Type} {P : Array NeedCell → Prop} {m : EvalM α} (
   cases o with
   | ok x => exact ⟨vt, gt, fun y hy => by cases hy; exact hq _ _ (rt x rfl)⟩
   | error e => exact ⟨vt, gt, fun _ h => by cases h⟩
+  | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 /-- A rethrowing handler (`tryCatchThe`, `NeedBinder.captureMeta`) keeps soundness. -/
 theorem SoundI.tryCatch {α : Type} {P : Array NeedCell → Prop} {m : EvalM α}
@@ -725,10 +733,13 @@ theorem SoundI.tryCatch {α : Type} {P : Array NeedCell → Prop} {m : EvalM α}
   obtain ⟨vt, gt, rt⟩ := hm hp s vs ps
   have hrun : (tryCatchThe Error m handler).runState s =
       (match m.runState s with
-        | (.error err, next) =>
-            if (Except.error err : Except Error Unit).isIncomplete then (.error err, next)
-            else (handler err).runState next
-        | (.ok a, next) => (.ok a, next)) := rfl
+        | (.error err, next) => (handler err).runState next
+        | (.incomplete, next) => (.incomplete, next)
+        | (.ok a, next) => (.ok a, next)) := by
+    unfold tryCatchThe
+    dsimp only [MonadExceptOf.tryCatch]
+    rcases m.runState s with ⟨o, t⟩
+    cases o <;> rfl
   rw [hrun]
   cases hr : m.runState s with
   | mk out t =>
@@ -736,11 +747,9 @@ theorem SoundI.tryCatch {α : Type} {P : Array NeedCell → Prop} {m : EvalM α}
     cases out with
     | ok a => exact ⟨vt, gt, rt⟩
     | error err =>
-      dsimp only
-      split
-      · exact ⟨vt, gt, fun _ h => by cases h⟩
-      · obtain ⟨vu, gu, ru⟩ := hh err hp t vt (hp _ _ gt ps)
-        exact ⟨vu, Nat.le_trans gt gu, ru⟩
+      obtain ⟨vu, gu, ru⟩ := hh err hp t vt (hp _ _ gt ps)
+      exact ⟨vu, Nat.le_trans gt gu, ru⟩
+    | incomplete => exact ⟨vt, gt, fun _ h => by cases h⟩
 
 /-- `monadLift` of a pure `Except`: its success is the lifted value. -/
 theorem SoundI.lift {α : Type} {P : Array NeedCell → Prop} (e : Except Error α) :
@@ -1032,7 +1041,7 @@ theorem sound_transfer (hbody : BodySound) :
     have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
     have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne; exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
       rcases hstep with hi | he
@@ -1044,7 +1053,7 @@ theorem sound_transfer (hbody : BodySound) :
     are NOT claimed for it. Stated through `Completes` only. -/
 theorem incomplete_core_state (n : Nat) (c : EvalCall) (s : EvalState)
     (hc : ¬ Completes (evalFuel n c) s) :
-    (evalFuel n c).runState s = (.error .fuelExhausted, {}) ∧ Inv ((evalFuel n c).runState s).2 := by
+    (evalFuel n c).runState s = (.incomplete, {}) ∧ Inv ((evalFuel n c).runState s).2 := by
   have hi : (evalFuel n c).IsIncompleteAt s := Classical.not_not.mp hc
   unfold EvalM.IsIncompleteAt at hi
   rw [hi]

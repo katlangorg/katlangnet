@@ -208,8 +208,8 @@ theorem cellless_param_row_is_not_reread :
     is re-read from every navigation extension of its exit state" fails on a state no program
     reaches: `NavRuns` (or an invariant of reached states implying it) cannot be dropped. -/
 theorem unconditional_reread_is_false :
-    ¬ ∀ (c : EvalCall) (s t : EvalState) (o : Except Error c.Ret),
-      (evalUnbounded c).runState s = (o, t) → o ≠ .error .fuelExhausted →
+    ¬ ∀ (c : EvalCall) (s t : EvalState) (o : EvalOutcome c.Ret),
+      (evalUnbounded c).runState s = (o, t) → o ≠ .incomplete →
       t.nextRuntimeDeclaration = s.nextRuntimeDeclaration →
       ∀ u, NavExt t u → (evalUnbounded c).runState u = (o, u) := by
   intro h

@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algPrivate runResultM Algorithm Error Result EvalState Builtin SequenceBuiltinSlotRole)
+open KatLang (alg algPrivate runResultM Algorithm Error Result EvalState Builtin SequenceBuiltinSlotRole EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -92,7 +92,7 @@ def brRoot (out : List KatLang.Expr) : KatLang.Expr :=
 
 /-- The outcome of a run, the binding contexts it opened, and whether it stored any
     property in the cache — kept for a FAILED run too (`runState`, as `evalAttempt`). -/
-def brRun (out : List KatLang.Expr) : Except Error Result × Nat × Bool :=
+def brRun (out : List KatLang.Expr) : EvalOutcome Result × Nat × Bool :=
   let (result, state) := (runResultM (brRoot out)).runState EvalState.empty
   (result, state.nextBindingContext - 1, state.zeroArgPropertyCache.isEmpty)
 
@@ -101,12 +101,12 @@ def brContexts (out : List KatLang.Expr) : Nat := (brRun out).2.1
 def brFails (isExpected : Error -> Bool) (out : List KatLang.Expr) : Bool :=
   match (brRun out).1 with
   | .error err => isExpected err
-  | .ok _ => false
+  | _ => false
 
 def brSucceedsWith (out : List KatLang.Expr) (expected : Result) : Bool :=
   match (brRun out).1 with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 def brCall (callee : String) (args : List KatLang.Expr) : KatLang.Expr :=
   .call (resolve callee) args

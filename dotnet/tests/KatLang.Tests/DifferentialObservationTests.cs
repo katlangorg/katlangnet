@@ -55,15 +55,66 @@ public class DifferentialObservationTests
         Assert.Throws<System.Diagnostics.UnreachableException>(() => DifferentialErrors.Observe(EvalError.HostTermination.Marker));
         Assert.Throws<System.Diagnostics.UnreachableException>(() => EvalError.HostTermination.Marker.Code);
         // The Lean switches are exhaustive (no wildcard); every new Lean constructor must be classified too.
-        var lean = File.ReadAllText(Path.Combine(RepoRoot.Find(), "lean/KatLang.lean"));
-        var taxonomy = lean[lean.IndexOf("inductive Error where", StringComparison.Ordinal)..];
-        taxonomy = taxonomy[..taxonomy.IndexOf("deriving Repr", StringComparison.Ordinal)];
-        var constructors = System.Text.RegularExpressions.Regex.Matches(taxonomy, @"(?m)^  \| (\w+)").Select(m => m.Groups[1].Value).ToArray();
-        // 25 language error kinds plus R7's Lean-only incomplete outcome `fuelExhausted` of the
-        // fuel-indexed evaluator core, which no public run returns.
-        Assert.Equal(26, constructors.Length);
+        var constructors = LeanConstructors("Error");
+        // The 25 language error kinds. (26 until 2026-12-17, when Q-82 option B took the incomplete outcome of the
+        // fuel-indexed evaluator core out of `Error`: the test below.)
+        Assert.Equal(25, constructors.Length);
         foreach (var name in constructors)
             Assert.Contains("| ." + name, LeanObsTemplate.SharedDefinitions, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// INCOMPLETION IS NO ERROR (RUN-03, Q-82 option B). Lean's live <c>Error</c> has no constructor for an evaluation that
+    /// ran out of its fuel index; <c>EvalOutcome</c>, the outcome of one attempt, has exactly a value, an ordinary error and
+    /// <c>incomplete</c>. The shared observations classify that third outcome themselves, and no <c>Error</c> observation
+    /// names it. The retired constructor is named here only, as the sentinel that must not return.
+    /// </summary>
+    [Fact]
+    public void LeanErrorHoldsNoIncompletenessSentinel()
+    {
+        Assert.DoesNotContain(LeanConstructors("Error"), name =>
+            name.Contains("fuel", StringComparison.OrdinalIgnoreCase) || name.Contains("incomplete", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("exhausted", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(["error", "ok", "incomplete"], LeanConstructors("EvalOutcome"));
+
+        var root = RepoRoot.Find();
+        var sentinel = new System.Text.RegularExpressions.Regex(@"\bfuelExhausted\b");
+        Assert.DoesNotMatch(sentinel, File.ReadAllText(Path.Combine(root, "lean/KatLang.lean")));
+        foreach (var path in Directory.GetFiles(Path.Combine(root, "lean"), "*.lean", SearchOption.AllDirectories))
+        {
+            if (!path.Contains($"{Path.DirectorySeparatorChar}.lake{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                Assert.False(sentinel.IsMatch(File.ReadAllText(path)), $"{Path.GetRelativePath(root, path)} names the retired constructor.");
+        }
+
+        // An incomplete route is classified as an outcome, before any error is read, and satisfies no completed expectation.
+        var errorCategory = Between(LeanObsTemplate.SharedDefinitions, "partial def errCategory", "structure SharedErrorPayload");
+        Assert.DoesNotContain("incomplete", errorCategory, StringComparison.Ordinal);
+        foreach (var observer in new[] { "def obsOf", "def errorObsOf" })
+            Assert.Contains($"{observer} (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result)", LeanObsTemplate.SharedDefinitions, StringComparison.Ordinal);
+        Assert.Contains("def publicationsOf (outcome : EvalOutcome Result)", LeanObsTemplate.CacheObservationDefinitions, StringComparison.Ordinal);
+        var contracts = new System.Text.StringBuilder();
+        LeanObsTemplate.AppendRunOutcomeContracts(contracts);
+        Assert.Equal(LeanObsTemplate.RunOutcomeContractGuards,
+            contracts.ToString().Split('\n').Count(line => line.StartsWith("#guard ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>The constructor names of one <c>inductive</c> of <c>lean/KatLang.lean</c>, in declaration order.</summary>
+    private static string[] LeanConstructors(string type)
+    {
+        var lean = File.ReadAllText(Path.Combine(RepoRoot.Find(), "lean/KatLang.lean"));
+        var start = System.Text.RegularExpressions.Regex.Match(lean, $@"(?m)^inductive {type}\b.*where");
+        Assert.True(start.Success, $"lean/KatLang.lean declares no inductive {type}.");
+        var declaration = lean[start.Index..];
+        declaration = declaration[..declaration.IndexOf("deriving Repr", StringComparison.Ordinal)];
+        return System.Text.RegularExpressions.Regex.Matches(declaration, @"(?m)^  \| (\w+)").Select(m => m.Groups[1].Value).ToArray();
+    }
+
+    private static string Between(string text, string from, string to)
+    {
+        var start = text.IndexOf(from, StringComparison.Ordinal);
+        var end = text.IndexOf(to, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, $"The text holds no '{from}' before '{to}'.");
+        return text[start..end];
     }
 
     [Theory]

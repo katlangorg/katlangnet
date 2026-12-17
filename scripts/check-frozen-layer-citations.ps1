@@ -98,7 +98,7 @@ $layerModules = @('StageControlCheck')
 $statementPins = @{
     EvalMapLaws = @'
 KatLang.EvalMapLaws.emptyPolicy_bind theorem f38f0aa245fa7527
-KatLang.EvalMapLaws.prepare_items theorem 4ba50c35dcd0fdfb
+KatLang.EvalMapLaws.prepare_items theorem b01c670fc04df36e
 KatLang.EvalMapLaws.prepare_items_bind theorem 1c8b12e5f42cf646
 '@
     HeapInsertionCalls = @'
@@ -111,14 +111,14 @@ KatLang.HeapInsertionPendingCandidates.Witness.tables_differ theorem 2e423d72c87
     StageControlCheck = @'
 KatLang.StageControlCheck.check_ok theorem 00e296df6859cfe1
 KatLang.StageControlCheck.check_refused theorem 1c6cd2700fba785c
-KatLang.StageControlCheck.check_stateless theorem 77e32d0db6f390e3
-KatLang.StageControlCheck.current_refuses theorem 5cb0bfbb1919234e
+KatLang.StageControlCheck.check_stateless theorem 778bd6747ee5a0fa
+KatLang.StageControlCheck.current_refuses theorem a5edbf86c7af4d8f
 KatLang.StageControlCheck.isCallbackControl def 1ae019753f63c207 3d21729a17c8b5e1
 KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b e706ddcc529497b4
 KatLang.StageControlCheck.stageControls? def 62ea23749dcc137a b2a04083936cfc77
 KatLang.StageControlCheck.Witness.adapter_refuses theorem 7cb278402a11ec9a
 KatLang.StageControlCheck.Witness.bound def 5487b7448d217c90 e1aa65e91b11af7a
-KatLang.StageControlCheck.Witness.current_fails theorem 53aae6360491f649
+KatLang.StageControlCheck.Witness.current_fails theorem f8f48170e91c76fd
 KatLang.StageControlCheck.Witness.mapMetadata def 11c4144a975d1a2b 81abbe4cb435268c
 KatLang.StageControlCheck.Witness.noSlot def 11c4144a975d1a2b 3051a7f94565a24f
 KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 0be7b2c758873556

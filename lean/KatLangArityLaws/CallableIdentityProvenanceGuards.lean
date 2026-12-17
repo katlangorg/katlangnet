@@ -54,7 +54,7 @@ def allWalkAligned (identities : List Algorithm) : Bool :=
 
 /-! ## Real runs -/
 
-def run (e : Expr) : Except Error Result × EvalState := (runResultM e).runState.run EvalState.empty
+def run (e : Expr) : EvalOutcome Result × EvalState := (runResultM e).runState EvalState.empty
 
 /-- The published successful CALLABLE outcomes of a run's final heap. -/
 def published (s : EvalState) : List Algorithm :=
@@ -69,9 +69,9 @@ def isCallableConflict : Error → Bool
   | .typeMismatch message => message == "Repeated bind equality requires the same callable identity"
   | _ => false
 
-def callableConflict : Except Error Result → Bool
+def callableConflict : EvalOutcome Result → Bool
   | .error err => isCallableConflict err
-  | .ok _ => false
+  | _ => false
 
 /-- The binder's mixture verdict (a callable identity with a value-only contribution), through its
     call-context wrappers. -/
@@ -80,14 +80,14 @@ def isMixedConflict : Error → Bool
   | .typeMismatch message => message == "Repeated bind equality cannot mix a callable identity with a value"
   | _ => false
 
-def mixedConflict : Except Error Result → Bool
+def mixedConflict : EvalOutcome Result → Bool
   | .error err => isMixedConflict err
-  | .ok _ => false
+  | _ => false
 
-def yields (r : Except Error Result) (expected : Result) : Bool :=
+def yields (r : EvalOutcome Result) (expected : Result) : Bool :=
   match r with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 /-- The run's identities are inside the provenance domain, with at least `count` of them. -/
 def inDomain (s : EvalState) (count : Nat) : Bool :=
@@ -298,7 +298,7 @@ def isFork (a b c : Algorithm) : Bool :=
 -- verdicts. The mixed pairs are refused, by the printed text alone.
 #guard match (run allThree).1 with
   | .ok _ => true
-  | .error _ => false
+  | _ => false
 #guard match published (run allThree).2 with
   | [a, b, c] => isFork a b c && !sameRepeatedCallableIdentity a b &&
       !sameRepeatedCallableIdentity b c && !sameRepeatedCallableIdentity a c

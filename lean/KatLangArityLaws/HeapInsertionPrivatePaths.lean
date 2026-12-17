@@ -557,15 +557,15 @@ end
     plan side's, over the shifted value and the TRANSLATED visiting list, answers that value shifted and ends in the
     plan-side state of `t`. Any visiting list. -/
 theorem materializeVia_inserted (ι : Insertion) (S S' : List PathCell) (s t : EvalState) (v : Result)
-    (visiting : List Nat) (demandp demando : Nat → EvalM CountedResult) (o : Except Error CountedResult)
+    (visiting : List Nat) (demandp demando : Nat → EvalM CountedResult) (o : EvalOutcome CountedResult)
     (hf : Frame ι.base ι.plan s) (hS : PathCells S s) (hlazy : v.isLazy = true)
     (ho : (demando (s.needs.size + 2)).runState (matAlloc s v visiting) = (o, t))
     (hp : (demandp (ι.site.addr (s.needs.size + 2))).runState
         (embedPaths ι (S ++ [⟨s.needs.size + 1, visiting⟩]) (matAlloc s v visiting)) =
-      (shiftExcept (shiftCounted ι.site) o, embedPaths ι S' t)) :
+      (shiftOutcome (shiftCounted ι.site) o, embedPaths ι S' t)) :
     (materializeVia demando v visiting).runState s = (o.map Prod.fst, t) ∧
       (materializeVia demandp (shiftResult ι.site v) (visiting.map ι.site.addr)).runState (embedPaths ι S s) =
-        (shiftExcept (shiftResult ι.site) (o.map Prod.fst), embedPaths ι S' t) := by
+        (shiftOutcome (shiftResult ι.site) (o.map Prod.fst), embedPaths ι S' t) := by
   have hb := hf.2.1
   have hsize := embedPaths_size ι S s hb
   have haddr : ι.site.addr (s.needs.size + 2) = (embedPaths ι S s).needs.size + 2 := by
@@ -844,8 +844,8 @@ theorem pathRead_body_inserted (ι : Insertion) (S : List PathCell) (s : EvalSta
   · intro h; rw [h]
 
 /-- A completed run of the core at some fuel is the production run. -/
-theorem production_of_fuel' {c : EvalCall} {s : EvalState} (m : Nat) {r : Except Error c.Ret × EvalState}
-    (h : (evalFuel m c).runState s = r) (hr : r.1 ≠ .error .fuelExhausted) :
+theorem production_of_fuel' {c : EvalCall} {s : EvalState} (m : Nat) {r : EvalOutcome c.Ret × EvalState}
+    (h : (evalFuel m c).runState s = r) (hr : r.1 ≠ .incomplete) :
     (evalUnbounded c).runState s = r := by
   have hc : Completes (evalFuel m c) s := (evalFuel_completes_iff m c s).2 (by rw [h]; exact hr)
   exact ((production_completes_iff c s r).2 ⟨m, h, hc⟩).1
@@ -880,8 +880,8 @@ theorem pathRead_production (ι : Insertion) (S : List PathCell) (s : EvalState)
     intro k
     have hb' := (pathRead_body_inserted ι S s r hb hS hr (evalFuel k) (evalFuel k)).2.1
     rw [evalFuel_succ, normalize_of_complete _ _ (by rw [hb']; nofun), hb']
-  have harg : ∀ (q : Nat) (u : EvalState) (o : Except Error CountedResult × EvalState),
-      (∀ k, (evalFuel (k + 1) (.demandNeedRecursive q)).runState u = o) → o.1 ≠ .error .fuelExhausted →
+  have harg : ∀ (q : Nat) (u : EvalState) (o : EvalOutcome CountedResult × EvalState),
+      (∀ k, (evalFuel (k + 1) (.demandNeedRecursive q)).runState u = o) → o.1 ≠ .incomplete →
       ∀ k, (evalFuel (k + 2) (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg q src?))).runState u = o ∧
         (evalFuel (k + 2) (.evalArgumentValueCounted (KatLang.RecursiveMapWholeRead.suppliedArg q src?))).runState u = o := by
     intro q u o hq ho k
@@ -943,7 +943,7 @@ theorem materializePosition_fresh_inserted (σ : Site) (demandp demando : Nat �
     `c :: visiting`. -/
 theorem materializePosition_inserted (ι : Insertion) (S S₁ S' : List PathCell) (s s₁ t : EvalState)
     (visiting : List Nat) (c : Nat) (w : Result) (demandp demando : Nat → EvalM CountedResult)
-    (o : Except Error CountedResult) (hfresh : visiting.contains c = false)
+    (o : EvalOutcome CountedResult) (hfresh : visiting.contains c = false)
     (hpos : (forcePosition demando (.deferred c)).runState s = (.ok w, s₁))
     (hposp : (forcePosition demandp (.deferred (ι.site.addr c))).runState (embedPaths ι S s) =
       (.ok (shiftResult ι.site w), embedPaths ι S₁ s₁))
@@ -951,11 +951,11 @@ theorem materializePosition_inserted (ι : Insertion) (S S₁ S' : List PathCell
     (ho : (demando (s₁.needs.size + 2)).runState (matAlloc s₁ w (c :: visiting)) = (o, t))
     (hp : (demandp (ι.site.addr (s₁.needs.size + 2))).runState
         (embedPaths ι (S₁ ++ [⟨s₁.needs.size + 1, c :: visiting⟩]) (matAlloc s₁ w (c :: visiting))) =
-      (shiftExcept (shiftCounted ι.site) o, embedPaths ι S' t)) :
+      (shiftOutcome (shiftCounted ι.site) o, embedPaths ι S' t)) :
     (materializePosition demando visiting (.deferred c)).runState s = (o.map Prod.fst, t) ∧
       (materializePosition demandp (visiting.map ι.site.addr) (shiftResult ι.site (.deferred c))).runState
           (embedPaths ι S s) =
-        (shiftExcept (shiftResult ι.site) (o.map Prod.fst), embedPaths ι S' t) := by
+        (shiftOutcome (shiftResult ι.site) (o.map Prod.fst), embedPaths ι S' t) := by
   obtain ⟨eo, ep⟩ := materializePosition_fresh_inserted ι.site demandp demando visiting c hfresh
   obtain ⟨vo, vp⟩ := materializeVia_inserted ι S₁ S' s₁ t w (c :: visiting) demandp demando o hf₁ hS₁ hlazy ho hp
   rw [eo, ep, bind_run, bind_run, hpos, hposp]
@@ -1024,18 +1024,18 @@ theorem source_kept_path_translated (ι : Insertion) (S : List PathCell) (s : Ev
 
 /-- The bridges' conclusion with private paths: the outcome equation, and the final states in the relation with the
     supplied records `S`. The history premise for private origin is separate. -/
-def BridgedPaths (ι : Insertion) (S : List PathCell) (plan prod : Except Error CountedResult × EvalState) : Prop :=
-  plan.1 = shiftExcept (shiftCounted ι.site) prod.1 ∧ InsertedPaths ι S plan.2 prod.2
+def BridgedPaths (ι : Insertion) (S : List PathCell) (plan prod : EvalOutcome CountedResult × EvalState) : Prop :=
+  plan.1 = shiftOutcome (shiftCounted ι.site) prod.1 ∧ InsertedPaths ι S plan.2 prod.2
 
 /-- With no record it IS the former conclusion (`PlanAlgorithmBridge.Bridged`), so every existing bridge concludes it. -/
-theorem bridgedPaths_nil_iff (ι : Insertion) (plan prod : Except Error CountedResult × EvalState) :
+theorem bridgedPaths_nil_iff (ι : Insertion) (plan prod : EvalOutcome CountedResult × EvalState) :
     BridgedPaths ι [] plan prod ↔ KatLang.PlanAlgorithmBridge.Bridged ι plan prod := by
   unfold BridgedPaths KatLang.PlanAlgorithmBridge.Bridged
   rw [insertedPaths_nil_iff]
 
 /-- When no recorded path names a moved cell it gives back the former conclusion. -/
 theorem BridgedPaths.bridged_of_unmoved {ι : Insertion} {S : List PathCell}
-    {plan prod : Except Error CountedResult × EvalState} (h : BridgedPaths ι S plan prod)
+    {plan prod : EvalOutcome CountedResult × EvalState} (h : BridgedPaths ι S plan prod)
     (hfix : ∀ r ∈ S, ∀ x ∈ r.visiting, ι.site.addr x = x) : KatLang.PlanAlgorithmBridge.Bridged ι plan prod := by
   obtain ⟨ho, hf, hS, hs⟩ := h
   exact ⟨ho, hf, by rw [hs, embedPaths_eq_embed_of_unmoved ι S prod.2 hS hfix]⟩

@@ -947,7 +947,7 @@ theorem name_step_production (k : NeedCapabilities EvalM) (Inv : EvalState → P
     (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool)
     (s : EvalState) (ha : address ∈ cells) (hs : Inv s) :
     ∃ t, Inv t ∧ runEval (NeedBinder.bindName k name address repeated bound family) s
-      = (nameStep obs repeated family bound name address, t) := by
+      = (.ofExcept (nameStep obs repeated family bound name address), t) := by
   by_cases hr : repeated.contains name = true
   · rw [repeated_name_binding k name address repeated bound family s hr]
     obtain ⟨t1, h1, i1⟩ := hk.callable address ha s hs
@@ -958,21 +958,22 @@ theorem name_step_production (k : NeedCapabilities EvalM) (Inv : EvalState → P
       simp only [nameStep, hr, hc, ↓reduceIte, conflictOutcome]
       rcases bound.groupOf name with _ | (earlier | anchor)
       · rfl
-      · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true <;> simp [hsame]
-      · rfl
+      · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true <;> cases family <;> simp [hsame]
+      · cases family <;> rfl
     | none =>
       simp only
       rcases hg : bound.groupOf name with _ | (earlier | anchor)
       · obtain ⟨t2, h2, i2⟩ := hk.whole address ha t1 i1
-        exact ⟨t2, i2, by simp only [h2, nameStep, hr, hc, hg, ↓reduceIte]⟩
-      · exact ⟨t1, i1, by simp only [nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]⟩
+        exact ⟨t2, i2, by simp only [h2, nameStep, hr, hc, hg, ↓reduceIte, EvalOutcome.ofExcept_ok]⟩
+      · exact ⟨t1, i1, by simp only [nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]; cases family <;> rfl⟩
       · obtain ⟨t2, h2, i2⟩ := hk.whole address ha t1 i1
         refine ⟨t2, i2, ?_⟩
         simp only [h2, nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]
-        by_cases hv : ((obs address).1 == anchor) = true <;> simp [hv]
+        by_cases hv : ((obs address).1 == anchor) = true <;> cases family <;> simp [hv]
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound family hr']
-    exact ⟨s, hs, by simp only [runEval_pure, nameStep, hr', Bool.false_eq_true, ↓reduceIte]⟩
+    exact ⟨s, hs, by simp only [runEval_pure, nameStep, hr', Bool.false_eq_true, ↓reduceIte,
+      EvalOutcome.ofExcept_ok]⟩
 
 /-- LOCAL pure form of a flat level of name patterns over fixed observations: the occurrences
     in written order, the first non-match or failure ending the level. -/
@@ -998,7 +999,7 @@ theorem flat_level_is_flatBind (k : NeedCapabilities EvalM) (Inv : EvalState →
     ∀ (pairs : List (Ident × Nat)) (bound : NeedBindState) (s : EvalState),
       (∀ p ∈ pairs, p.2 ∈ cells) → Inv s →
       ∃ t, Inv t ∧ runEval (NeedBinder.bindSources k (namePatterns pairs) (cellSources pairs) repeated bound family) s
-        = (flatBind obs repeated family bound pairs, t)
+        = (.ofExcept (flatBind obs repeated family bound pairs), t)
   | [], bound, s, _, hs => ⟨s, hs, rfl⟩
   | (n, a) :: rest, bound, s, hp, hs => by
       have ha : a ∈ cells := hp (n, a) List.mem_cons_self
@@ -1016,7 +1017,7 @@ theorem flat_level_is_flatBind (k : NeedCapabilities EvalM) (Inv : EvalState →
             (fun p hp' => hp p (List.mem_cons_of_mem _ hp')) i1
           refine ⟨t, it, ?_⟩
           simp only [namePatterns, cellSources] at ht
-          simp only [thenRun_ok]
+          simp only [EvalOutcome.ofExcept_ok, thenRun_ok]
           rw [ht]
           simp [flatBind, hns]
 
@@ -1262,8 +1263,8 @@ theorem production_flat_head_is_flatBind (k : NeedCapabilities EvalM) (Inv : Eva
     (hk : Stable k Inv obs cells) (hlen : cells.length = names.length) (family : Bool)
     (s : EvalState) (hs : Inv s) :
     ∃ t, Inv t ∧ runEval (NeedBinder.bindPatterns k (names.map (fun n => NeedPattern.bind n)) cells family) s
-      = ((flatBind obs (needRepeatedNames (names.map (fun n => NeedPattern.bind n))) family {}
-          (names.zip cells)).map (Option.map NeedBindState.bound), t) := by
+      = (.ofExcept ((flatBind obs (needRepeatedNames (names.map (fun n => NeedPattern.bind n))) family {}
+          (names.zip cells)).map (Option.map NeedBindState.bound)), t) := by
   obtain ⟨hps, hsrc⟩ := flat_head_shape names cells hlen
   have hacc := flat_head_accepts names
   rw [← hlen] at hacc
@@ -1301,7 +1302,8 @@ theorem production_flat_binding_is_gfold (k : NeedCapabilities EvalM) (Inv : Eva
     | none => rw [hf] at hfb; cases hfb
     | some st =>
       rw [hf] at hfb
-      simp only [Except.map, Option.map_some, Except.ok.injEq, Option.some.injEq] at hfb
+      simp only [Except.map, EvalOutcome.ofExcept_ok, Option.map_some, EvalOutcome.ok.injEq,
+        Option.some.injEq] at hfb
       have hp := flatBind_per_name obs _ family (names.zip cells) {} st hf X hX
       rw [view_empty] at hp
       refine ⟨view obs st X, hp, ?_⟩

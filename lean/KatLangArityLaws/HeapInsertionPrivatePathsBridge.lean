@@ -62,10 +62,10 @@ open KatLang.MemberStability (parameterAddressIn)
 def InsertedPathsAt {α : Type} (D G : List PathCell → EvalState → Prop) (ι : Insertion) (ρ : Site → α → α)
     (mp mo : EvalM α) : Prop :=
   ∀ S s, D S s →
-    ((mp.runState (embedPaths ι S s)).1 = .error .fuelExhausted ↔ (mo.runState s).1 = .error .fuelExhausted) ∧
-    ((mo.runState s).1 ≠ .error .fuelExhausted →
+    ((mp.runState (embedPaths ι S s)).1 = .incomplete ↔ (mo.runState s).1 = .incomplete) ∧
+    ((mo.runState s).1 ≠ .incomplete →
       ∃ S', Grows s.needs.size S S' ∧ G S' (mo.runState s).2 ∧
-        mp.runState (embedPaths ι S s) = (shiftExcept (ρ ι.site) (mo.runState s).1, embedPaths ι S' (mo.runState s).2))
+        mp.runState (embedPaths ι S s) = (shiftOutcome (ρ ι.site) (mo.runState s).1, embedPaths ι S' (mo.runState s).2))
 
 /-- **The former contract is the case with no record**: `PlanAlgorithmBridge.InsertedAt` from `E` is the contract
     with private paths from `E` with no record, ending with no record. -/
@@ -100,7 +100,7 @@ theorem PathSim.insertedPathsAt {α : Type} {D G : List PathCell → EvalState �
   obtain ⟨hiff, hrun⟩ := h S s hs
   refine ⟨hiff, fun hne => ?_⟩
   obtain ⟨S', hg, -, hG, heq⟩ := hrun hne
-  exact ⟨S', hg, hG, by rw [heq, shiftExcept_eq_map]⟩
+  exact ⟨S', hg, hG, by rw [heq, shiftOutcome_eq_map]⟩
 
 /-! ## 2. The plan side from any plan-side read -/
 
@@ -161,16 +161,17 @@ theorem planned_value_run_of (a : Nat) (x : EvalState) (ca : NeedCell) (shape : 
     (receiver fallback : Expr) (hinv : Inv x) (ha : x.needs[a]? = some ca) (hnone : ca.callee = none)
     (hshape : NeedPlan.ofSuspension? ca.suspension = some shape) (hroute : ca.route = some .algorithm)
     (hedge : shape.callee = .dotMember receiver "Algorithm" fallback none) (hnp : ∀ p, receiver ≠ .param p)
-    (o : Except Error Result) (y : EvalState) (ho : o ≠ .error .fuelExhausted) (hle : x.needs.size ≤ y.needs.size)
+    (o : EvalOutcome Result) (y : EvalState) (ho : o ≠ .incomplete) (hle : x.needs.size ≤ y.needs.size)
     (hrun : (invocationReceiverValue receiver shape.caller shape.values).runState
         (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x) =
-      (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) o,
+      (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) o,
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) y)) :
     (NeedPlan.calleeCell productionPlanRoute.classify a >>= plannedValue).runState x =
-      (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) o,
+      (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) o,
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-          (.completed (receiverMemo ⟨x.needs.size, 2⟩ o))) y) := by
+          (receiverState ⟨x.needs.size, 2⟩ o)) y) := by
   obtain ⟨x₁, hcal, hrcv⟩ := establish_run a x ca shape receiver fallback hinv ha hnone hshape hroute hedge hnp
+  obtain ⟨done, rfl⟩ := (EvalOutcome.incomplete_or_completed o).resolve_left ho
   have hlink : linkEdge? shape.callee = some (receiver, fallback) := by rw [hedge]; exact linkEdge_algorithm _ _
   have hplan : NeedPlan.callShape? shape.callee shape.caller shape.values = none := by rw [hedge]; rfl
   have hle0 : (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended).base ≤ x.needs.size :=
@@ -192,9 +193,7 @@ theorem planned_value_run_of (a : Nat) (x : EvalState) (ca : NeedCell) (shape : 
       (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x) := by
     unfold ProductionCompletes
     rw [hrun]
-    cases o with
-    | ok v => nofun
-    | error e => cases e <;> first | exact absurd rfl ho | nofun
+    cases done <;> nofun
   have hgetR3 : (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x).needs[x.needs.size + 1]? =
       some (receiverCellOf shape.callee shape.caller shape.values .evaluating) :=
     embedNeeds_inserted (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x.needs hle0 1
@@ -204,42 +203,33 @@ theorem planned_value_run_of (a : Nat) (x : EvalState) (ca : NeedCell) (shape : 
   have hsupRun : (reCountValueBoundary <$> evalSuppliedAt (x.needs.size + 1) shape.callee shape.caller shape.values).runState
       (withState (x.needs.size + 1) .evaluating
         (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x)) =
-      (receiverMemo ⟨x.needs.size, 2⟩ o,
+      (.ofExcept (receiverMemo ⟨x.needs.size, 2⟩ done),
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) y) := by
     rw [hmark, map_run, hsup, bind_run, hrun]
-    cases o <;> rfl
+    cases done <;> rfl
   have hsupc : ProductionCompletes (evalSuppliedAt (x.needs.size + 1) shape.callee shape.caller shape.values)
       (withState (x.needs.size + 1) .evaluating
         (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x)) := by
     unfold ProductionCompletes
     rw [hmark, hsup, bind_run, hrun]
-    cases o with
-    | ok v => nofun
-    | error e => cases e <;> first | exact absurd rfl ho | nofun
+    cases done <;> nofun
   have hdem := demand_expression_run (x.needs.size + 1)
     (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x)
     (receiverCellOf shape.callee shape.caller shape.values .suspended) shape.callee shape.caller shape.values
     hgetR rfl rfl hplan hsupc
   rw [hsupRun] at hdem
-  have hmemo : withState (x.needs.size + 1) (.completed (receiverMemo ⟨x.needs.size, 2⟩ o))
+  have hmemo : withState (x.needs.size + 1) (.completed (receiverMemo ⟨x.needs.size, 2⟩ done))
       (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) y) =
       embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-        (.completed (receiverMemo ⟨x.needs.size, 2⟩ o))) y :=
+        (.completed (receiverMemo ⟨x.needs.size, 2⟩ done))) y :=
     embed_modify_inserted (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) y hle 1
-      (Nat.lt_succ_self 1) (fun c => { c with state := .completed (receiverMemo ⟨x.needs.size, 2⟩ o) })
-  have hninc : (receiverMemo ⟨x.needs.size, 2⟩ o).isIncomplete = false := by
-    cases o with
-    | ok v => rfl
-    | error e => cases e <;> first | exact absurd rfl ho | rfl
+      (Nat.lt_succ_self 1) (fun c => { c with state := .completed (receiverMemo ⟨x.needs.size, 2⟩ done) })
   have hshell : (demandNeedRecursive (x.needs.size + 1)).runState
       (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x) =
-      (receiverMemo ⟨x.needs.size, 2⟩ o,
+      (.ofExcept (receiverMemo ⟨x.needs.size, 2⟩ done),
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-          (.completed (receiverMemo ⟨x.needs.size, 2⟩ o))) y) := by
-    rw [hdem]
-    unfold shellOutcome
-    simp only [hninc, Bool.false_eq_true, ite_false]
-    rw [hmemo]
+          (.completed (receiverMemo ⟨x.needs.size, 2⟩ done))) y) := by
+    rw [hdem, shellOutcome_ofExcept, hmemo]
   have hprv : plannedReceiverValue (linkCell shape.callee shape.caller shape.values (x.needs.size + 1))
       (x.needs.size + 1) = Prod.fst <$> demandNeedRecursive (x.needs.size + 1) :=
     plannedReceiverValue_cell _ _ shape.callee receiver fallback shape.caller shape.values rfl hlink hnp
@@ -247,7 +237,7 @@ theorem planned_value_run_of (a : Nat) (x : EvalState) (ca : NeedCell) (shape : 
   unfold plannedValue
   simp only [bind_run, hrcv, get_run, hgetL]
   rw [hprv, map_run, hshell]
-  cases o <;> rfl
+  cases done <;> rfl
 
 /-- **The plan side's tail from any plan-side state.** As `PlanAlgorithmBridge.tail_bridge`, from the embedding of a
     state `y` holding the plan cell `a` (a written invocation below the base) whose recorded callees belong to plan
@@ -260,7 +250,7 @@ theorem tail_bridge_of (a : Nat) (shape : NeedPlan.CallShape) (ι : Insertion) (
     (hyl : (embed ι y).needs[ι.base]? = some cl) (hrcv : cl.receiver = some rc)
     (hyr : (embed ι y).needs[rc]? = some cr)
     (hst : cr.state = .completed (.ok (shiftResult ι.site v, cnt)))
-    (R : Except Error CountedResult × EvalState) (hR : R.1 ≠ .error .fuelExhausted)
+    (R : EvalOutcome CountedResult × EvalState) (hR : R.1 ≠ .incomplete)
     (hrun : (algorithmOfValue (shiftResult ι.site v) (some shape.args) shape.caller shape.values).runState
       (embed ι y) = R) :
     (planTail a shape shape.ctxMsg (shiftResult ι.site v)).runState (embed ι y) = ctxOutcome shape.ctxMsg R := by
@@ -309,11 +299,12 @@ theorem tail_bridge_of (a : Nat) (shape : NeedPlan.CallShape) (ι : Insertion) (
 
 /-! ## 3. The bridges over private paths -/
 
-theorem shiftExcept_ne_fuel {α : Type} (f : α → α) {o : Except Error α} (h : o ≠ .error .fuelExhausted) :
-    shiftExcept f o ≠ .error .fuelExhausted := by
+theorem shiftOutcome_ne_fuel {α : Type} (f : α → α) {o : EvalOutcome α} (h : o ≠ .incomplete) :
+    shiftOutcome f o ≠ .incomplete := by
   cases o with
   | ok _ => nofun
-  | error e => exact fun h' => h (by injection h' with h'; rw [h'])
+  | error e => nofun
+  | incomplete => exact absurd rfl h
 
 /-- **THE `.Algorithm` BRIDGE OVER PRIVATE PATHS, at the production core.** The premises of
     `PlanAlgorithmBridge.algorithm_core_bridge`, with its two contracts over `embedPaths` and a record domain `G`
@@ -385,7 +376,7 @@ theorem algorithm_core_bridge_paths (E : EvalState → Prop) (G : List PathCell 
   obtain ⟨S, hgS, hGS, hplanRun⟩ : ∃ S, Grows x.needs.size [] S ∧
       G S ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).2 ∧
       (algorithmPlanCall a shape).runState x =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 2⟩)
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 2⟩)
             ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).1,
           embedPaths (finalInsertion x a shape receiver) S
             ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).2) := by
@@ -399,11 +390,8 @@ theorem algorithm_core_bridge_paths (E : EvalState → Prop) (G : List PathCell 
     simp only at hK1 hG₁
     have hle₄ : x.needs.size ≤ x₄.needs.size := heapKept_size hK1
     cases o₁ with
-    | error e =>
-      refine ⟨S₁, hg₁, ?_, ?_⟩
-      · cases e <;> first | exact absurd rfl hcomp | exact hG₁
-      · simp only at hcomp
-        cases e <;> first | exact absurd rfl hcomp | rfl
+    | error e => exact ⟨S₁, hg₁, hG₁, rfl⟩
+    | incomplete => exact absurd rfl hcomp
     | ok v =>
       dsimp only at hcomp ⊢
       -- production's tail completes
@@ -431,7 +419,7 @@ theorem algorithm_core_bridge_paths (E : EvalState → Prop) (G : List PathCell 
         (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) (retargetPaths ⟨x.needs.size, 2⟩ S₁ x₄).needs
         hle₄' 1 (Nat.lt_succ_self 1)
       have hne₂ : ((algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄).1 ≠
-          .error .fuelExhausted := htc
+          .incomplete := htc
       have htail := tail_bridge_of a shape
         (planInsertion x.needs.size a shape.callee shape.caller shape.values
           (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) (x.needs.size + 1)
@@ -439,22 +427,23 @@ theorem algorithm_core_bridge_paths (E : EvalState → Prop) (G : List PathCell 
         (Result.valueCount (shiftResult ⟨x.needs.size, 2⟩ v)) rfl halt hle₄'
         (planCallees_retarget _ (hentry v x₄ ⟨x, hE, hr⟩) (hG _ _ hG₁))
         (by rw [retargetPaths_get_of_none _ hnoA]; exact hca₄) hplanCell hyl rfl hyr rfl _
-        (shiftExcept_ne_fuel _ hne₂) hrun₂
+        (shiftOutcome_ne_fuel _ hne₂) hrun₂
       simp only [planInsertion_site] at htail
       rcases ht : (algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄ with ⟨o₂, x₅⟩
       rw [ht] at hcomp htail hG₂
-      have hne₂' : o₂ ≠ .error .fuelExhausted := by
+      have hne₂' : o₂ ≠ .incomplete := by
         intro h
         subst h
         exact hcomp rfl
       refine ⟨S₂, hg₁.trans hg₂ hle₄, ?_, ?_⟩
       · cases o₂ with
         | ok r => exact hG₂
-        | error e => cases e <;> first | exact absurd rfl hne₂' | exact hG₂
+        | error e => exact hG₂
+        | incomplete => exact hG₂
       · have hctxv : ctxOutcome shape.ctxMsg
-            (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) (Except.ok v),
+            (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) (EvalOutcome.ok v),
               embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-                (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) (retargetPaths ⟨x.needs.size, 2⟩ S₁ x₄)) =
+                (receiverState ⟨x.needs.size, 2⟩ (EvalOutcome.ok v))) (retargetPaths ⟨x.needs.size, 2⟩ S₁ x₄)) =
             (.ok (shiftResult ⟨x.needs.size, 2⟩ v),
               embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
                 (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) (retargetPaths ⟨x.needs.size, 2⟩ S₁ x₄)) :=
@@ -464,13 +453,14 @@ theorem algorithm_core_bridge_paths (E : EvalState → Prop) (G : List PathCell 
         rw [htail]
         cases o₂ with
         | ok r =>
-          show ((Except.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 2⟩ r)) : Except Error CountedResult), _) = _
+          show ((EvalOutcome.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 2⟩ r)) : EvalOutcome CountedResult), _) = _
           rw [reCount_shift]
           rfl
-        | error e => cases e <;> first | exact absurd rfl hne₂' | rfl
-  have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .error .fuelExhausted := by
+        | error e => rfl
+        | incomplete => exact absurd rfl hne₂'
+  have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .incomplete := by
     rw [hplanRun]
-    exact shiftExcept_ne_fuel _ hcomp
+    exact shiftOutcome_ne_fuel _ hcomp
   have hrunEq := (ordinaryCall_algorithm_is_production a shape x hplanc).trans hplanRun
   exact ⟨S, hgS, hGS, congrArg Prod.fst hrunEq, hframe, hG _ _ hGS, congrArg Prod.snd hrunEq⟩
 
@@ -654,7 +644,7 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
   obtain ⟨S₁, hg₁, hG₁, hrun₁⟩ := hrun₁ hU1c
   rw [embedPaths_nil] at hrun₁
   have hhead : (NeedPlan.calleeCell productionPlanRoute.classify a >>= plannedValue).runState x =
-      (shiftExcept (shiftResult ⟨x.needs.size, 1⟩)
+      (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩)
           ((invocationReceiverValue (.param name) shape.caller shape.values).runState x).1,
         embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
           (retargetPaths ⟨x.needs.size, 1⟩ S₁
@@ -669,7 +659,7 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
   obtain ⟨S, hgS, hGS, hplanRun⟩ : ∃ S, Grows x.needs.size [] S ∧
       G S ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).2 ∧
       (algorithmPlanCall a shape).runState x =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩)
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩)
             ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).1,
           embedPaths (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) S
             ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).2) := by
@@ -682,11 +672,8 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
     simp only at hK1 hmemo hG₁
     have hle₄ : x.needs.size ≤ x₄.needs.size := heapKept_size hK1
     cases o₁ with
-    | error e =>
-      refine ⟨S₁, hg₁, ?_, ?_⟩
-      · cases e <;> first | exact absurd rfl hcomp | exact hG₁
-      · simp only at hcomp
-        cases e <;> first | exact absurd rfl hcomp | rfl
+    | error e => exact ⟨S₁, hg₁, hG₁, rfl⟩
+    | incomplete => exact absurd rfl hcomp
     | ok v =>
       dsimp only at hcomp ⊢
       have htc : ProductionCompletes (algorithmOfValue v (some shape.args) shape.caller shape.values) x₄ := by
@@ -718,26 +705,27 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
         rw [embedCell_state, hstb]
         rfl
       have hne₂ : ((algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄).1 ≠
-          .error .fuelExhausted := htc
+          .incomplete := htc
       have htail := tail_bridge_of a shape
         (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) b
         (retargetPaths ⟨x.needs.size, 1⟩ S₁ x₄) v ca₄ _ _ cnt rfl halt hle₄'
         (planCallees_retarget _ (hentry v x₄ ⟨x, hE, hr⟩) (hG _ _ hG₁))
         (by rw [retargetPaths_get_of_none _ hnoA]; exact hca₄) hplanCell hyl rfl hyr hst _
-        (shiftExcept_ne_fuel _ hne₂) hrun₂
+        (shiftOutcome_ne_fuel _ hne₂) hrun₂
       simp only [paramInsertion_site] at htail
       rcases ht : (algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄ with ⟨o₂, x₅⟩
       rw [ht] at hcomp htail hG₂
-      have hne₂' : o₂ ≠ .error .fuelExhausted := by
+      have hne₂' : o₂ ≠ .incomplete := by
         intro h
         subst h
         exact hcomp rfl
       refine ⟨S₂, hg₁.trans hg₂ hle₄, ?_, ?_⟩
       · cases o₂ with
         | ok r => exact hG₂
-        | error e => cases e <;> first | exact absurd rfl hne₂' | exact hG₂
+        | error e => exact hG₂
+        | incomplete => exact hG₂
       · have hctxv : ctxOutcome shape.ctxMsg
-            (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) (Except.ok v),
+            (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) (EvalOutcome.ok v),
               embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
                 (retargetPaths ⟨x.needs.size, 1⟩ S₁ x₄)) =
             (.ok (shiftResult ⟨x.needs.size, 1⟩ v),
@@ -748,13 +736,14 @@ theorem algorithm_core_bridge_param_paths (E : EvalState → Prop) (G : List Pat
         rw [htail]
         cases o₂ with
         | ok r =>
-          show ((Except.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 1⟩ r)) : Except Error CountedResult), _) = _
+          show ((EvalOutcome.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 1⟩ r)) : EvalOutcome CountedResult), _) = _
           rw [reCount_shift]
           rfl
-        | error e => cases e <;> first | exact absurd rfl hne₂' | rfl
-  have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .error .fuelExhausted := by
+        | error e => rfl
+        | incomplete => rfl
+  have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .incomplete := by
     rw [hplanRun]
-    exact shiftExcept_ne_fuel _ hcomp
+    exact shiftOutcome_ne_fuel _ hcomp
   have hrunEq := (ordinaryCall_algorithm_is_production a shape x hplanc).trans hplanRun
   exact ⟨S, hgS, hGS, congrArg Prod.fst hrunEq, hframeFinal, hG _ _ hGS, congrArg Prod.snd hrunEq⟩
 
@@ -900,10 +889,10 @@ theorem tail_extends_history {α : Type} {entry : EvalState} (prior : List PathE
 
 /-- The conclusion of the composed bridge at this `G` carries the prior events and a private insertion. -/
 theorem private_of_history_bridge {entry : EvalState} {prior : List PathEvent} {ι : Insertion}
-    {plan prod : Except Error CountedResult × EvalState}
+    {plan prod : EvalOutcome CountedResult × EvalState}
     (bridge : ∃ S, Grows entry.needs.size [] S ∧ HistoryFrom entry prior S prod.2 ∧
       BridgedPaths ι S plan prod) :
-    ∃ S more, Grows entry.needs.size [] S ∧ plan.1 = shiftExcept (shiftCounted ι.site) prod.1 ∧
+    ∃ S more, Grows entry.needs.size [] S ∧ plan.1 = shiftOutcome (shiftCounted ι.site) prod.1 ∧
       PrivateInsertion ι entry (more ++ prior) S plan.2 prod.2 := by
   obtain ⟨S, hg, ⟨_, more, history⟩, outcome, inserted⟩ := bridge
   exact ⟨S, more, hg, outcome, history, inserted⟩

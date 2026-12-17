@@ -78,6 +78,7 @@ def prfObserve (program : Expr) : String :=
   match runResult program with
   | .ok value => "ok " ++ prfNeutralResult value
   | .error err => prfNeutralError err
+  | .incomplete => "incomplete"
 
 /-- `Cap(meta op) = op` / `R = Cap(T.count())` / `N = R.Arguments.count` / `T = N.Algorithm` / `N` -/
 def prfNestedCount : Expr :=
@@ -144,8 +145,10 @@ def prfThroughCallDirect : Expr :=
 -- `InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes` (a receiver
 -- failing in flight, then completing: the next classification publishes).
 
-/-- The heap a run ends in, beside its outcome. -/
-def prfFinalHeap (program : Expr) : EvalState := ((runResultM program).runState EvalState.empty).2
+/-- Only a completed run leaves a heap for subsequent classification. -/
+def prfFinalHeap (program : Expr) : Option EvalState :=
+  let (outcome, state) := (runResultM program).runState EvalState.empty
+  outcome.completed?.map fun _ => state
 
 /-- Find the sole plan by its call shape regardless of where the run allocated it. -/
 def prfOnlyPlan (s : EvalState) : Option (Nat × NeedPlan.CallShape) :=
@@ -156,22 +159,25 @@ def prfOnlyPlan (s : EvalState) : Option (Nat × NeedPlan.CallShape) :=
 
 /-- The recorded route and whether the plan's VALUE remains suspended. -/
 def prfFinalPlan (program : Expr) : Option (Option PlanRoute × Bool) := do
-  let s := prfFinalHeap program
+  let s ← prfFinalHeap program
   let (a, _) ← prfOnlyPlan s
   let cell ← s.needs[a]?
   return (cell.route, cell.state matches .suspended)
 
 /-- Retry the same plan, carrying each attempt's heap into the next. Record the returned outcome and
-    the route in the cell after each attempt. A missing plan or cell fails the observation. -/
+    the route in the cell after each attempt. A missing plan or cell or an incomplete attempt
+    ends the observation without a trace. -/
 def prfRetry (program : Expr) (attempts : List (NeedPlan.CallShape → EvalM PlanRoute)) :
     Option (List (Sum String PlanRoute × Option PlanRoute)) := do
-  let mut heap := prfFinalHeap program
+  let initial ← prfFinalHeap program
+  let mut heap := initial
   let (a, shape) ← prfOnlyPlan heap
   let mut observed := []
   for classify in attempts do
     let (outcome, nextHeap) := (NeedPlan.routeOf classify a shape).runState heap
+    let completed ← outcome.completed?
     let cell ← nextHeap.needs[a]?
-    let result := match outcome with
+    let result := match completed with
       | .error err => Sum.inl (prfNeutralError err)
       | .ok route => Sum.inr route
     observed := (result, cell.route) :: observed
@@ -194,6 +200,9 @@ def prfStoredFailure : Sum String PlanRoute × Option PlanRoute :=
 -- the later success, then the retained success when the classifier supplied would fail.
 def prfStandInFailure : NeedPlan.CallShape → EvalM PlanRoute := fun _ => throw .demandCycle
 def prfStandInMember : NeedPlan.CallShape → EvalM PlanRoute := fun _ => pure .call
+
+-- Even a raw incomplete attempt that retains the cell cannot supply a failure or a retry heap.
+#guard (prfRetry prfNestedCount [fun _ => ⟨fun s => (.incomplete, s)⟩, prfStandInMember]).isNone
 
 #guard prfRetry prfNestedCount [prfStandInFailure, prfStandInMember, prfStandInFailure]
   == some [(.inl "demandCycle", none), (.inr .call, some .call), (.inr .call, some .call)]

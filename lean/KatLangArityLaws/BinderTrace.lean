@@ -19,9 +19,10 @@ is an exact, protected observation of the production run:
   allocator, `production_ready_cells`); a FAILED allocation records nothing, so its run ends at
   the last completed invocation (`traced_collector_allocation_failure`; the production
   allocator `allocateNeed` never fails; `traced_ready_allocation_failure` for ready cells);
-* `TraceM = ExceptT Error (StateM TraceState)`: the error sits OUTSIDE the state, so a raised
-  error keeps both the semantic state and the trace reached so far (the production `EvalM` stack
-  has the same order: completed effects survive a failure);
+* `TraceM α = TraceState → EvalOutcome α × TraceState`: the outcome sits OUTSIDE the state, so a
+  raised error keeps both the semantic state and the trace reached so far (the production `EvalM`
+  has the same order: completed effects survive a failure), and an incomplete run skips every
+  later operation and handler, as in production;
 * production capabilities are LIFTED (`traced`): a lifted operation runs the production
   operation on the semantic state and cannot read, clear or forge the trace.
 
@@ -79,27 +80,67 @@ structure TraceState where
   semantic : EvalState
   events : List NeedEvent
 
-/-- The trace interpretation: errors outside the state, so a failure keeps both components. -/
-abbrev TraceM := ExceptT Error (StateM TraceState)
+/-- The trace interpretation: the outcome outside the state, so an error or an incomplete run keeps
+    both components. The outcome is the production one (`EvalOutcome`). -/
+def TraceM (α : Type) : Type := TraceState → EvalOutcome α × TraceState
+
+instance : Monad TraceM where
+  pure a := fun t => (.ok a, t)
+  bind x f := fun t =>
+    match x t with
+    | (.ok a, t') => f a t'
+    | (.error e, t') => (.error e, t')
+    | (.incomplete, t') => (.incomplete, t')
+
+instance : LawfulMonad TraceM := LawfulMonad.mk' TraceM
+  (id_map := fun x => by
+    funext t
+    show (match x t with
+      | (.ok a, t') => (.ok (id a), t')
+      | (.error e, t') => (.error e, t')
+      | (.incomplete, t') => (.incomplete, t')) = x t
+    rcases x t with ⟨r, t'⟩
+    cases r <;> rfl)
+  (pure_bind := fun _ _ => rfl)
+  (bind_assoc := fun x f g => by
+    funext t
+    simp only [bind]
+    rcases x t with ⟨r, t'⟩
+    cases r <;> rfl)
+
+/-- A handler observes an ordinary error only, as the production `EvalM`'s does: incompletion
+    passes through it. -/
+instance : MonadExceptOf Error TraceM where
+  throw e := fun t => (.error e, t)
+  tryCatch x handler := fun t =>
+    match x t with
+    | (.error e, t') => handler e t'
+    | (.ok a, t') => (.ok a, t')
+    | (.incomplete, t') => (.incomplete, t')
 
 /-- Run a traced computation. -/
-def runTrace {α : Type} (x : TraceM α) (t : TraceState) : Except Error α × TraceState := x t
+def runTrace {α : Type} (x : TraceM α) (t : TraceState) : EvalOutcome α × TraceState := x t
 
 /-- Run a production computation (the retained-state observation `EvalM.runState`). -/
-def runEval {α : Type} (y : EvalM α) (s : EvalState) : Except Error α × EvalState := y.runState s
+def runEval {α : Type} (y : EvalM α) (s : EvalState) : EvalOutcome α × EvalState := y.runState s
 
-/-- Continue a run result: the continuation runs on success only; an error keeps its state. -/
-def thenRun {α β σ : Type} (r : Except Error α × σ) (k : α → σ → Except Error β × σ) :
-    Except Error β × σ :=
+/-- Continue a run result: the continuation runs on success only; an error and an incomplete run
+    each keep their state and skip it. -/
+def thenRun {α β σ : Type} (r : EvalOutcome α × σ) (k : α → σ → EvalOutcome β × σ) :
+    EvalOutcome β × σ :=
   match r with
   | (.ok a, s) => k a s
   | (.error e, s) => (.error e, s)
+  | (.incomplete, s) => (.incomplete, s)
 
-@[simp] theorem thenRun_ok {α β σ : Type} (a : α) (s : σ) (k : α → σ → Except Error β × σ) :
+@[simp] theorem thenRun_ok {α β σ : Type} (a : α) (s : σ) (k : α → σ → EvalOutcome β × σ) :
     thenRun (.ok a, s) k = k a s := rfl
 
-@[simp] theorem thenRun_error {α β σ : Type} (e : Error) (s : σ) (k : α → σ → Except Error β × σ) :
+@[simp] theorem thenRun_error {α β σ : Type} (e : Error) (s : σ) (k : α → σ → EvalOutcome β × σ) :
     thenRun (.error e, s) k = (.error e, s) := rfl
+
+@[simp] theorem thenRun_incomplete {α β σ : Type} (s : σ) (k : α → σ → EvalOutcome β × σ) :
+    thenRun (.incomplete, s) k = (.incomplete, s) := rfl
 
 /-- Append one event (the observation's only write). -/
 def emit (event : NeedEvent) : TraceM Unit :=
@@ -151,13 +192,13 @@ def traced (k : NeedCapabilities EvalM) : NeedCapabilities TraceM where
 
 @[simp] theorem runTrace_bind {α β : Type} (x : TraceM α) (f : α → TraceM β) (t : TraceState) :
     runTrace (x >>= f) t = thenRun (runTrace x t) (fun a t' => runTrace (f a) t') := by
-  simp only [runTrace, bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
+  simp only [runTrace, bind]
   rcases x t with ⟨r, t'⟩
   cases r <;> rfl
 
 @[simp] theorem runTrace_map {α β : Type} (f : α → β) (x : TraceM α) (t : TraceState) :
     runTrace (f <$> x) t = thenRun (runTrace x t) (fun a t' => (.ok (f a), t')) := by
-  simp only [runTrace, Functor.map, ExceptT.map, ExceptT.mk, bind, StateT.bind]
+  simp only [runTrace, Functor.map]
   rcases x t with ⟨r, t'⟩
   cases r <;> rfl
 
@@ -175,7 +216,7 @@ def traced (k : NeedCapabilities EvalM) : NeedCapabilities TraceM where
 
 @[simp] theorem runEval_bind {α β : Type} (y : EvalM α) (g : α → EvalM β) (s : EvalState) :
     runEval (y >>= g) s = thenRun (runEval y s) (fun a s' => runEval (g a) s') := by
-  simp only [runEval, bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
+  simp only [runEval, EvalM.bind_runState]
   rcases y.runState s with ⟨r, s'⟩
   cases r <;> rfl
 
@@ -204,7 +245,8 @@ theorem runTrace_allocate (k : NeedCapabilities EvalM) (suspension : NeedSuspens
     runTrace ((traced k).allocate suspension) ⟨s, tr⟩
       = match runEval (k.allocate suspension) s with
         | (.ok address, s') => (.ok address, ⟨s', tr ++ [allocationEvent suspension address]⟩)
-        | (.error e, s') => (.error e, ⟨s', tr⟩) := by
+        | (.error e, s') => (.error e, ⟨s', tr⟩)
+        | (.incomplete, s') => (.incomplete, ⟨s', tr⟩) := by
   simp only [traced, runTrace_bind, runTrace_liftEval]
   rcases runEval (k.allocate suspension) s with ⟨r, s'⟩
   cases r <;> simp
@@ -214,7 +256,8 @@ theorem runTrace_reference (k : NeedCapabilities EvalM) (address : Nat) (s : Eva
     runTrace ((traced k).reference address) ⟨s, tr⟩
       = match runEval (k.reference address) s with
         | (.ok adapter, s') => (.ok adapter, ⟨s', tr ++ [.reference address adapter]⟩)
-        | (.error e, s') => (.error e, ⟨s', tr⟩) := by
+        | (.error e, s') => (.error e, ⟨s', tr⟩)
+        | (.incomplete, s') => (.incomplete, ⟨s', tr⟩) := by
   simp only [traced, runTrace_bind, runTrace_liftEval]
   rcases runEval (k.reference address) s with ⟨r, s'⟩
   cases r <;> simp
@@ -225,9 +268,10 @@ theorem runTrace_reference (k : NeedCapabilities EvalM) (address : Nat) (s : Eva
     runTrace (NeedBinder.captureMeta name x) t
       = match runTrace x t with
         | (.ok a, t') => (.ok a, t')
-        | (.error e, t') => (.error (NeedPlan.bindingRefusal name e), t') := by
+        | (.error e, t') => (.error (NeedPlan.bindingRefusal name e), t')
+        | (.incomplete, t') => (.incomplete, t') := by
   simp only [runTrace, NeedBinder.captureMeta, tryCatchThe, throwThe, MonadExceptOf.tryCatch,
-    MonadExceptOf.throw, ExceptT.tryCatch, ExceptT.mk, bind, StateT.bind]
+    MonadExceptOf.throw]
   rcases x t with ⟨r, t'⟩
   cases r <;> rfl
 
@@ -237,7 +281,8 @@ theorem runTrace_reference (k : NeedCapabilities EvalM) (address : Nat) (s : Eva
     runEval (NeedBinder.captureMeta name y) s
       = match runEval y s with
         | (.ok a, s') => (.ok a, s')
-        | (.error e, s') => (.error (NeedPlan.bindingRefusal name e), s') :=
+        | (.error e, s') => (.error (NeedPlan.bindingRefusal name e), s')
+        | (.incomplete, s') => (.incomplete, s') :=
   NeedBinder.captureMeta_runState name y s
 
 /-! ## The event schedule
@@ -284,6 +329,7 @@ def readyEvents (k : NeedCapabilities EvalM) : List Result → EvalState → Lis
     match runEval (k.allocate (.ready (item, Result.valueCount item))) s with
     | (.ok address, s') => .ready address :: readyEvents k rest s'
     | (.error _, _) => []
+    | (.incomplete, _) => []
 
 /-- The address resolution of one source: a supplied cell and a missing position emit nothing;
     a collector slice emits the allocation of its fresh collector cell. -/
@@ -293,6 +339,7 @@ def addressEvents (k : NeedCapabilities EvalM) (source : NeedSource Nat) (s : Ev
     match runEval (k.allocate (.collector slice)) s with
     | (.ok address, _) => [.collector address slice]
     | (.error _, _) => []
+    | (.incomplete, _) => []
   | _ => []
 
 /-- The production allocation of a structural pattern's opened items (the binder's own
@@ -319,11 +366,13 @@ mutual
     | .metaRef name, address, repeated, bound, _, s =>
       match runEval (k.reference address) s with
       | (.error _, _) => []
+      | (.incomplete, _) => []
       | (.ok adapter, s1) => .reference address adapter :: nameEvents k name adapter repeated bound s1
     | .sequence ps, address, repeated, bound, family, s =>
       .value address ::
         match runEval (k.value address) s with
         | (.error _, _) => []
+        | (.incomplete, _) => []
         | (.ok (value, _), s1) =>
           match Result.sequencePatternItems? value with
           | none => []
@@ -331,6 +380,7 @@ mutual
             readyEvents k items s1 ++
               match runEval (readyCells k items) s1 with
               | (.error _, _) => []
+              | (.incomplete, _) => []
               | (.ok cells, s2) =>
                 if needAcceptsCardinality ps cells.length = true then
                   sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2
@@ -339,6 +389,7 @@ mutual
       .value address ::
         match runEval (k.positions address) s with
         | (.error _, _) => []
+        | (.incomplete, _) => []
         | (.ok (value, _), s1) =>
           match Result.listPatternItems? value with
           | none => []
@@ -346,6 +397,7 @@ mutual
             readyEvents k items s1 ++
               match runEval (readyCells k items) s1 with
               | (.error _, _) => []
+              | (.incomplete, _) => []
               | (.ok cells, s2) =>
                 if needAcceptsCardinality ps cells.length = true then
                   sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2
@@ -354,10 +406,12 @@ mutual
       .value address ::
         match runEval (k.positions address) s with
         | (.error _, _) => []
+        | (.incomplete, _) => []
         | (.ok (value, _), s1) =>
           readyEvents k (Result.spreadItems value) s1 ++
             match runEval (readyCells k (Result.spreadItems value)) s1 with
             | (.error _, _) => []
+            | (.incomplete, _) => []
             | (.ok cells, s2) =>
               if needAcceptsCardinality ps cells.length = true then
                 sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2
@@ -374,6 +428,7 @@ mutual
       addressEvents k (sources.headD .missing) s ++
         match runEval (NeedBinder.sourceAddress k.allocate (sources.headD .missing)) s with
         | (.error _, _) => []
+        | (.incomplete, _) => []
         | (.ok address, s1) =>
           oneEvents k pattern address repeated bound family s1 ++
             match runEval (NeedBinder.bindOne k pattern address repeated bound family) s1 with
@@ -410,6 +465,7 @@ theorem traced_ready_loop (k : NeedCapabilities EvalM) (items : List Result) (ac
     rcases h : runEval (k.allocate (.ready (item, Result.valueCount item))) s with ⟨_ | address, s'⟩
     · simp
     · simp [ih (address :: acc) s', allocationEvent]
+    · simp
 
 theorem traced_ready (k : NeedCapabilities EvalM) (items : List Result) :
     TracesAs
@@ -441,6 +497,7 @@ theorem traced_name (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) 
           · simp [hagree]
           · simp only [hagree, Bool.false_eq_true, ↓reduceIte]
             cases family <;> simp [NeedBinder.repeatedMismatch]
+        · simp
     · simp only [thenRun_ok]
       rcases hg : bound.groupOf name with _ | (earlier | anchor)
       · simp
@@ -449,6 +506,7 @@ theorem traced_name (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) 
         · simp only [hc, Bool.false_eq_true, ↓reduceIte]
           cases family <;> simp [NeedBinder.repeatedMismatch]
       · cases family <;> simp [NeedBinder.repeatedMismatch]
+    · simp
   · have hr' : repeated.contains name = false := by simpa using hr
     simp only [NeedBinder.bindName, hr', Bool.false_eq_true, ↓reduceIte, nameEvents]
     simp
@@ -491,6 +549,7 @@ mutual
       · simp only [thenRun_ok]
         rw [traced_name k name adapter repeated bound family s1]
         simp
+      · simp
     | sequence ps =>
       simp only [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents]
       rcases h1 : runEval (k.value address) s with ⟨_ | ⟨value, count⟩, s1⟩
@@ -511,6 +570,9 @@ mutual
             · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
               rw [traced_sources k ps (needLevelSources ps cells) repeated bound family s2]
               simp
+          · simp only [readyCells] at h2
+            simp [h2]
+      · simp [h1]
     | list ps =>
       simp only [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents]
       rcases h1 : runEval (k.positions address) s with ⟨_ | ⟨value, count⟩, s1⟩
@@ -531,6 +593,9 @@ mutual
             · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
               rw [traced_sources k ps (needLevelSources ps cells) repeated bound family s2]
               simp
+          · simp only [readyCells] at h2
+            simp [h2]
+      · simp [h1]
     | unpack ps =>
       simp only [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents]
       rcases h1 : runEval (k.positions address) s with ⟨_ | ⟨value, count⟩, s1⟩
@@ -548,6 +613,9 @@ mutual
           · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             rw [traced_sources k ps (needLevelSources ps cells) repeated bound family s2]
             simp
+        · simp only [readyCells] at h2
+          simp [h2]
+      · simp [h1]
 
   /-- THE TRACE THEOREM, one level's patterns over their sources (see `traced_one`). -/
   theorem traced_sources (k : NeedCapabilities EvalM) (ps : List NeedPattern)
@@ -573,6 +641,8 @@ mutual
         · simp only [thenRun_ok]
           rw [traced_sources k rest sources.tail repeated next family s2]
           simp
+        · simp
+      · simp
 end
 
 /-- THE TRACE THEOREM, one level: the cardinality gate, then the level's patterns. -/
@@ -599,6 +669,7 @@ theorem traced_patterns (k : NeedCapabilities EvalM) (ps : List NeedPattern) (ce
   rcases runEval (NeedBinder.bindLevel k ps cells (needRepeatedNames ps) {} family) s with ⟨_ | state, t⟩
   · simp
   · simp
+  · simp
 
 /-! ## Trace erasure
 
@@ -607,7 +678,7 @@ and event prefix `tr` and forgets the events. -/
 
 /-- Run a traced computation and drop the recorded events. -/
 def eraseTrace {α : Type} (x : TraceM α) (s : EvalState) (tr : List NeedEvent) :
-    Except Error α × EvalState :=
+    EvalOutcome α × EvalState :=
   ((runTrace x ⟨s, tr⟩).1, (runTrace x ⟨s, tr⟩).2.semantic)
 
 /-- TRACE ERASURE (general): for EVERY production capability record `k` — arbitrary VALUE,
@@ -642,14 +713,14 @@ theorem trace_extends_its_prefix (k : NeedCapabilities EvalM) (ps : List NeedPat
 /-! ## Sequential composition of a level: written order and truncation -/
 
 /-- Whether a binding outcome lets the next pattern run. -/
-def continues : Except Error (Option NeedBindState) → Bool
+def continues : EvalOutcome (Option NeedBindState) → Bool
   | .ok (some _) => true
   | _ => false
 
 /-- (2, 11) SEQUENTIAL COMPOSITION, production: binding `ps ++ qs` over one source list is binding
     `ps`, and then — only if `ps` bound — binding `qs` over the remaining sources, from the
-    environment and state `ps` left. If `ps` raised an error or did not match, that outcome
-    and state are final. -/
+    environment and state `ps` left. If `ps` raised an error, did not match or was incomplete, that
+    outcome and state are final. -/
 theorem sources_append (k : NeedCapabilities EvalM) (ps qs : List NeedPattern)
     (sources : List (NeedSource Nat)) (repeated : List Ident) (bound : NeedBindState) (family : Bool)
     (s : EvalState) :
@@ -673,6 +744,8 @@ theorem sources_append (k : NeedCapabilities EvalM) (ps qs : List NeedPattern)
       · simp only [thenRun_ok]
         rw [ih sources.tail next s2]
         simp
+      · simp
+    · simp
 
 /-- (2, 11) SEQUENTIAL COMPOSITION, events: the events of `ps ++ qs` are the events of `ps`, followed —
     only if `ps` bound — by the events of `qs` from where `ps` left off. Written order at
@@ -700,6 +773,8 @@ theorem sources_events_append (k : NeedCapabilities EvalM) (ps qs : List NeedPat
       · simp only [thenRun_ok]
         rw [ih sources.tail next s2]
         simp
+      · simp
+    · simp
 
 /-- (12) TRUNCATION AT THE FIRST STOP (any position): if the patterns `ps` raise an error or fail to
     match, appending further patterns `qs` changes NOTHING observable — not the outcome, not the
@@ -795,6 +870,7 @@ theorem traced_literal (k : NeedCapabilities EvalM) (literal : Pattern) (address
     runTrace (NeedBinder.bindOne (traced k) (.literal literal) address repeated bound family) ⟨s, tr⟩
       = match runEval (k.value address) s with
         | (.error e, t) => (.error e, ⟨t, tr ++ [.value address]⟩)
+        | (.incomplete, t) => (.incomplete, ⟨t, tr ++ [.value address]⟩)
         | (.ok (value, _), t) =>
           (.ok (if (matchPattern literal value).isSome then some bound else none),
             ⟨t, tr ++ [.value address]⟩) := by
@@ -1009,6 +1085,7 @@ theorem repeated_events_are_a_prefix_of_the_canonical_order (k : NeedCapabilitie
     · exact List.nil_prefix
     · exact List.prefix_refl _
   · exact List.nil_prefix
+  · exact List.nil_prefix
 
 /-- THE REPEATED-NAME BINDING LAW (NEED-04, Option C), production: an occurrence of a repeated
     name projects its own CALLABLE. The name's FIRST occurrence is the binding and chooses the
@@ -1024,6 +1101,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
     runEval (NeedBinder.bindName k name address repeated bound family) s
       = match runEval (k.callable address) s with
         | (.error e, t) => (.error e, t)
+        | (.incomplete, t) => (.incomplete, t)
         | (.ok (some identity), s1) =>
           match bound.groupOf name with
           | none => (.ok (some (bound.withFirst name address (.callable identity))), s1)
@@ -1042,6 +1120,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
           | some (.value anchor) =>
             match runEval (k.whole address) s1 with
             | (.error e, t) => (.error e, t)
+            | (.incomplete, t) => (.incomplete, t)
             | (.ok own, s2) =>
               if (own == anchor) = true then (.ok (some bound), s2)
               else (if family then .ok none
@@ -1049,6 +1128,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
           | none =>
             match runEval (k.whole address) s1 with
             | (.error e, t) => (.error e, t)
+            | (.incomplete, t) => (.incomplete, t)
             | (.ok own, s2) => (.ok (some (bound.withFirst name address (.value own))), s2) := by
   simp only [NeedBinder.bindName, hr, ↓reduceIte, runEval_bind]
   rcases h1 : runEval (k.callable address) s with ⟨_ | (_ | identity), s1⟩
@@ -1066,6 +1146,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
         · simp [hagree]
         · simp only [hagree, Bool.false_eq_true, ↓reduceIte]
           cases family <;> simp [NeedBinder.repeatedMismatch]
+      · simp
   · simp only [thenRun_ok]
     rcases hg : bound.groupOf name with _ | (earlier | anchor)
     · simp
@@ -1074,6 +1155,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
       · simp only [hc, Bool.false_eq_true, ↓reduceIte]
         cases family <;> simp [NeedBinder.repeatedMismatch]
     · cases family <;> simp [NeedBinder.repeatedMismatch]
+  · simp
 
 /-- THE FAILURE POINTS OF A REPEATED OCCURRENCE: a failed CALLABLE projection is final after its one
     CALLABLE event (never absence); an identity conflict and a mixed pair, in either order, end the
@@ -1222,6 +1304,7 @@ theorem readyEvents_no_callable (k : NeedCapabilities EvalM) (items : List Resul
       rcases hev with rfl | hev
       · rfl
       · exact ih s' ev hev
+    · simp
 
 theorem addressEvents_no_callable (k : NeedCapabilities EvalM) (source : NeedSource Nat) (s : EvalState) :
     ∀ ev ∈ addressEvents k source s, ev.isCallable = false := by
@@ -1249,12 +1332,14 @@ mutual
       · rfl
       · split at hev
         · simp at hev
+        · simp at hev
         · split at hev
           · simp at hev
           · rw [List.mem_append] at hev
             rcases hev with hev | hev
             · exact readyEvents_no_callable k _ _ ev hev
             · split at hev
+              · simp at hev
               · simp at hev
               · split at hev
                 · exact sourcesEvents_no_callable_without_repeats k ps _ bound family _ ev hev
@@ -1266,12 +1351,14 @@ mutual
       · rfl
       · split at hev
         · simp at hev
+        · simp at hev
         · split at hev
           · simp at hev
           · rw [List.mem_append] at hev
             rcases hev with hev | hev
             · exact readyEvents_no_callable k _ _ ev hev
             · split at hev
+              · simp at hev
               · simp at hev
               · split at hev
                 · exact sourcesEvents_no_callable_without_repeats k ps _ bound family _ ev hev
@@ -1283,10 +1370,12 @@ mutual
       · rfl
       · split at hev
         · simp at hev
+        · simp at hev
         · rw [List.mem_append] at hev
           rcases hev with hev | hev
           · exact readyEvents_no_callable k _ _ ev hev
           · split at hev
+            · simp at hev
             · simp at hev
             · split at hev
               · exact sourcesEvents_no_callable_without_repeats k ps _ bound family _ ev hev
@@ -1303,6 +1392,7 @@ mutual
       rcases hev with hev | hev
       · exact addressEvents_no_callable k _ s ev hev
       · split at hev
+        · simp at hev
         · simp at hev
         · rw [List.mem_append] at hev
           rcases hev with hev | hev
@@ -1508,8 +1598,8 @@ theorem forging_value_loses_the_prefix (k : NeedCapabilities EvalM) (literal : P
     ∧ (runTrace (NeedBinder.bindOne (traced k) (.literal literal) address [] {} family) ⟨s, [event]⟩).2.events
       = [event, .value address] := by
   constructor
-  · simp only [NeedBinder.bindOne, runTrace_bind, forgingValue]
-    simp only [runTrace]
+  · simp only [NeedBinder.bindOne, forgingValue]
+    simp only [runTrace, bind]
     rcases runEval (k.value address) s with ⟨_ | ⟨value, count⟩, t⟩ <;> rfl
   · rw [traced_literal k literal address [] {} family s [event]]
     rcases runEval (k.value address) s with ⟨_ | ⟨value, count⟩, t⟩ <;> rfl

@@ -143,7 +143,7 @@ theorem WriteClosed.planCellAt {P : EvalState → Prop} (hw : WriteClosed P) (x 
     `HeapInsertionInvariant.evalUnbounded_recorded`, `evalFuel_recorded`) keep a written invocation where it is. -/
 theorem answers_planCellAt {Q : EvalCall → Prop} {P : EvalState → Prop} {ι : Insertion} {recp reco : EvalRec}
     (hans : Answers Q P ι recp reco)
-    (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .error .fuelExhausted →
+    (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .incomplete →
       RecHeapKept (fun _ => True) s.needs ((reco c).runState s).2.needs) (x : Nat) :
     Answers Q (fun s => P s ∧ PlanCellAt x s) ι recp reco := by
   intro c hc
@@ -576,7 +576,7 @@ section Callee
 variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
   (hans : Answers Q P ι recp reco) (hw : WriteClosed P) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
   (hplan : ι.plan < ι.base) (hrc : RecordClosed P ι.plan)
-  (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .error .fuelExhausted →
+  (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .incomplete →
     RecHeapKept (fun _ => True) s.needs ((reco c).runState s).2.needs)
   (rc : ReceiverCalls Q) (halg : ∀ e ctx, Q (.algorithmIntrinsicRoute e ctx))
   (hproj : ∀ a, Q (.projectNeedCallable a))
@@ -688,7 +688,7 @@ section Execution
 variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
   (hans : Answers Q P ι recp reco) (hw : WriteClosed P) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
   (hplan : ι.plan < ι.base) (hrc : RecordClosed P ι.plan)
-  (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .error .fuelExhausted →
+  (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .incomplete →
     RecHeapKept (fun _ => True) s.needs ((reco c).runState s).2.needs)
   (ec : ExecutionCalls Q)
 include hans hw hb hplan hrc hrecs ec
@@ -786,7 +786,7 @@ theorem consumer_after_bodies_demanded (ι : Insertion) (Q : EvalCall → Prop) 
     (recp reco : EvalRec) (hans : Answers Q P ι recp reco)
     (ec : ExecutionCalls Q)
     (hw : WriteClosed P) (hrc : RecordClosed P ι.plan) (hdem : Demanded ι.plan P)
-    (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .error .fuelExhausted →
+    (hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .incomplete →
       RecHeapKept (fun _ => True) s.needs ((reco c).runState s).2.needs)
     (hsafe : ∀ a, a ≠ ι.plan → ReceiverAt P ι reco a) (horigin : ∀ a, a ≠ ι.plan → OriginAt P ι reco a)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
@@ -818,7 +818,7 @@ theorem consumer_after_bodies_born_demanded (ι : Insertion) (Q : EvalCall → P
       KatLang.HeapInsertionConsumerExits.AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) := by
-  have hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .error .fuelExhausted →
+  have hrecs : ∀ c, Q c → ∀ s, ((reco c).runState s).1 ≠ .incomplete →
       RecHeapKept (fun _ => True) s.needs ((reco c).runState s).2.needs := by
     intro c _ s hne
     rcases hreco with rfl | ⟨n, rfl⟩

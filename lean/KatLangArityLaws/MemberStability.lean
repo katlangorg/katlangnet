@@ -226,11 +226,12 @@ theorem written_origin_is_bound_at (target : Expr) (N : Ident) (fallback : Expr)
       dsimp only
       unfold EvalBody.writtenCalleeBinding?
       dsimp only
-      rw [bind_run, evalAttempt_runState_of_complete _ t t1 _ hh' rfl]
+      rw [bind_run, evalAttempt_runState_of_complete _ t t1 (.ok _) hh']
       dsimp only
-      rw [bind_run, evalAttempt_runState_of_complete _ t1 t _ hs' rfl]
+      rw [bind_run, evalAttempt_runState_of_complete _ t1 t (.ok _) hs']
       dsimp only
       rw [hlook]
+  | incomplete => cases hn
 
 /-- Two origins whose property bindings read alike at the state supply formation leaves make the
     resolved call of a normalized callee alike, over ANY bundle. (`resolved_origin_agrees` asks for
@@ -257,7 +258,7 @@ theorem resolved_origin_agrees_at (o₁ o₂ : CalleeOrigin) (g : Algorithm) (ar
       (NeedSupply.form evalSupplySpread ctx env args >>= fun cells =>
         evalSuppliedCallCounted o₂ g cells ctx env name).runState t := by
     have hc' : ((NeedSupply.form evalSupplySpread ctx env args >>= fun cells =>
-        evalSuppliedCallCounted o₂ g cells ctx env name).runState t).1 ≠ .error .fuelExhausted := by
+        evalSuppliedCallCounted o₂ g cells ctx env name).runState t).1 ≠ .incomplete := by
       rw [← hb₂]; exact hc
     rw [bind_run] at hc' ⊢
     rw [bind_run]
@@ -266,6 +267,7 @@ theorem resolved_origin_agrees_at (o₁ o₂ : CalleeOrigin) (g : Algorithm) (ar
     cases fo with
     | error e => rfl
     | ok cells => exact supplied_origin_agrees o₁ o₂ g cells ctx env name t2 hg (hagree cells t2 hf) hc'
+    | incomplete => rfl
   have hstep : ∀ rec, evalStep rec (.evalResolvedCallCounted g args ctx env name o₁) =
       (NeedSupply.form rec.evalSupplySpread ctx env args >>= fun cells =>
         rec (.evalSuppliedCallCounted o₁ g cells ctx env name)) := by
@@ -305,6 +307,7 @@ theorem memberRun_origin_agrees_at (owner : Algorithm) (p : PropDef) (args : Out
   | ok g =>
     exact resolved_origin_agrees_at o₁ o₂ g args ctx env name t1
       (resolveAliasTarget_not_alias _ ctx s' t1 g hr) (fun cells u hf => hagree g t1 cells u hr hf) hc
+  | incomplete => rfl
 
 /-! ## The member bridge over every bundle -/
 
@@ -426,7 +429,8 @@ theorem projectNeedCallable_publishes (a : Nat) (s t : EvalState) (r : Option Al
     | projected outcome =>
       rw [KatLang.NeedControl.Projection.projected_sticky _ a s cell outcome hcell hcal] at h'
       injection h' with h1 h2
-      subst h1 h2
+      obtain rfl := EvalOutcome.ofExcept_eq_ok.1 h1
+      subst h2
       exact ⟨cell, hcell, hcal⟩
     | projecting =>
       rw [KatLang.NeedControl.Projection.projecting_reentry_cycle _ a s cell hcell hcal] at h'
@@ -440,21 +444,17 @@ theorem projectNeedCallable_publishes (a : Nat) (s t : EvalState) (r : Option Al
       rw [hfin] at hc'
       rcases hrun : (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a) cell.suspension).runState
           (KatLang.NeedControl.Projection.setCallable a .projecting s) with ⟨outcome, t₀⟩
-      cases hinc : outcome.isIncomplete with
-      | true =>
-        have hoe := Except.isIncomplete_eq_true hinc
-        subst hoe
-        have hstep : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
-            (.error .fuelExhausted, t₀) := by
+      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+      · have hstep : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
+            (.incomplete, t₀) := by
           simp only [NeedProjection.step, bind_run, get_run, hcell, hcal, EvalM.modify_runState]
           simp only [KatLang.NeedControl.Projection.setCallable] at hrun
           rw [evalAttempt_runState_of_incomplete _ _ _ hrun]
         rw [hstep] at h'
         cases h'
-      | false =>
-        rw [KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell outcome hcell hcal hrun hinc] at h'
+      · rw [KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell done hcell hcal hrun] at h'
         injection h' with h1 h2
-        subst h1
+        obtain rfl := EvalOutcome.ofExcept_eq_ok.1 h1
         have hget : (KatLang.NeedControl.Projection.setCallable a (.projected (.ok r)) t₀).needs[a]? = some c' := by
           rw [h2]; exact hc'
         simp only [KatLang.NeedControl.Projection.setCallable, Array.getElem?_modify, ite_true] at hget
@@ -800,11 +800,11 @@ theorem navKept_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKep
             { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties } :=
           NavKept.of_fields rfl rfl
         have hk' := hstart.trans hk
-        rcases hc with ⟨hrun, _⟩ | ⟨hrun, _⟩
+        rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [hrun]; exact hk'
         · rw [hrun]
           simp only [KatLang.EvaluatorCacheLaws.get_runState]
-          cases o with
+          cases c with
           | ok counted =>
             simp only [EvalM.bind_runState, KatLang.EvaluatorCacheLaws.set_runState, KatLang.EvaluatorCacheLaws.pure_runState]
             exact hk'.trans (NavKept.of_fields rfl rfl)

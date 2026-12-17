@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -23,7 +23,7 @@ def test34 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("K", kAlg)] [
     .call (resolve "K") [.num 10, .num 20]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test34
@@ -47,7 +47,7 @@ def test35a : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Else", elseAlg)] [
     .call (resolve "Else") [.num 1, .capture [.num 2, .num 3]]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard test35a
@@ -57,7 +57,7 @@ def test35b : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Else", elseAlg)] [
     .call (resolve "Else") [.num 0, .capture [.num 2, .num 3]]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test35b
@@ -74,8 +74,8 @@ def test36 : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Sign", signAlg)] [
     .call (resolve "Sign") [.num 0]
   ])) with
-  | Except.error err => innermostIsNoMatchingBranch "Sign" err
-  | Except.ok _    => false
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "Sign" err
+  | EvalOutcome.ok _ | EvalOutcome.incomplete => false
 
 #guard test36
 
@@ -93,7 +93,7 @@ def test37 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", firstMatchAlg)] [
     .call (resolve "F") [.num 1]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test37
@@ -103,8 +103,8 @@ def test37 : Bool :=
 -- so a condition `typeMismatch` here would be a precedence regression.
 def test22 : Bool :=
   match runResult (.call (resolve "if") [.num 1, .num 5]) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard test22
 #eval runResult (.call (resolve "if") [.num 1, .num 5])
@@ -113,8 +113,8 @@ def test22 : Bool :=
 -- the numeric would-be condition is demanded.
 def test23 : Bool :=
   match runResult (.binary .add (.num 10) (.call (resolve "if") [.num 1, .num 5])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard test23
 #eval runResult (.binary .add (.num 10) (.call (resolve "if") [.num 1, .num 5]))
@@ -126,8 +126,8 @@ def test24 : Bool :=
     .compare .lt (.num 7) (.num 6),
     .num 1
   ])) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard test24
 #eval runResult (.binary .mul (.num 10) (.call (resolve "if") [
@@ -149,11 +149,11 @@ def ifDotCallUnderArityProgram : KatLang.Expr :=
 
 def ifDotCallUnderArityCarriesExpectedThree : Bool :=
   match runResult ifDotCallUnderArityProgram with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating dotCall .if of A" err
         && hasContext "expected 3 arguments" err
         && innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | _ => false
 
 #guard ifDotCallUnderArityCarriesExpectedThree
 #eval runResult ifDotCallUnderArityProgram
@@ -165,11 +165,11 @@ def ifDotCallOverArityProgram : KatLang.Expr :=
 
 def ifDotCallOverArityCarriesExpectedThree : Bool :=
   match runResult ifDotCallOverArityProgram with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating dotCall .if of A" err
         && hasContext "expected 3 arguments" err
         && innermostIsArityMismatch 3 4 err
-  | Except.ok _ => false
+  | _ => false
 
 #guard ifDotCallOverArityCarriesExpectedThree
 #eval runResult ifDotCallOverArityProgram
@@ -180,7 +180,7 @@ def ifDotCallExactArityStillDispatches : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.boolLiteral true])] [
     .dotCall (resolve "A") "if" (some [.num 20, .num 30])
   ])) with
-  | Except.ok [20] => true
+  | EvalOutcome.ok [20] => true
   | _ => false
 
 #guard ifDotCallExactArityStillDispatches
@@ -189,7 +189,7 @@ def ifDotCallExactArityStillDispatches : Bool :=
 -- 3-arg if that selects the else branch → [1, 9, 3]
 def test25 : Bool :=
   match runFlat (sequenceSpread (.sequenceConstruct (.sequenceConstruct (.num 1) (.call (resolve "if") [.boolLiteral false, .num 2, .num 9])) (.num 3))) with
-  | Except.ok [1, 9, 3] => true
+  | EvalOutcome.ok [1, 9, 3] => true
   | _ => false
 
 #guard test25
@@ -207,7 +207,7 @@ def test25a : Bool :=
     .call (resolve "first") [sequence1234],
     .call (resolve "last") [sequence1234]
   ])) with
-  | Except.ok [10, 4, 1, 4] => true
+  | EvalOutcome.ok [10, 4, 1, 4] => true
   | _ => false
 
 #guard test25a
@@ -224,7 +224,7 @@ def test25b : Bool :=
       sequenceItems [.num 1, sequenceSpread (.capture [.num 2, .num 3])]
     ]
   ])) with
-  | Except.ok [3, 3] => true
+  | EvalOutcome.ok [3, 3] => true
   | _ => false
 
 #guard test25b
@@ -233,7 +233,7 @@ def test25bNestedSequenceValues : Bool :=
   let nestedLeft := .sequenceConstruct (sequenceSpread (.capture [.capture [.num 1, .num 2]])) (.num 3)
   let nestedMiddle := .sequenceConstruct (sequenceSpread (.capture [.num 1, .capture [.num 2, .num 3]])) (.num 4)
   match runResult (.algorithmExpr (alg [] [] [] [nestedLeft, nestedMiddle])) with
-  | Except.ok value =>
+  | EvalOutcome.ok value =>
       value == Result.sequenceValue [
         Result.sequenceValue [Result.atom 1, Result.atom 2, Result.atom 3],
         Result.sequenceValue [Result.atom 1, Result.sequenceValue [Result.atom 2, Result.atom 3], Result.atom 4]
@@ -248,7 +248,7 @@ def sequenceSpreadNamedSequenceValueOperandPreservesBoundary : Bool :=
   ] [
     .sequenceConstruct (sequenceSpread (resolve "A")) (.num 3)
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]) => true
   | _ => false
 
 #guard sequenceSpreadNamedSequenceValueOperandPreservesBoundary
@@ -261,7 +261,7 @@ def test25bCommaSimilarity : Bool :=
     .dotCall (resolve "A") "count" none,
     .dotCall (resolve "B") "count" none
   ])) with
-  | Except.ok [2, 2] => true
+  | EvalOutcome.ok [2, 2] => true
   | _ => false
 
 #guard test25bCommaSimilarity
@@ -276,7 +276,7 @@ def test25c : Bool :=
   ] [
     resolve "X"
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard test25c
@@ -288,7 +288,7 @@ def test25dResultShape : Bool :=
   ] [
     .dotCall (resolve "A") "F" none
   ])) with
-  | Except.ok value =>
+  | EvalOutcome.ok value =>
       value == Result.sequenceValue [Result.sequenceValue [Result.atom 1, Result.atom 2], Result.atom 3]
   | _ => false
 
@@ -301,7 +301,7 @@ def test25e : Bool :=
   ] [
     .dotCall (resolve "A") "F" none
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test25e
@@ -316,7 +316,7 @@ def test25f : Bool :=
   ] [
     resolve "C"
   ])) with
-  | Except.ok [10, 20] => true
+  | EvalOutcome.ok [10, 20] => true
   | _ => false
 
 #guard test25f
@@ -331,7 +331,7 @@ def test25g : Bool :=
   ] [
     .dotCall (resolve "C") "X" none
   ])) with
-  | Except.error err => innermostIsUnknownName "X" err
+  | EvalOutcome.error err => innermostIsUnknownName "X" err
   | _ => false
 
 #guard test25g
@@ -343,7 +343,7 @@ def test25g : Bool :=
 def test25h : Bool :=
   let bad := .algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [])
   match runFlat (sequenceSpread bad) with
-  | Except.error err => innermostIsSpreadMissingOutput err
+  | EvalOutcome.error err => innermostIsSpreadMissingOutput err
   | _ => false
 
 #guard test25h
@@ -359,7 +359,7 @@ def test25j : Bool :=
   ] [
     .binary .add (resolve "X") (resolve "Y")
   ])) with
-  | Except.error err => innermostIsBadOpenForm "spread: A*" err
+  | EvalOutcome.error err => innermostIsBadOpenForm "spread: A*" err
   | _ => false
 
 #guard test25j
@@ -372,7 +372,7 @@ def test26 : Bool :=
     .call (resolve "if") [.boolLiteral true, .num 5, .num 6],
     .num 9
   ]) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test26
@@ -385,7 +385,7 @@ def test27 : Bool :=
     .call (resolve "if") [.boolLiteral true, .num 5, .num 6],
     .num 9
   ]) with
-  | Except.ok [9] => true
+  | EvalOutcome.ok [9] => true
   | _ => false
 
 #guard test27
@@ -393,7 +393,7 @@ def test27 : Bool :=
 -- Test 28: 3-arg if still works — if(true, 10, 20) → [10]
 def test28 : Bool :=
   match runFlat (.call (resolve "if") [.boolLiteral true, .num 10, .num 20]) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test28
@@ -401,7 +401,7 @@ def test28 : Bool :=
 -- Test 29: 3-arg if false → if(false, 10, 20) → [20]
 def test29 : Bool :=
   match runFlat (.call (resolve "if") [.boolLiteral false, .num 10, .num 20]) with
-  | Except.ok [20] => true
+  | EvalOutcome.ok [20] => true
   | _ => false
 
 #guard test29
@@ -410,7 +410,7 @@ def test29 : Bool :=
 -- value, so if(42, 7, 9) is the value-kind error naming the condition
 def test30 : Bool :=
   match runResult (.call (resolve "if") [.num 42, .num 7, .num 9]) with
-  | Except.error err => innermostIsBooleanRequired "if condition" "numeric value 42" err
+  | EvalOutcome.error err => innermostIsBooleanRequired "if condition" "numeric value 42" err
   | _ => false
 
 #guard test30
@@ -418,7 +418,7 @@ def test30 : Bool :=
 -- Test 31: a negative number is not a condition either — if(-1, 7, 9) rejects
 def test31 : Bool :=
   match runResult (.call (resolve "if") [.num (-1), .num 7, .num 9]) with
-  | Except.error err => innermostIsBooleanRequired "if condition" "numeric value -1" err
+  | EvalOutcome.error err => innermostIsBooleanRequired "if condition" "numeric value -1" err
   | _ => false
 
 #guard test31
@@ -427,7 +427,7 @@ def test31 : Bool :=
 -- Boolean it yields selects the branch — if(3 > 2, 7, 9) → [7]
 def test31a : Bool :=
   match runFlat (.call (resolve "if") [.compare .gt (.num 3) (.num 2), .num 7, .num 9]) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard test31a
@@ -448,7 +448,7 @@ def conditionalDirectCallStillSelectsBranch : Bool :=
     .call (resolve "F") [.num 0],
     .call (resolve "F") [.num 7]
   ])) with
-  | Except.ok [0, 1] => true
+  | EvalOutcome.ok [0, 1] => true
   | _ => false
 
 #guard conditionalDirectCallStillSelectsBranch
@@ -459,7 +459,7 @@ def bareConditionalPropertyReferenceFails : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", valueAccessConditionalAlg)] [
     resolve "F"
   ])) with
-  | Except.error err => innermostIsNoMatchingBranch "F" err
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "F" err
   | _ => false
 
 #guard bareConditionalPropertyReferenceFails
@@ -469,7 +469,7 @@ def dotCallConditionalWithoutArgsFails : Bool :=
   match runResult (.dotCall (.algorithmExpr (algPrivate [] [] [
     ("F", valueAccessConditionalAlg)
   ] [.num 0])) "F" none) with
-  | Except.error err => innermostIsNoMatchingBranch "F" err
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "F" err
   | _ => false
 
 #guard dotCallConditionalWithoutArgsFails
@@ -480,7 +480,7 @@ def conditionalCollectionArgumentFails : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", valueAccessConditionalAlg)] [
     .call (resolve "sum") [resolve "F"]
   ])) with
-  | Except.error err => innermostIsNoMatchingBranch "F" err
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "F" err
   | _ => false
 
 #guard conditionalCollectionArgumentFails
@@ -498,7 +498,7 @@ def conditionalHigherOrderThunkReferenceFails : Bool :=
   ] [
     .call (resolve "Apply") [resolve "F"]
   ])) with
-  | Except.error err => innermostIsNoMatchingBranch "F" err
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "F" err
   | _ => false
 
 #guard conditionalHigherOrderThunkReferenceFails
@@ -522,14 +522,14 @@ def oneElementListPatternMatchesDirectCall : Bool :=
     .call (resolve "G") [.listLiteral [.num 0]],
     .call (resolve "G") [.listLiteral [.num 5]]
   ])) with
-  | Except.ok [100, 5] => true
+  | EvalOutcome.ok [100, 5] => true
   | _ => false) &&
   -- A scalar, a sequence and a list of another length match no clause.
   [KatLang.Expr.num 5, .capture [.num 0, .num 5], .listLiteral [], .listLiteral [.num 0, .num 5]].all fun arg =>
     match runFlat (.algorithmExpr (algPrivate [] [] [("G", oneElementListConditionalAlg)] [
       .call (resolve "G") [arg]
     ])) with
-    | Except.error err => innermostIsNoMatchingBranch "G" err
+    | EvalOutcome.error err => innermostIsNoMatchingBranch "G" err
     | _ => false
 
 #guard oneElementListPatternMatchesDirectCall
@@ -539,7 +539,7 @@ def oneElementListPatternMatchesMapCallback : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("G", oneElementListConditionalAlg)] [
     .call (resolve "map") [.listLiteral [.listLiteral [.num 0], .listLiteral [.num 5]], resolve "G"]
   ])) with
-  | Except.ok [100, 5] => true
+  | EvalOutcome.ok [100, 5] => true
   | _ => false
 
 #guard oneElementListPatternMatchesMapCallback
@@ -554,7 +554,7 @@ def singletonSequencePatternInAFamilyIsRejected : Bool :=
       ⟨ .litInt 0, alg [] [] [] [.num 0] ⟩
     ]
   match runFlat (.algorithmExpr (algPrivate [] [] [("W", family)] [.num 1])) with
-  | Except.error err => innermostIsIllegalInEval KatLang.singletonSequencePatternMessage err
+  | EvalOutcome.error err => innermostIsIllegalInEval KatLang.singletonSequencePatternMessage err
   | _ => false
 
 #guard singletonSequencePatternInAFamilyIsRejected
@@ -570,7 +570,7 @@ def multiMemberSequencePatternRejectsScalars : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("H", pairFirst)] [
     .call (resolve "H") [.num 9]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard multiMemberSequencePatternRejectsScalars
@@ -591,7 +591,7 @@ def branchInputArityMismatchIsRejected : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", cond)] [
     .call (resolve "F") [.num 0]
   ])) with
-  | Except.error err => innermostIsBranchArityMismatch "F" 1 2 err
+  | EvalOutcome.error err => innermostIsBranchArityMismatch "F" 1 2 err
   | _ => false
 
 #guard branchInputArityMismatchIsRejected
@@ -605,7 +605,7 @@ def branchOutputArityMismatchIsRejected : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", cond)] [
     .call (resolve "F") [.num 0]
   ])) with
-  | Except.error err => innermostIsBranchOutputArityMismatch "F" 1 2 err
+  | EvalOutcome.error err => innermostIsBranchOutputArityMismatch "F" 1 2 err
   | _ => false
 
 #guard branchOutputArityMismatchIsRejected
@@ -621,7 +621,7 @@ def sequenceValuePatternsWithSameTopLevelArityPass : Bool :=
     .call (resolve "F") [.capture [.num 0, .num 5]],
     .call (resolve "F") [.capture [.num 1, .num 2]]
   ])) with
-  | Except.ok [5, 3] => true
+  | EvalOutcome.ok [5, 3] => true
   | _ => false
 
 #guard sequenceValuePatternsWithSameTopLevelArityPass
@@ -639,7 +639,7 @@ def uniformBranchOutputArityPasses : Bool :=
   -- Keep whole-program validation, and separately read the actual root count: two
   -- call rows, each holding ONE two-value sequence (flattening would hide this).
   match runResult program, runCountedProgram program with
-  | Except.ok value, Except.ok (countedValue, emitted) =>
+  | EvalOutcome.ok value, EvalOutcome.ok (countedValue, emitted) =>
       value == .sequenceValue [.sequenceValue [.atom 1, .atom 2], .sequenceValue [.atom 7, .atom 7]] &&
         countedValue == value && emitted == 2
   | _, _ => false
@@ -656,7 +656,7 @@ def nestedUnusedConditionalIsStillValidated : Bool :=
   ]
   let outer : Algorithm := algPrivate [] [] [("Bad", badCond)] [.num 1]
   match runResult (.algorithmExpr (algPrivate [] [] [("Outer", outer)] [.num 42])) with
-  | Except.error err => innermostIsBranchArityMismatch "Bad" 1 2 err
+  | EvalOutcome.error err => innermostIsBranchArityMismatch "Bad" 1 2 err
   | _ => false
 
 #guard nestedUnusedConditionalIsStillValidated
@@ -714,7 +714,7 @@ def elaboratedFamilyOwnsNoOpens : Bool :=
 -- The sibling branch reads the ENCLOSING open (7), never branch 0's inline open (5).
 def siblingBranchReadsEnclosingOpenNotBranchOpen : Bool :=
   match runFlat (branchOpenProgram branchOpenFamily) with
-  | Except.ok [5, 7, 2] => true
+  | EvalOutcome.ok [5, 7, 2] => true
   | _ => false
 
 #guard siblingBranchReadsEnclosingOpenNotBranchOpen
@@ -723,7 +723,7 @@ def siblingBranchReadsEnclosingOpenNotBranchOpen : Bool :=
 def csharpShapedFamilyAgreesOnBranchOpens : Bool :=
   match runFlat (branchOpenProgram
       (.conditional none [] [branchOpenInlineBranch, branchOpenSiblingBranch, branchOpenBinderBranch])) with
-  | Except.ok [5, 7, 2] => true
+  | EvalOutcome.ok [5, 7, 2] => true
   | _ => false
 
 #guard csharpShapedFamilyAgreesOnBranchOpens
@@ -733,7 +733,7 @@ def csharpShapedFamilyAgreesOnBranchOpens : Bool :=
 def branchOpenResolutionIgnoresClauseOrder : Bool :=
   match runFlat (branchOpenProgram (Algorithm.elaborateClauseGroup
       [branchOpenSiblingBranch, branchOpenInlineBranch, branchOpenBinderBranch])) with
-  | Except.ok [5, 7, 2] => true
+  | EvalOutcome.ok [5, 7, 2] => true
   | _ => false
 
 #guard branchOpenResolutionIgnoresClauseOrder
@@ -744,7 +744,7 @@ def branchOpenResolutionIgnoresClauseOrder : Bool :=
 def siblingBranchDoesNotSeeBranchOpen : Bool :=
   match runResult (.algorithmExpr (alg [] [] [privateProp "F" branchOpenFamily]
       [.call (resolve "F") [.num 1]])) with
-  | Except.error err => innermostIsUnknownName "Helper" err
+  | EvalOutcome.error err => innermostIsUnknownName "Helper" err
   | _ => false
 
 #guard siblingBranchDoesNotSeeBranchOpen
@@ -760,7 +760,7 @@ def branchLocalNamedOpenStaysInItsBranch : Bool :=
       [privateProp "Lib" (alg [] [] [publicProp "Y" (alg [] [] [] [.num 9])] []),
        privateProp "F" family]
       [.call (resolve "F") [.num 0]])) with
-  | Except.ok [9] => true
+  | EvalOutcome.ok [9] => true
   | _ => false
 
 #guard branchLocalNamedOpenStaysInItsBranch

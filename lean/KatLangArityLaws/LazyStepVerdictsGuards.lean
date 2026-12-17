@@ -94,7 +94,7 @@ def census (row : Expr) (value : Result) (expected : List MarkerForm) (completed
   match runResultWithState (.algorithmExpr (algPrivate [] [] [] [row])) with
   | .ok (v, s) =>
     v == value && forms s == expected && (verdictMemos s).length == completed && (verdictMemos s).all isVerdict
-  | .error _ => false
+  | _ => false
 
 def atoms (xs : List Int) : Result := .listValue (xs.map Result.atom)
 
@@ -131,15 +131,15 @@ def positive : ResolvedArgumentAlgorithm := cellArg 6
 def negative : ResolvedArgumentAlgorithm := cellArg 7
 
 def keptOn (rec : EvalRec) (predicate : ResolvedArgumentAlgorithm) (marker item : Nat) :
-    Except Error CountedResult × EvalState :=
+    EvalOutcome CountedResult × EvalState :=
   (evalStep rec (.applyBuiltinCounted .keptBuiltin
     [predicate, cellArg item, cellArg marker, cellArg 3, cellArg marker] EvalCtx.empty [])).runState hostHeap
 
-def takenOn (own : Nat) : Except Error CountedResult :=
+def takenOn (own : Nat) : EvalOutcome CountedResult :=
   ((evalUnbounded (.applyBuiltinCounted .takenBuiltin [cellArg 5, cellArg own, cellArg 3, cellArg 5]
     EvalCtx.empty [])).runState hostHeap).1
 
-def ok (v : CountedResult) : Except Error CountedResult := .ok v
+def ok (v : CountedResult) : EvalOutcome CountedResult := .ok v
 
 /-- Count the result of applying a real filter to the forged pending source. The filter producer
     uses the source candidate's verdict cell as its marker. -/
@@ -152,17 +152,17 @@ def countFilteredHost : EvalM CountedResult := do
 
 -- Discovery over the candidate `(0, 1)` refuses the number as a verdict.
 #guard reprStr ((LazyList.positions (EvalRec.demandNeedRecursive evalUnbounded) none [(0, 1)]).runState hostHeap).1 ==
-  reprStr (Except.error (.typeMismatch
-    "filter predicate result must be a Boolean value (true or false), but was numeric value 5") : Except Error (List Result))
+  reprStr (EvalOutcome.error (.typeMismatch
+    "filter predicate result must be a Boolean value (true or false), but was numeric value 5") : EvalOutcome (List Result))
 -- As a marker the same cell is a known index: the candidate is admitted, its item read and the predicate invoked.
 #guard reprStr (countFilteredHost.runState hostHeap).1 == reprStr (ok (.atom 1, 1))
-#guard reprStr (keptOn evalUnbounded positive 1 4).1 == reprStr (Except.error .divByZero : Except Error CountedResult)
+#guard reprStr (keptOn evalUnbounded positive 1 4).1 == reprStr (EvalOutcome.error .divByZero : EvalOutcome CountedResult)
 -- A rejected Boolean marker reads no item: the failing item cell stays suspended.
 #guard reprStr (keptOn evalUnbounded positive 2 4).1 == reprStr (ok (.bool false, 1)) &&
   reprStr (((keptOn evalUnbounded positive 2 4).2.needs[4]?).map (·.state)) == reprStr (some NeedState.suspended)
 -- A `take` step refuses the number as its own verdict and passes a Boolean on below the quota.
-#guard reprStr (takenOn 1) == reprStr (Except.error (.typeMismatch
-  "filter predicate result must be a Boolean value (true or false), but was numeric value 5") : Except Error CountedResult)
+#guard reprStr (takenOn 1) == reprStr (EvalOutcome.error (.typeMismatch
+  "filter predicate result must be a Boolean value (true or false), but was numeric value 5") : EvalOutcome CountedResult)
 #guard reprStr (takenOn 2) == reprStr (ok (.bool false, 1))
 
 /-! ## An arbitrary recursive answer -/

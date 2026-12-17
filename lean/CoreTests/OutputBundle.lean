@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -182,13 +182,13 @@ def captureReceiverDoesNotExposeStructuralMembers : Bool :=
    | .ok (Result.atom 7) => true | _ => false) &&
   (match runResult (.algorithmExpr hostGrouped) with
    | .error err => innermostIsUnknownName "V" err
-   | .ok _ => false) &&
+   | _ => false) &&
   (match runResult (.algorithmExpr spreadCapture) with
    | .error err => innermostIsUnknownName "V" err
-   | .ok _ => false) &&
+   | _ => false) &&
   (match runResult (.algorithmExpr pairCapture) with
    | .error err => innermostIsUnknownName "V" err
-   | .ok _ => false)
+   | _ => false)
 
 #guard captureReceiverDoesNotExposeStructuralMembers
 
@@ -203,7 +203,7 @@ def namedZeroParamAlgorithmCrossesHigherOrderBoundary : Bool :=
     [("Apply", apply), ("Const", alg [] [] [] [.num 42])] [
     .call (resolve "Apply") [.resolve "Const"]
   ])) with
-  | Except.ok [42] => true
+  | EvalOutcome.ok [42] => true
   | _ => false
 
 #guard namedZeroParamAlgorithmCrossesHigherOrderBoundary
@@ -214,7 +214,7 @@ def capturedNamedZeroParamAlgorithmDoesNotCross : Bool :=
     [("Apply", apply), ("Const", alg [] [] [] [.num 42])] [
     .call (resolve "Apply") [.capture [.resolve "Const"]]
   ])) with
-  | Except.error e => innermostIsNotAnAlgorithm "param(f)" e
+  | EvalOutcome.error e => innermostIsNotAnAlgorithm "param(f)" e
   | _ => false
 
 #guard capturedNamedZeroParamAlgorithmDoesNotCross
@@ -228,7 +228,7 @@ def capturedAlgorithmExprDoesNotExposeInnerIdentity : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Apply", apply)] [
     .call (resolve "Apply") [.capture [.algorithmExpr (alg [] [] [] [.num 42])]]
   ])) with
-  | Except.error e => innermostIsNotAnAlgorithm "param(f)" e
+  | EvalOutcome.error e => innermostIsNotAnAlgorithm "param(f)" e
   | _ => false
 
 #guard capturedAlgorithmExprDoesNotExposeInnerIdentity

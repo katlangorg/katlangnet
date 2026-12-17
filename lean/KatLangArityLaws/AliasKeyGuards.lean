@@ -74,15 +74,15 @@ def chained (outer : Option Nat) : Algorithm :=
 #guard aliasChaseKey (chained (some 0)) == aliasChaseKey (chained (some 0))
 
 /-- The chase of `namedRef` that starts with the given visited list. -/
-def chase (visited : List AliasChaseKey) : Except Error AliasChaseEnd × EvalState :=
+def chase (visited : List AliasChaseKey) : EvalOutcome AliasChaseEnd × EvalState :=
   (evalFuel initialFuel (.resolveAliasChase true false namedRef { callStack := [] } visited none)).runState EvalState.empty
 
 /-- The chase reports the alias cycle. -/
-def isAliasCycle {α : Type} : Except Error α → Bool
+def isAliasCycle {α : Type} : EvalOutcome α → Bool
   | .error e => match innermost e with
     | .illegalInEval message => message == aliasCycleMessage
     | _ => false
-  | .ok _ => false
+  | _ => false
 
 def reportsCycle (visited : List AliasChaseKey) : Bool := isAliasCycle (chase visited).1
 
@@ -198,10 +198,10 @@ def hitState : EvalState :=
   { needs := #[anyCell, anyCell, anyCell], aliasCells := [(otherKey, 8), (keyOf sampleUse, 1), (keyOf sampleUse, 2)] }
 def missState : EvalState := { aliasCells := [(otherKey, 0)] }
 
-def observe (r : Except Error Nat × EvalState) : Option Nat × Nat × List (AliasBindingCellKey × Nat) :=
+def observe (r : EvalOutcome Nat × EvalState) : Option Nat × Nat × List (AliasBindingCellKey × Nat) :=
   (r.1.toOption, r.2.needs.size, r.2.aliasCells)
 
-def observeView (r : Except Error (Option Nat) × EvalState) : Option (Option Nat) × List (AliasBindingCellKey × Nat) :=
+def observeView (r : EvalOutcome (Option Nat) × EvalState) : Option (Option Nat) × List (AliasBindingCellKey × Nat) :=
   (r.1.toOption, r.2.aliasCells)
 
 -- The sample key occurs twice after an unrelated row. Its first address wins.
@@ -251,7 +251,7 @@ def agrees (e : Expr) : Bool :=
   reprStr ((runWith (evalFuel initialFuel) e).runState EvalState.empty) ==
     reprStr ((runResultM e).runState EvalState.empty)
 
-def outcome (e : Expr) : Except Error Result :=
+def outcome (e : Expr) : EvalOutcome Result :=
   ((runWith (evalFuel initialFuel) e).runState EvalState.empty).1
 
 /-- A program over the runtime-alias fixtures (`RuntimeAliasGuards.runRA`). -/
@@ -296,7 +296,7 @@ def numberAlias : Expr := prog [("N", alias (.num 1))] [.num 1]
 /-- An evaluator that fails whenever it is asked. -/
 def refusingEval : EvalRec := fun _ => .error (.illegalInEval "evaluator asked")
 def refusedBeforeEvaluation (e : Expr) (refusal : Error) : Bool :=
-  let expected := reprStr ((Except.error refusal : Except Error Result), EvalState.empty)
+  let expected := reprStr ((EvalOutcome.error refusal : EvalOutcome Result), EvalState.empty)
   agrees e && reprStr ((runResultM e).runState EvalState.empty) == expected
     && reprStr ((runWith refusingEval e).runState EvalState.empty) == expected
 #guard refusedBeforeEvaluation copiedAliases (.illegalInEval (aliasDeclarationConflictMessage "Sq" "Inc"))

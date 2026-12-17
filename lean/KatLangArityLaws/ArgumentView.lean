@@ -112,6 +112,7 @@ theorem viewCells_routes (sp : NeedSupply.SpreadEval) (classify : NeedPlan.CallS
     (NeedPlan.viewCells sp classify a).runState s =
       (match (NeedPlan.routeOf classify a shape).runState s with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok r, t) =>
          if r = .intrinsic then (.error NeedPlan.invocationRefusal, t)
          else (NeedPlan.prepare sp a (NeedPlan.effective shape r)).runState t) := by
@@ -123,6 +124,7 @@ theorem viewCells_routes (sp : NeedSupply.SpreadEval) (classify : NeedPlan.CallS
     · have hb : (r == PlanRoute.intrinsic) = false := by
         cases r <;> first | rfl | exact absurd rfl hi
       simp only [hb, Bool.false_eq_true, ↓reduceIte, ite_eq_right hi]
+  · rfl
 
 /-- With the plan's callable route recorded, the view's supply IS the plan's preparation over the
     route's effective bundle. -/
@@ -159,7 +161,7 @@ theorem viewCells_prepared (sp : NeedSupply.SpreadEval) (classify : NeedPlan.Cal
     (hs : NeedPlan.shapeAt? s.needs a = some shape) (hc : s.needs[a]? = some cell)
     (hr : cell.route = some r) (hi : r ≠ .intrinsic)
     (hp : cell.plan = .prepared outcome) :
-    (NeedPlan.viewCells sp classify a).runState s = (outcome, s) := by
+    (NeedPlan.viewCells sp classify a).runState s = (.ofExcept outcome, s) := by
   rw [viewCells_run sp classify a s shape cell r hs hc hr hi, prepare_prepared sp a _ s cell outcome hc hp]
 
 /-- **An unprepared plan forms its supply exactly once**, through the ONE former over the route's
@@ -172,15 +174,15 @@ theorem viewCells_unprepared (sp : NeedSupply.SpreadEval) (classify : NeedPlan.C
     (shape : NeedPlan.CallShape) (cell : NeedCell) (r : PlanRoute)
     (hs : NeedPlan.shapeAt? s.needs a = some shape) (hc : s.needs[a]? = some cell)
     (hr : cell.route = some r) (hi : r ≠ .intrinsic)
-    (hp : cell.plan = .unprepared)
+    (hp : cell.plan = .unprepared) {outcome : Except Error (List NeedSupply.Sourced)}
     (hcomplete : ((NeedSupply.form sp shape.caller shape.values (NeedPlan.effective shape r).args).runState
-      (withPlan a .preparing s)).1.isIncomplete = false) :
+      (withPlan a .preparing s)).1 = .ofExcept outcome) :
     (NeedPlan.viewCells sp classify a).runState s =
-      (let res := (NeedSupply.form sp shape.caller shape.values (NeedPlan.effective shape r).args).runState
-          (withPlan a .preparing s)
-       (res.1, withPlan a (.prepared res.1) res.2)) := by
+      (.ofExcept outcome, withPlan a (.prepared outcome)
+        ((NeedSupply.form sp shape.caller shape.values (NeedPlan.effective shape r).args).runState
+          (withPlan a .preparing s)).2) := by
   rw [viewCells_run sp classify a s shape cell r hs hc hr hi]
-  have := prepare_unprepared sp a (NeedPlan.effective shape r) s cell hc hp
+  have := prepare_unprepared sp a (NeedPlan.effective shape r) s cell (outcome := outcome) hc hp
     (by simp only [effective_caller, effective_values]; exact hcomplete)
   simp only [effective_caller, effective_values] at this
   exact this
@@ -200,6 +202,7 @@ theorem disciplined_viewCells (sp : NeedSupply.SpreadEval) (hsp : ∀ e c v, Dis
       by_cases hi : r = .intrinsic
       · rw [ite_eq_left hi]; exact k
       · rw [ite_eq_right hi]; exact k.trans (disciplined_prepare sp hsp a _ t)
+    · exact k
 
 /-- **Supply formation happens once.** After a first view read of an unprepared plan with a recorded
     route (and then any disciplined computation — the original VALUE, `Invoke()`, other view
@@ -212,12 +215,14 @@ theorem viewCells_forms_once (sp : NeedSupply.SpreadEval) (hsp : ∀ e c v, Disc
     (hs : NeedPlan.shapeAt? s.needs a = some shape) (hc : s.needs[a]? = some cell)
     (hr : cell.route = some r) (hi : r ≠ .intrinsic)
     (hp : cell.plan = .unprepared) {α : Type} (m : EvalM α) (hm : Disciplined m)
+    {outcome : Except Error (List NeedSupply.Sourced)}
     (hcomplete : ((NeedSupply.form sp shape.caller shape.values (NeedPlan.effective shape r).args).runState
-      (withPlan a .preparing s)).1.isIncomplete = false) :
+      (withPlan a .preparing s)).1 = .ofExcept outcome) :
     (NeedPlan.viewCells sp classify a).runState (m.runState ((NeedPlan.viewCells sp classify a).runState s).2).2 =
       (((NeedPlan.viewCells sp classify a).runState s).1,
         (m.runState ((NeedPlan.viewCells sp classify a).runState s).2).2) := by
-  obtain ⟨c', hc', hplan, _⟩ := prepare_records sp hsp a (NeedPlan.effective shape r) s cell hc hp
+  obtain ⟨c', hc', hplan, hfirst⟩ := prepare_records sp hsp a (NeedPlan.effective shape r) s cell
+    (outcome := outcome) hc hp
     (by simp only [effective_caller, effective_values]; exact hcomplete)
   rw [viewCells_run sp classify a s shape cell r hs hc hr hi]
   have kprep := disciplined_prepare sp hsp a (NeedPlan.effective shape r) s
@@ -227,7 +232,7 @@ theorem viewCells_forms_once (sp : NeedSupply.SpreadEval) (hsp : ∀ e c v, Disc
   rw [hc'] at hc1
   cases hc1
   obtain ⟨c2, hc2, k2⟩ := hm _ a c' hc'
-  rw [viewCells_run sp classify a _ shape c2 r hs2 hc2 (k2.routed r (k1.routed r hr)) hi]
+  rw [viewCells_run sp classify a _ shape c2 r hs2 hc2 (k2.routed r (k1.routed r hr)) hi, hfirst]
   exact prepared_survives m hm sp a (NeedPlan.effective shape r) _ c' _ hc' hplan
 
 /-- **The view and every invocation read the same cells.** With plan `a`'s callable route recorded
@@ -280,7 +285,8 @@ theorem viewSupply_prepared (sp : NeedSupply.SpreadEval) (classify : NeedPlan.Ca
     (hp : cell.plan = .prepared (.ok cells)) :
     (NeedPlan.viewSupply sp classify a).runState s =
       (.ok (.cells (cells.map fun p => (p.1, KatLang.NeedControl.Provenance.sourceAt s.needs p.1))), s) := by
-  simp only [NeedPlan.viewSupply, bind_run, viewCells_prepared sp classify a s shape cell r _ hs hc hr hi hp]
+  simp only [NeedPlan.viewSupply, bind_run, viewCells_prepared sp classify a s shape cell r _ hs hc hr hi hp,
+    EvalOutcome.ofExcept_ok]
   rw [sourced_map_run]
   rfl
 
@@ -313,7 +319,8 @@ theorem count_run (cellsOf : EvalM (List NeedSupply.Sourced)) (demand : Nat → 
     (argumentViewBuiltin cellsOf demand .countBuiltin).runState s =
       (match cellsOf.runState s with
        | (.ok cells, t) => (.ok (.atom (Int.ofNat cells.length), 1), t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [argumentViewBuiltin, bind_run]
   rcases cellsOf.runState s with ⟨out, t⟩
   cases out <;> rfl
@@ -390,6 +397,7 @@ theorem selectorIndex_readonly (v : Result) (s : EvalState) :
   | ok n =>
     dsimp only
     split <;> rfl
+  | incomplete => rfl
 
 /-- `selectPosition` is `selectorIndex` followed by the receiver's positional view. -/
 theorem selectPosition_eq_selectorIndex (receiver selector : Result) (s : EvalState) :
@@ -408,6 +416,7 @@ theorem selectPosition_eq_selectorIndex (receiver selector : Result) (s : EvalSt
     by_cases hn : n < 0
     · simp only [hn, ↓reduceIte]; rfl
     · simp only [hn, ↓reduceIte, pure_run]; rfl
+  | incomplete => rfl
 
 /-- **An empty selection reads nothing**: `R.Arguments[]` prepares no supply. -/
 theorem select_empty_reads_nothing {α : Type} (demand : α → EvalM Result)

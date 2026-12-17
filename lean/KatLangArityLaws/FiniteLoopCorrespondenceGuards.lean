@@ -84,7 +84,7 @@ theorem two_rows_then_one
   have hm : (materialize (readyAddrs s₄.needs.size [z])).runState (pushReady s₄ [z]) =
       (.ok [z], pushCompleted s₄ [z]) := materialize_ready [z] s₄.needs (pushReady s₄ [z]) rfl
         (fun w hw => by rw [List.mem_singleton.mp hw]; exact hz)
-  exact ((repeat_after_setup_iff step ctx env name 2 cells s _ _).2 ⟨_, _, ht, .materialized hm⟩).1
+  exact (repeat_after_setup_iff step ctx env name 2 cells s _ (.ok _)).2 ⟨_, _, ht, .materialized hm⟩
 
 /-- One grouped row and two rows are ONE public value but different next states. -/
 theorem grouped_versus_rows (n : Nat) :
@@ -94,14 +94,14 @@ theorem grouped_versus_rows (n : Nat) :
   simp [loopResultCounted, loopStateResult, reCountValueBoundary, Result.normalize, readyAddrs]
 
 /-- The first failure stops the composition, whatever rounds remain, in its retained state. -/
-theorem failure_after_prefix (n : Nat) (e : Error) (he : e ≠ .fuelExhausted)
+theorem failure_after_prefix (n : Nat) (e : Error)
     (hi₀ : (invokeNeed step).runState s = (.ok (some alg₀), s₁))
     (h₁ : (runNeedStepSlots alg₀ ctx env cells name).runState s₁ = (.ok [x], s₂))
     (hi₁ : (invokeNeed step).runState (pushReady s₂ [x]) = (.ok (some alg₀), s₃))
     (h₂ : (runNeedStepSlots alg₀ ctx env [(s₂.needs.size, none)] name).runState s₃ = (.error e, s₄)) :
     (repeatDriver step ctx env name evalUnbounded (n + 2) cells).runState s = (.error e, s₄) :=
-  ((repeat_trace_iff step ctx env name (n + 2) cells s s₄ _).1
-    (.next hi₀ h₁ (.stepError he hi₁ h₂))).1
+  (repeat_trace_iff step ctx env name (n + 2) cells s s₄ (.error e)).1
+    (.next hi₀ h₁ (.stepError hi₁ h₂))
 
 /-- One accepted transition, then a false round: the result cell is the transition's Ready cell,
     the entering cell of the stopping round, in the state that round left. -/
@@ -111,16 +111,16 @@ theorem one_transition_then_false
     (hi₁ : (invokeNeed step).runState (pushReady s₂ [x]) = (.ok (some alg₀), s₃))
     (h₂ : (runNeedWhileRound alg₀ ctx env [(s₂.needs.size, none)] name).runState s₃ = (.ok none, s₄)) :
     (whileDriver step ctx env name cells).runState s = (.ok [(s₂.needs.size, none)], s₄) :=
-  (while_of_trace step ctx env name (.next hi₀ h₁ (.stop hi₁ h₂))).1
+  while_of_trace step ctx env name (.next hi₀ h₁ (.stop hi₁ h₂))
 
 /-- An ordinary error after accepted transitions is the driver's outcome, nothing later runs. -/
-theorem while_error_after_prefix (e : Error) (he : e ≠ .fuelExhausted)
+theorem while_error_after_prefix (e : Error)
     (hi₀ : (invokeNeed step).runState s = (.ok (some alg₀), s₁))
     (h₁ : (runNeedWhileRound alg₀ ctx env cells name).runState s₁ = (.ok (some [x]), s₂))
     (hi₁ : (invokeNeed step).runState (pushReady s₂ [x]) = (.ok (some alg₀), s₃))
     (h₂ : (runNeedWhileRound alg₀ ctx env [(s₂.needs.size, none)] name).runState s₃ = (.error e, s₄)) :
     (whileDriver step ctx env name cells).runState s = (.error e, s₄) :=
-  (while_of_trace step ctx env name (.next hi₀ h₁ (.roundError he hi₁ h₂))).1
+  while_of_trace step ctx env name (.next hi₀ h₁ (.roundError hi₁ h₂))
 
 /-- The rounds of `two_rows_then_one`, each supplied by its DISPATCH over production
     (`RepeatTrace.next_of_dispatch`): the derived round premises compose exactly as the round
@@ -142,7 +142,7 @@ theorem two_rows_then_one_of_dispatch
   have hm : (materialize (readyAddrs s₄.needs.size [z])).runState (pushReady s₄ [z]) =
       (.ok [z], pushCompleted s₄ [z]) := materialize_ready [z] s₄.needs (pushReady s₄ [z]) rfl
         (fun w hw => by rw [List.mem_singleton.mp hw]; exact hz)
-  exact ((repeat_after_setup_iff step ctx env name 2 cells s _ _).2 ⟨_, _, ht, .materialized hm⟩).1
+  exact (repeat_after_setup_iff step ctx env name 2 cells s _ (.ok _)).2 ⟨_, _, ht, .materialized hm⟩
 
 /-- A user step's dispatch is its one binder, its fresh binding context and ONE supply reading
     (the do-block of `runNeedStepSlots_user_folds`), so a completed run of that do-block supplies
@@ -176,7 +176,7 @@ theorem one_transition_then_false_of_dispatch
       (fun target => runNeedWhileRound target ctx env [(s₂.needs.size, none)] name) alg₀ ctx env
         [(s₂.needs.size, none)] name).runState s₃ = (.ok none, s₄)) :
     (whileDriver step ctx env name cells).runState s = (.ok [(s₂.needs.size, none)], s₄) :=
-  (while_of_trace step ctx env name (.next_of_dispatch hi₀ h₁ (.stop_of_dispatch hi₁ h₂))).1
+  while_of_trace step ctx env name (.next_of_dispatch hi₀ h₁ (.stop_of_dispatch hi₁ h₂))
 
 /-- Count zero does not depend on the step at all. -/
 theorem zero_rounds_ignore_the_step (other : ResolvedArgumentAlgorithm) :
@@ -189,7 +189,7 @@ theorem refused_step_fails_at_the_first_iteration (n : Nat) (t : EvalState)
     (h : (invokeNeed step).runState s = (.ok none, t)) :
     (repeatDriver step ctx env name evalUnbounded (n + 1) cells).runState s =
       (.error (Error.notAnAlgorithm (invokingSlotRole .repeatBuiltin)), t) :=
-  ((repeat_trace_iff step ctx env name (n + 1) cells s t _).1 (.refused h)).1
+  (repeat_trace_iff step ctx env name (n + 1) cells s t (.error _)).1 (.refused h)
 
 end Rounds
 
@@ -232,26 +232,26 @@ def decls : List (Ident × Algorithm) :=
    ("Ap", alg ["v", "n"] [] [] [loopRepeat (.call (.param "v") [.num 1]) (.param "n")])]
 
 def program (rows : List Expr) : Expr := .algorithmExpr (algPrivate [] [] decls rows)
-def run (rows : List Expr) : Except Error Result := runResult (program rows)
+def run (rows : List Expr) : EvalOutcome Result := runResult (program rows)
 
 def ticks (rows : List Expr) : Option Nat :=
   match runResultWithState (program rows) with
   | .ok (_, s) => some s.tickCounter
-  | .error _ => none
+  | _ => none
 
-def valueIs (r : Except Error Result) (v : Result) : Bool :=
+def valueIs (r : EvalOutcome Result) (v : Result) : Bool :=
   match r with
   | .ok x => reprStr x == reprStr v
-  | .error _ => false
+  | _ => false
 
 def innermost : Error → Error
   | .withContext _ e => innermost e
   | e => e
 
-def failsWith (r : Except Error Result) (p : Error → Bool) : Bool :=
+def failsWith (r : EvalOutcome Result) (p : Error → Bool) : Bool :=
   match r with
   | .error e => p (innermost e)
-  | .ok _ => false
+  | _ => false
 
 def pair (a b : Int) : Result := .sequenceValue [.atom a, .atom b]
 
@@ -323,19 +323,19 @@ def entry (a : Algorithm) (n : Int) : Nat × ResolvedArgumentAlgorithm × Algori
   | (.ok (c, step, some invoked), s) => (c, step, invoked, s)
   | (_, s) => (0, { need := 0 }, a, s)
 
-def viaRepeat (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
+def viaRepeat (a : Algorithm) (n : Int) : EvalOutcome CountedResult × EvalState :=
   let (c, step, _, s) := entry a n
   (repeatAfterSetup evalUnbounded step stepCtx [] "S" 1 [(c, none)]).runState s
 
-def viaOneRound (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
+def viaOneRound (a : Algorithm) (n : Int) : EvalOutcome CountedResult × EvalState :=
   let (c, _, invoked, s) := entry a n
   oneRoundOutcome ((runNeedStepSlots invoked stepCtx [] [(c, none)] "S").runState s)
 
-def viaCall (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
+def viaCall (a : Algorithm) (n : Int) : EvalOutcome CountedResult × EvalState :=
   let (c, _, invoked, s) := entry a n
   (evalNeedUserSupply invoked [c] stepCtx []).runState s
 
-def viaStep (a : Algorithm) (n : Int) : Except Error (List Result) × EvalState :=
+def viaStep (a : Algorithm) (n : Int) : EvalOutcome (List Result) × EvalState :=
   let (c, _, invoked, s) := entry a n
   (runNeedStepSlots invoked stepCtx [] [(c, none)] "S").runState s
 
@@ -360,7 +360,7 @@ def viaStep (a : Algorithm) (n : Int) : Except Error (List Result) × EvalState 
 
 -- A row whose count is not a value boundary: a host-built Ready cell of count two. The loop's row
 -- rule splits it; the ordinary reader keeps one slot. Hence `RowBoundary`.
-def hostTwoCell : Except Error (List Result) × Except Error CountedResult :=
+def hostTwoCell : EvalOutcome (List Result) × EvalOutcome CountedResult :=
   let hostValue : CountedResult := (pair 1 2, 2)
   match (readyNeed hostValue).runState EvalState.empty with
   | (.ok c, s) =>
@@ -378,7 +378,7 @@ def hostTwoCell : Except Error (List Result) × Except Error CountedResult :=
 def publishedAfter (rows : List Expr) : Option Nat :=
   match runResultWithState (.algorithmExpr (algPrivate [] [] [("Zero", alg [] [] [] [.num 9])] rows)) with
   | .ok (_, s) => some s.zeroArgPropertyCache.length
-  | .error _ => none
+  | _ => none
 
 #guard publishedAfter [callN "Zero" []] == some 1
 #guard publishedAfter [loopRepeat (callN "Zero" []) (.num 1)] == some 0

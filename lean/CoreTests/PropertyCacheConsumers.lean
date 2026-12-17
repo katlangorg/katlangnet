@@ -77,13 +77,13 @@ def cacheRoot (out : List KatLang.Expr) : KatLang.Expr :=
 def contextsOpened (out : List KatLang.Expr) : Option Nat :=
   match runResultWithState (cacheRoot out) with
   | .ok (_, state) => some (state.nextBindingContext - 1)
-  | .error _ => none
+  | _ => none
 
 /-- The cache entries a SUCCESSFUL run stored under `name`. -/
 def entriesNamed (name : String) (out : List KatLang.Expr) : Option Nat :=
   match runResultWithState (cacheRoot out) with
   | .ok (_, state) => some (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == name)).length
-  | .error _ => none
+  | _ => none
 
 /-- Reading `name` and then consuming it through `consumer` opens exactly the
     contexts of the single read plus the consumer's `ownCalls` and one entry for
@@ -299,7 +299,7 @@ def localOnlyActivations (calls : Nat) : Option (Nat × Nat) :=
   | .ok (_, state) =>
       some (state.nextBindingContext - 1,
             (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == "P")).length)
-  | .error _ => none
+  | _ => none
 
 -- One activation: the Outer call plus P's body once; one P entry.
 #guard localOnlyActivations 1 == some (2, 1)
@@ -401,7 +401,7 @@ def q03Run (out : List KatLang.Expr) : Option (Result × Nat × Nat) :=
   | .ok (value, state) =>
       some (value, state.nextBindingContext - 1,
             (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == "Only")).length)
-  | .error _ => none
+  | _ => none
 
 -- `Only` accepts zero supplied arguments: the surface pass leaves its references
 -- unlifted, and the zero-argument demand law sends them through the cache.
@@ -456,7 +456,7 @@ def d2Run (owner : PropDef) (extra : List PropDef) (rows : List Expr) (name : Id
   match runResultWithState (.algorithmExpr root) with
   | .ok (value, state) =>
       some (value, (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == name)).length)
-  | .error _ => none
+  | _ => none
 
 def d2Call (receiver : Ident) : Expr := .dotCall (.resolve receiver) "Algorithm" (some [])
 
@@ -548,7 +548,7 @@ def d4Observe (extra : List PropDef) (aliasName : Ident) (rows : List Expr) : Op
              contexts := state.nextBindingContext,
              calleesCompleted := callees.map fun n =>
                match (state.needs[n]?).map (·.state) with | some (.completed (.ok _)) => true | _ => false }
-  | .error _ => none
+  | _ => none
 
 def d4Calls (name : Ident) (n : Nat) : List Expr := List.replicate n (.call (.resolve name) [])
 
@@ -657,7 +657,7 @@ def d1Run (program : Expr) (name : Ident) : Option (Result × Nat × Nat) :=
   | .ok (value, state) =>
       some (value, (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == name)).length,
         state.nextBindingContext - 1)
-  | .error _ => none
+  | _ => none
 
 /-- MIN: `F(k) = { ⏎ B = { ⏎ V = k * 1 ⏎ V ⏎ } ⏎ [0].map{ n + B }[0] + B.V ⏎ } ⏎ F(3)` -/
 def d1MIN : Expr :=
@@ -815,7 +815,7 @@ def q83MemberFirst : Expr :=
       value == .sequenceValue [.atom 1, .atom 2, .atom 2, .atom 1] &&
         entries.length == 3 && owner == declaring && called != declaring
     | _, _, _ => false
-  | .error _ => false
+  | _ => false
 
 end Q83
 

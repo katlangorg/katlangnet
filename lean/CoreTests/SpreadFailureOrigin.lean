@@ -46,13 +46,13 @@ def originInnermostError : Error → Error
 def originFailsSpreadOwn (frames : List String) (row : KatLang.Expr) : Bool :=
   match runResult (originRoot row) with
   | .error err => originContextFrames err == frames && (originInnermostError err matches .spreadMissingOutput)
-  | .ok _ => false
+  | _ => false
 
 /-- The run fails with exactly these frames around a NESTED missing output. -/
 def originFailsNested (frames : List String) (row : KatLang.Expr) : Bool :=
   match runResult (originRoot row) with
   | .error err => originContextFrames err == frames && (originInnermostError err matches .missingOutput .nested)
-  | .ok _ => false
+  | _ => false
 
 def originSucceedsEmpty (row : KatLang.Expr) : Bool :=
   match runResult (originRoot row) with

@@ -71,9 +71,9 @@ def callExpr : Expr := .call (.resolve "F") [.num 7, .sequenceSpread (.num 8)]
 /-- The plan cell 0 and the written call `F(7, 8*)` at 1. -/
 def s1 : EvalState := { needs := #[planCell, { suspension := .expression callExpr EvalCtx.empty [] }] }
 
-def viewProd (s : EvalState) : Except Error (List NeedSupply.Sourced) × EvalState :=
+def viewProd (s : EvalState) : EvalOutcome (List NeedSupply.Sourced) × EvalState :=
   (evalStep orc (.argumentViewCells 1)).runState s
-def viewPlan (s : EvalState) : Except Error (List NeedSupply.Sourced) × EvalState :=
+def viewPlan (s : EvalState) : EvalOutcome (List NeedSupply.Sourced) × EvalState :=
   (evalStep orc (shiftCall ι.site (.argumentViewCells 1))).runState (embed ι s)
 
 theorem view_outcome : (viewProd s1).1 = .ok [(2, some (.num 7)), (3, none)] := by rfl
@@ -86,9 +86,9 @@ theorem view_again_outcome : (viewProd (viewProd s1).2).1 = (viewProd s1).1 := b
 theorem view_again_plan_outcome : (viewPlan (viewProd s1).2).1 = (viewPlan s1).1 := by rfl
 theorem view_again_state : (viewPlan (viewProd s1).2).2 = embed ι (viewProd s1).2 := by rfl
 
-def viewBuiltinProd (b : Builtin) : Except Error CountedResult × EvalState :=
+def viewBuiltinProd (b : Builtin) : EvalOutcome CountedResult × EvalState :=
   (evalStep (evalStep orc) (.evalArgumentViewBuiltin b 1)).runState s1
-def viewBuiltinPlan (b : Builtin) : Except Error CountedResult × EvalState :=
+def viewBuiltinPlan (b : Builtin) : EvalOutcome CountedResult × EvalState :=
   (evalStep (evalStep orc) (shiftCall ι.site (.evalArgumentViewBuiltin b 1))).runState (embed ι s1)
 
 theorem view_builtin_outcomes :
@@ -104,9 +104,9 @@ theorem view_builtin_states :
 
 /-! ## Demand -/
 
-def demandProd (a : Nat) (s : EvalState) : Except Error CountedResult × EvalState :=
+def demandProd (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
   (evalStep orc (.demandNeedRecursive a)).runState s
-def demandPlan (a : Nat) (s : EvalState) : Except Error CountedResult × EvalState :=
+def demandPlan (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
   (evalStep orc (shiftCall ι.site (.demandNeedRecursive a))).runState (embed ι s)
 
 /-- The `.call` route: the dispatch receives cells 2 and 3, on the plan side 3 and 4. -/
@@ -179,9 +179,9 @@ def callbackCall (address : Nat) : EvalCall :=
   .expectPreparedSequenceBuiltinAlgorithmSuffixArg .reduceBuiltin
     ((sequenceBuiltinMetadata? .reduceBuiltin).getD {}).suffixArgs
     [.needAlgorithm address, .deferred { need := 1, value? := some (.atom 0) }] 0
-def callbackProd (address : Nat) : Except Error Algorithm × EvalState :=
+def callbackProd (address : Nat) : EvalOutcome Algorithm × EvalState :=
   (evalStep orc (callbackCall address)).runState sCol
-def callbackPlan (address : Nat) : Except Error Algorithm × EvalState :=
+def callbackPlan (address : Nat) : EvalOutcome Algorithm × EvalState :=
   (evalStep orc (shiftCall ι.site (callbackCall address))).runState (embed ι sCol)
 
 theorem callback_outcome : (callbackProd 2).1 = .ok alg ∧ (callbackPlan 2).1 = .ok alg := ⟨rfl, rfl⟩
@@ -191,8 +191,8 @@ theorem callback_state : (callbackProd 2).2 = sCol ∧ (callbackPlan 2).2 = embe
 
 def reduceCall : EvalCall := .evalReduceCounted [(.atom 1, 1), (.deferred 1, 1)] alg (2, none) EvalCtx.empty []
 
-def reduceProd : Except Error CountedResult × EvalState := (evalStep orc reduceCall).runState sCol
-def reducePlan : Except Error CountedResult × EvalState :=
+def reduceProd : EvalOutcome CountedResult × EvalState := (evalStep orc reduceCall).runState sCol
+def reducePlan : EvalOutcome CountedResult × EvalState :=
   (evalStep orc (shiftCall ι.site reduceCall)).runState (embed ι sCol)
 
 theorem reduce_outcome : reduceProd.1 = .ok (.atom 1, 1) ∧ reducePlan.1 = .ok (.atom 1, 1) := ⟨rfl, rfl⟩
@@ -212,13 +212,13 @@ def sAlg : EvalState :=
 def ιAlg : Insertion :=
   { base := 1, cells := [{ suspension := .expression linkEdge EvalCtx.empty [], invocation := .link }], plan := 0 }
 
-def algProd : Except Error CountedResult × EvalState := (evalStep (orcWith true) (.demandNeedRecursive 0)).runState sAlg
-def algPlan : Except Error CountedResult × EvalState :=
+def algProd : EvalOutcome CountedResult × EvalState := (evalStep (orcWith true) (.demandNeedRecursive 0)).runState sAlg
+def algPlan : EvalOutcome CountedResult × EvalState :=
   (evalStep (orcWith true) (shiftCall ιAlg.site (.demandNeedRecursive 0))).runState (embed ιAlg sAlg)
 
 theorem algorithm_outcome : algPlan.1 = algProd.1 := by rfl
 theorem algorithm_refused :
-    (match algProd.1 with | .error _ => true | .ok _ => false) = true ∧ algProd.1.isIncomplete = false := ⟨rfl, rfl⟩
+    (match algProd.1 with | .error _ => true | .ok _ | .incomplete => false) = true ∧ algProd.1.isIncomplete = false := ⟨rfl, rfl⟩
 theorem algorithm_sizes : algProd.2.needs.size = 4 ∧ algPlan.2.needs.size = 4 ∧
     (embed ιAlg algProd.2).needs.size = 5 := ⟨rfl, rfl, rfl⟩
 theorem algorithm_unrelated : algPlan.2 ≠ embed ιAlg algProd.2 := fun h => by

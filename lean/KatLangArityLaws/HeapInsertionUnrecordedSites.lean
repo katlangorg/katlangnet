@@ -97,6 +97,7 @@ theorem ValSafe.bind {α β : Type} {sel : β → Result} {m : EvalM α} {f : α
   rcases hm : m.runState s with ⟨_ | x, u⟩ <;> rw [hm] at h
   · cases h
   · exact hf x u y t h
+  · cases h
 
 theorem ValSafe.map {α β : Type} {sel : β → Result} {f : α → β} {m : EvalM α}
     (hm : ValSafe W (fun x => sel (f x)) m) : ValSafe W sel (f <$> m) := by
@@ -106,6 +107,7 @@ theorem ValSafe.map {α β : Type} {sel : β → Result} {f : α → β} {m : Ev
   · cases h
   · cases h
     exact hm s x _ hr
+  · cases h
 
 theorem ValSafe.bind_pure {α : Type} {sel : α → Result} {m : EvalM α} (hm : ValSafe W sel m) :
     ValSafe W id (m >>= fun x => pure (sel x)) := by
@@ -115,26 +117,28 @@ theorem ValSafe.bind_pure {α : Type} {sel : α → Result} {m : EvalM α} (hm :
   · cases h
   · cases h
     exact hm s x _ hr
+  · cases h
 
 /-- A missing output is marked nested; nothing else changes (`SupplyCorrespondence.nested_run`). -/
 theorem nested_runState {α : Type} (m : EvalM α) (s : EvalState) :
     (KatLang.withNestedMissingOutput m).runState s =
-      ((m.runState s).1.mapError Error.nestMissingOutput, (m.runState s).2) := by
+      (match m.runState s with
+       | (.ok value, t) => (.ok value, t)
+       | (.error err, t) => (.error err.nestMissingOutput, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [KatLang.withNestedMissingOutput, bind_run, evalAttempt_run]
   rcases m.runState s with ⟨out, t⟩
-  cases out with
-  | ok _ => rfl
-  | error err => cases err <;> rfl
+  cases out <;> rfl
 
 theorem ValSafe.withNestedMissingOutput {α : Type} {sel : α → Result} {m : EvalM α}
     (hm : ValSafe W sel m) : ValSafe W sel (KatLang.withNestedMissingOutput m) := by
   intro s y t h
   rw [nested_runState] at h
-  rcases hr : m.runState s with ⟨_ | x, u⟩ <;> rw [hr] at h
-  · simp only [Except.mapError] at h
-    cases h
+  rcases hr : m.runState s with ⟨_ | x | _, u⟩ <;> rw [hr] at h
+  · cases h
   · cases h
     exact hm s _ _ hr
+  · cases h
 
 end Values
 
@@ -154,6 +158,7 @@ theorem Disc.bind_safe {α β : Type} {sel : α → Result} {m : EvalM α} {f : 
   rcases hr : m.runState s with ⟨_ | x, t⟩ <;> rw [hr] at k
   · exact k
   · exact Records.trans k (hf x (hs s x t hr) t)
+  · exact k
 
 omit vac in
 /-- **THE DECODE**: a value that names only permitted plans decodes to a permitted plan, or fails with no
@@ -654,14 +659,17 @@ def answerNamesB (plan : Nat) : (c : EvalCall) → EvalState → Bool
     match ((evalUnbounded (.demandNeedRecursive a)).runState s).1 with
     | .ok v => namesB plan v.1
     | .error _ => false
+    | .incomplete => false
   | .evalCounted e ctx env, s =>
     match ((evalUnbounded (.evalCounted e ctx env)).runState s).1 with
     | .ok v => namesB plan v.1
     | .error _ => false
+    | .incomplete => false
   | .referenceReceiverValue t g ctx env, s =>
     match ((evalUnbounded (.referenceReceiverValue t g ctx env)).runState s).1 with
     | .ok v => namesB plan v
     | .error _ => false
+    | .incomplete => false
   | _, _ => false
 
 /-- **THE HAZARDS** of the plan cell: a request entered at `s` that decodes a reference to the plan from its
@@ -692,20 +700,20 @@ theorem names_of_namesB {plan : Nat} {v : Result} (h : namesB plan v = false) : 
   simp [namesB] at h
 
 theorem stop_false_of_avoiding {stop : EvalCall → EvalState → Bool} {n : Nat} {c : EvalCall} {s : EvalState}
-    {r : Except Error c.Ret × EvalState} (h : AvoidingDerives stop n c s r) : stop c s = false := by
+    {r : EvalOutcome c.Ret × EvalState} (h : AvoidingDerives stop n c s r) : stop c s = false := by
   cases h with
   | step _ _ _ _ _ hstop _ => exact hstop
 
 /-- An avoiding derivation's result is the production answer. -/
 theorem production_of_avoiding {stop : EvalCall → EvalState → Bool} {n : Nat} {c : EvalCall} {s : EvalState}
-    {r : Except Error c.Ret × EvalState} (h : AvoidingDerives stop n c s r) : (evalUnbounded c).runState s = r := by
+    {r : EvalOutcome c.Ret × EvalState} (h : AvoidingDerives stop n c s r) : (evalUnbounded c).runState s = r := by
   obtain ⟨hfuel, hcomp⟩ := (derives_iff_fuel n c s r).1 (avoidingDerives_derives h)
   exact ((production_completes_iff c s r).2 ⟨n, hfuel, hcomp⟩).1
 
 /-- **EVERY DERIVATION THAT AVOIDS THE HAZARDS KEEPS THE PLAN CELL PROTECTED.** At each node, the completed
     recursive answers are derivations that avoid the hazards too, so they are production answers that name
     no plan (each node's own entry is no hazard), and the node's arguments decode no reference to it. -/
-theorem avoiding_protects {plan n : Nat} {c : EvalCall} {s : EvalState} {r : Except Error c.Ret × EvalState}
+theorem avoiding_protects {plan n : Nat} {c : EvalCall} {s : EvalState} {r : EvalOutcome c.Ret × EvalState}
     (h : AvoidingDerives (hazardB plan) n c s r) : Protects plan s.needs r.2.needs := by
   induction h with
   | step n rec hrec c s hstop hc ih =>
@@ -715,7 +723,7 @@ theorem avoiding_protects {plan n : Nat} {c : EvalCall} {s : EvalState} {r : Exc
       rw [hi] at hinc
       cases hinc
     have hstay_off : ∀ c' s', ((rec c').runState s').1.isIncomplete = true →
-        (stay rec c').runState s' = (.error .fuelExhausted, s') := by
+        (stay rec c').runState s' = (.incomplete, s') := by
       intro c' s' hinc
       simp only [stay, hinc]
       rfl
@@ -763,7 +771,7 @@ theorem avoiding_protects {plan n : Nat} {c : EvalCall} {s : EvalState} {r : Exc
       simp only [hazardB, Bool.or_eq_false_iff, decodesArgB, hv] at hstop
       exact hstop.1
     have hkeep := evalStep_safe (stay rec) hdisc hsd hse hsr c hdec s
-    have hne : ((evalStep rec c).runState s).1 ≠ .error .fuelExhausted := fun he =>
+    have hne : ((evalStep rec c).runState s).1 ≠ .incomplete := fun he =>
       hc (normalize_of_incomplete _ s he)
     have hrun : (evalStep (stay rec) c).runState s = (evalStep rec c).runState s := by
       rw [← body_run, ← body_run]
@@ -874,7 +882,12 @@ theorem receiverRead_protects (plan : Nat) (receiver : Expr) (ctx : EvalCtx) (en
         exact Records.trans (R := Protects plan) k1 k2
       · rw [show readTail receiver ctx env none = .evalCounted receiver ctx env from rfl, hq] at k2
         exact Records.trans (R := Protects plan) k1 k2
+      · rw [show readTail receiver ctx env none = .evalCounted receiver ctx env from rfl, hq] at k2
+        exact Records.trans (R := Protects plan) k1 k2
     | some g => exact Records.trans (R := Protects plan) k1 k2
+  · have hr' : (evalUnbounded (.resolveDotReceiver? receiver ctx)).runState s = (.incomplete, t) := hr
+    rw [hr'] at k1
+    exact k1
 
 /-- The receiver read keeps `Unrecorded plan` under the same premises, from a demanded, unrecorded plan cell. -/
 theorem receiverRead_unrecorded {plan : Nat} (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)

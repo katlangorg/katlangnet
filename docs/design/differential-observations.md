@@ -366,7 +366,7 @@ slots hold the witness's three values, and none for the twin
 
 | State | C# | Lean | Guard |
 | --- | --- | --- | --- |
-| No observation | no expectation (`CachePublicationState.NotObserved`) | an unselected program has no observation expression; if an observed run is incomplete or still has an active owner, the observer returns `none` | no program guard for an unselected case; an observed case requires `some` |
+| No observation | no expectation (`CachePublicationState.NotObserved`) | an unselected program has no observation expression; if an observed run is incomplete (`EvalOutcome.incomplete`, whose empty state is no evidence) or still has an active owner, the observer returns `none` | no program guard for an unselected case; an observed case requires `some` |
 | Completed, empty cache | total 0 | `some []` | `cacheTotal … == some 0`, plus `cacheEntries … "N" == some 0` for a watched name |
 | Completed, with entries | total n > 0 | `some cache` | one `cacheEntries` guard per name and one `cacheTotal` guard |
 

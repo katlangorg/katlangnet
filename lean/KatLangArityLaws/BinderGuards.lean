@@ -35,49 +35,49 @@ def heap (cells : List NeedCell) : EvalState := { needs := cells.toArray }
 def readyHeap (values : List Result) : EvalState := heap (values.map readyCell)
 
 def run (k : NeedCapabilities EvalM) (patterns : List NeedPattern) (cells : List Nat) (s : EvalState)
-    (family : Bool := false) : Except Error (Option NeedEnv) × TraceState :=
+    (family : Bool := false) : EvalOutcome (Option NeedEnv) × TraceState :=
   runTrace (NeedBinder.bindPatterns (traced k) patterns cells family) ⟨s, []⟩
 
-def isOkSome : Except Error (Option NeedEnv) → Bool
+def isOkSome : EvalOutcome (Option NeedEnv) → Bool
   | .ok (some _) => true
   | _ => false
-def isOkNone : Except Error (Option NeedEnv) → Bool
+def isOkNone : EvalOutcome (Option NeedEnv) → Bool
   | .ok none => true
   | _ => false
-def bindingIs (expected : NeedEnv) : Except Error (Option NeedEnv) → Bool
+def bindingIs (expected : NeedEnv) : EvalOutcome (Option NeedEnv) → Bool
   | .ok (some env) => env == expected
   | _ => false
-def isDivByZero {α : Type} : Except Error α → Bool
+def isDivByZero {α : Type} : EvalOutcome α → Bool
   | .error .divByZero => true
   | _ => false
-def isArity {α : Type} (expected actual : Nat) : Except Error α → Bool
+def isArity {α : Type} (expected actual : Nat) : EvalOutcome α → Bool
   | .error (.arityMismatch e a) => e == expected && a == actual
   | _ => false
-def isRepeatedBadArity {α : Type} : Except Error α → Bool
+def isRepeatedBadArity {α : Type} : EvalOutcome α → Bool
   | .error (.withContext _ .badArity) => true
   | _ => false
-def isTypeMismatch {α : Type} : Except Error α → Bool
+def isTypeMismatch {α : Type} : EvalOutcome α → Bool
   | .error (.typeMismatch _) => true
   | _ => false
 /-- NEED-04's refusal of two different callable identities. -/
-def isIdentityMismatch {α : Type} : Except Error α → Bool
+def isIdentityMismatch {α : Type} : EvalOutcome α → Bool
   | .error (.typeMismatch message) => message == "Repeated bind equality requires the same callable identity"
   | _ => false
 /-- NEED-04's refusal of a callable identity mixed with a value-only contribution. -/
-def isMixMismatch {α : Type} : Except Error α → Bool
+def isMixMismatch {α : Type} : EvalOutcome α → Bool
   | .error (.typeMismatch message) =>
       message == "Repeated bind equality cannot mix a callable identity with a value"
   | _ => false
-def isIllegal {α : Type} : Except Error α → Bool
+def isIllegal {α : Type} : EvalOutcome α → Bool
   | .error (.illegalInEval _) => true
   | _ => false
-def isDemandCycle {α : Type} : Except Error α → Bool
+def isDemandCycle {α : Type} : EvalOutcome α → Bool
   | .error .demandCycle => true
   | _ => false
-def isNoMatch {α : Type} : Except Error α → Bool
+def isNoMatch {α : Type} : EvalOutcome α → Bool
   | .error (.noMatchingBranch _) => true
   | _ => false
-def isDuplicate {α : Type} : Except Error α → Bool
+def isDuplicate {α : Type} : EvalOutcome α → Bool
   | .error .duplicateBranchPattern => true
   | _ => false
 def suspendedAt (s : EvalState) (address : Nat) : Bool :=
@@ -337,7 +337,7 @@ def pairFamily : Algorithm := .conditional none []
 #guard let out := runFamily production pairFamily [0, 1] EvalCtx.empty [] (readyHeap [.atom 1, .atom 2])
   match out.1 with
   | .ok (_, next, _) => next.needEnv == [("a", 0)] && out.2.events == [.value 0, .value 1]
-  | .error _ => false
+  | _ => false
 
 /-- A VALUE channel that counts its invocations in `nextRuntimeDeclaration` and answers `1`. -/
 def countingValue : NeedCapabilities EvalM where
@@ -374,7 +374,7 @@ def activationHeap : EvalState := { (readyHeap [.atom 4]) with nextBindingContex
       && (out.2.semantic.lexicalActivations[0]?.map (·.needs)) == some [("n", 0)]
       && (out.2.semantic.lexicalActivations[0]?.map (·.bindingContext)) == some 41
       && out.2.events == [.value 0]
-  | .error _ => false
+  | _ => false
 
 /-! ## Through the production entry points themselves -/
 

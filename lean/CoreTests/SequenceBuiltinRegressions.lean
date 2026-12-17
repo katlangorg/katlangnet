@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -14,7 +14,7 @@ def test228 : Bool :=
   match runFlat (.call (resolve "count") [
     sequenceItems [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7]
   ]) with
-  | Except.ok [8] => true
+  | EvalOutcome.ok [8] => true
   | _ => false
 
 #guard test228
@@ -31,7 +31,7 @@ def test229 : Bool :=
       sequenceValueRange
     ]
   ])) with
-  | Except.ok (.sequenceValue [.bool true, .bool false]) => true
+  | EvalOutcome.ok (.sequenceValue [.bool true, .bool false]) => true
   | _ => false
 
 #guard test229
@@ -40,7 +40,7 @@ def test230 : Bool :=
   match runFlat (.call (resolve "order") [
     sequenceItems [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7]
   ]) with
-  | Except.ok [1, 2, 3, 3, 4, 4, 5, 7] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 4, 4, 5, 7] => true
   | _ => false
 
 #guard test230
@@ -61,7 +61,7 @@ def test230 : Bool :=
     ],
     .dotCall (.index (.resolve "Data") [.num 0]) "order" none
   ])) with
-  | Except.ok [5, 5, 1, 2, 4, 6, 7, 1, 2, 4, 6, 7] => true
+  | EvalOutcome.ok [5, 5, 1, 2, 4, 6, 7, 1, 2, 4, 6, 7] => true
   | _ => false
 
 #guard test231
@@ -99,7 +99,7 @@ def test232 : Bool :=
   ])) with
   -- Only the first report is kept; the exact-list result keeps it as one element,
   -- so the result is `[(7, 6, 4, 2, 1)]`.
-  | Except.ok (.listValue [.sequenceValue [.atom 7, .atom 6, .atom 4, .atom 2, .atom 1]]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [.atom 7, .atom 6, .atom 4, .atom 2, .atom 1]]) => true
   | _ => false
 
 #guard test232
@@ -119,7 +119,7 @@ def test233 : Bool :=
       .resolve "TakeFirst"
     ]
   ])) with
-  | Except.ok [7, 1] => true
+  | EvalOutcome.ok [7, 1] => true
   | _ => false
 
 #guard test233
@@ -141,7 +141,7 @@ def test234 : Bool :=
     .dotCall (.index (.resolve "Items") [.num 1]) "count" none,
     .dotCall (.resolve "Items") "map" (some [.resolve "CountItem"])
   ])) with
-  | Except.ok [2, 3, 3, 3, 3] => true
+  | EvalOutcome.ok [2, 3, 3, 3, 3] => true
   | _ => false
 
 #guard test234
@@ -171,7 +171,7 @@ def test235 : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [1, 7, 2] => true
+  | EvalOutcome.ok [1, 7, 2] => true
   | _ => false
 
 #guard test235
@@ -231,7 +231,7 @@ def test236 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [2, 3, 2, 7, 2327, 2327] => true
+  | EvalOutcome.ok [2, 3, 2, 7, 2327, 2327] => true
   | _ => false
 
 #guard test236
@@ -257,7 +257,7 @@ def test237 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [2, 2121, 2121] => true
+  | EvalOutcome.ok [2, 2121, 2121] => true
   | _ => false
 
 #guard test237
@@ -275,7 +275,7 @@ def test238 : Bool :=
       .capture [.num 0, .num 9, .num 8]
     ])
   ])) with
-  | Except.ok (.sequenceValue [.atom 2322, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 2322, .atom 2]) => true
   | _ => false
 
 #guard test238
@@ -307,7 +307,7 @@ def reduceCollectingAccumulatorCollectsTheOneAccumulatorValue : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok (.sequenceValue [.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3], .atom 4]) =>
+  | EvalOutcome.ok (.sequenceValue [.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3], .atom 4]) =>
       true
   | _ => false
 
@@ -321,7 +321,7 @@ def reduceScalarReducerBehaviorRemainsUnchanged : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard reduceScalarReducerBehaviorRemainsUnchanged
@@ -334,7 +334,7 @@ def reduceNonVariadicAccumulatorPreservesStructuralAccumulator : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3, .atom 4]) => true
   | _ => false
 
 #guard reduceNonVariadicAccumulatorPreservesStructuralAccumulator
@@ -391,7 +391,7 @@ def sequenceBuiltinDotCallCountSweep : Bool :=
     .dotCall data0 "count" none,
     .call (resolve "count") [data0]
   ])) with
-  | Except.ok [3, 3, 3, 3, 3, 3] => true
+  | EvalOutcome.ok [3, 3, 3, 3, 3, 3] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallCountSweep
@@ -410,7 +410,7 @@ def sequenceBuiltinDotCallContainsSweep : Bool :=
     .dotCall data0 "contains" (some [.num 2]),
     .call (resolve "contains") [data0, .num 2]
   ])) with
-  | Except.ok (.sequenceValue [.bool true, .bool true, .bool true, .bool false, .bool true, .bool true]) => true
+  | EvalOutcome.ok (.sequenceValue [.bool true, .bool true, .bool true, .bool false, .bool true, .bool true]) => true
   | _ => false
 
 #guard sequenceBuiltinDotCallContainsSweep
@@ -428,7 +428,7 @@ def sequenceBuiltinDotCallOrderSweep : Bool :=
     .dotCall data0 "orderDesc" none,
     .call (resolve "orderDesc") [data0]
   ])) with
-  | Except.ok [1, 2, 3, 3, 2, 1, 1, 2, 3, 1, 2, 3, 3, 2, 1, 3, 2, 1] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 2, 1, 1, 2, 3, 1, 2, 3, 3, 2, 1, 3, 2, 1] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallOrderSweep
@@ -440,7 +440,7 @@ def sequenceBuiltinDotCallOrderBoundarySweep : Bool :=
     ] [
       .call (resolve "order") [resolve "Values"]
     ])) with
-    | Except.ok [1, 2, 3] => true
+    | EvalOutcome.ok [1, 2, 3] => true
     | _ => false
   let orderDescValues :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -448,7 +448,7 @@ def sequenceBuiltinDotCallOrderBoundarySweep : Bool :=
     ] [
       .call (resolve "orderDesc") [resolve "Values"]
     ])) with
-    | Except.ok [3, 2, 1] => true
+    | EvalOutcome.ok [3, 2, 1] => true
     | _ => false
   let sequenceValueOrder :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -456,7 +456,7 @@ def sequenceBuiltinDotCallOrderBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "order" none
     ])) with
-    | Except.ok [1, 2, 3] => true
+    | EvalOutcome.ok [1, 2, 3] => true
     | _ => false
   let sequenceValueOrderDesc :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -464,7 +464,7 @@ def sequenceBuiltinDotCallOrderBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "orderDesc" none
     ])) with
-    | Except.ok [3, 2, 1] => true
+    | EvalOutcome.ok [3, 2, 1] => true
     | _ => false
   orderValues && orderDescValues && sequenceValueOrder && sequenceValueOrderDesc
 
@@ -483,7 +483,7 @@ def sequenceBuiltinDotCallFirstLastSweep : Bool :=
     .dotCall data0 "last" none,
     .call (resolve "last") [data0]
   ])) with
-  | Except.ok [5, 7, 9, 9, 7, 7] => true
+  | EvalOutcome.ok [5, 7, 9, 9, 7, 7] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallFirstLastSweep
@@ -497,7 +497,7 @@ def sequenceBuiltinDotCallFirstLastSequenceValueSweep : Bool :=
     .dotCall (resolve "SequenceValue") "last" none,
     .call (resolve "last") [resolve "SequenceValue"]
   ])) with
-  | Except.ok (.sequenceValue [
+  | EvalOutcome.ok (.sequenceValue [
       .atom 5,
       .atom 5,
       .atom 7,
@@ -517,7 +517,7 @@ def sequenceBuiltinDotCallDistinctSweep : Bool :=
     .dotCall data0 "distinct" none,
     .call (resolve "distinct") [data0]
   ])) with
-  | Except.ok [1, 2, 3, 1, 2, 3, 1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3, 1, 2, 3, 1, 2, 3] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallDistinctSweep
@@ -529,7 +529,7 @@ def sequenceBuiltinDotCallDistinctSequenceValueSweep : Bool :=
     .dotCall (resolve "SequenceValue") "distinct" none,
     .call (resolve "distinct") [resolve "SequenceValue"]
   ])) with
-  | Except.ok (.sequenceValue [
+  | EvalOutcome.ok (.sequenceValue [
       .listValue [.atom 1, .atom 2, .atom 3],
       .listValue [.atom 1, .atom 2, .atom 3]
     ]) => true
@@ -552,7 +552,7 @@ def sequenceBuiltinDotCallTakeSkipSweep : Bool :=
     .dotCall data0 "skip" (some [.num 2]),
     .call (resolve "skip") [data0, .num 2]
   ])) with
-  | Except.ok [1, 2, 1, 2, 2, 3, 2, 3, 7, 6, 7, 6, 4, 2, 1, 4, 2, 1] => true
+  | EvalOutcome.ok [1, 2, 1, 2, 2, 3, 2, 3, 7, 6, 7, 6, 4, 2, 1, 4, 2, 1] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallTakeSkipSweep
@@ -565,7 +565,7 @@ def sequenceBuiltinDotCallTakeSkipSequenceValueSweep : Bool :=
       .dotCall (resolve "SequenceValue") "take" (some [.num 2]),
       .call (resolve "take") [resolve "SequenceValue", .num 2]
     ])) with
-    | Except.ok (.sequenceValue [
+    | EvalOutcome.ok (.sequenceValue [
         .listValue [.atom 1, .atom 2],
         .listValue [.atom 1, .atom 2]
       ]) => true
@@ -576,7 +576,7 @@ def sequenceBuiltinDotCallTakeSkipSequenceValueSweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "skip" (some [.num 1])
     ])) with
-    | Except.ok [2, 3] => true
+    | EvalOutcome.ok [2, 3] => true
     | _ => false
   let skipPlainOk :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -584,7 +584,7 @@ def sequenceBuiltinDotCallTakeSkipSequenceValueSweep : Bool :=
     ] [
       .call (resolve "skip") [resolve "SequenceValue", .num 1]
     ])) with
-    | Except.ok [2, 3] => true
+    | EvalOutcome.ok [2, 3] => true
     | _ => false
   takeOk && skipDotOk && skipPlainOk
 
@@ -598,7 +598,7 @@ def sequenceBuiltinDotCallNamedReceiverBoundarySweep : Bool :=
       .dotCall (resolve "A") "take" (some [.num 2]),
       .dotCall (resolve "A") "count" none
     ])) with
-    | Except.ok [1, 2, 3] => true
+    | EvalOutcome.ok [1, 2, 3] => true
     | _ => false
   let namedSequenceValue :=
     match runResult (.algorithmExpr (algPrivate [] [] [
@@ -607,7 +607,7 @@ def sequenceBuiltinDotCallNamedReceiverBoundarySweep : Bool :=
       .dotCall (resolve "A") "take" (some [.num 2]),
       .dotCall (resolve "A") "count" none
     ])) with
-    | Except.ok (.sequenceValue [.listValue [.atom 1, .atom 2], .atom 3]) => true
+    | EvalOutcome.ok (.sequenceValue [.listValue [.atom 1, .atom 2], .atom 3]) => true
     | _ => false
   let spread :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -615,7 +615,7 @@ def sequenceBuiltinDotCallNamedReceiverBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "A") "take" (some [.num 2])
     ])) with
-    | Except.ok [1, 2] => true
+    | EvalOutcome.ok [1, 2] => true
     | _ => false
   namedMulti && namedSequenceValue && spread
 
@@ -631,7 +631,7 @@ def sequenceBuiltinDotCallUserAndConditionalReceiverBoundarySweep : Bool :=
       .dotCall (.call (resolve "F") [.num 1]) "take" (some [.num 2]),
       .dotCall (.call (resolve "G") [.num 1]) "count" none
     ])) with
-    | Except.ok [3, 1, 2, 3] => true
+    | EvalOutcome.ok [3, 1, 2, 3] => true
     | _ => false
   let conditional :=
     let chooseMulti : Algorithm :=
@@ -651,7 +651,7 @@ def sequenceBuiltinDotCallUserAndConditionalReceiverBoundarySweep : Bool :=
       .dotCall (.call (resolve "ChooseMulti") [.num 1]) "take" (some [.num 2]),
       .dotCall (.call (resolve "ChooseSequenceValue") [.num 1]) "count" none
     ])) with
-    | Except.ok [1, 2, 3] => true
+    | EvalOutcome.ok [1, 2, 3] => true
     | _ => false
   userCall && conditional
 
@@ -680,7 +680,7 @@ def sequenceBuiltinDotCallInlineReceiverSweep : Bool :=
     .dotCall (dotSweepSequenceValueExpr [1, 2, 3, 4]) "filter" (some [resolve "IsLarge"]),
     .dotCall (dotSweepSequenceValueExpr [1, 2, 3]) "reduce" (some [resolve "Add", .num 0])
   ])) with
-  | Except.ok [3, 1, 2, 3, 5, 7, 1, 2, 3, 1, 2, 2, 3, 4, 10, 11, 7, 2, 3, 4, 2, 3, 4, 6] => true
+  | EvalOutcome.ok [3, 1, 2, 3, 5, 7, 1, 2, 3, 1, 2, 2, 3, 4, 10, 11, 7, 2, 3, 4, 2, 3, 4, 6] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallInlineReceiverSweep
@@ -704,7 +704,7 @@ def sequenceBuiltinDotCallNumericAggregationSweep : Bool :=
     .dotCall data0 "max" none,
     .call (resolve "max") [data0]
   ])) with
-  | Except.ok [6, 2, 1, 3, 6, 6, 2, 2, 1, 1, 3, 3] => true
+  | EvalOutcome.ok [6, 2, 1, 3, 6, 6, 2, 2, 1, 1, 3, 3] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallNumericAggregationSweep
@@ -716,7 +716,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .call (resolve "sum") [resolve "Values"]
     ])) with
-    | Except.ok [6] => true
+    | EvalOutcome.ok [6] => true
     | _ => false
   let sumSequenceValue :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -724,7 +724,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "sum" none
     ])) with
-    | Except.ok [6] => true
+    | EvalOutcome.ok [6] => true
     | _ => false
   let avgValues :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -732,7 +732,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .call (resolve "avg") [resolve "Values"]
     ])) with
-    | Except.ok [2] => true
+    | EvalOutcome.ok [2] => true
     | _ => false
   let avgSequenceValue :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -740,7 +740,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "avg" none
     ])) with
-    | Except.ok [2] => true
+    | EvalOutcome.ok [2] => true
     | _ => false
   let minValues :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -748,7 +748,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .call (resolve "min") [resolve "Values"]
     ])) with
-    | Except.ok [1] => true
+    | EvalOutcome.ok [1] => true
     | _ => false
   let minSequenceValue :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -756,7 +756,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "min" none
     ])) with
-    | Except.ok [1] => true
+    | EvalOutcome.ok [1] => true
     | _ => false
   let maxValues :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -764,7 +764,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .call (resolve "max") [resolve "Values"]
     ])) with
-    | Except.ok [3] => true
+    | EvalOutcome.ok [3] => true
     | _ => false
   let maxSequenceValue :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -772,7 +772,7 @@ def sequenceBuiltinDotCallNumericAggregationBoundarySweep : Bool :=
     ] [
       .dotCall (resolve "SequenceValue") "max" none
     ])) with
-    | Except.ok [3] => true
+    | EvalOutcome.ok [3] => true
     | _ => false
   sumValues && sumSequenceValue && avgValues && avgSequenceValue && minValues && minSequenceValue && maxValues && maxSequenceValue
 
@@ -794,7 +794,7 @@ def sequenceBuiltinDotCallMapSweep : Bool :=
     .dotCall data0 "map" (some [resolve "AddOne"]),
     .call (resolve "map") [data0, resolve "AddOne"]
   ])) with
-  | Except.ok [3, 1, 3, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 2, 3, 4] => true
+  | EvalOutcome.ok [3, 1, 3, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 2, 3, 4] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallMapSweep
@@ -815,7 +815,7 @@ def sequenceBuiltinDotCallFilterSweep : Bool :=
     .dotCall (.dotCall data0 "filter" (some [resolve "IsLarge"])) "count" none,
     .dotCall (.call (resolve "filter") [data0, resolve "IsLarge"]) "count" none
   ])) with
-  | Except.ok [2, 2, 0, 0, 2, 2] => true
+  | EvalOutcome.ok [2, 2, 0, 0, 2, 2] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallFilterSweep
@@ -836,7 +836,7 @@ def sequenceBuiltinDotCallReduceSweep : Bool :=
     .dotCall data0 "reduce" (some [resolve "Add", .num 0]),
     .call (resolve "reduce") [data0, resolve "Add", .num 0]
   ])) with
-  | Except.ok [4, 4, 3, 3, 6, 6] => true
+  | EvalOutcome.ok [4, 4, 3, 3, 6, 6] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallReduceSweep

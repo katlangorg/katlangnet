@@ -129,7 +129,7 @@ def decls : List (Ident × Algorithm) :=
 def root : Algorithm := algPrivate [] [] decls []
 def ctx : EvalCtx := preludeCtx root
 
-def same {α : Type} [Repr α] (x y : Except Error α × EvalState) : Bool :=
+def same {α : Type} [Repr α] (x y : EvalOutcome α × EvalState) : Bool :=
   reprStr x.1 == reprStr y.1 && reprStr x.2 == reprStr y.2
 
 /-- The reached state after supplying `src` as a fresh cell, and its address. -/
@@ -139,7 +139,7 @@ def supplied (src : Expr) : Option (Nat × EvalState) :=
   | _ => none
 
 /-- A whole program over the same declarations, through the public run. -/
-def run (rows : List Expr) : Except Error Result := runResult (.algorithmExpr (algPrivate [] [] decls rows))
+def run (rows : List Expr) : EvalOutcome Result := runResult (.algorithmExpr (algPrivate [] [] decls rows))
 
 /-! ## The member route: `member_bridge` and its receiver and origin premises -/
 
@@ -399,7 +399,7 @@ def algorithmHeapDiffers : Bool :=
     | some (shape, .algorithm, x) =>
       let planned := (ordinaryCall productionPlanRoute a shape .algorithm).runState x
       let produced := (reCountValueBoundary <$> evalCounted src ctx []).runState x
-      let expected : Except Error CountedResult := .ok (.atom 0, 1)
+      let expected : EvalOutcome CountedResult := .ok (.atom 0, 1)
       reprStr planned.1 == reprStr expected && reprStr produced.1 == reprStr expected &&
         planned.2.needs.size == produced.2.needs.size + 2 &&
         ((planned.2.needs[a]?).bind NeedCell.callee).isSome &&
@@ -464,8 +464,8 @@ def declsFor (plan : Expr) : List (Ident × Algorithm) :=
 structure Sides where
   a : Nat
   entry : EvalState
-  planned : Except Error CountedResult × EvalState
-  produced : Except Error CountedResult × EvalState
+  planned : EvalOutcome CountedResult × EvalState
+  produced : EvalOutcome CountedResult × EvalState
 
 /-- The plan's `ordinaryCall` and the production evaluation of the same written call, both from the
     flight state of the reached cell holding `plan` — a suspended, fresh, unrouted cell whose flight
@@ -485,12 +485,12 @@ def sides (plan : Expr) : Option Sides :=
       | _, _ => none
 
 /-- A run that COMPLETES with the single atom `v` after `ticks` executions of `tick()`. -/
-def completesWith (r : Except Error CountedResult × EvalState) (v : Int) (ticks : Nat) : Bool :=
+def completesWith (r : EvalOutcome CountedResult × EvalState) (v : Int) (ticks : Nat) : Bool :=
   (match r.1 with
    | .ok (.atom n, 1) => n == v
    | _ => false) && r.2.tickCounter == ticks
 
-def calleeOf (t : Sides) (r : Except Error CountedResult × EvalState) : Option Nat :=
+def calleeOf (t : Sides) (r : EvalOutcome CountedResult × EvalState) : Option Nat :=
   (r.2.needs[t.a]?).bind NeedCell.callee
 
 /-- `<self>.Algorithm(7) + tick()`: observes the plan's own callee record, then reads the counter. -/
@@ -680,7 +680,7 @@ def receiverMemoAt (src : Expr) (succeeds : Bool) : Bool :=
     match flight s a with
     | some (shape, .algorithm, x) =>
       let run := (withCtx shape.ctxMsg (NeedPlan.calleeCell productionPlanRoute.classify a >>= plannedCallee)).runState x
-      (match run.1 with | .ok _ => succeeds | .error _ => !succeeds) &&
+      (match run.1 with | .ok _ => succeeds | .error _ => !succeeds | .incomplete => false) &&
       (match (run.2.needs[a]?).bind NeedCell.callee with
        | some l =>
          match run.2.needs[l]? with
@@ -749,9 +749,10 @@ def paramReceiverAt (arg : Expr) : Bool :=
 /-! #### Whole programs: the three consumers of the plan, and the receiver's demand count -/
 
 /-- The whole structured failure of a program, frames first, with the missing-output origin. -/
-def failureShape : Except Error Result → List String
+def failureShape : EvalOutcome Result → List String
   | .ok _ => ["ok"]
   | .error e => go e
+  | .incomplete => ["incomplete"]
 where
   go : Error → List String
     | .withContext c inner => c :: go inner

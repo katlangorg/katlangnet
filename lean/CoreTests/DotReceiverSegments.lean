@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -24,9 +24,9 @@ open KatLang (Pattern CondBranch)
 -- guards below pin the dotted spelling against its written rewrite for every
 -- callee shape (fixed, collecting, prefix/collector/suffix, patterned).
 
-def expectInnermostTypeMismatch (result : Except Error (List Int)) : Bool :=
+def expectInnermostTypeMismatch (result : EvalOutcome (List Int)) : Bool :=
   match result with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 -- NItems(*values) = values.count
@@ -53,7 +53,7 @@ def multiOutputValuesReceiverProp : Prod String Algorithm :=
   ("Values", alg [] [] [] [.num 10, .num 20])
 
 def runReceiverSymmetryCase (receiverProp calleeProp : Prod String Algorithm)
-    (out : KatLang.Expr) : Except Error (List Int) :=
+    (out : KatLang.Expr) : EvalOutcome (List Int) :=
   runFlat (.algorithmExpr (algPrivate [] [] [receiverProp, calleeProp] [out]))
 
 -- Pair normalizes to the two-item sequence it contains; the dotted receiver
@@ -196,7 +196,7 @@ def spreadReceiverWithSuffixArgSuppliesSlots : Bool :=
   let callee := ("SumPlusLast", receiverSymmetrySumAlg)
   let rejectsElement (out : KatLang.Expr) : Bool :=
     match runReceiverSymmetryCase multiOutputValuesReceiverProp callee out with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   expectFlat (runReceiverSymmetryCase multiOutputValuesReceiverProp callee
     (.dotCall (sequenceSpread (resolve "Values")) "SumPlusLast" (some [.num 5]))) [35] &&
@@ -264,7 +264,7 @@ def dotReceiverMeanIntegerTwin : Bool :=
   ] [
     .dotCall (.capture [.num 1, .num 2, .num 3]) "Mean" none
   ])) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false)
 
 #guard dotReceiverMeanIntegerTwin
@@ -274,7 +274,7 @@ def dotReceiverCollectAlg : Algorithm :=
     .param "items"
   ]
 
-def runDotReceiverCollect (receiver : KatLang.Expr) : Except Error Result :=
+def runDotReceiverCollect (receiver : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("Collect", dotReceiverCollectAlg),
     ("Values", alg [] [] [] [.num 1, .num 2, .num 3]),
@@ -283,7 +283,7 @@ def runDotReceiverCollect (receiver : KatLang.Expr) : Except Error Result :=
     .dotCall receiver "Collect" none
   ]))
 
-def runWrittenCollect (argument : KatLang.Expr) : Except Error Result :=
+def runWrittenCollect (argument : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("Collect", dotReceiverCollectAlg),
     ("Values", alg [] [] [] [.num 1, .num 2, .num 3]),
@@ -295,10 +295,10 @@ def runWrittenCollect (argument : KatLang.Expr) : Except Error Result :=
 -- The dotted receiver collects exactly what the written argument collects.
 def expectCollectResult (receiver : KatLang.Expr) (expected : Result) : Bool :=
   (match runDotReceiverCollect receiver with
-   | Except.ok value => reprStr value == reprStr expected
+   | EvalOutcome.ok value => reprStr value == reprStr expected
    | _ => false) &&
   (match runWrittenCollect receiver with
-   | Except.ok value => reprStr value == reprStr expected
+   | EvalOutcome.ok value => reprStr value == reprStr expected
    | _ => false) &&
   -- Pin execution and emitted count, not only argument-helper equality.
   ([.dotCall receiver "Collect" none,
@@ -308,7 +308,7 @@ def expectCollectResult (receiver : KatLang.Expr) (expected : Result) : Bool :=
         ("Values", alg [] [] [] [.num 1, .num 2, .num 3]),
         ("E", alg [] [] [] [.emptySequence 1])
       ] [out])) with
-      | Except.ok (value, count) => reprStr value == reprStr expected && count == 1
+      | EvalOutcome.ok (value, count) => reprStr value == reprStr expected && count == 1
       | _ => false)
 
 -- Boundary and cardinality matrix of the rule. Every unspread receiver is ONE
@@ -366,11 +366,11 @@ def dotReceiverCollectBoundaryMatrix : Bool :=
 def dotReceiverGroupedAndSpreadDifferForSequenceAndList : Bool :=
   (match runDotReceiverCollect (.capture [.num 1, .num 2]),
          runDotReceiverCollect (sequenceSpread (.capture [.num 1, .num 2])) with
-   | Except.ok grouped, Except.ok spread => reprStr grouped != reprStr spread
+   | EvalOutcome.ok grouped, EvalOutcome.ok spread => reprStr grouped != reprStr spread
    | _, _ => false) &&
   (match runDotReceiverCollect (.listLiteral [.num 1, .num 2]),
          runDotReceiverCollect (sequenceSpread (.listLiteral [.num 1, .num 2])) with
-   | Except.ok grouped, Except.ok spread => reprStr grouped != reprStr spread
+   | EvalOutcome.ok grouped, EvalOutcome.ok spread => reprStr grouped != reprStr spread
    | _, _ => false)
 
 #guard dotReceiverGroupedAndSpreadDifferForSequenceAndList
@@ -391,7 +391,7 @@ def expectPrefixSuffixResult (out : KatLang.Expr) (expected : Result) : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [
     ("F", dotReceiverPrefixSuffixAlg)
   ] [out])) with
-  | Except.ok value => reprStr value == reprStr expected
+  | EvalOutcome.ok value => reprStr value == reprStr expected
   | _ => false
 
 def dotReceiverFixedPrefixBindsValue : Bool :=
@@ -440,7 +440,7 @@ def expectSuffixResult (calleeName : String) (out : KatLang.Expr) (expected : Re
   match runResult (.algorithmExpr (algPrivate [] [] [
     (calleeName, dotReceiverSuffixAlg)
   ] [out])) with
-  | Except.ok value => reprStr value == reprStr expected
+  | EvalOutcome.ok value => reprStr value == reprStr expected
   | _ => false
 
 def dotReceiverSuffixTakesReceiverWhole : Bool :=
@@ -508,7 +508,7 @@ def expectNestedPatternResult (out : KatLang.Expr) : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [
     ("F", dotReceiverNestedPatternAlg)
   ] [out])) with
-  | Except.ok value =>
+  | EvalOutcome.ok value =>
       reprStr value ==
         reprStr (Result.sequenceValue [.atom 1, .listValue [.atom 2, .atom 3], .atom 4])
   | _ => false

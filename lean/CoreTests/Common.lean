@@ -5,7 +5,7 @@ import KatLang
 --------------------------------------------------------------------------------
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 
 def sequenceConstruct (left right : KatLang.Expr) : KatLang.Expr :=
   .sequenceConstruct left right
@@ -144,14 +144,14 @@ def evenPredicateAlg19d : Algorithm :=
       (.num 0)
   ]
 
-def expectFlat (result : Except Error (List Int)) (expected : List Int) : Bool :=
+def expectFlat (result : KatLang.EvalOutcome (List Int)) (expected : List Int) : Bool :=
   match result with
-  | Except.ok values => values == expected
+  | .ok values => values == expected
   | _ => false
 
-def expectInnermostArityMismatch (expected actual : Nat) (result : Except Error (List Int)) : Bool :=
+def expectInnermostArityMismatch (expected actual : Nat) (result : KatLang.EvalOutcome (List Int)) : Bool :=
   match result with
-  | Except.error err => innermostIsArityMismatch expected actual err
+  | .error err => innermostIsArityMismatch expected actual err
   | _ => false
 
 /-- `runResult e` produced exactly the Boolean value `expected`. Booleans are
@@ -160,15 +160,15 @@ def expectInnermostArityMismatch (expected actual : Nat) (result : Except Error 
     structured result instead. -/
 def evaluatesToBool (e : KatLang.Expr) (expected : Bool) : Bool :=
   match runResult e with
-  | Except.ok (.bool value) => value == expected
+  | .ok (.bool value) => value == expected
   | _ => false
 
 /-- `runResult e` produced exactly the Boolean values `expected`: a lone
     Boolean for one value, otherwise the sequence value of the output rows. -/
 def evaluatesToBools (e : KatLang.Expr) (expected : List Bool) : Bool :=
   match runResult e with
-  | Except.ok (.bool value) => expected == [value]
-  | Except.ok (.sequenceValue items) => items == expected.map Result.bool
+  | .ok (.bool value) => expected == [value]
+  | .ok (.sequenceValue items) => items == expected.map Result.bool
   | _ => false
 
 /-- The innermost error is the ONE Boolean-requirement rejection
@@ -212,7 +212,7 @@ def countedRootStep (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs) :
     4. the run result boundary `exportRunValue` refuses a value that holds a call reference.
     `CoreTests/RootInputRows.lean` § 8 pins these steps against the raw runner. -/
 def runCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
-    Except KatLang.Error KatLang.CountedResult :=
+    KatLang.EvalOutcome KatLang.CountedResult :=
   KatLang.runEvalM (KatLang.withAdmittedProgram e fun e => do
     let counted <- countedRootStep e rootRows
     let value <- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst
@@ -225,7 +225,7 @@ def runCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []
     identification (`identifyPropertyExpr`), admission (`validateExplicitParamOutputInvariantExpr`)
     and the run result boundary (`exportRunValue`), so a call reference can reach the guard. -/
 def runRawCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
-    Except KatLang.Error KatLang.CountedResult :=
+    KatLang.EvalOutcome KatLang.CountedResult :=
   KatLang.runEvalM (do
     let counted <- countedRootStep e rootRows
     pure (<- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst, counted.snd))

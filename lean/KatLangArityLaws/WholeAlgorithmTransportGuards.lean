@@ -39,10 +39,10 @@ def holderDecls : List (Ident × Algorithm) :=
    ("RA", alg [] [] [] [callN "Capture" [callN "A" [.num 3]]]),
    ("RF", alg [] [] [] [callN "Capture" [.dotCall (.resolve "B") "F" (some [.num 3])]])]
 
-def isUnknownName (r : Except Error Result) (name : Ident) : Bool :=
+def isUnknownName (r : EvalOutcome Result) (name : Ident) : Bool :=
   match r with
   | .error e => match innermost e with | .unknownName n => n == name | _ => false
-  | .ok _ => false
+  | _ => false
 
 /-! ## The holder: invocation forwards, structure stays -/
 
@@ -118,7 +118,7 @@ def lazyDecls : List (Ident × Algorithm) :=
 
 /-! ## OD-E: VALUE delegation owns no entry; an explicit call publishes under the TARGET -/
 
-def stateOf (decls : List (Ident × Algorithm)) (rows : List Expr) : Except Error Result × EvalState :=
+def stateOf (decls : List (Ident × Algorithm)) (rows : List Expr) : EvalOutcome Result × EvalState :=
   (runResultM (program (extra ++ decls) rows)).runState EvalState.empty
 
 def entriesOf (state : EvalState) (name : Ident) : Nat :=
@@ -157,7 +157,7 @@ def openDecls : List (Ident × Algorithm) :=
 -- `open AQ, LibQ2`: two providers exporting KQ stay ambiguous.
 #guard match run openDecls [.resolve "P2"] with
   | .error e => match innermost e with | .ambiguousOpen _ _ => true | _ => false
-  | .ok _ => false
+  | _ => false
 -- A carrier opens only its own public declarations (`{LibQ}` does not expose KQ).
 #guard valueIs (run openDecls [.resolve "P3"]) (.atom 5)
 #guard isUnknownName (run openDecls [.resolve "P4"]) "KQ"

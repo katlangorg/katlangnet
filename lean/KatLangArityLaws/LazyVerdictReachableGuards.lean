@@ -95,7 +95,7 @@ def censusWF (props : List (String × Algorithm)) (rows : List Expr) (value : Re
   match runResultWithState (.algorithmExpr (algPrivate [] [] props rows)) with
   | .ok (v, s) =>
     v == value && heapWF s && (heapVerdicts s).eraseDups.length == checked && (verdictMemos s).all isVerdict
-  | .error _ => false
+  | _ => false
 
 def call (name : String) (args : List Expr) : Expr := .call (.resolve name) args
 
@@ -188,10 +188,10 @@ def junkCell : Bool :=
 
 -- The public run refuses the program at admission with the filter verdict step's diagnostic and the entry state.
 #guard reprStr ((runResultM reduceJunk).runState EvalState.empty) ==
-  reprStr ((Except.error (.illegalInEval internalFilterVerdictMessage) : Except Error Result), EvalState.empty)
+  reprStr ((EvalOutcome.error (.illegalInEval internalFilterVerdictMessage) : EvalOutcome Result), EvalState.empty)
 -- The production run fails at the step's arity gate; the heap keeps the malformed verdict application, which no
 -- stored value names and which the census forms reject.
-#guard (match (junkRun.runState EvalState.empty).1 with | .error _ => true | .ok _ => false)
+#guard (match (junkRun.runState EvalState.empty).1 with | .error _ => true | .ok _ | .incomplete => false)
 #guard junkCell
 #guard !wfCheck junkState (junkState.needs.size + 1) 6
 #guard !(heapVerdicts junkState).contains 6
@@ -206,7 +206,7 @@ def forged : EvalState := ((readyNeed (.pendingList [(0, 1)], 1)).runState hostH
 #guard !heapWF forged
 #guard heapVerdicts forged == [1]
 #guard reprStr ((demandNeedRecursive 1).runState forged).1 ==
-  reprStr (Except.ok (Result.atom 5, 1) : Except Error CountedResult)
+  reprStr (EvalOutcome.ok (Result.atom 5, 1) : EvalOutcome CountedResult)
 
 /-! ## Axiom audit -/
 

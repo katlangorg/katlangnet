@@ -46,6 +46,7 @@ theorem SoundI.bind_assoc {α β γ : Type} {P : Array NeedCell → Prop} {m : E
   cases o with
   | error e => rfl
   | ok x => dsimp only; rw [EvalM.bind_runState]
+  | incomplete => rfl
 
 theorem SoundI.map_bind {α β γ : Type} {P : Array NeedCell → Prop} {m : EvalM α} {g : α → β}
     {f : β → EvalM γ} {Q : γ → Array NeedCell → Prop}

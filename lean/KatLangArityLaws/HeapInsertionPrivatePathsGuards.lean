@@ -121,8 +121,8 @@ def nestedRecords (base : Nat) : List PathCell :=
 
 /-- The flight of `target.Algorithm(0)`, production's run, the plan's run and the final insertion. -/
 def runsAt (target : Expr) :
-    Option (Nat × NeedPlan.CallShape × EvalState × (Except Error CountedResult × EvalState) ×
-      (Except Error CountedResult × EvalState)) :=
+    Option (Nat × NeedPlan.CallShape × EvalState × (EvalOutcome CountedResult × EvalState) ×
+      (EvalOutcome CountedResult × EvalState)) :=
   let src := algoCall target [.num 0]
   match supplied src with
   | none => none
@@ -179,9 +179,9 @@ def witnessContracts : Bool :=
       let tail := (algorithmOfValue v (some shape.args) shape.caller shape.values).runState so
       let shiftedTail := (algorithmOfValue (shiftResult σ v) (some shape.args) shape.caller shape.values).runState
         (embed tailSite so)
-      reprStr p == reprStr (Except.ok (shiftResult σ v) : Except Error Result) &&
+      reprStr p == reprStr (EvalOutcome.ok (shiftResult σ v) : EvalOutcome Result) &&
         differing sp (embed ι so) == [10] && insertedPathsB ι (nestedRecords 1) sp so &&
-        same shiftedTail (shiftExcept (shiftCounted σ) tail.1, embed tailSite tail.2)
+        same shiftedTail (shiftOutcome (shiftCounted σ) tail.1, embed tailSite tail.2)
     | _ => false
   | none => false
 
@@ -195,7 +195,7 @@ def witnessEntries : Bool :=
   | some (_, _, x, produced, _) =>
     let call := EvalCall.evalCounted (algoCall nestedEq [.num 0]) ctx []
     let replayAt := fun stop => ((KatLang.BreakpointReplay.openBreakAt stop 100 call).runState x).1
-    let stops := fun stop => reprStr (replayAt stop) == reprStr (Except.error Error.fuelExhausted : Except Error CountedResult)
+    let stops := fun stop => reprStr (replayAt stop) == reprStr (.incomplete : EvalOutcome CountedResult)
     !stops (fun _ _ => false) && reprStr (replayAt (fun _ _ => false)) == reprStr produced.1 &&
       (nestedRecords 1).all fun r =>
         let matchesAt := fun (s : EvalState) (st : NeedState) =>
@@ -249,7 +249,7 @@ def flatControl : Bool :=
 
 /-- `PlanAlgorithmBridgeGuards.coreAt` using the specified records at the receiver exit, tail and final comparison. -/
 def coreAtPaths (S : List PathCell) (a : Nat) (shape : NeedPlan.CallShape) (receiver : Expr) (x : EvalState)
-    (produced : Except Error CountedResult × EvalState) : Bool :=
+    (produced : EvalOutcome CountedResult × EvalState) : Bool :=
   let k := x.needs.size
   let σ : Site := ⟨k, 2⟩
   let read := (invocationReceiverValue receiver shape.caller shape.values).runState x
@@ -265,7 +265,7 @@ def coreAtPaths (S : List PathCell) (a : Nat) (shape : NeedPlan.CallShape) (rece
   (let ι₃ := planInsertion k a shape.callee shape.caller shape.values .evaluating
    let readPlan := (invocationReceiverValue receiver shape.caller shape.values).runState
      (embedPaths ι₃ [] x)
-   reprStr readPlan.1 == reprStr (shiftExcept (shiftResult σ) read.1) &&
+   reprStr readPlan.1 == reprStr (shiftOutcome (shiftResult σ) read.1) &&
      insertedPathsB ι₃ S readPlan.2 read.2) &&
   -- the tail, from the plan-side state of the read's exit with the receiver cell completed
   (match read.1 with
@@ -274,9 +274,10 @@ def coreAtPaths (S : List PathCell) (a : Nat) (shape : NeedPlan.CallShape) (rece
      let tail := (algorithmOfValue v (some shape.args) shape.caller shape.values).runState read.2
      let tailPlan := (algorithmOfValue (shiftResult σ v) (some shape.args) shape.caller shape.values).runState
        (embedPaths ι₅ S read.2)
-     reprStr tailPlan.1 == reprStr (shiftExcept (shiftCounted σ) tail.1) &&
+     reprStr tailPlan.1 == reprStr (shiftOutcome (shiftCounted σ) tail.1) &&
        insertedPathsB ι₅ S tailPlan.2 tail.2
-   | .error _ => true) &&
+   | .error _ => true
+   | .incomplete => false) &&
   -- THE CONCLUSION WITH PRIVATE PATHS
   sameOutcome σ planned produced &&
   insertedPathsB (finalInsertion x a shape receiver) S planned.2 produced.2
@@ -318,7 +319,7 @@ open KatLang.MemberStability (parameterAddressIn)
 
 /-- `PlanAlgorithmBridgeGuards.coreParamAt` with every state comparison made by the relation with private paths. -/
 def coreParamAtPaths (S : List PathCell) (a : Nat) (shape : NeedPlan.CallShape) (name : Ident) (x : EvalState)
-    (produced : Except Error CountedResult × EvalState) : Bool :=
+    (produced : EvalOutcome CountedResult × EvalState) : Bool :=
   let k := x.needs.size
   let σ : Site := ⟨k, 1⟩
   let read := (invocationReceiverValue (.param name) shape.caller shape.values).runState x
@@ -343,19 +344,21 @@ def coreParamAtPaths (S : List PathCell) (a : Nat) (shape : NeedPlan.CallShape) 
            | .completed (.ok (v', _)) => reprStr v' == reprStr v
            | _ => false)
         | none => false)
-     | .error _ => true) &&
+     | .error _ => true
+     | .incomplete => false) &&
     (let readPlan := (invocationReceiverValue (.param name) shape.caller shape.values).runState
        (embedPaths ι [] x)
-     reprStr readPlan.1 == reprStr (shiftExcept (shiftResult σ) read.1) &&
+     reprStr readPlan.1 == reprStr (shiftOutcome (shiftResult σ) read.1) &&
        insertedPathsB ι S readPlan.2 read.2) &&
     (match read.1 with
      | .ok v =>
        let tail := (algorithmOfValue v (some shape.args) shape.caller shape.values).runState read.2
        let tailPlan := (algorithmOfValue (shiftResult σ v) (some shape.args) shape.caller shape.values).runState
          (embedPaths ι S read.2)
-       reprStr tailPlan.1 == reprStr (shiftExcept (shiftCounted σ) tail.1) &&
+       reprStr tailPlan.1 == reprStr (shiftOutcome (shiftCounted σ) tail.1) &&
          insertedPathsB ι S tailPlan.2 tail.2
-     | .error _ => true) &&
+     | .error _ => true
+     | .incomplete => false) &&
     sameOutcome σ planned produced && insertedPathsB ι S planned.2 produced.2
 
 def paramBridgePathsAt (arg : Expr) (groupedForm : Bool := false) (S : List PathCell := []) : Bool :=
@@ -406,8 +409,8 @@ structure FormRun where
   x : EvalState
   receiver : Expr
   shape : NeedPlan.CallShape
-  produced : Except Error CountedResult × EvalState
-  planned : Except Error CountedResult × EvalState
+  produced : EvalOutcome CountedResult × EvalState
+  planned : EvalOutcome CountedResult × EvalState
 
 /-- The four forms of the existing checks: `R.Algorithm(0)`, `(R.Algorithm)(0)` and both over a parameter `r` bound to
     the receiver. -/
@@ -480,9 +483,9 @@ def formError (frame : String) : Error :=
   .withContext frame (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true")
 
 -- The public run observes the Boolean receiver and the error on the written witness.
-#guard reprStr (KatLang.PlanRouteBridgeGuards.run [nestedEq]) == reprStr (Except.ok (Result.bool true) : Except Error Result)
+#guard reprStr (KatLang.PlanRouteBridgeGuards.run [nestedEq]) == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result)
 #guard reprStr (KatLang.PlanRouteBridgeGuards.run [algoCall nestedEq [.num 0]]) ==
-  reprStr (Except.error (formError "while evaluating dotCall .Algorithm of (comparison)") : Except Error Result)
+  reprStr (EvalOutcome.error (formError "while evaluating dotCall .Algorithm of (comparison)") : EvalOutcome Result)
 
 /-- The one record whose path names a moved cell, at its plan-side address `cell`, and the comparison of the two heaps
     there: the plan side holds the translated path in its Ready payload and VALUE memo, `embed` the untranslated one. -/
@@ -509,10 +512,10 @@ def formLocalized (form : Form) (frame : String) (cell : Nat) (path : List Nat) 
     let read := (invocationReceiverValue r.receiver r.shape.caller r.shape.values).runState r.x
     let readPlan := (invocationReceiverValue r.receiver r.shape.caller r.shape.values).runState (embed r.read r.x)
     -- the completed outcomes agree: the same contextual type error on each side
-    reprStr r.produced.1 == reprStr (Except.error (formError frame) : Except Error CountedResult) &&
+    reprStr r.produced.1 == reprStr (EvalOutcome.error (formError frame) : EvalOutcome CountedResult) &&
     sameOutcome σ r.planned r.produced &&
     -- the receiver-read contract: the outcome agrees, the state comparison fails at the one moved path cell
-    reprStr readPlan.1 == reprStr (shiftExcept (shiftResult r.read.site) read.1) &&
+    reprStr readPlan.1 == reprStr (shiftOutcome (shiftResult r.read.site) read.1) &&
     !insertedB r.read readPlan.2 read.2 && onlyMovedPath r.read r.records readPlan.2 read.2 cell path &&
     -- the tail contract holds under ordinary insertion from its own entry
     (match read.1 with
@@ -521,8 +524,8 @@ def formLocalized (form : Form) (frame : String) (cell : Nat) (path : List Nat) 
        let tail := (algorithmOfValue v (some r.shape.args) r.shape.caller r.shape.values).runState read.2
        same ((algorithmOfValue (shiftResult ι.site v) (some r.shape.args) r.shape.caller r.shape.values).runState
            (embed ι read.2))
-         (shiftExcept (shiftCounted ι.site) tail.1, embed ι tail.2)
-     | .error _ => false) &&
+         (shiftOutcome (shiftCounted ι.site) tail.1, embed ι tail.2)
+     | _ => false) &&
     -- the final comparison: `Frame` holds, the equation fails at that cell only, the records restore it
     frameOk r.final.base r.final.plan r.produced.2 && !insertedB r.final r.planned.2 r.produced.2 &&
     onlyMovedPath r.final r.records r.planned.2 r.produced.2 cell path &&
@@ -579,7 +582,7 @@ def stepState (onPath : Nat) : EvalState :=
 
 def stepRecords (onPath : Nat) : List PathCell := [⟨5, [onPath]⟩]
 
-def stepRun (s : EvalState) (source path : Nat) : Except Error CountedResult × EvalState :=
+def stepRun (s : EvalState) (source path : Nat) : EvalOutcome CountedResult × EvalState :=
   (applyBuiltinCounted .materializedBuiltin [cellArg source, cellArg path] EvalCtx.empty []).runState s
 
 /-- The step over the private path: production from its state, the plan side from the relation's plan-side state with
@@ -589,16 +592,16 @@ def stepAgrees (onPath : Nat) (translated : Bool) : Bool :=
   let sp := if translated then embedPaths ins (stepRecords onPath) (stepState onPath) else embed ins (stepState onPath)
   let q := stepRun sp (ins.site.addr 4) (ins.site.addr 5)
   privateOk (stepState onPath) (stepRecords onPath) &&
-  reprStr q.1 == reprStr (shiftExcept (shiftCounted ins.site) p.1) &&
+  reprStr q.1 == reprStr (shiftOutcome (shiftCounted ins.site) p.1) &&
   (!translated || insertedPathsB ins (stepRecords onPath) q.2 p.2)
 
 -- A path naming B (the position holding A): production reads A; translated, the plan side does too; under `embed` the
 -- plan side's untranslated `[3]` names its own position of A and reports a cycle production does not have.
-#guard reprStr (stepRun (stepState 3) 4 5).1 == reprStr (Except.ok (Result.listValue [.atom 9], 1) : Except Error CountedResult)
+#guard reprStr (stepRun (stepState 3) 4 5).1 == reprStr (EvalOutcome.ok (Result.listValue [.atom 9], 1) : EvalOutcome CountedResult)
 #guard stepAgrees 3 true && !stepAgrees 3 false
 -- A path naming A itself: production reports the value's own cycle; translated, the plan side does too; under `embed`
 -- it misses it.
-#guard reprStr (stepRun (stepState 1) 4 5).1 == reprStr (Except.error Error.demandCycle : Except Error CountedResult)
+#guard reprStr (stepRun (stepState 1) 4 5).1 == reprStr (EvalOutcome.error Error.demandCycle : EvalOutcome CountedResult)
 #guard stepAgrees 1 true && !stepAgrees 1 false
 
 /-! ## 4. Data is not a path -/
@@ -613,12 +616,12 @@ def aliasChecks : Bool :=
   let recorded := stepRun (embedPaths ins [⟨2, [3]⟩] aliasState) (ins.site.addr 2) (ins.site.addr 2)
   -- the cell HAS the shape of a path cell, and production materializes the list `[3]`
   pathCellB aliasState ⟨2, [3]⟩ &&
-  reprStr p.1 == reprStr (Except.ok (Result.listValue [.atom 3], 1) : Except Error CountedResult) &&
+  reprStr p.1 == reprStr (EvalOutcome.ok (Result.listValue [.atom 3], 1) : EvalOutcome CountedResult) &&
   -- kept as data, the two sides agree and the final states are in `HeapInsertion.Inserted`
-  reprStr data.1 == reprStr (shiftExcept (shiftCounted ins.site) p.1) && insertedB ins data.2 p.2 &&
+  reprStr data.1 == reprStr (shiftOutcome (shiftCounted ins.site) p.1) && insertedB ins data.2 p.2 &&
   -- recorded as a path, the SOURCE read is translated too, and the materialized value changes
-  reprStr recorded.1 == reprStr (Except.ok (Result.listValue [.atom 5], 1) : Except Error CountedResult) &&
-  reprStr recorded.1 != reprStr (shiftExcept (shiftCounted ins.site) p.1)
+  reprStr recorded.1 == reprStr (EvalOutcome.ok (Result.listValue [.atom 5], 1) : EvalOutcome CountedResult) &&
+  reprStr recorded.1 != reprStr (shiftOutcome (shiftCounted ins.site) p.1)
 
 #guard aliasChecks
 
@@ -640,24 +643,24 @@ def hostSharedProgram : Expr :=
     [.call (.resolve "F") [lst [tick]]]
 
 /-- The public run of `M([tick()], [k])`. -/
-def hostM (k : Int) : Except Error Result := runResult (hostMProgram k)
+def hostM (k : Int) : EvalOutcome Result := runResult (hostMProgram k)
 
 /-- The public run of `F([tick()])` with `F(p) = M(p, p)`. -/
-def hostShared : Except Error Result := runResult hostSharedProgram
+def hostShared : EvalOutcome Result := runResult hostSharedProgram
 
 /-- The exact admission refusal of a program that holds the internal materializer. -/
-def refusedMaterializer : Except Error Result := .error (.illegalInEval internalMaterializerMessage)
+def refusedMaterializer : EvalOutcome Result := .error (.illegalInEval internalMaterializerMessage)
 
 -- THE HOST BOUNDARY: the public run refuses both raw host programs at admission, with the exact diagnostic, whatever
 -- number the forged path holds; nothing is evaluated.
 #guard [0, 1, 2, 3, 5].all fun k => reprStr (hostM k) == reprStr refusedMaterializer
 #guard reprStr hostShared == reprStr refusedMaterializer
-#guard reprStr refusedMaterializer == reprStr (Except.error (.illegalInEval
+#guard reprStr refusedMaterializer == reprStr (EvalOutcome.error (.illegalInEval
   "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
-  : Except Error Result)
+  : EvalOutcome Result)
 -- The scan matches the builtin, not the name: an ordinary declaration named `M` is admitted and runs.
 def ownMProgram : Expr := program [("M", alg ["a", "b"] [] [] [.param "a"])] [.call (.resolve "M") [lst [tick], lst [.num 3]]]
-#guard reprStr (runResult ownMProgram) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
+#guard reprStr (runResult ownMProgram) == reprStr (EvalOutcome.ok (.listValue [.atom 1]) : EvalOutcome Result)
 
 /-- The prelude context over the corpus declarations and the internal materializer `M`. -/
 def ctxM : EvalCtx :=
@@ -666,7 +669,7 @@ def ctxM : EvalCtx :=
 
 /-- At the flight of `(M([tick()], [k]) == [1]).Algorithm(0)`: whether production's and the plan's outcomes agree up to
     the shift. -/
-def forgedOutcomes (k : Int) : Option (Except Error CountedResult × Except Error CountedResult × Site) :=
+def forgedOutcomes (k : Int) : Option (EvalOutcome CountedResult × EvalOutcome CountedResult × Site) :=
   let target := eqE (.call (.resolve "M") [lst [tick], lst [.num k]]) (lst [.num 1])
   let src := algoCall target [.num 0]
   match (supplyNeed src ctxM []).runState EvalState.empty with
@@ -680,7 +683,7 @@ def forgedOutcomes (k : Int) : Option (Except Error CountedResult × Except Erro
 
 def forgedAgrees (k : Int) : Bool :=
   match forgedOutcomes k with
-  | some (o, p, σ) => reprStr p == reprStr (shiftExcept (shiftCounted σ) o)
+  | some (o, p, σ) => reprStr p == reprStr (shiftOutcome (shiftCounted σ) o)
   | none => false
 
 private def cause : Error → Error
@@ -707,7 +710,7 @@ def forgedProgram (k : Int) : Expr :=
     [algoCall (eqE (.call (.resolve "M") [lst [tick], lst [.num k]]) (lst [.num 1])) [.num 0]]
 
 /-- The contextual type error of `.Algorithm(0)` on a Boolean comparison. -/
-def algorithmOfBoolean : Except Error Result :=
+def algorithmOfBoolean : EvalOutcome Result :=
   .error (.withContext "while evaluating dotCall .Algorithm of (comparison)"
     (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true"))
 
@@ -715,19 +718,19 @@ def algorithmOfBoolean : Except Error Result :=
 #guard [3, 5].all fun k => reprStr (runResult (forgedProgram k)) == reprStr refusedMaterializer
 
 -- ORDINARY SOURCE runs: the nested-list comparison and its `.Algorithm(0)` control.
-#guard reprStr (runResult (program [] [nestedEq])) == reprStr (Except.ok (Result.bool true) : Except Error Result)
+#guard reprStr (runResult (program [] [nestedEq])) == reprStr (EvalOutcome.ok (Result.bool true) : EvalOutcome Result)
 #guard reprStr (runResult (program [] [algoCall nestedEq [.num 0]])) == reprStr algorithmOfBoolean
 
 /-- The final state of an admitted public run. -/
 def publicFinal (e : Expr) : Option EvalState :=
   match runResultWithState e with
   | .ok (_, s) => some s
-  | .error _ => none
+  | _ => none
 
 -- EVALUATOR-CREATED MATERIALIZATION is unaffected: at the public boundary the run result `[[tick()]]` and the nested
 -- comparison materialize through applications the evaluator allocates, each with its numeric visiting path.
 #guard reprStr (runResult (program [] [lst [lst [tick]]])) ==
-  reprStr (Except.ok (.listValue [.listValue [.atom 1]]) : Except Error Result)
+  reprStr (EvalOutcome.ok (.listValue [.listValue [.atom 1]]) : EvalOutcome Result)
 #guard reprStr ((publicFinal (program [] [lst [lst [tick]]])).map observedPaths) ==
   reprStr (some [(⟨2, []⟩ : PathCell), ⟨6, [0]⟩])
 #guard reprStr ((publicFinal (program [] [nestedEq])).map observedPaths) ==
@@ -797,13 +800,13 @@ def runCall : EvalCall :=
   .evalRunValue ((identifyPropertyExpr (.algorithmExpr (algPrivate [] [] [] [lst [lst [tick]]]))).run' 0)
     { callStack := [preludeAlg] } []
 
-def replay (stop : EvalCall → EvalState → Bool) : Except Error Result :=
+def replay (stop : EvalCall → EvalState → Bool) : EvalOutcome Result :=
   ((KatLang.BreakpointReplay.openBreakAt stop 100 runCall).runState EvalState.empty).1
 
 -- The E-26 replay over the numeric path, unchanged: the numeric-path stop fires, the deferred-path stop never does.
-#guard reprStr (replay (seesPath true)) == reprStr (Except.error Error.fuelExhausted : Except Error Result)
+#guard reprStr (replay (seesPath true)) == reprStr (.incomplete : EvalOutcome Result)
 #guard reprStr (replay (seesPath false)) ==
-  reprStr (Except.ok (.listValue [.listValue [.atom 1]]) : Except Error Result)
+  reprStr (EvalOutcome.ok (.listValue [.listValue [.atom 1]]) : EvalOutcome Result)
 
 /-- On the witness, a full-state predicate — the heap holds the path `[1]` — holds of `embed` of production's final
     state and not of the plan's final state: ordinary and retargeted embeddings produce different observations. -/

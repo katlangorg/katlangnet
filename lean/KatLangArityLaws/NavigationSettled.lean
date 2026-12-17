@@ -38,8 +38,8 @@ namespace KatLang.NavigationSettled
 
 /-- A completed navigation-core run of a call that is no projection is one step of the body over
     the navigation core at the fuel below, from a state where the call is admitted. -/
-theorem navFuel_body {c : EvalCall} {s : EvalState} {r : Except Error c.Ret × EvalState} {n : Nat}
-    (h : (navFuel n c).runState s = r) (hne : r.1 ≠ .error .fuelExhausted) (hproj : isProjection c = false) :
+theorem navFuel_body {c : EvalCall} {s : EvalState} {r : EvalOutcome c.Ret × EvalState} {n : Nat}
+    (h : (navFuel n c).runState s = r) (hne : r.1 ≠ .incomplete) (hproj : isProjection c = false) :
     ∃ k, n = k + 1 ∧ navAdmits c s = true ∧ (evalStep (navFuel k) c).runState s = r := by
   cases n with
   | zero => subst h; exact absurd rfl hne
@@ -50,7 +50,7 @@ theorem navFuel_body {c : EvalCall} {s : EvalState} {r : Except Error c.Ret × E
     · refine ⟨hadm, ?_⟩
       rw [ite_eq_left hadm] at h
       simp only [hproj, Bool.false_eq_true, ite_false] at h
-      by_cases hraw : ((evalStep (navFuel k) c).runState s).1 = .error .fuelExhausted
+      by_cases hraw : ((evalStep (navFuel k) c).runState s).1 = .incomplete
       · rw [normalize_of_incomplete _ s hraw] at h
         subst h; exact absurd rfl hne
       · rw [normalize_of_complete _ s hraw] at h
@@ -60,7 +60,7 @@ theorem navFuel_body {c : EvalCall} {s : EvalState} {r : Except Error c.Ret × E
 
 /-- Every completed answer of the navigation core is a navigation extension. -/
 theorem navFuel_navExt (n : Nat) (c : EvalCall) (s : EvalState)
-    (h : ((navFuel n c).runState s).1 ≠ .error .fuelExhausted) : NavExt s ((navFuel n c).runState s).2 :=
+    (h : ((navFuel n c).runState s).1 ≠ .incomplete) : NavExt s ((navFuel n c).runState s).2 :=
   (navFuel_rr n c s h).1
 
 /-! ## The dot-result carrier mints -/
@@ -109,6 +109,7 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
     | ok g =>
       cases hv
       exact hr
+    | incomplete => cases hv
   unfold EvalBody.resolveDotReceiver? at h
   simp only [bind_run] at h
   rcases hp : (EvalRec.resolveDotReceiver? rec o ctx).runState s with ⟨po, t₁⟩
@@ -146,9 +147,11 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
             cases g with
             | none => exact .inr ⟨some a, t₁, t₂, hp, .inr ⟨_, hs⟩, hmap t₂ h⟩
             | some m =>
-              have h' : ((Except.ok (some m) : Except Error (Option Algorithm)), t₂) = (.ok (some member), t) := h
+              have h' : ((EvalOutcome.ok (some m) : EvalOutcome (Option Algorithm)), t₂) = (.ok (some member), t) := h
               cases h'
               exact .inl ⟨a, p, t₁, hp, hl, memberAccessible?_of_admitMember? hadm, hs⟩
+          | incomplete => cases h
+  | incomplete => cases h
 
 /-- **`probe_member`: THE MEMBER-PATH PROBE DECOMPOSED (production).** From the path's own
     successful production probe that minted no runtime identity: the receiver's probe (its
@@ -281,6 +284,7 @@ theorem navSettled_of_navRuns : ∀ (target : Expr) (ctx : EvalCtx) (s t : EvalS
       | ok r =>
         exact navSettled_of (headSettled_name n ctx top rest r hcs hlo t)
           (structSettled_of_navRuns r.alg ctx s t owner ⟨k, hbody', nofun⟩ hmint)
+      | incomplete => cases hbody'
   | .algorithmExpr block, ctx, s, t, owner, _, hnav, hmint, _ => by
     obtain ⟨m, hrun, hne⟩ := hnav
     obtain ⟨k, rfl, -, hbody⟩ := navFuel_body hrun hne rfl

@@ -38,6 +38,7 @@ private theorem residual_keeps {rec : EvalRec} (hk : RecKeeps rec) : ∀ n a s b
             have keep := keepsNF_hop hk src caller s
             rw [hr] at keep
             exact (keep (fun e => nomatch e)).trans (residual_keeps hk n x u b t (by simpa [hc, hs, hr] using h))
+        | incomplete => simp [hc, hs, hr] at h
 
 /-- The state and address before a successful hop, and the precise suspension that returned it. -/
 def NonDescendingHop (rec : EvalRec) (a : Nat) (s : EvalState) (x : Nat) (i : Nat) : Prop :=
@@ -70,6 +71,7 @@ private theorem nonDescending_of_residual (rec : EvalRec) : ∀ n a s b t, a < n
               nonDescending_of_residual rec n next u b t (by omega) (by simpa [residual?, hc, hs, hr] using h)
             exact ⟨i + 1, x, by omega, by omega, ⟨v, cell, e, ctx, env, y, w,
               by simpa [residual?, hc, hs, hr] using trace, cellAt, susp, hop, high⟩⟩
+        | incomplete => simp [residual?, hc, hs, hr] at h
 
 /-- An exhausted walk from a live address exposes a non-born cell that was already present
     before the probe began. The witness indexes a real hop on this very walk. -/

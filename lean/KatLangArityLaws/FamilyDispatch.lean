@@ -56,7 +56,8 @@ theorem choose_step (branch : CondBranch) (rest : List CondBranch) (s : EvalStat
       = match runEval (NeedBinder.bindPatterns k (needClauseHead branch.pattern) cells true) s with
         | (.ok none, s1) => runEval (NeedBinder.chooseBranch k cells name activate rest) s1
         | (.ok (some bindings), s1) => runEval (activate branch bindings) s1
-        | (.error e, s1) => (.error e, s1) := by
+        | (.error e, s1) => (.error e, s1)
+        | (.incomplete, s1) => (.incomplete, s1) := by
   simp only [NeedBinder.chooseBranch, runEval_bind]
   rcases runEval (NeedBinder.bindPatterns k (needClauseHead branch.pattern) cells true) s
     with ⟨_ | (_ | bindings), s1⟩ <;> rfl
@@ -102,6 +103,19 @@ theorem choose_aborts_on_a_raised_failure (before after : List CondBranch) (bran
   | nil s => rw [List.nil_append, choose_step, hfail]
   | cons b rest s s1 s' h _ ih => rw [List.cons_append, choose_step, h]; exact ih hfail
 
+/-- AN INCOMPLETE ATTEMPT STOPS THE SEARCH: when an attempt after non-matches is incomplete, the
+    search is incomplete in the state it left; no later clause is attempted and nothing is
+    activated. -/
+theorem choose_stops_on_an_incomplete_attempt (before after : List CondBranch) (branch : CondBranch)
+    (s s' t : EvalState) (hrej : RejectedInOrder k cells before s s')
+    (hstop : runEval (NeedBinder.bindPatterns k (needClauseHead branch.pattern) cells true) s'
+      = (.incomplete, t)) :
+    runEval (NeedBinder.chooseBranch k cells name activate (before ++ branch :: after)) s
+      = (.incomplete, t) := by
+  induction hrej with
+  | nil s => rw [List.nil_append, choose_step, hstop]
+  | cons b rest s s1 s' h _ ih => rw [List.cons_append, choose_step, h]; exact ih hstop
+
 /-- NO CLAUSE MATCHES: `noMatchingBranch`, in the state the last attempt left. -/
 theorem choose_reports_no_matching_branch (branches : List CondBranch) (s s' : EvalState)
     (hrej : RejectedInOrder k cells branches s s') :
@@ -113,8 +127,9 @@ theorem choose_reports_no_matching_branch (branches : List CondBranch) (s s' : E
 
 /-- THE SEARCH OUTCOMES ARE EXHAUSTIVE: either every clause was a non-match in written order
     (then `choose_reports_no_matching_branch`), or some clause, after the non-matches before it,
-    was the first attempt to bind or to raise (then `choose_selects_the_first_match` or
-    `choose_aborts_on_a_raised_failure`). -/
+    was the first attempt to bind, to raise or to stay incomplete (then
+    `choose_selects_the_first_match`, `choose_aborts_on_a_raised_failure` or
+    `choose_stops_on_an_incomplete_attempt`). -/
 theorem choose_outcomes_are_exhaustive (branches : List CondBranch) (s : EvalState) :
     (∃ s', RejectedInOrder k cells branches s s')
     ∨ ∃ before branch after s' result t, branches = before ++ branch :: after
@@ -134,9 +149,9 @@ theorem choose_outcomes_are_exhaustive (branches : List CondBranch) (s : EvalSta
           .cons branch before s s1 s' h hrej, hrun, hne⟩
     · exact Or.inr ⟨[], branch, rest, s, result, s1, rfl, .nil s, h, hnone⟩
 
-/-- A family-mode attempt that binds or raises got past its own cardinality gate (an unaccepted
-    count is a silent non-match). -/
-theorem attempt_past_its_gate (ps : List NeedPattern) (s t : EvalState) (result : Except Error (Option NeedEnv))
+/-- A family-mode attempt that binds, raises or is incomplete got past its own cardinality gate (an
+    unaccepted count is a silent non-match). -/
+theorem attempt_past_its_gate (ps : List NeedPattern) (s t : EvalState) (result : EvalOutcome (Option NeedEnv))
     (hrun : runEval (NeedBinder.bindPatterns k ps cells true) s = (result, t)) (hne : result ≠ .ok none) :
     needAcceptsCardinality ps cells.length = true := by
   cases hacc : needAcceptsCardinality ps cells.length
@@ -385,6 +400,25 @@ theorem production_dispatch_aborts_on_a_raised_failure (c : NeedChannels) (calle
   rw [BinderCore.production_dispatcher_is_the_core, select_is_the_search _ _ _ _ _ _ hdup hsome,
     hbranches, choose_aborts_on_a_raised_failure _ _ _ _ before after branch s s' t e hrej hfail]
 
+/-- THE PRODUCTION DISPATCHER, incompletion: past the duplicate check, when an attempt after
+    non-matches is incomplete, dispatch is incomplete in the state it left — no later clause, no
+    activation. -/
+theorem production_dispatch_stops_on_an_incomplete_attempt (c : NeedChannels) (callee : Algorithm)
+    (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) (name : String)
+    (before after : List CondBranch) (branch : CondBranch) (s s' t : EvalState)
+    (hdup : callee.hasDuplicateBranchPatterns = false)
+    (hbranches : Algorithm.branches callee = before ++ branch :: after)
+    (hrej : RejectedInOrder c.capabilities cells before s s')
+    (hstop : runEval (bindNeedPatterns c (needClauseHead branch.pattern) cells true) s' = (.incomplete, t)) :
+    runEval (selectNeedFamilyBranch c callee cells ctx env name) s = (.incomplete, t) := by
+  have hsome : (Algorithm.branches callee).any
+      (fun branch => needAcceptsCardinality (needClauseHead branch.pattern) cells.length) = true := by
+    rw [List.any_eq_true]
+    exact ⟨branch, by simp [hbranches],
+      attempt_past_its_gate c.capabilities cells _ s' t _ hstop (by simp)⟩
+  rw [BinderCore.production_dispatcher_is_the_core, select_is_the_search _ _ _ _ _ _ hdup hsome,
+    hbranches, choose_stops_on_an_incomplete_attempt _ _ _ _ before after branch s s' t hrej hstop]
+
 /-- THE PRODUCTION DISPATCHER, exhaustion: past the checks, when every clause was a non-match,
     dispatch is `noMatchingBranch` in the state the last attempt left. -/
 theorem production_dispatch_reports_no_matching_branch (c : NeedChannels) (callee : Algorithm)
@@ -442,6 +476,7 @@ theorem traced_choose {β : Type} (k : NeedCapabilities EvalM) (cells : List Nat
       rw [ih s1]
       simp
     · simp [tracedActivation]
+    · simp
 
 /-- THE TRACE THEOREM FOR DISPATCH: for every production capability record, family, supply,
     name, activation, semantic state and event prefix, the traced dispatcher returns exactly the

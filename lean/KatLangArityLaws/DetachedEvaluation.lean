@@ -55,7 +55,8 @@ theorem bind_run {α β : Type} (m : EvalM α) (f : α → EvalM β) (s : EvalSt
     (m >>= f).runState s =
       (match m.runState s with
        | (.ok a, next) => (f a).runState next
-       | (.error e, next) => (.error e, next)) :=
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) :=
   EvalM.bind_runState m f s
 
 theorem get_run (s : EvalState) : (get : EvalM EvalState).runState s = (.ok s, s) := rfl

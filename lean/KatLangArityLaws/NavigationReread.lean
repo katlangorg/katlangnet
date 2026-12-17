@@ -94,7 +94,7 @@ namespace KatLang.NavigationReread
     extension of `s`, and — when it minted no runtime identity — the run repeats, outcome for
     outcome and without a write, from every navigation extension of that exit state. -/
 def RRat {α : Type} (s : EvalState) (m : EvalM α) : Prop :=
-  (m.runState s).1 ≠ .error .fuelExhausted →
+  (m.runState s).1 ≠ .incomplete →
     NavExt s (m.runState s).2 ∧
     ((m.runState s).2.nextRuntimeDeclaration = s.nextRuntimeDeclaration →
       ∀ u, NavExt (m.runState s).2 u → m.runState u = ((m.runState s).1, u))
@@ -102,7 +102,7 @@ def RRat {α : Type} (s : EvalState) (m : EvalM α) : Prop :=
 /-- Re-readable from every state. -/
 def RR {α : Type} (m : EvalM α) : Prop := ∀ s, RRat s m
 
-theorem RRat.of_run {α : Type} {s t : EvalState} {m : EvalM α} {o : Except Error α}
+theorem RRat.of_run {α : Type} {s t : EvalState} {m : EvalM α} {o : EvalOutcome α}
     (h : m.runState s = (o, t)) (hext : NavExt s t)
     (hre : t.nextRuntimeDeclaration = s.nextRuntimeDeclaration → ∀ u, NavExt t u → m.runState u = (o, u)) :
     RRat s m := by
@@ -120,8 +120,10 @@ theorem rr_pure {α : Type} (a : α) : RR (pure a : EvalM α) := rr_of_sf (sf_pu
 theorem rr_throw {α : Type} (e : Error) : RR (throw e : EvalM α) := rr_of_sf (sf_throw e)
 theorem rr_evalError {α : Type} (e : Error) : RR (EvalM.error e : EvalM α) := rr_of_sf (sf_evalError e)
 theorem rr_throwOf {α : Type} (e : Error) : RR (MonadExceptOf.throw e : EvalM α) := rr_of_sf (sf_throwOf e)
-theorem rr_raw_throw {α : Type} (e : Error) : RR (⟨throw e⟩ : EvalM α) := rr_of_sf (sf_raw_throw e)
-theorem rr_raw_pure {α : Type} (a : α) : RR (⟨pure a⟩ : EvalM α) := rr_of_sf (sf_raw_pure a)
+theorem rr_raw_throw {α : Type} (e : Error) : RR (⟨fun s => (.error e, s)⟩ : EvalM α) := rr_of_sf (sf_raw_throw e)
+theorem rr_raw_pure {α : Type} (a : α) : RR (⟨fun s => (.ok a, s)⟩ : EvalM α) := rr_of_sf (sf_raw_pure a)
+theorem rr_raw_ofExcept {α : Type} (o : Except Error α) : RR (⟨fun s => (.ofExcept o, s)⟩ : EvalM α) :=
+  rr_of_sf (sf_raw_ofExcept o)
 theorem rr_lift {α : Type} (o : Except Error α) : RR (monadLift o : EvalM α) := rr_of_sf (sf_lift o)
 
 /-- Sequencing, with the continuation taken at the state the first computation actually reached. -/
@@ -133,12 +135,15 @@ theorem RRat.bind {α β : Type} {s : EvalState} {m : EvalM α} {f : α → Eval
   | error e =>
     have hb : (m >>= f).runState s = (.error e, t) := by rw [bind_run, hrun]
     rw [hb] at hdone
-    have hne : e ≠ .fuelExhausted := fun he => hdone (by rw [he])
-    have hm' := hm (by rw [hrun]; exact fun h => hne (Except.error.inj h))
+    have hm' := hm (by rw [hrun]; nofun)
     rw [hrun] at hm'
     rw [hb]
     refine ⟨hm'.1, fun hc u hu => ?_⟩
     rw [bind_run, hm'.2 hc u hu]
+  | incomplete =>
+    have hb : (m >>= f).runState s = (.incomplete, t) := by rw [bind_run, hrun]
+    rw [hb] at hdone
+    exact absurd rfl hdone
   | ok a =>
     have hb : (m >>= f).runState s = (f a).runState t := by rw [bind_run, hrun]
     rw [hb] at hdone
@@ -169,20 +174,13 @@ theorem rr_map {α β : Type} (f : α → β) {m : EvalM α} (hm : RR m) : RR (f
 theorem RRat.attempt {α : Type} {s : EvalState} {m : EvalM α} (hm : RRat s m) : RRat s (evalAttempt m) := by
   intro hdone
   rcases hrun : m.runState s with ⟨o, t⟩
-  cases hinc : o.isIncomplete with
-  | true =>
-    have ho := Except.isIncomplete_eq_true hinc
-    subst ho
-    rw [evalAttempt_runState_of_incomplete m s t hrun] at hdone
+  rcases EvalOutcome.incomplete_or_completed o with rfl | ⟨done, rfl⟩
+  · rw [evalAttempt_runState_of_incomplete m s t hrun] at hdone
     exact absurd rfl hdone
-  | false =>
-    have ha := evalAttempt_runState_of_complete m s t o hrun hinc
-    have hne : o ≠ .error .fuelExhausted := by
-      intro h; subst h; cases hinc
-    have hm' := hm (by rw [hrun]; exact hne)
+  · have hm' := hm (by rw [hrun]; exact EvalOutcome.ofExcept_ne_incomplete done)
     rw [hrun] at hm'
-    rw [ha]
-    exact ⟨hm'.1, fun hc u hu => evalAttempt_runState_of_complete m u u o (hm'.2 hc u hu) hinc⟩
+    rw [evalAttempt_runState_of_complete m s t done hrun]
+    exact ⟨hm'.1, fun hc u hu => evalAttempt_runState_of_complete m u u done (hm'.2 hc u hu)⟩
 
 theorem rr_attempt {α : Type} {m : EvalM α} (hm : RR m) : RR (evalAttempt m) := fun s => (hm s).attempt
 
@@ -299,8 +297,8 @@ theorem rrat_aliasBindingCell (wired : Algorithm) (target : Expr) (ctx : EvalCtx
 theorem projection_published (a : Nat) (s : EvalState) (cell : NeedCell) (hcell : s.needs[a]? = some cell)
     (hdone : ProductionCompletes (projectNeedCallable a) s) :
     (cell.callable = .projecting ∧ (projectNeedCallable a).runState s = (.error .demandCycle, s)) ∨
-    ∃ c', ((projectNeedCallable a).runState s).2.needs[a]? = some c' ∧
-      c'.callable = .projected ((projectNeedCallable a).runState s).1 := by
+    ∃ c' done, ((projectNeedCallable a).runState s).1 = .ofExcept done ∧
+      ((projectNeedCallable a).runState s).2.needs[a]? = some c' ∧ c'.callable = .projected done := by
   have hu := production_unfolds (.projectNeedCallable a) s hdone
   have hstep : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
       (projectNeedCallable a).runState s := hu
@@ -308,7 +306,7 @@ theorem projection_published (a : Nat) (s : EvalState) (cell : NeedCell) (hcell 
   | projected outcome =>
     right
     rw [← hstep, KatLang.NeedControl.Projection.projected_sticky _ a s cell outcome hcell hcal]
-    exact ⟨cell, hcell, hcal⟩
+    exact ⟨cell, outcome, rfl, hcell, hcal⟩
   | projecting =>
     left
     refine ⟨rfl, ?_⟩
@@ -319,22 +317,18 @@ theorem projection_published (a : Nat) (s : EvalState) (cell : NeedCell) (hcell 
     have hc'' : ((projectNeedCallable a).runState s).2.needs[a]? = some c' := hc'
     rcases hrun : (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a) cell.suspension).runState
         (KatLang.NeedControl.Projection.setCallable a .projecting s) with ⟨outcome, t₀⟩
-    cases hinc : outcome.isIncomplete with
-    | true =>
-      have hoe := Except.isIncomplete_eq_true hinc
-      subst hoe
-      have hbad : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
-          (.error .fuelExhausted, t₀) := by
+    rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+    · have hbad : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
+          (.incomplete, t₀) := by
         simp only [NeedProjection.step, bind_run, get_run, hcell, hcal, EvalM.modify_runState]
         simp only [KatLang.NeedControl.Projection.setCallable] at hrun
         rw [evalAttempt_runState_of_incomplete _ _ _ hrun]
       rw [hstep] at hbad
       exact absurd (by rw [hbad]) hdone
-    | false =>
-      have hpub := KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell outcome hcell hcal hrun hinc
+    · have hpub := KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell done hcell hcal hrun
       rw [hstep] at hpub
       rw [hpub] at hc'' ⊢
-      refine ⟨c', hc'', ?_⟩
+      refine ⟨c', done, rfl, hc'', ?_⟩
       simp only [KatLang.NeedControl.Projection.setCallable, Array.getElem?_modify, ite_true] at hc''
       cases hcur : t₀.needs[a]? with
       | none => rw [hcur] at hc''; cases hc''
@@ -356,13 +350,14 @@ theorem projection_reread (a : Nat) (s : EvalState) (hvalid : s.needs[a]?.isSome
   cases hcell : s.needs[a]? with
   | none => rw [hcell] at hvalid; cases hvalid
   | some cell =>
-    rcases projection_published a s cell hcell hdone with ⟨hflight, hrun⟩ | ⟨c', hc', hpub⟩
+    rcases projection_published a s cell hcell hdone with ⟨hflight, hrun⟩ | ⟨c', done, hout, hc', hpub⟩
     · rw [hrun] at hu ⊢
       obtain ⟨cell', hcell', hk⟩ := hu.memo.links a cell hcell
       exact ⟨KatLang.NeedControl.Projection.projecting_reentry_cycle project a u cell' hcell' (hk.projecting hflight),
         by rw [hcell']; rfl⟩
     · obtain ⟨cell', hcell', hk⟩ := hu.memo.links a c' hc'
-      exact ⟨KatLang.NeedControl.Projection.projected_sticky project a u cell' _ hcell' (hk.callable _ hpub),
+      rw [hout]
+      exact ⟨KatLang.NeedControl.Projection.projected_sticky project a u cell' done hcell' (hk.callable _ hpub),
         by rw [hcell']; rfl⟩
 
 /-! ### A parameter read -/
@@ -464,8 +459,11 @@ theorem rron_pure {α : Type} (a : α) : RRon P (pure a : EvalM α) := rron_of_r
 theorem rron_throw {α : Type} (e : Error) : RRon P (throw e : EvalM α) := rron_of_rr (rr_throw e)
 theorem rron_evalError {α : Type} (e : Error) : RRon P (EvalM.error e : EvalM α) := rron_of_rr (rr_evalError e)
 theorem rron_throwOf {α : Type} (e : Error) : RRon P (MonadExceptOf.throw e : EvalM α) := rron_of_rr (rr_throwOf e)
-theorem rron_raw_throw {α : Type} (e : Error) : RRon P (⟨throw e⟩ : EvalM α) := rron_of_rr (rr_raw_throw e)
-theorem rron_raw_pure {α : Type} (a : α) : RRon P (⟨pure a⟩ : EvalM α) := rron_of_rr (rr_raw_pure a)
+theorem rron_raw_throw {α : Type} (e : Error) : RRon P (⟨fun s => (.error e, s)⟩ : EvalM α) :=
+  rron_of_rr (rr_raw_throw e)
+theorem rron_raw_pure {α : Type} (a : α) : RRon P (⟨fun s => (.ok a, s)⟩ : EvalM α) := rron_of_rr (rr_raw_pure a)
+theorem rron_raw_ofExcept {α : Type} (o : Except Error α) : RRon P (⟨fun s => (.ofExcept o, s)⟩ : EvalM α) :=
+  rron_of_rr (rr_raw_ofExcept o)
 theorem rron_lift {α : Type} (o : Except Error α) : RRon P (monadLift o : EvalM α) := rron_of_rr (rr_lift o)
 theorem rron_identifyRuntime (a : Algorithm) : RRon P (identifyRuntimeAlgorithm a) :=
   rron_of_rr (rr_identifyRuntime a)
@@ -544,6 +542,7 @@ macro "rr_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec) <
   | (with_reducible apply rron_throwOf)
   | (with_reducible apply rron_raw_throw)
   | (with_reducible apply rron_raw_pure)
+  | (with_reducible apply rron_raw_ofExcept)
   | (with_reducible apply rron_evalError)
   | (with_reducible apply rron_lift)
   | (with_reducible apply rron_identifyRuntime)
@@ -605,6 +604,7 @@ macro "rr_nav" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec) <
   | (with_reducible apply rron_throwOf)
   | (with_reducible apply rron_raw_throw)
   | (with_reducible apply rron_raw_pure)
+  | (with_reducible apply rron_raw_ofExcept)
   | (with_reducible apply rron_evalError)
   | (with_reducible apply rron_lift)
   | (with_reducible apply rron_identifyRuntime)
@@ -733,13 +733,13 @@ def navFuel : Nat → EvalRec
   | Nat.succ n => fun c => ⟨fun s =>
       if navAdmits c s then
         (if isProjection c then evalFuel (n + 1) c else (evalStep (navFuel n) c).normalizeIncomplete).runState s
-      else (.error .fuelExhausted, {})⟩
+      else (.incomplete, {})⟩
 
 theorem navFuel_succ_run (n : Nat) (c : EvalCall) (s : EvalState) :
     (navFuel (n + 1) c).runState s =
       if navAdmits c s then
         (if isProjection c then evalFuel (n + 1) c else (evalStep (navFuel n) c).normalizeIncomplete).runState s
-      else (.error .fuelExhausted, {}) := rfl
+      else (.incomplete, {}) := rfl
 
 /-- **The navigation core is a restriction of production's core**: where it completes, it IS the
     core's run. -/
@@ -766,19 +766,19 @@ theorem navFuel_le (n : Nat) : navFuel n ⊑ evalFuel n := by
       rw [navFuel_succ_run, ite_eq_right hadm]
 
 /-- **Navigation runs.** The navigation core completes `c` from `s` with `r`. -/
-def NavRuns (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) : Prop :=
-  ∃ n, (navFuel n c).runState s = r ∧ r.1 ≠ .error .fuelExhausted
+def NavRuns (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState) : Prop :=
+  ∃ n, (navFuel n c).runState s = r ∧ r.1 ≠ .incomplete
 
 /-- A completed navigation-core run is the core's run at that fuel. -/
 theorem navFuel_eq_core (n : Nat) (c : EvalCall) (s : EvalState)
-    (h : ((navFuel n c).runState s).1 ≠ .error .fuelExhausted) :
+    (h : ((navFuel n c).runState s).1 ≠ .incomplete) :
     (navFuel n c).runState s = (evalFuel n c).runState s := by
   rcases navFuel_le n c s with hi | he
   · exact absurd (by unfold EvalM.IsIncompleteAt at hi; rw [hi]) h
   · exact he
 
 /-- **A navigation run IS the production run.** -/
-theorem NavRuns.production {c : EvalCall} {s : EvalState} {r : Except Error c.Ret × EvalState}
+theorem NavRuns.production {c : EvalCall} {s : EvalState} {r : EvalOutcome c.Ret × EvalState}
     (h : NavRuns c s r) : (evalUnbounded c).runState s = r := by
   obtain ⟨n, hrun, hne⟩ := h
   have heq := navFuel_eq_core n c s (by rw [hrun]; exact hne)
@@ -825,7 +825,7 @@ theorem navAdmits_mono {c : EvalCall} {s u : EvalState} (h : NavExt s u) (hadm :
 /-- Normalizing the incomplete outcome keeps re-readability. -/
 theorem RRat.normalize {α : Type} {s : EvalState} {m : EvalM α} (hm : RRat s m) : RRat s m.normalizeIncomplete := by
   intro hdone
-  by_cases hraw : (m.runState s).1 = .error .fuelExhausted
+  by_cases hraw : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hraw] at hdone
     exact absurd rfl hdone
   · have h := hm hraw
@@ -882,7 +882,7 @@ theorem navFuel_rr (n : Nat) : ∀ (c : EvalCall), RR (navFuel n c) := by
         refine ⟨production_navExt (.projectNeedCallable a) s, fun _ u hu => ?_⟩
         have hre := (projection_reread a s hvalid hprod.2 u hu
           (NeedProjection.suspended (EvalRec.projectNeedWrittenAt (evalFuel n) a))).1
-        have hne : ((evalUnbounded (.projectNeedCallable a)).runState s).1 ≠ .error .fuelExhausted := hprod.2
+        have hne : ((evalUnbounded (.projectNeedCallable a)).runState s).1 ≠ .incomplete := hprod.2
         exact fuel_succ_of_body n (.projectNeedCallable a) u _ hre hne
       case aliasStepIsRuntime step target ctx visited =>
         exact (rr_of_rron (rron_body_aliasStepIsRuntime (fun _ _ _ _ => trivial) (navFuel n)
@@ -956,7 +956,7 @@ theorem navFuel_rr (n : Nat) : ∀ (c : EvalCall), RR (navFuel n c) := by
     No shape premise: a runtime-target alias, a transparent reference with a name or member-path
     row, a chain of any length, a nested or parameter-rooted member path. No key premise: the
     chase's `reprStr`-built keys are compared alike at both states. -/
-theorem navigation_reread (c : EvalCall) (s t : EvalState) (o : Except Error c.Ret)
+theorem navigation_reread (c : EvalCall) (s t : EvalState) (o : EvalOutcome c.Ret)
     (hnav : NavRuns c s (o, t)) (hmint : t.nextRuntimeDeclaration = s.nextRuntimeDeclaration) :
     NavExt s t ∧ ∀ u, NavExt t u → (evalUnbounded c).runState u = (o, u) ∧ NavRuns c u (o, u) := by
   obtain ⟨n, hrun, hne⟩ := hnav

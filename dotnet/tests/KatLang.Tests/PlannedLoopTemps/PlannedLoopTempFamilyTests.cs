@@ -491,7 +491,7 @@ public class PlannedLoopTempFamilyTests
             final state: `EvalState.tickCounter` (C#: `EvaluationBudget.TickCount`), which only a
             successful execution advances and nothing rolls back, so a failed run keeps its earlier
             ticks; `none` exactly where `publicationsOf` has no observation. -/
-        def ticksOf (outcome : Except Error Result) (state : EvalState) : Option Nat :=
+        def ticksOf (outcome : EvalOutcome Result) (state : EvalState) : Option Nat :=
           if outcome.isIncomplete || !state.activeZeroArgProperties.isEmpty then none
           else some state.tickCounter
 
@@ -501,7 +501,7 @@ public class PlannedLoopTempFamilyTests
           | (outcome, state) => ticksOf outcome state
 
         -- Tick observation states (hand-written states, not evaluator programs).
-        #guard (ticksOf (.error .fuelExhausted) EvalState.empty).isNone
+        #guard (ticksOf .incomplete EvalState.empty).isNone
         #guard (ticksOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone
         #guard ticksOf (.ok (.atom 0)) { EvalState.empty with tickCounter := 2 } == some 2
         #guard ticksOf (.error .divByZero) { EvalState.empty with tickCounter := 1 } == some 1
@@ -529,7 +529,7 @@ public class PlannedLoopTempFamilyTests
     }
 
     /// <summary>
-    /// The module's guards: the shared observation-state and tick-state guards, seven per case, and
+    /// The module's guards: the shared run-outcome, observation-state and tick-state guards, seven per case, and
     /// the count guard; no case is guarded at <c>none</c>.
     /// </summary>
     [Fact]
@@ -539,7 +539,7 @@ public class PlannedLoopTempFamilyTests
         static int Guards(string text) => text.Split('\n').Count(line => line.StartsWith("#guard ", StringComparison.Ordinal));
         const int TickStateGuards = 4;
         Assert.Equal(TickStateGuards, Guards(TickObservationDefinitions.ReplaceLineEndings("\n")));
-        Assert.Equal(LeanObsTemplate.CacheObservationContractGuards + TickStateGuards + 7 * Cases.Count + 1, Guards(module));
+        Assert.Equal(LeanObsTemplate.RunOutcomeContractGuards + LeanObsTemplate.CacheObservationContractGuards + TickStateGuards + 7 * Cases.Count + 1, Guards(module));
         Assert.Contains(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"), module, StringComparison.Ordinal);
         Assert.Contains(LeanObsTemplate.CacheObservationDefinitions.ReplaceLineEndings("\n"), module, StringComparison.Ordinal);
         Assert.All(Cases, loopCase =>
@@ -578,6 +578,7 @@ public class PlannedLoopTempFamilyTests
             """.ReplaceLineEndings("\n"));
         builder.Append(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
+        LeanObsTemplate.AppendRunOutcomeContracts(builder);
         builder.Append(LeanObsTemplate.CacheObservationDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
         LeanObsTemplate.AppendCacheObservationContracts(builder);

@@ -568,6 +568,11 @@ theorem aliasBindingCell_inert (wired : Algorithm) (target : Expr) (ctx : EvalCt
         exact HeapCore.refl _
       · rw [hr] at hs
         cases hs
+    | incomplete =>
+      -- A parameter row always completes.
+      rcases supply_shape (.param n) (ctx.push wired) [] s with ⟨e', he⟩ | ⟨r, t', hr, _⟩
+      · rw [he] at hs; cases hs
+      · rw [hr] at hs; cases hs
   · have hnp : ∀ n, target ≠ .param n := fun n h => hp ⟨n, h⟩
     cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
     | some a0 =>

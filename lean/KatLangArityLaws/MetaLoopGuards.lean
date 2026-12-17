@@ -58,13 +58,13 @@ def decls : List (Ident × Algorithm) :=
 def program (extra : List (Ident × Algorithm)) (rows : List Expr) : Expr :=
   .algorithmExpr (algPrivate [] [] (decls ++ extra) rows)
 
-def run (extra : List (Ident × Algorithm)) (rows : List Expr) : Except Error Result :=
+def run (extra : List (Ident × Algorithm)) (rows : List Expr) : EvalOutcome Result :=
   runResult (program extra rows)
 
 def heap (extra : List (Ident × Algorithm)) (rows : List Expr) : Array NeedCell :=
   match runResultWithState (program extra rows) with
   | .ok (_, s) => s.needs
-  | .error _ => #[]
+  | _ => #[]
 
 /-- The heap cells whose suspension is the written expression `source`. -/
 def cellsOf (h : Array NeedCell) (source : Expr) : Nat :=
@@ -77,44 +77,44 @@ def innermost : Error → Error
   | .withContext _ inner => innermost inner
   | e => e
 
-def valueIs (r : Except Error Result) (v : Result) : Bool :=
-  match r with | .ok value => value == v | .error _ => false
+def valueIs (r : EvalOutcome Result) (v : Result) : Bool :=
+  match r with | .ok value => value == v | _ => false
 
-def isMetaRefusal (r : Except Error Result) : Bool :=
+def isMetaRefusal (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with
     | .notAnAlgorithm m => m == "meta: not a supplied call computation" | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isArity (r : Except Error Result) (expected actual : Nat) : Bool :=
+def isArity (r : EvalOutcome Result) (expected actual : Nat) : Bool :=
   match r with
   | .error e => match innermost e with | .arityMismatch x y => x == expected && y == actual | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isIllegal (r : Except Error Result) (m : String) : Bool :=
+def isIllegal (r : EvalOutcome Result) (m : String) : Bool :=
   match r with
   | .error e => match innermost e with | .illegalInEval x => x == m | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isTypeMismatch (r : Except Error Result) : Bool :=
+def isTypeMismatch (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .typeMismatch _ => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isDivByZero (r : Except Error Result) : Bool :=
+def isDivByZero (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .divByZero => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isBadIndex (r : Except Error Result) : Bool :=
+def isBadIndex (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .badIndex => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isNotAnAlgorithm (r : Except Error Result) : Bool :=
+def isNotAnAlgorithm (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .notAnAlgorithm _ => true | _ => false
-  | .ok _ => false
+  | _ => false
 
 def unit : Result := .sequenceValue []
 
@@ -266,16 +266,17 @@ iteration with the receiver's read (`NeedPlan.loopDefersRoute`). Whole-program w
 The setup also keeps the checks of a step's SHAPE that read no member and run nothing, such as an
 intrinsic-shaped step's refusal (D-1A). -/
 
-/-- The `tick()` effects a whole program performs, a failed run's included. -/
-def ticksOf (extra : List (Ident × Algorithm)) (rows : List Expr) : Nat :=
-  ((runResultM (program extra rows)).runState EvalState.empty).2.tickCounter
+/-- A completed run's tick count, including effects before an ordinary failure. -/
+def ticksOf (extra : List (Ident × Algorithm)) (rows : List Expr) : Option Nat :=
+  let (outcome, state) := (runResultM (program extra rows)).runState EvalState.empty
+  outcome.completed?.map fun _ => state.tickCounter
 
 def tickCall : Expr := callN "tick" []
 
 -- An intrinsic-shaped step is refused at the setup (D-1A), before `repeat` demands its count, so
 -- neither `tick()` runs: `repeat(5.string(), tick()), tick()`.
 #guard isNotAnAlgorithm (run [] [callN "repeat" [dot (.num 5) "string" (some []), tickCall], tickCall])
-#guard ticksOf [] [callN "repeat" [dot (.num 5) "string" (some []), tickCall], tickCall] == 0
+#guard ticksOf [] [callN "repeat" [dot (.num 5) "string" (some []), tickCall], tickCall] == some 0
 -- The same refusal whatever the count: with zero iterations too.
 #guard isNotAnAlgorithm (run [] [callN "repeat" [dot (.num 5) "string" (some []), .num 0]])
 

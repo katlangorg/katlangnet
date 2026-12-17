@@ -55,7 +55,7 @@ def b : Nat := (parameterAddressIn fin.lexicalActivations "b" ctxIn).getD 0
 def alg? : Option Algorithm :=
   match ((resolveDotReceiver? target ctxIn).runState entry).1 with
   | .ok a => a
-  | .error _ => none
+  | .error _ | .incomplete => none
 /-- The probe's exit state: the parameter's FIRST CALLABLE projection wrote its memo. -/
 def probed : EvalState := ((resolveDotReceiver? target ctxIn).runState entry).2
 def owner : Algorithm := alg?.getD (alg [] [] [] [])
@@ -132,8 +132,8 @@ theorem demand_done :
 
 theorem demand_passes :
     (demandNeed k).runState fin =
-      (let res := (NeedPlan.executeAlong productionPlanRoute k shape .call).runState x
-       (res.1, withState k (.completed res.1) res.2)) :=
+      KatLang.PlanAlgorithmBridge.shellOutcome k
+        ((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x) :=
   demand_passes_flight k fin x _ src ctxIn envIn shape .call plan_cell rfl rfl rfl flight nofun demand_done
 
 theorem probe_x : (resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x) :=
@@ -215,7 +215,7 @@ def b : Nat := (parameterAddressIn fin.lexicalActivations "b" ctxIn).getD 0
 def alg? : Option Algorithm :=
   match ((resolveDotReceiver? target ctxIn).runState entry).1 with
   | .ok a => a
-  | .error _ => none
+  | .error _ | .incomplete => none
 /-- The probe's exit state: the parameter's FIRST CALLABLE projection wrote its memo. -/
 def probed : EvalState := ((resolveDotReceiver? target ctxIn).runState entry).2
 def owner : Algorithm := alg?.getD (alg [] [] [] [])
@@ -293,8 +293,8 @@ theorem demand_done :
 
 theorem demand_passes :
     (demandNeed k).runState fin =
-      (let res := (NeedPlan.executeAlong productionPlanRoute k shape .call).runState x
-       (res.1, withState k (.completed res.1) res.2)) :=
+      KatLang.PlanAlgorithmBridge.shellOutcome k
+        ((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x) :=
   demand_passes_flight k fin x _ src ctxIn envIn shape .call plan_cell rfl rfl rfl flight nofun demand_done
 
 theorem probe_x : (resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x) :=
@@ -381,7 +381,7 @@ def b : Nat := (parameterAddressIn fin.lexicalActivations "b" ctxIn).getD 0
 def alg? : Option Algorithm :=
   match ((resolveDotReceiver? target ctxIn).runState entry).1 with
   | .ok a => a
-  | .error _ => none
+  | .error _ | .incomplete => none
 /-- The probe's exit state: the parameter's FIRST CALLABLE projection wrote its memo. -/
 def probed : EvalState := ((resolveDotReceiver? target ctxIn).runState entry).2
 def owner : Algorithm := alg?.getD (alg [] [] [] [])
@@ -458,8 +458,8 @@ theorem demand_done :
 
 theorem demand_passes :
     (demandNeed k).runState fin =
-      (let res := (NeedPlan.executeAlong productionPlanRoute k shape .call).runState x
-       (res.1, withState k (.completed res.1) res.2)) :=
+      KatLang.PlanAlgorithmBridge.shellOutcome k
+        ((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x) :=
   demand_passes_flight k fin x _ src ctxIn envIn shape .call plan_cell rfl rfl rfl flight nofun demand_done
 
 theorem probe_x : (resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x) :=
@@ -541,7 +541,7 @@ def b : Nat := (parameterAddressIn fin.lexicalActivations "b" ctxIn).getD 0
 def alg? : Option Algorithm :=
   match ((resolveDotReceiver? target ctxIn).runState entry).1 with
   | .ok a => a
-  | .error _ => none
+  | .error _ | .incomplete => none
 /-- The probe's exit state: the parameter's FIRST CALLABLE projection wrote its memo. -/
 def probed : EvalState := ((resolveDotReceiver? target ctxIn).runState entry).2
 def owner : Algorithm := alg?.getD (alg [] [] [] [])
@@ -618,8 +618,8 @@ theorem demand_done :
 
 theorem demand_passes :
     (demandNeed k).runState fin =
-      (let res := (NeedPlan.executeAlong productionPlanRoute k shape .call).runState x
-       (res.1, withState k (.completed res.1) res.2)) :=
+      KatLang.PlanAlgorithmBridge.shellOutcome k
+        ((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x) :=
   demand_passes_flight k fin x _ src ctxIn envIn shape .call plan_cell rfl rfl rfl flight nofun demand_done
 
 theorem probe_x : (resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x) :=

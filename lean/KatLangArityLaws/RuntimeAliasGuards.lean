@@ -40,7 +40,7 @@ def extraRA : List (Ident × Algorithm) :=
    ("Navigate", alg ["f"] [] [] [.dotCall (.param "f") "K" none]),
    ("UseN", algPrivate ["f"] [] [("A", alias (.param "f"))] [callN "Navigate" [.resolve "A"]])]
 
-def runRA (decls : List (Ident × Algorithm)) (rows : List Expr) : Except Error Result :=
+def runRA (decls : List (Ident × Algorithm)) (rows : List Expr) : EvalOutcome Result :=
   run (extraRA ++ decls) rows
 
 def heapRA (decls : List (Ident × Algorithm)) (rows : List Expr) : Array NeedCell :=
@@ -174,7 +174,7 @@ def namespaceForward : Algorithm := algPrivate ["n"] []
 #guard match run [("A", alias (.resolve "Sq")), ("P", alg [] [.resolve "A"] [] [.resolve "MissingOpened"])]
     [.resolve "P"] with
   | .error e => match innermost e with | .illegalInOpen _ => true | _ => false
-  | .ok _ => false
+  | _ => false
 -- ...while `open A` with `A = LibQ` opens LibQ's own public members (OD-C).
 #guard valueIs (run [("LibQ", alg [] [] [publicProp "KQ" (alg [] [] [] [.num 99])] []),
     ("A", alias (.resolve "LibQ")), ("P", alg [] [.resolve "A"] [] [.resolve "KQ"])] [.resolve "P"])
@@ -194,7 +194,7 @@ def namespaceOpened : Algorithm := algPrivate ["n"] []
    ("StaticA", alias (.dotCall (.resolve "StaticBox") "Algorithm" none)),
    ("StaticP", alg [] [.resolve "StaticA"] [] [.resolve "MissingStaticMember"])] [.resolve "StaticP"] with
   | .error e => match innermost e with | .illegalInOpen _ => true | _ => false
-  | .ok _ => false
+  | _ => false
 
 -- The ordinary output boundary retains visible empty values and nested sequences.
 def terminalEmptyDecls : List (Ident × Algorithm) := terminalDecls.map fun (name, body) =>
@@ -258,7 +258,7 @@ def localCacheExecutions4 (body : Algorithm) : Nat :=
 Inspect the cache after the invocation alone: a constant result without this state observation
 would not distinguish publication from a later independent bare evaluation. -/
 
-def publicationState4 (decls : List (Ident × Algorithm)) (rows : List Expr) : Except Error Result × EvalState :=
+def publicationState4 (decls : List (Ident × Algorithm)) (rows : List Expr) : EvalOutcome Result × EvalState :=
   (runResultM (CallReferenceGuards.program (extraRA ++ decls) rows)).runState EvalState.empty
 
 def entries4 (state : EvalState) (name : Ident) : List CountedResult :=
@@ -307,7 +307,7 @@ def lifetimeOf (decls : List (Ident × Algorithm)) (rows : List Expr) : Option (
   let (result, state) := publicationState4 decls rows
   match result with
   | .ok value => some (value, state.aliasCells.length, state.tickCounter)
-  | .error _ => none
+  | _ => none
 
 /-- `B = { public A = b.GT ⏎ A + 0 }`: `A` reads the enclosing `b`, so `A` — and with it `B` — is
     LOCAL-ONLY. -/

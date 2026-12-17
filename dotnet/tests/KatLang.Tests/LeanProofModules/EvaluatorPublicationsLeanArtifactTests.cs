@@ -495,10 +495,10 @@ public class EvaluatorPublicationsLeanArtifactTests
                 (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
               rcases r with ⟨outcome, t⟩
               have k12 := k1.trans k2
-              cases hinc : outcome.isIncomplete with
-              | false =>
-                rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hs hr hinc]
-                show PubHeapKept s.needs (t.needs.modify a (fun c => { c with callable := .projected outcome }))
+              rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+              case inr =>
+                rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell done hc hs hr]
+                show PubHeapKept s.needs (t.needs.modify a (fun c => { c with callable := .projected done }))
                 intro b c' g hb hg
                 rw [modify_get] at hb
                 by_cases hab : a = b
@@ -509,20 +509,19 @@ public class EvaluatorPublicationsLeanArtifactTests
                   | some cur =>
                     rw [hcur] at hb
                     cases hb
-                    have ho : outcome = .ok (some g) := by
-                      have h' : NeedCallableState.projected outcome = .projected (.ok (some g)) := hg
+                    have ho : done = .ok (some g) := by
+                      have h' : NeedCallableState.projected done = .projected (.ok (some g)) := hg
                       cases h'
                       rfl
                     subst ho
                     exact (hres cell.suspension _ g t hr).back k12
                 · rw [ite_eq_right hab] at hb
                   exact k12 b c' g hb hg
-              | true =>
-                have hrun : (NeedProjection.step project a).runState s = (.error .fuelExhausted, t) := by
+              case inl =>
+                have hrun : (NeedProjection.step project a).runState s = (.incomplete, t) := by
                   simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
                   simp only [KatLang.NeedControl.Projection.setCallable] at hr
                   rw [evalAttempt_run, hr]
-                  simp only [hinc, ite_true]
                 rw [hrun]; exact k12
 
 

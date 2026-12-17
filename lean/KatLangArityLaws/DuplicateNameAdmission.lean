@@ -191,6 +191,7 @@ def observe (run : EvalM Result) : String :=
   match run.runState EvalState.empty with
   | (.ok r, _) => reprStr r
   | (.error err, _) => reprStr err
+  | (.incomplete, _) => "incomplete"
 
 /-- The run's state is the entry state: nothing was looked up, evaluated or published. -/
 def leavesEmpty (run : EvalM Result) : Bool :=

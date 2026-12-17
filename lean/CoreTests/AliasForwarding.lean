@@ -4,7 +4,7 @@ import CoreTests.Common
 namespace KatLangTests
 open KatLang (alg algWithParameterPatterns algPrivate runResultM Algorithm Error Result EvalState
   ParameterPattern Pattern bareForwardingRow bareForwardingArguments bareForwardingRowOf
-  BareForwardingRejection)
+  BareForwardingRejection EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -223,24 +223,24 @@ def afChainRoot (n : Nat) (out : List KatLang.Expr) : KatLang.Expr :=
      , ("Id", alg ["v"] [] [] [param "v"]) ] ++ afChain n)
     out)
 
-def afChainRun (n : Nat) (out : List KatLang.Expr) : Except Error Result × Nat :=
+def afChainRun (n : Nat) (out : List KatLang.Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM (afChainRoot n out)).runState EvalState.empty
   (result, state.nextBindingContext - 1)
 
 /-- The outcome of a run AND the binding contexts it opened, kept for a FAILED run too. -/
-def afRun (out : List KatLang.Expr) : Except Error Result × Nat :=
+def afRun (out : List KatLang.Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM (afRoot out)).runState EvalState.empty
   (result, state.nextBindingContext - 1)
 
 def afSucceedsWith (out : List KatLang.Expr) (expected : Result) : Bool :=
   match (afRun out).fst with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 def afFailsWith (check : Error -> Bool) (out : List KatLang.Expr) : Bool :=
   match (afRun out).fst with
   | .error err => check err
-  | .ok _ => false
+  | _ => false
 
 def afInnermost : Error -> Error
   | .withContext _ inner => afInnermost inner
@@ -248,7 +248,7 @@ def afInnermost : Error -> Error
 
 /-- Two outcomes agree modulo evaluation-context frames: the same value, or the same innermost
     error. -/
-def afSameOutcome : Except Error Result -> Except Error Result -> Bool
+def afSameOutcome : EvalOutcome Result -> EvalOutcome Result -> Bool
   | .ok left, .ok right => left == right
   | .error left, .error right => reprStr (afInnermost left) == reprStr (afInnermost right)
   | _, _ => false
@@ -316,7 +316,7 @@ def afBuiltinSupplies : List (List KatLang.Expr) :=
 -- target forwards by its own names through every alias of it.
 def afRejectedWith (rejection : BareForwardingRejection) : Except BareForwardingRejection KatLang.Expr -> Bool
   | .error actual => actual == rejection
-  | .ok _ => false
+  | _ => false
 
 #guard afRejectedWith .noForwardingContract (bareForwardingRowOf "SA" [afCap "x"] ["x"] [] afSign)
 #guard reprStr (bareForwardingRowOf "CountC" [afCap "collection"] ["collection"] [] (.builtin .countBuiltin)).toOption
@@ -396,7 +396,7 @@ def afHostRoot (props : List (String × Algorithm)) (out : List KatLang.Expr) : 
 def afHostFails (props : List (String × Algorithm)) (out : List KatLang.Expr) (message : String) : Bool :=
   match KatLang.runResult (afHostRoot props out) with
   | .error err => innermostIsIllegalInEval message err
-  | .ok _ => false
+  | _ => false
 
 #guard afHostFails [("X", afAlias "Y"), ("Y", afAlias "X")] [afCall "X" [num 1]] KatLang.aliasCycleMessage
 #guard afHostFails [("X", afAlias "X")] [afCall "X" [num 1]] KatLang.aliasCycleMessage
@@ -415,7 +415,7 @@ def afHostScopeCycle (cyclicFirst : Bool) : KatLang.Expr :=
 #guard [false, true].all fun cyclicFirst =>
   match KatLang.runResult (afHostScopeCycle cyclicFirst) with
   | .error error => innermostIsIllegalInEval KatLang.aliasCycleMessage error
-  | .ok _ => false
+  | _ => false
 
 def afHostScopeRevisit : KatLang.Expr :=
   let shared := afAlias "F"
@@ -426,7 +426,7 @@ def afHostScopeRevisit : KatLang.Expr :=
 
 #guard match KatLang.runResult afHostScopeRevisit with
   | .ok value => value == .atom 5
-  | .error _ => false
+  | _ => false
 
 -- THE STRATIFIED OPEN STRUCTURE OF A LONG CHAIN (`openStructureFuel`, November 2026): the walk's fuel
 -- is a structured bound — one more than the aliases of its static world — so an admitted ACYCLIC chain
@@ -454,7 +454,7 @@ def afOpenChainProvides (length : Nat) : Bool :=
 #guard KatLang.openStructureFuel afOpenChainLib == 0
 #guard match KatLang.runResult (.algorithmExpr (afOpenChainRoot 300)) with
   | .ok value => value == .atom 7
-  | .error _ => false
+  | _ => false
 
 def afReceiverCycleRoot (opened : String) : KatLang.Expr :=
   .algorithmExpr (algPrivate [] [resolve opened]
@@ -464,7 +464,7 @@ def afReceiverCycleRoot (opened : String) : KatLang.Expr :=
 #guard ["A", "B"].all fun opened =>
   match KatLang.runResult (afReceiverCycleRoot opened) with
   | .error error => innermostIsIllegalInEval KatLang.aliasCycleMessage error
-  | .ok _ => false
+  | _ => false
 
 -- NESTED RECEIVER WALKS (November 2026): a member path whose receiver is itself a member-path
 -- reference, n deep — `Z0 = Lib`, `Zk = Z(k-1).N` with `Lib.N = Lib` — and the MIXED form with a
@@ -504,7 +504,7 @@ def afReceiverChainProvides (length : Nat) (mixed : Bool) : Bool :=
 #guard [false, true].all fun mixed =>
   match KatLang.runResult (.algorithmExpr (afReceiverChainRoot 24 mixed)) with
   | .ok value => value == .atom 7
-  | .error _ => false
+  | _ => false
 
 -- A cycle met in the innermost receiver walk — `Z0 = A` with `A = B.C` / `B = A` — is the alias cycle at
 -- the bottom of the chain: every enclosing walk is still on the path.
@@ -512,7 +512,7 @@ def afReceiverCycleAtDepth (length : Nat) : Bool :=
   match KatLang.runResult (.algorithmExpr (afReceiverChainRoot length false (first := afAlias "A")
       (more := [("A", afMemberRef "B" "C"), ("B", afAlias "A")]) (read := "Y"))) with
   | .error error => innermostIsIllegalInEval KatLang.aliasCycleMessage error
-  | .ok _ => false
+  | _ => false
 
 #guard [1, 24].all afReceiverCycleAtDepth
 
@@ -522,7 +522,7 @@ def afReceiverInaccessibleAtDepth (length : Nat) : Bool :=
   let lib := afReceiverLib [{ name := "S", alg := afAlias "Lib", isPublic := true, exposure := .localConditional }]
   match KatLang.runResult (.algorithmExpr (afReceiverChainRoot length false lib (afMemberRef "Lib" "S"))) with
   | .error error => innermostIsLocalOnlyProperty "Lib" "S" .localConditional error
-  | .ok _ => false
+  | _ => false
 
 #guard [1, 24].all afReceiverInaccessibleAtDepth
 
@@ -642,22 +642,22 @@ def afRuntimeRoot (out : List KatLang.Expr) : KatLang.Expr :=
         [afCall "B" [num 3]]) ]
     out)
 
-def afRuntimeRun (out : List KatLang.Expr) : Except Error Result × Nat :=
+def afRuntimeRun (out : List KatLang.Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM (afRuntimeRoot out)).runState EvalState.empty
   (result, state.nextBindingContext - 1)
 
 def afRuntimeSucceedsWith (out : List KatLang.Expr) (expected : Result) : Bool :=
   match (afRuntimeRun out).fst with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
-def afFailsWithArity (r : Except Error Result) (expected actual : Nat) : Bool :=
+def afFailsWithArity (r : EvalOutcome Result) (expected actual : Nat) : Bool :=
   match r with
   | .error err =>
       match afInnermost err with
       | .arityMismatch e a => e == expected && a == actual
       | _ => false
-  | .ok _ => false
+  | _ => false
 
 -- D1/D3: the supplied callable, called afresh with each written supply.
 #guard afRuntimeSucceedsWith [afCall "Use" [resolve "Sq"]] (.sequenceValue [.atom 81, .atom 4])
@@ -696,7 +696,7 @@ def afLifetimeRun (decls : List KatLang.PropDef) (out : List KatLang.Expr) : Opt
   match KatLang.runResult (.algorithmExpr
       (alg [] [] (KatLang.propsPrivate afLifetimePrelude ++ decls) out)) with
   | .ok value => some value
-  | .error _ => none
+  | _ => none
 
 def afPair (a b : Int) : Result := .sequenceValue [.atom a, .atom b]
 
@@ -803,10 +803,10 @@ def afLink (receiver : String) : Algorithm :=
 
 #guard match KatLang.runResult (.algorithmExpr (algPrivate [] [] [("A", afLink "A")] [resolve "A"])) with
   | .error err => afIsDemandCycle err
-  | .ok _ => false
+  | _ => false
 #guard match KatLang.runResult (.algorithmExpr (algPrivate [] [] [("A", afLink "B"), ("B", afAlias "A")] [afCall "B" [num 1]])) with
   | .error err => afIsDemandCycle err
-  | .ok _ => false
+  | _ => false
 
 -- The `.string` receiver of a binding P with no output: a DIRECT receiver is framed by the dot edge alone
 -- (exactly as before M4★), while a receiver reached THROUGH an alias — a reference `RP = P` or a carrier
@@ -819,7 +819,7 @@ def afFrameError (row : KatLang.Expr) : Option Error :=
       , ("CP", .alias none [] [] (resolve "P") none false) ]
       [row])) with
   | .error err => some err
-  | .ok _ => none
+  | _ => none
 
 #guard match afFrameError (.dotCall (resolve "P") "string" none) with
   | some err => innermostIsMissingOutput err && !hasContext "while evaluating property P" err
@@ -861,7 +861,7 @@ def afRouteSelected (ctx : KatLang.EvalCtx) (name : String) : Option Algorithm :
   | top :: _ =>
       match ((KatLang.lookupLexicalPropertyRaw top name ctx).runState EvalState.empty).1 with
       | .ok found => some found.alg
-      | .error _ => none
+      | _ => none
   | [] => none
 
 def afRouteRow (receiver : KatLang.Expr) : KatLang.Expr := .dotCall receiver "Algorithm" none
@@ -876,7 +876,7 @@ def afRouteStep (decls : List KatLang.PropDef) : Option Bool :=
   | some (step@(.alias _ _ _ target _ _)) =>
       match ((KatLang.aliasStepIsRuntime step target ctx []).runState EvalState.empty).1 with
       | .ok runtime => some runtime
-      | .error _ => none
+      | _ => none
   | _ => none
 
 /-- `A`'s origin binding: its owner's declaration and the binding's name. -/
@@ -886,7 +886,7 @@ def afRouteOrigin (decls : List KatLang.PropDef) : Option (Option (Option KatLan
   | some step =>
       match ((KatLang.aliasOriginBinding? step ctx).runState EvalState.empty).1 with
       | .ok found => some (found.map fun (owner, binding) => (owner.declarationId, binding.name))
-      | .error _ => none
+      | _ => none
   | none => none
 
 def afRouteDeclarationOf (decls : List KatLang.PropDef) (name : String) : Option KatLang.PropertyIdentity :=

@@ -62,8 +62,6 @@ partial def errCategory : Error -> String
   | .duplicateBranchPattern => "duplicateBranchPattern"
   | .explicitParamsRequireOutput => "explicitParamsRequireOutput"
   | .unresolvedImplicitParams _ => "unresolvedImplicitParams"
-  -- Lean-only: the R7 incomplete outcome of the fuel-indexed core; no public run returns it.
-  | .fuelExhausted => "incomplete"
 
 /-- Supplementary Q-67 fields; not a change to FORMAL-06 or `obs`.
     Descriptions, messages, contexts, branch display names and host policy are excluded. -/
@@ -76,6 +74,8 @@ structure SharedErrorPayload where
 inductive SharedErrorObservation where
   | matched (payload : Option SharedErrorPayload)
   | mismatch
+  /-- A route was incomplete (RUN-03), so there is no error to compare. -/
+  | incomplete
   deriving BEq, Repr
 
 def exposureKind : PropExposure -> String
@@ -104,7 +104,7 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .missingOutput _ => some { kind := "missingOutput" }
   | .spreadMissingOutput => some { kind := "spreadMissingOutput" }
   | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
-    | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ | .fuelExhausted => none
+    | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ => none
 
 /-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
     root-row input facts its front end settled (`RootRowInputs`, Q-42) — none for a host-built
@@ -146,39 +146,68 @@ def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResul
     let _ <- exportRunValue value
     pure (value, counted.snd)
 
-/-- Neutral observation string shared verbatim with the C# harness.
-    Also cross-checks Lean's plain (`runResult`) and counted evaluators on
-    every case: any disagreement between the two produces an
-    `internalMismatch ...` observation, which can never equal a pinned
-    expectation, so the guard fails and names the case. -/
-def obs (c : ProgramCase) : String :=
-  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
-  | .ok ((r, n), _), .ok r2 =>
+/-- The observation of one case, from the outcomes of its counted and plain runs. An expectation
+    is an `ok ...` or `err ...` text, which only two COMPLETED routes that agree give. Two
+    completed routes that disagree give `internalMismatch ...`, and an incomplete route
+    (`EvalOutcome.incomplete`, RUN-03) gives `incomplete ...`, also when both are incomplete:
+    that a route established nothing is no agreement. -/
+def obsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : String :=
+  match counted, plain with
+  | .ok (r, n), .ok r2 =>
       if r == r2 then s!"ok raw={neutral r} n={n}"
       else s!"internalMismatch counted={neutral r} plain={neutral r2}"
   | .error e1, .error e2 =>
       if errCategory e1 == errCategory e2 then s!"err {errCategory e1}"
       else s!"internalMismatch countedErr={errCategory e1} plainErr={errCategory e2}"
-  | .ok ((r, _), _), .error e2 => s!"internalMismatch counted=ok:{neutral r} plain=err:{errCategory e2}"
+  | .ok (r, _), .error e2 => s!"internalMismatch counted=ok:{neutral r} plain=err:{errCategory e2}"
   | .error e1, .ok r2 => s!"internalMismatch counted=err:{errCategory e1} plain=ok:{neutral r2}"
+  | .incomplete, .incomplete => "incomplete counted and plain"
+  | .incomplete, _ => "incomplete counted"
+  | _, .incomplete => "incomplete plain"
+
+/-- Neutral observation string shared verbatim with the C# harness.
+    Also cross-checks Lean's plain (`runResult`) and counted evaluators on
+    every case (`obsOf`): any disagreement between the two produces an observation
+    which can never equal a pinned expectation, so the guard fails and names the case. -/
+def obs (c : ProgramCase) : String :=
+  obsOf (runEvalM (runCountedM c.expr c.rootRows)) (runResult c.expr c.rootRows)
+
+/-- The shared error fields of one case, from the outcomes of its counted and plain runs. An
+    incomplete route has no error, so it is `incomplete`, never `matched`. -/
+def errorObsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : SharedErrorObservation :=
+  match counted, plain with
+  | .error e1, .error e2 =>
+      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
+      else .mismatch
+  | .incomplete, _ | _, .incomplete => .incomplete
+  | _, _ => .mismatch
 
 /-- Extra guards are emitted only for supported failures, so successful cases incur
     no extra evaluator runs. Both Lean routes must agree independently. -/
 def errorObs (c : ProgramCase) : SharedErrorObservation :=
-  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
-  | .error e1, .error e2 =>
-      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
-      else .mismatch
-  | _, _ => .mismatch
+  errorObsOf (runEvalM (runCountedM c.expr c.rootRows)) (runResult c.expr c.rootRows)
+
+-- Run outcome contracts (hand-written outcomes, not evaluator programs): an incomplete route,
+-- plain, counted or both, satisfies no completed expectation.
+#guard obsOf (.ok (.atom 1, 1)) (.ok (.atom 1)) == "ok raw=1 n=1"
+#guard obsOf (.error .divByZero) (.error (.withContext "ignored" .divByZero)) == "err div0"
+#guard obsOf .incomplete .incomplete == "incomplete counted and plain"
+#guard obsOf .incomplete (.ok (.atom 1)) == "incomplete counted"
+#guard obsOf (.error .divByZero) .incomplete == "incomplete plain"
+#guard errorObsOf (.error .divByZero) (.error .divByZero) == .matched (some { kind := "div0" })
+#guard errorObsOf (.error .divByZero) (.ok (.atom 1)) == .mismatch
+#guard errorObsOf .incomplete .incomplete == .incomplete
+#guard errorObsOf .incomplete (.error .divByZero) == .incomplete
+#guard errorObsOf (.error .divByZero) .incomplete == .incomplete
 
 /-- KL-06: the comparable publication set of ONE finished run, read from its outcome and its
     final state. `EvalM` keeps the completed state on failure (`runResultWithState` drops it
     there), so a failed run still shows every entry a successful owner published before the
-    failure, while a failed owner published none. An incomplete outcome (R7; no public run
-    returns it) or an owner still active when the run ended has NO comparable publication set
+    failure, while a failed owner published none. An incomplete outcome (RUN-03; its state is
+    empty and is no evidence) or an owner still active when the run ended has NO comparable publication set
     (C#: the harness requires every owner released): it observes `none`, which no guard
     expects, and never an empty cache (`some []`). -/
-def publicationsOf (outcome : Except Error Result) (state : EvalState) : Option ZeroArgPropertyCache :=
+def publicationsOf (outcome : EvalOutcome Result) (state : EvalState) : Option ZeroArgPropertyCache :=
   if outcome.isIncomplete || !state.activeZeroArgProperties.isEmpty then none
   else some state.zeroArgPropertyCache
 
@@ -205,7 +234,7 @@ def cacheTotal (c : ProgramCase) : Option Nat :=
 def observedEntryProbe : ZeroArgPropertyCacheKey :=
   { accessKind := .lexical, owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
     propertyAlgorithm := "", valEnv := none, bindingContext := none }
-#guard (publicationsOf (.error .fuelExhausted) EvalState.empty).isNone
+#guard (publicationsOf .incomplete EvalState.empty).isNone
 #guard (publicationsOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone
 #guard (publicationsOf (.ok (.atom 0)) EvalState.empty).map List.length == some 0
 #guard (publicationsOf (.error .divByZero) EvalState.empty).map List.length == some 0
@@ -216,7 +245,7 @@ def observedEntryProbe : ZeroArgPropertyCacheKey :=
     final state: `EvalState.tickCounter` (C#: `EvaluationBudget.TickCount`), which only a
     successful execution advances and nothing rolls back, so a failed run keeps its earlier
     ticks; `none` exactly where `publicationsOf` has no observation. -/
-def ticksOf (outcome : Except Error Result) (state : EvalState) : Option Nat :=
+def ticksOf (outcome : EvalOutcome Result) (state : EvalState) : Option Nat :=
   if outcome.isIncomplete || !state.activeZeroArgProperties.isEmpty then none
   else some state.tickCounter
 
@@ -226,7 +255,7 @@ def tickTotal (e : Expr) : Option Nat :=
   | (outcome, state) => ticksOf outcome state
 
 -- Tick observation states (hand-written states, not evaluator programs).
-#guard (ticksOf (.error .fuelExhausted) EvalState.empty).isNone
+#guard (ticksOf .incomplete EvalState.empty).isNone
 #guard (ticksOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone
 #guard ticksOf (.ok (.atom 0)) { EvalState.empty with tickCounter := 2 } == some 2
 #guard ticksOf (.error .divByZero) { EvalState.empty with tickCounter := 1 } == some 1

@@ -198,6 +198,7 @@ theorem PubDisc.bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     cases out with
     | error e => exact k
     | ok x => exact k.trans (hf x t)
+    | incomplete => exact k
 
 theorem PubDisc.map {α β : Type} {m : EvalM α} (f : α → β) (hm : PubDisc m) : PubDisc (f <$> m) := by
   intro s
@@ -212,10 +213,10 @@ theorem pubDisc_throw {α : Type} (e : Error) : PubDisc (throw e : EvalM α) := 
 theorem pubDisc_evalError {α : Type} (e : Error) : PubDisc (EvalM.error e : EvalM α) :=
   pubDisc_of_needs _ (fun _ => rfl)
 theorem pubDisc_lift {α : Type} (o : Except Error α) : PubDisc (monadLift o : EvalM α) :=
-  pubDisc_of_needs _ (fun s => by rw [lift_run])
+  pubDisc_of_needs _ (fun s => by cases o <;> rfl)
 
 theorem PubDisc.attempt {α : Type} {m : EvalM α} (hm : PubDisc m) : PubDisc (evalAttempt m) := by
-  intro s; rw [evalAttempt_run]; split <;> exact hm s
+  intro s; rw [evalAttempt_run]; have k := hm s; split <;> rename_i heq <;> rw [heq] at k <;> exact k
 
 theorem PubDisc.withCtx {α : Type} {m : EvalM α} (c : String) (hm : PubDisc m) : PubDisc (withCtx c m) := by
   unfold KatLang.withCtx
@@ -310,6 +311,7 @@ theorem PubAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → Ev
     cases out with
     | error e => exact hm
     | ok x => exact hm.trans (hf x t)
+    | incomplete => exact hm
 
 theorem PubAt.set {st t : EvalState} (h : PubHeapKept st.needs t.needs) : PubAt st (set t : EvalM PUnit) := h
 
@@ -444,10 +446,10 @@ theorem pubDisc_projectionStep (project : NeedSuspension → EvalM (Option Algor
         (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
       rcases r with ⟨outcome, t⟩
       have k12 := k1.trans k2
-      cases hinc : outcome.isIncomplete with
-      | false =>
-        rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hs hr hinc]
-        show PubHeapKept s.needs (t.needs.modify a (fun c => { c with callable := .projected outcome }))
+      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+      case inr =>
+        rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell done hc hs hr]
+        show PubHeapKept s.needs (t.needs.modify a (fun c => { c with callable := .projected done }))
         intro b c' g hb hg
         rw [modify_get] at hb
         by_cases hab : a = b
@@ -458,20 +460,19 @@ theorem pubDisc_projectionStep (project : NeedSuspension → EvalM (Option Algor
           | some cur =>
             rw [hcur] at hb
             cases hb
-            have ho : outcome = .ok (some g) := by
-              have h' : NeedCallableState.projected outcome = .projected (.ok (some g)) := hg
+            have ho : done = .ok (some g) := by
+              have h' : NeedCallableState.projected done = .projected (.ok (some g)) := hg
               cases h'
               rfl
             subst ho
             exact (hres cell.suspension _ g t hr).back k12
         · rw [ite_eq_right hab] at hb
           exact k12 b c' g hb hg
-      | true =>
-        have hrun : (NeedProjection.step project a).runState s = (.error .fuelExhausted, t) := by
+      case inl =>
+        have hrun : (NeedProjection.step project a).runState s = (.incomplete, t) := by
           simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
           simp only [KatLang.NeedControl.Projection.setCallable] at hr
           rw [evalAttempt_run, hr]
-          simp only [hinc, ite_true]
         rw [hrun]; exact k12
 
 /-- **Callee establishment keeps entry facts.** A recorded callee is returned with no write; an
@@ -508,6 +509,8 @@ theorem pubDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
               with ⟨_ | x, u⟩ <;> rw [hsu] at k2
             · exact k1.trans k2
             · exact PubHeapKept.modify_anchor (k1.trans k2) a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
+            · exact k1.trans k2
+        · exact k1
 
 /-- **Callee establishment without a recorded route keeps entry facts** (a loop setup's step, owner
     decision C2-1, 2026-12-10): a recorded callee is returned with no write; an unrecorded one is route
@@ -529,6 +532,7 @@ theorem pubDisc_deferredCalleeCell (a : Nat) (r : PlanRoute) : PubDisc (NeedPlan
           with ⟨_ | x, u⟩ <;> rw [hsu] at k2
         · exact k2
         · exact PubHeapKept.modify_anchor k2 a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
+        · exact k2
 
 /-- **Receiver establishment keeps entry facts**: the one supply between the read and the record. -/
 theorem pubDisc_receiverCell (a : Nat) : PubDisc (NeedLink.receiverCell a) := by
@@ -559,6 +563,7 @@ theorem pubDisc_receiverCell (a : Nat) : PubDisc (NeedLink.receiverCell a) := by
             with ⟨_ | x, u⟩ <;> rw [hsu] at k
           · exact k
           · exact PubHeapKept.modify_anchor k a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
+          · exact k
       | ready v =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl

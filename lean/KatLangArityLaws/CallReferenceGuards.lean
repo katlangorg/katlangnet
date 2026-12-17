@@ -66,62 +66,62 @@ def program (extra : List (Ident × Algorithm)) (rows : List Expr) : Expr :=
 /-- `R = Capture(Sq(5))`. -/
 def refR : List (Ident × Algorithm) := [("R", alg [] [] [] [call "Capture" [call "Sq" [.num 5]]])]
 
-def valueIs (r : Except Error Result) (v : Result) : Bool :=
+def valueIs (r : EvalOutcome Result) (v : Result) : Bool :=
   match r with
   | .ok value => value == v
-  | .error _ => false
+  | _ => false
 
 partial def innermost : Error → Error
   | .withContext _ inner => innermost inner
   | e => e
 
-def isMetaRefusal (r : Except Error Result) : Bool :=
+def isMetaRefusal (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with
     | .notAnAlgorithm message => message == "meta: not a supplied call computation"
     | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isTypeMismatch (r : Except Error Result) (message : String) : Bool :=
+def isTypeMismatch (r : EvalOutcome Result) (message : String) : Bool :=
   match r with
   | .error e => match innermost e with
     | .typeMismatch m => m == message
     | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isTypeMismatchAny (r : Except Error Result) : Bool :=
+def isTypeMismatchAny (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with
     | .typeMismatch _ => true
     | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isArity (r : Except Error Result) (expected actual : Nat) : Bool :=
+def isArity (r : EvalOutcome Result) (expected actual : Nat) : Bool :=
   match r with
   | .error e => match innermost e with
     | .arityMismatch x y => x == expected && y == actual
     | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isIllegal (r : Except Error Result) (message : String) : Bool :=
+def isIllegal (r : EvalOutcome Result) (message : String) : Bool :=
   match r with
   | .error e => match innermost e with
     | .illegalInEval m => m == message
     | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isDivByZero (r : Except Error Result) : Bool :=
+def isDivByZero (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with
     | .divByZero => true
     | _ => false
-  | .ok _ => false
+  | _ => false
 
 /-- The final heap of a successful run. -/
 def finalHeap (e : Expr) : Array NeedCell :=
   match runResultWithState e with
   | .ok (_, s) => s.needs
-  | .error _ => #[]
+  | _ => #[]
 
 /-- Cells whose suspension is the written expression `source`. -/
 def cellsOf (heap : Array NeedCell) (source : Expr) : Nat :=
@@ -220,7 +220,7 @@ def xx : Expr := mul (.param "x") (.param "x")
 #guard match runResult (program [("Again", algWithParameters [metaParam "op"] [] [] [.call (.param "op") [.num 3]])]
     [call "Again" [call "Sq" [.num 5]]]) with
   | .error e => match innermost e with | .notAnAlgorithm "param(op)" => true | _ => false
-  | .ok _ => false
+  | _ => false
 
 -- Written-order refusal (J8b): an earlier inspecting pattern's failure wins…
 #guard isDivByZero (runResult (program [] [call "Mix" [.binary .div (.num 1) (.num 0), .num 25]]))

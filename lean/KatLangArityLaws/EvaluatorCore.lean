@@ -370,7 +370,7 @@ theorem monotone_sourceAddress (allocate : γ → NeedSuspension → EvalM Nat) 
   unfold EvalM.IsIncompleteAt
   rw [NeedBinder.captureMeta_runState, NeedBinder.captureMeta_runState]
   rcases h a b hab s with hs | hs
-  · left; unfold EvalM.IsIncompleteAt at hs; rw [hs]; rfl
+  · left; unfold EvalM.IsIncompleteAt at hs; rw [hs]
   · right; rw [hs]
 
 theorem monotone_bindName (caps : γ → NeedCapabilities EvalM) (hc : CapsMono caps)
@@ -600,7 +600,7 @@ theorem normalize_mono {α : Type} {a b : EvalM α} (h : a ⊑ b) :
   monotone_normalizeIncomplete (fun x : EvalM α => x) (fun _ _ h => h) a b h
 
 theorem normalize_of_complete {α : Type} (m : EvalM α) (s : EvalState)
-    (h : (m.runState s).1 ≠ .error .fuelExhausted) :
+    (h : (m.runState s).1 ≠ .incomplete) :
     m.normalizeIncomplete.runState s = m.runState s := by
   dsimp only [EvalM.normalizeIncomplete]
   revert h
@@ -609,11 +609,12 @@ theorem normalize_of_complete {α : Type} (m : EvalM α) (s : EvalState)
   intro h
   cases o with
   | ok _ => rfl
-  | error e => cases e <;> first | rfl | exact absurd rfl h
+  | error _ => rfl
+  | incomplete => exact absurd rfl h
 
 theorem normalize_of_incomplete {α : Type} (m : EvalM α) (s : EvalState)
-    (h : (m.runState s).1 = .error .fuelExhausted) :
-    m.normalizeIncomplete.runState s = (.error .fuelExhausted, {}) := by
+    (h : (m.runState s).1 = .incomplete) :
+    m.normalizeIncomplete.runState s = (.incomplete, {}) := by
   dsimp only [EvalM.normalizeIncomplete]
   revert h
   generalize m.runState s = r
@@ -639,20 +640,20 @@ theorem evalFuel_mono {n m : Nat} (h : n ≤ m) : evalFuel n ⊑ evalFuel m := b
 
 /-- Every incomplete outcome of the core is THE incomplete outcome (no retained state). -/
 theorem evalFuel_incomplete_normal (n : Nat) (c : EvalCall) (s : EvalState) :
-    ((evalFuel n c).runState s).1 = .error .fuelExhausted → (evalFuel n c).IsIncompleteAt s := by
+    ((evalFuel n c).runState s).1 = .incomplete → (evalFuel n c).IsIncompleteAt s := by
   intro h
   cases n with
   | zero => rfl
   | succ n =>
     unfold EvalM.IsIncompleteAt
     rw [evalFuel_succ] at h ⊢
-    by_cases hc : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hc : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · exact normalize_of_incomplete _ s hc
     · rw [normalize_of_complete _ s hc] at h; exact absurd h hc
 
-/-- A run of the core completes exactly when its outcome is not `fuelExhausted`. -/
+/-- A run of the core completes exactly when its outcome is a value or an ordinary error. -/
 theorem evalFuel_completes_iff (n : Nat) (c : EvalCall) (s : EvalState) :
-    Completes (evalFuel n c) s ↔ ((evalFuel n c).runState s).1 ≠ .error .fuelExhausted := by
+    Completes (evalFuel n c) s ↔ ((evalFuel n c).runState s).1 ≠ .incomplete := by
   constructor
   · intro h he; exact h (evalFuel_incomplete_normal n c s he)
   · intro h hi; exact h (by unfold EvalM.IsIncompleteAt at hi; rw [hi])
@@ -668,11 +669,12 @@ theorem completed_stable {n m : Nat} (h : n ≤ m) (c : EvalCall) (s : EvalState
   · exact he.symm
 
 /-- **LAW 4 — a completed ordinary failure keeps its state and stays that failure**: more fuel
-    never turns it into a success, another error or an incomplete run. -/
+    never turns it into a success, another error or an incomplete run. Every `Error` is a completed
+    failure, so the law has no premise on `e`. -/
 theorem completed_failure_stable {n m : Nat} (h : n ≤ m) (c : EvalCall) (s t : EvalState)
-    (e : Error) (he : e ≠ .fuelExhausted) (hr : (evalFuel n c).runState s = (.error e, t)) :
+    (e : Error) (hr : (evalFuel n c).runState s = (.error e, t)) :
     (evalFuel m c).runState s = (.error e, t) := by
-  rw [completed_stable h c s (fun hi => he (by unfold EvalM.IsIncompleteAt at hi; rw [hi] at hr; cases hr; rfl)), hr]
+  rw [completed_stable h c s (fun hi => by unfold EvalM.IsIncompleteAt at hi; rw [hi] at hr; cases hr), hr]
 
 /-- **LAW 3 — determinism**: two completed runs of the same call from the same state, at any
     two fuels, have the same outcome and final state. -/
@@ -689,7 +691,7 @@ theorem completed_deterministic {n m : Nat} (c : EvalCall) (s : EvalState)
 (`evalStep`, normalized) over an answer `rec` all of whose completed answers are themselves
 derivable at height `n`. It is a relational semantics over the SAME bodies, independent of the
 fuel function; its finite heights correspond exactly to fuel. -/
-inductive Derives : Nat → (c : EvalCall) → EvalState → Except Error c.Ret × EvalState → Prop where
+inductive Derives : Nat → (c : EvalCall) → EvalState → EvalOutcome c.Ret × EvalState → Prop where
   | step (n : Nat) (rec : EvalRec)
       (hrec : ∀ (c' : EvalCall) (s' : EvalState), Completes (rec c') s' →
         Derives n c' s' ((rec c').runState s'))
@@ -697,7 +699,7 @@ inductive Derives : Nat → (c : EvalCall) → EvalState → Except Error c.Ret 
       (hc : Completes (evalStep rec c).normalizeIncomplete s) :
       Derives (n + 1) c s (((evalStep rec c).normalizeIncomplete).runState s)
 
-theorem derives_complete {n : Nat} {c : EvalCall} {s : EvalState} {r : Except Error c.Ret × EvalState}
+theorem derives_complete {n : Nat} {c : EvalCall} {s : EvalState} {r : EvalOutcome c.Ret × EvalState}
     (h : Derives n c s r) : (evalFuel n c).runState s = r ∧ Completes (evalFuel n c) s := by
   induction h with
   | step n rec hrec c s hc ih =>
@@ -716,7 +718,7 @@ theorem derives_complete {n : Nat} {c : EvalCall} {s : EvalState} {r : Except Er
       rw [he]; exact hi
 
 /-- **LAW 2 — finite derivations and sufficient fuel correspond in both directions.** -/
-theorem derives_iff_fuel (n : Nat) (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
+theorem derives_iff_fuel (n : Nat) (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState) :
     Derives n c s r ↔ ((evalFuel n c).runState s = r ∧ Completes (evalFuel n c) s) := by
   constructor
   · exact derives_complete
@@ -732,13 +734,16 @@ theorem derives_iff_fuel (n : Nat) (c : EvalCall) (s : EvalState) (r : Except Er
 `evalUnbounded` — every production operation — is the fuel search `searchFuel` over the SAME core.
 -/
 
+/-- Every answer of the search is the completed run of some fuel it tried, outcome and final state.
+    The answer's type holds completed outcomes only (`Except Error`). -/
 theorem searchFuel_sound (c : EvalCall) (s : EvalState) :
-    ∀ fuel r, searchFuel c s fuel = some r → ∃ m, (evalFuel m c).runState s = r ∧ Completes (evalFuel m c) s := by
+    ∀ fuel (r : Except Error c.Ret × EvalState), searchFuel c s fuel = some r →
+      ∃ m, (evalFuel m c).runState s = (.ofExcept r.1, r.2) := by
   have adm : admissible (fun f : Nat → Option (Except Error c.Ret × EvalState) =>
       ∀ fuel, (fun (_ : Nat) (o : Option (Except Error c.Ret × EvalState)) =>
-        ∀ r, o = some r → ∃ m, (evalFuel m c).runState s = r ∧ Completes (evalFuel m c) s) fuel (f fuel)) := by
+        ∀ r, o = some r → ∃ m, (evalFuel m c).runState s = (.ofExcept r.1, r.2)) fuel (f fuel)) := by
     apply admissible_pi_apply (P := fun (_ : Nat) (o : Option (Except Error c.Ret × EvalState)) =>
-      ∀ r, o = some r → ∃ m, (evalFuel m c).runState s = r ∧ Completes (evalFuel m c) s)
+      ∀ r, o = some r → ∃ m, (evalFuel m c).runState s = (.ofExcept r.1, r.2))
     intro fuel
     apply admissible_flatOrder
     intro r h; cases h
@@ -751,67 +756,75 @@ theorem searchFuel_sound (c : EvalCall) (s : EvalState) :
     cases hrun : (evalFuel fuel c).runState s with
     | mk o t =>
       cases o with
-      | ok v =>
-        intro h; cases h
-        exact ⟨fuel, hrun, fun hi => by unfold EvalM.IsIncompleteAt at hi; rw [hi] at hrun; cases hrun⟩
-      | error e =>
-        cases e
-        all_goals first
-          | (intro h; exact ih _ _ h)
-          | (intro h; cases h
-             exact ⟨fuel, hrun, fun hi => by unfold EvalM.IsIncompleteAt at hi; rw [hi] at hrun; cases hrun⟩)
+      | ok v => intro h; cases h; exact ⟨fuel, hrun⟩
+      | error e => intro h; cases h; exact ⟨fuel, hrun⟩
+      | incomplete => intro h; exact ih _ _ h
 
-theorem searchFuel_complete (c : EvalCall) (s : EvalState) (m : Nat)
-    (hm : Completes (evalFuel m c) s) (fuel : Nat) :
-    searchFuel c s fuel = some ((evalFuel m c).runState s) := by
+/-- The search finds a completed run of the core from every starting fuel: the same outcome and
+    final state, and a restart only ever from the entry state `s`. -/
+theorem searchFuel_complete (c : EvalCall) (s t : EvalState) (o : Except Error c.Ret) (m : Nat)
+    (hm : (evalFuel m c).runState s = (.ofExcept o, t)) (fuel : Nat) :
+    searchFuel c s fuel = some (o, t) := by
+  have hmc : Completes (evalFuel m c) s := by
+    intro hi; unfold EvalM.IsIncompleteAt at hi; rw [hi] at hm; cases o <;> cases hm
   rw [searchFuel.eq_1]
   by_cases hf : Completes (evalFuel fuel c) s
-  · rw [completed_deterministic c s hf hm]
-    have hne := (evalFuel_completes_iff m c s).1 hm
-    revert hne
-    generalize (evalFuel m c).runState s = r
-    rcases r with ⟨o, t⟩
-    intro hne
-    cases o with
-    | ok v => rfl
-    | error e => cases e <;> first | (exact absurd rfl hne) | rfl
+  · rw [completed_deterministic c s hf hmc, hm]
+    cases o <;> rfl
   · have hlt : fuel < m := by
       rcases Nat.lt_or_ge fuel m with hl | hl
       · exact hl
-      · exact absurd (fun hi => hm (by
-          unfold EvalM.IsIncompleteAt at hi ⊢; rw [← completed_stable hl c s hm]; exact hi)) hf
-    have hinc : (evalFuel fuel c).runState s = (.error .fuelExhausted, {}) := Classical.not_not.mp hf
+      · exact absurd (fun hi => hmc (by
+          unfold EvalM.IsIncompleteAt at hi ⊢; rw [← completed_stable hl c s hmc]; exact hi)) hf
+    have hinc : (evalFuel fuel c).runState s = (.incomplete, {}) := Classical.not_not.mp hf
     rw [hinc]
-    exact searchFuel_complete c s m hm (2 * fuel + 1)
+    exact searchFuel_complete c s t o m hm (2 * fuel + 1)
 termination_by m - fuel
 
-/-- A production outcome that is not `fuelExhausted` is COMPLETE. -/
+/-- Production from a search that found a completed run. -/
+theorem evalUnbounded_of_some (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState)
+    (h : searchFuel c s initialFuel = some r) : (evalUnbounded c).runState s = (.ofExcept r.1, r.2) := by
+  unfold evalUnbounded
+  dsimp only
+  rw [h]
+
+/-- Production from a search with no completing fuel: the incomplete outcome, the entry state. -/
+theorem evalUnbounded_of_none (c : EvalCall) (s : EvalState)
+    (h : searchFuel c s initialFuel = none) : (evalUnbounded c).runState s = (.incomplete, s) := by
+  unfold evalUnbounded
+  dsimp only
+  rw [h]
+
+/-- A production outcome that is a value or an ordinary error is COMPLETE. -/
 def ProductionCompletes {α : Type} (m : EvalM α) (s : EvalState) : Prop :=
-  (m.runState s).1 ≠ .error .fuelExhausted
+  (m.runState s).1 ≠ .incomplete
 
 /-- **THE PRODUCTION BRIDGE.** A production evaluator operation completes from `s` with outcome
     `r` exactly when the total core completes with `r` at some fuel. -/
-theorem production_completes_iff (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
+theorem production_completes_iff (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState) :
     ((evalUnbounded c).runState s = r ∧ ProductionCompletes (evalUnbounded c) s) ↔
     ∃ m, (evalFuel m c).runState s = r ∧ Completes (evalFuel m c) s := by
   constructor
   · rintro ⟨hr, hc⟩
-    unfold ProductionCompletes at hc
-    revert hr hc
-    show (searchFuel c s initialFuel).getD (.error .fuelExhausted, s) = r →
-      ((searchFuel c s initialFuel).getD (.error .fuelExhausted, s)).1 ≠ .error .fuelExhausted → _
     cases hs : searchFuel c s initialFuel with
-    | none => intro _ hc; exact absurd rfl hc
-    | some r' => intro hr _; simp only [Option.getD_some] at hr; subst hr; exact searchFuel_sound c s _ _ hs
+    | none => exact absurd (by rw [evalUnbounded_of_none c s hs]) hc
+    | some r' =>
+      obtain ⟨m, hm⟩ := searchFuel_sound c s _ _ hs
+      have hprod := evalUnbounded_of_some c s r' hs
+      refine ⟨m, (hm.trans hprod.symm).trans hr, (evalFuel_completes_iff m c s).2 ?_⟩
+      rw [hm, ← hprod]
+      exact hc
   · rintro ⟨m, hr, hc⟩
-    have hsearch := searchFuel_complete c s m hc initialFuel
-    have hrun : (evalUnbounded c).runState s = (evalFuel m c).runState s := by
-      show (searchFuel c s initialFuel).getD (.error .fuelExhausted, s) = _
-      rw [hsearch]; rfl
-    refine ⟨hrun.trans hr, ?_⟩
-    unfold ProductionCompletes
-    rw [hrun]
-    exact (evalFuel_completes_iff m c s).1 hc
+    have hne := (evalFuel_completes_iff m c s).1 hc
+    rcases hrun : (evalFuel m c).runState s with ⟨o, t⟩
+    rw [hrun] at hne hr
+    obtain hi | ⟨o', rfl⟩ := EvalOutcome.incomplete_or_completed o
+    · exact absurd hi hne
+    · have hprod := evalUnbounded_of_some c s (o', t) (searchFuel_complete c s t o' m hrun initialFuel)
+      refine ⟨hprod.trans hr, ?_⟩
+      unfold ProductionCompletes
+      rw [hprod]
+      exact hne
 
 /-- Every fuel iterate approximates production: where the core completes, production agrees. -/
 theorem evalFuel_approx_production (n : Nat) : ∀ c, evalFuel n c ⊑ evalUnbounded c := by
@@ -839,7 +852,7 @@ theorem production_unfolds (c : EvalCall) (s : EvalState)
     -- the normalization is the identity on a completed outcome
     have hnorm : (evalStep (evalFuel k) c).runState s = (evalFuel (k + 1) c).runState s := by
       rw [evalFuel_succ] at hne ⊢
-      by_cases hc : ((evalStep (evalFuel k) c).runState s).1 = .error .fuelExhausted
+      by_cases hc : ((evalStep (evalFuel k) c).runState s).1 = .incomplete
       · rw [normalize_of_incomplete _ s hc] at hne; exact absurd rfl hne
       · exact (normalize_of_complete _ s hc).symm
     rcases hstep with hi | he
@@ -910,7 +923,7 @@ theorem production_folds (c : EvalCall) (s : EvalState)
   obtain ⟨m, hm⟩ := (EvaluatorDialogue.evalStep_sequential c).fuel_eventually s hc
   have hm' : (evalStep (evalFuel m) c).runState s = (evalStep evalUnbounded c).runState s :=
     hm m (Nat.le_refl m)
-  have hne : ((evalStep (evalFuel m) c).runState s).1 ≠ .error .fuelExhausted := by
+  have hne : ((evalStep (evalFuel m) c).runState s).1 ≠ .incomplete := by
     rw [hm']; exact hc
   have hfuel : (evalFuel (m + 1) c).runState s = (evalStep evalUnbounded c).runState s := by
     rw [evalFuel_succ, normalize_of_complete _ s hne, hm']
@@ -939,8 +952,8 @@ theorem production_fixpoint (c : EvalCall) :
   · rw [normalize_of_complete _ s hc,
       normalize_of_complete _ s ((production_completes_iff_step c s).1 hc),
       production_unfolds c s hc]
-  · have h1 : ((evalUnbounded c).runState s).1 = .error .fuelExhausted := Classical.not_not.mp hc
-    have h2 : ((evalStep evalUnbounded c).runState s).1 = .error .fuelExhausted :=
+  · have h1 : ((evalUnbounded c).runState s).1 = .incomplete := Classical.not_not.mp hc
+    have h2 : ((evalStep evalUnbounded c).runState s).1 = .incomplete :=
       Classical.not_not.mp (fun h => hc ((production_completes_iff_step c s).2 h))
     rw [normalize_of_incomplete _ s h1, normalize_of_incomplete _ s h2]
 
@@ -980,7 +993,7 @@ def Preserves {α : Type} (R : EvalState → EvalState → Prop) (m : EvalM α) 
     completes it agrees with it, elsewhere it stops at once without touching the state. -/
 noncomputable def completedPart (n : Nat) : EvalRec := fun c =>
   ⟨fun s => @ite _ (Completes (evalFuel n c) s) (Classical.propDecidable _)
-    ((evalFuel n c).runState s) (.error .fuelExhausted, s)⟩
+    ((evalFuel n c).runState s) (.incomplete, s)⟩
 
 theorem evalFuel_approx_completedPart (n : Nat) : evalFuel n ⊑ completedPart n := by
   intro c s
@@ -1005,7 +1018,7 @@ theorem invariant_transfer (R : EvalState → EvalState → Prop) (hrefl : ∀ s
     have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
     have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne; exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
       rcases hstep with hi | he
@@ -1022,19 +1035,15 @@ theorem production_preserves (R : EvalState → EvalState → Prop) (hrefl : ∀
   · obtain ⟨m, hr, hm⟩ := (production_completes_iff c s _).1 ⟨rfl, hc⟩
     rw [← hr]
     exact invariant_transfer R hrefl hbody m c s hm
-  · have hs : (evalUnbounded c).runState s = (.error .fuelExhausted, s) := by
-      unfold ProductionCompletes at hc
-      have hdef : (evalUnbounded c).runState s = (searchFuel c s initialFuel).getD (.error .fuelExhausted, s) := rfl
-      rw [hdef] at hc ⊢
+  · have hs : (evalUnbounded c).runState s = (.incomplete, s) := by
       cases hsearch : searchFuel c s initialFuel with
-      | none => rfl
+      | none => exact evalUnbounded_of_none c s hsearch
       | some r =>
         exfalso
-        obtain ⟨m, hr, hm⟩ := searchFuel_sound c s _ _ hsearch
-        rw [hsearch] at hc
         apply hc
-        simp only [Option.getD_some]
-        rw [← hr]; exact (evalFuel_completes_iff m c s).1 hm
+        unfold ProductionCompletes
+        rw [evalUnbounded_of_some c s r hsearch]
+        cases r.1 <;> nofun
     rw [hs]; exact hrefl s
 
 /-! ## Production equations for delegating operations
@@ -1048,19 +1057,15 @@ answers, so their equations below hold by definition. -/
 
 theorem production_incomplete_state (c : EvalCall) (s : EvalState)
     (hc : ¬ ProductionCompletes (evalUnbounded c) s) :
-    (evalUnbounded c).runState s = (.error .fuelExhausted, s) := by
-  unfold ProductionCompletes at hc
-  have hdef : (evalUnbounded c).runState s = (searchFuel c s initialFuel).getD (.error .fuelExhausted, s) := rfl
-  rw [hdef] at hc ⊢
+    (evalUnbounded c).runState s = (.incomplete, s) := by
   cases hsearch : searchFuel c s initialFuel with
-  | none => rfl
+  | none => exact evalUnbounded_of_none c s hsearch
   | some r =>
     exfalso
-    obtain ⟨m, hr, hm⟩ := searchFuel_sound c s _ _ hsearch
-    rw [hsearch] at hc
     apply hc
-    simp only [Option.getD_some]
-    rw [← hr]; exact (evalFuel_completes_iff m c s).1 hm
+    unfold ProductionCompletes
+    rw [evalUnbounded_of_some c s r hsearch]
+    cases r.1 <;> nofun
 
 /-- **Production's exact outcome, read off its body**, for every call and entry state, with no
     completion premise. It is the body's outcome and exit state over the production operations
@@ -1068,13 +1073,13 @@ theorem production_incomplete_state (c : EvalCall) (s : EvalState)
     entry state (`production_incomplete_state`), which may differ from the body's exit state. -/
 theorem production_eq_step_or_entry (c : EvalCall) (s : EvalState) :
     (evalUnbounded c).runState s =
-      if ((evalStep evalUnbounded c).runState s).1.isIncomplete then (.error .fuelExhausted, s)
+      if ((evalStep evalUnbounded c).runState s).1.isIncomplete then (.incomplete, s)
       else (evalStep evalUnbounded c).runState s := by
   split
   · next hi =>
       apply production_incomplete_state
       intro hp
-      exact ((production_completes_iff_step c s).1 hp) (Except.isIncomplete_eq_true hi)
+      exact ((production_completes_iff_step c s).1 hp) (EvalOutcome.isIncomplete_eq_true hi)
   · next hi =>
       apply production_folds
       intro h
@@ -1095,7 +1100,7 @@ theorem EvalM.bind_pure' {α : Type} (m : EvalM α) : m >>= (fun x => pure x) = 
 /-- **THE DELEGATION EQUATION.** -/
 theorem delegation_equation (c c' : EvalCall) (k : c'.Ret → EvalM c.Ret)
     (hstep : ∀ rec : EvalRec, evalStep rec c = rec c' >>= k)
-    (hk : ∀ v t, ((k v).runState t).1 ≠ .error .fuelExhausted) :
+    (hk : ∀ v t, ((k v).runState t).1 ≠ .incomplete) :
     evalUnbounded c = evalUnbounded c' >>= k := by
   apply EvalM.ext; intro s
   rw [EvalM.bind_runState]
@@ -1108,8 +1113,8 @@ theorem delegation_equation (c c' : EvalCall) (k : c'.Ret → EvalM c.Ret)
     -- the core at fuel m+1 runs the continuation over the completed callee outcome
     -- the core at fuel m+1 runs the continuation over the completed callee outcome; the
     -- production outcome of `c` is that run
-    have key : ∀ r : Except Error c.Ret × EvalState,
-        (evalStep (evalFuel m) c).runState s = r → r.1 ≠ .error .fuelExhausted →
+    have key : ∀ r : EvalOutcome c.Ret × EvalState,
+        (evalStep (evalFuel m) c).runState s = r → r.1 ≠ .incomplete →
         (evalUnbounded c).runState s = r := by
       intro r hr' hne'
       have hfuel : (evalFuel (m + 1) c).runState s = r := by
@@ -1124,7 +1129,8 @@ theorem delegation_equation (c c' : EvalCall) (k : c'.Ret → EvalM c.Ret)
     | error e =>
       apply key
       · rw [hstep, EvalM.bind_runState, hrun]
-      · intro h; apply hne; simp only at h ⊢; injection h with h; rw [h]
+      · nofun
+    | incomplete => exact absurd rfl hne
   · rw [production_incomplete_state c' s hc']
     apply production_incomplete_state c s
     intro hc
@@ -1136,14 +1142,14 @@ theorem delegation_equation (c c' : EvalCall) (k : c'.Ret → EvalM c.Ret)
       by_cases hj : Completes (evalFuel j c') s
       · exact ((production_completes_iff c' s _).2 ⟨j, rfl, hj⟩).2
       · exfalso; apply hm
-        have hinc : (evalFuel j c').runState s = (.error .fuelExhausted, {}) := Classical.not_not.mp hj
+        have hinc : (evalFuel j c').runState s = (.incomplete, {}) := Classical.not_not.mp hj
         unfold EvalM.IsIncompleteAt
         rw [evalFuel_succ, hstep]
         apply normalize_of_incomplete
         rw [EvalM.bind_runState, hinc]
 
 theorem pure_never_incomplete {α : Type} (a : α) (t : EvalState) :
-    ((pure a : EvalM α).runState t).1 ≠ .error .fuelExhausted := nofun
+    ((pure a : EvalM α).runState t).1 ≠ .incomplete := nofun
 
 /-- **Forwarding equation**: a body that IS one recursive call. -/
 theorem forwarding_equation (c c' : EvalCall) (hty : c'.Ret = c.Ret)

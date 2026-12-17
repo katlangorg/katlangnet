@@ -786,7 +786,7 @@ theorem logical_arm_decided (rec : EvalRec) (op : BinaryOp) (a b : Expr) (ctx : 
       simp only [requireBooleanOperand, hbool]
       rfl
     unfold withCtx
-    rw [EvalM.bind_runState, evalAttempt_runState_of_complete _ s' s' (.ok x) hrequire rfl]
+    rw [EvalM.bind_runState, evalAttempt_runState_of_complete _ s' s' (.ok x) hrequire]
     rfl
   rw [logical_arm rec op a b ctx env h, EvalM.bind_runState, hleft]
   dsimp only

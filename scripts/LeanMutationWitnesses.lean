@@ -25,7 +25,7 @@ def prefixProgram (count : Expr) (args : List Expr) : Expr :=
 def gives (program : Expr) (expected : Result) : Bool :=
   match runResult program with
   | .ok value => value == expected
-  | .error _ => false
+  | .error _ | .incomplete => false
 
 def typeFailure : Error → Bool
   | .withContext _ inner => typeFailure inner
@@ -41,7 +41,7 @@ def typeFailure : Error → Bool
 -- take_count_failure_outranks_first_element: Prefix(*xs) = xs.take('a' + 1) / Prefix(1 / 0)
 #guard match runResult (prefixProgram (.binary .add (.stringLiteral "a") (.num 1)) [divZero]) with
   | .error err => typeFailure err
-  | .ok _ => false
+  | .ok _ | .incomplete => false
 
 -- The three properties are the parser's lowering of a two-target deconstruction.
 def deconstruction (a b : String) (rhs rows : List Expr) : Expr :=
@@ -56,7 +56,7 @@ def deconstruction (a b : String) (rhs rows : List Expr) : Expr :=
 #guard match runResultWithState (deconstruction "a" "b" [tick, .num 20]
     [.call (.resolve "a") [], .call (.resolve "a") [], .resolve "b"]) with
   | .ok (value, state) => value == .sequenceValue [.atom 1, .atom 1, .atom 20] && state.tickCounter == 1
-  | .error _ => false
+  | .error _ | .incomplete => false
 
 -- decon_target_call_after_read: p, q = tick(), tick() / p, p(), q
 #guard gives (deconstruction "p" "q" [tick, tick] [.resolve "p", .call (.resolve "p") [], .resolve "q"])
@@ -73,14 +73,14 @@ def chain (first : Expr) (links : List (ComparisonOp × Expr)) : Expr :=
   .comparison first (links.map fun (op, operand) => { op := op, operand := operand })
 def programOf (props : List PropDef) (rows : List Expr) : Expr := .algorithmExpr (alg [] [] props rows)
 
-def runTicks (program : Expr) : Except Error Result × Nat :=
+def runTicks (program : Expr) : EvalOutcome Result × Nat :=
   match (runResultM program).runState EvalState.empty with
   | (outcome, state) => (outcome, state.tickCounter)
 
 def givesTicks (program : Expr) (expected : Result) (ticks : Nat) : Bool :=
   match runTicks program with
   | (.ok value, n) => value == expected && n == ticks
-  | (.error _, _) => false
+  | (.error _, _) | (.incomplete, _) => false
 
 def badIndexFailure : Error → Bool
   | .withContext _ inner => badIndexFailure inner
@@ -107,7 +107,7 @@ def same (body : Expr) : PropDef := privateProp "Same" (alg ["x", "x"] [] [] [bo
     [privateProp "P" (alg [] [] [] [.binary .add (.binary .mul tick (.num 0)) (.num 5)]), same (.param "x")]
     [.call (.resolve "Same") [.resolve "P", .binary .add tick (.num 4)]]) with
   | (.error err, ticks) => typeFailure err && ticks == 0
-  | (.ok _, _) => false
+  | (.ok _, _) | (.incomplete, _) => false
 
 -- need04_reference_group_demands_no_value: Same(x, x) = 0 / P = tick() / Same(P, P)
 #guard givesTicks (programOf [privateProp "P" (alg [] [] [] [tick]), same (.num 0)]
@@ -124,7 +124,7 @@ def same (body : Expr) : PropDef := privateProp "Same" (alg ["x", "x"] [] [] [bo
 -- select_stops_before_later_selector: the list [tick(), tick()] indexed by [5, tick()]
 #guard match runTicks (programOf [] [.index (.listLiteral [tick, tick]) [.num 5, tick]]) with
   | (.error err, ticks) => badIndexFailure err && ticks == 0
-  | (.ok _, _) => false
+  | (.ok _, _) | (.incomplete, _) => false
 
 -- select_filter_selectors_in_order: Big(n) = tick() > 0 and n > 2 / F = [1, 2, 3, 4].filter(Big) / F[tick() - 1, tick() - 4]
 #guard givesTicks (programOf
@@ -206,7 +206,7 @@ def reads (name : Ident) : Algorithm := alg [] [] [] [.resolve name]
 def failsWith (p : Error → Bool) (program : Expr) : Bool :=
   match runResult program with
   | .error err => p err
-  | .ok _ => false
+  | .ok _ | .incomplete => false
 
 def duplicateFailure (name : Ident) : Error → Bool
   | .withContext _ inner => duplicateFailure name inner
@@ -215,22 +215,20 @@ def duplicateFailure (name : Ident) : Error → Bool
 
 /-- The evaluator's run of the identified program WITHOUT the public admission check: what a program whose
     refusal is the admission's own would give if it were admitted. -/
-def unadmitted (program : Expr) : Except Error Result :=
+def unadmitted (program : Expr) : EvalOutcome Result :=
   let identified := (identifyPropertyExpr program).run' 0
   let run : EvalM Result := do exportRunValue (<- evalRunValue identified { callStack := [preludeAlg] } [])
-  match run.run EvalState.empty with
-  | .ok (value, _) => .ok value
-  | .error err => .error err
+  runEvalM run
 
 def unadmittedGives (program : Expr) (expected : Result) : Bool :=
   match unadmitted program with
   | .ok value => value == expected
-  | .error _ => false
+  | .error _ | .incomplete => false
 
 def unadmittedFailsWith (p : Error → Bool) (program : Expr) : Bool :=
   match unadmitted program with
   | .error err => p err
-  | .ok _ => false
+  | .ok _ | .incomplete => false
 
 -- parent_program_nearest_declaration: P = 1 / Mid = { P = 2 / Leaf = P / Leaf } / Mid
 #guard gives (programOf

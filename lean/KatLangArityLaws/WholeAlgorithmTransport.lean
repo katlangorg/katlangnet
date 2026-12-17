@@ -85,7 +85,7 @@ theorem isAlias_aliasPropertyView (a : Algorithm) : isAlias a.aliasPropertyView 
 /-- A completed normalized run is the underlying run. -/
 theorem normalize_ok {α : Type} {m : EvalM α} {s t : EvalState} {r : α}
     (h : m.normalizeIncomplete.runState s = (.ok r, t)) : m.runState s = (.ok r, t) := by
-  by_cases hc : (m.runState s).1 = .error .fuelExhausted
+  by_cases hc : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hc] at h; cases h
   · rw [normalize_of_complete m s hc] at h; exact h
 
@@ -97,8 +97,8 @@ theorem fuel_of_production {c : EvalCall} {s t : EvalState} {r : c.Ret}
   exact ⟨m, hm⟩
 
 /-- A run of the core at some fuel with a completed outcome is the production run. -/
-theorem production_of_fuel {c : EvalCall} {s : EvalState} (m : Nat) {r : Except Error c.Ret × EvalState}
-    (h : (evalFuel m c).runState s = r) (hr : r.1 ≠ .error .fuelExhausted) :
+theorem production_of_fuel {c : EvalCall} {s : EvalState} (m : Nat) {r : EvalOutcome c.Ret × EvalState}
+    (h : (evalFuel m c).runState s = r) (hr : r.1 ≠ .incomplete) :
     (evalUnbounded c).runState s = r := by
   have hc : Completes (evalFuel m c) s := (evalFuel_completes_iff m c s).2 (by rw [h]; exact hr)
   exact ((production_completes_iff c s r).2 ⟨m, h, hc⟩).1
@@ -174,6 +174,7 @@ theorem evalFuel_follow_chase_ends :
                 | terminal => cases h'; trivial
                 | «continue» identity => exact ih true identity ctx _ none s2 t r h'
               · cases h'
+              · cases h'
           | false =>
             simp only [Bool.false_eq_true, ite_false] at h'
             rw [EvalM.bind_runState] at h'
@@ -181,6 +182,8 @@ theorem evalFuel_follow_chase_ends :
             · rename_i next s2 _
               exact ih projectRuntime next.alg ctx _ _ s2 t r h'
             · cases h'
+            · cases h'
+        · cases h'
         · cases h'
 
 /-- **Production: a chase that follows carriers never ends at an alias.** -/
@@ -243,6 +246,7 @@ theorem production_invocation_target_is_no_alias (a : Algorithm) (ctx : EvalCtx)
       | identity x last => cases h'; exact hends
       | valueView alias => cases h'; exact isAlias_aliasPropertyView alias
       | runtime alias => cases h'; exact isAlias_aliasPropertyView alias
+    · cases h'
     · cases h'
 
 /-- **A static name step is the ownership-first lexical selection in the alias's OWN scope** — the
@@ -419,6 +423,8 @@ theorem evalFuel_value_terminal_is_no_alias (n : Nat) (a : Algorithm) (ctx : Eva
         | valueView alias => cases h'; trivial
         | runtime alias => cases h'; trivial
       · cases h'
+      · cases h'
+    · cases h'
     · cases h'
 
 /-- **Production: a VALUE terminal is never an alias** — the bare read of any algorithm reads a
@@ -456,6 +462,7 @@ theorem production_value_read_is_no_alias (a : Algorithm) (name : Ident) (ctx : 
         | builtin => rfl
         | conditional => rfl
     · cases h'
+    · cases h'
 
 /-- **The publication origin of an alias is its VALUE terminal's binding** (R-6, over any recursive
 answer): when the VALUE chase ends at a static chain's terminal binding, an explicit zero-supply call
@@ -466,7 +473,7 @@ theorem alias_origin_is_the_value_terminal (rec : EvalRec) (a : Algorithm) (ctx 
     (h : (rec.resolveAliasValueTarget a ctx).runState s = (.ok (.binding owner binding x nested), s')) :
     (EvalBody.aliasOriginBinding? rec a ctx).runState s = (.ok (some (owner, binding)), s') := by
   simp only [EvalBody.aliasOriginBinding?, EvalM.bind_runState]
-  rw [evalAttempt_runState_of_complete _ s s' _ h rfl]
+  rw [evalAttempt_runState_of_complete _ s s' (.ok _) h]
   rfl
 
 /-- A selected binding that is an alias publishes under its TARGET's origin… -/
@@ -510,11 +517,11 @@ theorem written_carrier_projects_the_carrier (rec : EvalRec) (n : Ident) (caller
     (EvalBody.projectNeedWritten rec (.resolve n) caller).runState s
       = (.ok (some (.alias p op pr target id false)), s1) := by
   simp only [EvalBody.projectNeedWritten, hstack, EvalM.bind_runState]
-  rw [evalAttempt_runState_of_complete _ s s1 _ hlook rfl]
+  rw [evalAttempt_runState_of_complete _ s s1 (.ok _) hlook]
   simp only [halg, EvalM.bind_runState]
-  rw [evalAttempt_runState_of_complete _ s1 s1 _ hchase rfl]
+  rw [evalAttempt_runState_of_complete _ s1 s1 (.ok _) hchase]
   simp only [EvalM.bind_runState]
-  rw [evalAttempt_runState_of_complete _ s1 s1 _ hstruct rfl]
+  rw [evalAttempt_runState_of_complete _ s1 s1 (.ok _) hstruct]
   rfl
 
 /-- **Static open is stratified** (OD-C): a transparent reference whose target is a static NAME opens

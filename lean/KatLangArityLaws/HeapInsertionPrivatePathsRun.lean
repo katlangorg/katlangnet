@@ -105,15 +105,27 @@ theorem production_dispatch (source path : Nat) (s : EvalState) :
   show (if ((evalUnbounded (applicationCall source path)).runState s).1.isIncomplete then _ else _) = _
   split
   · next h =>
-    exact (production_incomplete_state _ s (fun hc => hc (Except.isIncomplete_eq_true h))).symm
+    exact (production_incomplete_state _ s (fun hc => hc (EvalOutcome.isIncomplete_eq_true h))).symm
   · rfl
 
 /-! ## 2. The VALUE demand shell of a suspended cell, exactly -/
 
 /-- The demand shell's exit for the outcome of its suspension at cell `a`: an incomplete outcome propagates with its
     state; any other outcome is stored at `a` and returned. -/
-def finishAt (a : Nat) (r : Except Error CountedResult × EvalState) : Except Error CountedResult × EvalState :=
-  if r.1.isIncomplete then (.error .fuelExhausted, r.2) else (r.1, markCompleted r.2 a r.1)
+def finishAt (a : Nat) : EvalOutcome CountedResult × EvalState → EvalOutcome CountedResult × EvalState
+  | (.ok v, t) => (.ok v, markCompleted t a (.ok v))
+  | (.error e, t) => (.error e, markCompleted t a (.error e))
+  | (.incomplete, t) => (.incomplete, t)
+
+/-- A completed outcome maps as its payload does. -/
+theorem map_ofExcept {α β : Type} (f : α → β) (o : Except Error α) :
+    EvalOutcome.map f (.ofExcept o) = .ofExcept (Except.map f o) := by
+  cases o <;> rfl
+
+/-- A completed outcome is stored at the cell and returned. -/
+theorem finishAt_ofExcept (a : Nat) (o : Except Error CountedResult) (t : EvalState) :
+    finishAt a (.ofExcept o, t) = (.ofExcept o, markCompleted t a o) := by
+  cases o <;> rfl
 
 /-- **The demand shell on a suspended cell**, for every evaluator, route and recursive demand: mark the cell
     evaluating, run its suspension, store the outcome. -/
@@ -131,13 +143,7 @@ theorem step_suspended_run (ev : Expr → EvalCtx → ValEnv → EvalM CountedRe
   unfold finishAt markEvaluating
   rcases (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
       { s with needs := s.needs.modify a (fun cell => { cell with state := .evaluating }) } with ⟨o, t⟩
-  dsimp only
-  cases hi : o.isIncomplete
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [EvalM.bind_runState]
-    simp only [modify_run]
-    cases o <;> rfl
-  · rfl
+  cases o <;> rfl
 
 /-! ## 3. State writes on a cell that no record names -/
 
@@ -223,8 +229,8 @@ section Replies
 
 variable {ι : Insertion}
 
-theorem isIncomplete_iff {α : Type} (o : Except Error α) : o.isIncomplete = true ↔ o = .error .fuelExhausted :=
-  ⟨Except.isIncomplete_eq_true, fun h => by rw [h]; rfl⟩
+theorem isIncomplete_iff {α : Type} (o : EvalOutcome α) : o.isIncomplete = true ↔ o = .incomplete :=
+  ⟨EvalOutcome.isIncomplete_eq_true, fun h => by rw [h]; rfl⟩
 
 /-- **A reply over the production bodies is the production calls' reply.** -/
 theorem replyAt_production {c c' : EvalCall} {f : c.Ret → c'.Ret} {K : c.Ret → Domain} {S : List PathCell}
@@ -233,11 +239,11 @@ theorem replyAt_production {c c' : EvalCall} {f : c.Ret → c'.Ret} {K : c.Ret �
   obtain ⟨hiff, hrun⟩ := h
   unfold ReplyAt
   rw [production_eq_step_or_entry c, production_eq_step_or_entry c']
-  by_cases hc : ((evalStep evalUnbounded c).runState s).1 = .error .fuelExhausted
+  by_cases hc : ((evalStep evalUnbounded c).runState s).1 = .incomplete
   · have hcp := hiff.2 hc
     rw [ite_eq_left ((isIncomplete_iff _).2 hc), ite_eq_left ((isIncomplete_iff _).2 hcp)]
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-  · have hcp : ¬ ((evalStep evalUnbounded c').runState (embedPaths ι S s)).1 = .error .fuelExhausted :=
+  · have hcp : ¬ ((evalStep evalUnbounded c').runState (embedPaths ι S s)).1 = .incomplete :=
       fun h => hc (hiff.1 h)
     rw [ite_eq_right (fun h => hc ((isIncomplete_iff _).1 h)), ite_eq_right (fun h => hcp ((isIncomplete_iff _).1 h))]
     exact ⟨hiff, hrun⟩
@@ -291,28 +297,25 @@ theorem replyAt_finish (a : Nat) {mp mo Ip Io : EvalM CountedResult} {K : Counte
   rw [hIo, hIp] at hiff
   rw [hIo, hIp] at hrun
   simp only at hiff hrun
-  unfold finishAt
-  by_cases hc : o = .error .fuelExhausted
+  by_cases hc : o = .incomplete
   · have hcp := hiff.2 hc
     subst hc hcp
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-  · have hcp : ¬ op = .error .fuelExhausted := fun h => hc (hiff.1 h)
-    obtain ⟨R, hg, hz, hf, heq, hk⟩ := hrun hc
+  · obtain ⟨R, hg, hz, hf, heq, hk⟩ := hrun hc
     injection heq with ho' hu'
     subst ho' hu'
     have hsz : (markEvaluating t a).needs.size = t.needs.size := writeState_size t a _
     have hnoR : NoRecord R a := hg.unrecorded (by rw [hsz]; exact ha) hno
     have hbu : ι.base ≤ u.needs.size := hf.1.2.1
-    simp only [show o.isIncomplete = false from HeapInsertionBinderExits.isIncomplete_eq_false hc,
-      show (Except.map (shiftCounted ι.site) o).isIncomplete = false from
-        HeapInsertionBinderExits.isIncomplete_eq_false hcp, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨⟨fun h => absurd h hcp, fun h => absurd h hc⟩, fun _ => ⟨R, by rw [← hsz]; exact hg, ?_, ?_, ?_, ?_⟩⟩
+    obtain ⟨done, rfl⟩ := (EvalOutcome.incomplete_or_completed o).resolve_left hc
+    rw [map_ofExcept, finishAt_ofExcept, finishAt_ofExcept]
+    refine ⟨⟨fun h => absurd h (EvalOutcome.ofExcept_ne_incomplete _), fun h => absurd h hc⟩, fun _ => ⟨R, by rw [← hsz]; exact hg, ?_, ?_, ?_, ?_⟩⟩
     · rw [markCompleted_eq, writeState_size]; rw [← hsz]; exact hz
     · rw [markCompleted_eq]; exact pathsFrame_writeState _ hnoR hf
     · rw [markCompleted_eq, markCompleted_eq, embedPaths_writeState ι R u a _ hbu hnoR]
-      simp only [shiftNeedState, PlanAlgorithmBridge.shiftExcept_eq_map]
+      simp only [shiftNeedState, PlanAlgorithmBridge.shiftExcept_eq_map, map_ofExcept]
     · intro v hv
-      subst hv
+      obtain rfl := EvalOutcome.ofExcept_eq_ok.1 hv
       exact hk v rfl
 
 end Replies
@@ -335,7 +338,7 @@ theorem readyRead_production (x : EvalState) (a : Nat) (c : NeedCell) (v : Count
       cases w <;> first | exact absurd rfl (hv _) | rfl
     rw [hp]
     unfold finishAt
-    simp only [Except.isIncomplete, Bool.false_eq_true, ↓reduceIte]
+    dsimp only
     rw [markCompleted_markEvaluating]
   have hdemand : (evalUnbounded (.demandNeedRecursive a)).runState x = (.ok v, markCompleted x a (.ok v)) := by
     rw [production_eq_step_or_entry, hbody]
@@ -779,7 +782,7 @@ theorem insertedPathsAt_of_replyAt {α : Type} {D : List PathCell → EvalState 
   obtain ⟨hiff, hrun⟩ := h S s hs
   refine ⟨hiff, fun hn => ?_⟩
   obtain ⟨R, hg, -, hf, eq, -⟩ := hrun hn
-  exact ⟨R, hg, hf, by rw [eq, PlanAlgorithmBridge.shiftExcept_eq_map]⟩
+  exact ⟨R, hg, hf, by rw [eq, PlanAlgorithmBridge.shiftOutcome_eq_map]⟩
 
 /-- **Replies on a domain are a simulation over private paths** (`HeapInsertionPrivatePathsBody.PathSim`), the form
     a per-body pass composes. -/
@@ -859,10 +862,11 @@ end Bridge
     incomplete rest leaves the demand incomplete at its entry state. Any heap, any source value, any path. -/
 theorem production_born_run (s : EvalState) (w : Result) (vis : List Nat) :
     (evalUnbounded (.demandNeedRecursive (s.needs.size + 2))).runState (matAlloc s w vis) =
-      (let r := (reCountValueBoundary <$> withNestedMissingOutput (withNestedMissingOutput
-        (restArm evalUnbounded s.needs.size vis))).runState (afterPath (matAlloc s w vis) s.needs.size vis)
-       if r.1.isIncomplete then (.error .fuelExhausted, matAlloc s w vis)
-       else (r.1, markCompleted r.2 (s.needs.size + 2) r.1)) := by
+      (match (reCountValueBoundary <$> withNestedMissingOutput (withNestedMissingOutput
+        (restArm evalUnbounded s.needs.size vis))).runState (afterPath (matAlloc s w vis) s.needs.size vis) with
+       | (.incomplete, _) => (.incomplete, matAlloc s w vis)
+       | (.error e, u) => (.error e, markCompleted u (s.needs.size + 2) (.error e))
+       | (.ok v, u) => (.ok v, markCompleted u (s.needs.size + 2) (.ok v))) := by
   obtain ⟨-, hpath, happ⟩ := matAlloc_cells s w vis
   have hpath1 : (markEvaluating (matAlloc s w vis) (s.needs.size + 2)).needs[s.needs.size + 1]? =
       some { suspension := .ready (pathValue vis, 1) } := by
@@ -873,7 +877,7 @@ theorem production_born_run (s : EvalState) (w : Result) (vis : List Nat) :
       (markEvaluating (matAlloc s w vis) (s.needs.size + 2)) =
       if ((withNestedMissingOutput (restArm evalUnbounded s.needs.size vis)).runState
           (afterPath (matAlloc s w vis) s.needs.size vis)).1.isIncomplete
-      then (.error .fuelExhausted, markEvaluating (matAlloc s w vis) (s.needs.size + 2))
+      then (.incomplete, markEvaluating (matAlloc s w vis) (s.needs.size + 2))
       else (withNestedMissingOutput (restArm evalUnbounded s.needs.size vis)).runState
           (afterPath (matAlloc s w vis) s.needs.size vis) := by
     rw [production_dispatch, production_eq_step_or_entry, harm]
@@ -891,17 +895,7 @@ theorem production_born_run (s : EvalState) (w : Result) (vis : List Nat) :
   generalize (withNestedMissingOutput (restArm evalUnbounded s.needs.size vis)).runState
     (afterPath (matAlloc s w vis) s.needs.size vis) = X
   rcases X with ⟨o, u⟩
-  cases o with
-  | ok a => rfl
-  | error e =>
-    by_cases he : e = .fuelExhausted
-    · subst he; rfl
-    · have hn : e.nestMissingOutput ≠ .fuelExhausted := FiniteLoop.nest_ne_fuel e he
-      have hi : (Except.error e : Except Error CountedResult).isIncomplete = false :=
-        HeapInsertionBinderExits.isIncomplete_eq_false (fun h => he (by injection h))
-      have hi' : (Except.error e.nestMissingOutput : Except Error CountedResult).isIncomplete = false :=
-        HeapInsertionBinderExits.isIncomplete_eq_false (fun h => hn (by injection h))
-      simp only [hi, hi', Bool.false_eq_true, ↓reduceIte, finishAt]
+  cases o <;> rfl
 
 /-! ## 10. Private at its uses -/
 

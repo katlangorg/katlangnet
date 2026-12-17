@@ -119,6 +119,7 @@ theorem routeOf_records (classify : NeedPlan.CallShape → EvalM PlanRoute)
         rw [hb] at h
         cases h
         exact ⟨{ c1 with route := some r1 }, by simp [withRoute, modify_get, hc1], rfl⟩
+    · cases h
 
 /-- **Route stickiness across computations.** No disciplined computation — VALUE, `Invoke()`, the
     argument view, a loop, a nested classification — ever rewrites a recorded route. -/
@@ -157,8 +158,9 @@ theorem classify_dot (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
     (caller : EvalCtx) (values : ValEnv) (r : Expr) (n : Ident) (fb : Expr) (s : EvalState) :
     (classifyPlanRouteWith resolve algorithmRoute ⟨callee, args, caller, values, .dot r n fb⟩).runState s =
       (match (resolve r caller).runState s with
-       | (.ok target, t) => (routeOfSelection (selectDotEdge caller r n target), t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.ok target, t) => (.ofExcept (routeOfSelection (selectDotEdge caller r n target)), t)
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [classifyPlanRouteWith, bind_run]
   rcases (resolve r caller).runState s with ⟨_ | target, t⟩
   · rfl
@@ -166,6 +168,7 @@ theorem classify_dot (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
     cases selectDotEdge caller r n target with
     | error e => rfl
     | ok sel => cases sel <;> rfl
+  · rfl
 
 /-- The member route is the ordinary call, in the state the receiver's resolution left. -/
 theorem classify_dot_member (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
@@ -177,7 +180,7 @@ theorem classify_dot_member (resolve : Expr → EvalCtx → EvalM (Option Algori
     (classifyPlanRouteWith resolve algorithmRoute ⟨callee, args, caller, values, .dot r n fb⟩).runState s =
       (.ok .call, t) := by
   rw [classify_dot, hres]
-  simp only [routeOfSelection, hsel]
+  simp only [routeOfSelection, hsel, EvalOutcome.ofExcept_ok]
 
 
 /-- **Agreement on a selection failure** (failure is not absence, NEED-06). When the receiver's
@@ -194,7 +197,7 @@ theorem selection_failure_agrees (rec : EvalRec) (r : Expr) (n : Ident) (fb : Ex
       ⟨callee, args, ctx, env, .dot r n fb⟩).runState s = (.error e, t) := by
   refine ⟨?_, ?_⟩
   · simp only [EvalBody.evalDotCallCounted, bind_run, hres, hsel]; rfl
-  · rw [classify_dot, hres]; simp only [routeOfSelection, hsel]
+  · rw [classify_dot, hres]; simp only [routeOfSelection, hsel, EvalOutcome.ofExcept_error]
 
 /-- **Agreement on a declared member** (structural first): the plan route is an ordinary call of
     the member path, and ordinary evaluation of `t.N(args)` calls the selected member's CALLABLE
@@ -227,7 +230,7 @@ theorem extension_agrees (rec : EvalRec) (r : Expr) (n : Ident) (fb : Expr)
       ⟨callee, args, ctx, env, .dot r n fb⟩).runState s = (.ok .extension, t) := by
   refine ⟨?_, ?_⟩
   · simp only [EvalBody.evalDotCallCounted, bind_run, hres, hsel]
-  · rw [classify_dot, hres]; simp only [routeOfSelection, hsel, DotMiss.planRoute]
+  · rw [classify_dot, hres]; simp only [routeOfSelection, hsel, DotMiss.planRoute, EvalOutcome.ofExcept_ok]
 
 /-- **Agreement on the `.Algorithm` intrinsic** (CR-14 c): on a structural miss of `Algorithm`,
     ordinary evaluation applies the intrinsic, and the plan route is `algorithm`. -/
@@ -238,7 +241,7 @@ theorem algorithm_agrees (rec : EvalRec) (r : Expr) (fb : Expr)
     (hsel : selectDotEdge ctx r "Algorithm" target = .ok (.miss .algorithm)) :
     (classifyPlanRouteWith rec.resolveDotReceiver? rec.algorithmIntrinsicRoute
       ⟨callee, args, ctx, env, .dot r "Algorithm" fb⟩).runState s = (.ok .algorithm, t) := by
-  rw [classify_dot, hres]; simp only [routeOfSelection, hsel, DotMiss.planRoute]
+  rw [classify_dot, hres]; simp only [routeOfSelection, hsel, DotMiss.planRoute, EvalOutcome.ofExcept_ok]
 
 /-- **A declared member wins, whatever its spelling** (Q-17 S-C): an accessible declared member —
     one named `Algorithm`, `Invoke`, `string` or `Arguments` included — is selected before any
@@ -278,11 +281,13 @@ theorem classify_call_link (resolve : Expr → EvalCtx → EvalM (Option Algorit
       (match (algorithmRoute receiver caller).runState s with
        | (.ok true, t) => (.ok .algorithm, t)
        | (.ok false, t) => (.ok .call, t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [classifyPlanRouteWith, linkEdge?, ite_true, bind_run]
   rcases (algorithmRoute receiver caller).runState s with ⟨_ | b, t⟩
   · rfl
   · cases b <;> rfl
+  · rfl
 
 /-- **A plain written call classifies without evaluating anything**: its route is `call` and the
     state is unchanged (a name or parameter callee needs no route decision at all). -/
@@ -365,12 +370,20 @@ theorem intrinsic_reference_operations_refuse (route : NeedPlan.Route) (a : Nat)
 /-! ## Failure preservation -/
 
 /-- **A route failure is the execution's failure**, under the written form's context, with nothing
-    executed after it. -/
+    executed after it. Incompletion is no failure: `execute_route_incomplete`. -/
 theorem execute_route_failure (route : NeedPlan.Route) (a : Nat) (shape : NeedPlan.CallShape)
     (s t : EvalState) (e : Error)
     (h : (NeedPlan.routeOf route.classify a shape).runState s = (.error e, t)) :
     (NeedPlan.execute route a shape).runState s =
-      (.error (if (Except.error e : Except Error Unit).isIncomplete then e else Error.withContext shape.ctxMsg e), t) := by
+      (.error (Error.withContext shape.ctxMsg e), t) := by
+  simp only [NeedPlan.execute, bind_run, withCtx_run, h]
+
+/-- **An incomplete route leaves the execution incomplete**: no context is attached and nothing is
+    executed after it. -/
+theorem execute_route_incomplete (route : NeedPlan.Route) (a : Nat) (shape : NeedPlan.CallShape)
+    (s t : EvalState)
+    (h : (NeedPlan.routeOf route.classify a shape).runState s = (.incomplete, t)) :
+    (NeedPlan.execute route a shape).runState s = (.incomplete, t) := by
   simp only [NeedPlan.execute, bind_run, withCtx_run, h]
 
 /-! ## Establishment discipline (production) -/

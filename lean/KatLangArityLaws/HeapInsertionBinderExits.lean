@@ -101,7 +101,7 @@ open KatLang.HeapInsertionPendingStages (BodyInsertedAt embed_size)
     embedding is incomplete exactly when production's is, and a completed run answers production's outcome with its
     value mapped by `f` and ends in the embedding of production's state, which lies in `P`. -/
 def SimOn {α β : Type} (D P : EvalState → Prop) (ι : Insertion) (f : α → β) (mp : EvalM β) (mo : EvalM α) : Prop :=
-  Simulates D (embed ι) (fun o₁ o₂ => o₂ = Except.map f o₁) mp mo ∧ KeepsOn D P mo
+  Simulates D (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map f o₁) mp mo ∧ KeepsOn D P mo
 
 /-- The same from the states of `P` back into `P`. -/
 abbrev Sim {α β : Type} (P : EvalState → Prop) (ι : Insertion) (f : α → β) (mp : EvalM β) (mo : EvalM α) : Prop :=
@@ -120,8 +120,8 @@ theorem SimOn.congr {α β : Type} {D P : EvalState → Prop} {ι : Insertion} {
   exact h
 
 theorem error_fuel_iff {α β : Type} (e : Error) :
-    (Except.error e : Except Error α) = .error .fuelExhausted ↔ (Except.error e : Except Error β) = .error .fuelExhausted :=
-  ⟨fun h => by injection h with h; rw [h], fun h => by injection h with h; rw [h]⟩
+    (EvalOutcome.error e : EvalOutcome α) = .incomplete ↔ (EvalOutcome.error e : EvalOutcome β) = .incomplete :=
+  iff_of_false nofun nofun
 
 theorem simOn_pure {α β : Type} {D P : EvalState → Prop} (hDP : ∀ s, D s → P s) (ι : Insertion) (f : α → β)
     (a : α) : SimOn D P ι f (pure (f a)) (pure a) :=
@@ -158,15 +158,13 @@ theorem SimOn.bindAfter {α β γ δ : Type} {D P G : EvalState → Prop} {ι : 
     simp only at hiff hrun hkeep
     cases o with
     | error e =>
-      by_cases he : e = .fuelExhausted
-      · subst he
-        have hop := hiff.2 rfl
-        subst hop
-        exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-      · have hne : (Except.error e : Except Error α) ≠ .error .fuelExhausted := fun h' => he (by injection h')
-        obtain ⟨hR, hT⟩ := hrun hne
-        subst hR hT
-        exact ⟨error_fuel_iff e, fun _ => ⟨rfl, rfl⟩⟩
+      obtain ⟨hR, hT⟩ := hrun nofun
+      subst hR hT
+      exact ⟨error_fuel_iff e, fun _ => ⟨rfl, rfl⟩⟩
+    | incomplete =>
+      have hop := hiff.2 rfl
+      subst hop
+      exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
     | ok a =>
       obtain ⟨hR, hT⟩ := hrun (fun h' => nomatch h')
       subst hR hT
@@ -176,8 +174,9 @@ theorem SimOn.bindAfter {α β γ δ : Type} {D P G : EvalState → Prop} {ι : 
     rcases hm : mo.runState s with ⟨o, t⟩
     rw [hm] at hne hkeep
     cases o with
-    | error e => exact hPG _ (hkeep (fun h' => hne (by injection h' with h'; subst h'; rfl)))
+    | error e => exact hPG _ (hkeep nofun)
     | ok a => exact (hk a).2 t ⟨hkeep (fun h' => nomatch h'), s, hs, hm⟩ hne
+    | incomplete => exact absurd rfl hne
 
 /-- **Sequencing.** The plan side's continuation runs on the image of production's value, from the embedding of a
     state of `P`. -/
@@ -189,7 +188,7 @@ theorem SimOn.bind {α β γ δ : Type} {D P : EvalState → Prop} {ι : Inserti
 /-- A computation's simulation from the states of `P` (its recursive answer: `BodyInserted`'s premise at a call of
     the domain). -/
 theorem sim_of {α : Type} {P : EvalState → Prop} {ι : Insertion} {f : α → α} {mp mo : EvalM α}
-    (h : Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map f o₁) mp mo) (hk : Keeps P mo) : Sim P ι f mp mo :=
+    (h : Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map f o₁) mp mo) (hk : Keeps P mo) : Sim P ι f mp mo :=
   ⟨h, hk⟩
 
 /-- `f <$>` on both sides. -/
@@ -220,26 +219,30 @@ def Answers (Q : EvalCall → Prop) (P : EvalState → Prop) (ι : Insertion) (r
 
 theorem answers_of {Q : EvalCall → Prop} {P : EvalState → Prop} {ι : Insertion} {recp reco : EvalRec}
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c)) : Answers Q P ι recp reco :=
   fun c hc => ⟨hrec c hc, hkeep c hc⟩
 
 theorem evalAttempt_run {A : Type} (m : EvalM A) (s : EvalState) :
     (evalAttempt m).runState s =
-      (if (m.runState s).1.isIncomplete then (.error .fuelExhausted, (m.runState s).2)
-       else (.ok (m.runState s).1, (m.runState s).2)) := rfl
+      (match m.runState s with
+       | (.ok value, next) => (.ok (.ok value), next)
+       | (.error err, next) => (.ok (.error err), next)
+       | (.incomplete, next) => (.incomplete, next)) := rfl
 
-theorem isIncomplete_eq_false {α : Type} {o : Except Error α} (h : o ≠ .error .fuelExhausted) :
+theorem isIncomplete_eq_false {α : Type} {o : EvalOutcome α} (h : o ≠ .incomplete) :
     o.isIncomplete = false := by
   cases o with
   | ok _ => rfl
-  | error e => cases e <;> first | rfl | exact absurd rfl h
+  | error _ => rfl
+  | incomplete => exact absurd rfl h
 
-theorem map_ne_fuel {α β : Type} (f : α → β) {o : Except Error α} (h : o ≠ .error .fuelExhausted) :
-    Except.map f o ≠ .error .fuelExhausted := by
+theorem map_ne_fuel {α β : Type} (f : α → β) {o : EvalOutcome α} (h : o ≠ .incomplete) :
+    EvalOutcome.map f o ≠ .incomplete := by
   cases o with
   | ok _ => exact fun h' => nomatch h'
-  | error e => exact fun h' => h (by injection h' with h'; rw [h'])
+  | error _ => exact fun h' => nomatch h'
+  | incomplete => exact absurd rfl h
 
 /-- **`evalAttempt` on both sides**: an incomplete outcome propagates on both sides together, and a completed one is
     captured with its value mapped. -/
@@ -253,22 +256,27 @@ theorem SimOn.attempt {α β : Type} {D P : EvalState → Prop} {ι : Insertion}
     rw [hm, hmp] at hiff
     rw [hm, hmp] at hrun
     simp only at hiff hrun ⊢
-    by_cases hc : o = .error .fuelExhausted
+    by_cases hc : o = .incomplete
     · have hcp := hiff.2 hc
       subst hc hcp
       exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
     · obtain ⟨hR, hT⟩ := hrun hc
       subst hR hT
-      rw [isIncomplete_eq_false hc, isIncomplete_eq_false (map_ne_fuel f hc)]
-      exact ⟨⟨fun h' => (nomatch h'), fun h' => (nomatch h')⟩, fun _ => ⟨rfl, rfl⟩⟩
+      cases o with
+      | incomplete => exact absurd rfl hc
+      | ok _ => exact ⟨iff_of_false nofun nofun, fun _ => ⟨rfl, rfl⟩⟩
+      | error _ => exact ⟨iff_of_false nofun nofun, fun _ => ⟨rfl, rfl⟩⟩
   · have hk := h.2 s hs
     rw [evalAttempt_run] at hne ⊢
     rcases hm : mo.runState s with ⟨o, t⟩
     rw [hm] at hne hk
     simp only at hne hk ⊢
-    by_cases hc : o = .error .fuelExhausted
+    by_cases hc : o = .incomplete
     · subst hc; exact absurd rfl hne
-    · rw [isIncomplete_eq_false hc]; exact hk hc
+    · cases o with
+      | incomplete => exact absurd rfl hc
+      | ok _ => exact hk hc
+      | error _ => exact hk hc
 
 theorem embed_lexicalActivations (ι : Insertion) (s : EvalState) (id : Nat) :
     (embed ι s).lexicalActivations[id]? = (s.lexicalActivations[id]?).map (shiftActivation ι.site) := by
@@ -344,6 +352,7 @@ theorem sim_stateFree {α : Type} {P : EvalState → Prop} (ι : Insertion) {m :
   cases o with
   | error e => exact ⟨Iff.rfl, fun _ => ⟨rfl, rfl⟩⟩
   | ok a => exact ⟨⟨fun h' => (nomatch h'), fun h' => (nomatch h')⟩, fun _ => ⟨rfl, rfl⟩⟩
+  | incomplete => exact ⟨Iff.rfl, fun _ => ⟨rfl, rfl⟩⟩
 
 /-! ## 3. The retained-collector probe
 
@@ -654,7 +663,7 @@ inductive Settles (rec : EvalRec) : Nat → Nat → EvalState → Prop
   | stops {n a : Nat} {s : EvalState} {c : NeedCell} : s.needs[a]? = some c →
       (∀ source caller values, c.suspension ≠ .expression source caller values) → Settles rec (n + 1) a s
   | ends {n a : Nat} {s t : EvalState} {c : NeedCell} {source : Expr} {caller : EvalCtx} {values : ValEnv}
-      {o : Except Error (Option Nat)} : s.needs[a]? = some c → c.suspension = .expression source caller values →
+      {o : EvalOutcome (Option Nat)} : s.needs[a]? = some c → c.suspension = .expression source caller values →
       (EvalBody.transparentRetainedCell? rec source caller).runState s = (o, t) → (∀ next, o ≠ .ok (some next)) →
       Settles rec (n + 1) a s
   | hop {n a next : Nat} {s t : EvalState} {c : NeedCell} {source : Expr} {caller : EvalCtx} {values : ValEnv} :
@@ -694,6 +703,7 @@ theorem settles_run {rec : EvalRec} {n a : Nat} {s : EvalState} (h : Settles rec
       cases r with
       | none => rfl
       | some next => exact absurd rfl (hno next)
+    | incomplete => rfl
   | @hop n a next s t c source caller values hc hs ho _ ih =>
     intro m hm
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
@@ -742,7 +752,7 @@ theorem sim_stateless {α β : Type} (f : α → β) (m : EvalM α) (h : ∃ o, 
     Sim P ι f (f <$> m) m := by
   obtain ⟨o, ho⟩ := h
   refine ⟨fun s _ => ?_, fun s hs _ => by rw [ho]; exact hs⟩
-  have hmap : (f <$> m).runState (embed ι s) = (Except.map f o, embed ι s) := by
+  have hmap : (f <$> m).runState (embed ι s) = (EvalOutcome.map f o, embed ι s) := by
     show (m >>= fun a => pure (f a)).runState (embed ι s) = _
     rw [EvalM.bind_runState, ho]
     cases o <;> rfl
@@ -750,6 +760,7 @@ theorem sim_stateless {α β : Type} (f : α → β) (m : EvalM α) (h : ∃ o, 
   cases o with
   | error e => exact ⟨error_fuel_iff e, fun _ => ⟨rfl, rfl⟩⟩
   | ok a => exact ⟨⟨fun h' => (nomatch h'), fun h' => (nomatch h')⟩, fun _ => ⟨rfl, rfl⟩⟩
+  | incomplete => exact ⟨iff_of_true rfl rfl, fun hne => absurd rfl hne⟩
 
 /-- **Control preparation** (`prepareControls`) on the shifted call items: the shifted controls, each demanded
     control's demand answered on the plan side. Its mismatch refusal and every control failure are the same on both

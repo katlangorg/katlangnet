@@ -130,10 +130,22 @@ def shiftSuspension (σ : Site) : NeedSuspension → NeedSuspension
   | .ready v => .ready (shiftCounted σ v)
   | .applied callee cells c v name => .applied callee (shiftSourced σ cells) (shiftCtx σ c) (shiftValEnv σ v) name
 
-/-- An outcome with its value shifted; an error carries no need address. -/
+/-- A completed outcome with its value shifted; an error carries no need address. -/
 def shiftExcept {α : Type} (f : α → α) : Except Error α → Except Error α
   | .ok v => .ok (f v)
   | .error e => .error e
+
+/-- The outcome of one run with its value shifted; an error carries no need address, and neither
+    does incompletion. -/
+def shiftOutcome {α : Type} (f : α → α) : EvalOutcome α → EvalOutcome α
+  | .ok v => .ok (f v)
+  | .error e => .error e
+  | .incomplete => .incomplete
+
+/-- A completed run's shifted outcome is its shifted completed outcome. -/
+@[simp] theorem shiftOutcome_ofExcept {α : Type} (f : α → α) (o : Except Error α) :
+    shiftOutcome f (.ofExcept o) = .ofExcept (shiftExcept f o) := by
+  cases o <;> rfl
 
 def shiftNeedState (σ : Site) : NeedState → NeedState
   | .completed o => .completed (shiftExcept (shiftCounted σ) o)

@@ -50,10 +50,10 @@ namespace KatLang.SupplyCorrespondence.Production
     when it is the incomplete outcome, provided it then returns its entry state (the production
     exhaustion convention). `production_of_answer_free` is the completed case. -/
 theorem production_of_answer_free_or_reset (c : EvalCall) (s : EvalState)
-    (r : Except Error c.Ret × EvalState) (h : ∀ rec, (evalStep rec c).runState s = r)
-    (hr : r.1 = .error .fuelExhausted → r.2 = s) :
+    (r : EvalOutcome c.Ret × EvalState) (h : ∀ rec, (evalStep rec c).runState s = r)
+    (hr : r.1 = .incomplete → r.2 = s) :
     (evalUnbounded c).runState s = r := by
-  by_cases hne : r.1 = .error .fuelExhausted
+  by_cases hne : r.1 = .incomplete
   · have hinc : ¬ ProductionCompletes (evalUnbounded c) s := by
       intro hc
       have hu := production_unfolds c s hc
@@ -69,9 +69,9 @@ theorem production_of_answer_free_or_reset (c : EvalCall) (s : EvalState)
 /-! ## 1. The CALLABLE channel -/
 
 /-- The run of the projection shell on a cell that carries no written expression. -/
-def projectionRun (cell : NeedCell) (a : Nat) (s : EvalState) : Except Error (Option Algorithm) × EvalState :=
+def projectionRun (cell : NeedCell) (a : Nat) (s : EvalState) : EvalOutcome (Option Algorithm) × EvalState :=
   match cell.callable with
-  | .projected outcome => (outcome, s)
+  | .projected outcome => (.ofExcept outcome, s)
   | .projecting => (.error .demandCycle, s)
   | .unprojected => (.ok none, KatLang.NeedControl.Projection.setCallable a (.projected (.ok none)) s)
 
@@ -91,7 +91,7 @@ theorem projection_run_of_identityless (written : Expr → EvalCtx → EvalM (Op
 
 /-- An incomplete projection run of such a cell is a memo read: the state is the entry state. -/
 theorem projectionRun_incomplete_state (cell : NeedCell) (a : Nat) (s : EvalState)
-    (h : (projectionRun cell a s).1 = .error .fuelExhausted) : (projectionRun cell a s).2 = s := by
+    (h : (projectionRun cell a s).1 = .incomplete) : (projectionRun cell a s).2 = s := by
   unfold projectionRun at h ⊢
   cases hs : cell.callable with
   | projected outcome => rfl
@@ -165,41 +165,49 @@ theorem binding_callable_sim (t : Table) (a1 a2 : Nat) (ha : Addr t a1 a2) :
 
 /-- Two runs are COHERENT: both are the incomplete outcome, or the first completes and the second
     is the very same run. -/
-def Coh {α : Type} (r r' : Except Error α × EvalState) : Prop :=
-  (r.1 = .error .fuelExhausted ∧ r'.1 = .error .fuelExhausted) ∨ (r.1 ≠ .error .fuelExhausted ∧ r' = r)
+def Coh {α : Type} (r r' : EvalOutcome α × EvalState) : Prop :=
+  (r.1 = .incomplete ∧ r'.1 = .incomplete) ∨ (r.1 ≠ .incomplete ∧ r' = r)
 
-theorem coh_refl {α : Type} (r : Except Error α × EvalState) : Coh r r := by
-  by_cases h : r.1 = .error .fuelExhausted
+theorem coh_refl {α : Type} (r : EvalOutcome α × EvalState) : Coh r r := by
+  by_cases h : r.1 = .incomplete
   · exact .inl ⟨h, h⟩
   · exact .inr ⟨h, rfl⟩
 
-theorem coh_of_eq {α : Type} {r r' : Except Error α × EvalState} (h : r' = r) : Coh r r' := by
+theorem coh_of_eq {α : Type} {r r' : EvalOutcome α × EvalState} (h : r' = r) : Coh r r' := by
   subst h; exact coh_refl _
 
 /-- Coherence is kept by a map of the outcome that keeps the incomplete outcome apart. -/
-theorem coh_mapOutcome {α β : Type} (g : Except Error α → Except Error β)
-    (hg : ∀ o, g o = .error .fuelExhausted ↔ o = .error .fuelExhausted)
-    {r r' : Except Error α × EvalState} (h : Coh r r') : Coh (g r.1, r.2) (g r'.1, r'.2) := by
+theorem coh_mapOutcome {α β : Type} (g : EvalOutcome α → EvalOutcome β)
+    (hg : ∀ o, g o = .incomplete ↔ o = .incomplete)
+    {r r' : EvalOutcome α × EvalState} (h : Coh r r') : Coh (g r.1, r.2) (g r'.1, r'.2) := by
   rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
   · exact .inl ⟨(hg _).2 h1, (hg _).2 h2⟩
   · subst h2; exact .inr ⟨fun h => h1 ((hg _).1 h), rfl⟩
 
-theorem map_fuel_iff {α β : Type} (f : α → β) (o : Except Error α) :
-    o.map f = .error .fuelExhausted ↔ o = .error .fuelExhausted := by
+theorem map_fuel_iff {α β : Type} (f : α → β) (o : EvalOutcome α) :
+    o.map f = .incomplete ↔ o = .incomplete := by
   cases o with
   | ok v => constructor <;> intro h <;> cases h
-  | error e => constructor <;> intro h <;> (injection h with h; subst h; rfl)
+  | error e => constructor <;> intro h <;> cases h
+  | incomplete => exact ⟨fun _ => rfl, fun _ => rfl⟩
 
-theorem nest_fuel_iff {α : Type} (o : Except Error α) :
-    o.mapError Error.nestMissingOutput = .error .fuelExhausted ↔ o = .error .fuelExhausted := by
+/-- The outcome of `withNestedMissingOutput` over an outcome (`nested_run`): only an error changes. -/
+def nestedOutcome {α : Type} : EvalOutcome α → EvalOutcome α
+  | .ok value => .ok value
+  | .error err => .error err.nestMissingOutput
+  | .incomplete => .incomplete
+
+theorem nested_run_outcome {α : Type} (m : EvalM α) (s : EvalState) :
+    runEval (withNestedMissingOutput m) s = (nestedOutcome (runEval m s).1, (runEval m s).2) := by
+  rw [nested_run]
+  rcases runEval m s with ⟨_ | _ | _, _⟩ <;> rfl
+
+theorem nest_fuel_iff {α : Type} (o : EvalOutcome α) :
+    nestedOutcome o = .incomplete ↔ o = .incomplete := by
   cases o with
   | ok v => constructor <;> intro h <;> cases h
-  | error e =>
-    constructor
-    · intro h
-      injection h with h
-      cases e <;> first | rfl | cases h
-    · intro h; injection h with h; subst h; rfl
+  | error e => constructor <;> intro h <;> cases h
+  | incomplete => exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 /-- The value projection of a coherent demand is coherent. -/
 theorem coh_fst (recur recur' : Nat → EvalM CountedResult)
@@ -242,6 +250,7 @@ theorem schedule_coh {β : Type} (f f' : Nat → EvalM β)
             refine .inl ⟨?_, ?_⟩ <;> simp only [schedule, hr, hr', hs, hs']
           · cases g2
             exact coh_of_eq (by simp only [schedule, hr, hr', hs, hs'])
+        | incomplete => exact coh_of_eq (by simp only [schedule, hr, hr'])
 
 /-- Collector materialization over two coherent demands is coherent. -/
 theorem materialize_coh (recur recur' : Nat → EvalM CountedResult)
@@ -272,8 +281,8 @@ theorem suspendedValue_coh (ev : Expr → EvalCtx → ValEnv → EvalM CountedRe
   | .collector slice => by
       show Coh (runEval (withNestedMissingOutput (NeedDemand.materialize recur slice)) s)
         (runEval (withNestedMissingOutput (NeedDemand.materialize recur' slice)) s)
-      rw [nested_run, nested_run]
-      exact coh_mapOutcome (fun o => o.mapError Error.nestMissingOutput) nest_fuel_iff
+      rw [nested_run_outcome, nested_run_outcome]
+      exact coh_mapOutcome nestedOutcome nest_fuel_iff
         (materialize_coh recur recur' h slice s)
 
 /-- **Exhaustion coherence of the VALUE shell.** Two recursive demands that are incomplete together
@@ -308,38 +317,35 @@ theorem step_coh (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult) (rou
       rcases hsv with ⟨h1, h2⟩ | ⟨h1, h2⟩
       · simp only at h1 h2
         subst h1; subst h2
-        rw [KatLang.NeedControl.Memo.suspended_incomplete ev route recur a s u cell _ hc hs hv rfl,
-          KatLang.NeedControl.Memo.suspended_incomplete ev route recur' a s u' cell _ hc hs hv' rfl]
+        rw [KatLang.NeedControl.Memo.suspended_incomplete ev route recur a s u cell hc hs hv,
+          KatLang.NeedControl.Memo.suspended_incomplete ev route recur' a s u' cell hc hs hv']
         exact .inl ⟨rfl, rfl⟩
       · cases h2
         simp only at h1
-        have hinc : o.isIncomplete = false := by
-          cases hi : o.isIncomplete with
-          | false => rfl
-          | true => exact absurd (Except.isIncomplete_eq_true hi) h1
-        rw [KatLang.NeedControl.Memo.suspended_retains_state ev route recur a s u cell o hc hs hv hinc,
-          KatLang.NeedControl.Memo.suspended_retains_state ev route recur' a s u cell o hc hs hv' hinc]
+        obtain ⟨done, rfl⟩ := (EvalOutcome.incomplete_or_completed o).resolve_left h1
+        rw [KatLang.NeedControl.Memo.suspended_retains_state ev route recur a s u cell done hc hs hv,
+          KatLang.NeedControl.Memo.suspended_retains_state ev route recur' a s u cell done hc hs hv']
         exact coh_refl _
 
 /-! ## 3. The recursive VALUE edge, by fuel -/
 
 /-- `m` with the PRODUCTION exhaustion convention: an incomplete run returns its entry state. -/
 def resetIncomplete {α : Type} (m : EvalM α) : EvalM α :=
-  ⟨fun s => if (m.runState s).1.isIncomplete then (.error .fuelExhausted, s) else m.runState s⟩
+  ⟨fun s => if (m.runState s).1.isIncomplete then (.incomplete, s) else m.runState s⟩
 
 theorem reset_run_incomplete {α : Type} (m : EvalM α) (s : EvalState)
-    (h : (m.runState s).1 = .error .fuelExhausted) :
-    (resetIncomplete m).runState s = (.error .fuelExhausted, s) := by
+    (h : (m.runState s).1 = .incomplete) :
+    (resetIncomplete m).runState s = (.incomplete, s) := by
   show (if (m.runState s).1.isIncomplete then _ else _) = _
   rw [h]; rfl
 
 theorem reset_run_complete {α : Type} (m : EvalM α) (s : EvalState)
-    (h : (m.runState s).1 ≠ .error .fuelExhausted) :
+    (h : (m.runState s).1 ≠ .incomplete) :
     (resetIncomplete m).runState s = m.runState s := by
   show (if (m.runState s).1.isIncomplete then _ else _) = _
   cases hi : (m.runState s).1.isIncomplete with
   | false => rfl
-  | true => exact absurd (Except.isIncomplete_eq_true hi) h
+  | true => exact absurd (EvalOutcome.isIncomplete_eq_true hi) h
 
 /-- The recursive VALUE demand of the core at fuel `n`, under the production exhaustion convention. -/
 def fuelDemand (n : Nat) (a : Nat) : EvalM CountedResult :=
@@ -348,7 +354,7 @@ def fuelDemand (n : Nat) (a : Nat) : EvalM CountedResult :=
 /-- The core's demand and `fuelDemand` are coherent. -/
 theorem fuel_coh (n : Nat) (b : Nat) (s : EvalState) :
     Coh ((evalFuel n (.demandNeedRecursive b)).runState s) ((fuelDemand n b).runState s) := by
-  by_cases h : ((evalFuel n (.demandNeedRecursive b)).runState s).1 = .error .fuelExhausted
+  by_cases h : ((evalFuel n (.demandNeedRecursive b)).runState s).1 = .incomplete
   · exact .inl ⟨h, by unfold fuelDemand; rw [reset_run_incomplete _ _ h]⟩
   · exact .inr ⟨h, reset_run_complete _ _ h⟩
 
@@ -365,15 +371,15 @@ theorem shell_coh (n : Nat) (a : Nat) (s : EvalState) :
   step_coh _ _ _ _ (fun b s => fuel_coh n b s) a s
 
 theorem fuelDemand_succ_incomplete (n : Nat) (a : Nat) (s : EvalState)
-    (h : ((coreShell n a).runState s).1 = .error .fuelExhausted) :
-    (fuelDemand (n + 1) a).runState s = (.error .fuelExhausted, s) := by
+    (h : ((coreShell n a).runState s).1 = .incomplete) :
+    (fuelDemand (n + 1) a).runState s = (.incomplete, s) := by
   refine reset_run_incomplete _ s ?_
   rw [evalFuel_succ]
   rw [show evalStep (evalFuel n) (.demandNeedRecursive a) = coreShell n a from rfl,
     normalize_of_incomplete _ s h]
 
 theorem fuelDemand_succ_complete (n : Nat) (a : Nat) (s : EvalState)
-    (h : ((coreShell n a).runState s).1 ≠ .error .fuelExhausted) :
+    (h : ((coreShell n a).runState s).1 ≠ .incomplete) :
     (fuelDemand (n + 1) a).runState s = (coreShell n a).runState s := by
   have e : (evalFuel (n + 1) (.demandNeedRecursive a)).runState s = (coreShell n a).runState s := by
     rw [evalFuel_succ]
@@ -386,7 +392,7 @@ theorem fuelDemand_succ_complete (n : Nat) (a : Nat) (s : EvalState)
     convention: by `step_sim` at each level. -/
 theorem fuelDemand_sim : ∀ (n : Nat) (t : Table) (b1 b2 : Nat), Addr t b1 b2 →
     Sim HeapCorr ValCorr t (fuelDemand n b1) (fuelDemand n b2)
-  | 0, t, _, _, _ => fun _ _ hR => ⟨t, extends_refl t, hR, rfl⟩
+  | 0, t, _, _, _ => fun _ _ hR => ⟨t, extends_refl t, hR, trivial⟩
   | Nat.succ n, t, b1, b2, hb => by
       intro s1 s2 hR
       have hsim : RunCorr HeapCorr ValCorr t ((resetShell n b1).runState s1)
@@ -399,27 +405,28 @@ theorem fuelDemand_sim : ∀ (n : Nat) (t : Table) (b1 b2 : Nat), Addr t b1 b2 �
       obtain ⟨t', hext, hR', hres⟩ := hsim
       rcases hc1 with ⟨a1, a1'⟩ | ⟨a1, a1'⟩
       · -- side 1 is incomplete, so the reset shell of side 1 is, hence side 2's, hence side 2
-        have a2' : ((resetShell n b2).runState s2).1 = .error .fuelExhausted := by
+        have a2' : ((resetShell n b2).runState s2).1 = .incomplete := by
           rw [a1'] at hres
-          rcases hq : ((resetShell n b2).runState s2).1 with e | v
-          · rw [hq] at hres; simp only [ResCorr] at hres; rw [← hres]
-          · rw [hq] at hres; simp only [ResCorr] at hres
-        have a2 : ((coreShell n b2).runState s2).1 = .error .fuelExhausted := by
+          rcases hq : ((resetShell n b2).runState s2).1 with e | v | _
+          · rw [hq] at hres; exact hres.elim
+          · rw [hq] at hres; exact hres.elim
+          · rfl
+        have a2 : ((coreShell n b2).runState s2).1 = .incomplete := by
           rcases hc2 with ⟨g, _⟩ | ⟨g, g'⟩
           · exact g
           · rw [g'] at a2'; exact absurd a2' g
         rw [fuelDemand_succ_incomplete n b1 s1 a1, fuelDemand_succ_incomplete n b2 s2 a2]
-        exact ⟨t, extends_refl t, hR, rfl⟩
+        exact ⟨t, extends_refl t, hR, trivial⟩
       · -- side 1 completes: the reset shell is the core shell, and side 2 completes with it
-        have b2' : ((resetShell n b2).runState s2).1 ≠ .error .fuelExhausted := by
+        have b2' : ((resetShell n b2).runState s2).1 ≠ .incomplete := by
           intro hq
           rw [a1'] at hres
           rw [hq] at hres
-          rcases hp : ((coreShell n b1).runState s1).1 with e | v
-          · rw [hp] at hres; simp only [ResCorr] at hres
-            exact a1 (by rw [hp, hres])
-          · rw [hp] at hres; simp only [ResCorr] at hres
-        have hc2' : ((coreShell n b2).runState s2).1 ≠ .error .fuelExhausted ∧
+          rcases hp : ((coreShell n b1).runState s1).1 with e | v | _
+          · rw [hp] at hres; exact hres
+          · rw [hp] at hres; exact hres
+          · exact a1 hp
+        have hc2' : ((coreShell n b2).runState s2).1 ≠ .incomplete ∧
             (resetShell n b2).runState s2 = (coreShell n b2).runState s2 := by
           rcases hc2 with ⟨_, g'⟩ | ⟨g, g'⟩
           · exact absurd g' b2'
@@ -438,12 +445,12 @@ theorem production_demand_eventually (a : Nat) (s : EvalState) :
   · obtain ⟨m0, hr, hm⟩ := (production_completes_iff (.demandNeedRecursive a) s _).1 ⟨rfl, hc⟩
     refine ⟨m0, fun m hle => ?_⟩
     have hst := completed_stable hle (.demandNeedRecursive a) s hm
-    have hne : ((evalFuel m (.demandNeedRecursive a)).runState s).1 ≠ .error .fuelExhausted := by
+    have hne : ((evalFuel m (.demandNeedRecursive a)).runState s).1 ≠ .incomplete := by
       rw [hst, hr]; exact hc
     unfold fuelDemand
     rw [reset_run_complete _ s hne, hst, hr]
   · refine ⟨0, fun m _ => ?_⟩
-    have hinc : ((evalFuel m (.demandNeedRecursive a)).runState s).1 = .error .fuelExhausted := by
+    have hinc : ((evalFuel m (.demandNeedRecursive a)).runState s).1 = .incomplete := by
       apply Classical.byContradiction
       intro hne
       exact hc ((production_completes_iff (.demandNeedRecursive a) s _).2

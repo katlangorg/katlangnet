@@ -59,6 +59,7 @@ def walk (a : Algorithm) : String :=
   match runEvalM (openStructure (openStructureFuel a) EvalCtx.empty a) with
   | .ok provider => s!"ok {reprStr provider}"
   | .error e => s!"err {reprStr e}"
+  | .incomplete => "incomplete"
 
 /-- The walk selects `provider`. -/
 def selects (provider : Algorithm) : String := s!"ok {reprStr provider}"
@@ -108,16 +109,16 @@ def innermost : Error → Error
   | e => e
 
 /-- The run fails with `duplicateProperty name` as its innermost error. -/
-def refusesDuplicate (name : Ident) : Except Error Result → Bool
+def refusesDuplicate (name : Ident) : EvalOutcome Result → Bool
   | .error e => match innermost e with
     | .duplicateProperty n => n == name
     | _ => false
-  | .ok _ => false
+  | .ok _ | .incomplete => false
 
 /-- The run returns the number `k`. -/
-def returns (k : Int) : Except Error Result → Bool
+def returns (k : Int) : EvalOutcome Result → Bool
   | .ok r => r == .atom k
-  | .error _ => false
+  | .error _ | .incomplete => false
 
 /-- HP-33c, verbatim from `CoreTests/HostParentDifferential.lean` (generated): `Mid = { Lib / Lib / A = Lib /
     Leaf = { open A / P } / 0 }` / `Mid.Leaf`. -/

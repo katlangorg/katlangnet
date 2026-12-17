@@ -41,21 +41,21 @@ def extra : List (Ident × Algorithm) :=
    ("Lib", algPrivate [] [] [("Algorithm", alg ["x"] [] [] [add (.param "x") (.num 1000)])] []),
    ("Algorithm", alg ["x"] [] [] [mul (.param "x") (.num 100)])]
 
-def run (decls : List (Ident × Algorithm)) (rows : List Expr) : Except Error Result :=
+def run (decls : List (Ident × Algorithm)) (rows : List Expr) : EvalOutcome Result :=
   runResult (program (extra ++ decls) rows)
 
 def heap (decls : List (Ident × Algorithm)) (rows : List Expr) : Array NeedCell :=
   finalHeap (program (extra ++ decls) rows)
 
-def isCycle (r : Except Error Result) : Bool :=
+def isCycle (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .demandCycle => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isNotAnAlgorithm (r : Except Error Result) (description : String) : Bool :=
+def isNotAnAlgorithm (r : EvalOutcome Result) (description : String) : Bool :=
   match r with
   | .error e => match innermost e with | .notAnAlgorithm d => d == description | _ => false
-  | .ok _ => false
+  | _ => false
 
 /-- `R = Capture(Sq(5))`. -/
 def R : Expr := .resolve "R"
@@ -120,7 +120,7 @@ def R : Expr := .resolve "R"
 -- …and `if` selects a VALUE: `Ap(if(true, R.Algorithm, 0), 8)` has no callable.
 #guard match run refR [callN "Ap" [callN "if" [.boolLiteral true, algorithm R, .num 0], .num 8]] with
   | .error e => match innermost e with | .notAnAlgorithm "param(f)" => true | _ => false
-  | .ok _ => false
+  | _ => false
 -- A zero-parameter callee read bare is its property value.
 #guard valueIs (run [("P", alg [] [] [] [.num 42]), ("Q", alg [] [] [] [callN "Capture" [.call (.resolve "P") []]])]
     [algorithm (.resolve "Q")]) (.atom 42)

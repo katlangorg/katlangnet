@@ -20,7 +20,7 @@ is the identified program.
 ## Kernel-checked results
 
 * `wholeRead_incomplete`, `fuelValue_F1_incomplete` (the guard's `recursiveMapWholeReadAt`): the outcome is
-  `fuelExhausted` at every fuel.
+  `EvalOutcome.incomplete` at every fuel.
 * `wholeRead_production_incomplete`: the production evaluator at the same call (`evalUnbounded`, the
   fuel search over the same core) never completes, by the production bridge
   (`production_completes_iff`).
@@ -69,12 +69,12 @@ namespace KatLang.RecursiveMapWholeRead
 /-! ## 1. Outcomes up to incompleteness -/
 
 /-- `m` from `s` is incomplete, or ends with outcome `r` in state `t`. -/
-def Ev {α : Type} (m : EvalM α) (s : EvalState) (r : Except Error α) (t : EvalState) : Prop :=
-  (m.runState s).1 = .error .fuelExhausted ∨ m.runState s = (r, t)
+def Ev {α : Type} (m : EvalM α) (s : EvalState) (r : EvalOutcome α) (t : EvalState) : Prop :=
+  (m.runState s).1 = .incomplete ∨ m.runState s = (r, t)
 
 /-- Call `c` from `s` at EVERY fuel: the incomplete outcome, or exactly `(r, t)`. -/
-def EvF (c : EvalCall) (s : EvalState) (r : Except Error c.Ret) (t : EvalState) : Prop :=
-  ∀ j, (evalFuel j c).runState s = (.error .fuelExhausted, {}) ∨ (evalFuel j c).runState s = (r, t)
+def EvF (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret) (t : EvalState) : Prop :=
+  ∀ j, (evalFuel j c).runState s = (.incomplete, {}) ∨ (evalFuel j c).runState s = (r, t)
 
 @[local simp] theorem get_run (s : EvalState) : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
 @[local simp] theorem set_run (s t : EvalState) : (set t : EvalM PUnit).runState s = (.ok PUnit.unit, t) := rfl
@@ -86,13 +86,13 @@ def EvF (c : EvalCall) (s : EvalState) (r : Except Error c.Ret) (t : EvalState) 
 @[local simp] theorem error_run {α : Type} (e : Error) (s : EvalState) :
     (EvalM.error e : EvalM α).runState s = (.error e, s) := rfl
 
-theorem Ev.of_eq {α : Type} {m : EvalM α} {s : EvalState} {r : Except Error α} {t : EvalState}
+theorem Ev.of_eq {α : Type} {m : EvalM α} {s : EvalState} {r : EvalOutcome α} {t : EvalState}
     (h : m.runState s = (r, t)) : Ev m s r t := .inr h
 
 theorem Ev.pure {α : Type} (a : α) (s : EvalState) : Ev (pure a : EvalM α) s (.ok a) s := .inr rfl
 
 theorem Ev.bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {s u t : EvalState} {a : α}
-    {r : Except Error β} (hm : Ev m s (.ok a) u) (hf : Ev (f a) u r t) : Ev (m >>= f) s r t := by
+    {r : EvalOutcome β} (hm : Ev m s (.ok a) u) (hf : Ev (f a) u r t) : Ev (m >>= f) s r t := by
   unfold Ev at *
   rw [EvalM.bind_runState]
   rcases hm with hm | hm
@@ -107,14 +107,14 @@ theorem Ev.bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {s u t : Eva
     exact hf
 
 /-- A call's outcome at every fuel, from its body's outcome over every fuel iterate. -/
-theorem EvF.of_body {c : EvalCall} {s : EvalState} {r : Except Error c.Ret} {t : EvalState}
+theorem EvF.of_body {c : EvalCall} {s : EvalState} {r : EvalOutcome c.Ret} {t : EvalState}
     (h : ∀ j, Ev (evalStep (evalFuel j) c) s r t) : EvF c s r t := by
   intro j
   cases j with
   | zero => exact .inl rfl
   | succ j =>
     rw [evalFuel_succ]
-    by_cases hc : ((evalStep (evalFuel j) c).runState s).1 = .error .fuelExhausted
+    by_cases hc : ((evalStep (evalFuel j) c).runState s).1 = .incomplete
     · exact .inl (normalize_of_incomplete _ s hc)
     · rw [normalize_of_complete _ s hc]
       rcases h j with h' | h'
@@ -122,7 +122,7 @@ theorem EvF.of_body {c : EvalCall} {s : EvalState} {r : Except Error c.Ret} {t :
       · exact .inr h'
 
 /-- A recursive call inside a body: its outcome up to incompleteness. -/
-theorem EvF.ev {c : EvalCall} {s : EvalState} {r : Except Error c.Ret} {t : EvalState}
+theorem EvF.ev {c : EvalCall} {s : EvalState} {r : EvalOutcome c.Ret} {t : EvalState}
     (h : EvF c s r t) (j : Nat) : Ev (evalFuel j c) s r t := by
   rcases h j with h | h
   · left; rw [h]
@@ -173,22 +173,15 @@ theorem listLiteral_body (j : Nat) (stk : List Algorithm) (X B A : Nat) (s : Eva
 theorem Ev.evalAttempt {α : Type} {m : EvalM α} {s t : EvalState} {a : α} (h : Ev m s (.ok a) t) :
     Ev (KatLang.evalAttempt m) s (.ok (.ok a)) t := by
   unfold Ev at *
-  have key : (KatLang.evalAttempt m).runState s = (match m.runState s with
-      | (result, nextState) =>
-        if result.isIncomplete then ((.error .fuelExhausted : Except Error (Except Error α)), nextState)
-        else (.ok result, nextState)) := rfl
-  rw [key]
   rcases h with h | h
   · left
-    revert h
-    rcases m.runState s with ⟨o, u⟩
-    intro h
+    rcases hr : m.runState s with ⟨o, u⟩
+    rw [hr] at h
     simp only at h
     subst h
-    rfl
+    rw [evalAttempt_runState_of_incomplete m s u hr]
   · right
-    rw [h]
-    rfl
+    exact evalAttempt_runState_of_complete m s t (.ok a) h
 
 theorem Ev.withNested {α : Type} {m : EvalM α} {s t : EvalState} {a : α} (h : Ev m s (.ok a) t) :
     Ev (withNestedMissingOutput m) s (.ok a) t := by
@@ -320,25 +313,18 @@ theorem evalSuppliedAt_plain (a : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv)
 
 
 theorem Ev.evalAttempt_error {α : Type} {m : EvalM α} {s t : EvalState} {e : Error}
-    (h : Ev m s (.error e) t) (he : e ≠ .fuelExhausted) :
+    (h : Ev m s (.error e) t) :
     Ev (KatLang.evalAttempt m) s (.ok (.error e)) t := by
   unfold Ev at *
-  have key : (KatLang.evalAttempt m).runState s = (match m.runState s with
-      | (result, nextState) =>
-        if result.isIncomplete then ((.error .fuelExhausted : Except Error (Except Error α)), nextState)
-        else (.ok result, nextState)) := rfl
-  rw [key]
   rcases h with h | h
   · left
-    revert h
-    rcases m.runState s with ⟨o, u⟩
-    intro h
+    rcases hr : m.runState s with ⟨o, u⟩
+    rw [hr] at h
     simp only at h
     subst h
-    rfl
+    rw [evalAttempt_runState_of_incomplete m s u hr]
   · right
-    rw [h]
-    cases e <;> first | exact absurd rfl he | rfl
+    exact evalAttempt_runState_of_complete m s t (.error e) h
 
 /-! ## 7. Resolution inside `F` -/
 
@@ -356,7 +342,7 @@ theorem resolveDotReceiver_listLiteral (els : List Expr) (ctx : EvalCtx) (s : Ev
   EvF.of_body fun j => by
     show Ev (EvalBody.resolveDotReceiver? (evalFuel j) (.listLiteral els) ctx) s _ s
     unfold EvalBody.resolveDotReceiver?
-    exact Ev.bind (Ev.evalAttempt_error ((resolveAlg_listLiteral els ctx s).ev j) nofun) (Ev.pure _ _)
+    exact Ev.bind (Ev.evalAttempt_error ((resolveAlg_listLiteral els ctx s).ev j)) (Ev.pure _ _)
 
 theorem lookupStructural_map :
     lookupInParentsStructuralProperty progScope "map" =
@@ -919,7 +905,7 @@ theorem demandPosition (c X Mp : Nat) (stk : List Algorithm) (B A : Nat) (s : Ev
 /-! ## 13. Incompleteness and its propagation -/
 
 /-- `m` from `s` is incomplete. -/
-def Inc {α : Type} (m : EvalM α) (s : EvalState) : Prop := (m.runState s).1 = .error .fuelExhausted
+def Inc {α : Type} (m : EvalM α) (s : EvalState) : Prop := (m.runState s).1 = .incomplete
 
 theorem Inc.bind_left {α β : Type} {m : EvalM α} {f : α → EvalM β} {s : EvalState} (h : Inc m s) :
     Inc (m >>= f) s := by
@@ -942,17 +928,11 @@ theorem Inc.bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {s u : Eval
 
 theorem Inc.evalAttempt {α : Type} {m : EvalM α} {s : EvalState} (h : Inc m s) : Inc (KatLang.evalAttempt m) s := by
   unfold Inc at *
-  have key : (KatLang.evalAttempt m).runState s = (match m.runState s with
-      | (result, nextState) =>
-        if result.isIncomplete then ((.error .fuelExhausted : Except Error (Except Error α)), nextState)
-        else (.ok result, nextState)) := rfl
-  rw [key]
-  revert h
-  rcases m.runState s with ⟨o, u⟩
-  intro h
+  rcases hr : m.runState s with ⟨o, u⟩
+  rw [hr] at h
   simp only at h
   subst h
-  rfl
+  rw [evalAttempt_runState_of_incomplete m s u hr]
 
 theorem Inc.withNested {α : Type} {m : EvalM α} {s : EvalState} (h : Inc m s) :
     Inc (withNestedMissingOutput m) s := by
@@ -1601,7 +1581,7 @@ theorem gen_root :
     EVERY fuel. -/
 theorem wholeRead_incomplete (fuel : Nat) :
     ((evalFuel fuel (.evalRunValue ((identifyPropertyExpr witnessProgram).run' 0) topCtx [])).runState
-      EvalState.empty).1 = .error .fuelExhausted := by
+      EvalState.empty).1 = .incomplete := by
   rw [identified]
   show Inc (evalFuel fuel (.evalRunValue (.algorithmExpr progA) topCtx [])) EvalState.empty
   cases fuel with
@@ -1628,7 +1608,7 @@ theorem wholeRead_incomplete (fuel : Nat) :
 /-- The observation used in the finite guard is definitionally the core call of
     `wholeRead_incomplete`, including the identified program and initial state. -/
 theorem fuelValue_F1_incomplete (fuel : Nat) :
-    KatLangTests.LazyCollections.recursiveMapWholeReadAt fuel = .error .fuelExhausted :=
+    KatLangTests.LazyCollections.recursiveMapWholeReadAt fuel = .incomplete :=
   wholeRead_incomplete fuel
 
 /-- **PRODUCTION DOES NOT COMPLETE.** The production evaluator at the same call (`evalUnbounded`, the

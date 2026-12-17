@@ -32,10 +32,10 @@ open KatLang.DotMemberDuplicateRefusalGuards (runVia fuel innermost)
 /-! ## The runs -/
 
 /-- The production fuel evaluator's run. -/
-def fueled (e : Expr) : Except Error Result := runVia (evalFuel fuel) e
+def fueled (e : Expr) : EvalOutcome Result := runVia (evalFuel fuel) e
 
 /-- An outcome, by its value or its innermost error. -/
-def describe : Except Error Result → String
+def describe : EvalOutcome Result → String
   | .ok (.atom n) => s!"ok {n}"
   | .ok _ => "ok (not an atom)"
   | .error e =>
@@ -49,11 +49,11 @@ def describe : Except Error Result → String
     | .illegalInEval _ => "illegalInEval"
     | .localOnlyProperty _ n _ => s!"localOnly {n}"
     | .ambiguousOpen n _ => s!"ambiguousOpen {n}"
-    | .fuelExhausted => "incomplete"
     | _ => "other error"
+  | .incomplete => "incomplete"
 
 /-- A resolved target by the value its `P` declares, or its innermost error. -/
-def describeTarget : Except Error Algorithm → String
+def describeTarget : EvalOutcome Algorithm → String
   | .ok a =>
     match Algorithm.lookupPropDefAny? a "P" with
     | some p =>
@@ -62,12 +62,14 @@ def describeTarget : Except Error Algorithm → String
       | _ => "selects (no value)"
     | none => "selects (no P)"
   | .error e => describe (.error e)
+  | .incomplete => describe .incomplete
 
 /-- A walk's end, by the value its `P` declares, the runtime link, or its innermost error. -/
-def describeWalk : Except Error (Option Algorithm) → String
+def describeWalk : EvalOutcome (Option Algorithm) → String
   | .ok (some a) => describeTarget (.ok a)
   | .ok none => "runtime link"
   | .error e => describeTarget (.error e)
+  | .incomplete => describeTarget .incomplete
 
 /-! ## The programs -/
 

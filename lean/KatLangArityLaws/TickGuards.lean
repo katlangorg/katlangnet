@@ -37,11 +37,11 @@ def decls : List (Ident × Algorithm) :=
 def program (rows : List Expr) : Expr := .algorithmExpr (algPrivate [] [] decls rows)
 
 /-- The outcome and the final counter of a run that starts from `start`. -/
-def runFrom (start : EvalState) (rows : List Expr) : Except Error Result × Nat :=
+def runFrom (start : EvalState) (rows : List Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM (program rows)).runState start
   (result, state.tickCounter)
 
-def run (rows : List Expr) : Except Error Result × Nat := runFrom EvalState.empty rows
+def run (rows : List Expr) : EvalOutcome Result × Nat := runFrom EvalState.empty rows
 
 def atoms (values : List Int) : Result := .sequenceValue (values.map Result.atom)
 
@@ -49,12 +49,12 @@ def innermost : Error → Error
   | .withContext _ inner => innermost inner
   | e => e
 
-def okWith (outcome : Except Error Result × Nat) (value : Result) (ticks : Nat) : Bool :=
+def okWith (outcome : EvalOutcome Result × Nat) (value : Result) (ticks : Nat) : Bool :=
   match outcome with
   | (.ok v, n) => v == value && n == ticks
   | _ => false
 
-def failsWith (outcome : Except Error Result × Nat) (p : Error → Bool) (ticks : Nat) : Bool :=
+def failsWith (outcome : EvalOutcome Result × Nat) (p : Error → Bool) (ticks : Nat) : Bool :=
   match outcome with
   | (.error e, n) => p (innermost e) && n == ticks
   | _ => false

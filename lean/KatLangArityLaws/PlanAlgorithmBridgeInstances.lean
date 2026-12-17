@@ -70,26 +70,26 @@ elab "kernel_rfl" : tactic => do
 /-! ## From a completed core run to the production run -/
 
 /-- **A completed core run IS the production run.** -/
-theorem prod_of_fuel (m : Nat) (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState)
-    (h : (evalFuel m c).runState s = r) (hc : r.1 ≠ .error .fuelExhausted) :
+theorem prod_of_fuel (m : Nat) (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState)
+    (h : (evalFuel m c).runState s = r) (hc : r.1 ≠ .incomplete) :
     (evalUnbounded c).runState s = r :=
   ((production_completes_iff c s r).2 ⟨m, h, (evalFuel_completes_iff m c s).2 (by rw [h]; exact hc)⟩).1
 
 /-- The value run of a counted run: its outcome projected, its state kept. -/
-def valueRun (p : Except Error CountedResult × EvalState) : Except Error Result × EvalState :=
-  (Except.map Prod.fst p.1, p.2)
+def valueRun (p : EvalOutcome CountedResult × EvalState) : EvalOutcome Result × EvalState :=
+  (EvalOutcome.map Prod.fst p.1, p.2)
 
 /-- **A completed core run of `evalCounted` IS the production run of `eval`**, projected: `eval` is
     the VALUE of `evalCounted` (a derived operation, not a call of the core). -/
 theorem eval_of_fuel (m : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
-    (r : Except Error Result × EvalState)
-    (h : valueRun ((evalFuel m (.evalCounted e ctx env)).runState s) = r) (hc : r.1 ≠ .error .fuelExhausted) :
+    (r : EvalOutcome Result × EvalState)
+    (h : valueRun ((evalFuel m (.evalCounted e ctx env)).runState s) = r) (hc : r.1 ≠ .incomplete) :
     (eval e ctx env).runState s = r := by
   subst h
-  have hne : ((evalFuel m (.evalCounted e ctx env)).runState s).1 ≠ .error .fuelExhausted := by
+  have hne : ((evalFuel m (.evalCounted e ctx env)).runState s).1 ≠ .incomplete := by
     intro he
     apply hc
-    show Except.map Prod.fst ((evalFuel m (.evalCounted e ctx env)).runState s).1 = _
+    show EvalOutcome.map Prod.fst ((evalFuel m (.evalCounted e ctx env)).runState s).1 = _
     rw [he]
     rfl
   have hp := prod_of_fuel m (.evalCounted e ctx env) s _ rfl hne
@@ -98,42 +98,39 @@ theorem eval_of_fuel (m : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) (s : Ev
   rcases (evalFuel m (.evalCounted e ctx env)).runState s with ⟨o, t⟩
   cases o <;> rfl
 
-def completeB {α : Type} (o : Except Error α) : Bool :=
+def completeB {α : Type} (o : EvalOutcome α) : Bool :=
   match o with
-  | .error .fuelExhausted => false
-  | _ => true
+  | .ok _ | .error _ => true
+  | .incomplete => false
 
-theorem complete_of_B {α : Type} {o : Except Error α} (h : completeB o = true) : o ≠ .error .fuelExhausted := by
+theorem complete_of_B {α : Type} {o : EvalOutcome α} (h : completeB o = true) : o ≠ .incomplete := by
   intro he
   subst he
   cases h
 
-theorem ok_complete {α : Type} (v : α) : (Except.ok v : Except Error α) ≠ .error .fuelExhausted := nofun
+theorem ok_complete {α : Type} (v : α) : (EvalOutcome.ok v : EvalOutcome α) ≠ .incomplete := nofun
 
-def errorB (e : Error) : Bool :=
-  match e with
-  | .fuelExhausted => false
-  | _ => true
+/-- Whether an outcome is an ordinary failure: neither a value nor incompletion. -/
+def errorB {α : Type} (o : EvalOutcome α) : Bool :=
+  match o with
+  | .error _ => true
+  | .ok _ | .incomplete => false
 
-theorem error_complete {α : Type} {e : Error} (h : errorB e = true) :
-    (Except.error e : Except Error α) ≠ .error .fuelExhausted := by
-  intro he
-  injection he with he
-  subst he
-  cases h
+theorem error_complete {α : Type} (e : Error) : (EvalOutcome.error e : EvalOutcome α) ≠ .incomplete := nofun
 
 /-! ## The receiver read from its two production steps -/
 
 /-- A subordinate read's outcome: a failure nested (`withNestedMissingOutput`). -/
-def nestOutcome (o : Except Error Result) : Except Error Result :=
+def nestOutcome (o : EvalOutcome Result) : EvalOutcome Result :=
   match o with
   | .ok v => .ok v
   | .error e => .error e.nestMissingOutput
+  | .incomplete => .incomplete
 
 /-- The invocation receiver read of a VALUE receiver (the probe answers `none`): the receiver's
     ordinary value, a failure nested. -/
 theorem irv_value (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) (x x' t : EvalState)
-    (o : Except Error Result)
+    (o : EvalOutcome Result)
     (hprobe : (resolveDotReceiver? receiver ctx).runState x = (.ok none, x'))
     (heval : (eval receiver ctx env).runState x' = (o, t)) :
     (invocationReceiverValue receiver ctx env).runState x = (nestOutcome o, t) := by
@@ -145,7 +142,7 @@ theorem irv_value (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) (x x' t : Eva
 /-- The invocation receiver read of an ALGORITHM receiver (the probe answers `some g`): the
     call-reference intrinsics' receiver read over `g`. -/
 theorem irv_reference (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) (x x' t : EvalState) (g : Algorithm)
-    (o : Except Error Result)
+    (o : EvalOutcome Result)
     (hprobe : (resolveDotReceiver? receiver ctx).runState x = (.ok (some g), x'))
     (href : (referenceReceiverValue receiver g ctx env).runState x' = (o, t)) :
     (invocationReceiverValue receiver ctx env).runState x = (o, t) := by
@@ -300,7 +297,7 @@ theorem probe_x : (resolveDotReceiver? five ctx).runState x = (.ok none, x) :=
 def value : Result :=
   match (valueRun ((evalFuel 20 (.evalCounted five ctx [])).runState x)).1 with
   | .ok v => v
-  | .error _ => .atom 0
+  | .error _ | .incomplete => .atom 0
 
 theorem eval_x : (eval five ctx []).runState x = (.ok value, x) :=
   eval_of_fuel 20 five ctx [] x _ (by kernel_rfl) (ok_complete _)
@@ -324,28 +321,31 @@ theorem eval_plan : (eval five ctx []).runState (embed ιe x) = (.ok value, embe
 
 /-- THE PLAN SIDE's receiver read, from the plan-side state: production's, under the insertion. -/
 theorem read_plan : (invocationReceiverValue five ctx []).runState (embed ιe x) =
-    (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) (.ok value), embed ιe x) := by
+    (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) (.ok value), embed ιe x) := by
   rw [irv_value five ctx [] _ _ _ (.ok value) probe_plan eval_plan]
-  show (Except.ok value, embed ιe x) = (Except.ok (shiftResult ⟨x.needs.size, 2⟩ value), embed ιe x)
+  show (EvalOutcome.ok value, embed ιe x) = (EvalOutcome.ok (shiftResult ⟨x.needs.size, 2⟩ value), embed ιe x)
   rw [value_unshifted]
 
-/-- The intrinsic's failure over the value 5 (computed by the kernel: the kind rejection). -/
+/-- The intrinsic's failure over the value 5 (computed by the kernel: the kind rejection). The other
+    arm is a placeholder that `tailError_complete` rules out. -/
 def tailError : Error :=
   match ((evalFuel 20 (.algorithmOfValue value (some args) ctx [])).runState x).1 with
   | .error e => e
-  | .ok _ => .fuelExhausted
+  | .ok _ | .incomplete => .badArity
 
-theorem tailError_complete : errorB tailError = true := by decide +kernel
+/-- The run `tailError` reads completes, and completes with a failure. -/
+theorem tailError_complete :
+    errorB ((evalFuel 20 (.algorithmOfValue value (some args) ctx [])).runState x).1 = true := by decide +kernel
 
 /-- PRODUCTION's tail from the tail entry. -/
 theorem tail_x : (algorithmOfValue value (some args) ctx []).runState x = (.error tailError, x) :=
-  prod_of_fuel 20 (.algorithmOfValue value (some args) ctx []) x _ (by kernel_rfl) (error_complete tailError_complete)
+  prod_of_fuel 20 (.algorithmOfValue value (some args) ctx []) x _ (by kernel_rfl) (error_complete _)
 
 /-- THE PLAN SIDE's tail, from the plan-side state with the receiver cell completed. -/
 theorem tail_plan : (algorithmOfValue (shiftResult ⟨x.needs.size, 2⟩ value) (some args) ctx []).runState (embed ιd x) =
     (.error tailError, embed ιd x) :=
   prod_of_fuel 20 (.algorithmOfValue (shiftResult ⟨x.needs.size, 2⟩ value) (some args) ctx []) (embed ιd x) _
-    (by kernel_rfl) (error_complete tailError_complete)
+    (by kernel_rfl) (error_complete _)
 
 theorem production_completeB : completeB ((evalFuel 30 (.evalCounted src ctx [])).runState x).1 = true := by
   decide +kernel
@@ -439,19 +439,19 @@ theorem eval_planG : (eval five ctx []).runState (embed ιeG xG) = (.ok value, e
   eval_of_fuel 20 five ctx [] (embed ιeG xG) _ (by kernel_rfl) (ok_complete _)
 
 theorem read_planG : (invocationReceiverValue five ctx []).runState (embed ιeG xG) =
-    (shiftExcept (shiftResult ⟨xG.needs.size, 2⟩) (.ok value), embed ιeG xG) := by
+    (shiftOutcome (shiftResult ⟨xG.needs.size, 2⟩) (.ok value), embed ιeG xG) := by
   rw [irv_value five ctx [] _ _ _ (.ok value) probe_planG eval_planG]
-  show (Except.ok value, embed ιeG xG) = (Except.ok (shiftResult ⟨xG.needs.size, 2⟩ value), embed ιeG xG)
+  show (EvalOutcome.ok value, embed ιeG xG) = (EvalOutcome.ok (shiftResult ⟨xG.needs.size, 2⟩ value), embed ιeG xG)
   rw [value_unshiftedG]
 
 theorem tail_xG : (algorithmOfValue value (some args) ctx []).runState xG = (.error tailError, xG) :=
-  prod_of_fuel 20 (.algorithmOfValue value (some args) ctx []) xG _ (by kernel_rfl) (error_complete tailError_complete)
+  prod_of_fuel 20 (.algorithmOfValue value (some args) ctx []) xG _ (by kernel_rfl) (error_complete _)
 
 theorem tail_planG :
     (algorithmOfValue (shiftResult ⟨xG.needs.size, 2⟩ value) (some args) ctx []).runState (embed ιdG xG) =
       (.error tailError, embed ιdG xG) :=
   prod_of_fuel 20 (.algorithmOfValue (shiftResult ⟨xG.needs.size, 2⟩ value) (some args) ctx []) (embed ιdG xG) _
-    (by kernel_rfl) (error_complete tailError_complete)
+    (by kernel_rfl) (error_complete _)
 
 theorem productionG_completeB :
     completeB ((evalFuel 30 (.evalCallCountedExpr edge args ctx [])).runState xG).1 = true := by decide +kernel
@@ -530,19 +530,22 @@ theorem inv_x : Inv x := by
 theorem probe_x : (resolveDotReceiver? emptyE ctx).runState x = (.ok (some g), x) :=
   prod_of_fuel 20 (.resolveDotReceiver? emptyE ctx) x _ (by kernel_rfl) (ok_complete _)
 
-/-- The receiver read's FAILURE (computed by the kernel: the missing output of `Empty`). -/
+/-- The receiver read's FAILURE (computed by the kernel: the missing output of `Empty`). The other
+    arm is a placeholder that `readError_complete` rules out. -/
 def readError : Error :=
   match ((evalFuel 30 (.referenceReceiverValue emptyE g ctx [])).runState x).1 with
   | .error e => e
-  | .ok _ => .fuelExhausted
+  | .ok _ | .incomplete => .badArity
 
 /-- Production's state after the failed read. -/
 def x₄ : EvalState := ((evalFuel 30 (.referenceReceiverValue emptyE g ctx [])).runState x).2
 
-theorem readError_complete : errorB readError = true := by decide +kernel
+/-- The run `readError` reads completes, and completes with a failure. -/
+theorem readError_complete :
+    errorB ((evalFuel 30 (.referenceReceiverValue emptyE g ctx [])).runState x).1 = true := by decide +kernel
 
 theorem reference_x : (referenceReceiverValue emptyE g ctx []).runState x = (.error readError, x₄) :=
-  prod_of_fuel 30 (.referenceReceiverValue emptyE g ctx []) x _ (by kernel_rfl) (error_complete readError_complete)
+  prod_of_fuel 30 (.referenceReceiverValue emptyE g ctx []) x _ (by kernel_rfl) (error_complete _)
 
 /-- PRODUCTION's receiver read from the flight: it fails. -/
 theorem read_x : (invocationReceiverValue emptyE ctx []).runState x = (.error readError, x₄) :=
@@ -556,11 +559,11 @@ theorem probe_plan : (resolveDotReceiver? emptyE ctx).runState (embed ιe x) = (
 theorem reference_plan : (referenceReceiverValue emptyE g ctx []).runState (embed ιe x) =
     (.error readError, embed ιe x₄) :=
   prod_of_fuel 30 (.referenceReceiverValue emptyE g ctx []) (embed ιe x) _ (by kernel_rfl)
-    (error_complete readError_complete)
+    (error_complete _)
 
 /-- THE PLAN SIDE's receiver read: the same failure, the state under the insertion. -/
 theorem read_plan : (invocationReceiverValue emptyE ctx []).runState (embed ιe x) =
-    (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) (.error readError), embed ιe x₄) :=
+    (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) (.error readError), embed ιe x₄) :=
   irv_reference emptyE ctx [] (embed ιe x) (embed ιe x) (embed ιe x₄) g (.error readError) probe_plan reference_plan
 
 theorem production_completeB : completeB ((evalFuel 40 (.evalCounted src ctx [])).runState x).1 = true := by
@@ -626,7 +629,7 @@ theorem probe_xG : (resolveDotReceiver? emptyE ctx).runState xG = (.ok (some g),
 def x₄G : EvalState := ((evalFuel 30 (.referenceReceiverValue emptyE g ctx [])).runState xG).2
 
 theorem reference_xG : (referenceReceiverValue emptyE g ctx []).runState xG = (.error readError, x₄G) :=
-  prod_of_fuel 30 (.referenceReceiverValue emptyE g ctx []) xG _ (by kernel_rfl) (error_complete readError_complete)
+  prod_of_fuel 30 (.referenceReceiverValue emptyE g ctx []) xG _ (by kernel_rfl) (error_complete _)
 
 theorem read_xG : (invocationReceiverValue emptyE ctx []).runState xG = (.error readError, x₄G) :=
   irv_reference emptyE ctx [] xG xG x₄G g (.error readError) probe_xG reference_xG
@@ -639,10 +642,10 @@ theorem probe_planG : (resolveDotReceiver? emptyE ctx).runState (embed ιeG xG) 
 theorem reference_planG : (referenceReceiverValue emptyE g ctx []).runState (embed ιeG xG) =
     (.error readError, embed ιeG x₄G) :=
   prod_of_fuel 30 (.referenceReceiverValue emptyE g ctx []) (embed ιeG xG) _ (by kernel_rfl)
-    (error_complete readError_complete)
+    (error_complete _)
 
 theorem read_planG : (invocationReceiverValue emptyE ctx []).runState (embed ιeG xG) =
-    (shiftExcept (shiftResult ⟨xG.needs.size, 2⟩) (.error readError), embed ιeG x₄G) :=
+    (shiftOutcome (shiftResult ⟨xG.needs.size, 2⟩) (.error readError), embed ιeG x₄G) :=
   irv_reference emptyE ctx [] (embed ιeG xG) (embed ιeG xG) (embed ιeG x₄G) g (.error readError) probe_planG
     reference_planG
 
@@ -727,7 +730,7 @@ abbrev ι : Insertion :=
 def out : CountedResult :=
   match ((evalFuel 40 (.algorithmOfValue (.callRef 0) (some []) ctx [])).runState t).1 with
   | .ok r => r
-  | .error _ => (.atom 0, 0)
+  | .error _ | .incomplete => (.atom 0, 0)
 
 /-- Production's final state. -/
 def t₅ : EvalState := ((evalFuel 40 (.algorithmOfValue (.callRef 0) (some []) ctx [])).runState t).2
@@ -740,7 +743,7 @@ theorem tail_t : (algorithmOfValue (.callRef 0) (some []) ctx []).runState t = (
     outcome, the final state production's under the insertion. -/
 theorem tail_plan :
     (algorithmOfValue (shiftResult ⟨t.needs.size, 2⟩ (.callRef 0)) (some []) ctx []).runState (embed ι t) =
-      (shiftExcept (shiftCounted ⟨t.needs.size, 2⟩) (.ok out), embed ι t₅) :=
+      (shiftOutcome (shiftCounted ⟨t.needs.size, 2⟩) (.ok out), embed ι t₅) :=
   prod_of_fuel 40 (.algorithmOfValue (shiftResult ⟨t.needs.size, 2⟩ (.callRef 0)) (some []) ctx []) (embed ι t) _
     (by kernel_rfl) (ok_complete _)
 

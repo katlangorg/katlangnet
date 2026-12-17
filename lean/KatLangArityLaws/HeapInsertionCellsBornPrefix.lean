@@ -18,7 +18,7 @@ open EvaluatorCore EvaluatorDialogue
 
 private noncomputable def prefixRec (stop : Stop) (n : Nat) : EvalRec := fun c =>
   ⟨fun s => let r := (history stop n c s).answer
-            if r.1.isIncomplete then (.error .fuelExhausted, s) else r⟩
+            if r.1.isIncomplete then (.incomplete, s) else r⟩
 
 private theorem prefixRec_agrees (stop : Stop) (n : Nat) (c : EvalCall) (s : EvalState)
     (h : (history stop n c s).answer.1.isIncomplete = false) :
@@ -39,8 +39,8 @@ private theorem walk_complete (stop : Stop) (n : Nat) {α : Type} : ∀ d : Dial
 /-- The entry at which the breakpoint fires is included. Only earlier bodies need the
     preservation proof. An ordinary error may retain allocations and continue in its caller. -/
 theorem Contract.prefix_entries (K : Contract) {domain : EvalCall → Prop} (hbody : K.BodyAt domain)
-    (bad : ∀ c s, K.Pre c s → ∃ t, ¬ K.Post c s (.error .fuelExhausted, t))
-    (stay : ∀ c s, K.Pre c s → K.Post c s (.error .fuelExhausted, s))
+    (bad : ∀ c s, K.Pre c s → ∃ t, ¬ K.Post c s (.incomplete, t))
+    (stay : ∀ c s, K.Pre c s → K.Post c s (.incomplete, s))
     (stop : Stop) (within : ∀ c s, stop c s = false → domain c) :
     ∀ n c s, K.Pre c s →
       (∀ e ∈ (history stop n c s).entries, K.Pre e.call e.state) ∧
@@ -54,7 +54,7 @@ theorem Contract.prefix_entries (K : Contract) {domain : EvalCall → Prop} (hbo
     intro c s hp
     cases hs : stop c s with
     | true => simp only [history, hs, ↓reduceIte, List.mem_singleton, forall_eq,
-        Except.isIncomplete, Bool.true_eq_false, false_implies, and_true]; exact hp
+        EvalOutcome.isIncomplete, Bool.true_eq_false, false_implies, and_true]; exact hp
     | false =>
       have hr : K.Rec (prefixRec stop n) := by
         intro q t hq
@@ -70,7 +70,7 @@ theorem Contract.prefix_entries (K : Contract) {domain : EvalCall → Prop} (hbo
         · exact walk_entries (history stop n) (fun q t hq => (ih q t hq).1) (prefixRec_agrees stop n)
             (body c s) (K.asks hbody bad _ hr c s hd hp) e he
       · cases hw : ((body c s).walk (history stop n)).answer.1.isIncomplete with
-        | true => simp [Except.isIncomplete]
+        | true => simp [EvalOutcome.isIncomplete]
         | false =>
           simp only [hw, Bool.false_eq_true, ↓reduceIte]
           intro _

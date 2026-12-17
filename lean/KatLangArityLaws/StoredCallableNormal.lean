@@ -67,6 +67,7 @@ theorem post_bind {α β : Type} {P : α → Prop} {Q : β → Prop} {m : EvalM 
   cases o with
   | error e => cases h
   | ok a => exact hf a (hm s a t1 hr) t1 b t h
+  | incomplete => cases h
 
 theorem post_any {α : Type} (m : EvalM α) : Post (fun _ => True) m := fun _ _ _ _ => trivial
 
@@ -90,17 +91,17 @@ theorem post_attempt {α : Type} {Q : α → Prop} {m : EvalM α} (hm : Post Q m
   intro s r t h a ha
   subst ha
   rw [evalAttempt_run] at h
-  split at h
-  · cases h
-  · rcases hr : m.runState s with ⟨o, t1⟩
-    rw [hr] at h
-    cases h
-    exact hm s a t1 hr
+  rcases hr : m.runState s with ⟨o, t1⟩
+  rw [hr] at h
+  cases o with
+  | ok b => cases h; exact hm s _ _ hr
+  | error _ => cases h
+  | incomplete => cases h
 
 /-- A normalized run that succeeded is the raw run. -/
 theorem normalize_ok {α : Type} {m : EvalM α} {s t : EvalState} {a : α}
     (h : m.normalizeIncomplete.runState s = (.ok a, t)) : m.runState s = (.ok a, t) := by
-  by_cases hraw : (m.runState s).1 = .error .fuelExhausted
+  by_cases hraw : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hraw] at h; cases h
   · rw [normalize_of_complete m s hraw] at h; exact h
 
@@ -297,20 +298,16 @@ theorem first_projection_normal (a : Nat) (s t : EvalState) (o : Option Algorith
             (.ok o, t) := (production_unfolds (.projectNeedCallable a) s hc).trans h
         rcases hrun : (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a) cell.suspension).runState
             (KatLang.NeedControl.Projection.setCallable a .projecting s) with ⟨outcome, t₀⟩
-        cases hinc : outcome.isIncomplete with
-        | true =>
-          have hoe := Except.isIncomplete_eq_true hinc
-          subst hoe
-          have hbad : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
-              (.error .fuelExhausted, t₀) := by
+        rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+        · have hbad : (NeedProjection.step (NeedProjection.suspended (EvalRec.projectNeedWrittenAt evalUnbounded a)) a).runState s =
+              (.incomplete, t₀) := by
             simp only [NeedProjection.step, bind_run, get_run, hcell, hcal, EvalM.modify_runState]
             simp only [KatLang.NeedControl.Projection.setCallable] at hrun
             rw [evalAttempt_runState_of_incomplete _ _ _ hrun]
           rw [hbad] at hstep
           cases hstep
-        | false =>
-          rw [KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell outcome hcell hcal hrun hinc] at hstep
-          have ho : outcome = .ok o := (Prod.mk.inj hstep).1
+        · rw [KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell done hcell hcal hrun] at hstep
+          have ho : done = .ok o := EvalOutcome.ofExcept_eq_ok.1 (Prod.mk.inj hstep).1
           subst ho
           rw [hsusp] at hrun
           simp only [NeedProjection.suspended] at hrun

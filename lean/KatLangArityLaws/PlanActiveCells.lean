@@ -111,6 +111,7 @@ theorem ActDisc.bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     cases out with
     | error e => exact k
     | ok x => exact k.trans (hf x t)
+    | incomplete => exact k
 
 theorem ActDisc.map {α β : Type} {m : EvalM α} (f : α → β) (hm : ActDisc m) : ActDisc (f <$> m) := by
   intro s
@@ -128,7 +129,12 @@ theorem actDisc_lift {α : Type} (o : Except Error α) : ActDisc (monadLift o : 
   actDisc_of_needs _ (fun s => by rw [lift_run])
 
 theorem ActDisc.attempt {α : Type} {m : EvalM α} (hm : ActDisc m) : ActDisc (evalAttempt m) := by
-  intro s; rw [evalAttempt_run]; split <;> exact hm s
+  intro s
+  rw [evalAttempt_run]
+  have k := hm s
+  revert k
+  rcases m.runState s with ⟨o, t⟩
+  cases o <;> exact id
 
 theorem ActDisc.withCtx {α : Type} {m : EvalM α} (c : String) (hm : ActDisc m) : ActDisc (withCtx c m) := by
   unfold KatLang.withCtx
@@ -223,6 +229,7 @@ theorem ActAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → Ev
     cases out with
     | error e => exact hm
     | ok x => exact hm.trans (hf x t)
+    | incomplete => exact hm
 
 theorem ActAt.set {st t : EvalState} (h : ActHeapKept st.needs t.needs) : ActAt st (set t : EvalM PUnit) := h
 
@@ -356,19 +363,16 @@ theorem actDisc_projectionStep (project : NeedSuspension → EvalM (Option Algor
         (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
       rcases r with ⟨outcome, t⟩
       have k12 := k1.trans k2
-      cases hinc : outcome.isIncomplete with
-      | false =>
-        rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hs hr hinc]
-        exact ActHeapKept.modify_anchor k12 a _ (fun c0 c1 h0 kk => by
-          rw [hc] at h0; cases h0
-          exact ⟨fun h => kk.active h⟩)
-      | true =>
-        have hrun : (NeedProjection.step project a).runState s = (.error .fuelExhausted, t) := by
+      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+      · have hrun : (NeedProjection.step project a).runState s = (.incomplete, t) := by
           simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
           simp only [KatLang.NeedControl.Projection.setCallable] at hr
           rw [evalAttempt_run, hr]
-          simp only [hinc, ite_true]
         rw [hrun]; exact k12
+      · rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell done hc hs hr]
+        exact ActHeapKept.modify_anchor k12 a _ (fun c0 c1 h0 kk => by
+          rw [hc] at h0; cases h0
+          exact ⟨fun h => kk.active h⟩)
 
 /-- **Callee establishment keeps entry facts.** A recorded callee is returned with no write; an
     unrecorded one is established after the route and the one supply — the record overwrites at
@@ -406,6 +410,8 @@ theorem actDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
             · exact ActHeapKept.modify_anchor (k1.trans k2) a _ (fun c0 c1 h0 kk => by
                 rw [hc] at h0; cases h0
                 exact ⟨fun h => kk.active h⟩)
+            · exact k1.trans k2
+        · exact k1
 
 /-- **Receiver establishment keeps entry facts**: the one supply between the read and the record. -/
 theorem actDisc_receiverCell (a : Nat) : ActDisc (NeedLink.receiverCell a) := by
@@ -438,6 +444,7 @@ theorem actDisc_receiverCell (a : Nat) : ActDisc (NeedLink.receiverCell a) := by
           · exact ActHeapKept.modify_anchor k a _ (fun c0 c1 h0 kk => by
               rw [hc] at h0; cases h0
               exact ⟨fun h => kk.active h⟩)
+          · exact k
       | ready v =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
@@ -605,6 +612,7 @@ theorem actDisc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
         rw [lift_run]
         exact ActHeapKept.modify_anchor (k1.trans k2) a _ (fun c0 c1 h0 _ => by
           rw [hcell] at h0; cases h0; exact actKept_of_not_active _ _ hna)
+      | incomplete => exact k1.trans k2
   · exact ActAt.of_disc (actDisc_throw _)
 theorem actDisc_reify (a : Nat) : ActDisc (NeedPlan.reify a) :=
   actDisc_of_needs _ (fun s => by rw [reify_inert])

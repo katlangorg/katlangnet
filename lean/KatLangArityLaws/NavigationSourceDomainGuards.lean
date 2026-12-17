@@ -482,7 +482,7 @@ theorem admitted : navAdmits (.resolveAliasChase false true wiredQ ctxIn [] none
 theorem chase_completes : ProductionCompletes (evalUnbounded (.resolveAliasStructure wiredQ ctxIn)) mid := by
   intro h
   have hinc : ((resolveAliasStructure wiredQ ctxIn).runState mid).1.isIncomplete = false := facts.2.2.2.2.1
-  have h' : ((resolveAliasStructure wiredQ ctxIn).runState mid).1 = .error .fuelExhausted := h
+  have h' : ((resolveAliasStructure wiredQ ctxIn).runState mid).1 = .incomplete := h
   rw [h'] at hinc
   cases hinc
 
@@ -629,7 +629,7 @@ def rootRead : Expr :=
 
 #guard (match runResult rootRead with
   | .error e => (match innermost e with | .localOnlyProperty _ "Q" _ => true | _ => false)
-  | .ok _ => false)
+  | _ => false)
 
 /- Since the owner decision of 2026-12-09 (Option B, THE NEVER-PASSING READ) the program is refused before it runs:
     `F.p.Q` is written at the root, where no call of `F` can be active. The evaluator's refusal above is what its run
@@ -1249,7 +1249,7 @@ theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by d
 
 #guard (match runResult consultedOutside with
   | .error e => (match innermost e with | .localOnlyProperty _ "Sub" _ => true | _ => false)
-  | .ok _ => false)
+  | _ => false)
 
 /- Refused before it runs since the owner decision of 2026-12-09 (Option B): the open target's step `Sub` is
     selected on `F`, outside `Mid`, whoever reads through it. -/
@@ -1370,13 +1370,13 @@ def rootSelection (program : Expr) : Selection :=
 def ambiguousX (program : Expr) : Bool :=
   match runResult program with
   | .error e => (match innermost e with | .ambiguousOpen "X" _ => true | _ => false)
-  | .ok _ => false
+  | _ => false
 
 /-- Production refuses the program at admission with exactly the violation `v`, before evaluation: a
     host-built tree in which one declaration identity is not one written declaration
     (`declarationViolation?`, the one declaration rule, owner decision of 2026-12-10, option B-2). -/
 def refusedAtAdmission (program : Expr) (v : AdmissionViolation) : Bool :=
-  reprStr (runResult program) == reprStr (Except.error v.toError : Except Error Result)
+  reprStr (runResult program) == reprStr (EvalOutcome.error v.toError : EvalOutcome Result)
 
 /-- Production refuses the open target `Lib.Sub`: its member `Sub` needs an activation of the call
     around `R` that the reading site's chain does not hold. That is the outcome of the outside read
@@ -1386,7 +1386,7 @@ def refusedAtAdmission (program : Expr) (v : AdmissionViolation) : Bool :=
 def refusesSub (program : Expr) : Bool :=
   match runResult program with
   | .error e => (match innermost e with | .localOnlyProperty "Lib" "Sub" _ => true | _ => false)
-  | .ok _ => false
+  | _ => false
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `open A, B` / `A = load('x.kat')` /
     `B = load('x.kat')` / `X`, the module `public X = 5`: two holders of one module. -/
@@ -1493,7 +1493,7 @@ def failingTarget : Expr :=
 #guard rootSelection failingTarget == .nothing
 #guard (match runResult failingTarget with
   | .error e => (match innermost e with | .unknownName "Missing" => true | _ => false)
-  | .ok _ => false)
+  | _ => false)
 
 /-- Host-built: two written providers `P` and `Q` whose member `X` is one module. The PROVIDERS are
     two, although the member they provide is one declaration. -/
@@ -1691,7 +1691,7 @@ theorem captureTwoModules_hostBuilt_sourceDomain : SourceDomain captureTwoModule
 -- Outside the call the source tree refuses `R` itself …
 #guard (match runResult captureWitnessEscaped with
   | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
-  | .ok _ => false)
+  | _ => false)
 
 -- … while the copy without the requirement answers `5` inside the call, and its outside read `F.R` is
 -- refused at the open walk's check of `Lib.Sub` (`refusesSub`).
@@ -1812,7 +1812,7 @@ def answers (n : Int) (program : Expr) : Bool :=
 def unknownName (name : Ident) (program : Expr) : Bool :=
   match runResult program with
   | .error e => (match innermost e with | .unknownName found => found == name | _ => false)
-  | .ok _ => false
+  | _ => false
 
 /-- The model's decision for the written path `A.X` at the program root. -/
 def pathSelection (program : Expr) : Selection :=
@@ -2292,7 +2292,7 @@ theorem capture_twoDeclarations_sourceDomain :
 #guard answers 5 (capture one one true call)
 #guard (match runResult (capture one one true callThenRead) with
   | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
-  | .ok _ => false)
+  | _ => false)
 -- The copy without the requirement answers `5` inside the call, and its outside read `F.R` is refused
 -- at the open walk's check of `Lib.Sub` (`refusesSub`); the admitted two-declaration control reaches
 -- the ambiguity inside the call (`ambiguousOpen X`).

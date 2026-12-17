@@ -59,10 +59,11 @@ public class LanguageSpecArtifactsTests
         var guardLines = artifact.Split('\n').Count(line => line.StartsWith("#guard ", StringComparison.Ordinal));
         var payloadGuards = LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable && c.ExpectedErrorPayload is not null);
         // KL-06 pilot: per pilot case one guard per listed name plus its total guard; the pilot's
-        // count guard; and the observation-state guards on `publicationsOf`.
+        // count guard; and the observation-state guards on `publicationsOf`. Then the run outcome
+        // contracts of `obsOf` and `errorObsOf`.
         var pilot = CachePilotCases();
         var cacheGuards = pilot.Sum(c => c.Expectation.Entries.Count + 1) + 1 + LeanObsTemplate.CacheObservationContractGuards;
-        Assert.Equal(leanGuarded + payloadGuards + DifferentialErrorContracts.All.Count + 1 + cacheGuards, guardLines);
+        Assert.Equal(leanGuarded + payloadGuards + DifferentialErrorContracts.All.Count + 1 + cacheGuards + LeanObsTemplate.RunOutcomeContractGuards, guardLines);
     }
 
     /// <summary>
@@ -124,6 +125,7 @@ public class LanguageSpecArtifactsTests
         builder.Append('\n');
         builder.Append(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
+        LeanObsTemplate.AppendRunOutcomeContracts(builder);
         LeanObsTemplate.AppendProjectionContracts(builder);
         builder.Append(LeanObsTemplate.CacheObservationDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");

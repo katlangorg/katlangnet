@@ -153,6 +153,7 @@ theorem LinkDisc.bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     cases out with
     | error e => exact k
     | ok x => exact k.trans (hf x t)
+    | incomplete => exact k
 
 theorem LinkDisc.map {α β : Type} {m : EvalM α} (f : α → β) (hm : LinkDisc m) : LinkDisc (f <$> m) := by
   intro s
@@ -167,10 +168,10 @@ theorem linkDisc_throw {α : Type} (e : Error) : LinkDisc (throw e : EvalM α) :
 theorem linkDisc_evalError {α : Type} (e : Error) : LinkDisc (EvalM.error e : EvalM α) :=
   linkDisc_of_needs _ (fun _ => rfl)
 theorem linkDisc_lift {α : Type} (o : Except Error α) : LinkDisc (monadLift o : EvalM α) :=
-  linkDisc_of_needs _ (fun s => by rw [lift_run])
+  linkDisc_of_needs _ (fun s => by cases o <;> rfl)
 
 theorem LinkDisc.attempt {α : Type} {m : EvalM α} (hm : LinkDisc m) : LinkDisc (evalAttempt m) := by
-  intro s; rw [evalAttempt_run]; split <;> exact hm s
+  intro s; rw [evalAttempt_run]; have k := hm s; split <;> rename_i heq <;> rw [heq] at k <;> exact k
 
 theorem LinkDisc.withCtx {α : Type} {m : EvalM α} (c : String) (hm : LinkDisc m) : LinkDisc (withCtx c m) := by
   unfold KatLang.withCtx
@@ -265,6 +266,7 @@ theorem LinkAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → E
     cases out with
     | error e => exact hm
     | ok x => exact hm.trans (hf x t)
+    | incomplete => exact hm
 
 theorem LinkAt.set {st t : EvalState} (h : LinkHeapKept st.needs t.needs) : LinkAt st (set t : EvalM PUnit) := h
 
@@ -401,19 +403,18 @@ theorem linkDisc_projectionStep (project : NeedSuspension → EvalM (Option Algo
         (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
       rcases r with ⟨outcome, t⟩
       have k12 := k1.trans k2
-      cases hinc : outcome.isIncomplete with
-      | false =>
-        rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hs hr hinc]
+      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+      case inr =>
+        rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell done hc hs hr]
         exact LinkHeapKept.modify_anchor k12 a _ (fun c0 c1 h0 kk => by
           rw [hc] at h0; cases h0
           exact ⟨fun o h => (by rw [hs] at h; cases h), fun h => (by simp [hs] at h),
             kk.callee, kk.receiver⟩)
-      | true =>
-        have hrun : (NeedProjection.step project a).runState s = (.error .fuelExhausted, t) := by
+      case inl =>
+        have hrun : (NeedProjection.step project a).runState s = (.incomplete, t) := by
           simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
           simp only [KatLang.NeedControl.Projection.setCallable] at hr
           rw [evalAttempt_run, hr]
-          simp only [hinc, ite_true]
         rw [hrun]; exact k12
 
 /-- **Callee establishment keeps entry facts.** A recorded callee is returned with no write; an
@@ -452,6 +453,8 @@ theorem linkDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
             · exact LinkHeapKept.modify_anchor (k1.trans k2) a _ (fun c0 c1 h0 kk => by
                 rw [hc] at h0; cases h0
                 exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
+            · exact k1.trans k2
+        · exact k1
 
 /-- **Callee establishment without a recorded route keeps entry facts** (a loop setup's step, owner
     decision C2-1, 2026-12-10): a recorded callee is returned with no write; an unrecorded one is route
@@ -475,6 +478,7 @@ theorem linkDisc_deferredCalleeCell (a : Nat) (r : PlanRoute) : LinkDisc (NeedPl
         · exact LinkHeapKept.modify_anchor k2 a _ (fun c0 c1 h0 kk => by
             rw [hc] at h0; cases h0
             exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
+        · exact k2
 
 /-- **Receiver establishment keeps entry facts**: the one supply between the read and the record. -/
 theorem linkDisc_receiverCell (a : Nat) : LinkDisc (NeedLink.receiverCell a) := by
@@ -507,6 +511,7 @@ theorem linkDisc_receiverCell (a : Nat) : LinkDisc (NeedLink.receiverCell a) := 
           · exact LinkHeapKept.modify_anchor k a _ (fun c0 c1 h0 kk => by
               rw [hc] at h0; cases h0
               exact ⟨kk.callable, kk.projecting, kk.callee, fun y h => (by rw [hrec] at h; cases h)⟩)
+          · exact k
       | ready v =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
@@ -1766,7 +1771,7 @@ theorem body_step_linkDisc : ∀ rec : EvalRec,
 
 /-- **Every completed run of the total core, at every fuel, from every state, keeps every existing
     cell's completed CALLABLE outcome, recorded callee and recorded receiver** (the completion
-    predicate of R7: an ordinary error is a completed run; `fuelExhausted` is not). -/
+    predicate of R7: an ordinary error is a completed run; `.incomplete` is not). -/
 theorem evalFuel_linkDisc (n : Nat) (c : EvalCall) (s : EvalState)
     (hc : Completes (evalFuel n c) s) :
     LinkHeapKept s.needs ((evalFuel n c).runState s).2.needs :=
@@ -1843,7 +1848,7 @@ theorem callable_survives {α : Type} (m : EvalM α) (hm : LinkDisc m)
     (project : NeedSuspension → EvalM (Option Algorithm)) (a : Nat) (s : EvalState) (cell : NeedCell)
     (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .projected outcome) :
-    (NeedProjection.step project a).runState (m.runState s).2 = (outcome, (m.runState s).2) := by
+    (NeedProjection.step project a).runState (m.runState s).2 = (.ofExcept outcome, (m.runState s).2) := by
   obtain ⟨c', hc', k⟩ := hm s a cell hc
   exact KatLang.NeedControl.Projection.projected_sticky project a _ c' outcome hc' (k.callable outcome hs)
 
@@ -1872,31 +1877,20 @@ theorem evalStep_projectNeedCallable (rec : EvalRec) (a : Nat) :
 
 /-- **The production CALLABLE reread.** At a state where cell `a`'s CALLABLE is completed with
     `outcome`, the production `projectNeedCallable a` returns exactly `outcome` and leaves the state
-    unchanged — unconditionally (an `outcome` that is itself `fuelExhausted` is returned by the
-    kernel-level fallback, again with the state unchanged). -/
+    unchanged: a stored outcome is a completed one, so
+    one fuel step returns it. -/
 theorem projectNeedCallable_projected (a : Nat) (t : EvalState) (cell : NeedCell)
     (outcome : Except Error (Option Algorithm))
     (hc : t.needs[a]? = some cell) (hs : cell.callable = .projected outcome) :
-    (projectNeedCallable a).runState t = (outcome, t) := by
-  have hbody : ∀ rec : EvalRec, (evalStep rec (.projectNeedCallable a)).runState t = (outcome, t) :=
+    (projectNeedCallable a).runState t = (.ofExcept outcome, t) := by
+  have hbody : ∀ rec : EvalRec, (evalStep rec (.projectNeedCallable a)).runState t = (.ofExcept outcome, t) :=
     fun rec => KatLang.NeedControl.Projection.projected_sticky _ a t cell outcome hc hs
-  show (evalUnbounded (.projectNeedCallable a)).runState t = (outcome, t)
-  by_cases hinc : outcome = .error .fuelExhausted
-  · subst hinc
-    apply production_incomplete_state
-    intro hpc
-    obtain ⟨m, _, hm⟩ := (production_completes_iff _ t _).1 ⟨rfl, hpc⟩
-    cases m with
-    | zero => exact hm rfl
-    | succ k =>
-      apply hm
-      unfold EvalM.IsIncompleteAt
-      rw [evalFuel_succ]
-      exact normalize_of_incomplete _ t (by rw [hbody])
-  · have hfuel : (evalFuel 1 (.projectNeedCallable a)).runState t = (outcome, t) := by
-      rw [evalFuel_succ, normalize_of_complete _ t (by rw [hbody]; exact hinc), hbody]
-    exact ((production_completes_iff _ t _).2
-      ⟨1, hfuel, (evalFuel_completes_iff 1 _ t).2 (by rw [hfuel]; exact hinc)⟩).1
+  show (evalUnbounded (.projectNeedCallable a)).runState t = (.ofExcept outcome, t)
+  have hinc : (EvalOutcome.ofExcept outcome) ≠ .incomplete := by cases outcome <;> nofun
+  have hfuel : (evalFuel 1 (.projectNeedCallable a)).runState t = (.ofExcept outcome, t) := by
+    rw [evalFuel_succ, normalize_of_complete _ t (by rw [hbody]; exact hinc), hbody]
+  exact ((production_completes_iff _ t _).2
+    ⟨1, hfuel, (evalFuel_completes_iff 1 _ t).2 (by rw [hfuel]; exact hinc)⟩).1
 
 /-- **FG-M1 CALLABLE corollary over production.** A cell whose CALLABLE is completed — identity
     `.ok (some g)`, successful absence `.ok none` or failure `.error e` — at the entry of ANY
@@ -1908,7 +1902,7 @@ theorem production_callable_reread (c : EvalCall) (a : Nat) (s : EvalState) (cel
     (∃ cell', ((evalUnbounded c).runState s).2.needs[a]? = some cell' ∧
         cell'.callable = .projected outcome) ∧
     (projectNeedCallable a).runState ((evalUnbounded c).runState s).2 =
-      (outcome, ((evalUnbounded c).runState s).2) := by
+      (.ofExcept outcome, ((evalUnbounded c).runState s).2) := by
   obtain ⟨c', hc', k⟩ := evalUnbounded_linkDisc c s a cell hc
   exact ⟨⟨c', hc', k.callable outcome hs⟩, projectNeedCallable_projected a _ c' outcome hc' (k.callable outcome hs)⟩
 
@@ -1916,7 +1910,7 @@ theorem production_callable_reread (c : EvalCall) (a : Nat) (s : EvalState) (cel
 theorem runOps_callable_reread (ops : List EvalCall) (a : Nat) (s : EvalState) (cell : NeedCell)
     (outcome : Except Error (Option Algorithm))
     (hc : s.needs[a]? = some cell) (hs : cell.callable = .projected outcome) :
-    (projectNeedCallable a).runState (runOps ops s) = (outcome, runOps ops s) := by
+    (projectNeedCallable a).runState (runOps ops s) = (.ofExcept outcome, runOps ops s) := by
   obtain ⟨c', hc', k⟩ := (runOps_memoKept ops s).2 a cell hc
   exact projectNeedCallable_projected a _ c' outcome hc' (k.callable outcome hs)
 

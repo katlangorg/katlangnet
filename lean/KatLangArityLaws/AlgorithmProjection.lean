@@ -504,11 +504,13 @@ theorem calleeCell_unrecorded (classify : NeedPlan.CallShape → EvalM PlanRoute
     (NeedPlan.calleeCell classify a).runState s =
       (match (NeedPlan.routeOf classify a shape).runState s with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok r, t) =>
          if r = .intrinsic then (.error NeedPlan.invocationRefusal, t) else
          match (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState t with
          | (.ok c, u) => (.ok c, { u with needs := u.needs.modify a (fun cell => { cell with callee := some c }) })
-         | (.error e, u) => (.error e, u)) := by
+         | (.error e, u) => (.error e, u)
+         | (.incomplete, u) => (.incomplete, u)) := by
   simp only [NeedPlan.calleeCell, bind_run, get_run, hc, h, hshape]
   rcases (NeedPlan.routeOf classify a shape).runState s with ⟨_ | r, t⟩
   · rfl
@@ -518,6 +520,7 @@ theorem calleeCell_unrecorded (classify : NeedPlan.CallShape → EvalM PlanRoute
         cases r <;> first | rfl | exact absurd rfl hi
       simp only [hb, Bool.false_eq_true, ↓reduceIte, ite_eq_right hi, bind_run]
       rcases (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState t with ⟨_ | c, u⟩ <;> rfl
+  · rfl
 
 /-- The inert half of the first observation (META-S3-4): with the plan's route `r` recorded and
     callable, the first observation supplies the route's callee in the captured caller context and
@@ -530,7 +533,8 @@ theorem calleeCell_establishes (classify : NeedPlan.CallShape → EvalM PlanRout
     (NeedPlan.calleeCell classify a).runState s =
       (match (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s with
        | (.ok c, t) => (.ok c, { t with needs := t.needs.modify a (fun cell => { cell with callee := some c }) })
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   rw [calleeCell_unrecorded classify a s cell shape hc h hshape,
     routeOf_recorded classify a shape s cell r hc hr]
   exact ite_eq_right hi
@@ -556,12 +560,14 @@ theorem calleeCell_route_first (classify : NeedPlan.CallShape → EvalM PlanRout
     (NeedPlan.calleeCell classify a).runState s =
       (match (classify shape).runState s with
        | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)
        | (.ok r, t) =>
          let (r, t) := recordRoute a r t
          if r = .intrinsic then (.error NeedPlan.invocationRefusal, t) else
          match (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState t with
          | (.ok c, u) => (.ok c, { u with needs := u.needs.modify a (fun cell => { cell with callee := some c }) })
-         | (.error e, u) => (.error e, u)) := by
+         | (.error e, u) => (.error e, u)
+         | (.incomplete, u) => (.incomplete, u)) := by
   rw [calleeCell_unrecorded classify a s cell shape hc h hshape,
     routeOf_fresh classify a shape s cell hc hr]
   rcases (classify shape).runState s with ⟨_ | r, t⟩ <;> rfl
@@ -614,6 +620,8 @@ theorem calleeCell_canonical (classify : NeedPlan.CallShape → EvalM PlanRoute)
               · obtain ⟨c3, hc3, _⟩ := k2 a c1 hc1
                 cases h
                 exact ⟨{ c3 with callee := some c }, by simp [Array.getElem?_modify, hc3], rfl⟩
+              · cases h
+          · cases h
       obtain ⟨d, hd', hdc⟩ := hrec
       exact calleeCell_recorded classify a c t d hd' hdc
 
@@ -690,7 +698,8 @@ theorem deferredCalleeCell_unrecorded (a : Nat) (r : PlanRoute) (s : EvalState) 
     (NeedPlan.deferredCalleeCell a r).runState s =
       (match (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s with
        | (.ok c, t) => (.ok c, { t with needs := t.needs.modify a (fun cell => { cell with callee := some c }) })
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [NeedPlan.deferredCalleeCell, bind_run, get_run, hc, h, hshape]
   rcases (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState s with ⟨_ | c, t⟩ <;> rfl
 
@@ -760,7 +769,8 @@ theorem receiverCell_establishes (a : Nat) (s : EvalState) (cell : NeedCell)
     (NeedLink.receiverCell a).runState s =
       (match (NeedLink.supplyReceiver cell.invocation source receiver caller values).runState s with
        | (.ok r, t) => (.ok r, { t with needs := t.needs.modify a (fun cell => { cell with receiver := some r }) })
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [NeedLink.receiverCell, bind_run, get_run, hc, h, hsusp, hlink]
   rcases (NeedLink.supplyReceiver cell.invocation source receiver caller values).runState s with ⟨o, t⟩
   cases o <;> rfl
@@ -777,7 +787,8 @@ theorem receiverCell_establishes_ordinary (a : Nat) (s : EvalState) (cell : Need
     (NeedLink.receiverCell a).runState s =
       (match (supplyNeed receiver caller values).runState s with
        | (.ok r, t) => (.ok r, { t with needs := t.needs.modify a (fun cell => { cell with receiver := some r }) })
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   rw [receiverCell_establishes a s cell source receiver fallback caller values hc h hsusp hlink,
     supplyReceiver_ordinary _ source receiver caller values hk]
 
@@ -909,7 +920,7 @@ theorem decoded_link_reuses_receiver (ev : Expr → EvalCtx → ValEnv → EvalM
     (NeedLink.decodeCallee route.classify (NeedDemand.step ev route recur) a).runState s = (.ok c, s) := by
   simp only [NeedLink.decodeCallee, bind_run, receiverCell_recorded a r s link hl hrec,
     KatLang.NeedControl.Memo.completed_sticky ev route recur r s receiverCell _ hr hdone]
-  simp only [decodeCallRef, pure_run]
+  simp only [EvalOutcome.ofExcept_ok, decodeCallRef, pure_run]
   rw [calleeCell_recorded route.classify p c s planCell hp hcal]
 
 /-- **P7, CALLABLE channel independence.** Once the receiver cell `r` is recorded, the link's

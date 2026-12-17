@@ -24,10 +24,10 @@ def ReplyAt {α β} (ι : Insertion) (f : α → β) (mp : EvalM β) (mo : EvalM
     (next : α → Domain) (S : List PathCell) (s : EvalState) : Prop :=
   let p := mp.runState (embedPaths ι S s)
   let o := mo.runState s
-  (p.1 = .error .fuelExhausted ↔ o.1 = .error .fuelExhausted) ∧
-    (o.1 ≠ .error .fuelExhausted →
+  (p.1 = .incomplete ↔ o.1 = .incomplete) ∧
+    (o.1 ≠ .incomplete →
       ∃ R, Grows s.needs.size S R ∧ s.needs.size ≤ o.2.needs.size ∧ PathsFrame ι R o.2 ∧
-        p = (Except.map f o.1, embedPaths ι R o.2) ∧ ∀ a, o.1 = .ok a → next a R o.2)
+        p = (EvalOutcome.map f o.1, embedPaths ι R o.2) ∧ ∀ a, o.1 = .ok a → next a R o.2)
 
 /-- The premises for a pair of computations, expressed in terms of its recursive requests. -/
 structure Step {α β} (ι : Insertion) (f : α → β) (mp : EvalM β) (mo : EvalM α) where
@@ -66,14 +66,13 @@ def Step.bind {mp : EvalM β} {mo : EvalM α} {kp : β → EvalM δ} {ko : α �
     simp only at hi hr
     cases o with
     | error e =>
-      by_cases he : e = .fuelExhausted
-      · subst e
-        obtain rfl := hi.2 rfl
-        exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
-      · obtain ⟨R, hg, hz, hf, heq, _⟩ := hr (fun h => he (by injection h))
-        injection heq with he₁ he₂
-        subst p u
-        exact ⟨HeapInsertionBinderExits.error_fuel_iff e, fun _ => ⟨R, hg, hz, hf, rfl, fun _ => nofun⟩⟩
+      obtain ⟨R, hg, hz, hf, heq, _⟩ := hr nofun
+      injection heq with he₁ he₂
+      subst p u
+      exact ⟨HeapInsertionBinderExits.error_fuel_iff e, fun _ => ⟨R, hg, hz, hf, rfl, fun _ => nofun⟩⟩
+    | incomplete =>
+      obtain rfl := hi.2 rfl
+      exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
     | ok a =>
       obtain ⟨R, hg, hz, _, heq, hk⟩ := hr nofun
       injection heq with he₁ he₂
@@ -99,7 +98,7 @@ def Step.nested {mp : EvalM β} {mo : EvalM α} (m : Step ι f mp mo) :
     rcases hp : mp.runState (embedPaths ι S s) with ⟨p,u⟩
     rw [ho, hp] at hi hr
     simp only at hi hr
-    by_cases hinc : o = .error .fuelExhausted
+    by_cases hinc : o = .incomplete
     · obtain rfl := hi.2 hinc
       subst o
       exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
@@ -109,6 +108,7 @@ def Step.nested {mp : EvalM β} {mo : EvalM α} (m : Step ι f mp mo) :
       cases o with
       | error e => exact ⟨HeapInsertionBinderExits.error_fuel_iff _, fun _ => ⟨R, hg, hz, hf, rfl, fun _ => nofun⟩⟩
       | ok a => exact ⟨⟨nofun, nofun⟩, fun _ => ⟨R, hg, hz, hf, rfl, hk⟩⟩
+      | incomplete => exact absurd rfl hinc
 
 private def demand (recp reco : EvalRec) (a : Nat) :
     Step ι (shiftCounted ι.site) (recp.demandNeedRecursive (ι.site.addr a)) (reco.demandNeedRecursive a) :=
@@ -304,7 +304,7 @@ theorem materialized_production_at (ι : Insertion) (source : Nat) (r : PathCell
   refine ⟨⟨nofun, nofun⟩, fun _ => ⟨S, Grows.refl _ _, ?_, ⟨frame_markCompleted hf.1 _ _,
     (pathRead_body_inserted ι S s r hf.1.2.1 hf.2 hr evalUnbounded evalUnbounded).2.2.1⟩, ?_, ?_⟩⟩
   · simp [RecursiveMapWholeRead.markCompleted]
-  · change (_, _) = (Except.ok (retargetCounted ι.site (RecursiveMapWholeRead.pathValue r.visiting, 1)), _)
+  · change (_, _) = (EvalOutcome.ok (retargetCounted ι.site (RecursiveMapWholeRead.pathValue r.visiting, 1)), _)
     rw [retargetCounted, retargetPath_pathValue]
     rfl
   · intro p e

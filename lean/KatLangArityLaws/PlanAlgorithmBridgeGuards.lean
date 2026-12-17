@@ -73,15 +73,15 @@ def planCalleesOk (s : EvalState) : Bool :=
 
 def frameOk (base plan : Nat) (s : EvalState) : Bool := decide (Frame base plan s)
 
-def sameOutcome (σ : Site) (planned produced : Except Error CountedResult × EvalState) : Bool :=
-  reprStr planned.1 == reprStr (shiftExcept (shiftCounted σ) produced.1)
+def sameOutcome (σ : Site) (planned produced : EvalOutcome CountedResult × EvalState) : Bool :=
+  reprStr planned.1 == reprStr (shiftOutcome (shiftCounted σ) produced.1)
 
 /-- The premises and the conclusion of the bridge at the comparison state `x`, for the plan cell `a`
     with shape `shape` over the receiver `receiver`, against the production run `produced` (whose
     entry is the caller's business: `x` for the dot form, the route decision's entry for the grouped
     form). -/
 def coreAt (a : Nat) (shape : NeedPlan.CallShape) (receiver : Expr) (x : EvalState)
-    (produced : Except Error CountedResult × EvalState) : Bool :=
+    (produced : EvalOutcome CountedResult × EvalState) : Bool :=
   let k := x.needs.size
   let σ : Site := ⟨k, 2⟩
   let read := (invocationReceiverValue receiver shape.caller shape.values).runState x
@@ -97,15 +97,16 @@ def coreAt (a : Nat) (shape : NeedPlan.CallShape) (receiver : Expr) (x : EvalSta
   -- the contract instance for the receiver read: from the plan-side state with the cell `evaluating`
   (let ι₃ := planInsertion k a shape.callee shape.caller shape.values .evaluating
    same ((invocationReceiverValue receiver shape.caller shape.values).runState (embed ι₃ x))
-     (shiftExcept (shiftResult σ) read.1, embed ι₃ read.2)) &&
+     (shiftOutcome (shiftResult σ) read.1, embed ι₃ read.2)) &&
   -- the contract instance for the tail: from the plan-side state with the cell completed
   (match read.1 with
    | .ok v =>
      let ι₅ := planInsertion k a shape.callee shape.caller shape.values (.completed (receiverMemo σ (.ok v)))
      let tail := (algorithmOfValue v (some shape.args) shape.caller shape.values).runState read.2
      same ((algorithmOfValue (shiftResult σ v) (some shape.args) shape.caller shape.values).runState (embed ι₅ read.2))
-       (shiftExcept (shiftCounted σ) tail.1, embed ι₅ tail.2)
-   | .error _ => true) &&
+       (shiftOutcome (shiftCounted σ) tail.1, embed ι₅ tail.2)
+   | .error _ => true
+   | .incomplete => false) &&
   -- THE CONCLUSION: related outcomes, and the final states in the insertion relation
   sameOutcome σ planned produced &&
   insertedB (finalInsertion x a shape receiver) planned.2 produced.2
@@ -182,7 +183,7 @@ def tailContractSelfReferenceDiffers : Bool :=
       (match produced.1, planned.1 with
        | .ok (.atom 0, 1), .error .demandCycle => true
        | _, _ => false) &&
-      !same planned (shiftExcept (shiftCounted σ) produced.1, embed ι produced.2)
+      !same planned (shiftOutcome (shiftCounted σ) produced.1, embed ι produced.2)
     | _ => false
   | none => false
 
@@ -279,7 +280,7 @@ def exactOutcomeAt (src : Expr) : Bool :=
 /-- The insertion relation between the final states of the two runs from one flight state, with the
     inserted cells read off the plan side. -/
 def relatedAt (a : Nat) (x : EvalState) (count : Nat)
-    (planned produced : Except Error CountedResult × EvalState) : Bool :=
+    (planned produced : EvalOutcome CountedResult × EvalState) : Bool :=
   let k := x.needs.size
   let cells := (List.range count).filterMap (fun i => planned.2.needs[k + i]?)
   let ι : Insertion := ⟨k, cells, a⟩
@@ -352,7 +353,7 @@ open KatLang.MemberStability (parameterAddressIn)
     read VALUE; the two contract instances, with ONE inserted cell; and the conclusion under
     `paramInsertion`. -/
 def coreParamAt (a : Nat) (shape : NeedPlan.CallShape) (name : Ident) (x : EvalState)
-    (produced : Except Error CountedResult × EvalState) : Bool :=
+    (produced : EvalOutcome CountedResult × EvalState) : Bool :=
   let k := x.needs.size
   let σ : Site := ⟨k, 1⟩
   let read := (invocationReceiverValue (.param name) shape.caller shape.values).runState x
@@ -377,15 +378,17 @@ def coreParamAt (a : Nat) (shape : NeedPlan.CallShape) (name : Ident) (x : EvalS
            | .completed (.ok (v', _)) => reprStr v' == reprStr v
            | _ => false)
         | none => false)
-     | .error _ => true) &&
+     | .error _ => true
+     | .incomplete => false) &&
     same ((invocationReceiverValue (.param name) shape.caller shape.values).runState (embed ι x))
-      (shiftExcept (shiftResult σ) read.1, embed ι read.2) &&
+      (shiftOutcome (shiftResult σ) read.1, embed ι read.2) &&
     (match read.1 with
      | .ok v =>
        let tail := (algorithmOfValue v (some shape.args) shape.caller shape.values).runState read.2
        same ((algorithmOfValue (shiftResult σ v) (some shape.args) shape.caller shape.values).runState (embed ι read.2))
-         (shiftExcept (shiftCounted σ) tail.1, embed ι tail.2)
-     | .error _ => true) &&
+         (shiftOutcome (shiftCounted σ) tail.1, embed ι tail.2)
+     | .error _ => true
+     | .incomplete => false) &&
     sameOutcome σ planned produced && insertedB ι planned.2 produced.2
 
 /-- `r.Algorithm(0)` / `(r.Algorithm)(0)` over a PARAMETER receiver bound to the written `arg`: the

@@ -2046,13 +2046,10 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
               | [] => []
               | owner :: ancestors => conflictingOwnedNames owner ancestors
 
-            /-- The promotion probe at a static lookup site. Keep an ambiguous lookup distinct from a missing site
-                or any other failure. -/
-            def promotionAt (site : Option (Algorithm × EvalCtx)) (name : Ident) : Option (Except Error Bool) :=
-              site.map fun (owner, ctx) =>
-                match (shouldTreatAsImplicitParam owner name ctx).run EvalState.empty with
-                | .ok (promoted, _) => .ok promoted
-                | .error e => .error e
+            /-- The promotion probe at a static lookup site. Keep an ambiguous lookup distinct from a missing site,
+                any other failure and an incomplete probe (which decides nothing, RUN-03). -/
+            def promotionAt (site : Option (Algorithm × EvalCtx)) (name : Ident) : Option (EvalOutcome Bool) :=
+              site.map fun (owner, ctx) => runEvalM (shouldTreatAsImplicitParam owner name ctx)
 
             def promotesIn (site : Option (Algorithm × EvalCtx)) (name : Ident) : Option Bool := do
               (← promotionAt site name).toOption
@@ -2114,6 +2111,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
               | resolved
               | ambiguous
               | refusedLocalOnly
+              | incomplete
               | other
               deriving BEq, Repr
 
@@ -2129,6 +2127,7 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
               | some (.ok false) => .resolved
               | some (.error (.ambiguousOpen found _)) => if found == name then .ambiguous else .other
               | some (.error error) => if refusesLocalOnly error then .refusedLocalOnly else .other
+              | some .incomplete => .incomplete
               | none => .other
 
             /-- CLAUSE GROUPING (Q-35, decided 2026-11-30): whether Lean's own `Algorithm.elaborateClauseGroup`, applied to the

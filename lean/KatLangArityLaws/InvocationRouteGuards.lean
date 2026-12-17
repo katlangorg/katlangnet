@@ -73,13 +73,13 @@ def decls : List (Ident × Algorithm) :=
 def program (extra : List (Ident × Algorithm)) (rows : List Expr) : Expr :=
   .algorithmExpr (algPrivate [] [] (decls ++ extra) rows)
 
-def run (extra : List (Ident × Algorithm)) (rows : List Expr) : Except Error Result :=
+def run (extra : List (Ident × Algorithm)) (rows : List Expr) : EvalOutcome Result :=
   runResult (program extra rows)
 
 def heap (extra : List (Ident × Algorithm)) (rows : List Expr) : Array NeedCell :=
   match runResultWithState (program extra rows) with
   | .ok (_, s) => s.needs
-  | .error _ => #[]
+  | _ => #[]
 
 def cellsOf (h : Array NeedCell) (source : Expr) : Nat :=
   (h.toList.filter fun cell =>
@@ -95,32 +95,32 @@ def innermost : Error → Error
   | .withContext _ inner => innermost inner
   | e => e
 
-def valueIs (r : Except Error Result) (v : Result) : Bool :=
-  match r with | .ok value => value == v | .error _ => false
+def valueIs (r : EvalOutcome Result) (v : Result) : Bool :=
+  match r with | .ok value => value == v | _ => false
 
-def isNotAnAlgorithm (description : String) (r : Except Error Result) : Bool :=
+def isNotAnAlgorithm (description : String) (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with
     | .notAnAlgorithm m => m == description | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isMetaRefusal : Except Error Result → Bool := isNotAnAlgorithm "meta: not a supplied call computation"
-def isInvocationRefusal : Except Error Result → Bool := isNotAnAlgorithm "meta: not a callable invocation"
+def isMetaRefusal : EvalOutcome Result → Bool := isNotAnAlgorithm "meta: not a supplied call computation"
+def isInvocationRefusal : EvalOutcome Result → Bool := isNotAnAlgorithm "meta: not a callable invocation"
 
-def isCycle (r : Except Error Result) : Bool :=
+def isCycle (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .demandCycle => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isLocalOnly (r : Except Error Result) : Bool :=
+def isLocalOnly (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .localOnlyProperty .. => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isArityMismatch (r : Except Error Result) : Bool :=
+def isArityMismatch (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .arityMismatch .. => true | _ => false
-  | .ok _ => false
+  | _ => false
 
 def invoke (e : Expr) : Expr := dot e "Invoke" (some [])
 
@@ -289,10 +289,10 @@ def chain : Error → List String
   | .illegalInEval d => [s!"illegalInEval {d}"]
   | _ => ["other"]
 
-def failsWith (r : Except Error Result) (expected : List String) : Bool :=
-  match r with | .error e => chain e == expected | .ok _ => false
+def failsWith (r : EvalOutcome Result) (expected : List String) : Bool :=
+  match r with | .error e => chain e == expected | _ => false
 
-def diag (rows : List Expr) : Except Error Result := run diagDecls rows
+def diag (rows : List Expr) : EvalOutcome Result := run diagDecls rows
 
 def algoCall (receiver : Expr) (args : List Expr) : Expr := dot receiver "Algorithm" (some args)
 def grouped (receiver : Expr) (args : List Expr) : Expr := .call (dot receiver "Algorithm" none) args
@@ -336,7 +336,7 @@ def failedProjectionDecls : List (Ident × Algorithm) := diagDecls ++
   [("Bad", alg [] [] [] [callN "min" [.listLiteral []]]),
    ("Held", alg [] [] [] [callN "Mk2" [dot (.resolve "Bad") "Algorithm" none]])]
 
-def failedProjection (row : Expr) : Except Error Result := run failedProjectionDecls [row]
+def failedProjection (row : Expr) : EvalOutcome Result := run failedProjectionDecls [row]
 
 #guard failsWith (failedProjection (algoCall (.resolve "Held") [.num 1]))
   ["while evaluating dotCall .Algorithm of Held", "while evaluating call to min",
@@ -428,19 +428,20 @@ def frames : Error → List String
 
 /-- `r` is the canonical META refusal, framed directly by THE binding frame of `name`, and no
     other META binding frame appears in its chain. -/
-def refusedBinding (r : Except Error Result) (name : Ident) : Bool :=
+def refusedBinding (r : EvalOutcome Result) (name : Ident) : Bool :=
   isMetaRefusal r &&
   match r with
   | .error e =>
     (frames e).getLast? == some s!"while binding meta parameter '{name}'" &&
     ((frames e).filter (fun c => c.startsWith "while binding meta parameter")).length == 1
-  | .ok _ => false
+  | _ => false
 
 /-- No META binding frame anywhere in the chain. -/
-def noBindingFrame (r : Except Error Result) : Bool :=
+def noBindingFrame (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => ((frames e).filter (fun c => c.startsWith "while binding meta parameter")).isEmpty
   | .ok _ => true
+  | .incomplete => false
 
 /-- `Store(meta item) = item`, `Use(meta first, meta second) = 0`, `W(meta s) = while(s)`. -/
 def diag1Decls : List (Ident × Algorithm) :=

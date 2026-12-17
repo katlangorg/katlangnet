@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (OwnerLevel OwnedDeclaration selectOwnedDeclaration elaboratesToParameter elaborateOpenHead validOwnedDeclarations conflictingOwnedNames Algorithm Expr Error Pattern CondBranch PropExposure Result alg algPrivate privateProp publicProp privateLocalProp publicLocalProp runResult)
+open KatLang (OwnerLevel OwnedDeclaration selectOwnedDeclaration elaboratesToParameter elaborateOpenHead validOwnedDeclarations conflictingOwnedNames Algorithm Expr Error Pattern CondBranch PropExposure Result alg algPrivate privateProp publicProp privateLocalProp publicLocalProp runResult EvalOutcome)
 
 --------------------------------------------------------------------------------
 -- Surface-layer owner walk (selectOwnedDeclaration / elaboratesToParameter)
@@ -603,6 +603,7 @@ def longOpenSpellingsKeepIdentity (duplicate : Bool) : Bool :=
   match runResult (.algorithmExpr program) with
   | .ok value => duplicate && value == .atom 1
   | .error err => !duplicate && innermostIsAmbiguousOpen "X" err
+  | .incomplete => false
 
 #guard longOpenSpellingsKeepIdentity false
 #guard longOpenSpellingsKeepIdentity true
@@ -658,7 +659,7 @@ def openZeroArityClauseFamilyProviderRejected : Bool :=
     (Q-58, MOD-04): a top-level pattern is one input whatever it binds, so an empty list or an
     empty sequence pattern makes the effective parameter list nonempty although it captures no
     name, and the zero-pattern `F()` declares none. `open` reads `X` without calling `F`. -/
-def openOfStructuralInputProvider (patterns : List KatLang.ParameterPattern) : Except Error Result :=
+def openOfStructuralInputProvider (patterns : List KatLang.ParameterPattern) : EvalOutcome Result :=
   let f := KatLang.algWithParameterPatterns patterns []
     [publicProp "X" (alg [] [] [] [.num 7])] [.num 0]
   runResult (.algorithmExpr (alg [] [.resolve "F"] [privateProp "F" f] [.resolve "X"]))
@@ -773,7 +774,7 @@ def unownedCapturedMemberAccessible (depths : Option (List (String × Option Nat
   KatLang.memberAccessible? site box (unownedCapturedMember depths)
 
 /-- The evaluator's use of that lookup: the structural read `Box.L` from the root. -/
-def unownedCapturedMemberRead (depths : Option (List (String × Option Nat))) : Except Error Result :=
+def unownedCapturedMemberRead (depths : Option (List (String × Option Nat))) : EvalOutcome Result :=
   runResult (.algorithmExpr (alg [] [] [privateProp "Box" (unownedCapturedMemberBox depths)]
     [Expr.dotCall (.resolve "Box") "L" none]))
 
@@ -954,6 +955,7 @@ def familyOwnedOpenStaticSurface (captures : Bool) : Bool :=
   match runResult (.algorithmExpr program) with
   | .ok value => !captures && value == .atom 10
   | .error error => captures && innermostRefusesCapturedMember "F" ["n"] error
+  | .incomplete => false
 
 #guard familyOwnedOpenStaticSurface false
 #guard familyOwnedOpenStaticSurface true
@@ -1034,19 +1036,17 @@ def promotionSite (opens : List Expr) (declarations : List KatLang.PropDef) : Al
   (body, rootCtx.push body)
 
 /-- The probe at that site: its verdict, or the error it propagates. -/
-def promotionProbe (opens : List Expr) (declarations : List KatLang.PropDef) (name : String) : Except Error Bool :=
+def promotionProbe (opens : List Expr) (declarations : List KatLang.PropDef) (name : String) : EvalOutcome Bool :=
   let (owner, ctx) := promotionSite opens declarations
-  match (KatLang.shouldTreatAsImplicitParam owner name ctx).run KatLang.EvalState.empty with
-  | .ok (promoted, _) => .ok promoted
-  | .error e => .error e
+  KatLang.runEvalM (KatLang.shouldTreatAsImplicitParam owner name ctx)
 
 /-- The verdict, when the probe gives one (`Error` has no `BEq`). -/
-def probeVerdict : Except Error Bool -> Option Bool
+def probeVerdict : EvalOutcome Bool -> Option Bool
   | .ok promoted => some promoted
-  | .error _ => none
+  | _ => none
 
 /-- The probe propagated the failed lookup of `target`, under that target's open context. -/
-def failsInOpen (target : String) : Except Error Bool -> Bool
+def failsInOpen (target : String) : EvalOutcome Bool -> Bool
   | .error (.withContext context (.unknownName missing)) =>
       context == KatLang.CtxMsg.openMsg target && missing == target
   | _ => false

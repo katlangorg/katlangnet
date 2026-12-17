@@ -87,6 +87,14 @@ theorem dot_route_error (rec : EvalRec) (target : Expr) (F : Ident) (fallback : 
   unfold EvalBody.evalDotCallCounted
   rw [EvalM.bind_runState, hprobe]
 
+/-- An incomplete receiver probe is the dot call's outcome, in the state it left. -/
+theorem dot_route_incomplete (rec : EvalRec) (target : Expr) (F : Ident) (fallback : Expr)
+    (args? : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) (s t : EvalState)
+    (hprobe : (rec.resolveDotReceiver? target ctx).runState s = (.incomplete, t)) :
+    (EvalBody.evalDotCallCounted rec target F fallback args? ctx env).runState s = (.incomplete, t) := by
+  unfold EvalBody.evalDotCallCounted
+  rw [EvalM.bind_runState, hprobe]
+
 /-! ## 2. The funnel (every evaluator answer) -/
 
 /-- Two `withCtx` frames of one message around a bind are one frame around the bind. -/
@@ -94,9 +102,10 @@ theorem withCtx_bind {α β : Type} (c : String) (m : EvalM α) (k : α → Eval
     (withCtx c m >>= fun a => withCtx c (k a)) = withCtx c (m >>= k) := by
   apply EvalM.ext; intro s
   rw [EvalM.bind_runState, ctx_run, ctx_run, EvalM.bind_runState]
-  rcases m.runState s with ⟨_ | a, t⟩
-  · rename_i e; cases e <;> rfl
+  rcases m.runState s with ⟨_ | a | _, t⟩
+  · rfl
   · exact ctx_run c (k a) t
+  · rfl
 
 theorem linkEdge_name (F : Ident) (fallback : Expr) (hfb : fallback = .resolve F ∨ fallback = .param F) :
     linkEdge? fallback = none := by
@@ -252,7 +261,7 @@ theorem resolved_origin_independent (o₁ o₂ : CalleeOrigin) (callee : Algorit
 /-! ## 4. The dot funnel (production) -/
 
 theorem call_step_iff {c : EvalCall} {B : EvalRec → EvalM c.Ret} (hstep : ∀ rec, evalStep rec c = B rec)
-    (s : EvalState) (r : Except Error c.Ret × EvalState) :
+    (s : EvalState) (r : EvalOutcome c.Ret × EvalState) :
     CompletedAt (fun rec => rec c) s r ↔ CompletedAt B s r := by
   have hB : (fun rec => evalStep rec c) = B := funext hstep
   rw [← hB]
@@ -262,15 +271,15 @@ theorem call_step_iff {c : EvalCall} {B : EvalRec → EvalM c.Ret} (hstep : ∀ 
     `FiniteLoop.completedAt_iff_of_finite`, the one proof it shares with
     `FiniteLoop.completedAt_iff_of_sequential`. -/
 theorem completedAt_finite_iff {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) (s : EvalState)
-    (r : Except Error α × EvalState) :
-    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+    (r : EvalOutcome α × EvalState) :
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .incomplete) :=
   completedAt_iff_of_finite hB s r
 
 /-- From a characterization of a call's completed body runs to its production run. -/
-theorem production_of_characterization (c : EvalCall) (s : EvalState) (Y : Except Error c.Ret × EvalState)
-    (hY : ∀ r, CompletedAt (fun rec => evalStep rec c) s r ↔ (Y = r ∧ Y.1 ≠ .error .fuelExhausted)) :
-    (Y.1 ≠ .error .fuelExhausted → (evalUnbounded c).runState s = Y) ∧
-      (Y.1 = .error .fuelExhausted → ¬ ProductionCompletes (evalUnbounded c) s) := by
+theorem production_of_characterization (c : EvalCall) (s : EvalState) (Y : EvalOutcome c.Ret × EvalState)
+    (hY : ∀ r, CompletedAt (fun rec => evalStep rec c) s r ↔ (Y = r ∧ Y.1 ≠ .incomplete)) :
+    (Y.1 ≠ .incomplete → (evalUnbounded c).runState s = Y) ∧
+      (Y.1 = .incomplete → ¬ ProductionCompletes (evalUnbounded c) s) := by
   refine ⟨fun hne => ((completedAt_step c s Y).1 ((hY Y).2 ⟨rfl, hne⟩)).1, fun hfe hc => ?_⟩
   obtain ⟨_, hne⟩ := (hY _).1 ((completedAt_step c s _).2 ⟨rfl, hc⟩)
   exact hne hfe
@@ -281,12 +290,12 @@ theorem production_of_characterization (c : EvalCall) (s : EvalState) (Y : Excep
     creates nor hides incompleteness. Then production of `c` from `s` is `φ` of `B`'s production
     run from `s'` where that run completes, and does not complete where it does not. -/
 theorem production_of_inner_run (c : EvalCall) (s s' : EvalState) {B : EvalRec → EvalM c.Ret}
-    (hB : Finite B) (φ : Except Error c.Ret × EvalState → Except Error c.Ret × EvalState)
-    (hφ : ∀ x, (φ x).1 ≠ .error .fuelExhausted ↔ x.1 ≠ .error .fuelExhausted)
+    (hB : Finite B) (φ : EvalOutcome c.Ret × EvalState → EvalOutcome c.Ret × EvalState)
+    (hφ : ∀ x, (φ x).1 ≠ .incomplete ↔ x.1 ≠ .incomplete)
     (hc : ∀ r, CompletedAt (fun rec => evalStep rec c) s r ↔ ∃ y, CompletedAt B s' y ∧ φ y = r) :
-    (((B evalUnbounded).runState s').1 ≠ .error .fuelExhausted →
+    (((B evalUnbounded).runState s').1 ≠ .incomplete →
       (evalUnbounded c).runState s = φ ((B evalUnbounded).runState s')) ∧
-    (((B evalUnbounded).runState s').1 = .error .fuelExhausted →
+    (((B evalUnbounded).runState s').1 = .incomplete →
       ¬ ProductionCompletes (evalUnbounded c) s) := by
   have hD := production_of_characterization c s (φ ((B evalUnbounded).runState s')) (fun r => by
     rw [hc r]
@@ -303,7 +312,7 @@ theorem production_of_inner_run (c : EvalCall) (s s' : EvalState) {B : EvalRec �
 theorem dot_inner_iff (target : Expr) (F : Ident) (fallback : Expr) (args? : Option OutputBundle)
     (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hmiss : selectDotEdge ctx target F alg? = .ok (.miss .extension)) (y : Except Error CountedResult × EvalState) :
+    (hmiss : selectDotEdge ctx target F alg? = .ok (.miss .extension)) (y : EvalOutcome CountedResult × EvalState) :
     CompletedAt (fun rec => EvalBody.evalDotCallCounted rec target F fallback args? ctx env) s y ↔
       CompletedAt (fun rec => rec.callLexicalWithReceiverCounted F target fallback args? ctx env) s' y := by
   constructor
@@ -311,7 +320,7 @@ theorem dot_inner_iff (target : Expr) (F : Ident) (fallback : Expr) (args? : Opt
     rcases evalFuel_approx_production k (.resolveDotReceiver? target ctx) s with hi | he
     · exfalso
       unfold EvalM.IsIncompleteAt at hi
-      rw [dot_route_error (evalFuel k) target F fallback args? ctx env s _ _ hi] at hk
+      rw [dot_route_incomplete (evalFuel k) target F fallback args? ctx env s _ hi] at hk
       rw [← hk] at hy; exact hy rfl
     · have hp : ((evalFuel k).resolveDotReceiver? target ctx).runState s = (.ok alg?, s') := he.trans hprobe
       rw [dot_route_ok (evalFuel k) target F fallback args? ctx env s s' alg? hp hmiss] at hk
@@ -367,7 +376,7 @@ theorem dot_completed_iff (target : Expr) (F : Ident) (fallback : Expr) (args? :
     (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm)
     (hfb : fallback = .resolve F ∨ fallback = .param F)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hmiss : selectDotEdge ctx target F alg? = .ok (.miss .extension)) (r : Except Error CountedResult × EvalState) :
+    (hmiss : selectDotEdge ctx target F alg? = .ok (.miss .extension)) (r : EvalOutcome CountedResult × EvalState) :
     CompletedAt (fun rec => evalStep rec (.evalCounted (.dotMember target F fallback args?) ctx env)) s r ↔
       ∃ y, CompletedAt (lexicalRun F target fallback args? ctx env) s' y ∧ ctxOutcome (CtxMsg.dotCall target F) y = r := by
   refine (ctx_transform (CtxMsg.dotCall target F)
@@ -386,7 +395,7 @@ theorem dot_completed_iff (target : Expr) (F : Ident) (fallback : Expr) (args? :
 
 theorem written_completed_iff (F : Ident) (fallback : Expr) (args : OutputBundle)
     (ctx : EvalCtx) (env : ValEnv) (s' : EvalState)
-    (hfb : fallback = .resolve F ∨ fallback = .param F) (r : Except Error CountedResult × EvalState) :
+    (hfb : fallback = .resolve F ∨ fallback = .param F) (r : EvalOutcome CountedResult × EvalState) :
     CompletedAt (fun rec => evalStep rec (.evalCounted (.call fallback args) ctx env)) s' r ↔
       ∃ y, CompletedAt (writtenRun F fallback args ctx env) s' y ∧ ctxOutcome (CtxMsg.call fallback) y = r := by
   have h1 : (fun rec => evalStep rec (.evalCounted (.call fallback args) ctx env)) =
@@ -404,10 +413,10 @@ theorem dot_run (target : Expr) (F : Ident) (fallback : Expr) (args? : Option Ou
     (hfb : fallback = .resolve F ∨ fallback = .param F)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
     (hmiss : selectDotEdge ctx target F alg? = .ok (.miss .extension)) :
-    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 ≠ .error .fuelExhausted →
+    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 ≠ .incomplete →
       (evalCounted (.dotMember target F fallback args?) ctx env).runState s =
         ctxOutcome (CtxMsg.dotCall target F) ((lexicalRun F target fallback args? ctx env evalUnbounded).runState s')) ∧
-    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .error .fuelExhausted →
+    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .incomplete →
       ¬ ProductionCompletes (evalCounted (.dotMember target F fallback args?) ctx env) s) :=
   production_of_inner_run (.evalCounted (.dotMember target F fallback args?) ctx env) s s'
     (finite_lexicalRun F target fallback args? ctx env) (ctxOutcome (CtxMsg.dotCall target F))
@@ -418,10 +427,10 @@ theorem dot_run (target : Expr) (F : Ident) (fallback : Expr) (args? : Option Ou
 theorem written_run (target : Expr) (F : Ident) (fallback : Expr) (args? : Option OutputBundle)
     (ctx : EvalCtx) (env : ValEnv) (s' : EvalState)
     (hfb : fallback = .resolve F ∨ fallback = .param F) (hsp : ¬ ∃ x, target = .sequenceSpread x) :
-    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 ≠ .error .fuelExhausted →
+    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 ≠ .incomplete →
       (evalCounted (.call fallback (target :: args?.getD [])) ctx env).runState s' =
         ctxOutcome (CtxMsg.call fallback) ((lexicalRun F target fallback args? ctx env evalUnbounded).runState s')) ∧
-    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .error .fuelExhausted →
+    (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .incomplete →
       ¬ ProductionCompletes (evalCounted (.call fallback (target :: args?.getD [])) ctx env) s') := by
   have h := production_of_inner_run (.evalCounted (.call fallback (target :: args?.getD [])) ctx env) s' s'
     (finite_writtenRun F fallback (target :: args?.getD []) ctx env) (ctxOutcome (CtxMsg.call fallback))
@@ -446,24 +455,21 @@ theorem dot_funnel (target : Expr) (F : Ident) (fallback : Expr) (args? : Option
         ((evalCounted (.call fallback (target :: args?.getD [])) ctx env).runState s').2 ∧
       ((∃ v, ((evalCounted (.dotMember target F fallback args?) ctx env).runState s).1 = .ok v ∧
           ((evalCounted (.call fallback (target :: args?.getD [])) ctx env).runState s').1 = .ok v) ∨
-       (∃ e, e ≠ .fuelExhausted ∧
+       (∃ e,
           ((evalCounted (.dotMember target F fallback args?) ctx env).runState s).1 =
             .error (Error.withContext (CtxMsg.dotCall target F) e) ∧
           ((evalCounted (.call fallback (target :: args?.getD [])) ctx env).runState s').1 =
             .error (Error.withContext (CtxMsg.call fallback) e)))) := by
   have hD := dot_run target F fallback args? ctx env s s' alg? hfb hprobe hmiss
   have hC := written_run target F fallback args? ctx env s' hfb hsp
-  by_cases hx : ((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .error .fuelExhausted
+  by_cases hx : ((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .incomplete
   · exact .inl ⟨hD.2 hx, hC.2 hx⟩
   · right
     rw [hD.1 hx, hC.1 hx]
-    rcases hxv : (lexicalRun F target fallback args? ctx env evalUnbounded).runState s' with ⟨_ | v, t⟩
-    · rename_i e
-      have he : e ≠ .fuelExhausted := by intro h; subst h; rw [hxv] at hx; exact hx rfl
-      refine ⟨by cases e <;> first | exact absurd rfl he | rfl, .inr ⟨e, he, ?_, ?_⟩⟩
-      · cases e <;> first | exact absurd rfl he | rfl
-      · cases e <;> first | exact absurd rfl he | rfl
+    rcases hxv : (lexicalRun F target fallback args? ctx env evalUnbounded).runState s' with ⟨e | v | _, t⟩
+    · exact ⟨rfl, .inr ⟨e, rfl, rfl⟩⟩
     · exact ⟨rfl, .inl ⟨v, rfl, rfl⟩⟩
+    · exact absurd (by rw [hxv]) hx
 
 /-! ## 5. Loops: the dot spellings reach the builtin arms (E-13) -/
 
@@ -569,6 +575,7 @@ theorem plainCells_two {β : Type} (ctx : EvalCtx) (env : ValEnv) (t n : Expr) (
   · rfl
   · dsimp only
     rcases (supplyNeed n ctx env).runState u with ⟨_ | c, w⟩ <;> rfl
+  · rfl
 
 theorem plainCells_one {β : Type} (ctx : EvalCtx) (env : ValEnv) (t : Expr) (k : List NeedSupply.Sourced → EvalM β) :
     (plainCells ctx env [t] >>= k) = (supplyNeed t ctx env >>= fun a => k [(a, some t)]) := by

@@ -67,7 +67,6 @@ internal static class CensusLean
           | .duplicateBranchPattern => "duplicateBranchPattern"
           | .explicitParamsRequireOutput => "explicitParamsRequireOutput"
           | .unresolvedImplicitParams _ => "unresolvedImplicitParams"
-          | .fuelExhausted => "incomplete"
 
         partial def errSubject : Error -> String
           | .withContext _ inner => errSubject inner
@@ -76,9 +75,10 @@ internal static class CensusLean
           | .unknownProperty _ name => ":" ++ name
           | _ => ""
 
-        def render : Except Error Result -> String
+        def render : EvalOutcome Result -> String
           | .ok r => "ok " ++ neutral r
           | .error e => "err " ++ errCategory e ++ errSubject e
+          | .incomplete => "incomplete"
 
         def judged (e : Expr) : String :=
           match derivedExposures e csharpPrelude with

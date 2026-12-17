@@ -460,10 +460,10 @@ def ReplyIn {α β : Type} (X : Domain) (ι : Insertion) (f : α → β) (mp : E
     (next : α → Domain) (S : List PathCell) (s : EvalState) : Prop :=
   let p := mp.runState (embedPaths ι S s)
   let o := mo.runState s
-  (p.1 = .error .fuelExhausted ↔ o.1 = .error .fuelExhausted) ∧
-    (o.1 ≠ .error .fuelExhausted →
+  (p.1 = .incomplete ↔ o.1 = .incomplete) ∧
+    (o.1 ≠ .incomplete →
       ∃ R, Grows s.needs.size S R ∧ s.needs.size ≤ o.2.needs.size ∧ PathsFrame ι R o.2 ∧ X R o.2 ∧
-        p = (Except.map f o.1, embedPaths ι R o.2) ∧ ∀ a, o.1 = .ok a → next a R o.2)
+        p = (EvalOutcome.map f o.1, embedPaths ι R o.2) ∧ ∀ a, o.1 = .ok a → next a R o.2)
 
 theorem ReplyIn.replyAt {α β : Type} {X : Domain} {f : α → β} {mp : EvalM β} {mo : EvalM α} {K : α → Domain}
     {S : List PathCell} {s : EvalState} (h : ReplyIn X ι f mp mo K S s) : ReplyAt ι f mp mo K S s := by
@@ -494,11 +494,11 @@ theorem replyIn_production {X : Domain} {c c' : EvalCall} {f : c.Ret → c'.Ret}
   obtain ⟨hiff, hrun⟩ := h
   unfold ReplyIn
   rw [production_eq_step_or_entry c, production_eq_step_or_entry c']
-  by_cases hc : ((evalStep evalUnbounded c).runState s).1 = .error .fuelExhausted
+  by_cases hc : ((evalStep evalUnbounded c).runState s).1 = .incomplete
   · have hcp := hiff.2 hc
     rw [ite_eq_left ((isIncomplete_iff _).2 hc), ite_eq_left ((isIncomplete_iff _).2 hcp)]
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-  · have hcp : ¬ ((evalStep evalUnbounded c').runState (embedPaths ι S s)).1 = .error .fuelExhausted :=
+  · have hcp : ¬ ((evalStep evalUnbounded c').runState (embedPaths ι S s)).1 = .incomplete :=
       fun h => hc (hiff.1 h)
     rw [ite_eq_right (fun h => hc ((isIncomplete_iff _).1 h)),
       ite_eq_right (fun h => hcp ((isIncomplete_iff _).1 h))]
@@ -524,7 +524,7 @@ theorem replyIn_map {α β γ δ : Type} {X : Domain} {f : α → β} {g : γ �
   rcases hp : mp.runState (embedPaths ι S s) with ⟨p, u⟩
   rw [ho, hp] at hiff hrun
   simp only at hiff hrun
-  by_cases hc : o = .error .fuelExhausted
+  by_cases hc : o = .incomplete
   · obtain rfl := hiff.2 hc
     subst hc
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
@@ -536,12 +536,13 @@ theorem replyIn_map {α β γ δ : Type} {X : Domain} {f : α → β} {g : γ �
       exact ⟨HeapInsertionBinderExits.error_fuel_iff e, fun _ => ⟨R, hg, hz, hf, hx, rfl, fun _ => nofun⟩⟩
     | ok a =>
       refine ⟨⟨nofun, nofun⟩, fun _ => ⟨R, hg, hz, hf, hx, ?_, ?_⟩⟩
-      · show ((Except.ok (kp (f a)) : Except Error δ), _) = (Except.ok (g (ko a)), _)
+      · show ((EvalOutcome.ok (kp (f a)) : EvalOutcome δ), _) = (EvalOutcome.ok (g (ko a)), _)
         rw [eq]
       · intro b hb
         injection hb with hb
         subst hb
         exact hk a rfl
+    | incomplete => exact absurd rfl hc
 
 theorem replyIn_nested {α β : Type} {X : Domain} {f : α → β} {mp : EvalM β} {mo : EvalM α} {K : α → Domain}
     {S : List PathCell} {s : EvalState} (h : ReplyIn X ι f mp mo K S s) :
@@ -553,7 +554,7 @@ theorem replyIn_nested {α β : Type} {X : Domain} {f : α → β} {mp : EvalM �
   rcases hp : mp.runState (embedPaths ι S s) with ⟨p, u⟩
   rw [ho, hp] at hiff hrun
   simp only at hiff hrun
-  by_cases hinc : o = .error .fuelExhausted
+  by_cases hinc : o = .incomplete
   · obtain rfl := hiff.2 hinc
     subst o
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
@@ -564,6 +565,7 @@ theorem replyIn_nested {α β : Type} {X : Domain} {f : α → β} {mp : EvalM �
     | error e =>
       exact ⟨HeapInsertionBinderExits.error_fuel_iff _, fun _ => ⟨R, hg, hz, hf, hx, rfl, fun _ => nofun⟩⟩
     | ok a => exact ⟨⟨nofun, nofun⟩, fun _ => ⟨R, hg, hz, hf, hx, rfl, hk⟩⟩
+    | incomplete => exact absurd rfl hinc
 
 /-- **The demand shell's exit, with an exit domain.** As `HeapInsertionPrivatePathsRun.replyAt_finish`; the shell's
     own write (the cell's completion with the outcome) must keep the domain, given what the inner reply's continuation
@@ -586,30 +588,27 @@ theorem replyIn_finish (a : Nat) {X : Domain} (V : CountedResult → Domain) {mp
   rw [hIo, hIp] at hiff
   rw [hIo, hIp] at hrun
   simp only at hiff hrun
-  unfold finishAt
-  by_cases hc : o = .error .fuelExhausted
+  by_cases hc : o = .incomplete
   · have hcp := hiff.2 hc
     subst hc hcp
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-  · have hcp : ¬ op = .error .fuelExhausted := fun h => hc (hiff.1 h)
-    obtain ⟨R, hg, hz, hf, hx, heq, hk⟩ := hrun hc
+  · obtain ⟨R, hg, hz, hf, hx, heq, hk⟩ := hrun hc
     injection heq with ho' hu'
     subst ho' hu'
     have hsz : (markEvaluating t a).needs.size = t.needs.size := writeState_size t a _
     have hnoR : NoRecord R a := hg.unrecorded (by rw [hsz]; exact ha) hno
     have hbu : ι.base ≤ u.needs.size := hf.1.2.1
-    simp only [show o.isIncomplete = false from HeapInsertionBinderExits.isIncomplete_eq_false hc,
-      show (Except.map (shiftCounted ι.site) o).isIncomplete = false from
-        HeapInsertionBinderExits.isIncomplete_eq_false hcp, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨⟨fun h => absurd h hcp, fun h => absurd h hc⟩,
+    obtain ⟨done, rfl⟩ := (EvalOutcome.incomplete_or_completed o).resolve_left hc
+    rw [map_ofExcept, finishAt_ofExcept, finishAt_ofExcept]
+    refine ⟨⟨fun h => absurd h (EvalOutcome.ofExcept_ne_incomplete _), fun h => absurd h hc⟩,
       fun _ => ⟨R, by rw [← hsz]; exact hg, ?_, ?_, ?_, ?_, ?_⟩⟩
     · rw [markCompleted_eq, writeState_size]; rw [← hsz]; exact hz
     · rw [markCompleted_eq]; exact pathsFrame_writeState _ hnoR hf
-    · exact hX R u o hx (fun out e => (hk out e).1)
+    · exact hX R u done hx (fun out e => (hk out (by rw [e]; rfl)).1)
     · rw [markCompleted_eq, markCompleted_eq, embedPaths_writeState ι R u a _ hbu hnoR]
-      simp only [shiftNeedState, PlanAlgorithmBridge.shiftExcept_eq_map]
+      simp only [shiftNeedState, PlanAlgorithmBridge.shiftExcept_eq_map, map_ofExcept]
     · intro v hv
-      subst hv
+      obtain rfl := EvalOutcome.ofExcept_eq_ok.1 hv
       exact (hk v rfl).2
 
 end Replies
@@ -991,7 +990,7 @@ theorem insertedPathsAt_of_replyIn {α : Type} {ι : Insertion} {D X : Domain} {
   obtain ⟨hiff, hrun⟩ := h S s hs
   refine ⟨hiff, fun hn => ?_⟩
   obtain ⟨R, hg, -, hf, hx, eq, -⟩ := hrun hn
-  exact ⟨R, hg, ⟨hf, hx⟩, by rw [eq, PlanAlgorithmBridge.shiftExcept_eq_map]⟩
+  exact ⟨R, hg, ⟨hf, hx⟩, by rw [eq, PlanAlgorithmBridge.shiftOutcome_eq_map]⟩
 
 /-- **THE CONDITIONAL BRIDGE FROM REPLIES WITH AN EXIT DOMAIN.**
     `HeapInsertionPrivatePathsRun.algorithm_core_bridge_of_replies` with its receiver read and tail as replies that
@@ -1530,10 +1529,10 @@ theorem tracked_of_historyFrom {entry : EvalState} {prior : List PathEvent} {S :
     history: every record born by its own allocation (with `PathHistory.birth`'s premises), still holding its
     installed source, path and application, and hidden (named by its own application only) in the final state. -/
 theorem tracked_bridge_private {entry : EvalState} {prior : List RunEvent} {ι : Insertion} {G : Domain}
-    {plan prod : Except Error CountedResult × EvalState}
+    {plan prod : EvalOutcome CountedResult × EvalState}
     (bridge : ∃ S, Grows entry.needs.size [] S ∧ G S prod.2 ∧ Tracked entry prior S prod.2 ∧
       BridgedPaths ι S plan prod) :
-    ∃ S more, Grows entry.needs.size [] S ∧ plan.1 = shiftExcept (shiftCounted ι.site) prod.1 ∧
+    ∃ S more, Grows entry.needs.size [] S ∧ plan.1 = shiftOutcome (shiftCounted ι.site) prod.1 ∧
       InsertedPaths ι S plan.2 prod.2 ∧ RunHistory entry (more ++ prior) S prod.2 ∧ Hidden S prod.2 ∧
       (∀ r ∈ S, Installed prod.2 r) ∧
       ∀ r ∈ S, ∃ before v, RunEvent.allocate before v r.visiting ∈ more ++ prior ∧
@@ -1572,7 +1571,7 @@ theorem algorithm_core_bridge_tracked (E : EvalState → Prop) (a : Nat) (shape 
       (algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values) x) :
     ∃ S more, Grows x.needs.size [] S ∧
       ((ordinaryCall productionPlanRoute a shape .algorithm).runState x).1 =
-        shiftExcept (shiftCounted (finalInsertion x a shape receiver).site)
+        shiftOutcome (shiftCounted (finalInsertion x a shape receiver).site)
           ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).1 ∧
       InsertedPaths (finalInsertion x a shape receiver) S ((ordinaryCall productionPlanRoute a shape .algorithm).runState x).2
         ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).2 ∧

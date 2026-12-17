@@ -65,12 +65,12 @@ def refusedWith (e : Expr) (message : String) : Bool :=
 def returns (e : Expr) (expected : Result) : Bool :=
   match runResult e with
   | .ok r => reprStr r == reprStr expected
-  | .error _ => false
+  | _ => false
 
 def fails (e : Expr) (check : Error → Bool) : Bool :=
   match runResult e with
   | .error err => check err
-  | .ok _ => false
+  | _ => false
 
 /-! ## 1. SYN_W and its variants are refused at admission; SYN_C1 and its variants run -/
 
@@ -342,7 +342,7 @@ def identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
 def verdict (e : Expr) : Option AdmissionViolation :=
   match checkProgramAdmission (identified e) with
   | .error v => some v
-  | .ok _ => none
+  | _ => none
 
 /-- The root level's property `name`. -/
 def rootProperty? (e : Expr) (name : Ident) : Option PropDef :=

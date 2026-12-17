@@ -30,31 +30,29 @@ namespace KatLang.DotMemberDuplicateRefusalGuards
     it over the production answer behind `withAdmittedProgram` (for a root that takes no supplied argument, as every
     root here). -/
 def runBehind (admitted : Expr → (Expr → EvalM Result) → EvalM Result) (rec : EvalRec) (e : Expr) :
-    Except Error Result :=
+    EvalOutcome Result :=
   let run : EvalM Result := admitted e fun e => do
     let ctx : EvalCtx := { callStack := [preludeAlg] }
     let value : Result <- rec (.evalRunValue e ctx [])
     exportRunValue value
-  match run.run EvalState.empty with
-  | .ok (r, _) => .ok r
-  | .error err => .error err
+  runEvalM run
 
 /-- The run behind the production admission. -/
-def runVia (rec : EvalRec) (e : Expr) : Except Error Result :=
+def runVia (rec : EvalRec) (e : Expr) : EvalOutcome Result :=
   runBehind (fun e run => withAdmittedProgram e run) rec e
 
 /-- Ample fuel for every program here. -/
 def fuel : Nat := 4096
 
 /-- The production fuel evaluator's run. -/
-def fueled (e : Expr) : Except Error Result := runVia (evalFuel fuel) e
+def fueled (e : Expr) : EvalOutcome Result := runVia (evalFuel fuel) e
 
 partial def innermost : Error → Error
   | .withContext _ inner => innermost inner
   | e => e
 
 /-- An outcome, by its value or its innermost error. -/
-def describe : Except Error Result → String
+def describe : EvalOutcome Result → String
   | .ok (.atom n) => s!"ok {n}"
   | .ok _ => "ok (not an atom)"
   | .error e =>
@@ -63,8 +61,8 @@ def describe : Except Error Result → String
     | .divByZero => "div0"
     | .unknownName n => s!"unknownName {n}"
     | .localOnlyProperty _ n _ => s!"localOnly {n}"
-    | .fuelExhausted => "incomplete"
     | _ => "other error"
+  | .incomplete => "incomplete"
 
 /-! ## The programs -/
 

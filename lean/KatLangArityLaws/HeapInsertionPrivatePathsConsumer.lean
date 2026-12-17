@@ -90,7 +90,7 @@ def Grown (P : EvalState → Prop) (n : Nat) : EvalState → Prop := fun s => P 
 
 /-- **The recursive answers do not shrink the heap**: on every completed run of a call of `Q` from a state of `P`. -/
 def NoShrink (Q : EvalCall → Prop) (P : EvalState → Prop) (reco : EvalRec) : Prop :=
-  ∀ c, Q c → ∀ s, P s → ((reco c).runState s).1 ≠ .error .fuelExhausted →
+  ∀ c, Q c → ∀ s, P s → ((reco c).runState s).1 ≠ .incomplete →
     s.needs.size ≤ ((reco c).runState s).2.needs.size
 
 /-- **The production evaluator does not shrink the heap** on its requests from E-5's invariant with each call's

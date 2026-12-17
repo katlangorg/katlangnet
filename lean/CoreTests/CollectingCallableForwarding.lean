@@ -49,7 +49,7 @@ private def ccfApply : Algorithm := alg ["f"] [] [] [.call (.param "f") [.num 9]
 -- Fwd(*fs) = Apply(fs*)
 private def ccfFwd : Algorithm := collecting "fs" [.call (.resolve "Apply") [.sequenceSpread (.param "fs")]]
 
-private def run (props : List (Prod Ident Algorithm)) (out : List Expr) : Except Error Result :=
+private def run (props : List (Prod Ident Algorithm)) (out : List Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] props out))
 
 private def yields (props : List (Prod Ident Algorithm)) (out : List Expr) (expected : Result) : Bool :=
@@ -67,7 +67,7 @@ private def innermost : Error -> Error
   | err => err
 
 /-- Both programs fail with the SAME innermost error (contexts aside). -/
-private def sameInnermostFailure (left right : Except Error Result) : Bool :=
+private def sameInnermostFailure (left right : EvalOutcome Result) : Bool :=
   match left, right with
   | .error a, .error b => reprStr (innermost a) == reprStr (innermost b)
   | _, _ => false
@@ -219,9 +219,9 @@ private def noOutputBlock : Expr := .algorithmExpr (alg [] [] [privateProp "X" (
 -- 6. Materializing a collector reports the ORIGINAL callable's own error -------------
 --    (oracle: the same callable value-demanded through a FIXED parameter, `Id(x) = x`)
 
-private def viaCollector (defs : List (Prod Ident Algorithm)) (arg : Expr) : Except Error Result :=
+private def viaCollector (defs : List (Prod Ident Algorithm)) (arg : Expr) : EvalOutcome Result :=
   run (defs ++ [("Coll", collecting "xs" [.param "xs"])]) [.call (.resolve "Coll") [arg]]
-private def viaFixed (defs : List (Prod Ident Algorithm)) (arg : Expr) : Except Error Result :=
+private def viaFixed (defs : List (Prod Ident Algorithm)) (arg : Expr) : EvalOutcome Result :=
   run (defs ++ [("Id", alg ["x"] [] [] [.param "x"])]) [.call (.resolve "Id") [arg]]
 private def famZeroOne : Algorithm :=
   .conditional none [] [⟨.litInt 0, alg [] [] [] [.num 0]⟩, ⟨.bind "n", alg [] [] [] [.param "n"]⟩]
@@ -321,16 +321,16 @@ private def collList : PropDef := privateProp "Coll" (collecting "ys" [.param "y
 private def fWith (props : List PropDef) (rows : List Expr) : PropDef :=
   privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] props rows)
 private def spreadTo (callee : Ident) (operand : Expr) : Expr := .call (.resolve callee) [.sequenceSpread operand]
-private def program (props : List PropDef) (out : Expr) : Except Error Result :=
+private def program (props : List PropDef) (out : Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (alg [] [] props [out]))
 private def callF (args : List Expr) : Expr := .call (.resolve "F") args
-private def is (expected : Result) : Except Error Result → Bool
+private def is (expected : Result) : EvalOutcome Result → Bool
   | .ok value => value == expected
   | _ => false
-private def isDiv : Except Error Result → Bool
+private def isDiv : EvalOutcome Result → Bool
   | .error err => innermostIsDivByZero err
   | _ => false
-private def same (left right : Except Error Result) : Bool :=
+private def same (left right : EvalOutcome Result) : Bool :=
   match left, right with
   | .ok a, .ok b => a == b
   | _, _ => sameInnermostFailure left right
@@ -463,7 +463,7 @@ private def passSpread : PropDef := privateProp "Pass" (alg ["v"] [] [] [spreadT
 #guard isDiv (program [coll, passSpread, fWith [box [member "A" (.alias none [] [] (.param "xs") none false)]]
     [.call (.resolve "Pass") [boxDotA]]] (callF [bad]))
 -- A receiver handed over as an argument leaves the member's owner behind: refused, never a slice.
-private def isLocalOnly : Except Error Result → Bool
+private def isLocalOnly : EvalOutcome Result → Bool
   | .error err => innermostIsLocalOnlyProperty "b" "A" (.localCapturedAncestorParams ["xs"]) err
   | _ => false
 #guard isLocalOnly (program [coll, privateProp "G" (alg ["b"] [] [] [spreadTo "Coll" (dot (.param "b") "A")]),
@@ -477,7 +477,7 @@ private def passA : Expr := .call (.resolve "Pass") [.resolve "A"]
 private def passBoxA : Expr := .call (.resolve "Pass") [boxDotA]
 private def passSpreadList : List PropDef := [collList, passSpread]
 private def aHop : PropDef := reference "A" (.param "xs")
-private def isArity : Except Error Result → Bool
+private def isArity : EvalOutcome Result → Bool
   | .error err => innermostIsAnyArityMismatch err
   | _ => false
 -- The primary and static member witnesses, and the direct control.

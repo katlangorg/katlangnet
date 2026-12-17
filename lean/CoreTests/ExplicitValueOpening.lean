@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -87,17 +87,17 @@ def collProps : List (Prod String Algorithm) :=
     ("E", alg [] [] [] [.emptySequence 0]),                     -- E = ()
     ("L", alg [] [] [] [.listLiteral [.num 1, .num 2]]) ]       -- L = [1, 2]
 
-def runColl (out : KatLang.Expr) : Except Error Result :=
+def runColl (out : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] collProps [out]))
 
 def collIs (expected : Result) (out : KatLang.Expr) : Bool :=
   match runColl out with
-  | Except.ok value => value == expected
+  | EvalOutcome.ok value => value == expected
   | _ => false
 
 def collFails (classify : Error -> Bool) (out : KatLang.Expr) : Bool :=
   match runColl out with
-  | Except.error err => classify err
+  | EvalOutcome.error err => classify err
   | _ => false
 
 def pair12 : KatLang.Expr := .capture [.num 1, .num 2]
@@ -359,16 +359,16 @@ def nestedPatternsOpenExplicitly : Bool :=
     .sequenceValue [.capture { name := "x" }, .capture { name := "y", kind := .collecting }],
     .capture { name := "z" }
   ] [] [] [.listLiteral [.param "x"], .param "y", .listLiteral [.param "z"]]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] []
       [("Pat", patAlg), ("PatL", patListAlg), ("Pat2", pat2Alg)] [out]))
   let is (expected : Result) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.ok value => value == expected
+    | EvalOutcome.ok value => value == expected
     | _ => false
   let failsWithKind (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   is (.sequenceValue [.listValue [.atom 1], .listValue [.atom 2, .atom 3]])
     (.call (resolve "Pat") [.capture [.num 1, .num 2, .num 3]]) &&
@@ -400,15 +400,15 @@ def callbacksPassEachElementAsOneArgument : Bool :=
   let restAlg := algWithParameters [{ name := "a" }, { name := "rest", kind := .collecting }] [] []
     [.param "rest"]
   let props := collProps ++ [("Rest", restAlg)]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let is (expected : Result) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.ok value => value == expected
+    | EvalOutcome.ok value => value == expected
     | _ => false
   let fails (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.error err => innermostIsArityMismatch 2 1 err
+    | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
     | _ => false
   is (.listValue [.listValue [seq12], .listValue [.sequenceValue [.atom 3, .atom 4]]])
     (.call (resolve "map") [.capture [pair12, .capture [.num 3, .num 4]], resolve "Coll"]) &&
@@ -429,10 +429,10 @@ def callbacksPassEachElementAsOneArgument : Bool :=
   is (.listValue [.atom 3]) (.call (resolve "map") [.listLiteral [pair12], resolve "AddPair"]) &&
   is (.listValue [.atom 3]) (.call (resolve "map") [.listLiteral [.listLiteral [.num 1, .num 2]], resolve "AddPairL"]) &&
   (match run (.call (resolve "map") [.listLiteral [.listLiteral [.num 1, .num 2]], resolve "AddPair"]) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   (match run (.call (resolve "map") [.listLiteral [pair12], resolve "AddPairL"]) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   -- The dotted spelling of the higher-order call is the same call.
   is (.listValue [.listValue [seq12], .listValue [.sequenceValue [.atom 3, .atom 4]]])
@@ -452,7 +452,7 @@ def callbackBindingMatchesTheDirectCall : Bool :=
   let restAlg := algWithParameters [{ name := "a" }, { name := "rest", kind := .collecting }] [] []
     [.param "rest"]
   let props := collProps ++ [("Rest", restAlg), ("Parts", collPartsAlg)]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let elements : List KatLang.Expr :=
     [ .num 1, .emptySequence 0, .listLiteral [], pair12, .listLiteral [.num 1, .num 2],
@@ -461,8 +461,8 @@ def callbackBindingMatchesTheDirectCall : Bool :=
   elements.all fun element => callees.all fun callee =>
     match run (.call (resolve "map") [.listLiteral [element], resolve callee]),
           run (.call (resolve callee) [element]) with
-    | Except.ok (.listValue [mapped]), Except.ok direct => mapped == direct
-    | Except.error mapped, Except.error direct => reprStr (rootError mapped) == reprStr (rootError direct)
+    | EvalOutcome.ok (.listValue [mapped]), EvalOutcome.ok direct => mapped == direct
+    | EvalOutcome.error mapped, EvalOutcome.error direct => reprStr (rootError mapped) == reprStr (rootError direct)
     | _, _ => false
 
 #guard callbackBindingMatchesTheDirectCall
@@ -474,13 +474,13 @@ def filterPredicatesReceiveOneArgument : Bool :=
   let isPairAlg := algWithParameters [{ name := "xs", kind := .collecting }] [] []
     [.compare .eq (.dotCall (.param "xs") "count" none) (.num 2)]
   let isPairValueAlg := alg ["x"] [] [] [.compare .eq (.dotCall (.param "x") "count" none) (.num 2)]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] [("IsPair", isPairAlg), ("IsPairValue", isPairValueAlg)] [out]))
   (match run (.call (resolve "filter") [.listLiteral [pair12, .listLiteral [.num 1, .num 2], .num 5], resolve "IsPair"]) with
-   | Except.ok value => value == .listValue []
+   | EvalOutcome.ok value => value == .listValue []
    | _ => false) &&
   (match run (.call (resolve "filter") [.listLiteral [pair12, .listLiteral [.num 1, .num 2], .num 5], resolve "IsPairValue"]) with
-   | Except.ok value => value == .listValue [seq12, list12]
+   | EvalOutcome.ok value => value == .listValue [seq12, list12]
    | _ => false)
 
 #guard filterPredicatesReceiveOneArgument
@@ -494,31 +494,31 @@ def reducerAccumulatorIsOneArgument : Bool :=
   let pairAccAlg := algWithParameterPatterns
     [.capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] []
     [.capture [.param "b", .binary .add (.param "a") (.param "x")]]
-  let run (reducer : String) (collection initial : KatLang.Expr) : Except Error Result :=
+  let run (reducer : String) (collection initial : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] [("Acc", accAlg), ("PairAcc", pairAccAlg)] [
       .call (resolve "reduce") [collection, resolve reducer, initial]
     ]))
   (match run "Acc" (.listLiteral [.num 9]) (.capture [pair12, .num 3]) with
-   | Except.ok value => value == .listValue [.sequenceValue [seq12, .atom 3]]
+   | EvalOutcome.ok value => value == .listValue [.sequenceValue [seq12, .atom 3]]
    | _ => false) &&
   (match run "Acc" (.listLiteral [.num 9]) pair12 with
-   | Except.ok value => value == .listValue [seq12]
+   | EvalOutcome.ok value => value == .listValue [seq12]
    | _ => false) &&
   (match run "Acc" (.listLiteral [.num 9]) (.listLiteral [pair12]) with
-   | Except.ok value => value == .listValue [.listValue [seq12]]
+   | EvalOutcome.ok value => value == .listValue [.listValue [seq12]]
    | _ => false) &&
   (match run "Acc" (.listLiteral [.num 9]) (.emptySequence 0) with
-   | Except.ok value => value == .listValue [.sequenceValue []]
+   | EvalOutcome.ok value => value == .listValue [.sequenceValue []]
    | _ => false) &&
   (match run "Acc" (.listLiteral [.num 9]) (.listLiteral []) with
-   | Except.ok value => value == .listValue [.listValue []]
+   | EvalOutcome.ok value => value == .listValue [.listValue []]
    | _ => false) &&
   (match run "PairAcc" (.listLiteral [.num 10, .num 20]) (.capture [.num 1, .num 2]) with
-   | Except.ok value => value == .sequenceValue [.atom 11, .atom 22]
+   | EvalOutcome.ok value => value == .sequenceValue [.atom 11, .atom 22]
    | _ => false) &&
   -- The sequence pattern never opens a LIST accumulator: that is its kind mismatch.
   (match run "PairAcc" (.listLiteral [.num 10]) (.listLiteral [.num 1, .num 2]) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false)
 
 #guard reducerAccumulatorIsOneArgument
@@ -538,13 +538,13 @@ def loopStateSlotsAreEstablishedItems : Bool :=
       .call (resolve "repeat") [.call (resolve "Step") [.listLiteral [.num 1, .num 2]], .num 1],
       .call (resolve "repeat") [.call (resolve "Step") [sequenceSpread pair12], .num 1]
     ])) with
-   | Except.ok [1, 2, 1, 2] => true
+   | EvalOutcome.ok [1, 2, 1, 2] => true
    | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("Step", mixedStepAlg)] [
       .call (resolve "repeat") [.call (resolve "Step") [pair12, .num 3], .num 1],
       .call (resolve "repeat") [.call (resolve "Step") [pair12, .num 3, .num 4], .num 1]
     ])) with
-   | Except.ok [1, 3, 2, 4] => true
+   | EvalOutcome.ok [1, 3, 2, 4] => true
    | _ => false)
 
 #guard loopStateSlotsAreEstablishedItems
@@ -556,7 +556,7 @@ def loopStateSlotsAreEstablishedItems : Bool :=
 -- pattern, so it opens both kinds alike.
 def deconstructionOpensExplicitly : Bool :=
   let decon (targets : List KatLang.ParameterPattern) (observed : String) (rhs : List KatLang.Expr)
-      : Except Error Result :=
+      : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] [("sharedRhs", alg [] [] [] rhs)]
       [.call (.algorithmExpr (algWithParameterPatterns [.unpacking targets] [] [] [.param observed]))
         [resolve "sharedRhs"]]))
@@ -564,25 +564,25 @@ def deconstructionOpensExplicitly : Bool :=
   let coll (name : String) : KatLang.ParameterPattern := .capture { name := name, kind := .collecting }
   -- The actual receiver must demand the absent value, not report a spread failure.
   (match decon [fix "x", fix "y"] "x" [] with
-   | Except.error err => innermostIsMissingOutput err
+   | EvalOutcome.error err => innermostIsMissingOutput err
    | _ => false) &&
   (match decon [fix "x", coll "y", fix "z"] "y" [.num 1, .num 2, .num 3, .num 4] with
-   | Except.ok value => value == .listValue [.atom 2, .atom 3]
+   | EvalOutcome.ok value => value == .listValue [.atom 2, .atom 3]
    | _ => false) &&
   (match decon [fix "x", coll "y", fix "z"] "y" [.num 1, .capture [.num 2, .num 3], .num 4] with
-   | Except.ok value => value == .listValue [.sequenceValue [.atom 2, .atom 3]]
+   | EvalOutcome.ok value => value == .listValue [.sequenceValue [.atom 2, .atom 3]]
    | _ => false) &&
   (match decon [fix "x", coll "y", fix "z"] "y" [.num 1, .listLiteral [.num 2, .num 3], .num 4] with
-   | Except.ok value => value == .listValue [.listValue [.atom 2, .atom 3]]
+   | EvalOutcome.ok value => value == .listValue [.listValue [.atom 2, .atom 3]]
    | _ => false) &&
   (match decon [fix "first", coll "rest"] "rest" [.listLiteral [.num 1, .num 2, .num 3]] with
-   | Except.ok value => value == .listValue [.atom 2, .atom 3]
+   | EvalOutcome.ok value => value == .listValue [.atom 2, .atom 3]
    | _ => false) &&
   (match decon [fix "first", coll "rest"] "rest" [.num 1] with
-   | Except.ok value => value == .listValue []
+   | EvalOutcome.ok value => value == .listValue []
    | _ => false) &&
   (match decon [coll "all"] "all" [.num 1, .capture [.num 2, .num 3]] with
-   | Except.ok value => value == .listValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]
+   | EvalOutcome.ok value => value == .listValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]
    | _ => false)
 
 #guard deconstructionOpensExplicitly
@@ -603,7 +603,7 @@ def collectionBuiltinsKeepTheirFixedCollectionParameter : Bool :=
       .call (resolve "count") [.emptySequence 0], .dotCall (.emptySequence 0) "count" none,
       .call (resolve "count") [.listLiteral []]
     ])) with
-   | Except.ok [2, 2, 2, 2, 3, 3, 2, 2, 0, 0, 0] => true
+   | EvalOutcome.ok [2, 2, 2, 2, 3, 3, 2, 2, 0, 0, 0] => true
    | _ => false) &&
   expectInnermostArityMismatch 1 2 (runFlat (.algorithmExpr (algPrivate [] [] props [
     .call (resolve "count") [sequenceSpread (resolve "A")]
@@ -617,7 +617,7 @@ def collectionBuiltinsKeepTheirFixedCollectionParameter : Bool :=
 def requiredTableAgreesBetweenPlainAndCounted : Bool :=
   requiredTable.all fun (args, expected) =>
     match runCountedProgram (.algorithmExpr (algPrivate [] [] collProps [.call (resolve "Coll") args])) with
-    | Except.ok (value, count) => value == expected && count == 1
+    | EvalOutcome.ok (value, count) => value == expected && count == 1
     | _ => false
 
 #guard requiredTableAgreesBetweenPlainAndCounted
@@ -676,7 +676,7 @@ def forwardingReconstructsTheCollectedSupply : Bool :=
       [.num 1, pair12, .listLiteral [], .emptySequence 0] ]
   supplies.all fun args =>
     match runColl (.call (resolve "Forward") args), runColl (.call (resolve "Coll") args) with
-    | Except.ok forwarded, Except.ok direct => forwarded == direct
+    | EvalOutcome.ok forwarded, EvalOutcome.ok direct => forwarded == direct
     | _, _ => false
 
 #guard forwardingReconstructsTheCollectedSupply
@@ -688,7 +688,7 @@ def evoInnermostError : Error -> Error
   | other => other
 
 /-- Two outcomes agree: equal results, or the same innermost error. -/
-def evoSameOutcome (expected actual : Except Error Result) : Bool :=
+def evoSameOutcome (expected actual : EvalOutcome Result) : Bool :=
   match expected, actual with
   | .ok e, .ok a => e == a
   | .error e, .error a => reprStr (evoInnermostError e) == reprStr (evoInnermostError a)
@@ -721,19 +721,19 @@ def structuralPatternsOpenOnlyTheirOwnKind : Bool :=
     [.listLiteral [.param "x", .param "xs"]]
   let props := [("Pair", pairAlg), ("Parts", collPartsAlg), ("HeadTail", headTailAlg),
     ("PairL", pairListAlg), ("PartsL", partsListAlg), ("HeadTailL", headTailListAlg)]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let is (expected : Result) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.ok value => value == expected
+    | EvalOutcome.ok value => value == expected
     | _ => false
   let fails (expected actual : Nat) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.error err => innermostIsArityMismatch expected actual err
+    | EvalOutcome.error err => innermostIsArityMismatch expected actual err
     | _ => false
   let wrongKind (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   let nestedSeq : KatLang.Expr := .capture [pair12, .num 3]
   let nestedList : KatLang.Expr := .listLiteral [.listLiteral [.num 1, .num 2], .num 3]
@@ -780,8 +780,8 @@ def structuralPatternsOpenOnlyTheirOwnKind : Bool :=
     ["Pair", "Parts", "HeadTail", "PairL", "PartsL", "HeadTailL"].all fun callee =>
       match run (.call (resolve callee) [value]),
             run (.call (resolve "map") [.listLiteral [value], resolve callee]) with
-      | Except.ok direct, Except.ok (.listValue [mapped]) => direct == mapped
-      | Except.error direct, Except.error mapped =>
+      | EvalOutcome.ok direct, EvalOutcome.ok (.listValue [mapped]) => direct == mapped
+      | EvalOutcome.error direct, EvalOutcome.error mapped =>
           reprStr (evoInnermostError direct) == reprStr (evoInnermostError mapped)
       | _, _ => false
 
@@ -811,11 +811,11 @@ def aliasesAndForwardingKeepTheCallbackLaw : Bool :=
   let props : List (Prod String Algorithm) :=
     [("Cnt", collCntAlg), ("Alias", aliasAlg), ("Apply", applyAlg), ("Forward", forwardAlg),
      ("Forward2", forward2Alg), ("ApplyBlock", applyBlockAlg)]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let is (expected : Result) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.ok value => value == expected
+    | EvalOutcome.ok value => value == expected
     | _ => false
   let seqInput : KatLang.Expr := .listLiteral [.capture [.num 10, .num 7], .num 20]
   let listInput : KatLang.Expr := .listLiteral [.listLiteral [.num 10, .num 7], .num 20]
@@ -865,7 +865,7 @@ def reduceStepIsTheOrdinaryTwoArgumentCall : Bool :=
       .capture [pair12, .num 3], .listLiteral [.listLiteral [.num 1, .num 2], .num 3] ]
   let accumulators : List KatLang.Expr :=
     [ .num 0, pair12, .listLiteral [.num 1, .num 2], .emptySequence 0, .listLiteral [] ]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] reducers [out]))
   reducers.all fun (name, _) => items.all fun item => accumulators.all fun acc =>
     evoSameOutcome
@@ -891,11 +891,11 @@ def loopStateMatrix : Bool :=
     [.binary .add (.param "n") (.num 1), .dotCall (.param "xs") "count" none,
      .compare .lt (.param "n") (.num 1)]
   let props := collProps ++ [("Swap", swapAlg), ("W", whileCollAlg)]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let is (expected : Result) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.ok value => value == expected
+    | EvalOutcome.ok value => value == expected
     | _ => false
   is (.atom 7) (.call (resolve "repeat") [.call (resolve "Id") [.num 7], .num 1]) &&
   is seq12 (.call (resolve "repeat") [.call (resolve "Id") [pair12], .num 1]) &&
@@ -903,7 +903,7 @@ def loopStateMatrix : Bool :=
   is (.sequenceValue []) (.call (resolve "repeat") [.call (resolve "Id") [.emptySequence 0], .num 1]) &&
   is (.sequenceValue [.atom 2, .atom 1]) (.call (resolve "repeat") [.call (resolve "Swap") [pair12], .num 1]) &&
   (match run (.call (resolve "repeat") [.call (resolve "Swap") [.listLiteral [.num 1, .num 2]], .num 1]) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   is seq12 (.call (resolve "repeat") [.call (resolve "Swap") [pair12], .num 2]) &&
   is (.atom 1) (.call (resolve "repeat") [.call (resolve "Cnt") [pair12], .num 1]) &&
@@ -926,11 +926,11 @@ def loopStateMatrix : Bool :=
 -- spread (`Add(sel*)`), and are ONE collected item.
 def selectionFeedsEveryConsumerAsOneValue : Bool :=
   let props := collProps ++ [("LL", alg [] [] [] [.listLiteral [.listLiteral [.num 1, .num 2], .num 3]])]
-  let run (out : KatLang.Expr) : Except Error Result :=
+  let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let is (expected : Result) (out : KatLang.Expr) : Bool :=
     match run out with
-    | Except.ok value => value == expected
+    | EvalOutcome.ok value => value == expected
     | _ => false
   let selections : List (KatLang.Expr × Result × String) :=
     [ (.index (resolve "B") [.num 0], seq12, "AddPair"),
@@ -940,7 +940,7 @@ def selectionFeedsEveryConsumerAsOneValue : Bool :=
   selections.all fun (selection, value, addPair) =>
     is value (.call (resolve "Id") [selection]) &&
     (match run (.call (resolve "Add") [selection]) with
-     | Except.error err => innermostIsArityMismatch 2 1 err
+     | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
      | _ => false) &&
     is (.atom 3) (.call (resolve addPair) [selection]) &&
     is (.atom 3) (.call (resolve "Add") [sequenceSpread selection]) &&
@@ -992,10 +992,10 @@ def callbackShapeMatrixAgreesWithTheDirectCall : Bool := Id.run do
     let names := ["x", "y", "rest"].filter (fun n =>
       head.any (fun p => KatLang.ParameterPattern.nameOccurrences n p > 0))
     [.listLiteral (names.map KatLang.Expr.param ++ [.num 0])]
-  let run (head : List KatLang.ParameterPattern) (out : KatLang.Expr) : Except Error Result :=
+  let run (head : List KatLang.ParameterPattern) (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] []
       [("F", algWithParameterPatterns head [] [] (observe head))] [out]))
-  let agree (callback direct : Except Error Result) (wrap : Result → Result) : Bool :=
+  let agree (callback direct : EvalOutcome Result) (wrap : Result → Result) : Bool :=
     match callback, direct with
     | .ok c, .ok d => c == wrap d
     | .error c, .error d => reprStr (rootError c) == reprStr (rootError d)

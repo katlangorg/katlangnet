@@ -180,7 +180,7 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
    "an algorithm with output rows); one algorithm declaration must denote one written body: give the " ++
    "changed copy a fresh declaration identity (construct a new algorithm instead of copying one and " ++
    "changing its kind)"))
--- The translation adds no context, and none is the incomplete outcome.
+-- The translation adds no context. That none is the incomplete outcome is its type: an `Error`.
 #guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .declarationConflict (.aliasTarget "F" "G"),
     .declarationConflict (.aliasKind "G" true), .declarationConflict (.aliasOpens "G"),
     .declarationConflict (.aliasDeclarations "G"),
@@ -193,7 +193,6 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
     .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
   match v.toError with
   | .withContext _ _ => false
-  | .fuelExhausted => false
   | _ => true
 
 /-! ## One fixture per violation -/
@@ -318,7 +317,7 @@ def unevenOutputs : Expr := holding [privateProp "Bad" (.conditional none [] [
 def runRefuses (e : Expr) (expected : Error) : Bool :=
   match runResult e with
   | .error err => reprStr err == reprStr expected
-  | .ok _ => false
+  | _ => false
 
 #guard runRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
 #guard runRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
@@ -344,13 +343,13 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 def checkRefuses (e : Expr) (expected : AdmissionViolation) : Bool :=
   match checkProgramAdmission e with
   | .error v => v == expected
-  | .ok _ => false
+  | _ => false
 
 /-- The typed public admission check accepts `e`. -/
 def checkAccepts (e : Expr) : Bool :=
   match checkProgramAdmission e with
   | .ok _ => true
-  | .error _ => false
+  | _ => false
 
 #guard checkRefuses hostOnAlgorithm .hostMisplaced
 #guard checkRefuses hostReused (.hostIncoherent 0)
@@ -415,7 +414,7 @@ def competingFamily : Algorithm := .conditional none [] [
   ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩]
 #guard (match checkAlgorithmAdmission competingFamily "G" with
   | .error v => v == .branchArity "G" 1 2
-  | .ok _ => false)
+  | _ => false)
 #guard (let v := validateExplicitParamOutputInvariant competingFamily "G"
   let expected := reprStr (Error.branchArityMismatch "G" 1 2)
   match v.runState EvalState.empty, v.runState busy with
@@ -449,11 +448,11 @@ misplaced-token error, the one the raw check reports. A host level with no activ
 level with an activation are admitted, raw and public. -/
 
 /-- Keep the final state of the public run from the supplied entry state. -/
-def runFrom (e : Expr) (s : EvalState) : Except Error Result × EvalState := (runResultM e).runState s
+def runFrom (e : Expr) (s : EvalState) : EvalOutcome Result × EvalState := (runResultM e).runState s
 
 /-- The public run returns `expected`. -/
 def runYields (e : Expr) (expected : Result) : Bool :=
-  reprStr (runResult e) == reprStr (Except.ok expected : Except Error Result)
+  reprStr (runResult e) == reprStr (EvalOutcome.ok expected : EvalOutcome Result)
 
 #guard hostWithActivation.holdsActivatedHostLevel
 #guard !((identifyPropertyExpr hostWithActivation).run' 0).holdsActivatedHostLevel
@@ -462,14 +461,14 @@ def runYields (e : Expr) (expected : Result) : Bool :=
 #guard runRefuses hostWithActivation
   (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
 #guard reprStr (runFrom hostWithActivation EvalState.empty) ==
-  reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Result), EvalState.empty)
+  reprStr ((EvalOutcome.error (.illegalInEval hostIdentityMisplacedMessage) : EvalOutcome Result), EvalState.empty)
 #guard reprStr (runFrom hostWithActivation busy) ==
-  reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Result), busy)
+  reprStr ((EvalOutcome.error (.illegalInEval hostIdentityMisplacedMessage) : EvalOutcome Result), busy)
 -- The incoming check's own violation and its translation.
 #guard reprStr (checkIncomingProgram hostWithActivation) ==
   reprStr (Except.error .hostMisplaced : Except AdmissionViolation Unit)
 #guard reprStr ((validateIncomingProgram hostWithActivation).runState busy) ==
-  reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Unit), busy)
+  reprStr ((EvalOutcome.error (.illegalInEval hostIdentityMisplacedMessage) : EvalOutcome Unit), busy)
 
 /-- The same block under the host level of token `4` with no activation. -/
 def hostTokenOnly : Expr :=
@@ -788,7 +787,7 @@ def algorithmRefuses (e : Expr) (v : AdmissionViolation) : Bool :=
   | .algorithmExpr a =>
     (match checkAlgorithmAdmission a with
      | .error w => w == v
-     | .ok _ => false) &&
+     | _ => false) &&
     (let entry := validateExplicitParamOutputInvariant a
      match entry.runState EvalState.empty, entry.runState busy with
      | (.error x, t₀), (.error y, t₁) =>
@@ -906,10 +905,10 @@ def appliedBuiltins (s : EvalState) : List Builtin :=
     let held := appliedBuiltins s
     held.count .mappedBuiltin == 3 && held.count .keptBuiltin == 3 && held.count .takenBuiltin == 3 &&
       held.count .materializedBuiltin == 1
-  | .error _ => false
+  | _ => false
 #guard match runResultWithState incrementWorksheet with
   | .ok (_, s) => appliedBuiltins s == [.mappedBuiltin, .mappedBuiltin, .materializedBuiltin]
-  | .error _ => false
+  | _ => false
 -- Ordinary lazy-list materialization through the run: a nested lazy value read whole, and evaluator
 -- equality of a lazy map result with its concrete list.
 #guard runYields (.algorithmExpr (alg [] [] [increment] [.listLiteral
@@ -1173,7 +1172,7 @@ def prefixAdmits (e : Expr) : Bool :=
 def prefixRunsIdentified (e : Expr) : Bool :=
   match (withAdmittedProgram e fun program => pure (reprStr program)).run EvalState.empty with
   | .ok (text, _) => text == reprStr ((identifyPropertyExpr e).run' 0)
-  | .error _ => false
+  | _ => false
 
 /-- Whether the public admission check accepts the identified `e`. -/
 def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e).run' 0)
@@ -1264,7 +1263,8 @@ example (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (incoming : e.hold
     (runResultM e rootRows).runState s =
       match (validateExplicitParamOutputInvariantExpr (identified e)).runState s with
       | (.ok _, t) => (rootRun evalUnbounded (identified e) rootRows).runState t
-      | (.error err, t) => (.error err, t) := by
+      | (.error err, t) => (.error err, t)
+      | (.incomplete, t) => (.incomplete, t) := by
   rw [public_split_clean e rootRows s incoming, validate_runState]
   cases checkProgramAdmission (identified e) <;> rfl
 
@@ -1273,12 +1273,15 @@ example (e : Expr) : admitReceived e = .ok () ↔ (e.holdsActivatedHostLevel = f
   admitReceived_ok_iff_admitted e
 
 example (e : Expr) : Frame (validateExplicitParamOutputInvariantExpr e) :=
-  ⟨fun s => (validate_frame e s).1, validate_state_independent e, fun s => (validate_frame e s).2⟩
+  ⟨fun s => (validate_frame e s).1, validate_state_independent e, validate_never_incomplete e,
+   fun s => (validate_frame e s).2⟩
 
 example (a : Algorithm) (name : Ident) : Frame (validateExplicitParamOutputInvariant a name) :=
   ⟨fun s => by rw [validateAlgorithm_runState],
    fun s s' => by rw [validateAlgorithm_runState, validateAlgorithm_runState],
-   fun s err he => checkAlgorithmAdmission_range a name err (by rw [validateAlgorithm_runState] at he; exact he)⟩
+   fun s => by rw [validateAlgorithm_runState]; exact EvalOutcome.ofExcept_ne_incomplete _,
+   fun s err he => checkAlgorithmAdmission_range a name err
+     (by rw [validateAlgorithm_runState] at he; exact EvalOutcome.ofExcept_eq_error.1 he)⟩
 
 example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Admitted e :=
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
@@ -1294,13 +1297,14 @@ example (e : Expr) :
 private theorem frameOfRange {α : Type} {x : Except Error α} (h : ValidatorRange x) :
     Frame (monadLift x : EvalM α) :=
   ⟨fun s => by rw [lift_runState], fun s s' => by rw [lift_runState, lift_runState],
-   fun s err he => h err (by rw [lift_runState] at he; exact he)⟩
+   fun s => by rw [lift_runState]; exact EvalOutcome.ofExcept_ne_incomplete _,
+   fun s err he => h err (by rw [lift_runState] at he; exact EvalOutcome.ofExcept_eq_error.1 he)⟩
 
 example {α : Type} (x : Except Error α) : Frame (monadLift x : EvalM α) ↔ ValidatorRange x :=
-  ⟨fun h err he => h.errors EvalState.empty err (by rw [lift_runState]; exact he), frameOfRange⟩
+  ⟨fun h err he => h.errors EvalState.empty err (by rw [lift_runState, he]; rfl), frameOfRange⟩
 
 example (x : Except Error PUnit) : Passes (monadLift x : EvalM PUnit) ↔ x = .ok () :=
-  ⟨fun h => by have := h EvalState.empty; rw [lift_runState] at this; exact this,
-   fun h s => by rw [lift_runState]; exact h⟩
+  ⟨fun h => by have := h EvalState.empty; rw [lift_runState] at this; exact EvalOutcome.ofExcept_eq_ok.1 this,
+   fun h s => by rw [lift_runState, h]; rfl⟩
 
 end KatLang.ValidationFrameGuards

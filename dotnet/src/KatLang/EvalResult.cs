@@ -2,10 +2,11 @@ namespace KatLang;
 
 /// <summary>
 /// Result monad for evaluation: either a value or a structured error.
-/// Corresponds to the <c>Except Error</c> failure channel of <c>EvalM</c> in the Lean
-/// specification (<c>structure EvalM (α : Type) where runState : ExceptT Error (StateM EvalState) α</c>);
-/// the <c>StateM EvalState</c> layer (the per-run zero-parameter property cache, which
-/// Lean retains across failures) is threaded separately by the C# evaluator, not by this type.
+/// Corresponds to the completed outcomes, a value or an <c>Error</c>, of <c>EvalM</c> in the Lean
+/// specification (<c>structure EvalM (α : Type) where runState : EvalState → EvalOutcome α × EvalState</c>).
+/// Lean's third outcome, <c>incomplete</c>, is no error and has no counterpart here (Constitution RUN-03).
+/// The <c>EvalState</c> (the per-run zero-parameter property cache, which Lean retains across
+/// failures) is threaded separately by the C# evaluator, not by this type.
 /// <para>Hosts receive it from the <see cref="Evaluator"/> entry points: test <see cref="IsOk"/>
 /// or <see cref="IsError"/>, then read <see cref="Value"/> or <see cref="Error"/> (render an error
 /// with <see cref="KatLangError.FromEvalError"/>). A program's failure is always an error result,

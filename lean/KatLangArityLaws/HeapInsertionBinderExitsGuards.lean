@@ -60,7 +60,8 @@ def counterRec : EvalRec := fun c =>
       let s ← get
       set { s with nextBindingContext := s.nextBindingContext + 1 }
       pure (AliasTerminal.runtime (rowAlias (if s.nextBindingContext = 1 then "x" else "y")) false)
-  | .demandSequenceBuiltinCallItemValue item _ => EvalM.error (if item.source?.isSome then .fuelExhausted else .badArity)
+  | .demandSequenceBuiltinCallItemValue item _ =>
+      if item.source?.isSome then ⟨fun s => (.incomplete, s)⟩ else EvalM.error .badArity
   | _ => EvalM.error .badArity
 
 /-- The production heap: a suspended reference at 0, a collector over `[]` at 1. -/
@@ -101,19 +102,33 @@ theorem counter_keeps (c : EvalCall) : Keeps Big (counterRec c) := by
   intro s hs _
   cases c
   case lookupLexicalValueProperty a name ctx => exact hs
+  case demandSequenceBuiltinCallItemValue item ctx =>
+    simp only [counterRec]
+    split <;> exact hs
   all_goals exact hs
 
 /-- The counter oracle meets `BodyInserted`'s premise on its own answers: a lookup's answer is unshifted
     (`shiftRet`), and `embed` keeps the counter. -/
 theorem counter_simulates (c : EvalCall) :
-    Simulates Big (embed ins) (fun o₁ o₂ => o₂ = Except.map (shiftRet ins.site c) o₁)
+    Simulates Big (embed ins) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ins.site c) o₁)
       (counterRec (shiftCall ins.site c)) (counterRec c) := by
   cases c
   case lookupLexicalValueProperty a name ctx =>
     intro s _
     exact ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨rfl, rfl⟩⟩
   case demandSequenceBuiltinCallItemValue item ctx =>
-    exact (sim_error ins _ (if item.source?.isSome then .fuelExhausted else .badArity)).1
+    cases hsrc : item.source?.isSome with
+    | true =>
+      intro s _
+      rw [show counterRec (.demandSequenceBuiltinCallItemValue item ctx) = ⟨fun s => (.incomplete, s)⟩ by simp [counterRec, hsrc],
+        show counterRec (shiftCall ins.site (.demandSequenceBuiltinCallItemValue item ctx)) = ⟨fun s => (.incomplete, s)⟩ by
+          simp [counterRec, shiftCall, shiftItem, hsrc]]
+      exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
+    | false =>
+      rw [show counterRec (.demandSequenceBuiltinCallItemValue item ctx) = EvalM.error .badArity by simp [counterRec, hsrc],
+        show counterRec (shiftCall ins.site (.demandSequenceBuiltinCallItemValue item ctx)) = EvalM.error .badArity by
+          simp [counterRec, shiftCall, shiftItem, hsrc]]
+      exact (sim_error ins _ .badArity).1
   all_goals exact (sim_error ins _ .badArity).1
 
 /-- **THE FUEL PREMISE CANNOT BE DROPPED.** The binder's fragment of `BodyInserted`, over every state of the domain,
@@ -131,7 +146,7 @@ theorem not_bodyInsertedAt : ¬ HeapInsertionPendingStages.BodyInsertedAt (fun _
 theorem only_production_incomplete :
     let marked : List ResolvedArgumentAlgorithm := [{ need := 0, source? := some (.resolve "r") }]
     let c := EvalCall.bindSequenceBuiltinArguments .countBuiltin {} marked EvalCtx.empty
-    ((evalStep counterRec c).runState s0).1 = .error .fuelExhausted ∧
+    ((evalStep counterRec c).runState s0).1 = .incomplete ∧
       ((evalStep counterRec (shiftCall ins.site c)).runState (embed ins s0)).1 =
         .ok (BoundSequenceBuiltinArguments.retainedSlice [] []) := by
   exact ⟨rfl, rfl⟩
@@ -142,7 +157,7 @@ theorem only_plan_incomplete :
     let c := EvalCall.bindSequenceBuiltinArguments .takeBuiltin ((sequenceBuiltinMetadata? .takeBuiltin).getD {})
       supplied EvalCtx.empty
     ((evalStep counterRec c).runState s0).1 = .error .badArity ∧
-      ((evalStep counterRec (shiftCall ins.site c)).runState (embed ins s0)).1 = .error .fuelExhausted := by
+      ((evalStep counterRec (shiftCall ins.site c)).runState (embed ins s0)).1 = .incomplete := by
   exact ⟨rfl, rfl⟩
 
 /-! ## A settled walk (kernel) -/
@@ -192,11 +207,11 @@ theorem fuelStable_y : FuelStable yRec 1 0 s0 := fuelStable_of_settles settles_y
 /-! ## Both sides on concrete runs -/
 
 def prodBind (rec : EvalRec) (b : Builtin) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
-    Except Error BoundSequenceBuiltinArguments × EvalState :=
+    EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec b ((sequenceBuiltinMetadata? b).getD {}) as EvalCtx.empty).runState st
 
 def planBind (rec : EvalRec) (b : Builtin) (as : List ResolvedArgumentAlgorithm) (st : EvalState) :
-    Except Error BoundSequenceBuiltinArguments × EvalState :=
+    EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (EvalBody.bindSequenceBuiltinArguments rec b ((sequenceBuiltinMetadata? b).getD {})
     (as.map (shiftArgument ins.site)) (shiftCtx ins.site EvalCtx.empty)).runState
       (embed ins st)
@@ -204,25 +219,25 @@ def planBind (rec : EvalRec) (b : Builtin) (as : List ResolvedArgumentAlgorithm)
 /-- The plan-side run with the plan side's oracle `recp` is production's run with `reco`: its binding shifted, its
     final state embedded. -/
 def insertedBind (recp reco : EvalRec) (b : Builtin) (as : List ResolvedArgumentAlgorithm) (st : EvalState) : Bool :=
-  reprStr (planBind recp b as st).1 == reprStr (Except.map (shiftBound ins.site) (prodBind reco b as st).1) &&
+  reprStr (planBind recp b as st).1 == reprStr (EvalOutcome.map (shiftBound ins.site) (prodBind reco b as st).1) &&
     reprStr (planBind recp b as st).2 == reprStr (embed ins (prodBind reco b as st).2)
 
 -- The witness: production misses and fails, the plan side binds the slice; the walk with one more fuel hits.
-#guard reprStr (prodBind counterRec .countBuiltin args s0).1 == reprStr (Except.error Error.badArity : Except Error BoundSequenceBuiltinArguments)
+#guard reprStr (prodBind counterRec .countBuiltin args s0).1 == reprStr (EvalOutcome.error Error.badArity : EvalOutcome BoundSequenceBuiltinArguments)
 #guard reprStr (planBind counterRec .countBuiltin args s0).1 ==
-  reprStr (Except.ok (.retainedSlice [] []) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.retainedSlice [] []) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard !insertedBind counterRec counterRec .countBuiltin args s0
-#guard reprStr ((EvalBody.retainedSliceAt? counterRec 0).runState s0).1 == reprStr (Except.ok none : Except Error (Option (List Nat)))
-#guard reprStr ((retainedSliceWith counterRec 1 0).runState s0).1 == reprStr (Except.ok (some []) : Except Error (Option (List Nat)))
+#guard reprStr ((EvalBody.retainedSliceAt? counterRec 0).runState s0).1 == reprStr (EvalOutcome.ok none : EvalOutcome (Option (List Nat)))
+#guard reprStr ((retainedSliceWith counterRec 1 0).runState s0).1 == reprStr (EvalOutcome.ok (some []) : EvalOutcome (Option (List Nat)))
 
 -- The settled walk: both sides bind the retained slice, for every probing builtin without a control.
 #guard reprStr (prodBind yRec .countBuiltin args s0).1 ==
-  reprStr (Except.ok (.retainedSlice [] []) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.retainedSlice [] []) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard insertedBind yRec yRec .countBuiltin args s0
 #guard insertedBind yRec yRec .firstBuiltin args s0
 #guard insertedBind yRec yRec .lastBuiltin args s0
 -- A builtin that does not probe demands the collection (refused by this oracle) on both sides.
-#guard reprStr (prodBind yRec .distinctBuiltin args s0).1 == reprStr (Except.error Error.badArity : Except Error BoundSequenceBuiltinArguments)
+#guard reprStr (prodBind yRec .distinctBuiltin args s0).1 == reprStr (EvalOutcome.error Error.badArity : EvalOutcome BoundSequenceBuiltinArguments)
 #guard insertedBind yRec yRec .distinctBuiltin args s0
 
 /-- A name-headed member path through an inline open. The selected `Box.A` aliases row `y`, which
@@ -268,7 +283,7 @@ def valueCase (v : Option Result) (e : Option Error) (b : Builtin) (as : List Re
 
 -- The argument view: `count` binds it (cell 5 becomes 6); `distinct` refuses it.
 #guard reprStr (planBind (valueRecP (some (.argView 5)) none) .countBuiltin args1 s1).1 ==
-  reprStr (Except.ok (.argumentView 6) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.argumentView 6) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard valueCase (some (.argView 5)) none .countBuiltin args1
 #guard match (prodBind (valueRec (some (.argView 5)) none) .distinctBuiltin args1 s1).1 with
   | .error (.typeMismatch msg) => msg == argumentViewUnsupportedMessage (builtinDisplayName .distinctBuiltin)
@@ -276,7 +291,7 @@ def valueCase (v : Option Result) (e : Option Error) (b : Builtin) (as : List Re
 #guard valueCase (some (.argView 5)) none .distinctBuiltin args1
 -- The ordinary preparation: the call reference 3 becomes 4.
 #guard reprStr (planBind (valueRecP (some (.sequenceValue [.atom 1, .callRef 3])) none) .countBuiltin args1 s1).1 ==
-  reprStr (Except.ok (.ordinary { items := [.atom 1, .callRef 4] } []) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.ordinary { items := [.atom 1, .callRef 4] } []) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard valueCase (some (.sequenceValue [.atom 1, .callRef 3])) none .countBuiltin args1
 #guard valueCase (some (.sequenceValue [.atom 1, .callRef 3])) none .distinctBuiltin args1
 -- A missing value: the established error, else the binder's own refusal.
@@ -290,22 +305,22 @@ def valueCase (v : Option Result) (e : Option Error) (b : Builtin) (as : List Re
 #guard valueCase none none .countBuiltin args1
 -- The arity refusal.
 #guard reprStr (prodBind (valueRec (some (.atom 4)) none) .countBuiltin (args1 ++ args1) s1).1 ==
-  reprStr (Except.error (Error.arityMismatch 1 2) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.error (Error.arityMismatch 1 2) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard valueCase (some (.atom 4)) none .countBuiltin (args1 ++ args1)
 
-/-- An oracle whose every request is incomplete. -/
-def fuelRec : EvalRec := fun _ => EvalM.error .fuelExhausted
+/-- An oracle whose every request is incomplete and keeps the state it was asked in. -/
+def fuelRec : EvalRec := fun _ => ⟨fun s => (.incomplete, s)⟩
 
 -- An incomplete collection demand, and an incomplete probe hop (`evalAttempt` keeps it incomplete): incomplete on
 -- BOTH sides.
-#guard reprStr (prodBind fuelRec .distinctBuiltin args1 s1).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
+#guard reprStr (prodBind fuelRec .distinctBuiltin args1 s1).1 == reprStr (.incomplete : EvalOutcome BoundSequenceBuiltinArguments)
 #guard insertedBind fuelRec fuelRec .distinctBuiltin args1 s1
-#guard reprStr (prodBind fuelRec .countBuiltin args s0).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
-#guard reprStr (planBind fuelRec .countBuiltin args s0).1 == reprStr (Except.error Error.fuelExhausted : Except Error BoundSequenceBuiltinArguments)
+#guard reprStr (prodBind fuelRec .countBuiltin args s0).1 == reprStr (.incomplete : EvalOutcome BoundSequenceBuiltinArguments)
+#guard reprStr (planBind fuelRec .countBuiltin args s0).1 == reprStr (.incomplete : EvalOutcome BoundSequenceBuiltinArguments)
 
 -- A FAILED probe hop (`valueRec` refuses the lookup) misses, and the binder demands the collection.
 #guard reprStr (prodBind (valueRec (some (.argView 5)) none) .countBuiltin args s0).1 ==
-  reprStr (Except.ok (.argumentView 5) : Except Error BoundSequenceBuiltinArguments)
+  reprStr (EvalOutcome.ok (.argumentView 5) : EvalOutcome BoundSequenceBuiltinArguments)
 #guard insertedBind (valueRecP (some (.argView 5)) none) (valueRec (some (.argView 5)) none) .countBuiltin args s0
 
 /-! ## Axiom footprints -/

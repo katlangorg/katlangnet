@@ -115,7 +115,7 @@ theorem owner_success_publishes (request : ZeroArgPropertyRequest) (counted : Co
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hmiss]
   simp only [hnot, Bool.false_eq_true, ite_false, EvalM.bind_runState, set_runState]
-  rw [evalAttempt_runState_of_complete _ _ t (.ok counted) hrun rfl]
+  rw [evalAttempt_runState_of_complete _ _ t (.ok counted) hrun]
   rfl
 
 /-- **A failed owner publishes nothing for its key**: when an owning request's calculation
@@ -126,7 +126,6 @@ theorem owner_failure_publishes_nothing (request : ZeroArgPropertyRequest) (e : 
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
     (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
     (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
-    (hcomplete : (Except.error e : Except Error CountedResult).isIncomplete = false)
     (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
       (markedAt (keyAt k owner binding a ctx env s) s) = (.error e, t)) :
     (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
@@ -134,8 +133,24 @@ theorem owner_failure_publishes_nothing (request : ZeroArgPropertyRequest) (e : 
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hmiss]
   simp only [hnot, Bool.false_eq_true, ite_false, EvalM.bind_runState, set_runState]
-  rw [evalAttempt_runState_of_complete _ _ t (.error e) hrun hcomplete]
+  rw [evalAttempt_runState_of_complete _ _ t (.error e) hrun]
   rfl
+
+/-- **An incomplete owner publishes nothing and restores nothing**: when an owning request's
+    calculation is incomplete (exit state `t`), the request is incomplete in that very state. The
+    probe captures no outcome, so neither the owner set's restoration nor a cache insertion runs. -/
+theorem owner_incomplete_publishes_nothing (request : ZeroArgPropertyRequest) (t : EvalState)
+    (hc : isCacheableZeroArgPropertyAlgorithm a = true)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
+    (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
+      (markedAt (keyAt k owner binding a ctx env s) s) = (.incomplete, t)) :
+    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
+      (.incomplete, t) := by
+  simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
+  rw [hmiss]
+  simp only [hnot, Bool.false_eq_true, ite_false, EvalM.bind_runState, set_runState]
+  rw [evalAttempt_runState_of_incomplete _ _ t hrun]
 
 end Steps
 

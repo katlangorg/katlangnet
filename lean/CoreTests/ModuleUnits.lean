@@ -35,7 +35,7 @@ def shadowingSite (module : Algorithm) : KatLang.Expr :=
 def evaluatesTo (e : KatLang.Expr) (expected : Result) : Bool :=
   match runResult e with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 -- H-P: the module reads the prelude's `sum`, whatever the site shadows; the inline text reads
 -- the site's (its definition site) — the one difference the mark makes.
@@ -66,7 +66,7 @@ def baseSite : KatLang.Expr :=
 def failsUnknown (e : KatLang.Expr) (name : String) : Bool :=
   match runResult e with
   | .error err => innermostIsUnknownName name err
-  | .ok _ => false
+  | _ => false
 
 #guard failsUnknown baseSite "Base"
 
@@ -92,7 +92,7 @@ def repeatedCallable (a b : Algorithm) : KatLang.Expr :=
 -- … while two declarations (two canonical URLs, however equal their bytes) are two callables.
 #guard match runResult (repeatedCallable (fiveModule 0) (fiveModule 1)) with
   | .error err => innermostIsTypeMismatch "Repeated bind equality requires the same callable identity" err
-  | .ok _ => false
+  | _ => false
 
 -- … and one open provider (Q-19 D-I), while two declarations are two.
 def openTwoHolders (a b : Algorithm) : KatLang.Expr :=
@@ -103,7 +103,7 @@ def openTwoHolders (a b : Algorithm) : KatLang.Expr :=
 def ambiguousX (e : KatLang.Expr) : Bool :=
   match runResult e with
   | .error err => innermostAmbiguity err
-  | .ok _ => false
+  | _ => false
 where
   innermostAmbiguity : Error -> Bool
     | .withContext _ inner => innermostAmbiguity inner
@@ -124,12 +124,12 @@ def aliasBody : Algorithm :=
 def validates (a : Algorithm) : Bool :=
   match KatLang.runEvalM (KatLang.validateExplicitParamOutputInvariant a) with
   | .ok _ => true
-  | .error _ => false
+  | _ => false
 
 #guard validates (alg [] [] [helperAlias, privateProp "M" (aliasBody.withDeclarationId (some (.module 0)))] [.num 1])
 #guard match KatLang.runEvalM (KatLang.validateExplicitParamOutputInvariant
     (alg [] [] [helperAlias, privateProp "M" aliasBody] [.num 1])) with
   | .error err => innermostIsIllegalInEval KatLang.aliasCycleMessage err
-  | .ok _ => false
+  | _ => false
 
 end KatLangTests.ModuleUnits

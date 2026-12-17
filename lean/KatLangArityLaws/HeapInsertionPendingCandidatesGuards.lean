@@ -36,17 +36,17 @@ def args : List ResolvedArgumentAlgorithm :=
 
 def metadataOf (b : Builtin) : SequenceBuiltinMetadata := (sequenceBuiltinMetadata? b).getD {}
 
-def produced (b : Builtin) : Except Error BoundSequenceBuiltinArguments × EvalState :=
+def produced (b : Builtin) : EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (bindSequenceBuiltinArguments b (metadataOf b) args EvalCtx.empty).runState runState
 
-def planned (ι : Insertion) (b : Builtin) : Except Error BoundSequenceBuiltinArguments × EvalState :=
+def planned (ι : Insertion) (b : Builtin) : EvalOutcome BoundSequenceBuiltinArguments × EvalState :=
   (bindSequenceBuiltinArguments b (metadataOf b) (args.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)).runState (embed ι runState)
 
 /-- The per-body insertion equation of the binder's call on `runState` under `table`, and the relation at the final
     states. -/
 def insertedRun (ι : Insertion) (b : Builtin)
     (table : Site → BoundSequenceBuiltinArguments → BoundSequenceBuiltinArguments) : Bool :=
-  reprStr (planned ι b) == reprStr (shiftExcept (table ι.site) (produced b).1, embed ι (produced b).2) &&
+  reprStr (planned ι b) == reprStr (shiftOutcome (table ι.site) (produced b).1, embed ι (produced b).2) &&
     insertedB ι (planned ι b).2 (produced b).2
 
 def lazyStages : List Builtin := [.mapBuiltin, .filterBuiltin, .takeBuiltin]

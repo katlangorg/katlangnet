@@ -386,13 +386,13 @@ theorem calleeName_spec {P : Array NeedCell → Prop} {a : Nat} :
 theorem reify_spec {P : Array NeedCell → Prop} {a : Nat} :
     SoundI P (NeedPlan.reify a) (fun r h => r.plan < h.size) := by
   intro _ s vs _
-  have hrun : (NeedPlan.reify a).runState s = (NeedPlan.reifyResult s.needs a, s) := by
+  have hrun : (NeedPlan.reify a).runState s = (.ofExcept (NeedPlan.reifyResult s.needs a), s) := by
     unfold NeedPlan.reify
     rw [KatLang.CallPlan.bind_run, KatLang.CallPlan.get_run]
     exact KatLang.CallPlan.lift_run _ _
   rw [hrun]
   refine ⟨vs, Nat.le_refl _, fun x hx => ?_⟩
-  simp only at hx
+  replace hx := EvalOutcome.ofExcept_eq_ok.1 hx
   unfold NeedPlan.reifyResult at hx
   split at hx
   · rename_i shape hsh

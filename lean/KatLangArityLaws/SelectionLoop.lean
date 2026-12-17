@@ -242,6 +242,10 @@ theorem discover_ignores_after_limit (demand : Nat → EvalM CountedResult)
                       rw [discover_ignores_after_limit demand visit rest more (k + 1 - 1) s₃ _ tail ht
                         hlen']
                       rfl
+                    · rw [ht] at h; cases h
+                  · rw [hi] at h; cases h
+            · rw [hb] at h; cases h
+          · rw [hv] at h; cases h
 
 /-- **A PENDING LIST'S SELECTION DISCOVERS ONLY THE NECESSARY PREFIX.** The `.index` arm requests
     position `n` of a pending list by discovering up to `n + 1` accepted positions. Once a prefix
@@ -276,10 +280,10 @@ def observe {α : Type} [Repr α] (m : EvalM α) : String × Nat :=
   | (outcome, s) => (reprStr outcome, s.tickCounter)
 
 def okWith (xs : List Result) (word : Nat) : String × Nat :=
-  (reprStr (Except.ok xs : Except Error (List Result)), word)
+  (reprStr (EvalOutcome.ok xs), word)
 
 def failsWith (e : Error) (word : Nat) : String × Nat :=
-  (reprStr (Except.error e : Except Error (List Result)), word)
+  (reprStr (EvalOutcome.error e : EvalOutcome (List Result)), word)
 
 def notANumber : Error := Error.typeMismatch "Expected a number, got a Boolean value"
 

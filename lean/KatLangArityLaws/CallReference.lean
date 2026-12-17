@@ -134,8 +134,9 @@ theorem adapter_value (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
     ((NeedDemand.step ev route demand b).runState s).1 = .ok (.callRef a, 1) := by
   have := KatLang.NeedControl.Memo.suspended_retains_state ev route demand b s
     { s with needs := s.needs.modify b (fun c => { c with state := .evaluating }) }
-    (adapterCell a) (.ok (.callRef a, 1)) h rfl rfl rfl
+    (adapterCell a) (.ok (.callRef a, 1)) h rfl rfl
   rw [this]
+  rfl
 
 /-- References are equal values iff they denote the same need address (the plan identity); the
     language's `==` on them is the derived structural comparison of that address (guards). -/
@@ -209,7 +210,8 @@ theorem meta_occurrence_events (k : NeedCapabilities EvalM) (name : Ident) (addr
     oneEvents k (.metaRef name) address repeated bound family s =
       match runEval (k.reference address) s with
       | (.ok adapter, _) => [.reference address adapter]
-      | (.error _, _) => [] := by
+      | (.error _, _) => []
+      | (.incomplete, _) => [] := by
   have hr' : name ∉ repeated := by simpa using hr
   rcases h1 : runEval (k.reference address) s with ⟨_ | adapter, s1⟩ <;>
     simp [oneEvents, h1, nameEvents, hr']
@@ -246,9 +248,12 @@ theorem bindingRefusal_invocationRefusal (name : Ident) :
     NeedPlan.bindingRefusal name NeedPlan.invocationRefusal = NeedPlan.invocationRefusal := by
   simp [NeedPlan.bindingRefusal, NeedPlan.invocationRefusal, NeedPlan.metaRefusalDescription]
 
-/-- The R7 incomplete outcome is never framed. -/
-theorem bindingRefusal_incomplete (name : Ident) :
-    NeedPlan.bindingRefusal name .fuelExhausted = .fuelExhausted := rfl
+/-- An incomplete capture is never framed: it is no `Error` for `NeedPlan.bindingRefusal` to map, so
+    the binder's META arm passes it on with the capture's state. -/
+theorem bindingRefusal_incomplete (name : Ident) (capture : EvalM Nat) (s t : EvalState)
+    (h : capture.runState s = (.incomplete, t)) :
+    (NeedBinder.captureMeta name capture).runState s = (.incomplete, t) := by
+  rw [NeedBinder.captureMeta_runState, h]
 
 /-- Any error that is not a `notAnAlgorithm` passes unchanged. -/
 theorem bindingRefusal_not_notAnAlgorithm (name : Ident) (e : Error)

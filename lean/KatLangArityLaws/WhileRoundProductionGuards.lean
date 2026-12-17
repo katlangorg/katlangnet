@@ -31,7 +31,7 @@ def readyRowSupplies (row : Expr) (out : CountedResult) (expected : List Result)
     let cell ← readyNeed out
     formOutputRow { callStack := [], needEnv := [("x", cell)] } [] row : EvalM _).runState EvalState.empty |>.1 with
   | .ok items => items == expected
-  | .error _ => false
+  | _ => false
 
 #guard readyRowSupplies (.param "x") (.sequenceValue [.atom 7, .bool true], 2)
   [.atom 7, .bool true]
@@ -48,17 +48,17 @@ def countStep : Algorithm := alg ["x"] [] [] [sub1 (.param "x"), gt (.param "x")
 /-- ONE production round of `step` over one Ready state cell holding `n`, bound by the ordinary
     binder context (`needBindingContext`), from the empty state. -/
 def roundOf (read : Algorithm → EvalCtx → ValEnv → EvalM (Option (List Result))) (step : Algorithm)
-    (n : Int) : Except Error (Option (List Result)) × EvalState :=
+    (n : Int) : EvalOutcome (Option (List Result)) × EvalState :=
   (do
     let cell ← readyNeed (.atom n, 1)
     let next ← needBindingContext { callStack := [preludeAlg] } [("x", cell)]
     read step next [] : EvalM _).runState EvalState.empty
 
-def isNext (expected : List Result) : Except Error (Option (List Result)) → Bool
+def isNext (expected : List Result) : EvalOutcome (Option (List Result)) → Bool
   | .ok (some xs) => xs == expected
   | _ => false
 
-def isStop : Except Error (Option (List Result)) → Bool
+def isStop : EvalOutcome (Option (List Result)) → Bool
   | .ok none => true
   | _ => false
 
@@ -94,7 +94,7 @@ def reenteringRound (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM (Opti
 
 -- `whileVerdictSlots_entered`, executed: production equals `conditionFirst` over the production
 -- row formation in the ONE entered context, from the entered state.
-def enteredSide (n : Int) : Except Error (Option (List Result)) × EvalState :=
+def enteredSide (n : Int) : EvalOutcome (Option (List Result)) × EvalState :=
   (do
     let cell ← readyNeed (.atom n, 1)
     let next ← needBindingContext { callStack := [preludeAlg] } [("x", cell)]
@@ -112,7 +112,7 @@ def enteredSide (n : Int) : Except Error (Option (List Result)) × EvalState :=
 
 def noOutputStep : Algorithm := alg ["x"] [] [] []
 
-def failsWith (check : Error → Bool) : Except Error (Option (List Result)) → Bool
+def failsWith (check : Error → Bool) : EvalOutcome (Option (List Result)) → Bool
   | .error e => check e
   | _ => false
 
@@ -131,13 +131,13 @@ def famStep : Algorithm :=
     ⟨.litInt 0, alg [] [] [] [.num 0, .boolLiteral false]⟩,
     ⟨.bind "n", alg [] [] [] [sub1 (.param "n"), gt (.param "n") 0]⟩]
 
-def famRound (n : Int) : Except Error (Option (List Result)) × EvalState :=
+def famRound (n : Int) : EvalOutcome (Option (List Result)) × EvalState :=
   (do
     let cell ← readyNeed (.atom n, 1)
     runNeedWhileRound famStep { callStack := [preludeAlg] } [] [(cell, none)] "Fam" : EvalM _).runState EvalState.empty
 
 /-- NEGATIVE CONTROL: dispatch the family AGAIN for the transitions (a second selected body). -/
-def famRedispatch (n : Int) : Except Error (Option (List Result)) × EvalState :=
+def famRedispatch (n : Int) : EvalOutcome (Option (List Result)) × EvalState :=
   (do
     let cell ← readyNeed (.atom n, 1)
     let ctx : EvalCtx := { callStack := [preludeAlg] }
@@ -168,7 +168,7 @@ def famLocalStep : Algorithm :=
         (alg [] [] [] [sub1 (.param "x")])]
       [.binary .add (.resolve "Q") (.num 0), gt (.resolve "Q") 0]⟩]
 
-def famLocalRound (n : Int) : Except Error (Option (List Result)) × EvalState :=
+def famLocalRound (n : Int) : EvalOutcome (Option (List Result)) × EvalState :=
   (do
     let cell ← readyNeed (.atom n, 1)
     runNeedWhileRound famLocalStep { callStack := [preludeAlg] } [] [(cell, none)] "FamLocal" :
@@ -176,7 +176,7 @@ def famLocalRound (n : Int) : Except Error (Option (List Result)) × EvalState :
 
 /-- NEGATIVE CONTROL: select ONCE, then re-enter that very selected body between discovery
     and transitions (`reenteringRound`); there is no second family dispatch here. -/
-def famBodyReentry (n : Int) : Except Error (Option (List Result)) × EvalState :=
+def famBodyReentry (n : Int) : EvalOutcome (Option (List Result)) × EvalState :=
   (do
     let cell ← readyNeed (.atom n, 1)
     let (body, next, values) ← selectNeedFamilyBranch bindingChannels famLocalStep [cell]
@@ -223,11 +223,13 @@ def program (rows : List Expr) : Expr :=
     privateProp "Dv" (alg ["x"] [] [] [.binary .div (.num 10) (sub1 (.param "x")), gt fx (-1)])
   ] rows)
 
-def run (rows : List Expr) : Except Error Result × EvalState :=
+def run (rows : List Expr) : EvalOutcome Result × EvalState :=
   (runResultM (program rows)).runState EvalState.empty
 
 def cells (rows : List Expr) : Nat := (run rows).2.needs.size
-def entries (rows : List Expr) : Nat := (run rows).2.zeroArgPropertyCache.length
+def entries (rows : List Expr) : Option Nat :=
+  let (outcome, state) := run rows
+  outcome.completed?.map fun _ => state.zeroArgPropertyCache.length
 
 def innermostDivByZero : Error → Bool
   | .withContext _ inner => innermostDivByZero inner
@@ -244,12 +246,12 @@ def okValue (rows : List Expr) (expected : Result) : Bool :=
 -- 2 (Q = 1, false) and returns 2 — a stale cross-round value could not stop there.
 #guard okValue [whileOf "Sq" [.num 4]] (.atom 2)
 -- One published entry per round (three distinct owner contexts) ...
-#guard entries [whileOf "Sq" [.num 4]] == 3
+#guard entries [whileOf "Sq" [.num 4]] == some 3
 -- ... and the explicit fresh calls `Q()` never READ an entry: the first of each round is Q's
 -- owning zero-supply invocation in that round's owner context and establishes one entry per round
 -- (CACHE-PUB-1; formerly none) ...
 #guard okValue [whileOf "Sx" [.num 4]] (.atom 2)
-#guard entries [whileOf "Sx" [.num 4]] == 3
+#guard entries [whileOf "Sx" [.num 4]] == some 3
 -- ... but each still evaluates `F(x + 0)` again in every accepted transition: exactly one more
 -- argument cell per accepted round (two), which is what the shared bare read saves.
 #guard cells [whileOf "Sx" [.num 4]] == cells [whileOf "Sq" [.num 4]] + 2

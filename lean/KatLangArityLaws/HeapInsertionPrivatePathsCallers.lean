@@ -116,13 +116,13 @@ theorem applyComparison_shift (op : ComparisonOp) (l r : Expr) (σ : Site) (a b 
 /-! ## 2. The kit: computations that ignore the state -/
 
 /-- A computation that returns the same outcome from every state and preserves its entry state. -/
-def Const {α : Type} (m : EvalM α) (o : Except Error α) : Prop := ∀ s, m.runState s = (o, s)
+def Const {α : Type} (m : EvalM α) (o : EvalOutcome α) : Prop := ∀ s, m.runState s = (o, s)
 
 theorem const_pure {α : Type} (a : α) : Const (pure a : EvalM α) (.ok a) := fun _ => rfl
 
 theorem const_error {α : Type} (e : Error) : Const (EvalM.error e : EvalM α) (.error e) := fun _ => rfl
 
-theorem const_bind_ok {α β : Type} {m : EvalM α} {k : α → EvalM β} {a : α} {o : Except Error β}
+theorem const_bind_ok {α β : Type} {m : EvalM α} {k : α → EvalM β} {a : α} {o : EvalOutcome β}
     (hm : Const m (.ok a)) (hk : Const (k a) o) : Const (m >>= k) o := by
   intro s
   rw [EvalM.bind_runState, hm s]
@@ -133,36 +133,30 @@ theorem const_bind_error {α β : Type} {m : EvalM α} {k : α → EvalM β} {e 
   intro s
   rw [EvalM.bind_runState, hm s]
 
-theorem const_withCtx {α : Type} (c : String) {m : EvalM α} {o : Except Error α} (hm : Const m o)
-    (hinc : o ≠ .error .fuelExhausted) :
-    Const (withCtx c m) (match o with | .ok a => .ok a | .error e => .error (Error.withContext c e)) := by
+theorem const_withCtx {α : Type} (c : String) {m : EvalM α} {o : EvalOutcome α} (hm : Const m o) :
+    Const (withCtx c m) (match o with
+      | .ok a => .ok a
+      | .error e => .error (Error.withContext c e)
+      | .incomplete => .incomplete) := by
   intro s
   unfold withCtx
   rw [EvalM.bind_runState, HeapInsertionBinderExits.evalAttempt_run, hm s]
-  cases o with
-  | ok a => rfl
-  | error e =>
-    have : (Except.error e : Except Error α).isIncomplete = false :=
-      HeapInsertionBinderExits.isIncomplete_eq_false hinc
-    simp only [this, Bool.false_eq_true, ↓reduceIte]
-    rfl
+  cases o <;> rfl
 
 /-- A state-blind computation run on both sides is its own simulation over private paths, records unchanged. -/
 theorem pathSim_const {α : Type} {G : List PathCell → EvalState → Prop} (ι : Insertion) {m : EvalM α}
-    {o : Except Error α} (hm : Const m o) : PathSim G G ι id m m := by
+    {o : EvalOutcome α} (hm : Const m o) : PathSim G G ι id m m := by
   intro S s hs
   rw [hm, hm]
   exact ⟨Iff.rfl, fun _ => ⟨S, Grows.refl _ _, Nat.le_refl _, hs, by cases o <;> rfl⟩⟩
 
 theorem requireNumericComparisonOperand_const (op : ComparisonOp) (side : String) (v : Result) :
-    ∃ o, o ≠ .error .fuelExhausted ∧ Const (requireNumericComparisonOperand op side v) o := by
+    ∃ o, o ≠ .incomplete ∧ Const (requireNumericComparisonOperand op side v) o := by
   unfold requireNumericComparisonOperand requireNumericScalarOperandOf
   cases v.asInt? with
   | some n => exact ⟨.ok n, nofun, const_pure n⟩
   | none =>
-    refine ⟨.error (Error.typeMismatch _), fun h => ?_, const_error _⟩
-    injection h with h
-    cases h
+    exact ⟨.error (Error.typeMismatch _), nofun, const_error _⟩
 
 theorem applyComparison_const (op : ComparisonOp) (l r : Expr) (a b : Result) :
     ∃ o, Const (applyComparison op l r a b) o := by
@@ -177,13 +171,15 @@ theorem applyComparison_const (op : ComparisonOp) (l r : Expr) (a b : Result) :
     · obtain ⟨oa, hna, ha⟩ := requireNumericComparisonOperand_const op "left" _
       obtain ⟨ob, hnb, hb⟩ := requireNumericComparisonOperand_const op "right" _
       cases oa with
-      | error e => exact ⟨_, const_bind_error (const_withCtx _ ha hna)⟩
+      | error e => exact ⟨_, const_bind_error (const_withCtx _ ha)⟩
+      | incomplete => exact absurd rfl hna
       | ok x =>
         cases ob with
-        | error e => exact ⟨_, const_bind_ok (const_withCtx _ ha hna) (const_bind_error (const_withCtx _ hb hnb))⟩
+        | error e => exact ⟨_, const_bind_ok (const_withCtx _ ha) (const_bind_error (const_withCtx _ hb))⟩
+        | incomplete => exact absurd rfl hnb
         | ok y =>
-          exact ⟨_, const_bind_ok (const_withCtx _ ha hna)
-            (const_bind_ok (const_withCtx _ hb hnb) (const_pure _))⟩
+          exact ⟨_, const_bind_ok (const_withCtx _ ha)
+            (const_bind_ok (const_withCtx _ hb) (const_pure _))⟩
 
 /-- A state-blind computation's outcome is its outcome from any one state. -/
 theorem const_canonical {α : Type} {m : EvalM α} (h : ∃ o, Const m o) : Const m ((m.runState EvalState.empty).1) := by
@@ -458,7 +454,7 @@ def Step.production {c c' : EvalCall} {f : c.Ret → c'.Ret}
   sound K S s h := replyAt_production (m.sound K S s h)
 
 /-- A state-blind computation run on both sides: no recursive premise. -/
-def constStep {α : Type} {m : EvalM α} {o : Except Error α} (hm : Const m o) : Step ι id m m where
+def constStep {α : Type} {m : EvalM α} {o : EvalOutcome α} (hm : Const m o) : Step ι id m m where
   needs K S s := PathsFrame ι S s ∧ ∀ a, o = .ok a → K a S s
   sound K S s h := by
     unfold ReplyAt

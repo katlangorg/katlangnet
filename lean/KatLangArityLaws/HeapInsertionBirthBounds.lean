@@ -52,7 +52,7 @@ private theorem fallback_not_born (n : Nat) : ¬ HeapInsertionProbeSettles.Cells
 
 open Classical in
 private noncomputable def restrictOracle (rec : EvalRec) : EvalRec := fun c =>
-  ⟨fun s => if bornContract.Pre c s then (rec c).runState s else (.error .fuelExhausted, s)⟩
+  ⟨fun s => if bornContract.Pre c s then (rec c).runState s else (.incomplete, s)⟩
 
 /-- Recursive calls in the bound proof require a reached state and bounded scope data. The
     address argument of the request is supplied separately by the E-5 dialogue. -/

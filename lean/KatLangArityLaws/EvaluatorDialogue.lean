@@ -48,7 +48,7 @@ elab "without_info_trees " tac:tacticSeq : tactic => withEnableInfoTree false (e
 
 noncomputable section
 
-abbrev Answer (α : Type) := Except Error α × EvalState
+abbrev Answer (α : Type) := EvalOutcome α × EvalState
 
 /-- A body may return, or ask for one recursive answer in a specified state. Its next
     request can depend on that answer. An incomplete answer has no continuation. -/
@@ -60,14 +60,14 @@ def Dialogue.run (rec : EvalRec) : Dialogue α → Answer α
   | .done r => r
   | .ask c s k =>
       let r := (rec c).runState s
-      if r.1.isIncomplete then (.error .fuelExhausted, r.2) else (k r).run rec
+      if r.1.isIncomplete then (.incomplete, r.2) else (k r).run rec
 
 def Dialogue.after (f : Answer α → Dialogue β) : Dialogue α → Dialogue β
   | .done r => f r
   | .ask c s k => .ask c s (fun r => (k r).after f)
 
 theorem Dialogue.run_after {rec : EvalRec} (f : Answer α → Dialogue β)
-    (strict : ∀ s, (f (.error .fuelExhausted, s)).run rec = (.error .fuelExhausted, s))
+    (strict : ∀ s, (f (.incomplete, s)).run rec = (.incomplete, s))
     (d : Dialogue α) : (d.after f).run rec = (f (d.run rec)).run rec := by
   induction d with
   | done => rfl
@@ -87,7 +87,7 @@ def seq_ask (c : EvalCall) : Sequential (fun rec => rec c) := by
   refine ⟨.ask c s Dialogue.done, fun rec => ?_⟩
   simp only [Dialogue.run]
   split
-  · next h => exact Prod.ext (Except.isIncomplete_eq_true h).symm rfl
+  · next h => exact Prod.ext (EvalOutcome.isIncomplete_eq_true h).symm rfl
   · rfl
 
 /-- A handler for a completed ordinary answer; a recursive stop exits before the handler.
@@ -96,7 +96,7 @@ def seq_after (m : EvalRec → EvalM α) (h : Sequential m)
     (k : Answer α → EvalRec → EvalM β) (hk : ∀ r, Sequential (k r))
     (f : EvalRec → EvalM β)
     (eqn : ∀ rec s, (f rec).runState s = (k ((m rec).runState s) rec).runState s)
-    (strict : ∀ rec s t, (k (.error .fuelExhausted, t) rec).runState s = (.error .fuelExhausted, t)) :
+    (strict : ∀ rec s t, (k (.incomplete, t) rec).runState s = (.incomplete, t)) :
     Sequential f := by
   intro s
   let d := fun r => (hk r s).1
@@ -117,10 +117,12 @@ def seq_bind (m : EvalRec → EvalM α) (k : EvalRec → α → EvalM β)
   let next : Answer α → EvalRec → EvalM β := fun r rec => match r with
     | (.error e, t) => saved (.error e, t)
     | (.ok v, t) => atState (k rec v) t
+    | (.incomplete, t) => saved (.incomplete, t)
   apply seq_after m hm next
-  · rintro ⟨(_|v),t⟩
+  · rintro ⟨(_|v|_),t⟩
     · exact seq_const _
     · exact seq_atState _ (hk v) t
+    · exact seq_const _
   · intro rec s
     rw [EvalM.bind_runState]
     cases (m rec).runState s with | mk o t => cases o <;> rfl
@@ -128,30 +130,37 @@ def seq_bind (m : EvalRec → EvalM α) (k : EvalRec → α → EvalM β)
 
 def seq_attempt (m : EvalRec → EvalM α) (hm : Sequential m) :
     Sequential (fun rec => evalAttempt (m rec)) := by
-  let next : Answer α → EvalRec → EvalM (Except Error α) := fun r _ =>
-    saved (if r.1.isIncomplete then (.error .fuelExhausted, r.2) else (.ok r.1, r.2))
-  apply seq_after m hm next (fun _ => seq_const _)
-  · intros; rfl
+  let next : Answer α → EvalRec → EvalM (Except Error α) := fun r _ => match r with
+    | (.error e, t) => saved (.ok (.error e), t)
+    | (.ok v, t) => saved (.ok (.ok v), t)
+    | (.incomplete, t) => saved (.incomplete, t)
+  apply seq_after m hm next
+  · rintro ⟨(_|_|_),t⟩ <;> exact seq_const _
+  · intro rec s
+    unfold evalAttempt
+    dsimp only
+    rcases (m rec).runState s with ⟨(_|_|_), t⟩ <;> rfl
   · intros; rfl
 
 def seq_catch (m : EvalRec → EvalM α) (h : EvalRec → Error → EvalM α)
     (hm : Sequential m) (hh : ∀ e, Sequential (fun rec => h rec e)) :
     Sequential (fun rec => tryCatchThe Error (m rec) (h rec)) := by
   let next : Answer α → EvalRec → EvalM α := fun r rec => match r with
-    | (.error e, t) => if (Except.error e : Except Error Unit).isIncomplete then saved r else atState (h rec e) t
+    | (.error e, t) => atState (h rec e) t
     | (.ok _, _) => saved r
+    | (.incomplete, _) => saved r
   apply seq_after m hm next
-  · rintro ⟨(_|v),t⟩
-    · dsimp only [next]; split <;> first | exact seq_const _ | exact seq_atState _ (hh _) _
+  · rintro ⟨(_|v|_),t⟩
+    · exact seq_atState _ (hh _) _
+    · exact seq_const _
     · exact seq_const _
   · intro rec s
     change (match (m rec).runState s with
-      | (.error e, t) => if (Except.error e : Except Error Unit).isIncomplete then (Except.error e,t) else (h rec e).runState t
-      | (.ok v, t) => (.ok v, t)) = _
+      | (.error e, t) => (h rec e).runState t
+      | (.ok v, t) => (.ok v, t)
+      | (.incomplete, t) => (.incomplete, t)) = _
     cases (m rec).runState s with
-    | mk o t => cases o with
-                | error => dsimp only [next]; split <;> rfl
-                | ok => rfl
+    | mk o t => cases o <;> rfl
   · intros; rfl
 
 def seq_map (f : α → β) (m : EvalRec → EvalM α) (hm : Sequential m) :
@@ -175,7 +184,7 @@ def seq_dite (p : Prop) [Decidable p] (x : ∀ _ : p, EvalRec → EvalM α) (y :
 /-! ## Interpretation is monotone in the recursive oracle
 
 Oracles are ordered pointwise by `EvalM.Approx`: at every entry state the lower answer is THE
-incomplete outcome `(.error .fuelExhausted, {})` or equals the upper answer, outcome and final
+incomplete outcome `(.incomplete, {})` or equals the upper answer, outcome and final
 state. Every oracle is admitted, including one that returns an incomplete outcome with a retained
 state: `Dialogue.run` passes such an answer on with that exit state. -/
 
@@ -188,14 +197,14 @@ open Lean.Order
     state; equal incomplete answers, canonical or not, stop both runs with the same exit state; and
     equal completed answers continue both runs with the same reply. -/
 theorem Dialogue.run_approx {α : Type} {rec₁ rec₂ : EvalRec} (h : rec₁ ⊑ rec₂) (d : Dialogue α) :
-    d.run rec₁ = (.error .fuelExhausted, {}) ∨ d.run rec₁ = d.run rec₂ := by
+    d.run rec₁ = (.incomplete, {}) ∨ d.run rec₁ = d.run rec₂ := by
   induction d with
   | done => exact .inr rfl
   | ask c s k ih =>
     simp only [Dialogue.run]
     rcases h c s with hi | he
     · -- The lower answer is the canonical incomplete outcome.
-      have hi' : (rec₁ c).runState s = (.error .fuelExhausted, {}) := hi
+      have hi' : (rec₁ c).runState s = (.incomplete, {}) := hi
       left
       rw [hi']
       rfl
@@ -241,9 +250,9 @@ on the family or about a bound shared by requests or entry states. -/
     `p`'s answer from some index on, for every request `p` completes, then every run that completes
     over `p` is exactly the run over `q m` from some index on, outcome and exit state. -/
 theorem Dialogue.run_eventually {α : Type} (q : Nat → EvalRec) (p : EvalRec)
-    (hq : ∀ (c : EvalCall) (s : EvalState), ((p c).runState s).1 ≠ .error .fuelExhausted →
+    (hq : ∀ (c : EvalCall) (s : EvalState), ((p c).runState s).1 ≠ .incomplete →
       ∃ n, ∀ m ≥ n, (q m c).runState s = (p c).runState s)
-    (d : Dialogue α) (hc : (d.run p).1 ≠ .error .fuelExhausted) :
+    (d : Dialogue α) (hc : (d.run p).1 ≠ .incomplete) :
     ∃ n, ∀ m ≥ n, d.run (q m) = d.run p := by
   induction d with
   | done => exact ⟨0, fun _ _ => rfl⟩
@@ -255,7 +264,7 @@ theorem Dialogue.run_eventually {α : Type} (q : Nat → EvalRec) (p : EvalRec)
     · -- A completed answer, success or ordinary error: from the request's index on, the run over
       -- `q m` receives it, exit state included, and continues where the run over `p` does.
       simp [stop] at hc
-      have complete : ((p c).runState s).1 ≠ .error .fuelExhausted := by
+      have complete : ((p c).runState s).1 ≠ .incomplete := by
         intro h
         apply stop
         rw [h]
@@ -270,9 +279,9 @@ theorem Dialogue.run_eventually {α : Type} (q : Nat → EvalRec) (p : EvalRec)
     state it is the run of one dialogue, the same for every oracle (`Dialogue.run_eventually`). -/
 theorem Sequential.eventually {α : Type} {f : EvalRec → EvalM α} (hf : Sequential f)
     (q : Nat → EvalRec) (p : EvalRec)
-    (hq : ∀ (c : EvalCall) (s : EvalState), ((p c).runState s).1 ≠ .error .fuelExhausted →
+    (hq : ∀ (c : EvalCall) (s : EvalState), ((p c).runState s).1 ≠ .incomplete →
       ∃ n, ∀ m ≥ n, (q m c).runState s = (p c).runState s)
-    (s : EvalState) (hc : ((f p).runState s).1 ≠ .error .fuelExhausted) :
+    (s : EvalState) (hc : ((f p).runState s).1 ≠ .incomplete) :
     ∃ n, ∀ m ≥ n, (f (q m)).runState s = (f p).runState s := by
   obtain ⟨n, hn⟩ := Dialogue.run_eventually q p hq (hf s).1 (by rw [(hf s).2 p]; exact hc)
   exact ⟨n, fun m hm => ((hf s).2 (q m)).symm.trans ((hn m hm).trans ((hf s).2 p))⟩
@@ -549,12 +558,12 @@ theorem firstStop_append (stop : Stop) (xs ys : List Entry) :
 def History.truncate (h : History α) (stop : Stop) : History α :=
   match firstStop stop h.entries with
   | none => h
-  | some pre => ⟨pre, .error .fuelExhausted, {}⟩
+  | some pre => ⟨pre, .incomplete, {}⟩
 
 /-- Concatenate a completed child's trace with the continuation chosen by its actual answer.
     Ordinary errors are available to the body's handler. An incomplete child exits immediately. -/
 def History.continueWith (h : History α) (k : Answer α → History β) : History β :=
-  if h.answer.1.isIncomplete then ⟨h.entries, .error .fuelExhausted, h.answer.2⟩
+  if h.answer.1.isIncomplete then ⟨h.entries, .incomplete, h.answer.2⟩
   else let next := k h.answer; ⟨h.entries ++ next.entries, next.answer⟩
 
 theorem History.continueWith_truncate (h : History α) (k : Answer α → History β) (stop : Stop) :
@@ -563,7 +572,7 @@ theorem History.continueWith_truncate (h : History α) (k : Answer α → Histor
   cases h with | mk entries ans =>
     cases hc : firstStop stop entries with
     | some pre =>
-      cases hi : ans.1.isIncomplete <;> simp [truncate, continueWith, firstStop_append, hc, hi] <;> simp [Except.isIncomplete]
+      cases hi : ans.1.isIncomplete <;> simp [truncate, continueWith, firstStop_append, hc, hi] <;> simp [EvalOutcome.isIncomplete]
     | none =>
       cases hi : ans.1.isIncomplete <;> simp [truncate, continueWith, firstStop_append, hc, hi]
       cases firstStop stop (k ans).entries <;> rfl
@@ -592,10 +601,10 @@ theorem Dialogue.walk_truncate (d : Dialogue α) (child : (c : EvalCall) → Eva
     apply History.continueWith_truncate
 
 def History.enter (e : Entry) (h : History α) : History α :=
-  ⟨e :: h.entries, if h.answer.1.isIncomplete then (.error .fuelExhausted, {}) else h.answer⟩
+  ⟨e :: h.entries, if h.answer.1.isIncomplete then (.incomplete, {}) else h.answer⟩
 
 theorem History.truncate_enter (e : Entry) (h : History α) (stop : Stop) :
-    (h.enter e).truncate stop = if stop e.call e.state then ⟨[e], .error .fuelExhausted, {}⟩
+    (h.enter e).truncate stop = if stop e.call e.state then ⟨[e], .incomplete, {}⟩
       else (h.truncate stop).enter e := by
   unfold truncate enter
   cases hs : stop e.call e.state <;> simp only [firstStop, hs, Bool.false_eq_true, ↓reduceIte]
@@ -604,10 +613,10 @@ theorem History.truncate_enter (e : Entry) (h : History α) (stop : Stop) :
 /-- Run the actual body dialogue over the lower-fuel interpreter. A breakpoint exits at entry,
     before any of the body's requests. With the constant-false predicate this logs the ordinary run. -/
 noncomputable def history (stop : Stop) : (n : Nat) → (c : EvalCall) → EvalState → History c.Ret
-  | 0, _, _ => ⟨[], .error .fuelExhausted, {}⟩
+  | 0, _, _ => ⟨[], .incomplete, {}⟩
   | Nat.succ n, c, s =>
     let e : Entry := ⟨n + 1, c, s⟩
-    if stop c s then ⟨[e], .error .fuelExhausted, {}⟩
+    if stop c s then ⟨[e], .incomplete, {}⟩
     else ((body c s).walk (history stop n)).enter e
 
 /-- Every entry before the first matching call, in order, and that call itself. -/

@@ -88,7 +88,7 @@ def bodyAgrees (v : Result) (S S' : List PathCell) : Bool :=
   decide (Frame ins.base ins.plan s) && S.all (pathCellB s) && S.any (·.cell == 5) && S.all (·.cell != 4) &&
   S.all (fun r => resultMentions r.cell v == 0) &&
   S'.take S.length == S && (S'.drop S.length).all (fun r => decide (s.needs.size ≤ r.cell)) &&
-  reprStr q.1 == reprStr (Except.map (shiftCounted ins.site) p.1) &&
+  reprStr q.1 == reprStr (EvalOutcome.map (shiftCounted ins.site) p.1) &&
   insertedPathsB ins S' q.2 p.2 && !insertedB ins q.2 p.2
 
 /-- The entry records and the records after one nested allocation: the body's own path cell, and the nested
@@ -98,7 +98,7 @@ def grownRecords : List PathCell := [⟨5, []⟩, ⟨8, [2]⟩]
 
 -- A list, a pending list (verdict cell 3 read first) and a sequence over position B.
 #guard reprStr (stepRun (bodyState (.listValue [.deferred 2])) 4 5).1 ==
-  reprStr (Except.ok (Result.listValue [.listValue [.atom 9]], 1) : Except Error CountedResult)
+  reprStr (EvalOutcome.ok (Result.listValue [.listValue [.atom 9]], 1) : EvalOutcome CountedResult)
 #guard bodyAgrees (.listValue [.deferred 2]) entryRecords grownRecords
 #guard bodyAgrees (.pendingList [(2, 3)]) entryRecords grownRecords
 #guard bodyAgrees (.sequenceValue [.deferred 2, .atom 5]) entryRecords grownRecords
@@ -112,7 +112,7 @@ def bodyControl : Bool :=
   let s := bodyState (.listValue [.deferred 1])
   let p := stepRun s 4 5
   let q := stepRun (embedPaths ins entryRecords s) (ins.site.addr 4) (ins.site.addr 5)
-  reprStr q.1 == reprStr (Except.map (shiftCounted ins.site) p.1) &&
+  reprStr q.1 == reprStr (EvalOutcome.map (shiftCounted ins.site) p.1) &&
   insertedPathsB ins entryRecords q.2 p.2 && insertedB ins q.2 p.2
 
 #guard bodyControl
@@ -123,7 +123,7 @@ def rejectedPending : Bool :=
   let s := { before with needs := before.needs.modify 3 (fun _ => readyCell (.bool false)) }
   let p := stepRun s 4 5
   let q := stepRun (embedPaths ins entryRecords s) (ins.site.addr 4) (ins.site.addr 5)
-  reprStr p.1 == reprStr (Except.ok (Result.listValue [], 1) : Except Error CountedResult) &&
+  reprStr p.1 == reprStr (EvalOutcome.ok (Result.listValue [], 1) : EvalOutcome CountedResult) &&
     reprStr q.1 == reprStr p.1 && p.2.needs.size == s.needs.size &&
     reprStr p.2.needs[2]? == reprStr s.needs[2]? && insertedPathsB ins entryRecords q.2 p.2
 
@@ -145,10 +145,10 @@ def leakDiffers : Bool :=
   let q := stepRun (embedPaths ins leakRecords leakState) (ins.site.addr 3) (ins.site.addr 4)
   let d := stepRun (embedPaths ins [⟨4, []⟩] leakState) (ins.site.addr 3) (ins.site.addr 4)
   leakRecords.all (pathCellB leakState) &&
-  reprStr p.1 == reprStr (Except.ok (Result.listValue [pathValue [1]], 1) : Except Error CountedResult) &&
-  reprStr q.1 == reprStr (Except.ok (Result.listValue [pathValue [3]], 1) : Except Error CountedResult) &&
-  reprStr q.1 != reprStr (Except.map (shiftCounted ins.site) p.1) &&
-  reprStr d.1 == reprStr (Except.map (shiftCounted ins.site) p.1)
+  reprStr p.1 == reprStr (EvalOutcome.ok (Result.listValue [pathValue [1]], 1) : EvalOutcome CountedResult) &&
+  reprStr q.1 == reprStr (EvalOutcome.ok (Result.listValue [pathValue [3]], 1) : EvalOutcome CountedResult) &&
+  reprStr q.1 != reprStr (EvalOutcome.map (shiftCounted ins.site) p.1) &&
+  reprStr d.1 == reprStr (EvalOutcome.map (shiftCounted ins.site) p.1)
 
 #guard leakDiffers
 -- The path premise: an unrecorded path with a moved number makes the cycle checks differ.
@@ -224,7 +224,7 @@ end Cycle
 /-- info: 'KatLang.HeapInsertionPrivatePathsBody.pathRead_pathSim' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPrivatePathsBody.pathRead_pathSim
 
-/-- info: 'KatLang.HeapInsertionPrivatePathsBody.pathSim_discover' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'KatLang.HeapInsertionPrivatePathsBody.pathSim_discover' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPrivatePathsBody.pathSim_discover
 
 /-- info: 'KatLang.HeapInsertionPrivatePathsBridge.algorithm_core_bridge_paths' depends on axioms: [propext, Classical.choice, Quot.sound] -/

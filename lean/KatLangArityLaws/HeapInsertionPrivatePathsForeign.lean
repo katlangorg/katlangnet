@@ -169,7 +169,7 @@ theorem TrackedReply.replyAt {α β : Type} {past : List RunEvent} {f : α → �
     installed, and each new birth has its allocation premises. A successful answer meets the continuation. -/
 theorem TrackedReply.births {α β : Type} {past : List RunEvent} {f : α → β} {mp : EvalM β} {mo : EvalM α}
     {K : α → Domain} {S : List PathCell} {s : EvalState} (h : TrackedReply entry ι f mp mo K S s)
-    (hp : RunHistory entry past S s) (hn : (mo.runState s).1 ≠ .error .fuelExhausted) :
+    (hp : RunHistory entry past S s) (hn : (mo.runState s).1 ≠ .incomplete) :
     ∃ R more, RunHistory entry (more ++ past) R (mo.runState s).2 ∧ R = S ++ recordsOf more ∧
       Hidden R (mo.runState s).2 ∧ (∀ r ∈ R, Installed (mo.runState s).2 r) ∧
       (∀ r ∈ recordsOf more, ∃ before v,
@@ -221,8 +221,8 @@ theorem demand_trackedReply_sound (a : Nat) {K : CountedResult → Domain} {S : 
 
 /-- A reply whose two runs are known exactly. -/
 theorem replyIn_exact {α β : Type} {X : Domain} {f : α → β} {mp : EvalM β} {mo : EvalM α} {K : α → Domain}
-    {S : List PathCell} {s : EvalState} (o : Except Error α) (R : List PathCell) (t : EvalState)
-    (ho : mo.runState s = (o, t)) (hp : mp.runState (embedPaths ι S s) = (Except.map f o, embedPaths ι R t))
+    {S : List PathCell} {s : EvalState} (o : EvalOutcome α) (R : List PathCell) (t : EvalState)
+    (ho : mo.runState s = (o, t)) (hp : mp.runState (embedPaths ι S s) = (EvalOutcome.map f o, embedPaths ι R t))
     (hg : Grows s.needs.size S R) (hz : s.needs.size ≤ t.needs.size) (hf : PathsFrame ι R t) (hx : X R t)
     (hk : ∀ a, o = .ok a → K a R t) : ReplyIn X ι f mp mo K S s := by
   unfold ReplyIn
@@ -231,6 +231,7 @@ theorem replyIn_exact {α β : Type} {X : Domain} {f : α → β} {mp : EvalM β
   cases o with
   | ok a => exact ⟨nofun, nofun⟩
   | error e => exact HeapInsertionBinderExits.error_fuel_iff (α := β) (β := α) e
+  | incomplete => exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 end TrackedReplies
 
@@ -280,13 +281,13 @@ theorem demand_completed_tracked {a : Nat} {c : NeedCell} {o : Except Error Coun
   intro past hp
   have hb : ι.base ≤ s.needs.size := hf.1.2.1
   refine replyIn_production (c := .demandNeedRecursive a) (c' := .demandNeedRecursive (ι.site.addr a)) ?_
-  refine replyIn_exact o S s ?_ ?_ (Grows.refl _ _) (Nat.le_refl _) hf ⟨[], hp⟩
-    (fun v hv => ⟨hpriv v hv, hk v hv⟩)
+  refine replyIn_exact (.ofExcept o) S s ?_ ?_ (Grows.refl _ _) (Nat.le_refl _) hf ⟨[], hp⟩
+    (fun v hv => ⟨hpriv v (EvalOutcome.ofExcept_eq_ok.1 hv), hk v (EvalOutcome.ofExcept_eq_ok.1 hv)⟩)
   · rw [evalStep_demandNeedRecursive]
     exact NeedControl.Memo.completed_sticky _ _ _ a s c o hc hst
   · rw [evalStep_demandNeedRecursive, NeedControl.Memo.completed_sticky _ _ _ _ _ (embedCell ι a c)
       (shiftExcept (shiftCounted ι.site) o) (embedPaths_cell hb hc hno)
-      (by rw [PlanAlgorithmBridge.embedCell_state, hst]; rfl), PlanAlgorithmBridge.shiftExcept_eq_map]
+      (by rw [PlanAlgorithmBridge.embedCell_state, hst]; rfl), PlanAlgorithmBridge.shiftExcept_eq_map, HeapInsertionPrivatePathsRun.map_ofExcept]
 
 /-- **AN EVALUATING CELL** is the cycle on both sides and changes nothing. -/
 theorem demand_evaluating_tracked {a : Nat} {c : NeedCell} {K : CountedResult → Domain} {S : List PathCell}
@@ -345,7 +346,7 @@ theorem body_ready_tracked {a : Nat} {v : CountedResult} (hnd : ∀ p, v.1 ≠ .
   have ho : (bodyAt a (.ready (r, n))).runState u = (.ok (r, n), u) := by
     cases r <;> first | exact absurd rfl (hnd _) | rfl
   have hp' : (bodyAt (ι.site.addr a) (shiftSuspension ι.site (.ready (r, n)))).runState (embedPaths ι S u) =
-      (Except.map (shiftCounted ι.site) (.ok (r, n)), embedPaths ι S u) := by
+      (EvalOutcome.map (shiftCounted ι.site) (.ok (r, n)), embedPaths ι S u) := by
     cases r <;> first | exact absurd rfl (hnd _) | rfl
   exact replyIn_exact (.ok (r, n)) S u ho hp' (Grows.refl _ _) (Nat.le_refl _) hf ⟨[], hp⟩
     (fun w e => by cases e; exact ⟨hpriv, hk⟩)
@@ -613,14 +614,13 @@ def bind {mp : EvalM β} {mo : EvalM α} {kp : β → EvalM δ} {ko : α → Eva
     simp only at hi hr
     cases o with
     | error e =>
-      by_cases he : e = .fuelExhausted
-      · subst e
-        obtain rfl := hi.2 rfl
-        exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
-      · obtain ⟨R, hg, hz, hf, hx', heq, _⟩ := hr (fun h => he (by injection h))
-        injection heq with he₁ he₂
-        subst p u
-        exact ⟨HeapInsertionBinderExits.error_fuel_iff e, fun _ => ⟨R, hg, hz, hf, hx', rfl, fun _ => nofun⟩⟩
+      obtain ⟨R, hg, hz, hf, hx', heq, _⟩ := hr nofun
+      injection heq with he₁ he₂
+      subst p u
+      exact ⟨HeapInsertionBinderExits.error_fuel_iff e, fun _ => ⟨R, hg, hz, hf, hx', rfl, fun _ => nofun⟩⟩
+    | incomplete =>
+      obtain rfl := hi.2 rfl
+      exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun h => absurd rfl h⟩
     | ok a =>
       obtain ⟨R, hg, hz, _, hx', heq, hk⟩ := hr nofun
       injection heq with he₁ he₂
@@ -904,7 +904,7 @@ open KatLang.VerdictProvenance (HoldsAt)
 variable {ι : Insertion} {entry : EvalState} {prior : List RunEvent}
 
 /-- A state-blind computation run on both sides, over the tracked domain. -/
-def constStepT {α : Type} {m : EvalM α} {o : Except Error α} (hm : Const m o) :
+def constStepT {α : Type} {m : EvalM α} {o : EvalOutcome α} (hm : Const m o) :
     StepIn (Tracked entry prior) ι id m m where
   needs K S s := PathsFrame ι S s ∧ ∀ a, o = .ok a → K a S s
   sound K S s hx h := replyIn_exact o S s (hm s) (by rw [hm (embedPaths ι S s)]; cases o <;> rfl) (Grows.refl _ _)
@@ -1049,7 +1049,7 @@ theorem algorithm_core_bridge_comparison_tracked (k : Nat) (a : Nat) (shape : Ne
       (algorithmProduction shape.ctxMsg (.comparison first links) shape.args shape.caller shape.values) x) :
     ∃ S more, Grows x.needs.size [] S ∧
       ((ordinaryCall productionPlanRoute a shape .algorithm).runState x).1 =
-        shiftExcept (shiftCounted (finalInsertion x a shape (.comparison first links)).site)
+        shiftOutcome (shiftCounted (finalInsertion x a shape (.comparison first links)).site)
           ((algorithmProduction shape.ctxMsg (.comparison first links) shape.args shape.caller shape.values).runState
             x).1 ∧
       InsertedPaths (finalInsertion x a shape (.comparison first links)) S

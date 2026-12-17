@@ -843,7 +843,8 @@ private theorem bsound_map {α β : Type} {P : EvalState → Prop} {m : EvalM α
   obtain ⟨v, g, r⟩ := hm s hs ps
   have run : (f <$> m).runState s = (match m.runState s with
       | (.ok a, next) => (.ok (f a), next)
-      | (.error e, next) => (.error e, next)) := CallPlan.map_run f m s
+      | (.error e, next) => (.error e, next)
+      | (.incomplete, next) => (.incomplete, next)) := CallPlan.map_run f m s
   rw [run]
   revert v g r
   rcases m.runState s with ⟨o, t⟩
@@ -851,14 +852,15 @@ private theorem bsound_map {α β : Type} {P : EvalState → Prop} {m : EvalM α
   cases o with
   | ok x => exact ⟨v, g, fun y hy => by cases hy; exact hq _ _ (r x rfl)⟩
   | error e => exact ⟨v, g, fun _ h => by cases h⟩
+  | incomplete => exact ⟨v, g, fun _ h => by cases h⟩
 
 /-- A recorded outcome read back: a success is the recorded value, in the same state. -/
 private theorem bsound_lift {α : Type} {P : EvalState → Prop} {Q : α → EvalState → Prop} (o : Except Error α)
     (h : ∀ x s, o = .ok x → P s → Q x s) : BSound P (liftM o : EvalM α) Q := by
   intro s hs ps
-  have run : (liftM o : EvalM α).runState s = (o, s) := CallPlan.lift_run o s
+  have run : (liftM o : EvalM α).runState s = (.ofExcept o, s) := CallPlan.lift_run o s
   rw [run]
-  exact ⟨hs, Grows.refl s, fun x hx => h x s hx ps⟩
+  exact ⟨hs, Grows.refl s, fun x hx => h x s (EvalOutcome.ofExcept_eq_ok.1 hx) ps⟩
 
 /-- A same-size cell write that keeps the suspension and stores a bounded identity, a bounded
     supply and data valid in the heap. -/
@@ -1110,10 +1112,13 @@ private theorem step_suspended (ev : Expr → EvalCtx → ValEnv → EvalM Count
     (demand : Nat → EvalM CountedResult) (a : Nat) (s : EvalState) (cell : NeedCell)
     (hc : s.needs[a]? = some cell) (hst : cell.state = .suspended) :
     (NeedDemand.step ev route demand a).runState s =
-      (let r := (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
-          { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) }
-       if r.1.isIncomplete then (.error .fuelExhausted, r.2)
-       else (r.1, { r.2 with needs := r.2.needs.modify a (fun c => { c with state := .completed r.1 }) })) := by
+      (match (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
+          { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } with
+       | (.incomplete, t) => (.incomplete, t)
+       | (.error e, t) =>
+         (.error e, { t with needs := t.needs.modify a (fun c => { c with state := .completed (.error e) }) })
+       | (.ok v, t) =>
+         (.ok v, { t with needs := t.needs.modify a (fun c => { c with state := .completed (.ok v) }) })) := by
   unfold NeedDemand.step
   rw [EvalM.bind_runState]
   simp only [CallPlan.get_run, hc, hst]
@@ -1122,13 +1127,7 @@ private theorem step_suspended (ev : Expr → EvalCtx → ValEnv → EvalM Count
   rw [EvalM.bind_runState, CallPlan.evalAttempt_run]
   rcases (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
       { s with needs := s.needs.modify a (fun cell => { cell with state := .evaluating }) } with ⟨o, t⟩
-  dsimp only
-  cases hi : o.isIncomplete
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [EvalM.bind_runState]
-    simp only [CallPlan.modify_run]
-    cases o <;> rfl
-  · rfl
+  cases o <;> rfl
 
 /-- **THE RECURSIVE VALUE DEMAND KEEPS THE COMBINED CONTRACT** (`EvalBody.demandNeedRecursive`, every address,
     every cell):
@@ -1146,7 +1145,7 @@ theorem demandNeedRecursive_keeps : bornContract.BodyAt (fun c => ∃ a, c = .de
   apply bodyAt_of_bounds
   rintro rec hr _ c s ⟨a, rfl⟩ hp
   have hs := hp.1
-  have unchanged (o : Except Error CountedResult) : BoundsPost (.demandNeedRecursive a) s (o, s) :=
+  have unchanged (o : EvalOutcome CountedResult) : BoundsPost (.demandNeedRecursive a) s (o, s) :=
     ⟨hs.born, hs.stored, Nat.le_refl _, fun _ _ => ⟨trivial, trivial⟩⟩
   show BoundsPost (.demandNeedRecursive a) s
     ((NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a).runState s)
@@ -1172,25 +1171,26 @@ theorem demandNeedRecursive_keeps : bornContract.BodyAt (fun c => ∃ a, c = .de
         AddressInvariant.SuspV.mono (by simp [Array.size_modify]) (hs.inv.cells a cell hc).susp
       obtain ⟨reached, grows, _⟩ := suspendedValue_bsound hr a cell.suspension _ marked
         ⟨valid, (hs.stored a cell hc).1⟩
-      dsimp only
-      split
-      · exact ⟨reached.born, reached.stored, grows.2, fun _ h => nomatch h⟩
-      · refine ⟨fun b stored hb => ?_, fun b stored hb => ?_, grows.2, fun _ _ => ⟨trivial, trivial⟩⟩
+      rcases hrun : (NeedDemand.suspendedValue (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a
+          cell.suspension).runState { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } with ⟨o, t⟩
+      rw [hrun] at reached grows
+      cases o with
+      | incomplete => exact ⟨reached.born, reached.stored, grows.2, fun _ h => nomatch h⟩
+      | ok _ | error _ =>
+        refine ⟨fun b stored hb => ?_, fun b stored hb => ?_, grows.2, fun _ _ => ⟨trivial, trivial⟩⟩
         all_goals
           change (Array.modify _ a _)[b]? = some stored at hb
           rw [CallPlan.modify_get] at hb
           split at hb
         · rename_i same
           subst same
-          cases found : (((NeedDemand.suspendedValue (rec.evalSuppliedAt a) rec.planRoute
-              rec.demandNeedRecursive a cell.suspension).runState _).2.needs[a]?) with
+          cases found : t.needs[a]? with
           | none => rw [found] at hb; cases hb
           | some before => rw [found] at hb; cases hb; exact reached.born a before found
         · exact reached.born b stored hb
         · rename_i same
           subst same
-          cases found : (((NeedDemand.suspendedValue (rec.evalSuppliedAt a) rec.planRoute
-              rec.demandNeedRecursive a cell.suspension).runState _).2.needs[a]?) with
+          cases found : t.needs[a]? with
           | none => rw [found] at hb; cases hb
           | some before => rw [found] at hb; cases hb; exact reached.stored a before found
         · exact reached.stored b stored hb
@@ -2498,6 +2498,7 @@ private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgProperty
             rw [EvalM.bind_runState, set_run']
             exact ⟨reached_fields v2 (inv_of_fields v2.inv rfl rfl rfl rfl) rfl rfl,
               gm.trans (g2.trans (grows_fields rfl rfl)), fun _ hx => by cases hx⟩
+        | incomplete => exact ⟨v2, gm.trans g2, fun _ hx => by cases hx⟩
   · exact plain
 
 /-- **THE ZERO-ARGUMENT PROPERTY ACCESS KEEPS THE COMBINED CONTRACT**

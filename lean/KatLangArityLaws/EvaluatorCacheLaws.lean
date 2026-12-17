@@ -115,6 +115,7 @@ theorem pres_bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     cases out with
     | error e => exact k
     | ok x => exact StateRel.trans k (hf x t)
+    | incomplete => exact k
 
 theorem pres_pure {α : Type} (a : α) : Preserves R (pure a : EvalM α) := fun s => StateRel.refl s
 theorem pres_get : Preserves R (get : EvalM EvalState) := fun s => StateRel.refl s
@@ -123,10 +124,12 @@ theorem pres_evalError {α : Type} (e : Error) : Preserves R (EvalM.error e : Ev
   fun s => StateRel.refl s
 theorem pres_throwOf {α : Type} (e : Error) : Preserves R (MonadExceptOf.throw e : EvalM α) :=
   fun s => StateRel.refl s
-theorem pres_raw_throw {α : Type} (e : Error) : Preserves R (⟨throw e⟩ : EvalM α) :=
+theorem pres_raw_throw {α : Type} (e : Error) : Preserves R (⟨fun s => (.error e, s)⟩ : EvalM α) :=
   fun s => StateRel.refl s
-theorem pres_raw_pure {α : Type} (a : α) : Preserves R (⟨pure a⟩ : EvalM α) :=
+theorem pres_raw_pure {α : Type} (a : α) : Preserves R (⟨fun s => (.ok a, s)⟩ : EvalM α) :=
   fun s => StateRel.refl s
+theorem pres_raw_ofExcept {α : Type} (o : Except Error α) : Preserves R (⟨fun s => (.ofExcept o, s)⟩ : EvalM α) := by
+  intro s; exact StateRel.refl s
 theorem pres_lift {α : Type} (o : Except Error α) : Preserves R (monadLift o : EvalM α) := by
   intro s; cases o <;> exact StateRel.refl s
 
@@ -138,14 +141,13 @@ theorem pres_attempt {α : Type} {m : EvalM α} (hm : Preserves R m) : Preserves
   intro s
   have k := hm s
   show R s ((match m.runState s with
-    | (result, nextState) =>
-      if result.isIncomplete then ((Except.error Error.fuelExhausted : Except Error (Except Error α)), nextState)
-      else (Except.ok result, nextState)) : Except Error (Except Error α) × EvalState).2
+    | (.ok value, next) => (.ok (.ok value), next)
+    | (.error err, next) => (.ok (.error err), next)
+    | (.incomplete, next) => (.incomplete, next)) : EvalOutcome (Except Error α) × EvalState).2
   revert k
   rcases m.runState s with ⟨r, t⟩
   intro k
-  dsimp only
-  split <;> exact k
+  cases r <;> exact k
 
 theorem pres_withCtx {α : Type} (c : String) {m : EvalM α} (hm : Preserves R m) :
     Preserves R (withCtx c m) := by
@@ -186,6 +188,7 @@ theorem PresAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → E
     cases out with
     | error e => exact hm
     | ok x => exact StateRel.trans hm (hf x t)
+    | incomplete => exact hm
 
 theorem PresAt.set {st t : EvalState} (h : R st t) : PresAt R st (set t : EvalM PUnit) := h
 
@@ -394,6 +397,7 @@ macro "pres_tac_base" : tactic => `(tactic| without_info_trees ((try pres_unfold
   | (with_reducible apply pres_throwOf)
   | (with_reducible apply pres_raw_throw)
   | (with_reducible apply pres_raw_pure)
+  | (with_reducible apply pres_raw_ofExcept)
   | (with_reducible apply pres_evalError)
   | (with_reducible apply pres_lift)
   | (with_reducible apply pres_mapM)
@@ -443,6 +447,7 @@ macro "pres_tac_alloc" : tactic => `(tactic| without_info_trees ((try pres_unfol
   | (with_reducible apply pres_throw)
   | (with_reducible apply pres_raw_throw)
   | (with_reducible apply pres_raw_pure)
+  | (with_reducible apply pres_raw_ofExcept)
   | (with_reducible apply pres_allocate)
   | (with_reducible apply pres_recordActivation)
   | split
@@ -531,7 +536,8 @@ theorem pres_aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx :
             enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
             supplyNeed target declaringCtx [] >>= fun address => pure address).runState s with
          | (.ok address, t) => { t with aliasCells := (aliasBindingCellKey wired ctx s, address) :: t.aliasCells }
-         | (.error _, t) => t) := by
+         | (.error _, t) => t
+         | (.incomplete, t) => t) := by
       simp only [aliasBindingCellRecordedForm, EvalM.bind_runState, hget, hl]
       rcases (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx).runState s
         with ⟨_ | rowCtx, t₀⟩
@@ -543,6 +549,9 @@ theorem pres_aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx :
           rcases (supplyNeed target declaringCtx []).runState t₁ with ⟨_ | address, t₂⟩
           · rfl
           · rfl
+          · rfl
+        · rfl
+      · rfl
     rw [hrun]
     rcases hr : ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
         enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
@@ -550,6 +559,7 @@ theorem pres_aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx :
       with ⟨_ | address, t⟩
     · rw [hr] at k; exact k
     · rw [hr] at k; exact WriteFrame.aliasAfter s t _ _ k hl
+    · rw [hr] at k; exact k
 
 end AliasWriter
 
@@ -574,6 +584,7 @@ macro "pres_tac_mid" : tactic => `(tactic| without_info_trees ((try pres_unfold_
   | (with_reducible apply pres_throwOf)
   | (with_reducible apply pres_raw_throw)
   | (with_reducible apply pres_raw_pure)
+  | (with_reducible apply pres_raw_ofExcept)
   | (with_reducible apply pres_allocate)
   | (with_reducible apply pres_bindParameters)
   | (with_reducible apply pres_recordActivation)
@@ -919,6 +930,7 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply pres_throwOf)
   | (with_reducible apply pres_raw_throw)
   | (with_reducible apply pres_raw_pure)
+  | (with_reducible apply pres_raw_ofExcept)
   | (with_reducible apply pres_allocate)
   | (with_reducible apply pres_bindParameters)
   | (with_reducible apply pres_recordActivation)
@@ -1582,17 +1594,18 @@ theorem set_runState (t s : EvalState) : (set t : EvalM PUnit).runState s = (.ok
 theorem pure_runState {α : Type} (a : α) (s : EvalState) : (pure a : EvalM α).runState s = (.ok a, s) := rfl
 theorem throw_runState {α : Type} (e : Error) (s : EvalState) : (throw e : EvalM α).runState s = (.error e, s) := rfl
 
-/-- The two outcomes of a probe: the incomplete outcome propagates, every completed outcome is
-    captured; the state is the probe's own exit state either way. -/
+/-- The two cases of a probe: an incomplete run propagates with no captured outcome, and every
+    completed outcome `c` is captured; the state is the probe's own exit state either way. -/
 theorem evalAttempt_cases {α : Type} (m : EvalM α) (t : EvalState) :
     ∃ o t', m.runState t = (o, t') ∧
-      (((evalAttempt m).runState t = (.error .fuelExhausted, t') ∧ o.isIncomplete = true) ∨
-       ((evalAttempt m).runState t = (.ok o, t') ∧ o.isIncomplete = false)) := by
+      (((evalAttempt m).runState t = (.incomplete, t') ∧ o = .incomplete) ∨
+       (∃ c : Except Error α, (evalAttempt m).runState t = (.ok c, t') ∧ o = .ofExcept c)) := by
   rcases hm : m.runState t with ⟨o, t'⟩
   refine ⟨o, t', rfl, ?_⟩
-  cases hi : o.isIncomplete
-  · exact .inr ⟨evalAttempt_runState_of_complete m t t' o hm hi, rfl⟩
-  · exact .inl ⟨by rw [Except.isIncomplete_eq_true hi] at hm; exact evalAttempt_runState_of_incomplete m t t' hm, rfl⟩
+  cases o with
+  | ok v => exact .inr ⟨.ok v, evalAttempt_runState_of_complete m t t' (.ok v) hm, rfl⟩
+  | error e => exact .inr ⟨.error e, evalAttempt_runState_of_complete m t t' (.error e) hm, rfl⟩
+  | incomplete => exact .inl ⟨evalAttempt_runState_of_incomplete m t t' hm, rfl⟩
 
 theorem cache_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKept (rec c))
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
@@ -1617,11 +1630,11 @@ theorem cache_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKep
           { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         rw [hm] at hk
-        rcases hc with ⟨hrun, _⟩ | ⟨hrun, _⟩
+        rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [hrun]; exact fun k v h => hk k v h
         · rw [hrun]
           simp only [get_runState]
-          cases o with
+          cases c with
           | ok counted =>
             simp only [EvalM.bind_runState, set_runState, pure_runState]
             exact fun k v h => lookup_insert_keep _ _ _ _ _ (hk k v h)
@@ -1681,7 +1694,7 @@ needs the per-body step only on completed outcomes. -/
 /-- Invariant transfer from a per-body step required only on COMPLETED outcomes. -/
 theorem invariant_transfer_completed (R : EvalState → EvalState → Prop) (hrefl : ∀ s, R s s)
     (hbody : ∀ rec : EvalRec, (∀ c, Preserves R (rec c)) → ∀ c s,
-      ((evalStep rec c).runState s).1 ≠ .error .fuelExhausted → R s ((evalStep rec c).runState s).2) :
+      ((evalStep rec c).runState s).1 ≠ .incomplete → R s ((evalStep rec c).runState s).2) :
     ∀ n c s, Completes (evalFuel n c) s → R s ((evalFuel n c).runState s).2 := by
   intro n
   induction n with
@@ -1696,7 +1709,7 @@ theorem invariant_transfer_completed (R : EvalState → EvalState → Prop) (hre
     have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
     have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne; exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
       rcases hstep with hi | he
@@ -1714,7 +1727,7 @@ theorem active_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveK
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState)
     (hne : ((EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).1
-      ≠ .error .fuelExhausted) :
+      ≠ .incomplete) :
     ActiveKept s ((EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).2 := by
   -- Both requests share the one owner discipline: their calculation (a read's demand or an
   -- invocation's fresh call) keeps the owner set, and an owner restores the set it found.
@@ -1735,12 +1748,12 @@ theorem active_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveK
           { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         have ha := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         rw [hm] at ha
-        rcases hc with ⟨hrun, _⟩ | ⟨hrun, _⟩
+        rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [hrun] at hz; subst hz
           intro h; exact absurd rfl h
         · rw [hrun] at hz; subst hz
           simp only [get_runState]
-          cases o with
+          cases c with
           | ok counted =>
             simp only [EvalM.bind_runState, set_runState, pure_runState]
             intro _; rfl
@@ -1756,7 +1769,7 @@ theorem active_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept
     (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState)
     (hne : ((EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).1
-      ≠ .error .fuelExhausted) :
+      ≠ .incomplete) :
     ActiveKept s ((EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).2 := by
   revert hne
   unfold EvalBody.evalZeroArgPropertyAccessCounted
@@ -1772,7 +1785,7 @@ theorem active_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept
     exact active_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request s
 
 theorem active_body_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (rec c)) (c : EvalCall)
-    (s : EvalState) (hne : ((evalStep rec c).runState s).1 ≠ .error .fuelExhausted) :
+    (s : EvalState) (hne : ((evalStep rec c).runState s).1 ≠ .incomplete) :
     ActiveKept s ((evalStep rec c).runState s).2 := by
   cases h : isPropertyAccessCall c
   · exact evalStep_preserves_other rec hrec c h s

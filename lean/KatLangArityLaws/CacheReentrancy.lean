@@ -33,8 +33,8 @@ publish it. This module proves it of the production evaluator.
   context at the exit.
 * **The incomplete boundary** (§4): `owner_incomplete_keeps_mark`. A raw body whose calculation is
   incomplete publishes nothing and does NOT release its mark, so no ordinary-failure cleanup may be
-  inferred from it. `fuelExhausted` is the model's incomplete outcome, neither a language failure
-  nor C# cancellation.
+  inferred from it. `EvalOutcome.incomplete` is the model's incomplete outcome, neither a language
+  failure nor C# cancellation.
 
 NOT claimed: key injectivity (lawful equality of `String` fields says nothing of `reprStr`, scope
 rendering or AST serialization, so two different bindings rendering alike would share one key);
@@ -177,14 +177,14 @@ theorem protected_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Acti
         obtain ⟨o, t, hm, hc⟩ := evalAttempt_cases
           (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) (markedAt key s)
         have hk := (protected_mark key s).trans (by simpa only [hm] using hcalc (markedAt key s))
-        rcases hc with ⟨hrun, _⟩ | ⟨hrun, _⟩
+        rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [show (evalAttempt (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)).runState
               { s with activeZeroArgProperties := key :: s.activeZeroArgProperties } = _ from hrun]
           exact hk
         · rw [show (evalAttempt (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)).runState
               { s with activeZeroArgProperties := key :: s.activeZeroArgProperties } = _ from hrun]
           simp only [get_runState]
-          cases o with
+          cases c with
           | ok counted =>
             simp only [EvalM.bind_runState, set_runState, pure_runState]
             intro p hp
@@ -330,7 +330,7 @@ private theorem owner_cases
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
     (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
     (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
-    (o : Except Error CountedResult) (t : EvalState)
+    (o : EvalOutcome CountedResult) (t : EvalState)
     (hrun : (evalUnbounded (requestCall k owner binding a ctx env request)).runState s = (o, t))
     (hdone : o.isIncomplete = false)
     (hown : RunsInOwnContext k owner binding a ctx env s request) :
@@ -346,7 +346,7 @@ private theorem owner_cases
     rw [hrun]
     intro h
     cases h
-    simp [Except.isIncomplete] at hdone
+    simp [EvalOutcome.isIncomplete] at hdone
   have hbody := request_unfolds k owner binding a ctx env s request hprod
   rw [hrun, hown] at hbody
   rcases hcalc : (EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState
@@ -357,20 +357,15 @@ private theorem owner_cases
     cases hbody
     exact ⟨t', rfl, .inl ⟨counted, rfl, rfl⟩⟩
   | error e =>
-    by_cases hinc : (Except.error e : Except Error CountedResult).isIncomplete = true
-    · have he := Except.isIncomplete_eq_true hinc
-      cases he
-      have hraw := evalAttempt_runState_of_incomplete _ _ t' hcalc
-      simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState] at hbody
-      rw [hmiss] at hbody
-      simp only [hnot, Bool.false_eq_true, ite_false, EvalM.bind_runState, set_runState] at hbody
-      rw [show (evalAttempt (EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env)).runState _ = _ from hraw] at hbody
-      cases hbody
-      simp [Except.isIncomplete] at hdone
-    · rw [owner_failure_publishes_nothing evalUnbounded k owner binding a ctx env s request e t' hc hmiss hnot
-        (Bool.eq_false_iff.2 hinc) hcalc] at hbody
-      cases hbody
-      exact ⟨t', rfl, .inr ⟨e, rfl, rfl⟩⟩
+    rw [owner_failure_publishes_nothing evalUnbounded k owner binding a ctx env s request e t' hc hmiss hnot hcalc]
+      at hbody
+    cases hbody
+    exact ⟨t', rfl, .inr ⟨e, rfl, rfl⟩⟩
+  | incomplete =>
+    rw [owner_incomplete_publishes_nothing evalUnbounded k owner binding a ctx env s request t' hc hmiss hnot hcalc]
+      at hbody
+    cases hbody
+    cases hdone
 
 /-- **A successful owner establishes exactly its own counted result**: a production request on an
     absent, inactive key that succeeds with `counted` got `counted` from the calculation it ran
@@ -404,7 +399,6 @@ theorem owner_failure_leaves_no_entry (e : Error) (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
     (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
     (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
-    (hcomplete : (Except.error e : Except Error CountedResult).isIncomplete = false)
     (hrun : (evalUnbounded (requestCall k owner binding a ctx env request)).runState s = (.error e, t))
     (hown : RunsInOwnContext k owner binding a ctx env s request) :
     ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none ∧
@@ -413,7 +407,7 @@ theorem owner_failure_leaves_no_entry (e : Error) (t : EvalState)
       ((EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState
         (markedAt (keyAt k owner binding a ctx env s) s)).2.zeroArgPropertyCache ∧
     CacheKept s t := by
-  obtain ⟨t', hcalc, hexit⟩ := owner_cases k owner binding a ctx env s request hc hmiss hnot _ t hrun hcomplete hown
+  obtain ⟨t', hcalc, hexit⟩ := owner_cases k owner binding a ctx env s request hc hmiss hnot _ t hrun rfl hown
   have habsent := (owner_calculation_keeps_key_absent k owner binding a ctx env s request hmiss).2
   simp only [hcalc] at habsent ⊢
   have hkept : CacheKept s t := by
@@ -466,9 +460,9 @@ theorem owner_incomplete_keeps_mark (rec : EvalRec) (hrec : ∀ c, Preserves Act
     (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
     (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
     (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
-      (markedAt (keyAt k owner binding a ctx env s) s) = (.error .fuelExhausted, t)) :
+      (markedAt (keyAt k owner binding a ctx env s) s) = (.incomplete, t)) :
     (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
-      (.error .fuelExhausted, t) ∧
+      (.incomplete, t) ∧
     keyAt k owner binding a ctx env s ∈ t.activeZeroArgProperties ∧
     ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none := by
   have hp := EvalBody.zeroArgPropertyCalculation_pres (R := ActiveProtected) rec hrec request a ctx env

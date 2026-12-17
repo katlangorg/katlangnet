@@ -664,6 +664,7 @@ theorem enterPropertyOwnerBody_minted (a : Algorithm) (ctx : EvalCtx) (env : Val
       refine ⟨w', hle, hbound, hw, fun ctx' h => ?_⟩
       cases h
       exact hres entered rfl
+    | incomplete => exact ⟨w', hle, hbound, hw, fun _ h => by cases h⟩
 
 /-- **INSTALLATION AT FAMILY DISPATCH.** A selected clause body is wired under its family's level,
     activated with the index minted there (`w.bound`), over the family's own parent chain. -/
@@ -885,6 +886,7 @@ theorem MSound.bind {α β : Type} {w : MintWorld} {m : EvalM α} {f : α → Ev
     | ok a =>
       obtain ⟨w₂, h₂, vu, ru⟩ := hf w₁ a h₁ (rt a rfl) t vt
       exact ⟨w₂, h₁.trans h₂, vu, ru⟩
+    | incomplete => exact ⟨w₁, h₁, vt, fun _ h => by cases h⟩
 
 theorem MSound.pure {α : Type} {w : MintWorld} {Q : MintWorld → α → Prop} (x : α) (h : Q w x) :
     MSound w (Pure.pure x : EvalM α) Q :=
@@ -1266,6 +1268,7 @@ theorem invocation_dialogue_minted {a ctx w s} (hs : MInv w s)
     cases result with
     | identity alg last => exact ⟨u, .refl _, ht, fun _ h => by cases h; exact hres.1⟩
     | valueView alg | runtime alg => exact ⟨u, .refl _, ht, fun _ h => by cases h; exact aliasPropertyView_minted hres⟩
+  | incomplete => exact ⟨u, .refl _, ht, fun _ h => by cases h⟩
 
 /-- Structural projection uses the same initial world and returns a projected algorithm or absence. -/
 theorem structure_dialogue_minted {a ctx w s} (hs : MInv w s)
@@ -1282,6 +1285,7 @@ theorem structure_dialogue_minted {a ctx w s} (hs : MInv w s)
     cases result with
     | identity alg last => exact ⟨u, .refl _, ht, fun _ h _ he => by cases h; cases he; exact hres.1⟩
     | valueView alg | runtime alg => exact ⟨u, .refl _, ht, fun _ h _ he => by cases h; cases he⟩
+  | incomplete => exact ⟨u, .refl _, ht, fun _ h => by cases h⟩
 
 /-- The value wrapper keeps the first chase's terminal while a second, static chase runs.
     Its terminal binding therefore uses the first answer weakened into the second exit world. -/
@@ -1311,6 +1315,8 @@ theorem value_dialogue_minted {a ctx w s} (hs : MInv w s)
           have hpair := hres.2 _ rfl
           exact ⟨v, .refl _, hz, fun _ h => by cases h; exact ⟨hpair.1, hpair.2, hres.1⟩⟩
       | valueView alg | runtime alg => exact ⟨v, .refl _, hz, fun _ h => by cases h; exact hres⟩
+    | incomplete => exact ⟨v, .refl _, hz, fun _ h => by cases h⟩
+  | incomplete => exact ⟨u, .refl _, ht, fun _ h => by cases h⟩
 
 private theorem DialogueMinted.run {α : Type} {Q : MintWorld → α → Prop} {w : MintWorld}
     {d : Dialogue α} (hd : DialogueMinted Q w d) (rec : EvalRec) (hr : RecMinted rec) :
@@ -1382,7 +1388,7 @@ private theorem DialogueMinted.walk {α : Type} {Q : MintWorld → α → Prop} 
     obtain ⟨u, es, post⟩ := hchild c v s hs hc
     unfold Dialogue.walk History.continueWith
     split
-    · exact ⟨u, es.earlier hle, by simp [Except.isIncomplete]⟩
+    · exact ⟨u, es.earlier hle, by simp [EvalOutcome.isIncomplete]⟩
     · rename_i h
       have complete := Bool.eq_false_iff.mpr h
       obtain ⟨hu, hp⟩ := post complete
@@ -1396,14 +1402,14 @@ theorem history_minted (hbody : DialogueBodyMinted) (n : Nat) (c : EvalCall) (w 
     (s : EvalState) (hs : MInv w s) (hc : CallPreM w c) :
     HistoryMinted (fun v x => CallPostM v c x) w (history (fun _ _ => false) n c s) := by
   induction n generalizing c w s with
-  | zero => exact ⟨w, .nil (.refl _), by simp [history, Except.isIncomplete]⟩
+  | zero => exact ⟨w, .nil (.refl _), by simp [history, EvalOutcome.isIncomplete]⟩
   | succ n ih =>
     obtain ⟨v, entries, post⟩ := (hbody c w s hs hc).walk (history (fun _ _ => false) n)
       (fun c w s hs hc => ih c w s hs hc)
     simp only [history, Bool.false_eq_true, ↓reduceIte, History.enter, HistoryMinted]
     refine ⟨v, .cons (.refl _) hs hc entries, ?_⟩
     split
-    · simp [Except.isIncomplete]
+    · simp [EvalOutcome.isIncomplete]
     · exact post
 
 /-- Increasing fuel retains every earlier call and entry state. The remaining fuel recorded on
@@ -1494,7 +1500,7 @@ theorem minted_transfer (hbody : BodyMinted) :
     have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
     have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne; exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
       rcases hstep with hi | he

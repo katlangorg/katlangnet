@@ -168,7 +168,7 @@ theorem demand6_never_completes : ∀ f, Inc (evalFuel f (.demandNeedRecursive 6
 
 /-- Production keeps the entry state of the request that never completes. -/
 theorem demand6_production :
-    (evalUnbounded (.demandNeedRecursive 6)).runState s₁ = (.error .fuelExhausted, s₁) := by
+    (evalUnbounded (.demandNeedRecursive 6)).runState s₁ = (.incomplete, s₁) := by
   apply production_incomplete_state
   intro hc
   obtain ⟨k, _, hck⟩ := (production_completes_iff _ s₁ _).1 ⟨rfl, hc⟩
@@ -182,7 +182,7 @@ theorem premise_free_fuelReached_false :
       ((fun rec : EvalRec => rec (.demandNeedRecursive 6)) evalUnbounded).runState s := by
   intro h
   obtain ⟨m, hm⟩ := h s₁
-  have hf : (evalFuel m (.demandNeedRecursive 6)).runState s₁ = (.error .fuelExhausted, {}) :=
+  have hf : (evalFuel m (.demandNeedRecursive 6)).runState s₁ = (.incomplete, {}) :=
     evalFuel_incomplete_normal m _ s₁ (demand6_never_completes m)
   have h' : (({} : EvalState)).needs.size = s₁.needs.size := by
     have := hf.symm.trans (hm.trans demand6_production)
@@ -207,7 +207,7 @@ theorem param_answer_free (rec : EvalRec) :
 
 /-- The body of `runL` over production allocates the materialization (seven cells) and then stops
     incomplete at the request that never completes, keeping the seven-cell state. -/
-theorem body_runL : (evalStep evalUnbounded runL).runState rootOutputState = (.error .fuelExhausted, s₁) := by
+theorem body_runL : (evalStep evalUnbounded runL).runState rootOutputState = (.incomplete, s₁) := by
   have hp : (evalUnbounded (.evalCounted (.param "L") ctx0 env0)).runState rootOutputState =
       (.ok (.listValue [.deferred 3], Result.valueCount (.listValue [.deferred 3])), rootOutputState) :=
     production_of_answer_free _ _ _ param_answer_free nofun
@@ -256,12 +256,12 @@ open Classical
     it succeeds exactly when all of them complete. Production passes this test and every finite
     fuel iterate fails it (`askAll_not_fuelReached`), ruling out a dialogue. -/
 noncomputable def askAll (ctx : EvalCtx) (env : ValEnv) (rec : EvalRec) : EvalM Int :=
-  ⟨fun s => if ∀ n, ((rec (.evalCounted (negs n) ctx env)).runState s).1 ≠ .error .fuelExhausted
-    then (.ok 0, s) else (.error .fuelExhausted, {})⟩
+  ⟨fun s => if ∀ n, ((rec (.evalCounted (negs n) ctx env)).runState s).1 ≠ .incomplete
+    then (.ok 0, s) else (.incomplete, {})⟩
 
 theorem askAll_monotone (ctx : EvalCtx) (env : ValEnv) : monotone (askAll ctx env) := by
   intro r₁ r₂ h s
-  by_cases hall : ∀ n, ((r₁ (.evalCounted (negs n) ctx env)).runState s).1 ≠ .error .fuelExhausted
+  by_cases hall : ∀ n, ((r₁ (.evalCounted (negs n) ctx env)).runState s).1 ≠ .incomplete
   · right
     have heq : ∀ n, (r₁ (.evalCounted (negs n) ctx env)).runState s =
         (r₂ (.evalCounted (negs n) ctx env)).runState s := by
@@ -269,7 +269,7 @@ theorem askAll_monotone (ctx : EvalCtx) (env : ValEnv) : monotone (askAll ctx en
       rcases h (.evalCounted (negs n) ctx env) s with hi | he
       · exfalso; unfold EvalM.IsIncompleteAt at hi; exact hall n (by rw [hi])
       · exact he
-    have hall2 : ∀ n, ((r₂ (.evalCounted (negs n) ctx env)).runState s).1 ≠ .error .fuelExhausted :=
+    have hall2 : ∀ n, ((r₂ (.evalCounted (negs n) ctx env)).runState s).1 ≠ .incomplete :=
       fun n => by rw [← heq n]; exact hall n
     show (if _ then _ else _) = (if _ then _ else _)
     rw [ite_eq_left hall, ite_eq_left hall2]
@@ -286,7 +286,7 @@ theorem askAll_not_fuelReached (ctx : EvalCtx) (env : ValEnv) : ¬ FuelReached (
     show (if _ then _ else _) = _
     rw [ite_eq_left (fun n => by rw [negs_production]; nofun)]
   obtain ⟨m, hm⟩ := hF s (by unfold ProductionCompletes; rw [hprod]; nofun)
-  have hfuel : (askAll ctx env (evalFuel m)).runState s = (.error .fuelExhausted, {}) := by
+  have hfuel : (askAll ctx env (evalFuel m)).runState s = (.incomplete, {}) := by
     show (if _ then _ else _) = _
     rw [ite_eq_right (fun hall => hall m (negs_lower ctx env m m s (Nat.le_refl m)))]
   rw [hfuel, hprod] at hm
@@ -307,7 +307,7 @@ abbrev marked : EvalState := { nextBindingContext := 2 }
 abbrev fixed : EvalCall := .demandNeedRecursive 0
 
 /-- The answer `inspectBad` tests for: the incomplete outcome with the `marked` state. -/
-abbrev Hit (r : EvalRec) : Prop := (r fixed).runState {} = (.error .fuelExhausted, marked)
+abbrev Hit (r : EvalRec) : Prop := (r fixed).runState {} = (.incomplete, marked)
 
 theorem marked_ne_empty : marked ≠ ({} : EvalState) := by
   intro h
@@ -346,7 +346,7 @@ theorem inspectBad_finite : Finite inspectBad := by
     exact False.elim (hc rfl)
 
 /-- An oracle whose every answer is the marked incomplete pair. -/
-def badRec : EvalRec := fun _ => ⟨fun _ => (.error .fuelExhausted, marked)⟩
+def badRec : EvalRec := fun _ => ⟨fun _ => (.incomplete, marked)⟩
 
 /-- **`inspectBad` has no `Sequential` witness.** Over `badRec` it succeeds. A dialogue that starts
     with a request stops at `badRec`'s incomplete answer, and a `done` dialogue cannot tell
@@ -362,11 +362,11 @@ theorem inspectBad_not_sequential (h : Sequential inspectBad) : False := by
   rw [inspectBad, ite_eq_right hzero] at low
   cases d with
   | done v =>
-    have e : (Except.ok true : Except Error Bool) = .error .fuelExhausted :=
+    have e : (EvalOutcome.ok true : EvalOutcome Bool) = .incomplete :=
       congrArg Prod.fst (high.symm.trans low)
     cases e
   | ask c s k =>
-    have e : (Except.error Error.fuelExhausted : Except Error Bool) = .ok true := congrArg Prod.fst high
+    have e : (.incomplete : EvalOutcome Bool) = .ok true := congrArg Prod.fst high
     cases e
 
 /-! ## Axioms -/

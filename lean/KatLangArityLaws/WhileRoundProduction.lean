@@ -220,11 +220,6 @@ theorem readRows_builtin {α : Type} (form : EvalCtx → ValEnv → Expr → Eva
     (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
     ActivatedBody.readRows form read (.builtin b) ctx env = .error (bareBuiltinError b) := rfl
 
-/-- The bare builtin refusal is an ordinary failure, never the R7 incomplete outcome. -/
-theorem bareBuiltinError_ne_fuelExhausted (b : Builtin) : bareBuiltinError b ≠ .fuelExhausted := by
-  unfold bareBuiltinError builtinArityError
-  split <;> intro h <;> cases h
-
 /-- Not a builtin. -/
 def NotBuiltin (a : Algorithm) : Prop := ∀ b, a ≠ .builtin b
 
@@ -294,7 +289,8 @@ theorem formOutputRow_run (ctx : EvalCtx) (env : ValEnv) (e : Expr) (s : EvalSta
     (formOutputRow ctx env e).runState s =
       (match (evalCounted e ctx env).runState s with
        | (.ok out, t) => (.ok (OutputRows.items e out), t)
-       | (.error err, t) => (.error err, t)) := by
+       | (.error err, t) => (.error err, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   rw [formOutputRow_is_counted_row, EvalM.bind_runState]
   rcases (evalCounted e ctx env).runState s with ⟨o, t⟩
   cases o <;> rfl
@@ -376,7 +372,7 @@ theorem production_completes_iff_of_step (c : EvalCall) (B : EvalRec → EvalM c
   exact production_completes_iff_step c s
 
 theorem stable_of_mono {α : Type} (B : EvalRec → EvalM α) (hB : monotone B) {m m' : Nat}
-    (h : m ≤ m') (s : EvalState) (hne : ((B (evalFuel m)).runState s).1 ≠ .error .fuelExhausted) :
+    (h : m ≤ m') (s : EvalState) (hne : ((B (evalFuel m)).runState s).1 ≠ .incomplete) :
     (B (evalFuel m')).runState s = (B (evalFuel m)).runState s := by
   rcases hB _ _ (evalFuel_mono h) s with hi | he
   · exfalso; apply hne; unfold EvalM.IsIncompleteAt at hi; rw [hi]
@@ -401,7 +397,7 @@ theorem finite_bind {α β : Type} {B : EvalRec → EvalM α} {K : EvalRec → �
   rw [hrun] at hc
   cases o with
   | error e =>
-    obtain ⟨m, hm⟩ := hB.2 s (by unfold ProductionCompletes; rw [hrun]; simp only at hc ⊢; intro h; apply hc; injection h with h; rw [h])
+    obtain ⟨m, hm⟩ := hB.2 s (by unfold ProductionCompletes; rw [hrun]; nofun)
     exact ⟨m, by rw [hm, hrun]⟩
   | ok a =>
     obtain ⟨m₁, hm₁⟩ := hB.2 s (by unfold ProductionCompletes; rw [hrun]; nofun)
@@ -409,12 +405,15 @@ theorem finite_bind {α β : Type} {B : EvalRec → EvalM α} {K : EvalRec → �
     refine ⟨max m₁ m₂, ?_⟩
     have h1 : (B (evalFuel (max m₁ m₂))).runState s = (.ok a, t) := by
       rw [stable_of_mono B hB.1 (Nat.le_max_left _ _) s (by rw [hm₁, hrun]; nofun), hm₁, hrun]
-    have hne : ((K (evalFuel m₂) a).runState t).1 ≠ .error .fuelExhausted := by
+    have hne : ((K (evalFuel m₂) a).runState t).1 ≠ .incomplete := by
       have : (K (evalFuel m₂) a).runState t = (K evalUnbounded a).runState t := hm₂
       rw [this]; exact hc
     have h2 := stable_of_mono (fun rec => K rec a) (hK a).1 (Nat.le_max_right m₁ m₂) t hne
     simp only [h1]
     exact h2.trans hm₂
+  | incomplete =>
+    obtain ⟨m, hm⟩ := hB.2 s (by unfold ProductionCompletes; rw [hrun]; exact absurd rfl hc)
+    exact ⟨m, by rw [hm, hrun]⟩
 
 /-- A row-forming capability over the evaluator answer whose every row is finite. -/
 def FiniteForm (form : EvalRec → Expr → EvalM (List Result)) : Prop := ∀ e, Finite (fun rec => form rec e)
@@ -473,8 +472,8 @@ theorem finite_readRows {α : Type}
       (fun pushed => hread _ (finiteForm_formOutputRow pushed env) _))
 
 /-- A body run that never consults the evaluator answer at `s` is production's outcome there. -/
-theorem production_of_answer_free (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState)
-    (h : ∀ rec, (evalStep rec c).runState s = r) (hr : r.1 ≠ .error .fuelExhausted) :
+theorem production_of_answer_free (c : EvalCall) (s : EvalState) (r : EvalOutcome c.Ret × EvalState)
+    (h : ∀ rec, (evalStep rec c).runState s = r) (hr : r.1 ≠ .incomplete) :
     (evalUnbounded c).runState s = r := by
   have hfuel : (evalFuel 1 c).runState s = r := by
     rw [evalFuel_succ, normalize_of_complete _ s (by rw [h]; exact hr), h]
@@ -507,7 +506,7 @@ theorem evalAlgOutputSlots_production (a : Algorithm) (ctx : EvalCtx) (env : Val
 theorem whileVerdictSlots_entered (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a)
     (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hc : ((WhileRound.conditionFirst (formOutputRow (enteredCtx a ctx s) env) a.output).runState
-      (enteredState a ctx env s)).1 ≠ .error .fuelExhausted) :
+      (enteredState a ctx env s)).1 ≠ .incomplete) :
     (whileVerdictSlots a ctx env).runState s =
       (WhileRound.conditionFirst (formOutputRow (enteredCtx a ctx s) env) a.output).runState
         (enteredState a ctx env s) := by
@@ -522,7 +521,7 @@ theorem whileVerdictSlots_entered (a : Algorithm) (ha : NotBuiltin a) (hp : Pass
 theorem evalAlgOutputSlots_entered (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a)
     (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hc : ((OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output).runState
-      (enteredState a ctx env s)).1 ≠ .error .fuelExhausted) :
+      (enteredState a ctx env s)).1 ≠ .incomplete) :
     (evalAlgOutputSlots a ctx env).runState s =
       (OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output).runState
         (enteredState a ctx env s) := by
@@ -579,7 +578,6 @@ theorem production_cf2_true_forms_earlier_rows
 theorem production_cf2_transition_failure
     (pre : List Expr) (r : Expr) (trail : List Expr) (hrows : a.output = pre ++ r :: trail)
     (s₁ s₂ s₃ : EvalState) (x : Result) (xs : List Result) (f : Result) (err : Error)
-    (herr : err ≠ .fuelExhausted)
     (htrail : EmptySuffix (formOutputRow (enteredCtx a ctx s) env) trail (enteredState a ctx env s) s₁)
     (hr : (formOutputRow (enteredCtx a ctx s) env r).runState s₁ = (.ok (x :: xs), s₂))
     (hlast : (x :: xs).getLast? = some f) (hf : Result.asBool? f = some true)
@@ -588,19 +586,19 @@ theorem production_cf2_transition_failure
   have h := cf2_true_forms_earlier_rows_once _ pre r trail _ s₁ s₂ x xs f htrail hr hlast hf
   rw [hpre, ← hrows] at h
   simp only at h
-  rw [whileVerdictSlots_entered a ha hp ctx env s (by rw [h]; intro h'; apply herr; injection h'), h]
+  rw [whileVerdictSlots_entered a ha hp ctx env s (by rw [h]; nofun), h]
 
 /-- CF-5a at production: a row failing during discovery fails the round with its own error, in
     the state it left; no earlier row is formed and the visited suffix is not rolled back. -/
 theorem production_cf5_discovery_failure
     (pre : List Expr) (r : Expr) (trail : List Expr) (hrows : a.output = pre ++ r :: trail)
-    (s₁ s₂ : EvalState) (err : Error) (herr : err ≠ .fuelExhausted)
+    (s₁ s₂ : EvalState) (err : Error)
     (htrail : EmptySuffix (formOutputRow (enteredCtx a ctx s) env) trail (enteredState a ctx env s) s₁)
     (hr : (formOutputRow (enteredCtx a ctx s) env r).runState s₁ = (.error err, s₂)) :
     (whileVerdictSlots a ctx env).runState s = (.error err, s₂) := by
   have h := cf5_discovery_failure_first _ pre r trail _ s₁ s₂ err htrail hr
   rw [← hrows] at h
-  rw [whileVerdictSlots_entered a ha hp ctx env s (by rw [h]; intro h'; apply herr; injection h'), h]
+  rw [whileVerdictSlots_entered a ha hp ctx env s (by rw [h]; nofun), h]
 
 /-- CF-5b at production: a non-Boolean flag is the value-kind error, before any earlier row. -/
 theorem production_cf5_nonboolean_flag
@@ -630,14 +628,14 @@ end ProductionLaws
 /-- A failed body check reaches NOTHING at production: the check's error from the entry state —
     no body entry, no row, no activation recorded. -/
 theorem production_check_failure_reaches_no_row (a : Algorithm) (ha : NotBuiltin a) (e : Error)
-    (hf : Fails a e) (he : e ≠ .fuelExhausted) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    (hf : Fails a e) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     (whileVerdictSlots a ctx env).runState s = (.error e, s) ∧
     (evalAlgOutputSlots a ctx env).runState s = (.error e, s) := by
   constructor
   · exact production_of_answer_free (.whileVerdictSlots a ctx env) s _
-      (fun rec => readRows_check_fails _ _ a ha e hf ctx env s) (by intro h; apply he; injection h)
+      (fun rec => readRows_check_fails _ _ a ha e hf ctx env s) (by nofun)
   · exact production_of_answer_free (.evalAlgOutputSlots a ctx env) s _
-      (fun rec => readRows_check_fails _ _ a ha e hf ctx env s) (by intro h; apply he; injection h)
+      (fun rec => readRows_check_fails _ _ a ha e hf ctx env s) (by nofun)
 
 /-- A builtin body (a host-built clause body) is the bare builtin refusal at production, from
     every entry state and without a completion premise: `bareBuiltinError` with the state
@@ -646,9 +644,9 @@ theorem production_builtin_body_refused (b : Builtin) (ctx : EvalCtx) (env : Val
     (whileVerdictSlots (.builtin b) ctx env).runState s = (.error (bareBuiltinError b), s) ∧
     (evalAlgOutputSlots (.builtin b) ctx env).runState s = (.error (bareBuiltinError b), s) :=
   ⟨production_of_answer_free (.whileVerdictSlots (.builtin b) ctx env) s _ (fun _ => rfl)
-      (by intro h; apply bareBuiltinError_ne_fuelExhausted b; injection h),
+      (by nofun),
    production_of_answer_free (.evalAlgOutputSlots (.builtin b) ctx env) s _ (fun _ => rfl)
-      (by intro h; apply bareBuiltinError_ne_fuelExhausted b; injection h)⟩
+      (by nofun)⟩
 
 /-! ## 5. The round's dispatch: one invocation, then ONE body reader
 
@@ -777,7 +775,7 @@ theorem runNeedWhileRound_completes_iff (step : Algorithm) (ctx : EvalCtx) (env 
     can therefore be read off that round's dispatch, and back. -/
 theorem runNeedWhileRound_run_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (cells : List NeedSupply.Sourced) (stepName : String) (s : EvalState)
-    (r : Except Error (Option (List Result)) × EvalState) (hr : r.1 ≠ .error .fuelExhausted) :
+    (r : EvalOutcome (Option (List Result)) × EvalState) (hr : r.1 ≠ .incomplete) :
     (runNeedWhileRound step ctx env cells stepName).runState s = r ↔
       (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
         (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
@@ -969,11 +967,11 @@ theorem round_parameter_cell (a : Algorithm) (ctx : EvalCtx) (bindings : NeedEnv
 /-- A cell completed with a completed outcome is reused by the production demand: its outcome,
     the state unchanged — nothing is evaluated or formed again. -/
 theorem completed_cell_reused (addr : Nat) (s : EvalState) (cell : NeedCell)
-    (o : Except Error CountedResult) (hc : s.needs[addr]? = some cell) (hs : cell.state = .completed o)
-    (ho : o ≠ .error .fuelExhausted) :
-    (demandNeedRecursive addr).runState s = (o, s) :=
-  production_of_answer_free (.demandNeedRecursive addr) s (o, s)
-    (fun _ => KatLang.NeedControl.Memo.completed_sticky _ _ _ addr s cell o hc hs) ho
+    (o : Except Error CountedResult) (hc : s.needs[addr]? = some cell) (hs : cell.state = .completed o) :
+    (demandNeedRecursive addr).runState s = (.ofExcept o, s) :=
+  production_of_answer_free (.demandNeedRecursive addr) s (.ofExcept o, s)
+    (fun _ => KatLang.NeedControl.Memo.completed_sticky _ _ _ addr s cell o hc hs)
+    (by cases o <;> nofun)
 
 /-- **A cell completed during discovery is the cell the transitions read.** After ANY disciplined
     computation — every production operation is (`evalUnbounded_disciplined`), so every later row
@@ -981,10 +979,10 @@ theorem completed_cell_reused (addr : Nat) (s : EvalState) (cell : NeedCell)
     returns it without evaluating. -/
 theorem completed_cell_reused_after {α : Type} (m : EvalM α) (hm : KatLang.CallPlan.Disciplined m)
     (addr : Nat) (s : EvalState) (cell : NeedCell) (o : Except Error CountedResult)
-    (hc : s.needs[addr]? = some cell) (hs : cell.state = .completed o) (ho : o ≠ .error .fuelExhausted) :
-    (demandNeedRecursive addr).runState (m.runState s).2 = (o, (m.runState s).2) := by
+    (hc : s.needs[addr]? = some cell) (hs : cell.state = .completed o) :
+    (demandNeedRecursive addr).runState (m.runState s).2 = (.ofExcept o, (m.runState s).2) := by
   obtain ⟨cell', hc', hk⟩ := hm s addr cell hc
-  exact completed_cell_reused addr _ cell' o hc' (hk.completed o hs) ho
+  exact completed_cell_reused addr _ cell' o hc' (hk.completed o hs)
 
 /-- The transition reader over the production row formation is disciplined. -/
 theorem transitions_disciplined (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) :

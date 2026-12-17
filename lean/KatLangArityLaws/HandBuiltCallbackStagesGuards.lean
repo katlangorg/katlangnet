@@ -66,7 +66,7 @@ def source (pending : Bool) : EvalM Result :=
   if pending then stage .filterBuiltin ordinary keepAll else pure ordinary
 
 /-- Each read's outcome, each read from the state the previous one ended in. -/
-def readsFrom (v : Result) : List Builtin → EvalState → List (Except Error Result)
+def readsFrom (v : Result) : List Builtin → EvalState → List (EvalOutcome Result)
   | [], _ => []
   | r :: rs, s =>
     let (o, s') := (read r v).runState s
@@ -75,20 +75,21 @@ def readsFrom (v : Result) : List Builtin → EvalState → List (Except Error R
 /-- Builds the source and `b`'s stage over it with `f`, then makes `reads` in order: the stage's outcome and every
     read's outcome. -/
 def scenario (b : Builtin) (pending : Bool) (f : Algorithm) (reads : List Builtin) :
-    Except Error Result × List (Except Error Result) :=
+    EvalOutcome Result × List (EvalOutcome Result) :=
   match (do stage b (<- source pending) f : EvalM Result).runState {} with
   | (.ok v, s) => (.ok v, readsFrom v reads s)
   | (.error e, _) => (.error e, [])
+  | (.incomplete, _) => (.incomplete, [])
 
-def isAtom (n : Int) : Except Error Result → Bool
+def isAtom (n : Int) : EvalOutcome Result → Bool
   | .ok (.atom m) => m == n
   | _ => false
 
-def isDivByZero : Except Error Result → Bool
+def isDivByZero : EvalOutcome Result → Bool
   | .error e => innermostIsDivByZero e
-  | .ok _ => false
+  | _ => false
 
-def built : Except Error Result → Bool
+def built : EvalOutcome Result → Bool
   | .ok (.listValue _) | .ok (.pendingList _) => true
   | _ => false
 

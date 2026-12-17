@@ -3,7 +3,7 @@ import CoreTests.Common
 import CoreTests.SequenceCallbackBuiltins
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -14,7 +14,7 @@ open KatLang (Pattern CondBranch)
 -- Test 59: ascending inclusive range
 def test59 : Bool :=
   match runFlat (.call (resolve "range") [.num 1, .num 10]) with
-  | Except.ok [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] => true
+  | EvalOutcome.ok [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] => true
   | _ => false
 
 #guard test59
@@ -22,7 +22,7 @@ def test59 : Bool :=
 -- Test 60: descending inclusive range
 def test60 : Bool :=
   match runFlat (.call (resolve "range") [.num 10, .num 1]) with
-  | Except.ok [10, 9, 8, 7, 6, 5, 4, 3, 2, 1] => true
+  | EvalOutcome.ok [10, 9, 8, 7, 6, 5, 4, 3, 2, 1] => true
   | _ => false
 
 #guard test60
@@ -30,7 +30,7 @@ def test60 : Bool :=
 -- Test 61: equal bounds produce a singleton
 def test61 : Bool :=
   match runFlat (.call (resolve "range") [.num 5, .num 5]) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test61
@@ -38,7 +38,7 @@ def test61 : Bool :=
 -- Test 62: negative to positive bounds remain inclusive and ordered
 def test62 : Bool :=
   match runFlat (.call (resolve "range") [.num (-2), .num 2]) with
-  | Except.ok [-2, -1, 0, 1, 2] => true
+  | EvalOutcome.ok [-2, -1, 0, 1, 2] => true
   | _ => false
 
 #guard test62
@@ -47,16 +47,16 @@ def test62 : Bool :=
 -- arity contract (expected 3, actual 2), before the would-be condition is demanded
 def test32 : Bool :=
   match runResult (.binary .add (.num 10) (.unary .minus (.call (resolve "if") [.num 0, .num 5]))) with
-  | Except.error err => innermostIsArityMismatch 3 2 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 2 err
+  | _ => false
 
 #guard test32
 
 -- Test 33: if arity mismatch — 1 arg → arityMismatch 3 1
 def test33 : Bool :=
   match runResult (.call (resolve "if") [.num 1]) with
-  | Except.error err => innermostIsArityMismatch 3 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 3 1 err
+  | _ => false
 
 #guard test33
 
@@ -93,7 +93,7 @@ def spreadQ : KatLang.Expr := sequenceSpread (resolve "Q")
 -- range(P*, Q*) → the leftmost slot's division by zero.
 def spreadBuiltinArgumentsRangeFailLeftToRight : Bool :=
   match runResult (spreadBuiltinArgumentProgram "range" [spreadP, spreadQ]) with
-  | Except.error err => innermostIsDivByZero err
+  | EvalOutcome.error err => innermostIsDivByZero err
   | _ => false
 
 #guard spreadBuiltinArgumentsRangeFailLeftToRight
@@ -102,7 +102,7 @@ def spreadBuiltinArgumentsRangeFailLeftToRight : Bool :=
 -- is an ORDER rule, not an error-precedence rule.
 def spreadBuiltinArgumentsRangeMirroredFailsFirstSlot : Bool :=
   match runResult (spreadBuiltinArgumentProgram "range" [spreadQ, spreadP]) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard spreadBuiltinArgumentsRangeMirroredFailsFirstSlot
@@ -110,14 +110,14 @@ def spreadBuiltinArgumentsRangeMirroredFailsFirstSlot : Bool :=
 -- if(P*, Q*, 0) / if(Q*, P*, 0) — expansion runs before `if` selects a branch.
 def spreadBuiltinArgumentsIfFailLeftToRight : Bool :=
   match runResult (spreadBuiltinArgumentProgram "if" [spreadP, spreadQ, .num 0]) with
-  | Except.error err => innermostIsDivByZero err
+  | EvalOutcome.error err => innermostIsDivByZero err
   | _ => false
 
 #guard spreadBuiltinArgumentsIfFailLeftToRight
 
 def spreadBuiltinArgumentsIfMirroredFailsFirstSlot : Bool :=
   match runResult (spreadBuiltinArgumentProgram "if" [spreadQ, spreadP, .num 0]) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard spreadBuiltinArgumentsIfMirroredFailsFirstSlot
@@ -126,14 +126,14 @@ def spreadBuiltinArgumentsIfMirroredFailsFirstSlot : Bool :=
 -- step/count/state binding.
 def spreadBuiltinArgumentsRepeatFailLeftToRight : Bool :=
   match runResult (spreadBuiltinArgumentProgram "repeat" [spreadP, spreadQ]) with
-  | Except.error err => innermostIsDivByZero err
+  | EvalOutcome.error err => innermostIsDivByZero err
   | _ => false
 
 #guard spreadBuiltinArgumentsRepeatFailLeftToRight
 
 def spreadBuiltinArgumentsRepeatMirroredFailsFirstSlot : Bool :=
   match runResult (spreadBuiltinArgumentProgram "repeat" [spreadQ, spreadP]) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard spreadBuiltinArgumentsRepeatMirroredFailsFirstSlot
@@ -147,7 +147,7 @@ def spreadBuiltinArgumentsKeepWrittenOrder : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] spreadBuiltinArgumentBoundsProps [
     .call (resolve "range") [sequenceSpread (resolve "Lo"), sequenceSpread (resolve "Hi")]
   ])) with
-  | Except.ok [2, 3, 4] => true
+  | EvalOutcome.ok [2, 3, 4] => true
   | _ => false
 
 #guard spreadBuiltinArgumentsKeepWrittenOrder
@@ -156,7 +156,7 @@ def spreadBuiltinArgumentsMirroredOrderSwapsArguments : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] spreadBuiltinArgumentBoundsProps [
     .call (resolve "range") [sequenceSpread (resolve "Hi"), sequenceSpread (resolve "Lo")]
   ])) with
-  | Except.ok [4, 3, 2] => true
+  | EvalOutcome.ok [4, 3, 2] => true
   | _ => false
 
 #guard spreadBuiltinArgumentsMirroredOrderSwapsArguments
@@ -166,7 +166,7 @@ def spreadBuiltinArgumentsSingleSlotKeepsItemOrder : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Bounds", alg [] [] [] [.num 2, .num 4])] [
     .call (resolve "range") [sequenceSpread (resolve "Bounds")]
   ])) with
-  | Except.ok [2, 3, 4] => true
+  | EvalOutcome.ok [2, 3, 4] => true
   | _ => false
 
 #guard spreadBuiltinArgumentsSingleSlotKeepsItemOrder
@@ -187,7 +187,7 @@ def test93 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard test93
@@ -200,7 +200,7 @@ def test94 : Bool :=
       "sum"
       none
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard test94
@@ -212,7 +212,7 @@ def test95 : Bool :=
       .call (resolve "range") [.num 5, .num 1]
     ]
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard test95
@@ -228,7 +228,7 @@ def test96 : Bool :=
       "sum"
       none
   ])) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard test96
@@ -244,7 +244,7 @@ def test97 : Bool :=
       "sum"
       none
   ])) with
-  | Except.ok [30] => true
+  | EvalOutcome.ok [30] => true
   | _ => false
 
 #guard test97
@@ -259,7 +259,7 @@ def test98 : Bool :=
       ]
     ]
   ])) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard test98
@@ -269,7 +269,7 @@ def test99 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "sum") [.num 5]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test99
@@ -283,7 +283,7 @@ def test100 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "sum") [sequenceValuePairs]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test100
@@ -293,7 +293,7 @@ def test101 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "sum") [.stringLiteral "hello"]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
   | _ => false
 
 #guard test101
@@ -309,7 +309,7 @@ def test102 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test102
@@ -322,7 +322,7 @@ def test103 : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test103
@@ -343,7 +343,7 @@ def countReceiverNormalizationRoot103a : Algorithm :=
 
 def test103a : Bool :=
   match runFlat (.algorithmExpr countReceiverNormalizationRoot103a) with
-  | Except.ok [2, 2, 2, 2] => true
+  | EvalOutcome.ok [2, 2, 2, 2] => true
   | _ => false
 
 #guard test103a
@@ -358,7 +358,7 @@ def test103b : Bool :=
     .dotCall sequenceValuePairs "count" none,
     .dotCall (.capture [sequenceValuePairs]) "count" none
   ])) with
-  | Except.ok [2, 2] => true
+  | EvalOutcome.ok [2, 2] => true
   | _ => false
 
 #guard test103b
@@ -370,7 +370,7 @@ def test104 : Bool :=
       .call (resolve "range") [.num 5, .num 1]
     ]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test104
@@ -386,7 +386,7 @@ def test105 : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test105
@@ -402,7 +402,7 @@ def test106 : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test106
@@ -417,7 +417,7 @@ def test107 : Bool :=
       ]
     ]
   ])) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard test107
@@ -433,7 +433,7 @@ def test107a : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard test107a
@@ -445,7 +445,7 @@ def test107b : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") []
   ])) with
-  | Except.error err => innermostIsArityMismatch 1 0 err
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
   | _ => false
 
 #guard test107b
@@ -464,17 +464,17 @@ def builtinSumTakesOneCollectionArgument : Bool :=
     match runResult (.algorithmExpr (alg [] [] [] [
       .call (resolve "sum") [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]
     ])) with
-    | Except.error err => innermostIsArityMismatch 1 6 err
+    | EvalOutcome.error err => innermostIsArityMismatch 1 6 err
     | _ => false
   let grouped :=
     match runFlat (.algorithmExpr (alg [] [] [] [
       .call (resolve "sum") [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
     ])) with
-    | Except.ok [16] => true
+    | EvalOutcome.ok [16] => true
     | _ => false
   let emptyErrs :=
     match runResult (.algorithmExpr (alg [] [] [] [.call (resolve "sum") []])) with
-    | Except.error err => innermostIsArityMismatch 1 0 err
+    | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
     | _ => false
   inlineErrs && grouped && emptyErrs
 
@@ -490,14 +490,14 @@ def builtinSumSiblingsNotFlattened : Bool :=
       ("A", alg [] [] [] [.num 1, .num 2]),
       ("B", alg [] [] [] [.num 3, .num 4])
     ] [ .call (resolve "sum") [resolve "A", resolve "B"] ])) with
-    | Except.error err => innermostIsArityMismatch 1 2 err
+    | EvalOutcome.error err => innermostIsArityMismatch 1 2 err
     | _ => false
   let spreadSiblingsErr :=
     match runResult (.algorithmExpr (algPrivate [] [] [
       ("A", alg [] [] [] [.num 1, .num 2]),
       ("B", alg [] [] [] [.num 3, .num 4])
     ] [ .call (resolve "sum") [sequenceSpread (resolve "A"), sequenceSpread (resolve "B")] ])) with
-    | Except.error err => innermostIsArityMismatch 1 4 err
+    | EvalOutcome.error err => innermostIsArityMismatch 1 4 err
     | _ => false
   let groupedConcatenates :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
@@ -505,7 +505,7 @@ def builtinSumSiblingsNotFlattened : Bool :=
       ("B", alg [] [] [] [.num 3, .num 4])
     ] [ .call (resolve "sum") [
           .capture [sequenceSpread (resolve "A"), sequenceSpread (resolve "B")]] ])) with
-    | Except.ok [10] => true
+    | EvalOutcome.ok [10] => true
     | _ => false
   siblingsErr && spreadSiblingsErr && groupedConcatenates
 
@@ -518,13 +518,13 @@ def builtinContainsTakesCollectionAndItem : Bool :=
     match runResult (.algorithmExpr (alg [] [] [] [
       .call (resolve "contains") [.num 1, .num 2, .num 3, .num 2]
     ])) with
-    | Except.error err => innermostIsArityMismatch 2 4 err
+    | EvalOutcome.error err => innermostIsArityMismatch 2 4 err
     | _ => false
   let grouped :=
     match runResult (.algorithmExpr (alg [] [] [] [
       .call (resolve "contains") [.capture [.num 1, .num 2, .num 3], .num 2]
     ])) with
-    | Except.ok (.bool true) => true
+    | EvalOutcome.ok (.bool true) => true
     | _ => false
   inlineErrs && grouped
 
@@ -539,13 +539,13 @@ def builtinFixedArityDiffersFromUserVariadic : Bool :=
     match runResult (.algorithmExpr (alg [] [] [] [
       .call (resolve "sum") [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]
     ])) with
-    | Except.error err => innermostIsArityMismatch 1 6 err
+    | EvalOutcome.error err => innermostIsArityMismatch 1 6 err
     | _ => false
   let builtinGrouped :=
     match runFlat (.algorithmExpr (alg [] [] [] [
       .call (resolve "sum") [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
     ])) with
-    | Except.ok [16] => true
+    | EvalOutcome.ok [16] => true
     | _ => false
   let userSumAlg : Algorithm :=
     algWithParameters [{ name := "values", kind := .collecting }] [] [] [
@@ -555,7 +555,7 @@ def builtinFixedArityDiffersFromUserVariadic : Bool :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("G", userSumAlg)] [
       .call (resolve "G") [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]
     ])) with
-    | Except.ok [16] => true
+    | EvalOutcome.ok [16] => true
     | _ => false
   builtinInlineErrs && builtinGrouped && viaUser
 
@@ -571,7 +571,7 @@ def test108 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") [sequenceValuePairs]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard test108
@@ -587,7 +587,7 @@ def test108aPlainCountFilterCountsOneSequenceValueResult : Bool :=
       ]
     ]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard test108aPlainCountFilterCountsOneSequenceValueResult
@@ -597,7 +597,7 @@ def test109 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") [.num 5]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test109
@@ -607,7 +607,7 @@ def test110 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") [.stringLiteral "hello"]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test110
@@ -621,7 +621,7 @@ def test110a : Bool :=
       .num 3
     ]
   ])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard test110a
@@ -634,7 +634,7 @@ def test110b : Bool :=
       .num 9
     ]
   ])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard test110b
@@ -647,7 +647,7 @@ def test110c : Bool :=
       "contains"
       (some [.num 4])
   ])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard test110c
@@ -663,7 +663,7 @@ def test110d : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard test110d
@@ -693,7 +693,7 @@ def test110e : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard test110e
@@ -715,7 +715,7 @@ def containsProjectionRoot110f : Algorithm :=
 
 def test110f : Bool :=
   match runResult (.algorithmExpr containsProjectionRoot110f) with
-  | Except.ok (.sequenceValue [.bool true, .bool true]) => true
+  | EvalOutcome.ok (.sequenceValue [.bool true, .bool true]) => true
   | _ => false
 
 #guard test110f
@@ -731,7 +731,7 @@ def test110g : Bool :=
       .resolve "Item"
     ]
   ])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard test110g
@@ -752,7 +752,7 @@ def test111 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test111
@@ -765,7 +765,7 @@ def test112 : Bool :=
       "min"
       none
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test112
@@ -777,7 +777,7 @@ def test113 : Bool :=
       .call (resolve "range") [.num 5, .num 1]
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test113
@@ -793,7 +793,7 @@ def test114 : Bool :=
       "min"
       none
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard test114
@@ -809,7 +809,7 @@ def test115 : Bool :=
       "min"
       none
   ])) with
-  | Except.ok [-4] => true
+  | EvalOutcome.ok [-4] => true
   | _ => false
 
 #guard test115
@@ -824,7 +824,7 @@ def test116 : Bool :=
       ]
     ]
   ])) with
-  | Except.error err => innermostIsIllegalInEval "min requires a non-empty collection" err
+  | EvalOutcome.error err => innermostIsIllegalInEval "min requires a non-empty collection" err
   | _ => false
 
 #guard test116
@@ -834,7 +834,7 @@ def test117 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "min") [.num 5]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test117
@@ -848,7 +848,7 @@ def test118 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "min") [sequenceValuePairs]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "min expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "min expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test118
@@ -858,7 +858,7 @@ def test119 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "min") [.stringLiteral "hello"]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "min expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "min expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
   | _ => false
 
 #guard test119
@@ -874,7 +874,7 @@ def test120 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test120
@@ -887,7 +887,7 @@ def test121 : Bool :=
       "max"
       none
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test121
@@ -899,7 +899,7 @@ def test122 : Bool :=
       .call (resolve "range") [.num 5, .num 1]
     ]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test122
@@ -915,7 +915,7 @@ def test123 : Bool :=
       "max"
       none
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test123
@@ -931,7 +931,7 @@ def test124 : Bool :=
       "max"
       none
   ])) with
-  | Except.ok [-1] => true
+  | EvalOutcome.ok [-1] => true
   | _ => false
 
 #guard test124
@@ -946,7 +946,7 @@ def test125 : Bool :=
       ]
     ]
   ])) with
-  | Except.error err => innermostIsIllegalInEval "max requires a non-empty collection" err
+  | EvalOutcome.error err => innermostIsIllegalInEval "max requires a non-empty collection" err
   | _ => false
 
 #guard test125
@@ -956,7 +956,7 @@ def test126 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "max") [.num 5]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test126
@@ -970,7 +970,7 @@ def test127 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "max") [sequenceValuePairs]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "max expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "max expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test127
@@ -980,7 +980,7 @@ def test128 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "max") [.stringLiteral "hello"]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "max expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "max expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
   | _ => false
 
 #guard test128
@@ -992,7 +992,7 @@ def test129 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test129
@@ -1005,7 +1005,7 @@ def test130 : Bool :=
       "avg"
       none
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test130
@@ -1017,7 +1017,7 @@ def test131 : Bool :=
       .call (resolve "range") [.num 5, .num 1]
     ]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test131
@@ -1033,7 +1033,7 @@ def test132 : Bool :=
       "avg"
       none
   ])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test132
@@ -1049,7 +1049,7 @@ def test133 : Bool :=
       "avg"
       none
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test133
@@ -1064,7 +1064,7 @@ def test134 : Bool :=
       ]
     ]
   ])) with
-  | Except.error err => innermostIsIllegalInEval "avg requires a non-empty collection" err
+  | EvalOutcome.error err => innermostIsIllegalInEval "avg requires a non-empty collection" err
   | _ => false
 
 #guard test134
@@ -1074,7 +1074,7 @@ def test135 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "avg") [.num 5]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test135
@@ -1088,7 +1088,7 @@ def test136 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "avg") [sequenceValuePairs]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "avg expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "avg expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test136
@@ -1098,7 +1098,7 @@ def test137 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "avg") [.stringLiteral "hello"]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "avg expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "avg expects each collection element to be a single numeric value; item 0 was string value \"hello\"" err
   | _ => false
 
 #guard test137
@@ -1119,7 +1119,7 @@ def test138 : Bool :=
       .num 3
     ]]
   ])) with
-  | Except.ok [1, 2, 3, 3, 3, 4] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 3, 4] => true
   | _ => false
 
 #guard test138
@@ -1129,7 +1129,7 @@ def test139 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3])] [
     .dotCall (.resolve "Values") "order" none
   ])) with
-  | Except.ok [1, 2, 3, 3, 3, 4] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 3, 4] => true
   | _ => false
 
 #guard test139
@@ -1139,7 +1139,7 @@ def test140 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3])] [
     .dotCall (.resolve "Values") "orderDesc" none
   ])) with
-  | Except.ok [4, 3, 3, 3, 2, 1] => true
+  | EvalOutcome.ok [4, 3, 3, 3, 2, 1] => true
   | _ => false
 
 #guard test140
@@ -1152,7 +1152,7 @@ def test141 : Bool :=
       "order"
       none
   ])) with
-  | Except.ok [1, 2, 3, 4, 5] => true
+  | EvalOutcome.ok [1, 2, 3, 4, 5] => true
   | _ => false
 
 #guard test141
@@ -1168,7 +1168,7 @@ def test142 : Bool :=
       "order"
       none
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test142
@@ -1180,7 +1180,7 @@ def test143 : Bool :=
       .capture [.num 1, .stringLiteral "hello"]
     ]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 1 was string value \"hello\"" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 1 was string value \"hello\"" err
   | _ => false
 
 #guard test143
@@ -1196,7 +1196,7 @@ def test144 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test144
@@ -1209,7 +1209,7 @@ def test145 : Bool :=
       "first"
       none
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test145
@@ -1221,7 +1221,7 @@ def test146 : Bool :=
       .call (resolve "range") [.num 1, .num 5]
     ]
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test146
@@ -1234,7 +1234,7 @@ def test147 : Bool :=
       "last"
       none
   ])) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test147
@@ -1248,7 +1248,7 @@ def test148 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "first") [sequenceValuePairs]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard test148
@@ -1262,7 +1262,7 @@ def test149 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "last") [sequenceValuePairs]
   ])) with
-  | Except.ok (.sequenceValue [.atom 3, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 3, .atom 4]) => true
   | _ => false
 
 #guard test149
@@ -1277,7 +1277,7 @@ def test150 : Bool :=
       ]
     ]
   ])) with
-  | Except.error err => hasContext "first selects from an empty collection, which has no position to select" err && innermostIsBadIndex err
+  | EvalOutcome.error err => hasContext "first selects from an empty collection, which has no position to select" err && innermostIsBadIndex err
   | _ => false
 
 #guard test150
@@ -1292,7 +1292,7 @@ def test151 : Bool :=
       ]
     ]
   ])) with
-  | Except.error err => hasContext "last selects from an empty collection, which has no position to select" err && innermostIsBadIndex err
+  | EvalOutcome.error err => hasContext "last selects from an empty collection, which has no position to select" err && innermostIsBadIndex err
   | _ => false
 
 #guard test151
@@ -1303,7 +1303,7 @@ def test151a : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "order") [sequenceItems [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
   ])) with
-  | Except.ok [1, 2, 3, 3, 3, 4] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 3, 4] => true
   | _ => false
 
 #guard test151a
@@ -1312,7 +1312,7 @@ def test151b : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "orderDesc") [sequenceItems [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
   ])) with
-  | Except.ok [4, 3, 3, 3, 2, 1] => true
+  | EvalOutcome.ok [4, 3, 3, 3, 2, 1] => true
   | _ => false
 
 #guard test151b
@@ -1321,7 +1321,7 @@ def test151c : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2])] [
     .call (resolve "order") [sequenceItems [sequenceSpread (.resolve "Values"), .num 1, .num 3]]
   ])) with
-  | Except.ok [1, 2, 3, 3, 4] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 4] => true
   | _ => false
 
 #guard test151c
@@ -1333,7 +1333,7 @@ def test151d : Bool :=
       .capture [.num 3, .num 4]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test151d
@@ -1345,7 +1345,7 @@ def test151e : Bool :=
       .capture [.num 3, .num 4]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test151e
@@ -1357,7 +1357,7 @@ def test151f : Bool :=
       .capture [.num 3, .num 4]
     ]]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard test151f
@@ -1369,7 +1369,7 @@ def test151g : Bool :=
       .capture [.num 3, .num 4]
     ]]
   ])) with
-  | Except.ok (.sequenceValue [.atom 3, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 3, .atom 4]) => true
   | _ => false
 
 #guard test151g
@@ -1378,7 +1378,7 @@ def test151h : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") [sequenceItems [.num 10, .num 20, .num 30]]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test151h
@@ -1390,7 +1390,7 @@ def test151i : Bool :=
       .capture [.num 3, .num 4]
     ]]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard test151i
@@ -1399,7 +1399,7 @@ def test151j : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "sum") [sequenceItems [.num 10, .num 20, .num 30]]
   ])) with
-  | Except.ok [60] => true
+  | EvalOutcome.ok [60] => true
   | _ => false
 
 #guard test151j
@@ -1408,7 +1408,7 @@ def test151k : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "min") [sequenceItems [.num 10, .num 4, .num 7]]
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test151k
@@ -1417,7 +1417,7 @@ def test151l : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "max") [sequenceItems [.num 10, .num 4, .num 7]]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test151l
@@ -1426,7 +1426,7 @@ def test151m : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "avg") [sequenceItems [.num 10, .num 20, .num 30]]
   ])) with
-  | Except.ok [20] => true
+  | EvalOutcome.ok [20] => true
   | _ => false
 
 #guard test151m
@@ -1438,7 +1438,7 @@ def test151n : Bool :=
       .resolve "KeepFourSequenceValue"
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test151n
@@ -1452,7 +1452,7 @@ def test151o : Bool :=
       .resolve "MarkThreeSequenceValue"
     ]
   ])) with
-  | Except.ok (.listValue [.bool false, .bool false, .bool false, .bool false]) => true
+  | EvalOutcome.ok (.listValue [.bool false, .bool false, .bool false, .bool false]) => true
   | _ => false
 
 #guard test151o
@@ -1466,7 +1466,7 @@ def test151ob : Bool :=
       .resolve "MarkThreeSequenceValue"
     ]
   ])) with
-  | Except.ok (.listValue [.bool false, .bool false, .bool false, .bool false]) => true
+  | EvalOutcome.ok (.listValue [.bool false, .bool false, .bool false, .bool false]) => true
   | _ => false
 
 #guard test151ob
@@ -1480,7 +1480,7 @@ def test151oc : Bool :=
       .resolve "MarkThreeSequenceValue"
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test151oc
@@ -1501,7 +1501,7 @@ def test151oa : Bool :=
       .call (resolve "range") [.num 1, .num 3]
     ]
   ])) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard test151oa
@@ -1514,7 +1514,7 @@ def test151p : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test151p
@@ -1535,7 +1535,7 @@ def test151pb : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test151pb
@@ -1550,7 +1550,7 @@ def test151pc : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test151pc
@@ -1561,7 +1561,7 @@ def test151q : Bool :=
       sequenceItems [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3], .num 0]
     ]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test151q
@@ -1570,7 +1570,7 @@ def test151r : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3])] [
     .call (resolve "order") [.resolve "Values"]
   ])) with
-  | Except.ok [1, 2, 3, 3, 3, 4] => true
+  | EvalOutcome.ok [1, 2, 3, 3, 3, 4] => true
   | _ => false
 
 #guard test151r
@@ -1579,7 +1579,7 @@ def test151s : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.capture [.num 3, .num 4, .num 2]])] [
     .call (resolve "order") [.resolve "Values"]
   ])) with
-  | Except.ok [2, 3, 4] => true
+  | EvalOutcome.ok [2, 3, 4] => true
   | _ => false
 
 #guard test151s
@@ -1590,7 +1590,7 @@ def test151t : Bool :=
       sequenceItems [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3], .num 0]
     ]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 0 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
 #guard test151t
@@ -1599,7 +1599,7 @@ def test151u : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3])] [
     .call (resolve "orderDesc") [.resolve "Values"]
   ])) with
-  | Except.ok [4, 3, 3, 3, 2, 1] => true
+  | EvalOutcome.ok [4, 3, 3, 3, 2, 1] => true
   | _ => false
 
 #guard test151u
@@ -1608,7 +1608,7 @@ def test151v : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.capture [.num 3, .num 4, .num 2]])] [
     .call (resolve "orderDesc") [.resolve "Values"]
   ])) with
-  | Except.ok [4, 3, 2] => true
+  | EvalOutcome.ok [4, 3, 2] => true
   | _ => false
 
 #guard test151v
@@ -1619,7 +1619,7 @@ def test151vAgain : Bool :=
     .call (resolve "orderDesc") [.call (resolve "orderDesc") [.resolve "Values"]],
     .dotCall (.dotCall (.resolve "Values") "orderDesc" none) "orderDesc" none
   ])) with
-  | Except.ok (.sequenceValue [
+  | EvalOutcome.ok (.sequenceValue [
       .listValue [.atom 4, .atom 3, .atom 3, .atom 3, .atom 2, .atom 1],
       .listValue [.atom 4, .atom 3, .atom 3, .atom 3, .atom 2, .atom 1]
     ]) => true
@@ -1649,7 +1649,7 @@ def test151w : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard test151w
@@ -1660,7 +1660,7 @@ def test151x : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard test151x
@@ -1671,7 +1671,7 @@ def test151y : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.ok (.atom 2) => true
+  | EvalOutcome.ok (.atom 2) => true
   | _ => false
 
 #guard test151y
@@ -1693,7 +1693,7 @@ def test152 : Bool :=
   ])) with
   -- One sequence-valued item is kept; the exact-list materializer keeps it as one
   -- list element, so the result is `[(1, 2)]` (never erased to the item itself).
-  | Except.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
   | _ => false
 
 #guard test152
@@ -1703,7 +1703,7 @@ def test152 : Bool :=
 -- error, while the explicit structural pattern `TakeValue((tag, value))`
 -- opens each element.
 def test153 : Bool :=
-  let run (takeValue : Algorithm) : Except Error (List Int) :=
+  let run (takeValue : Algorithm) : EvalOutcome (List Int) :=
     runFlat (.algorithmExpr (algPrivate [] [] [
       ("TakeValue", takeValue),
       ("Values", alg [] [] [] [
@@ -1718,7 +1718,7 @@ def test153 : Bool :=
     ]))
   expectInnermostArityMismatch 2 1 (run takePairValueAlg89) &&
   (match run takePairValuePatternAlg89 with
-   | Except.ok [2, 4] => true
+   | EvalOutcome.ok [2, 4] => true
    | _ => false)
 
 #guard test153
@@ -1737,7 +1737,7 @@ def test154 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test154
@@ -1750,7 +1750,7 @@ def test155 : Bool :=
   ] [
     .call (resolve "count") [.resolve "Values"]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test155
@@ -1761,7 +1761,7 @@ def test156 : Bool :=
   ] [
     .call (resolve "count") [.resolve "Values"]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard test156
@@ -1774,7 +1774,7 @@ def test157 : Bool :=
   ] [
     .call (resolve "first") [.resolve "Values"]
   ])) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard test157
@@ -1787,7 +1787,7 @@ def test158 : Bool :=
   ] [
     .call (resolve "last") [.resolve "Values"]
   ])) with
-  | Except.ok (.atom 2) => true
+  | EvalOutcome.ok (.atom 2) => true
   | _ => false
 
 #guard test158
@@ -1800,7 +1800,7 @@ def test159 : Bool :=
   ] [
     .call (resolve "sum") [.resolve "Values"]
   ])) with
-  | Except.ok (.atom 60) => true
+  | EvalOutcome.ok (.atom 60) => true
   | _ => false
 
 #guard test159
@@ -1813,7 +1813,7 @@ def test160 : Bool :=
   ] [
     .call (resolve "min") [.resolve "Values"]
   ])) with
-  | Except.ok (.atom 10) => true
+  | EvalOutcome.ok (.atom 10) => true
   | _ => false
 
 #guard test160
@@ -1826,7 +1826,7 @@ def test161 : Bool :=
   ] [
     .call (resolve "max") [.resolve "Values"]
   ])) with
-  | Except.ok (.atom 30) => true
+  | EvalOutcome.ok (.atom 30) => true
   | _ => false
 
 #guard test161
@@ -1839,7 +1839,7 @@ def test162 : Bool :=
   ] [
     .call (resolve "avg") [.resolve "Values"]
   ])) with
-  | Except.ok (.atom 20) => true
+  | EvalOutcome.ok (.atom 20) => true
   | _ => false
 
 #guard test162
@@ -1850,7 +1850,7 @@ def test163 : Bool :=
   ] [
     .call (resolve "sum") [.resolve "Values"]
   ])) with
-  | Except.ok [60] => true
+  | EvalOutcome.ok [60] => true
   | _ => false
 
 #guard test163
@@ -1861,7 +1861,7 @@ def test164 : Bool :=
   ] [
     .call (resolve "min") [.resolve "Values"]
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test164
@@ -1872,7 +1872,7 @@ def test165 : Bool :=
   ] [
     .call (resolve "max") [.resolve "Values"]
   ])) with
-  | Except.ok [10] => true
+  | EvalOutcome.ok [10] => true
   | _ => false
 
 #guard test165
@@ -1883,7 +1883,7 @@ def test166 : Bool :=
   ] [
     .call (resolve "avg") [.resolve "Values"]
   ])) with
-  | Except.ok [20] => true
+  | EvalOutcome.ok [20] => true
   | _ => false
 
 #guard test166
@@ -1898,7 +1898,7 @@ def test167 : Bool :=
       "orderDesc"
       none
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test167
@@ -1910,7 +1910,7 @@ def test168 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "avg") [sequenceItems [.num 1, .num 2]]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test168
@@ -1922,7 +1922,7 @@ def test169 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "avg") [sequenceItems [.num (-1), .num (-2)]]
   ])) with
-  | Except.ok [-1] => true
+  | EvalOutcome.ok [-1] => true
   | _ => false
 
 #guard test169
@@ -1934,7 +1934,7 @@ def test170 : Bool :=
       .capture [.num 2, .num 3]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 1 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 1 was sequence value" err
   | _ => false
 
 #guard test170
@@ -1946,7 +1946,7 @@ def test171 : Bool :=
       .capture [.num 2, .num 3]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 1 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 1 was sequence value" err
   | _ => false
 
 #guard test171
@@ -1958,7 +1958,7 @@ def test172 : Bool :=
       .capture [.num 2, .num 3]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "min expects each collection element to be a single numeric value; item 1 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "min expects each collection element to be a single numeric value; item 1 was sequence value" err
   | _ => false
 
 #guard test172
@@ -1970,7 +1970,7 @@ def test173 : Bool :=
       .capture [.num 2, .num 3]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "max expects each collection element to be a single numeric value; item 1 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "max expects each collection element to be a single numeric value; item 1 was sequence value" err
   | _ => false
 
 #guard test173
@@ -1982,7 +1982,7 @@ def test174 : Bool :=
       .capture [.num 2, .num 3]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 1 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 1 was sequence value" err
   | _ => false
 
 #guard test174
@@ -1994,7 +1994,7 @@ def test175 : Bool :=
       .capture [.num 2, .num 3]
     ]]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "avg expects each collection element to be a single numeric value; item 1 was sequence value" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "avg expects each collection element to be a single numeric value; item 1 was sequence value" err
   | _ => false
 
 #guard test175
@@ -2006,7 +2006,7 @@ def test176 : Bool :=
       .num 3
     ]
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test176
@@ -2018,7 +2018,7 @@ def test177 : Bool :=
       .num 3
     ]
   ])) with
-  | Except.ok [4, 5] => true
+  | EvalOutcome.ok [4, 5] => true
   | _ => false
 
 #guard test177
@@ -2030,7 +2030,7 @@ def test178 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test178
@@ -2042,7 +2042,7 @@ def test179 : Bool :=
       .num 0
     ]
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test179
@@ -2054,7 +2054,7 @@ def test180 : Bool :=
       .num (-2)
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test180
@@ -2066,7 +2066,7 @@ def test181 : Bool :=
       .num (-2)
     ]
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test181
@@ -2078,7 +2078,7 @@ def test182 : Bool :=
       .num 10
     ]
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test182
@@ -2090,7 +2090,7 @@ def test183 : Bool :=
       .num 10
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test183
@@ -2105,7 +2105,7 @@ def test184 : Bool :=
       .num 3
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test184
@@ -2120,7 +2120,7 @@ def test185 : Bool :=
       .num 3
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test185
@@ -2135,7 +2135,7 @@ def test186 : Bool :=
   ])) with
   -- Taking one sequence-valued item keeps it as one exact list element:
   -- the result is `[(1, 2)]` (`first` still selects the item itself).
-  | Except.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
   | _ => false
 
 #guard test186
@@ -2150,7 +2150,7 @@ def test187 : Bool :=
   ])) with
   -- Skipping to one remaining sequence-valued item keeps it as one exact list
   -- element: the result is `[(3, 4)]` (`last` still selects the item itself).
-  | Except.ok (.listValue [.sequenceValue [.atom 3, .atom 4]]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [.atom 3, .atom 4]]) => true
   | _ => false
 
 #guard test187
@@ -2175,7 +2175,7 @@ def takeSingleKeptItemProgram (output : KatLang.Expr) : KatLang.Expr :=
 
 def takeSingleKeptItemIsExactListValue : Bool :=
   match runResult (takeSingleKeptItemProgram (.resolve "T")) with
-  | Except.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
   | _ => false
 
 #guard takeSingleKeptItemIsExactListValue
@@ -2183,14 +2183,14 @@ def takeSingleKeptItemIsExactListValue : Bool :=
 def takeSingleKeptItemCount : Bool :=
   match runResult (takeSingleKeptItemProgram
       (.call (resolve "count") [.resolve "T"])) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard takeSingleKeptItemCount
 
 def takeSingleKeptItemDotCount : Bool :=
   match runResult (takeSingleKeptItemProgram (.dotCall (.resolve "T") "count" none)) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard takeSingleKeptItemDotCount
@@ -2198,7 +2198,7 @@ def takeSingleKeptItemDotCount : Bool :=
 def takeSingleKeptItemEqualsListLiteral : Bool :=
   match runResult (takeSingleKeptItemProgram
       (.compare .eq (.resolve "T") (.listLiteral [sequenceItems [.num 1, .num 2]]))) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard takeSingleKeptItemEqualsListLiteral
@@ -2206,7 +2206,7 @@ def takeSingleKeptItemEqualsListLiteral : Bool :=
 def takeSingleKeptItemNotEqualFlatLiteral : Bool :=
   match runResult (takeSingleKeptItemProgram
       (.compare .eq (.resolve "T") (sequenceItems [.num 1, .num 2]))) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard takeSingleKeptItemNotEqualFlatLiteral
@@ -2215,7 +2215,7 @@ def takeSingleKeptItemNotEqualWrappedLiteral : Bool :=
   match runResult (takeSingleKeptItemProgram
       (.compare .eq (.resolve "T")
         (.capture [sequenceItems [.num 1, .num 2]]))) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard takeSingleKeptItemNotEqualWrappedLiteral
@@ -2227,14 +2227,14 @@ def takeSingleKeptItemNotEqualWrappedLiteral : Bool :=
 -- `distinct((), ())` is a two-argument arity error under `distinct(collection)`.
 def distinctSingleKeptEmptyItemStaysExactElement : Bool :=
   match runResult (.call (resolve "distinct") [.capture [.emptySequence 0, .emptySequence 0]]) with
-  | Except.ok (.listValue [.sequenceValue []]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue []]) => true
   | _ => false
 
 #guard distinctSingleKeptEmptyItemStaysExactElement
 
 def distinctTwoEmptyArgumentsIsArityError : Bool :=
   match runResult (.call (resolve "distinct") [.emptySequence 0, .emptySequence 0]) with
-  | Except.error err => innermostIsArityMismatch 1 2 err
+  | EvalOutcome.error err => innermostIsArityMismatch 1 2 err
   | _ => false
 
 #guard distinctTwoEmptyArgumentsIsArityError
@@ -2243,7 +2243,7 @@ def distinctSingleKeptEmptyItemCountsOne : Bool :=
   match runResult (.call (resolve "count") [
     .call (resolve "distinct") [.capture [.emptySequence 0, .emptySequence 0]]
   ]) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard distinctSingleKeptEmptyItemCountsOne
@@ -2252,7 +2252,7 @@ def distinctSingleKeptEmptyItemNotEqualEmpty : Bool :=
   match runResult (.compare .eq
       (.call (resolve "distinct") [.capture [.emptySequence 0, .emptySequence 0]])
       (.emptySequence 0)) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard distinctSingleKeptEmptyItemNotEqualEmpty
@@ -2262,7 +2262,7 @@ def distinctSingleKeptEmptyItemNotEqualEmpty : Bool :=
 -- the materializer is exact and never collapses or drops meaningful sibling items.
 def takeMultipleEmptyItemsPreservesSiblingBoundaries : Bool :=
   match runResult (.call (resolve "take") [.capture [.emptySequence 0, .emptySequence 0], .num 2]) with
-  | Except.ok (.listValue [.sequenceValue [], .sequenceValue []]) => true
+  | EvalOutcome.ok (.listValue [.sequenceValue [], .sequenceValue []]) => true
   | _ => false
 
 #guard takeMultipleEmptyItemsPreservesSiblingBoundaries
@@ -2271,7 +2271,7 @@ def takeMultipleEmptyItemsCountsTwo : Bool :=
   match runResult (.call (resolve "count") [
     .call (resolve "take") [.capture [.emptySequence 0, .emptySequence 0], .num 2]
   ]) with
-  | Except.ok (.atom 2) => true
+  | EvalOutcome.ok (.atom 2) => true
   | _ => false
 
 #guard takeMultipleEmptyItemsCountsTwo
@@ -2302,7 +2302,7 @@ def test188 : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok (.listValue [.atom 1]) => true
+  | EvalOutcome.ok (.listValue [.atom 1]) => true
   | _ => false
 
 #guard test188
@@ -2316,7 +2316,7 @@ def test189 : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test189
@@ -2332,7 +2332,7 @@ def test190 : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok [2, 3] => true
+  | EvalOutcome.ok [2, 3] => true
   | _ => false
 
 #guard test190
@@ -2346,7 +2346,7 @@ def test191 : Bool :=
       .num 1
     ]
   ])) with
-  | Except.ok [2, 3] => true
+  | EvalOutcome.ok [2, 3] => true
   | _ => false
 
 #guard test191
@@ -2363,7 +2363,7 @@ def test192 : Bool :=
   ])) with
   -- The count is a `filter` stage (lazy collections, issue #204): the report names a list whose
   -- positions have not been found, and reads none of them.
-  | Except.error err => innermostIsTypeMismatch "take count must be exactly one whole-number value, but was a list value whose elements are not yet evaluated" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "take count must be exactly one whole-number value, but was a list value whose elements are not yet evaluated" err
   | _ => false
 
 #guard test192
@@ -2375,7 +2375,7 @@ def test193 : Bool :=
       .capture [.num 1, .num 2]
     ]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "take count must be exactly one whole-number value, but was a sequence value with 2 sequence elements: (1, 2)" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "take count must be exactly one whole-number value, but was a sequence value with 2 sequence elements: (1, 2)" err
   | _ => false
 
 #guard test193
@@ -2387,7 +2387,7 @@ def test194 : Bool :=
       .stringLiteral "hello"
     ]
   ])) with
-  | Except.error err => innermostIsTypeMismatch "skip count must be exactly one whole-number value, but was a string: 'hello'" err
+  | EvalOutcome.error err => innermostIsTypeMismatch "skip count must be exactly one whole-number value, but was a string: 'hello'" err
   | _ => false
 
 #guard test194
@@ -2399,7 +2399,7 @@ def test195 : Bool :=
       .num 2
     ]
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard test195
@@ -2415,7 +2415,7 @@ def test196 : Bool :=
       .num 2]
     ]
   ])) with
-  | Except.ok [3, 1, 2] => true
+  | EvalOutcome.ok [3, 1, 2] => true
   | _ => false
 
 #guard test196
@@ -2429,7 +2429,7 @@ def test197 : Bool :=
       .num 4]
     ]
   ])) with
-  | Except.ok [4] => true
+  | EvalOutcome.ok [4] => true
   | _ => false
 
 #guard test197
@@ -2442,7 +2442,7 @@ def test198 : Bool :=
       .num 3]
     ]
   ])) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test198
@@ -2456,7 +2456,7 @@ def test199 : Bool :=
       ]
     ]
   ])) with
-  | Except.ok [] => true
+  | EvalOutcome.ok [] => true
   | _ => false
 
 #guard test199
@@ -2469,7 +2469,7 @@ def test200 : Bool :=
       .capture [.num 3, .num 4]]
     ]
   ])) with
-  | Except.ok (.listValue [
+  | EvalOutcome.ok (.listValue [
       .sequenceValue [.atom 1, .atom 2],
       .sequenceValue [.atom 3, .atom 4]
     ]) => true
@@ -2491,7 +2491,7 @@ def test201 : Bool :=
       .resolve "Values"
     ]
   ])) with
-  | Except.ok (.listValue [
+  | EvalOutcome.ok (.listValue [
       .sequenceValue [.atom 1, .atom 2],
       .sequenceValue [.atom 3, .atom 4]
     ]) => true
@@ -2511,7 +2511,7 @@ def test202 : Bool :=
       .resolve "Values"
     ]
   ])) with
-  | Except.ok (.listValue [
+  | EvalOutcome.ok (.listValue [
       .sequenceValue [.atom 1, .atom 2],
       .sequenceValue [.atom 3, .atom 4]
     ]) => true
@@ -2527,7 +2527,7 @@ def test203 : Bool :=
     .num 6,
     .num 3
   ]) "order" none) with
-  | Except.ok [3, 3, 3, 5, 6] => true
+  | EvalOutcome.ok [3, 3, 3, 5, 6] => true
   | _ => false
 
 #guard test203
@@ -2540,7 +2540,7 @@ def test204 : Bool :=
     .num 6,
     .num 3
   ]) "orderDesc" none) with
-  | Except.ok [6, 5, 3, 3, 3] => true
+  | EvalOutcome.ok [6, 5, 3, 3, 3] => true
   | _ => false
 
 #guard test204
@@ -2553,7 +2553,7 @@ def test205 : Bool :=
     .num 6,
     .num 3
   ]) "count" none) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard test205
@@ -2564,7 +2564,7 @@ def test206 : Bool :=
     .num 5,
     .num 3
   ]) "sum" none) with
-  | Except.ok [11] => true
+  | EvalOutcome.ok [11] => true
   | _ => false
 
 #guard test206
@@ -2576,7 +2576,7 @@ def test207 : Bool :=
     .num 1,
     .num 3
   ]) "distinct" none) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test207
@@ -2587,7 +2587,7 @@ def test208 : Bool :=
     .num 2,
     .num 3
   ]) "take" (some [.num 2])) with
-  | Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2] => true
   | _ => false
 
 #guard test208
@@ -2598,7 +2598,7 @@ def test209 : Bool :=
     .num 2,
     .num 3
   ]) "skip" (some [.num 1])) with
-  | Except.ok [2, 3] => true
+  | EvalOutcome.ok [2, 3] => true
   | _ => false
 
 #guard test209
@@ -2611,7 +2611,7 @@ def test210 : Bool :=
       .num 3
     ]) "map" (some [.resolve "Double"])
   ])) with
-  | Except.ok [2, 4, 6] => true
+  | EvalOutcome.ok [2, 4, 6] => true
   | _ => false
 
 #guard test210
@@ -2625,7 +2625,7 @@ def test211 : Bool :=
       .num 4
     ]) "filter" (some [.resolve "IsEven"])
   ])) with
-  | Except.ok [2, 4] => true
+  | EvalOutcome.ok [2, 4] => true
   | _ => false
 
 #guard test211
@@ -2641,7 +2641,7 @@ def test212 : Bool :=
       .num 0
     ])
   ])) with
-  | Except.ok [6] => true
+  | EvalOutcome.ok [6] => true
   | _ => false
 
 #guard test212
@@ -2652,7 +2652,7 @@ def test213 : Bool :=
   ] [
     .resolve "Values"
   ])) "order" none) with
-  | Except.ok [1, 2, 3] => true
+  | EvalOutcome.ok [1, 2, 3] => true
   | _ => false
 
 #guard test213
@@ -2672,15 +2672,15 @@ def test214 : Bool :=
     ] [
       .dotCall (.resolve "Data") "order" none
     ])) with
-    | Except.ok [3, 3, 3, 5, 6] => true
+    | EvalOutcome.ok [3, 3, 3, 5, 6] => true
     | _ => false
   let inlineReceiverWorks :=
     match runFlat (.dotCall inlineReceiver "order" none) with
-    | Except.ok [3, 3, 3, 5, 6] => true
+    | EvalOutcome.ok [3, 3, 3, 5, 6] => true
     | _ => false
   let doubleParenReceiverWorks :=
     match runFlat (.dotCall sequenceValueReceiver "order" none) with
-    | Except.ok [3, 3, 3, 5, 6] => true
+    | EvalOutcome.ok [3, 3, 3, 5, 6] => true
     | _ => false
   namedSequenceValueWorks && inlineReceiverWorks && doubleParenReceiverWorks
 
@@ -2698,7 +2698,7 @@ def test215 : Bool :=
     , .call (resolve "order") [.index (.resolve "Data") [.num 0]]
     , .dotCall (.index (.resolve "Data") [.num 0]) "order" none
   ])) with
-  | Except.ok [5, 5, 1, 2, 4, 6, 7, 1, 2, 4, 6, 7] => true
+  | EvalOutcome.ok [5, 5, 1, 2, 4, 6, 7, 1, 2, 4, 6, 7] => true
   | _ => false
 
 #guard test215
@@ -2709,7 +2709,7 @@ def test215a : Bool :=
   ] [
     .index (.resolve "A") [.num 0]
   ])) with
-  | Except.ok (.atom 7) => true
+  | EvalOutcome.ok (.atom 7) => true
   | _ => false
 
 #guard test215a
@@ -2723,7 +2723,7 @@ def test215b : Bool :=
   ] [
     .index (.resolve "A") [.num 0]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard test215b
@@ -2738,7 +2738,7 @@ def test215c : Bool :=
     .call (resolve "count") [.index (.resolve "A") [.num 0]],
     .dotCall (.index (.resolve "A") [.num 0]) "count" none
   ])) with
-  | Except.ok [2, 2] => true
+  | EvalOutcome.ok [2, 2] => true
   | _ => false
 
 #guard test215c
@@ -2756,7 +2756,7 @@ def test215cWrappedProjectionBoundary : Bool :=
     .call (resolve "count") [.index (.resolve "A") [.num 0]],
     .call (resolve "count") [.resolve "Projected"]
   ])) with
-  | Except.ok [2, 2] => true
+  | EvalOutcome.ok [2, 2] => true
   | _ => false
 
 #guard test215cWrappedProjectionBoundary
@@ -2776,7 +2776,7 @@ def test215d : Bool :=
   ] [
     .index (.resolve "A") [.num 0]
   ])) with
-  | Except.ok (.sequenceValue [
+  | EvalOutcome.ok (.sequenceValue [
       .sequenceValue [.atom 1, .atom 2],
       .sequenceValue [.atom 3, .atom 4]
     ]) => true
@@ -2799,7 +2799,7 @@ def test215e : Bool :=
   ] [
     .index (.index (.resolve "A") [.num 0]) [.num 1]
   ])) with
-  | Except.ok (.sequenceValue [.atom 3, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 3, .atom 4]) => true
   | _ => false
 
 #guard test215e
@@ -2820,7 +2820,7 @@ def test215f : Bool :=
     .call (resolve "count") [.index (.resolve "A") [.num 0]],
     .call (resolve "count") [.index (.index (.resolve "A") [.num 0]) [.num 1]]
   ])) with
-  | Except.ok [2, 2] => true
+  | EvalOutcome.ok [2, 2] => true
   | _ => false
 
 #guard test215f
@@ -2840,7 +2840,7 @@ def test215g : Bool :=
   ] [
     .call (resolve "sum") [.index (.resolve "A") [.num 0]]
   ])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 
@@ -2858,7 +2858,7 @@ def test216 : Bool :=
     .dotCall (.resolve "Values") "take" (some [.num 2]),
     .dotCall (.resolve "Values") "skip" (some [.num 1])
   ])) with
-  | Except.ok (.sequenceValue [
+  | EvalOutcome.ok (.sequenceValue [
       .atom 4,
       .atom 6,
       .listValue [.atom 4, .atom 5, .atom 6],
@@ -2880,27 +2880,27 @@ def test217 : Bool :=
     ]))
   let minWorks :=
     match runBuiltin "min" with
-    | Except.ok (.atom 10) => true
+    | EvalOutcome.ok (.atom 10) => true
     | _ => false
   let maxWorks :=
     match runBuiltin "max" with
-    | Except.ok (.atom 30) => true
+    | EvalOutcome.ok (.atom 30) => true
     | _ => false
   let sumWorks :=
     match runBuiltin "sum" with
-    | Except.ok (.atom 60) => true
+    | EvalOutcome.ok (.atom 60) => true
     | _ => false
   let avgWorks :=
     match runBuiltin "avg" with
-    | Except.ok (.atom 20) => true
+    | EvalOutcome.ok (.atom 20) => true
     | _ => false
   let orderWorks :=
     match runBuiltin "order" with
-    | Except.ok (.listValue [.atom 10, .atom 20, .atom 30]) => true
+    | EvalOutcome.ok (.listValue [.atom 10, .atom 20, .atom 30]) => true
     | _ => false
   let orderDescWorks :=
     match runBuiltin "orderDesc" with
-    | Except.ok (.listValue [.atom 30, .atom 20, .atom 10]) => true
+    | EvalOutcome.ok (.listValue [.atom 30, .atom 20, .atom 10]) => true
     | _ => false
   minWorks && maxWorks && sumWorks && avgWorks && orderWorks && orderDescWorks
 
@@ -2957,15 +2957,15 @@ def test218 : Bool :=
     match filterResult with
     -- Filtering keeps one sequence-valued item; the exact-list result keeps it
     -- as one element, so the result is `[(1, 2)]`.
-    | Except.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
+    | EvalOutcome.ok (.listValue [.sequenceValue [.atom 1, .atom 2]]) => true
     | _ => false
   let mapOk :=
     match mapResult with
-    | Except.ok (.listValue [.atom 1, .atom 4]) => true
+    | EvalOutcome.ok (.listValue [.atom 1, .atom 4]) => true
     | _ => false
   let reduceOk :=
     match reduceResult with
-    | Except.ok [6] => true
+    | EvalOutcome.ok [6] => true
     | _ => false
   filterOk && mapOk && reduceOk
 
@@ -2976,7 +2976,7 @@ def test219 : Bool :=
     .capture [.num 1, .num 2],
     .capture [.num 3, .num 4]
   ]) "sum" none) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsTypeMismatch "sum expects each collection element to be a single numeric value; item 0 was sequence value" err
   | _ => false
 

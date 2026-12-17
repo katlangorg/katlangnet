@@ -57,23 +57,23 @@ def ca : NeedCell := { suspension := .expression src ctxIn envIn, state := .eval
 def alg? : Option Algorithm :=
   match ((resolveDotReceiver? (.param "r") ctxIn).runState entry).1 with
   | .ok a => a
-  | .error _ => none
+  | .error _ | .incomplete => none
 /-- The probe's exit: the parameter's FIRST CALLABLE projection wrote its memo. -/
 def probed : EvalState := ((resolveDotReceiver? (.param "r") ctxIn).runState entry).2
 /-- THE COMPARISON STATE: the plan's flight. -/
 def x : EvalState := withRoute k .algorithm probed
 /-- The parameter's supplied cell, found through the captured activation. -/
 def b : Nat := (KatLang.MemberStability.parameterAddressIn x.lexicalActivations "r" ctxIn).getD 0
-def recvOut : Except Error Result := ((invocationReceiverValue (.param "r") ctxIn envIn).runState x).1
+def recvOut : EvalOutcome Result := ((invocationReceiverValue (.param "r") ctxIn envIn).runState x).1
 def x₄ : EvalState := ((invocationReceiverValue (.param "r") ctxIn envIn).runState x).2
-def recvVal : Result := match recvOut with | .ok v => v | .error _ => .atom 0
+def recvVal : Result := match recvOut with | .ok v => v | .error _ | .incomplete => .atom 0
 def refAddr : Nat := match recvVal with | .callRef a => a | _ => 0
 /-- The plan side's ONE inserted cell: its callee link, whose receiver is the parameter's own cell. -/
 abbrev ι : Insertion := paramInsertion x.needs.size k edge ctxIn envIn b
 /-- After production's read the parameter's cell holds the read VALUE (memo sharing: the plan side's
     link reads the same cell). -/
 def cellB : NeedCell := match x₄.needs[b]? with | some c => c | none => { suspension := .ready (.atom 0, 0) }
-def tailOut : Except Error CountedResult := ((algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄).1
+def tailOut : EvalOutcome CountedResult := ((algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄).1
 def x₅ : EvalState := ((algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄).2
 /-- EVERY evaluated fact of this instance, in ONE proof-producing evaluation (`cbv`); the theorems
     below are its projections. -/
@@ -95,12 +95,12 @@ theorem facts :
     (decide (b < x.needs.size) = true) ∧
     (recvOut = .ok recvVal) ∧
     (recvVal = .callRef refAddr) ∧
-    ((invocationReceiverValue (.param "r") ctxIn envIn).runState (embed ι x) = (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄)) ∧
+    ((invocationReceiverValue (.param "r") ctxIn envIn).runState (embed ι x) = (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄)) ∧
     (Unrecorded k x₄) ∧
     (planCalleesB x₄ = true) ∧
     (x₄.needs[b]? = some cellB) ∧
     (cellB.state = .completed (.ok (recvVal, 1))) ∧
-    ((algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ recvVal) (some args) ctxIn envIn).runState (embed ι x₄) = (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅)) ∧
+    ((algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ recvVal) (some args) ctxIn envIn).runState (embed ι x₄) = (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅)) ∧
     (Unrecorded k x₅) ∧
     (decide (refAddr ≠ k) = true) ∧
     (completeB ((evalCounted src ctxIn envIn).runState x).1 = true) ∧
@@ -165,8 +165,8 @@ theorem demand_done :
     completion shell over the plan's `.algorithm` execution from the flight `x`. -/
 theorem demand_passes :
     (demandNeed k).runState fin =
-      (let res := (NeedPlan.executeAlong productionPlanRoute k shape .algorithm).runState x
-       (res.1, withState k (.completed res.1) res.2)) :=
+      KatLang.PlanAlgorithmBridge.shellOutcome k
+        ((NeedPlan.executeAlong productionPlanRoute k shape .algorithm).runState x) :=
   demand_passes_flight k fin x _ src ctxIn envIn shape .algorithm plan_cell rfl rfl rfl flight nofun demand_done
 
 theorem ctx_needEnv : ctx.needEnv = [] :=
@@ -197,7 +197,7 @@ theorem recv_reference : recvVal = .callRef refAddr :=
 
 theorem read_x : (invocationReceiverValue (.param "r") ctxIn envIn).runState x = (recvOut, x₄) := rfl
 theorem read_plan : (invocationReceiverValue (.param "r") ctxIn envIn).runState (embed ι x) =
-    (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄) :=
+    (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄) :=
   facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem read_unrecorded : Unrecorded k x₄ :=
@@ -217,7 +217,7 @@ theorem cellB_done : cellB.state = .completed (.ok (recvVal, 1)) :=
 theorem tail_x : (algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄ = (tailOut, x₅) := rfl
 theorem tail_plan :
     (algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ recvVal) (some args) ctxIn envIn).runState (embed ι x₄) =
-      (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅) :=
+      (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅) :=
   facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem tail_unrecorded : Unrecorded k x₅ :=
@@ -247,7 +247,7 @@ theorem bridge :
     (fun v hv => by
       have hv' : v = recvVal := by
         have h := recv_ok.symm.trans hv
-        exact (Except.ok.inj h).symm
+        exact (EvalOutcome.ok.inj h).symm
       subst hv'
       exact ⟨planCallees_of_B read_callees, ⟨cellB, 1, cellB_at, cellB_done⟩, tailOut, x₅, tail_x, tail_plan,
         tail_unrecorded⟩)
@@ -302,16 +302,16 @@ def probed : EvalState := ((algorithmIntrinsicRoute (.param "r") ctxIn).runState
 def x : EvalState := withRoute k .algorithm probed
 /-- The parameter's supplied cell, found through the captured activation. -/
 def b : Nat := (KatLang.MemberStability.parameterAddressIn x.lexicalActivations "r" ctxIn).getD 0
-def recvOut : Except Error Result := ((invocationReceiverValue (.param "r") ctxIn envIn).runState x).1
+def recvOut : EvalOutcome Result := ((invocationReceiverValue (.param "r") ctxIn envIn).runState x).1
 def x₄ : EvalState := ((invocationReceiverValue (.param "r") ctxIn envIn).runState x).2
-def recvVal : Result := match recvOut with | .ok v => v | .error _ => .atom 0
+def recvVal : Result := match recvOut with | .ok v => v | .error _ | .incomplete => .atom 0
 def refAddr : Nat := match recvVal with | .callRef a => a | _ => 0
 /-- The plan side's ONE inserted cell: its callee link, whose receiver is the parameter's own cell. -/
 abbrev ι : Insertion := paramInsertion x.needs.size k edge ctxIn envIn b
 /-- After production's read the parameter's cell holds the read VALUE (memo sharing: the plan side's
     link reads the same cell). -/
 def cellB : NeedCell := match x₄.needs[b]? with | some c => c | none => { suspension := .ready (.atom 0, 0) }
-def tailOut : Except Error CountedResult := ((algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄).1
+def tailOut : EvalOutcome CountedResult := ((algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄).1
 def x₅ : EvalState := ((algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄).2
 /-- EVERY evaluated fact of this instance, in ONE proof-producing evaluation (`cbv`); the theorems
     below are its projections. -/
@@ -332,12 +332,12 @@ theorem facts :
     (decide (b < x.needs.size) = true) ∧
     (recvOut = .ok recvVal) ∧
     (recvVal = .callRef refAddr) ∧
-    ((invocationReceiverValue (.param "r") ctxIn envIn).runState (embed ι x) = (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄)) ∧
+    ((invocationReceiverValue (.param "r") ctxIn envIn).runState (embed ι x) = (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄)) ∧
     (Unrecorded k x₄) ∧
     (planCalleesB x₄ = true) ∧
     (x₄.needs[b]? = some cellB) ∧
     (cellB.state = .completed (.ok (recvVal, 1))) ∧
-    ((algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ recvVal) (some args) ctxIn envIn).runState (embed ι x₄) = (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅)) ∧
+    ((algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ recvVal) (some args) ctxIn envIn).runState (embed ι x₄) = (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅)) ∧
     (Unrecorded k x₅) ∧
     (decide (refAddr ≠ k) = true) ∧
     (completeB ((evalCallCountedExpr edge args ctxIn envIn).runState x).1 = true) ∧
@@ -399,8 +399,8 @@ theorem demand_done :
     completion shell over the plan's `.algorithm` execution from the flight `x`. -/
 theorem demand_passes :
     (demandNeed k).runState fin =
-      (let res := (NeedPlan.executeAlong productionPlanRoute k shape .algorithm).runState x
-       (res.1, withState k (.completed res.1) res.2)) :=
+      KatLang.PlanAlgorithmBridge.shellOutcome k
+        ((NeedPlan.executeAlong productionPlanRoute k shape .algorithm).runState x) :=
   demand_passes_flight k fin x _ src ctxIn envIn shape .algorithm plan_cell rfl rfl rfl flight nofun demand_done
 
 theorem ctx_needEnv : ctx.needEnv = [] :=
@@ -431,7 +431,7 @@ theorem recv_reference : recvVal = .callRef refAddr :=
 
 theorem read_x : (invocationReceiverValue (.param "r") ctxIn envIn).runState x = (recvOut, x₄) := rfl
 theorem read_plan : (invocationReceiverValue (.param "r") ctxIn envIn).runState (embed ι x) =
-    (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄) :=
+    (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) recvOut, embed ι x₄) :=
   facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem read_unrecorded : Unrecorded k x₄ :=
@@ -451,7 +451,7 @@ theorem cellB_done : cellB.state = .completed (.ok (recvVal, 1)) :=
 theorem tail_x : (algorithmOfValue recvVal (some args) ctxIn envIn).runState x₄ = (tailOut, x₅) := rfl
 theorem tail_plan :
     (algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ recvVal) (some args) ctxIn envIn).runState (embed ι x₄) =
-      (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅) :=
+      (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩) tailOut, embed ι x₅) :=
   facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem tail_unrecorded : Unrecorded k x₅ :=
@@ -481,7 +481,7 @@ theorem bridge :
     (fun v hv => by
       have hv' : v = recvVal := by
         have h := recv_ok.symm.trans hv
-        exact (Except.ok.inj h).symm
+        exact (EvalOutcome.ok.inj h).symm
       subst hv'
       exact ⟨planCallees_of_B read_callees, ⟨cellB, 1, cellB_at, cellB_done⟩, tailOut, x₅, tail_x, tail_plan,
         tail_unrecorded⟩)

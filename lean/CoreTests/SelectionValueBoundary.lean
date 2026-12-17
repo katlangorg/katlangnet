@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -120,18 +120,18 @@ def selectionForms (selected : KatLang.Expr) : List (Algorithm × KatLang.Expr) 
     (backList, .call (resolve "last") [resolve "A"]) ]
 
 def runSelectionProgram (collection : Algorithm) (extraProps : List (Prod String Algorithm))
-    (out : KatLang.Expr) : Except Error Result :=
+    (out : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] ([("Coll", selectionCollAlg), ("A", collection)] ++ extraProps) [out]))
 
-def resultIs (expected : Result) : Except Error Result -> Bool
-  | Except.ok value => value == expected
+def resultIs (expected : Result) : EvalOutcome Result -> Bool
+  | EvalOutcome.ok value => value == expected
   | _ => false
 
 /-- Two evaluation outcomes agree: equal values, or errors with the same
     structured shape (`Error` carries no `BEq`; its `Repr` is total). -/
-def sameOutcome {A : Type} [BEq A] : Except Error A -> Except Error A -> Bool
-  | Except.ok a, Except.ok b => a == b
-  | Except.error e, Except.error f => reprStr e == reprStr f
+def sameOutcome {A : Type} [BEq A] : EvalOutcome A -> EvalOutcome A -> Bool
+  | EvalOutcome.ok a, EvalOutcome.ok b => a == b
+  | EvalOutcome.error e, EvalOutcome.error f => reprStr e == reprStr f
   | _, _ => false
 
 -- Through the collecting dotted receiver: `selection.Coll` is exactly the
@@ -404,11 +404,11 @@ def selectionFromAnEmptyCollectionFailsInEveryForm : Bool :=
     let props := [("A", alg [] [] [] [target])]
     let run (out : KatLang.Expr) := runResult (.algorithmExpr (algPrivate [] [] props [out]))
     (match run (.call (resolve "first") [resolve "A"]) with
-     | Except.error err => innermostIsBadIndex err | _ => false) &&
+     | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
     (match run (.call (resolve "last") [resolve "A"]) with
-     | Except.error err => innermostIsBadIndex err | _ => false) &&
+     | EvalOutcome.error err => innermostIsBadIndex err | _ => false) &&
     (match run (.index (resolve "A") [.num 0]) with
-     | Except.error err => innermostIsBadIndex err | _ => false)
+     | EvalOutcome.error err => innermostIsBadIndex err | _ => false)
 
 #guard selectionFromAnEmptyCollectionFailsInEveryForm
 

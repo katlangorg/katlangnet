@@ -54,7 +54,7 @@ def pEntries (e : KatLang.Expr) : Option (Result × List (Bool × Option Nat × 
   | .ok (value, state) =>
       some (value, (state.zeroArgPropertyCache.filter (·.1.propertyName == "P")).map fun entry =>
         (!entry.1.owner.startsWith "none", entry.1.bindingContext, entry.1.valEnv.isSome))
-  | .error _ => none
+  | _ => none
 
 def pair11 : Result := .sequenceValue [.atom 1, .atom 1]
 
@@ -135,7 +135,7 @@ def pShared : PropDef :=
 def unknownX (e : KatLang.Expr) : Bool :=
   match KatLang.runResult e with
   | .error err => innermostIsUnknownName "x" err
-  | .ok _ => false
+  | _ => false
 def pReadsCaller : PropDef := privateProp "P" (alg [] [] [] [param "x"])
 def pReadsOwner : PropDef := privateLocalProp "P" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [param "x"])
 #guard unknownX (openedThrough (hostLevel [pReadsCaller]) gRows [gReader])

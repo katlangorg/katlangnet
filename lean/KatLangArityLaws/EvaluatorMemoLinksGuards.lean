@@ -53,7 +53,7 @@ def protectedCounts (h : Array NeedCell) : Nat × Nat × Nat :=
 def stateOf (rows : List Expr) : EvalState :=
   match runResultWithState (program (extra ++ refR) rows) with
   | .ok (_, s) => s
-  | .error _ => {}
+  | .error _ | .incomplete => {}
 
 /-- Two distinguishable callable payloads and two distinguishable failures. -/
 def idA : Algorithm := alg ["x"] [] [] [.num 1]

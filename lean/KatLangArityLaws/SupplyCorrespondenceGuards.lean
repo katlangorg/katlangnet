@@ -37,11 +37,11 @@ def callbackBind (args : List CountedResult) (ps : List NeedPattern) (family : B
   bindNeedPatterns channels ps cells family
 
 def outcome (s : EvalState) (args : List CountedResult) (ps : List NeedPattern) (family : Bool := false) :
-    Except Error (Option NeedEnv) :=
+    EvalOutcome (Option NeedEnv) :=
   ((callbackBind args ps family).runState s).1
 
 /-- The correspondence of `OptEnvCorr` / `ResCorr` under the table `a ↦ a + offset`. -/
-def correspond (r1 r2 : Except Error (Option NeedEnv)) (offset : Nat) : Bool :=
+def correspond (r1 r2 : EvalOutcome (Option NeedEnv)) (offset : Nat) : Bool :=
   match r1, r2 with
   | .ok none, .ok none => true
   | .ok (some e1), .ok (some e2) =>

@@ -51,31 +51,31 @@ def plan (v : CountedResult) : NeedCell :=
 def heap (cells : List NeedCell) : EvalState := { needs := cells.toArray }
 
 def run (ps : List NeedPattern) (cells : List NeedCell) (family : Bool := false) :
-    Except Error (Option NeedEnv) × EvalState :=
+    EvalOutcome (Option NeedEnv) × EvalState :=
   (bindNeedPatterns bindingChannels ps (List.range cells.length) family).runState (heap cells)
 
-def bound (r : Except Error (Option NeedEnv) × EvalState) (x : Ident) : Option Nat :=
+def bound (r : EvalOutcome (Option NeedEnv) × EvalState) (x : Ident) : Option Nat :=
   match r.1 with
   | .ok (some env) => lookupAssoc x env
   | _ => none
 
-def nonMatch (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
+def nonMatch (r : EvalOutcome (Option NeedEnv) × EvalState) : Bool :=
   match r.1 with
   | .ok none => true
   | _ => false
 
-def valueConflict (r : Except Error (Option NeedEnv) × EvalState) (name : Ident := "x") : Bool :=
+def valueConflict (r : EvalOutcome (Option NeedEnv) × EvalState) (name : Ident := "x") : Bool :=
   match r.1 with
   | .error (.withContext context .badArity) => context == repeatedParameterContext name
   | _ => false
 
-def callableConflict (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
+def callableConflict (r : EvalOutcome (Option NeedEnv) × EvalState) : Bool :=
   match r.1 with
   | .error (.typeMismatch message) => message == "Repeated bind equality requires the same callable identity"
   | _ => false
 
 /-- NEED-04's refusal of a group that mixes a callable identity with a value-only contribution. -/
-def mixedConflict (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
+def mixedConflict (r : EvalOutcome (Option NeedEnv) × EvalState) : Bool :=
   match r.1 with
   | .error (.typeMismatch message) =>
       message == "Repeated bind equality cannot mix a callable identity with a value"
@@ -83,25 +83,25 @@ def mixedConflict (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
 
 /-- The binder-level META refusal of the parameter `m` (META-DIAG-1): the canonical refusal inside
     the frame naming the parameter. -/
-def metaRefused (r : Except Error (Option NeedEnv) × EvalState) : Bool :=
+def metaRefused (r : EvalOutcome (Option NeedEnv) × EvalState) : Bool :=
   match r.1 with
   | .error (.withContext context (.notAnAlgorithm message)) =>
       context == "while binding meta parameter 'm'" && message == "meta: not a supplied call computation"
   | _ => false
 
-def size (r : Except Error (Option NeedEnv) × EvalState) : Nat := r.2.needs.size
+def size (r : EvalOutcome (Option NeedEnv) × EvalState) : Nat := r.2.needs.size
 
-def completed (r : Except Error (Option NeedEnv) × EvalState) (a : Nat) : Bool :=
+def completed (r : EvalOutcome (Option NeedEnv) × EvalState) (a : Nat) : Bool :=
   match r.2.needs[a]? with
   | some { state := .completed _, .. } => true
   | _ => false
 
-def projectedNone (r : Except Error (Option NeedEnv) × EvalState) (a : Nat) : Bool :=
+def projectedNone (r : EvalOutcome (Option NeedEnv) × EvalState) (a : Nat) : Bool :=
   match r.2.needs[a]? with
   | some { callable := .projected (.ok none), .. } => true
   | _ => false
 
-def unprojected (r : Except Error (Option NeedEnv) × EvalState) (a : Nat) : Bool :=
+def unprojected (r : EvalOutcome (Option NeedEnv) × EvalState) (a : Nat) : Bool :=
   match r.2.needs[a]? with
   | some { callable := .unprojected, .. } => true
   | _ => false

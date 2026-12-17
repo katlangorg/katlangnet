@@ -59,7 +59,7 @@ def ObliviousOn {α : Type} (P : EvalState → Prop) (a : Nat) (m : EvalM α) : 
     m.runState (withPlan a p s) = ((m.runState s).1, withPlan a p (m.runState s).2)
 
 def Keeps {α : Type} (P : EvalState → Prop) (m : EvalM α) : Prop :=
-  ∀ s, P s → (m.runState s).1 ≠ .error .fuelExhausted → P (m.runState s).2
+  ∀ s, P s → (m.runState s).1 ≠ .incomplete → P (m.runState s).2
 
 theorem oblivious_iff_on_true {α : Type} (a : Nat) (m : EvalM α) :
     Oblivious a m ↔ ObliviousOn (fun _ => True) a m :=
@@ -72,7 +72,7 @@ theorem normalize_oblivious {α : Type} (P : EvalState → Prop) (a : Nat) (m : 
     (h : ObliviousOn P a m) : ObliviousOn P a m.normalizeIncomplete := by
   intro s p hP hv
   have e := h s p hP hv
-  by_cases hc : (m.runState s).1 = .error .fuelExhausted
+  by_cases hc : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hc,
       normalize_of_incomplete m (withPlan a p s) (by rw [e]; exact hc), withPlan_empty]
   · rw [normalize_of_complete m s hc, normalize_of_complete m (withPlan a p s) (by rw [e]; exact hc), e]
@@ -80,7 +80,7 @@ theorem normalize_oblivious {α : Type} (P : EvalState → Prop) (a : Nat) (m : 
 theorem normalize_keeps {α : Type} (P : EvalState → Prop) (m : EvalM α)
     (h : Keeps P m) : Keeps P m.normalizeIncomplete := by
   intro s hP hne
-  by_cases hc : (m.runState s).1 = .error .fuelExhausted
+  by_cases hc : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hc] at hne; exact absurd rfl hne
   · rw [normalize_of_complete m s hc] at hne ⊢; exact h s hP hne
 
@@ -183,7 +183,7 @@ theorem fresh_plan_is_ordinary_call_on (P : EvalState → Prop)
     (((NeedPlan.execute route a shape).runState s).2 = ((ordinaryCall route a shape r).runState s).2 ∨
       (∃ o, ((NeedPlan.execute route a shape).runState s).2 =
         withPlan a (.prepared o) ((ordinaryCall route a shape r).runState s).2) ∨
-      (((NeedPlan.execute route a shape).runState s).1 = .error .fuelExhausted ∧
+      (((NeedPlan.execute route a shape).runState s).1 = .incomplete ∧
         ((NeedPlan.execute route a shape).runState s).2 =
           withPlan a .preparing ((ordinaryCall route a shape r).runState s).2)) := by
   rw [execute_recorded route a shape s cell r hc hr hi]
@@ -221,37 +221,31 @@ theorem fresh_plan_is_ordinary_call_on (P : EvalState → Prop)
         exact this
       have of2 := oform t2 .preparing hP2 (valid_of_get hc2)
       have hP3 := kform t2 hP2
-      cases hinc : ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
-          t2).1.isIncomplete with
-      | true =>
-        have hinc' : ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
-            (withPlan a .preparing t2)).1.isIncomplete = true := by
-          rw [of2]; exact hinc
-        rw [prepare_unprepared_incomplete route.spread a eff t2 c2 hc2 hp2 hinc', of2]
+      rcases EvalOutcome.incomplete_or_completed ((NeedSupply.form route.spread eff.caller eff.values eff.args).runState
+          t2).1 with hinc | ⟨done, hinc⟩
+      · rw [prepare_unprepared_incomplete route.spread a eff t2 c2 hc2 hp2 (by rw [of2]; exact hinc), of2]
         generalize hr3 : (NeedSupply.form route.spread eff.caller eff.values eff.args).runState t2 = r3
           at hinc
         rcases r3 with ⟨o3, t3⟩
-        dsimp only at hinc ⊢
-        rw [Except.isIncomplete_eq_true hinc]
+        obtain rfl : o3 = .incomplete := hinc
         exact ⟨rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
-      | false =>
       rw [prepare_unprepared route.spread a eff t2 c2 hc2 hp2 (by rw [of2]; exact hinc)]
-      dsimp only
       rw [of2]
       generalize hr3 : (NeedSupply.form route.spread eff.caller eff.values eff.args).runState t2 = r3
         at hinc hP3
       rcases r3 with ⟨o3, t3⟩
-      dsimp only at hinc hP3 ⊢
+      obtain rfl : o3 = .ofExcept done := hinc
+      dsimp only at hP3 ⊢
       rw [withPlan_withPlan]
-      cases o3 with
+      cases done with
       | error e => exact ⟨rfl, Or.inr (Or.inl ⟨.error e, rfl⟩)⟩
       | ok cells =>
-        dsimp only
         have hP3 := hP3 (by intro h; cases h)
         have hv3 : a < t3.needs.size := by
           obtain ⟨c3, hc3, _⟩ := disciplined_form route.spread hev eff.caller eff.values eff.args t2 a c2 hc2
           rw [hr3] at hc3
           exact valid_of_get hc3
+        dsimp only [EvalOutcome.ofExcept_ok]
         rw [odispatch normal cells t3 (.prepared (.ok cells)) hP3 hv3]
         generalize (route.dispatch (NeedPlan.dispatchOriginIn t1.needs a eff r) normal cells eff.caller eff.values
           (NeedPlan.dispatchNameIn t1.needs a eff r)).runState t3 = r4
@@ -259,6 +253,9 @@ theorem fresh_plan_is_ordinary_call_on (P : EvalState → Prop)
         cases o4 with
         | error e => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
         | ok v => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
+        | incomplete => exact ⟨rfl, Or.inr (Or.inl ⟨.ok cells, rfl⟩)⟩
+    | incomplete => exact ⟨rfl, Or.inl rfl⟩
+  | incomplete => exact ⟨rfl, Or.inl rfl⟩
 
 
 /-! ## Composition and the primitives of supply formation -/
@@ -284,6 +281,7 @@ theorem ObliviousOn.bind {α β : Type} {P : EvalState → Prop} {a : Nat} {m : 
   cases o with
   | error e => rfl
   | ok x => exact hf x t p (hk' (by intro h; cases h)) hv'
+  | incomplete => rfl
 
 theorem Keeps.bind {α β : Type} {P : EvalState → Prop} {m : EvalM α} {f : α → EvalM β}
     (hm : Keeps P m) (hf : ∀ x, Keeps P (f x)) : Keeps P (m >>= f) := by
@@ -295,6 +293,7 @@ theorem Keeps.bind {α β : Type} {P : EvalState → Prop} {m : EvalM α} {f : �
   cases o with
   | error e => simp only at hne ⊢; exact hk (by simpa using hne)
   | ok x => exact hf x t (hk (by intro h; cases h)) hne
+  | incomplete => simp only at hne ⊢; exact hk (by simpa using hne)
 
 theorem keeps_pure {α : Type} (P : EvalState → Prop) (x : α) : Keeps P (pure x : EvalM α) :=
   fun _ hP _ => hP
@@ -362,6 +361,9 @@ theorem oblivious_supply (a : Nat) (source : Expr) (caller : EvalCtx) (values : 
         | some b =>
           rw [KatLang.NeedControl.Allocation.supply_param_transports name caller values s t activation b h hl,
             KatLang.NeedControl.Allocation.supply_param_transports name caller values _ _ activation b hcw hl]
+      | incomplete =>
+        unfold supplyNeed
+        simp only [bind_run, h, hcw]
   · have hn : ∀ name, source ≠ .param name := fun name he => hp ⟨name, he⟩
     rw [KatLang.NeedControl.Allocation.supply_nonparameter source caller values _ hn,
       KatLang.NeedControl.Allocation.supply_nonparameter source caller values _ hn,
@@ -425,6 +427,7 @@ theorem Oblivious.bind' {α β : Type} {a : Nat} {m : EvalM α} {f : α → Eval
   cases o with
   | error e => rfl
   | ok x => exact hf x t p hv'
+  | incomplete => rfl
 
 theorem oblivious_slice (a : Nat) (operand : Expr) (ctx : EvalCtx) :
     Oblivious a (spreadCollectorSlice? operand ctx) := by
@@ -553,7 +556,7 @@ theorem production_fresh_plan_on (Q : EvalCall → Prop) (P : EvalState → Prop
         ((ordinaryCall productionPlanRoute a shape r).runState s).2 ∨
       (∃ o, ((NeedPlan.execute productionPlanRoute a shape).runState s).2 =
         withPlan a (.prepared o) ((ordinaryCall productionPlanRoute a shape r).runState s).2) ∨
-      (((NeedPlan.execute productionPlanRoute a shape).runState s).1 = .error .fuelExhausted ∧
+      (((NeedPlan.execute productionPlanRoute a shape).runState s).1 = .incomplete ∧
         ((NeedPlan.execute productionPlanRoute a shape).runState s).2 =
           withPlan a .preparing ((ordinaryCall productionPlanRoute a shape r).runState s).2)) := by
   obtain ⟨qt, qn, qs, qd⟩ := hQ
@@ -591,18 +594,21 @@ theorem production_value_is_ordinary_on (Q : EvalCall → Prop) (P : EvalState �
       (withState a .evaluating s)).1.isIncomplete = false) :
     ((demandNeed a).runState s).1 =
       ((ordinaryCall productionPlanRoute a shape r).runState (withState a .evaluating s)).1 ∧
-    ∃ t, ((demandNeed a).runState s).2 = withState a (.completed ((demandNeed a).runState s).1) t ∧
+    ∃ t done, ((demandNeed a).runState s).1 = .ofExcept done ∧
+      ((demandNeed a).runState s).2 = withState a (.completed done) t ∧
       (t = ((ordinaryCall productionPlanRoute a shape r).runState (withState a .evaluating s)).2 ∨
        ∃ o, t = withPlan a (.prepared o)
          ((ordinaryCall productionPlanRoute a shape r).runState (withState a .evaluating s)).2) := by
-  have hv := production_value_executes_plan a s cell e c v shape r hc hsus hshape hs hr hi hcomplete
+  obtain ⟨done, hdone⟩ := (EvalOutcome.incomplete_or_completed ((NeedPlan.execute productionPlanRoute a shape).runState
+    (withState a .evaluating s)).1).resolve_left (fun h => by rw [h] at hcomplete; cases hcomplete)
+  have hv := production_value_executes_plan a s cell e c v shape r hc hsus hshape hs hr hi hdone
   have he : (withState a .evaluating s).needs[a]? = some { cell with state := .evaluating } := by
     simp [withState, modify_get, hc]
   have hf := production_fresh_plan_on Q P a hkB hoB hpush hQ shape r (withState a .evaluating s)
     { cell with state := .evaluating } hP he hp hr hi ha
   rw [hv]
   dsimp only
-  refine ⟨hf.1, _, rfl, ?_⟩
+  refine ⟨hdone.symm.trans hf.1, _, done, rfl, rfl, ?_⟩
   rcases hf.2 with h | h | ⟨hfe, _⟩
   · exact Or.inl h
   · exact Or.inr h
@@ -623,6 +629,7 @@ theorem ok_of_bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {s : Eval
   cases o with
   | error e => cases h
   | ok x => exact ⟨x, t1, rfl, h⟩
+  | incomplete => cases h
 
 def ChaseOk (rec : EvalRec) : Prop :=
   ∀ a ctx visited last s x l t,
@@ -659,7 +666,7 @@ theorem chase_fuel : ∀ n, ChaseOk (evalFuel n) := by
     intro a ctx visited last s x l t h
     rw [evalFuel_succ] at h
     by_cases hc : ((evalStep (evalFuel n) (.resolveAliasChase true true a ctx visited last)).runState s).1 =
-        .error .fuelExhausted
+        .incomplete
     · rw [normalize_of_incomplete _ s hc] at h; cases h
     · rw [normalize_of_complete _ s hc] at h
       exact chase_body _ ih a ctx visited last s x l t h
@@ -764,6 +771,7 @@ theorem resolved_call_is_production (callee : Algorithm) (args : OutputBundle) (
       change _ = (EvalBody.evalResolvedCallCounted evalUnbounded g args c v name origin).runState t1
       rw [resolved_body_not_alias _ _ _ _ _ _ _ hg']
       rfl
+    | incomplete => rfl
 
 /-- The production ORDINARY written call of an effective shape under the error context `msg`, its
     dispatch named `name`: the production callee law, then the production `evalResolvedCallCounted`
@@ -780,8 +788,8 @@ def writtenCall (msg : String) (eff : NeedPlan.CallShape) : EvalM CountedResult 
   writtenCallNamed msg eff (openExprName eff.callee)
 
 theorem withCtx_incomplete {α : Type} (msg : String) (m : EvalM α) (t : EvalState)
-    (h : (m.runState t).1 = .error .fuelExhausted) :
-    ((withCtx msg m).runState t).1 = .error .fuelExhausted := by
+    (h : (m.runState t).1 = .incomplete) :
+    ((withCtx msg m).runState t).1 = .incomplete := by
   rw [withCtx_run]
   rcases hm : m.runState t with ⟨o, t'⟩
   rw [hm] at h
@@ -817,7 +825,7 @@ theorem writtenDispatchName_callee (eff : NeedPlan.CallShape) (r : PlanRoute)
 theorem ordinaryCall_is_written_call_named (a : Nat) (shape : NeedPlan.CallShape) (r : PlanRoute)
     (ha : r ≠ .algorithm) (hi : r ≠ .intrinsic) (s : EvalState)
     (hcomp : ((writtenCallNamed shape.ctxMsg (NeedPlan.effective shape r)
-      (NeedPlan.writtenDispatchName (NeedPlan.effective shape r) r)).runState s).1 ≠ .error .fuelExhausted) :
+      (NeedPlan.writtenDispatchName (NeedPlan.effective shape r) r)).runState s).1 ≠ .incomplete) :
     (ordinaryCall productionPlanRoute a shape r).runState s =
       (writtenCallNamed shape.ctxMsg (NeedPlan.effective shape r)
         (NeedPlan.writtenDispatchName (NeedPlan.effective shape r) r)).runState s := by
@@ -862,6 +870,7 @@ theorem ordinaryCall_is_written_call_named (a : Nat) (shape : NeedPlan.CallShape
             name (.written eff.callee eff.caller)).runState t1 := he
       rw [withCtx_run, withCtx_run, he']
     rw [hw]
+  | incomplete => rfl
 
 /-- **STEP 1: `ordinaryCall` IS the production written call.** Along a call or extension route
     whose dispatch is named by its effective written callee — every such route but the member call
@@ -874,7 +883,7 @@ theorem ordinaryCall_is_written_call_named (a : Nat) (shape : NeedPlan.CallShape
     written-form context. -/
 theorem ordinaryCall_is_written_call (a : Nat) (shape : NeedPlan.CallShape) (r : PlanRoute)
     (ha : r ≠ .algorithm) (hi : r ≠ .intrinsic) (hm : r = .call → shape.form = .call) (s : EvalState)
-    (hcomp : ((writtenCall shape.ctxMsg (NeedPlan.effective shape r)).runState s).1 ≠ .error .fuelExhausted) :
+    (hcomp : ((writtenCall shape.ctxMsg (NeedPlan.effective shape r)).runState s).1 ≠ .incomplete) :
     (ordinaryCall productionPlanRoute a shape r).runState s =
       (writtenCall shape.ctxMsg (NeedPlan.effective shape r)).runState s := by
   have hname : NeedPlan.writtenDispatchName (NeedPlan.effective shape r) r =
@@ -907,6 +916,7 @@ theorem written_call_is_evalCallCountedExpr (f : Expr) (args : OutputBundle) (c 
     rcases (withCtx (CtxMsg.call f) (evalUnbounded (.evalResolvedCallCounted callee args c v (openExprName f)
       (.written f c)))).runState t1 with ⟨o2, t2⟩
     cases o2 <;> rfl
+  | incomplete => rfl
 
 
 /-! ## Step 6: the production VALUE of a fresh written call, relativized -/
@@ -928,13 +938,14 @@ theorem production_value_is_evalCallCountedExpr_on (Q : EvalCall → Prop) (P : 
     (hcomp : ProductionCompletes (evalCallCountedExpr f args c v) (withState a .evaluating s)) :
     ((demandNeed a).runState s).1 =
       ((reCountValueBoundary <$> evalCallCountedExpr f args c v).runState (withState a .evaluating s)).1 ∧
-    ∃ t, ((demandNeed a).runState s).2 = withState a (.completed ((demandNeed a).runState s).1) t ∧
+    ∃ t done, ((demandNeed a).runState s).1 = .ofExcept done ∧
+      ((demandNeed a).runState s).2 = withState a (.completed done) t ∧
       (t = ((reCountValueBoundary <$> evalCallCountedExpr f args c v).runState (withState a .evaluating s)).2 ∨
        ∃ o, t = withPlan a (.prepared o)
          ((reCountValueBoundary <$> evalCallCountedExpr f args c v).runState (withState a .evaluating s)).2) := by
   have hw := written_call_is_evalCallCountedExpr f args c v hl _ hcomp
   have hne : ((writtenCall (CtxMsg.call f) ⟨f, args, c, v, .call⟩).runState (withState a .evaluating s)).1 ≠
-      .error .fuelExhausted := by
+      .incomplete := by
     rw [hw, map_run]
     have := hcomp
     unfold ProductionCompletes at this
@@ -958,8 +969,8 @@ theorem production_value_is_evalCallCountedExpr_on (Q : EvalCall → Prop) (P : 
     rw [map_run]
     rcases (evalCallCountedExpr f args c v).runState (withState a .evaluating s) with ⟨o, t⟩
     cases o with
-    | ok _ => intro _; rfl
-    | error e => intro h; cases e <;> first | rfl | exact absurd rfl h
+    | ok _ | error _ => intro _; rfl
+    | incomplete => intro h; exact absurd rfl h
   have hv := production_value_is_ordinary_on Q P a hkB hoB hpush hQ s cell (.call f args) c v
     ⟨f, args, c, v, .call⟩ .call hc hsus hshape hs hp hr (by decide) (by decide) hP hcomplete
   have heq : (ordinaryCall productionPlanRoute a ⟨f, args, c, v, .call⟩ .call).runState (withState a .evaluating s) =

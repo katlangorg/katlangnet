@@ -95,16 +95,20 @@ namespace KatLang.MemberSettled
 /-! ## State-free computations -/
 
 /-- `m` neither reads nor writes the state: ONE outcome from every state, the state unchanged. -/
-def StateFree {α : Type} (m : EvalM α) : Prop := ∃ o : Except Error α, ∀ s, m.runState s = (o, s)
+def StateFree {α : Type} (m : EvalM α) : Prop := ∃ o : EvalOutcome α, ∀ s, m.runState s = (o, s)
 
 theorem sf_pure {α : Type} (a : α) : StateFree (pure a : EvalM α) := ⟨.ok a, fun _ => rfl⟩
 theorem sf_throw {α : Type} (e : Error) : StateFree (throw e : EvalM α) := ⟨.error e, fun _ => rfl⟩
 theorem sf_evalError {α : Type} (e : Error) : StateFree (EvalM.error e : EvalM α) := ⟨.error e, fun _ => rfl⟩
 theorem sf_throwOf {α : Type} (e : Error) : StateFree (MonadExceptOf.throw e : EvalM α) :=
   ⟨.error e, fun _ => rfl⟩
-theorem sf_raw_throw {α : Type} (e : Error) : StateFree (⟨throw e⟩ : EvalM α) := ⟨.error e, fun _ => rfl⟩
-theorem sf_raw_pure {α : Type} (a : α) : StateFree (⟨pure a⟩ : EvalM α) := ⟨.ok a, fun _ => rfl⟩
-theorem sf_lift {α : Type} (o : Except Error α) : StateFree (monadLift o : EvalM α) := ⟨o, fun s => lift_run o s⟩
+theorem sf_raw_throw {α : Type} (e : Error) : StateFree (⟨fun s => (.error e, s)⟩ : EvalM α) :=
+  ⟨.error e, fun _ => rfl⟩
+theorem sf_raw_pure {α : Type} (a : α) : StateFree (⟨fun s => (.ok a, s)⟩ : EvalM α) := ⟨.ok a, fun _ => rfl⟩
+theorem sf_raw_ofExcept {α : Type} (o : Except Error α) : StateFree (⟨fun s => (.ofExcept o, s)⟩ : EvalM α) :=
+  ⟨.ofExcept o, fun _ => rfl⟩
+theorem sf_lift {α : Type} (o : Except Error α) : StateFree (monadLift o : EvalM α) :=
+  ⟨.ofExcept o, fun s => lift_run o s⟩
 
 theorem sf_bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     (hm : StateFree m) (hf : ∀ x, StateFree (f x)) : StateFree (m >>= f) := by
@@ -114,16 +118,17 @@ theorem sf_bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
   | ok a =>
     obtain ⟨o', ho'⟩ := hf a
     exact ⟨o', fun s => by rw [bind_run, ho s]; exact ho' s⟩
+  | incomplete => exact ⟨.incomplete, fun s => by rw [bind_run, ho s]⟩
 
 theorem sf_map {α β : Type} (f : α → β) {m : EvalM α} (hm : StateFree m) : StateFree (f <$> m) :=
   sf_bind (f := Function.comp pure f) hm (fun x => sf_pure (f x))
 
 theorem sf_attempt {α : Type} {m : EvalM α} (hm : StateFree m) : StateFree (evalAttempt m) := by
   obtain ⟨o, ho⟩ := hm
-  refine ⟨if o.isIncomplete then .error .fuelExhausted else .ok o, fun s => ?_⟩
-  rw [evalAttempt_run, ho s]
-  dsimp only
-  split <;> rfl
+  cases o with
+  | ok v => exact ⟨.ok (.ok v), fun s => by rw [evalAttempt_run, ho s]⟩
+  | error e => exact ⟨.ok (.error e), fun s => by rw [evalAttempt_run, ho s]⟩
+  | incomplete => exact ⟨.incomplete, fun s => by rw [evalAttempt_run, ho s]⟩
 
 theorem sf_withCtx {α : Type} (c : String) {m : EvalM α} (hm : StateFree m) : StateFree (withCtx c m) := by
   unfold withCtx
@@ -227,6 +232,7 @@ macro "sf_tac" : tactic => `(tactic| without_info_trees ((try dsimp only at *) <
   | (with_reducible apply sf_throwOf)
   | (with_reducible apply sf_raw_throw)
   | (with_reducible apply sf_raw_pure)
+  | (with_reducible apply sf_raw_ofExcept)
   | (with_reducible apply sf_evalError)
   | (with_reducible apply sf_lift)
   | (with_reducible apply sf_mapM)
@@ -304,7 +310,7 @@ theorem sf_lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCt
 /-- **A lookup observed once is the lookup from every state** — whatever route selected the name:
     a declaration of the scope, of an enclosing scope, or of an opened namespace. -/
 theorem lookup_everywhere (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s s' : EvalState)
-    (o : Except Error ResolvedProperty) (h : (lookupLexicalPropertyRaw a name ctx).runState s = (o, s')) :
+    (o : EvalOutcome ResolvedProperty) (h : (lookupLexicalPropertyRaw a name ctx).runState s = (o, s')) :
     s' = s ∧ ∀ t, (lookupLexicalPropertyRaw a name ctx).runState t = (o, t) := by
   obtain ⟨o', ho'⟩ := sf_lookupLexicalPropertyRaw a name ctx
   rw [ho' s] at h
@@ -435,6 +441,7 @@ theorem probe_name (n : Ident) (ctx : EvalCtx) (top : Algorithm) (rest : List Al
   cases o with
   | error e => cases hbody
   | ok r => exact ⟨r, ho, hbody⟩
+  | incomplete => cases hbody
 
 /-- **A NAME, from its probe, relative to the settled structure of the binding it selects.** After
     a production probe of the name `n` completing at `(some owner, s')`: when the structure chase of
@@ -462,9 +469,9 @@ theorem navSettled_plain_name_of_probe (n : Ident) (ctx : EvalCtx) (top : Algori
   obtain ⟨r, hl, hrun⟩ := probe_name n ctx top rest s s' owner hcs hprobe
   have hn := hnormal r (hl s)
   rw [resolveAliasStructure_normal r.alg ctx hn] at hrun
-  have hrun' : ((Except.ok (some r.alg) : Except Error (Option Algorithm)), s) = (.ok (some owner), s') := hrun
+  have hrun' : ((EvalOutcome.ok (some r.alg) : EvalOutcome (Option Algorithm)), s) = (.ok (some owner), s') := hrun
   obtain ⟨h1, h2⟩ := Prod.mk.inj hrun'
-  have h3 : r.alg = owner := Option.some.inj (Except.ok.inj h1)
+  have h3 : r.alg = owner := Option.some.inj (EvalOutcome.ok.inj h1)
   subst h2
   subst h3
   exact ⟨rfl, navSettled_of (headSettled_name n ctx top rest r hcs hl s) (structSettled_normal r.alg ctx s hn)⟩
@@ -532,14 +539,14 @@ chase is the same from EVERY state. -/
 open KatLang.PlanConservativity (isAliasAlg)
 
 /-- A completed core run at fuel `n + 1` is the body's over the core at fuel `n`. -/
-theorem fuel_succ_of_body (n : Nat) (c : EvalCall) (u : EvalState) (r : Except Error c.Ret × EvalState)
-    (h : (evalStep (evalFuel n) c).runState u = r) (hr : r.1 ≠ .error .fuelExhausted) :
+theorem fuel_succ_of_body (n : Nat) (c : EvalCall) (u : EvalState) (r : EvalOutcome c.Ret × EvalState)
+    (h : (evalStep (evalFuel n) c).runState u = r) (hr : r.1 ≠ .incomplete) :
     (evalFuel (n + 1) c).runState u = r := by
   rw [evalFuel_succ, normalize_of_complete _ u (by rw [h]; exact hr), h]
 
 /-- A completed core run IS the production run. -/
-theorem production_of_fuel (n : Nat) (c : EvalCall) (u : EvalState) (r : Except Error c.Ret × EvalState)
-    (h : (evalFuel n c).runState u = r) (hr : r.1 ≠ .error .fuelExhausted) :
+theorem production_of_fuel (n : Nat) (c : EvalCall) (u : EvalState) (r : EvalOutcome c.Ret × EvalState)
+    (h : (evalFuel n c).runState u = r) (hr : r.1 ≠ .incomplete) :
     (evalUnbounded c).runState u = r :=
   ((production_completes_iff c u r).2 ⟨n, h, (evalFuel_completes_iff n c u).2 (by rw [h]; exact hr)⟩).1
 
@@ -640,7 +647,7 @@ theorem navSettled_reference_of_probe (n : Ident) (ctx : EvalCtx) (top : Algorit
   have hstruct := resolveAliasStructure_reference parent opens props m id ctx target hlt hg
   rw [hr, hstruct s] at hrun
   obtain ⟨h1, h2⟩ := Prod.mk.inj hrun
-  have h3 : target.alg = owner := Option.some.inj (Except.ok.inj h1)
+  have h3 : target.alg = owner := Option.some.inj (EvalOutcome.ok.inj h1)
   subst h2
   subst h3
   refine ⟨rfl, rfl, navSettled_of (headSettled_name n ctx top rest r hcs hl s) ?_⟩

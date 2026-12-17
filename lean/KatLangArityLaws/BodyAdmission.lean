@@ -71,9 +71,9 @@ theorem production_bare_builtin_reads_fail (b : Builtin) (ctx : EvalCtx) (env : 
     (evalAlgOutputSlots (.builtin b) ctx env).runState s = (.error (bareBuiltinError b), s) ∧
     (whileVerdictSlots (.builtin b) ctx env).runState s = (.error (bareBuiltinError b), s) :=
   ⟨production_of_answer_free (.evalAlgOutputPreparedCore (.builtin b) ctx env) s _ (fun _ => rfl)
-      (by intro h; apply bareBuiltinError_ne_fuelExhausted b; injection h),
+      (by nofun),
    production_of_answer_free (.evalExplicitSequenceValueItems (.builtin b) ctx env) s _ (fun _ => rfl)
-      (by intro h; apply bareBuiltinError_ne_fuelExhausted b; injection h),
+      (by nofun),
    (production_builtin_body_refused b ctx env s).2,
    (production_builtin_body_refused b ctx env s).1⟩
 

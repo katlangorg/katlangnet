@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate runResult Algorithm Error Result)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate runResult Algorithm Error Result EvalOutcome)
 
 --------------------------------------------------------------------------------
 -- Lazy finite collections and pipelines (issue #204, November 2026)
@@ -42,17 +42,17 @@ private def program (props : List (String × Algorithm)) (rows : List KatLang.Ex
   .algorithmExpr (algPrivate [] [] props rows)
 
 private def value (rows : List KatLang.Expr) (props : List (String × Algorithm) := []) :
-    Except Error Result := runResult (program props rows)
+    EvalOutcome Result := runResult (program props rows)
 
-private def gives (r : Except Error Result) (expected : Result) : Bool :=
+private def gives (r : EvalOutcome Result) (expected : Result) : Bool :=
   match r with
   | .ok v => v == expected
-  | .error _ => false
+  | _ => false
 
-private def failsWith (check : Error → Bool) (r : Except Error Result) : Bool :=
+private def failsWith (check : Error → Bool) (r : EvalOutcome Result) : Bool :=
   match r with
-  | .ok _ => false
   | .error e => check e
+  | _ => false
 
 private def innermostIsDemandCycle : Error → Bool
   | .withContext _ inner => innermostIsDemandCycle inner
@@ -531,7 +531,7 @@ private def nestAlg : Algorithm :=
 
 /-- The run's core VALUE read at a fixed fuel. Exhaustion describes this approximation. -/
 private def fuelValue (fuel : Nat) (rows : List KatLang.Expr) (props : List (String × Algorithm)) :
-    Except Error Result :=
+    EvalOutcome Result :=
   let e := (KatLang.identifyPropertyExpr (program props rows)).run' 0
   match (KatLang.evalFuel fuel (.evalRunValue e { callStack := [KatLang.preludeAlg] } [])).runState
       KatLang.EvalState.empty with
@@ -544,14 +544,14 @@ private def fAlg : Algorithm := alg ["x"] [] [] [dot (lst [.param "x"]) "map" (s
 
 /-- The fixed-fuel whole read of `F(1)` for `F(x) = [x].map(F)`. The finite guard below and
     `RecursiveMapWholeRead.fuelValue_F1_incomplete` both use this observation. -/
-def recursiveMapWholeReadAt (fuel : Nat) : Except Error Result :=
+def recursiveMapWholeReadAt (fuel : Nat) : EvalOutcome Result :=
   fuelValue fuel [call "F" [.num 1]] [("F", fAlg)]
 
 -- The count is the positive control, both through runResult and at fuel 1,000.
 #guard gives (value [dot (call "F" [.num 1]) "count"] [("F", fAlg)]) (.atom 1)
 #guard [50, 200, 1000].all fun fuel =>
   match recursiveMapWholeReadAt fuel with
-  | .error .fuelExhausted => true
+  | .incomplete => true
   | _ => false
 #guard gives (fuelValue 1000 [dot (call "F" [.num 1]) "count"] [("F", fAlg)]) (.atom 1)
 

@@ -49,14 +49,14 @@ def namesOnly (members : List MemberExposure) : List (List String × PropExposur
   members.map fun member => (member.path, member.exposure)
 
 /-- A run's atom, if it produced exactly one. -/
-def atomOf : Except Error Result → Option Int
+def atomOf : EvalOutcome Result → Option Int
   | .ok (.atom n) => some n
   | _ => none
 
 /-- Whether a run fails with `LocalOnlyProperty` naming `member` of `owner`, which requires `names`. -/
-def refuses (owner member : String) (names : List String) : Except Error Result → Bool
+def refuses (owner member : String) (names : List String) : EvalOutcome Result → Bool
   | .error e => innermostIsLocalOnlyProperty owner member (.localCapturedAncestorParams names) e
-  | .ok _ => false
+  | _ => false
 
 /-! ## A genuine capture in an unchosen branch
 

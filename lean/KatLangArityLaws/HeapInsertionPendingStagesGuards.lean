@@ -36,18 +36,18 @@ open KatLang.HeapInsertionPendingCandidates.Witness
 open KatLang.HeapInsertionPendingCandidatesGuards (runState args metadataOf lazyStages)
 
 def producedStep (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
-    Except Error CountedResult × EvalState :=
+    EvalOutcome CountedResult × EvalState :=
   (applyBuiltinCountedSequence b (metadataOf b) as EvalCtx.empty []).runState st
 
 def plannedStep (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
-    Except Error CountedResult × EvalState :=
+    EvalOutcome CountedResult × EvalState :=
   (applyBuiltinCountedSequence b (metadataOf b) (as.map (shiftArgument ι.site)) (shiftCtx ι.site EvalCtx.empty)
     (shiftValEnv ι.site [])).runState (embed ι st)
 
 /-- The per-body insertion equation of the consumer's call on `st`, and the relation at the final states. -/
 def insertedStep (ι : Insertion) (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) : Bool :=
   reprStr (plannedStep ι b st as) ==
-      reprStr (shiftExcept (shiftCounted ι.site) (producedStep b st as).1, embed ι (producedStep b st as).2) &&
+      reprStr (shiftOutcome (shiftCounted ι.site) (producedStep b st as).1, embed ι (producedStep b st as).2) &&
     insertedB ι (plannedStep ι b st as).2 (producedStep b st as).2
 
 def bases : List Nat := [1, 2, 3]
@@ -55,9 +55,9 @@ def bases : List Nat := [1, 2, 3]
 /-! ## The production consumer on the witness -/
 
 -- Production's values and heap sizes: `take` appends 2 + 2·1, `map` 1, `filter` 1 + 2·1 cells to the 5 cells.
-#guard reprStr (producedStep .takeBuiltin runState args).1 == reprStr (Except.ok (Result.pendingList [(1, 8)], 1) : Except Error CountedResult)
-#guard reprStr (producedStep .mapBuiltin runState args).1 == reprStr (Except.ok (Result.pendingList [(5, 2)], 1) : Except Error CountedResult)
-#guard reprStr (producedStep .filterBuiltin runState args).1 == reprStr (Except.ok (Result.pendingList [(1, 7)], 1) : Except Error CountedResult)
+#guard reprStr (producedStep .takeBuiltin runState args).1 == reprStr (EvalOutcome.ok (Result.pendingList [(1, 8)], 1) : EvalOutcome CountedResult)
+#guard reprStr (producedStep .mapBuiltin runState args).1 == reprStr (EvalOutcome.ok (Result.pendingList [(5, 2)], 1) : EvalOutcome CountedResult)
+#guard reprStr (producedStep .filterBuiltin runState args).1 == reprStr (EvalOutcome.ok (Result.pendingList [(1, 7)], 1) : EvalOutcome CountedResult)
 #guard lazyStages.map (fun b => (producedStep b runState args).2.needs.size) == [6, 8, 9]
 
 -- The plan side's candidate: every allocated cell moves past the inserted link (`take`'s verdict 8 ↦ 9, `map`'s
@@ -66,9 +66,9 @@ def bases : List Nat := [1, 2, 3]
   let ι := insertionAt base
   let pos : Nat := if 1 < base then 1 else 2
   let ver : Nat := if 2 < base then 2 else 3
-  reprStr (plannedStep ι .takeBuiltin runState args).1 == reprStr (Except.ok (Result.pendingList [(pos, 9)], 1) : Except Error CountedResult) &&
-  reprStr (plannedStep ι .mapBuiltin runState args).1 == reprStr (Except.ok (Result.pendingList [(6, ver)], 1) : Except Error CountedResult) &&
-  reprStr (plannedStep ι .filterBuiltin runState args).1 == reprStr (Except.ok (Result.pendingList [(pos, 8)], 1) : Except Error CountedResult)
+  reprStr (plannedStep ι .takeBuiltin runState args).1 == reprStr (EvalOutcome.ok (Result.pendingList [(pos, 9)], 1) : EvalOutcome CountedResult) &&
+  reprStr (plannedStep ι .mapBuiltin runState args).1 == reprStr (EvalOutcome.ok (Result.pendingList [(6, ver)], 1) : EvalOutcome CountedResult) &&
+  reprStr (plannedStep ι .filterBuiltin runState args).1 == reprStr (EvalOutcome.ok (Result.pendingList [(pos, 8)], 1) : EvalOutcome CountedResult)
 
 -- The equation and the relation hold for `map`, `filter` and `take` at every base.
 #guard lazyStages.all fun b => bases.all fun base => insertedStep (insertionAt base) b runState args
@@ -83,7 +83,7 @@ def zeroState : EvalState :=
   { needs := (heap.push { suspension := .ready (.pendingList [candidate], 1) }).push { suspension := .ready (.atom 0, 1) } }
 
 -- A count 0 is the empty list at count one and allocates nothing, on both sides.
-#guard reprStr (producedStep .takeBuiltin zeroState args).1 == reprStr (Except.ok (Result.listValue [], 1) : Except Error CountedResult)
+#guard reprStr (producedStep .takeBuiltin zeroState args).1 == reprStr (EvalOutcome.ok (Result.listValue [], 1) : EvalOutcome CountedResult)
 #guard (producedStep .takeBuiltin zeroState args).2.needs.size == 5
 #guard bases.all fun base => insertedStep (insertionAt base) .takeBuiltin zeroState args
 
@@ -96,7 +96,7 @@ def zeroState : EvalState :=
     match (expectPreparedSequenceBuiltinWholeNumberSuffixArg .takeBuiltin md.suffixArgs [] 0).runState s with
     | (.error e, _) =>
       reprStr ((applyBuiltinCountedSequence .takeBuiltin md as EvalCtx.empty []).runState runState) ==
-        reprStr ((Except.error e : Except Error CountedResult), s)
+        reprStr ((EvalOutcome.error e : EvalOutcome CountedResult), s)
     | _ => false
   | _ => false
 
@@ -106,22 +106,22 @@ def answering (bound : BoundSequenceBuiltinArguments) : EvalRec := fun c =>
   | .bindSequenceBuiltinArguments .. => (pure bound : EvalM BoundSequenceBuiltinArguments)
   | c => evalUnbounded c
 
-def producedWith (b : Builtin) (bound : BoundSequenceBuiltinArguments) : Except Error CountedResult × EvalState :=
+def producedWith (b : Builtin) (bound : BoundSequenceBuiltinArguments) : EvalOutcome CountedResult × EvalState :=
   (evalStep (answering bound) (.applyBuiltinCountedSequence b (metadataOf b) args EvalCtx.empty [])).runState runState
 
 def plannedWith (ι : Insertion) (b : Builtin) (bound : BoundSequenceBuiltinArguments) :
-    Except Error CountedResult × EvalState :=
+    EvalOutcome CountedResult × EvalState :=
   (evalStep (answering (shiftBound ι.site bound))
     (shiftCall ι.site (.applyBuiltinCountedSequence b (metadataOf b) args EvalCtx.empty []))).runState (embed ι runState)
 
 def insertedWith (ι : Insertion) (b : Builtin) (bound : BoundSequenceBuiltinArguments) : Bool :=
   reprStr (plannedWith ι b bound) ==
-    reprStr (shiftExcept (shiftCounted ι.site) (producedWith b bound).1, embed ι (producedWith b bound).2)
+    reprStr (shiftOutcome (shiftCounted ι.site) (producedWith b bound).1, embed ι (producedWith b bound).2)
 
-def isError (o : Except Error CountedResult) : Bool :=
+def isError (o : EvalOutcome CountedResult) : Bool :=
   match o with
   | .error _ => true
-  | .ok _ => false
+  | _ => false
 
 /-- The pending bindings of the synthetic answers: no control (a refused count), count 2 over two candidates, and a
     pending binding for `count`. -/
@@ -134,7 +134,7 @@ def twoCandidates : BoundSequenceBuiltinArguments := .pendingCandidates [candida
 
 -- A positive count appends 2 + 2·2 cells and returns both candidates with fresh verdict cells.
 #guard reprStr (producedWith .takeBuiltin twoCandidates).1 ==
-  reprStr (Except.ok (Result.pendingList [(1, 8), (3, 10)], 1) : Except Error CountedResult)
+  reprStr (EvalOutcome.ok (Result.pendingList [(1, 8), (3, 10)], 1) : EvalOutcome CountedResult)
 #guard (producedWith .takeBuiltin twoCandidates).2.needs.size == 11
 #guard bases.all fun base => insertedWith (insertionAt base) .takeBuiltin twoCandidates
 
@@ -146,13 +146,13 @@ def twoCandidates : BoundSequenceBuiltinArguments := .pendingCandidates [candida
 
 /-- The plan side's consumer when its binder request answers the HISTORICAL table's binding. -/
 def plannedHistorical (ι : Insertion) (b : Builtin) (bound : BoundSequenceBuiltinArguments) :
-    Except Error CountedResult × EvalState :=
+    EvalOutcome CountedResult × EvalState :=
   (evalStep (answering (historicalShiftBound ι.site bound))
     (shiftCall ι.site (.applyBuiltinCountedSequence b (metadataOf b) args EvalCtx.empty []))).runState (embed ι runState)
 
 def historicalAgrees (ι : Insertion) (b : Builtin) (bound : BoundSequenceBuiltinArguments) : Bool :=
   reprStr (plannedHistorical ι b bound) ==
-    reprStr (shiftExcept (shiftCounted ι.site) (producedWith b bound).1, embed ι (producedWith b bound).2)
+    reprStr (shiftOutcome (shiftCounted ι.site) (producedWith b bound).1, embed ι (producedWith b bound).2)
 
 /-- One pending binding per lazy stage over the candidate `(1, 2)`: count 1 for `take`, the callback cell 4 for `map`
     and `filter`. -/

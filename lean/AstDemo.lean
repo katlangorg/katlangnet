@@ -67,10 +67,11 @@ def zeroArgPropertyCacheView (state : EvalState) : List ZeroArgCacheEntryDemo :=
       accessKind := entry.fst.accessKind
       countedResult := entry.snd }
 
-def runResultAndCacheView (e : Expr) : Except Error (Result × List ZeroArgCacheEntryDemo) :=
+def runResultAndCacheView (e : Expr) : EvalOutcome (Result × List ZeroArgCacheEntryDemo) :=
   match KatLang.runResultWithState e with
-  | Except.ok (result, state) => Except.ok (result, zeroArgPropertyCacheView state)
-  | Except.error err => Except.error err
+  | EvalOutcome.ok (result, state) => EvalOutcome.ok (result, zeroArgPropertyCacheView state)
+  | EvalOutcome.error err => EvalOutcome.error err
+  | EvalOutcome.incomplete => EvalOutcome.incomplete
 
 def CachedPropertyStyleRoot : Algorithm :=
   KatLang.algPrivate

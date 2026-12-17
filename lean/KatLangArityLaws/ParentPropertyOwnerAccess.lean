@@ -199,7 +199,7 @@ theorem production_access_runState_congr (k : ZeroArgPropertyAccessKind) (owner 
   show (evalUnbounded (.evalZeroArgPropertyAccessCounted k owner binding a ctx env request)).runState s =
     (evalUnbounded (.evalZeroArgPropertyAccessCounted k owner' binding a ctx env request)).runState s
   rw [production_eq_step_or_entry, production_eq_step_or_entry]
-  exact congrArg (fun r => if r.1.isIncomplete then (Except.error Error.fuelExhausted, s) else r) hstep
+  exact congrArg (fun r => if r.1.isIncomplete then (.incomplete, s) else r) hstep
 
 /-! ## 5. Owners with the same key fields -/
 
@@ -364,7 +364,7 @@ theorem production_value_terminal_of_chases (a : Algorithm) (ctx : EvalCtx) (s t
     unfold EvalBody.resolveAliasValueTarget
     simp only [EvalM.bind_runState, hvalue, hstatic, pure_runState]
   change (if ((EvalBody.resolveAliasValueTarget evalUnbounded a ctx).runState s).1.isIncomplete
-    then (.error .fuelExhausted, s) else (EvalBody.resolveAliasValueTarget evalUnbounded a ctx).runState s) = _
+    then (.incomplete, s) else (EvalBody.resolveAliasValueTarget evalUnbounded a ctx).runState s) = _
   rw [hbody]
   rfl
 
@@ -375,7 +375,7 @@ theorem alias_origin_of_terminal_binding (rec : EvalRec) (a : Algorithm) (ctx : 
       (.ok (.binding owner binding target nested), t)) :
     (EvalBody.aliasOriginBinding? rec a ctx).runState s = (.ok (some (owner, binding)), t) := by
   unfold EvalBody.aliasOriginBinding?
-  simp only [EvalM.bind_runState, evalAttempt_runState_of_complete _ _ _ _ hterminal rfl, pure_runState]
+  simp only [EvalM.bind_runState, evalAttempt_runState_of_complete _ _ t (.ok _) hterminal, pure_runState]
 
 /-- A member path discards the selection of its head: what it returns is selected from a receiver. -/
 theorem member_path_discards_head (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
@@ -566,7 +566,7 @@ def aliasA (p : PropDef) : Algorithm := .alias (some (reading p)) [] [] (.resolv
 def terminal? (p : PropDef) : Option AliasTerminal :=
   match ((resolveAliasValueTarget (aliasA p) EvalCtx.empty).runState {}).1 with
   | .ok t => some t
-  | .error _ => none
+  | _ => none
 
 def terminalOwner? : Option AliasTerminal → Option Algorithm
   | some (.binding o _ _ _) => some o
@@ -591,8 +591,8 @@ def terminalThenRead (t : AliasTerminal) (owner : Algorithm) : Option (String ×
       some (reprStr second.1, second.2.zeroArgPropertyCache.length)
   | _ => none
 
-def tickOne : String := "Except.ok (KatLang.Result.atom 1, 1)"
-def tickTwo : String := "Except.ok (KatLang.Result.atom 2, 1)"
+def tickOne : String := reprStr (EvalOutcome.ok ((Result.atom 1, 1) : CountedResult))
+def tickTwo : String := reprStr (EvalOutcome.ok ((Result.atom 2, 1) : CountedResult))
 
 /- The two owner records differ: the rebuilt owner carries the level's parameter `x`, the paramless one
    none, and their scopes print differently. -/

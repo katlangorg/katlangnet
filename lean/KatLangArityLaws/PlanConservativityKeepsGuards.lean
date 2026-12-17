@@ -61,9 +61,9 @@ theorem bodyKeepsGiven_distinctDemand_refuted {Q : EvalCall → Prop} {a d : Nat
     split <;> rfl
   let outcome : Except Error CountedResult := .ok (.callRef 0, 1)
   let t := CallPlan.withState d (.completed outcome) (CallPlan.withState d .evaluating s)
-  have run : (evalStep badRec (.demandNeedRecursive d)).runState s = (outcome, t) :=
+  have run : (evalStep badRec (.demandNeedRecursive d)).runState s = (.ofExcept outcome, t) :=
     NeedControl.Memo.suspended_retains_state (badRec.evalSuppliedAt d) badRec.planRoute
-      badRec.demandNeedRecursive d s (CallPlan.withState d .evaluating s) waiting outcome hd rfl rfl rfl
+      badRec.demandNeedRecursive d s (CallPlan.withState d .evaluating s) waiting outcome hd rfl rfl
   have active : Active a t :=
     ⟨activeCell, by simp [t, CallPlan.withState, CallPlan.modify_get, Ne.symm hne, ha], rfl⟩
   have stored : t.needs[d]? = some { waiting with state := .completed outcome } := by

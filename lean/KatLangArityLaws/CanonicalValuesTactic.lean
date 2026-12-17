@@ -37,6 +37,7 @@ theorem CSound.bind_assoc {α β γ : Type} {m : EvalM α} {g : α → EvalM β}
   cases o with
   | error e => rfl
   | ok x => dsimp only; rw [EvalM.bind_runState]
+  | incomplete => rfl
 
 theorem CSound.map_bind {α β γ : Type} {m : EvalM α} {g : α → β} {f : β → EvalM γ} {Q : γ → Prop}
     (h : CSound (m >>= fun x => f (g x)) Q) : CSound ((g <$> m) >>= f) Q := by

@@ -95,6 +95,7 @@ theorem dm_bind {m : EvalRec → EvalM α} {k : EvalRec → α → EvalM β} {hm
   cases out with
   | error e => exact ⟨v, .refl _, hv, fun _ h => nomatch h⟩
   | ok x => exact h2 v x t hle hv (hq x rfl)
+  | incomplete => exact ⟨v, .refl _, hv, fun _ h => nomatch h⟩
 
 theorem mpr_val {f g : EvalRec → EvalM α} (e : Sequential f = Sequential g) (b : Sequential g) (s : EvalState)
     (hfg : f = g) : ((e.mpr b) s).1 = (b s).1 := by
@@ -139,10 +140,10 @@ theorem dm_attempt {m : EvalRec → EvalM α} {hm : Sequential m} {R : MintWorld
   unfold seq_attempt seq_after
   refine dm_after h1 (fun v r hle hv hr => ?_)
   obtain ⟨out, t⟩ := r
-  show DialogueMinted Q v (.done (if out.isIncomplete then (.error .fuelExhausted, t) else (.ok out, t)))
-  split
-  · exact ⟨v, .refl _, hv, fun _ h => nomatch h⟩
-  · exact ⟨v, .refl _, hv, fun o ho => by cases ho; exact hq v out hle hr⟩
+  cases out with
+  | ok x => exact ⟨v, .refl _, hv, fun o ho => by cases ho; exact hq v (.ok x) hle (fun y hy => by cases hy; exact hr x rfl)⟩
+  | error e => exact ⟨v, .refl _, hv, fun o ho => by cases ho; exact hq v (.error e) hle (fun y hy => nomatch hy)⟩
+  | incomplete => exact ⟨v, .refl _, hv, fun _ h => nomatch h⟩
 
 theorem dm_catch {m : EvalRec → EvalM α} {hdl : EvalRec → Error → EvalM α} {hm : Sequential m}
     {hh : ∀ e, Sequential (fun rec => hdl rec e)} {Q : MintWorld → α → Prop} {w : MintWorld} {s : EvalState}
@@ -154,19 +155,8 @@ theorem dm_catch {m : EvalRec → EvalM α} {hdl : EvalRec → Error → EvalM �
   obtain ⟨out, t⟩ := r
   cases out with
   | ok x => exact ⟨v, .refl _, hv, fun y hy => by cases hy; exact hr x rfl⟩
-  | error e =>
-    dsimp only
-    split
-    · rename_i hi
-      simp only [id]
-      rw [mpr_val]
-      · exact ⟨v, .refl _, hv, fun _ h => nomatch h⟩
-      · funext r; simp only [hi, ite_true]
-    · rename_i hi
-      simp only [id]
-      rw [mpr_val]
-      · exact h2 v e t hle hv
-      · funext r; simp only [hi, ite_false, Bool.false_eq_true]
+  | error e => exact h2 v e t hle hv
+  | incomplete => exact ⟨v, .refl _, hv, fun _ h => nomatch h⟩
 
 theorem dm_map {f : α → β} {m : EvalRec → EvalM α} {hm : Sequential m} {R : MintWorld → α → Prop}
     {Q : MintWorld → β → Prop} {w : MintWorld} {s : EvalState}
@@ -1915,7 +1905,7 @@ theorem inert_attempt {α : Type} {m : EvalM α} (h : Inert m) : Inert (evalAtte
   intro s
   rw [HeapInsertionBinderExits.evalAttempt_run]
   have hm := h s
-  split <;> exact hm
+  split <;> rename_i heq <;> rw [heq] at hm <;> exact hm
 
 /-- A stored suspension of a described state is minted. -/
 theorem susp_minted {w : MintWorld} {s : EvalState} (hs : MInv w s) {i : Nat} {susp : NeedSuspension}
@@ -2371,6 +2361,7 @@ theorem selected_branch_request {w : MintWorld} {callee : Algorithm} {ctx : Eval
     cases out with
     | error err => exact ⟨hstate, fun _ h => nomatch h⟩
     | ok b => exact ⟨hstate, fun x hx => by cases hx; exact ⟨rfl, hbody b rfl, hn.mono (w.le_mint _)⟩⟩
+    | incomplete => exact ⟨hstate, fun _ h => nomatch h⟩
 
 /-- A property read disregards the caller's invocation mark. Its actual exit state either
     appends the inherited, unmarked activation or stays unchanged according to the body alone. -/

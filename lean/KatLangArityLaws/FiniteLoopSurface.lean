@@ -123,6 +123,7 @@ theorem okSat_bind {α β : Type} {P : α → Prop} {m : EvalM β} {k : β → E
   rcases hm : m.runState s with ⟨_ | b, u⟩
   · rw [hm] at hrun; cases hrun
   · rw [hm] at hrun; exact h b u a t hrun
+  · rw [hm] at hrun; cases hrun
 
 theorem okSat_bind_of {α β : Type} {P : α → Prop} {Q : β → Prop} {m : EvalM β} {k : β → EvalM α}
     (hm : OkSat Q m) (h : ∀ b, Q b → OkSat P (k b)) : OkSat P (m >>= k) := by
@@ -131,22 +132,25 @@ theorem okSat_bind_of {α β : Type} {P : α → Prop} {Q : β → Prop} {m : Ev
   rcases hr : m.runState s with ⟨_ | b, u⟩
   · rw [hr] at hrun; cases hrun
   · rw [hr] at hrun; exact h b (hm s b u hr) u a t hrun
+  · rw [hr] at hrun; cases hrun
 
 theorem okSat_nested {α : Type} {P : α → Prop} {m : EvalM α} (h : OkSat P m) :
     OkSat P (withNestedMissingOutput m) := by
   intro s a t hrun
   rw [nested_run] at hrun
-  rcases hm : m.runState s with ⟨_ | b, u⟩
+  rcases hm : m.runState s with ⟨_ | b | _, u⟩
   · rw [hm] at hrun; cases hrun
   · rw [hm] at hrun; cases hrun; exact h s _ _ hm
+  · rw [hm] at hrun; cases hrun
 
 theorem okSat_withCtx {α : Type} {P : α → Prop} {m : EvalM α} (c : String) (h : OkSat P m) :
     OkSat P (withCtx c m) := by
   intro s a t hrun
   rw [ctx_run] at hrun
-  rcases hm : m.runState s with ⟨_ | b, u⟩
-  · rw [hm] at hrun; rename_i e; cases e <;> cases hrun
+  rcases hm : m.runState s with ⟨_ | b | _, u⟩
+  · rw [hm] at hrun; cases hrun
   · rw [hm] at hrun; cases hrun; exact h s _ _ hm
+  · rw [hm] at hrun; cases hrun
 
 theorem okSat_missingCtx {α : Type} {P : α → Prop} {m : EvalM α} (c : String) (h : OkSat P m) :
     OkSat P (withMissingOutputCtx c m) := by
@@ -156,16 +160,13 @@ theorem okSat_missingCtx {α : Type} {P : α → Prop} {m : EvalM α} (c : Strin
   rcases hm : m.runState s with ⟨o, u⟩
   cases o with
   | ok b =>
-    rw [evalAttempt_runState_of_complete m s u _ hm rfl] at hrun
+    rw [evalAttempt_runState_of_complete m s u (.ok b) hm] at hrun
     cases hrun; exact h s _ _ hm
   | error e =>
-    by_cases he : e = .fuelExhausted
-    · subst he; rw [evalAttempt_runState_of_incomplete m s u hm] at hrun; cases hrun
-    · have hc : (Except.error e : Except Error α).isIncomplete = false := by
-        cases e <;> first | exact absurd rfl he | rfl
-      rw [evalAttempt_runState_of_complete m s u _ hm hc] at hrun
-      dsimp only at hrun
-      split at hrun <;> first | (cases hrun; done) | (rename_i heq; cases heq; done) | simp_all
+    rw [evalAttempt_runState_of_complete m s u (.error e) hm] at hrun
+    dsimp only at hrun
+    split at hrun <;> first | (cases hrun; done) | (rename_i heq; cases heq; done) | simp_all
+  | incomplete => rw [evalAttempt_runState_of_incomplete m s u hm] at hrun; cases hrun
 
 /-- A production operation's completed outcomes are its body's at production. -/
 theorem okSat_call (c : EvalCall) (P : c.Ret → Prop) (h : OkSat P (evalStep evalUnbounded c)) :
@@ -493,13 +494,14 @@ theorem choose_ok {β : Type} (k : NeedCapabilities EvalM) (cells : List Nat) (n
     unfold NeedBinder.chooseBranch at h
     rw [EvalM.bind_runState] at h
     rcases hb : (NeedBinder.bindPatterns k (needClauseHead br.pattern) cells true).runState s with
-      ⟨_ | (_ | bindings), u⟩
+      ⟨_ | (_ | bindings) | _, u⟩
     · rw [hb] at h; cases h
     · rw [hb] at h
       obtain ⟨b', hb', rest'⟩ := ih u p t h
       exact ⟨b', by simp [hb'], rest'⟩
     · rw [hb] at h
       exact ⟨br, by simp, bindings, u, h⟩
+    · rw [hb] at h; cases h
 
 theorem activate_ok (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (br : CondBranch) (bindings : NeedEnv) :
     OkSat (fun p : Activation => ∃ q, p.1 = br.body.withParent q) (needActivateBranch a ctx env br bindings) := by
@@ -590,6 +592,8 @@ theorem formRows_by {row : Expr → Bool} {P : Result → Prop} (hg : RowsGive r
         rcases hy with rfl | hy
         · exact hc.2
         · exact ih (fun x hx => hr x (by simp [hx])) u ys' _ hrest y hy
+      · rw [hrest] at h; cases h
+    · rw [hrun] at h; cases h
 
 /-- A checked non-builtin body whose rows are of a class reads slots of its predicate. -/
 theorem slots_of_body {row : Expr → Bool} {P : Result → Prop} (hg : RowsGive row P) (b : Algorithm)
@@ -767,25 +771,26 @@ theorem family_plainRows (p : Option ScopeCtx) (o : List Expr) (br : List CondBr
 /-- **A builtin step's `PlainRows` IS a premise about its ordinary application**: the round's one
     row is the application's result, so the rows are plain exactly when that result is not a bare
     list position. -/
-theorem plainRows_builtin (c : String) (x : Except Error CountedResult) (t : EvalState) :
+theorem plainRows_builtin (c : String) (x : EvalOutcome CountedResult) (t : EvalState) :
     PlainRows (builtinStepOutcome c (x, t)) ↔ ∀ out, x = .ok out → PlainSlot out.fst := by
   constructor
   · intro h out hx
     subst hx
     exact h [out.fst] t rfl out.fst (List.mem_singleton_self _)
   · intro h ys u hl y hy
-    rcases x with e | out
-    · cases e <;> simp [builtinStepOutcome] at hl
-    · simp only [builtinStepOutcome, loopStepBuiltinRows, Prod.mk.injEq, Except.ok.injEq] at hl
+    rcases x with e | out | _
+    · simp [builtinStepOutcome] at hl
+    · simp only [builtinStepOutcome, loopStepBuiltinRows, Prod.mk.injEq, EvalOutcome.ok.injEq] at hl
       obtain ⟨rfl, -⟩ := hl
       rw [List.mem_singleton.mp hy]
       exact h out rfl
+    · simp [builtinStepOutcome] at hl
 
 /-- The rows of a builtin step round, once its application completes, are plain exactly when the
     application's result is. -/
 theorem builtin_plainRows (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
-    (name : String) (s : EvalState) (x : Except Error CountedResult) (t : EvalState)
-    (hx : x ≠ .error .fuelExhausted)
+    (name : String) (s : EvalState) (x : EvalOutcome CountedResult) (t : EvalState)
+    (hx : x ≠ .incomplete)
     (h : (applyBuiltinCountedResolved b (stepArguments cells) ctx env).runState s = (x, t))
     (hplain : ∀ out, x = .ok out → PlainSlot out.fst) :
     PlainRows ((runNeedStepSlots (.builtin b) ctx env cells name).runState s) := by
@@ -831,16 +836,15 @@ theorem count_one_family_plain (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx
 /-- A successful ordinary call determines the loop's value AND its whole final state. The reverse
     direction uses completion agreement to recover the successful slot run; it assumes no loop
     success. -/
-theorem value_state_of_agreement {wrap : Error → Error} {L : Except Error (List Result) × EvalState}
-    {O : Except Error CountedResult × EvalState} (hag : StepAgreement wrap L O)
+theorem value_state_of_agreement {wrap : Error → Error} {L : EvalOutcome (List Result) × EvalState}
+    {O : EvalOutcome CountedResult × EvalState} (hag : StepAgreement wrap L O)
     (hcan : ∀ ys t, L = (.ok ys, t) → CanonSlots ys) (v : CountedResult) (t : EvalState)
     (ho : O = (.ok v, t)) :
     ∃ ys, L = (.ok ys, t) ∧ oneRoundOutcome L = (.ok v, pushCompleted t ys) := by
-  have hc : L.1 ≠ .error .fuelExhausted := hag.completes.2 (by rw [ho]; nofun)
-  rcases hl : L with ⟨_ | ys, u⟩
+  have hc : L.1 ≠ .incomplete := hag.completes.2 (by rw [ho]; nofun)
+  rcases hl : L with ⟨_ | ys | _, u⟩
   · rename_i e
-    have he : e ≠ .fuelExhausted := by intro he; apply hc; rw [hl, he]
-    obtain ⟨e₀, _, he₀⟩ := hag.error e u he hl
+    obtain ⟨e₀, _, he₀⟩ := hag.error e u hl
     rw [ho] at he₀
     cases he₀
   · have hv := hag.ok ys u hl
@@ -848,11 +852,12 @@ theorem value_state_of_agreement {wrap : Error → Error} {L : Except Error (Lis
     cases hv
     refine ⟨ys, rfl, ?_⟩
     simp only [oneRoundOutcome, loop_value_of_canonical ys (hcan ys t hl)]
+  · exact absurd (by rw [hl]) hc
 
 /-- A one-round loop completes with `v` iff the ordinary call completes with `v`. In particular,
     the right side contains only the ordinary call, with no loop-success premise. -/
-theorem value_iff_of_agreement {wrap : Error → Error} {L : Except Error (List Result) × EvalState}
-    {O : Except Error CountedResult × EvalState} (hag : StepAgreement wrap L O)
+theorem value_iff_of_agreement {wrap : Error → Error} {L : EvalOutcome (List Result) × EvalState}
+    {O : EvalOutcome CountedResult × EvalState} (hag : StepAgreement wrap L O)
     (hcan : ∀ ys t, L = (.ok ys, t) → CanonSlots ys) (v : CountedResult) :
     (∃ u, oneRoundOutcome L = (.ok v, u)) ↔ (∃ t, O = (.ok v, t)) := by
   constructor
@@ -863,6 +868,7 @@ theorem value_iff_of_agreement {wrap : Error → Error} {L : Except Error (List 
       cases hu
       refine ⟨t, ?_⟩
       rw [hag.ok ys t rfl, loop_value_of_canonical ys (hcan ys t rfl)]
+    · cases hu
   · rintro ⟨t, ho⟩
     obtain ⟨ys, _, hR⟩ := value_state_of_agreement hag hcan v t ho
     exact ⟨_, hR⟩
@@ -916,8 +922,8 @@ theorem loop_value_one_slot (out : CountedResult) (h : out.fst.normalize = out.f
     completes, the step round is that application outcome: its ONE result as ONE slot, in the
     SAME state; an ordinary error is the same error under the step call frame. -/
 theorem builtin_step_value (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (name : String)
-    (s : EvalState) (x : Except Error CountedResult) (t : EvalState)
-    (hx : x ≠ .error .fuelExhausted)
+    (s : EvalState) (x : EvalOutcome CountedResult) (t : EvalState)
+    (hx : x ≠ .incomplete)
     (h : (applyBuiltinCountedResolved b (stepArguments cells) ctx env).runState s = (x, t)) :
     (runNeedStepSlots (.builtin b) ctx env cells name).runState s =
       builtinStepOutcome s!"while evaluating call to {name}" (x, t) := by
@@ -936,7 +942,7 @@ theorem builtin_step_value (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells :
 theorem count_one_builtin (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (b : Builtin) (origin : CalleeOrigin)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin b)), s₁))
-    (x : Except Error CountedResult) (t : EvalState) (hx : x ≠ .error .fuelExhausted)
+    (x : EvalOutcome CountedResult) (t : EvalState) (hx : x ≠ .incomplete)
     (hcall : (evalSuppliedCallCounted origin (.builtin b) cells ctx env name).runState s₁ = (x, t))
     (hplain : ∀ out, x = .ok out → PlainSlot out.fst) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
@@ -958,7 +964,7 @@ theorem count_one_builtin_ok (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) 
       (.ok (reCountValueBoundary out), pushCompleted t [out.fst]) := by
   rw [count_one_builtin step ctx env name cells s s₁ b origin hi (.ok out) t nofun hcall
     (fun _ h => by cases h; exact hplain)]
-  show (Except.ok (loopResultCounted [out.fst]), _) = _
+  show (EvalOutcome.ok (loopResultCounted [out.fst]), _) = _
   rw [loop_value_one_slot out hcan]
   rfl
 
@@ -1088,7 +1094,7 @@ theorem count_one_if_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (e
       (builtin_plainRows .ifBuiltin ctx env [c, y, n] name s₁ (.ok (reCountValueBoundary out)) t nofun hcall
         (fun _ h => by cases h; exact hplain)),
     builtin_step_value .ifBuiltin ctx env [c, y, n] name s₁ (.ok _) t nofun hcall]
-  show (Except.ok (loopResultCounted [out.fst]), _) = _
+  show (EvalOutcome.ok (loopResultCounted [out.fst]), _) = _
   rw [loop_value_one_slot out hcan]
   rfl
 
@@ -1096,24 +1102,24 @@ theorem count_one_if_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (e
 
 /-- Two production runs related by a resolved prefix: they complete together and, when they
     complete, are equal. -/
-structure Forwards {α : Type} (L L' : Except Error α × EvalState) : Prop where
-  completes : L.1 ≠ .error .fuelExhausted ↔ L'.1 ≠ .error .fuelExhausted
-  eq : L'.1 ≠ .error .fuelExhausted → L = L'
+structure Forwards {α : Type} (L L' : EvalOutcome α × EvalState) : Prop where
+  completes : L.1 ≠ .incomplete ↔ L'.1 ≠ .incomplete
+  eq : L'.1 ≠ .incomplete → L = L'
 
 /-- A step agreement transported along forwarding runs on both sides. -/
-theorem StepAgreement.forward {wrap : Error → Error} {L L' : Except Error (List Result) × EvalState}
-    {O O' : Except Error CountedResult × EvalState} (hag : StepAgreement wrap L' O')
+theorem StepAgreement.forward {wrap : Error → Error} {L L' : EvalOutcome (List Result) × EvalState}
+    {O O' : EvalOutcome CountedResult × EvalState} (hag : StepAgreement wrap L' O')
     (hL : Forwards L L') (hO : Forwards O O') : StepAgreement wrap L O := by
   refine ⟨hL.completes.trans (hag.completes.trans hO.completes.symm), ?_, ?_⟩
   · intro ys t hl
-    have hc' : L'.1 ≠ .error .fuelExhausted := hL.completes.1 (by rw [hl]; nofun)
+    have hc' : L'.1 ≠ .incomplete := hL.completes.1 (by rw [hl]; nofun)
     have hl' : L' = (.ok ys, t) := by rw [← hL.eq hc', hl]
     have ho' := hag.ok ys t hl'
     rw [hO.eq (hag.completes.1 hc'), ho']
-  · intro e t he hl
-    have hc' : L'.1 ≠ .error .fuelExhausted := hL.completes.1 (by rw [hl]; intro h'; apply he; injection h')
+  · intro e t hl
+    have hc' : L'.1 ≠ .incomplete := hL.completes.1 (by rw [hl]; nofun)
     have hl' : L' = (.error e, t) := by rw [← hL.eq hc', hl]
-    obtain ⟨e₀, he₀, ho'⟩ := hag.error e t he hl'
+    obtain ⟨e₀, he₀, ho'⟩ := hag.error e t hl'
     refine ⟨e₀, he₀, ?_⟩
     rw [hO.eq (hag.completes.1 hc'), ho']
 
@@ -1213,23 +1219,24 @@ theorem count_one_alias_builtin (step : ResolvedArgumentAlgorithm) (ctx : EvalCt
     (b : Builtin) (s' : EvalState)
     (hi : (invokeNeed step).runState s = (.ok (some (.alias p o pr tg d rf)), s₁))
     (hres : (resolveAliasTarget (.alias p o pr tg d rf) ctx).runState s₁ = (.ok (.builtin b), s'))
-    (x : Except Error CountedResult) (t : EvalState) (hx : x ≠ .error .fuelExhausted)
+    (x : EvalOutcome CountedResult) (t : EvalState) (hx : x ≠ .incomplete)
     (hcall : (evalSuppliedCallCounted origin (.alias p o pr tg d rf) cells ctx env name).runState s₁ = (x, t))
     (hplain : ∀ out, x = .ok out → PlainSlot out.fst) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome (builtinStepOutcome s!"while evaluating call to {name}" (x, t)) := by
   have hO := alias_call_forwards origin p o pr tg d rf cells ctx env name s₁ _ s' hres
   have hOc : ((evalSuppliedCallCounted origin (.alias p o pr tg d rf) cells ctx env name).runState s₁).1 ≠
-      .error .fuelExhausted := by rw [hcall]; exact hx
+      .incomplete := by rw [hcall]; exact hx
   have hcall' := (hO.eq (hO.completes.1 hOc)).symm.trans hcall
   rw [ordinary_builtin_is_step_application] at hcall'
   have hstep := builtin_step_value b ctx env cells name s' x t hx hcall'
   have hL := alias_loop_forwards p o pr tg d rf ctx env cells name s₁ _ s' hres
-  have hLc : ((runNeedStepSlots (.builtin b) ctx env cells name).runState s').1 ≠ .error .fuelExhausted := by
+  have hLc : ((runNeedStepSlots (.builtin b) ctx env cells name).runState s').1 ≠ .incomplete := by
     rw [hstep]
-    rcases x with e | out
-    · cases e <;> first | exact absurd rfl hx | simp [builtinStepOutcome]
+    rcases x with e | out | _
     · exact nofun
+    · exact nofun
+    · exact absurd rfl hx
   have hrows : PlainRows ((runNeedStepSlots (.alias p o pr tg d rf) ctx env cells name).runState s₁) := by
     rw [hL.eq hLc, hstep]; exact (plainRows_builtin _ x t).2 hplain
   rw [repeat_one_round step ctx env name cells s s₁ _ hi hrows, hL.eq hLc, hstep]

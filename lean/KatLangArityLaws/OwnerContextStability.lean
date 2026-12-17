@@ -135,11 +135,11 @@ theorem activation_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Act
             { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties } :=
           ActivationPrefix.of_eq rfl
         have hk' := hstart.trans hk
-        rcases hc with ⟨hrun, _⟩ | ⟨hrun, _⟩
+        rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [hrun]; exact hk'
         · rw [hrun]
           simp only [get_runState]
-          cases o with
+          cases c with
           | ok counted =>
             simp only [EvalM.bind_runState, set_runState, pure_runState]
             exact hk'.trans (ActivationPrefix.of_eq rfl)
@@ -506,7 +506,7 @@ theorem dispatched_body_retained (c : NeedChannels) (callee : Algorithm) (cells 
     RetainedAt (some (enteredSite body next t)) (enteredState body next values t) s''.nextBindingContext := by
   have h := (KatLang.FamilyDispatch.production_dispatch_activates_the_first_match c callee cells ctx env name
     before after branch s s' s'' bindings hdup hbranches hrej hmatch).symm.trans hrun
-  simp only [Prod.mk.injEq, Except.ok.injEq] at h
+  simp only [Prod.mk.injEq, EvalOutcome.ok.injEq] at h
   obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := h
   exact family_body_retained callee ctx env branch bindings s'' hwired
 
@@ -745,6 +745,7 @@ theorem after_discovery_retained (form : Expr → EvalM (List Result)) (h : ∀ 
       pres_tac_mid
     intro t' _
     exact hk t'
+  | incomplete => exact StateRel.refl t'
 
 /-- The whole round's row reading retains. -/
 theorem conditionFirst_retained (rowCtx : EvalCtx) (rowEnv : ValEnv) (rows : List Expr) :
@@ -794,7 +795,7 @@ theorem entered_body_shares_local_entry (hrec : entryRecords a ctx = true)
     still answers the entry. -/
 theorem round_exit_reads_discovery_entry (ha : NotBuiltin a) (hp : Passes a)
     (hc : ((WhileRound.conditionFirst (bodyRows a ctx env s) a.output).runState
-      (enteredState a ctx env s)).1 ≠ .error .fuelExhausted)
+      (enteredState a ctx env s)).1 ≠ .incomplete)
     (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)

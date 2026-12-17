@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -12,14 +12,14 @@ open KatLang (Pattern CondBranch)
 
 def binaryAtomResult? (op : KatLang.BinaryOp) (a b : Int) : Option Int :=
   match runResult (.binary op (.num a) (.num b)) with
-  | Except.ok (.atom value) => some value
+  | EvalOutcome.ok (.atom value) => some value
   | _ => none
 
 /-- The numeric-atom projection of a one-link comparison chain: always `none`,
     because a comparison is a Boolean, never a number. -/
 def comparisonAtomResult? (op : KatLang.ComparisonOp) (a b : Int) : Option Int :=
   match runResult (.compare op (.num a) (.num b)) with
-  | Except.ok (.atom value) => some value
+  | EvalOutcome.ok (.atom value) => some value
   | _ => none
 
 -- Division truncates toward zero (Int.tdiv), matching the C# runtime
@@ -105,7 +105,7 @@ def negativeExponentExactCases : Bool :=
 -- integer instance).
 def zeroToNegativeExponentIsDomainError : Bool :=
   match runResult (.binary .pow (.num 0) (.num (-1))) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsIllegalInEval "zero cannot be raised to a negative exponent" err
   | _ => false
 
@@ -116,10 +116,10 @@ def zeroToNegativeExponentIsDomainError : Bool :=
 -- error instead of silently truncating the reciprocal to 0.
 def fractionalReciprocalExponentIsExplicitError : Bool :=
   (match runResult (.binary .pow (.num 2) (.num (-1))) with
-   | Except.error (.illegalInEval _) => true
+   | EvalOutcome.error (.illegalInEval _) => true
    | _ => false) &&
   (match runResult (.binary .pow (.num (-3)) (.num (-2))) with
-   | Except.error (.illegalInEval _) => true
+   | EvalOutcome.error (.illegalInEval _) => true
    | _ => false)
 
 #guard fractionalReciprocalExponentIsExplicitError
@@ -158,13 +158,13 @@ def validOperandFor (op : KatLang.BinaryOp) : KatLang.Expr :=
 
 def rejectsEmptyOperand (op : KatLang.BinaryOp) : Bool :=
   (match runResult (.binary op emptyOperandExpr (validOperandFor op)) with
-   | Except.error err => innermostIsTypeMismatch (emptyOperandMessage op "left") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyOperandMessage op "left") err
    | _ => false) &&
   (match runResult (.binary op (validOperandFor op) emptyOperandExpr) with
-   | Except.error err => innermostIsTypeMismatch (emptyOperandMessage op "right") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyOperandMessage op "right") err
    | _ => false) &&
   (match runResult (.binary op emptyOperandExpr emptyOperandExpr) with
-   | Except.error err => innermostIsTypeMismatch (emptyOperandMessage op "left") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyOperandMessage op "left") err
    | _ => false)
 
 /-- Every binary operator (the structural `==`/`!=` pair is not a binary
@@ -187,13 +187,13 @@ def emptyComparisonOperandMessage (op : KatLang.ComparisonOp) (side : String) : 
 
 def rejectsEmptyComparisonOperand (op : KatLang.ComparisonOp) : Bool :=
   (match runResult (.compare op emptyOperandExpr (.num 10)) with
-   | Except.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage op "left") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage op "left") err
    | _ => false) &&
   (match runResult (.compare op (.num 10) emptyOperandExpr) with
-   | Except.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage op "right") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage op "right") err
    | _ => false) &&
   (match runResult (.compare op emptyOperandExpr emptyOperandExpr) with
-   | Except.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage op "left") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage op "left") err
    | _ => false)
 
 def emptyOperandRejectedByEveryOrderingComparison : Bool :=
@@ -206,20 +206,20 @@ def emptyOperandRejectedByEveryOrderingComparison : Bool :=
 -- string/non-string contract rather than passing the string through.
 def syn01ReproductionsRejected : Bool :=
   (match runResult (.binary .div (.num 10) emptyOperandExpr) with
-   | Except.error err => innermostIsTypeMismatch (emptyOperandMessage .div "right") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyOperandMessage .div "right") err
    | _ => false) &&
   (match runResult (.compare .gt emptyOperandExpr (.num 10)) with
-   | Except.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage .gt "left") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyComparisonOperandMessage .gt "left") err
    | _ => false) &&
   (match runResult (.binary .and emptyOperandExpr (.num 7)) with
-   | Except.error err => innermostIsTypeMismatch (emptyOperandMessage .and "left") err
+   | EvalOutcome.error err => innermostIsTypeMismatch (emptyOperandMessage .and "left") err
    | _ => false) &&
   (match runResult (.binary .add emptyOperandExpr (.stringLiteral "text")) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch "Cannot apply operator to string and non-string operands" err
    | _ => false) &&
   (match runResult (.binary .add (.stringLiteral "text") emptyOperandExpr) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch "Cannot apply operator to string and non-string operands" err
    | _ => false)
 
@@ -229,7 +229,7 @@ def syn01ReproductionsRejected : Bool :=
     the whole `Except` cannot be compared directly.) -/
 def evaluatesTo (e : KatLang.Expr) (expected : Result) : Bool :=
   match runResult e with
-  | Except.ok value => value == expected
+  | EvalOutcome.ok value => value == expected
   | _ => false
 
 -- Positive control 1: structural equality is decided BEFORE operand
@@ -282,43 +282,43 @@ def ordinaryScalarOperatorsUnaffected : Bool :=
     Boolean operands (Booleans are not ordered) with the numeric-scalar message. -/
 def logicalOperatorsRejectNonBooleanOperands : Bool :=
   (match runResult (.binary .and (.num 1) (.num 2)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `1 and 2`" err &&
        innermostIsTypeMismatch
          "operator `and` expects Boolean operands, but the left operand was numeric value 1" err
    | _ => false) &&
   (match runResult (.binary .or (.boolLiteral false) (.num 0)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `or` expects Boolean operands, but the right operand was numeric value 0" err
    | _ => false) &&
   (match runResult (.binary .xor (.stringLiteral "a") (.boolLiteral true)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `xor` expects Boolean operands, but the left operand was a string: 'a'" err
    | _ => false) &&
   (match runResult (.binary .and (.listLiteral [.num 1]) (.boolLiteral true)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `and` expects Boolean operands, but the left operand was a list value with 1 element: [1]" err
    | _ => false) &&
   (match runResult (.compare .lt (.boolLiteral true) (.boolLiteral false)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `<` expects numeric scalar operands, but the left operand was a Boolean value: true" err
    | _ => false) &&
   (match runResult (.compare .gt (.boolLiteral true) (.num 0)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `>` expects numeric scalar operands, but the left operand was a Boolean value: true" err
    | _ => false) &&
   (match runResult (.binary .add (.boolLiteral true) (.num 1)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `+` expects numeric scalar operands, but the left operand was a Boolean value: true" err
    | _ => false) &&
   (match runResult (.binary .mul (.num 10) (.boolLiteral false)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `*` expects numeric scalar operands, but the right operand was a Boolean value: false" err
    | _ => false)
@@ -345,20 +345,20 @@ def tickIs (n : Int) : KatLang.Expr := .compare .eq tickCallExpr (.num n)
 
 /-- The outcome of `e` and the number of `tick()` executions of the WHOLE run, kept for a
     failed run too. -/
-def outcomeAndTicks (e : KatLang.Expr) : Except Error Result × Nat :=
+def outcomeAndTicks (e : KatLang.Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (KatLang.runResultM e).runState KatLang.EvalState.empty
   (result, state.tickCounter)
 
 /-- `e` is the Boolean `expected`, and the run executed exactly `ticks` ticks. -/
 def boolAfterTicks (e : KatLang.Expr) (expected : Bool) (ticks : Nat) : Bool :=
   match outcomeAndTicks e with
-  | (Except.ok (.bool value), ran) => value == expected && ran == ticks
+  | (EvalOutcome.ok (.bool value), ran) => value == expected && ran == ticks
   | _ => false
 
 /-- `e` fails with `expected` as its innermost error after exactly `ticks` ticks. -/
 def failsAfterTicks (e : KatLang.Expr) (expected : Error -> Bool) (ticks : Nat) : Bool :=
   match outcomeAndTicks e with
-  | (Except.error err, ran) => expected err && ran == ticks
+  | (EvalOutcome.error err, ran) => expected err && ran == ticks
   | _ => false
 
 -- The four examples of the short-circuit decision: a deciding left operand
@@ -367,10 +367,10 @@ def shortCircuitDecidesByTheLeftOperand : Bool :=
   evaluatesToBool (.binary .and (.boolLiteral false) failingComparisonOperand) false &&
   evaluatesToBool (.binary .or (.boolLiteral true) failingComparisonOperand) true &&
   (match runResult (.binary .and (.boolLiteral true) failingComparisonOperand) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false) &&
   (match runResult (.binary .or (.boolLiteral false) failingComparisonOperand) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false)
 
 #guard shortCircuitDecidesByTheLeftOperand
@@ -454,13 +454,13 @@ def shortCircuitLeftOperandIsJudgedFirst : Bool :=
 -- is evaluated, and is never looked at when it is skipped.
 def shortCircuitRightOperandIsCheckedOnlyWhenEvaluated : Bool :=
   (match runResult (.binary .and (.boolLiteral true) (.num 1)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `true and 1`" err &&
        innermostIsTypeMismatch
          "operator `and` expects Boolean operands, but the right operand was numeric value 1" err
    | _ => false) &&
   (match runResult (.binary .or (.boolLiteral false) (.num 1)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `false or 1`" err &&
        innermostIsTypeMismatch
          "operator `or` expects Boolean operands, but the right operand was numeric value 1" err
@@ -503,20 +503,20 @@ def unaryNonScalarOperandsRejected : Bool :=
      (.listLiteral [.num 1], "a list value with 1 element: [1]"),
      (.listLiteral [.num 1, .num 2], "a list value with 2 elements: [1, 2]")] : List (KatLang.Expr × String)).all
     (fun (operand, description) => match runResult (.unary .minus operand) with
-     | Except.error err =>
+     | EvalOutcome.error err =>
          innermostIsTypeMismatch
            s!"operator `-` expects a numeric scalar operand, but the operand was {description}" err
      | _ => false)) &&
   (match runResult (.unary .minus (.emptySequence 2)) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   (match runResult (.unary .minus (.stringLiteral "text")) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `-` expects a numeric scalar operand, but the operand was a string: 'text'" err
    | _ => false) &&
   (match runResult (.unary .minus (.boolLiteral true)) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `-` expects a numeric scalar operand, but the operand was a Boolean value: true" err
    | _ => false) &&
@@ -529,7 +529,7 @@ def unaryNonScalarOperandsRejected : Bool :=
      (.num 7, "numeric value 7"),
      (.num (-7), "numeric value -7")] : List (KatLang.Expr × String)).all
     (fun (operand, description) => match runResult (.unary .not operand) with
-     | Except.error err =>
+     | EvalOutcome.error err =>
          innermostIsTypeMismatch
            s!"operator `not` expects a Boolean operand, but the operand was {description}" err
      | _ => false))

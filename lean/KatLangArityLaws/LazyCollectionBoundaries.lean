@@ -69,6 +69,8 @@ theorem schedule_ok {α β : Type} {f : α → EvalM β} {Q : β → Prop}
         rcases List.mem_cons.mp hx with rfl | hx
         · exact hf a s x u ha
         · exact hq x hx
+      · rw [hr] at h; cases h
+    · rw [ha] at h; cases h
 
 /-! ## Reservations: the cardinality of a stage, fixed when it is built -/
 
@@ -84,7 +86,7 @@ theorem mapItems_positions (mapper : Nat × Option Expr) (caller : EvalCtx) (val
   rw [KatLang.NeedControl.Collector.bind_run, mapM_schedule] at h
   rcases hs : schedule (fun item => do
       pure (Result.deferred (← LazyList.mappedCell mapper caller values (← LazyList.itemCell item))))
-      items s with ⟨_ | positions, u⟩
+      items s with ⟨_ | positions | _, u⟩
   · rw [hs] at h; cases h
   · rw [hs] at h
     cases h
@@ -103,8 +105,11 @@ theorem mapItems_positions (mapper : Nat × Option Expr) (caller : EvalCtx) (val
         · rw [hm] at hx
           cases hx
           exact ⟨m, rfl⟩
+        · rw [hm] at hx; cases hx
+      · rw [hi] at hx; cases hx
     obtain ⟨hl, hq⟩ := schedule_ok hd items s positions _ hs
     exact ⟨positions, rfl, hl, hq⟩
+  · rw [hs] at h; cases h
 
 /-- **A `filter` stage over known positions has one CANDIDATE per source position** and no known
     cardinality: it is a pending list, whose positions are the candidates its discovery accepts. C#
@@ -126,6 +131,8 @@ theorem filterItems_candidates (predicate : Nat × Option Expr) (caller : EvalCt
       cases h
       obtain ⟨hl, -⟩ := schedule_ok (Q := fun _ => True) (fun _ _ _ _ _ => trivial) _ u candidates _ hs
       exact ⟨candidates, rfl, by simp [hl]⟩
+    · rw [hs] at h; cases h
+  · rw [hsrc] at h; cases h
 
 /-! ## Stage-site frames: discovery re-raises the step's own failure -/
 
@@ -168,7 +175,7 @@ theorem materializePosition_fresh (demand : Nat → EvalM CountedResult) (visiti
     every fuel. Each generation demands a fresh position and materializes its value three
     evaluator calls deeper. Every address already on the path is older than that position. -/
 theorem recursiveMap_wholeRead_incomplete (fuel : Nat) :
-    KatLangTests.LazyCollections.recursiveMapWholeReadAt fuel = .error .fuelExhausted :=
+    KatLangTests.LazyCollections.recursiveMapWholeReadAt fuel = .incomplete :=
   RecursiveMapWholeRead.fuelValue_F1_incomplete fuel
 
 /-- The production evaluator at that call never completes. -/

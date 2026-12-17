@@ -213,15 +213,11 @@ theorem lifted_run {m : EvalM Algorithm} {k : Except Error Algorithm → EvalM (
     o = none ∨ ∃ g, o = some g ∧ m.runState s = (.ok g, t) := by
   rw [bind_run] at h
   rcases hr : m.runState s with ⟨r, t1⟩
-  cases hinc : r.isIncomplete with
-  | true =>
-    have hr' := Except.isIncomplete_eq_true hinc
-    subst hr'
-    rw [evalAttempt_runState_of_incomplete m s t1 hr] at h
+  rcases EvalOutcome.incomplete_or_completed r with rfl | ⟨done, rfl⟩
+  · rw [evalAttempt_runState_of_incomplete m s t1 hr] at h
     cases h
-  | false =>
-    rw [evalAttempt_runState_of_complete m s t1 r hr hinc] at h
-    cases r with
+  · rw [evalAttempt_runState_of_complete m s t1 done hr] at h
+    cases done with
     | ok g =>
       dsimp only at h
       rw [hok g] at h
@@ -273,6 +269,7 @@ theorem body_projectNeedWrittenAt_res (a : Nat) (source : Expr) (caller : EvalCt
       split at h
       · exact hres (.linkCallable a) t1 o t h
       · exact hres (.projectNeedWritten source caller) t1 o t h
+    | incomplete => cases h
   · exact hres (.projectNeedWritten source caller) s o t h
 
 theorem body_linkCallable_res (a : Nat) (s : EvalState) (o : Option Algorithm) (t : EvalState)
@@ -284,6 +281,7 @@ theorem body_linkCallable_res (a : Nat) (s : EvalState) (o : Option Algorithm) (
   cases r with
   | error e => cases h
   | ok callee => exact hres (.projectNeedCallable callee) t1 o t h
+  | incomplete => cases h
 
 omit hres in
 /-- An identity accounted for before the publication at `a` is accounted for after it. -/
@@ -313,7 +311,8 @@ theorem body_projectNeedCallable_res (a : Nat) (s : EvalState) (o : Option Algor
     cases hs : cell.callable with
     | projected outcome =>
       rw [KatLang.NeedControl.Projection.projected_sticky _ a s cell outcome hc hs] at hstep
-      cases hstep
+      obtain ⟨houtcome, rfl⟩ := Prod.mk.inj hstep
+      obtain rfl := EvalOutcome.ofExcept_eq_ok.1 houtcome
       exact fun g hg => by subst hg; exact Accounted.published hc hs
     | projecting =>
       rw [KatLang.NeedControl.Projection.projecting_reentry_cycle _ a s cell hc hs] at hstep
@@ -321,21 +320,17 @@ theorem body_projectNeedCallable_res (a : Nat) (s : EvalState) (o : Option Algor
     | unprojected =>
       rcases hr : (NeedProjection.suspended (rec.projectNeedWrittenAt a) cell.suspension).runState
           (KatLang.NeedControl.Projection.setCallable a .projecting s) with ⟨outcome, t₀⟩
-      cases hinc : outcome.isIncomplete with
-      | true =>
-        have hoe := Except.isIncomplete_eq_true hinc
-        subst hoe
-        have hbad : (NeedProjection.step (NeedProjection.suspended (rec.projectNeedWrittenAt a)) a).runState s =
-            (.error .fuelExhausted, t₀) := by
+      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
+      · have hbad : (NeedProjection.step (NeedProjection.suspended (rec.projectNeedWrittenAt a)) a).runState s =
+            (.incomplete, t₀) := by
           simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
           simp only [KatLang.NeedControl.Projection.setCallable] at hr
           rw [evalAttempt_runState_of_incomplete _ _ _ hr]
         rw [hbad] at hstep
         cases hstep
-      | false =>
-        rw [KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell outcome hc hs hr hinc] at hstep
-        have ho : outcome = .ok o := (Prod.mk.inj hstep).1
-        have ht : KatLang.NeedControl.Projection.setCallable a (.projected outcome) t₀ = t := (Prod.mk.inj hstep).2
+      · rw [KatLang.NeedControl.Projection.unprojected_publishes _ a s t₀ cell done hc hs hr] at hstep
+        have ho : done = .ok o := EvalOutcome.ofExcept_eq_ok.1 (Prod.mk.inj hstep).1
+        have ht : KatLang.NeedControl.Projection.setCallable a (.projected done) t₀ = t := (Prod.mk.inj hstep).2
         subst ho
         intro g hg
         subst hg
@@ -380,6 +375,7 @@ theorem body_resolveAlg_res (e : Expr) (ctx : EvalCtx) (s : EvalState) (g : Algo
       | some algorithm =>
         cases h'
         exact hres (.projectParameterCallable x ctx) s (some g) t hr g rfl
+    | incomplete => cases h'
   | capture rows =>
     exact .inl (identifyRuntime_normal _ (by rw [structureNormal_wireToCaller]; rfl) s t g h)
   | dotMember o n fallback args =>
@@ -435,7 +431,7 @@ theorem fuel_published : ∀ (n : Nat) (c : EvalCall) (s : EvalState), Completes
     have hstep := evalStep_monotone _ _ (evalFuel_approx_completedPart n) c s
     have hne := (evalFuel_completes_iff (n + 1) c s).1 hc
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne; exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
       rcases hstep with hi | he

@@ -51,7 +51,7 @@ def twoOpened (a b : ScopeCtx) : Expr :=
 def observeP (e : Expr) : Option (Result × Nat) :=
   match runResultWithState e with
   | .ok (value, state) => some (value, (state.zeroArgPropertyCache.filter (·.1.propertyName == "P")).length)
-  | .error _ => none
+  | _ => none
 
 def pair (a b : Int) : Result := .sequenceValue [.atom a, .atom b]
 
@@ -64,7 +64,7 @@ def innermostIllegal (message : String) : Error -> Bool
 def refusedWith (e : Expr) (message : String) : Bool :=
   match runResult e with
   | .error err => innermostIllegal message err
-  | .ok _ => false
+  | _ => false
 
 --------------------------------------------------------------------------------
 -- 1. Kind disjointness: a host token is never a declaration, module or runtime identity.
@@ -189,7 +189,7 @@ def aliasObservation (e : Expr) : Option (Result × Nat × Nat) :=
   match runResultWithState e with
   | .ok (value, state) =>
       some (value, state.aliasCells.length, (state.zeroArgPropertyCache.filter (·.1.propertyName == "R")).length)
-  | .error _ => none
+  | _ => none
 
 #guard aliasObservation (aliasTwice (hostAt 0 aliasMembers) (hostAt 1 aliasMembers)) == some (pair 7 7, 2, 2)
 #guard aliasObservation (aliasTwice (hostAt 0 aliasMembers) (hostAt 0 aliasMembers)) == some (pair 7 7, 1, 1)
@@ -216,7 +216,7 @@ def ambiguousF : Error -> Bool
   | .ambiguousOpen name _ => name == "F"
   | _ => false
 #guard match runResult (openTwice (hostAt 0) (hostAt 0)) with | .ok (.atom 7) => true | _ => false
-#guard match runResult (openTwice (hostAt 0) (hostAt 1)) with | .error e => ambiguousF e | .ok _ => false
+#guard match runResult (openTwice (hostAt 0) (hostAt 1)) with | .error e => ambiguousF e | .ok _ | .incomplete => false
 
 -- NEED-04 (C#: HP-14g/HP-14h): `P(f, f) = 0` binds one callable, so one F declaration reached under two
 -- empty host ancestors is a type mismatch, under one ancestor object accepted.
@@ -233,7 +233,7 @@ def typeMismatch : Error -> Bool
   | .typeMismatch _ => true
   | _ => false
 #guard match runResult (need04 (hostAt 1) (hostAt 1)) with | .ok (.atom 0) => true | _ => false
-#guard match runResult (need04 (hostAt 1) (hostAt 2)) with | .error e => typeMismatch e | .ok _ => false
+#guard match runResult (need04 (hostAt 1) (hostAt 2)) with | .error e => typeMismatch e | .ok _ | .incomplete => false
 
 -- Accessibility shares the relation: an unactivated declaring scope finds its ACTIVE declaration on
 -- the site's chain only under the SAME host ancestry (`activeDeclaration?`, `scopeChainContains`,

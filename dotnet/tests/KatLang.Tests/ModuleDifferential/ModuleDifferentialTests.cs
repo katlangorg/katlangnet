@@ -60,6 +60,7 @@ public class ModuleDifferentialTests
             """.ReplaceLineEndings("\n"));
         builder.Append(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"));
         builder.Append("\n\n");
+        LeanObsTemplate.AppendRunOutcomeContracts(builder);
 
         var comparable = new List<string>();
         var excluded = new List<string>();

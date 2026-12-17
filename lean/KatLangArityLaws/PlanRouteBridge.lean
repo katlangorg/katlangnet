@@ -178,7 +178,7 @@ def plannedResolvedCall (a : Nat) (shape : NeedPlan.CallShape) (r : PlanRoute) :
     any route is `plannedResolvedCall`: its normalization, formation and dispatch are the production
     `evalResolvedCallCounted` (`resolved_call_is_production`). -/
 theorem ordinaryCall_is_resolved (a : Nat) (shape : NeedPlan.CallShape) (r : PlanRoute) (s : EvalState)
-    (hcomp : ((plannedResolvedCall a shape r).runState s).1 ≠ .error .fuelExhausted) :
+    (hcomp : ((plannedResolvedCall a shape r).runState s).1 ≠ .incomplete) :
     (ordinaryCall productionPlanRoute a shape r).runState s = (plannedResolvedCall a shape r).runState s := by
   unfold ordinaryCall plannedResolvedCall at *
   dsimp only at hcomp ⊢
@@ -213,6 +213,7 @@ theorem ordinaryCall_is_resolved (a : Nat) (shape : NeedPlan.CallShape) (r : Pla
           (evalResolvedCallCounted callee eff.args eff.caller eff.values name origin).runState t1 := he
       rw [withCtx_run, withCtx_run, he']
     rw [hw]
+  | incomplete => rfl
 
 /-! ## The `.Algorithm` route -/
 
@@ -434,7 +435,7 @@ def algorithmPlanCall (a : Nat) (shape : NeedPlan.CallShape) : EvalM CountedResu
     (`algorithm_tail_name_origin`). The RHS is proof-local, NOT the ordinary evaluator entry point;
     no equality with `evalCounted` or `evalCallCountedExpr` is proved here. -/
 theorem ordinaryCall_algorithm_is_production (a : Nat) (shape : NeedPlan.CallShape) (s : EvalState)
-    (hcomp : ((algorithmPlanCall a shape).runState s).1 ≠ .error .fuelExhausted) :
+    (hcomp : ((algorithmPlanCall a shape).runState s).1 ≠ .incomplete) :
     (ordinaryCall productionPlanRoute a shape .algorithm).runState s = (algorithmPlanCall a shape).runState s := by
   have he : plannedResolvedCall a shape .algorithm = algorithmPlanCall a shape := by
     unfold plannedResolvedCall algorithmPlanCall
@@ -479,7 +480,7 @@ theorem algorithm_tail_name_origin (s : EvalState) (a l rc p k c : Nat) (eff : N
   simp [NeedPlan.dispatchOriginIn, ha, hl, hlink, hp, hc]
 
 theorem complete_of_ctx {α : Type} (msg : String) (m : EvalM α) (s : EvalState)
-    (h : ((withCtx msg m).runState s).1 ≠ .error .fuelExhausted) : ProductionCompletes m s := by
+    (h : ((withCtx msg m).runState s).1 ≠ .incomplete) : ProductionCompletes m s := by
   intro hm; exact h (withCtx_incomplete msg m s hm)
 
 /-- **The direct dot-form intrinsic `target.Algorithm(args)`.** After a receiver probe completing at
@@ -496,7 +497,7 @@ theorem dot_algorithm_run (target fallback : Expr) (args? : Option OutputBundle)
         ((algorithmReceiverValue target alg? ctx env >>= fun val => algorithmOfValue val args? ctx env).runState s') := by
   have hu := production_unfolds (.evalCounted (.dotMember target "Algorithm" fallback args?) ctx env) s hc
   have hc' : ((withCtx (CtxMsg.dotCall target "Algorithm")
-      (evalDotCallCounted target "Algorithm" fallback args? ctx env)).runState s).1 ≠ .error .fuelExhausted := by
+      (evalDotCallCounted target "Algorithm" fallback args? ctx env)).runState s).1 ≠ .incomplete := by
     change ((evalStep evalUnbounded (.evalCounted (.dotMember target "Algorithm" fallback args?) ctx env)).runState s).1 ≠ _
     rw [hu]; exact hc
   change (evalUnbounded (.evalCounted (.dotMember target "Algorithm" fallback args?) ctx env)).runState s = _
@@ -577,6 +578,7 @@ theorem writtenCallNamed_framed (msg : String) (eff : NeedPlan.CallShape) (name 
   · dsimp only
     rcases (withCtx msg (evalResolvedCallCounted c eff.args eff.caller eff.values name
       (.written eff.callee eff.caller))).runState t with ⟨_ | r, t'⟩ <;> rfl
+  · rfl
 
 /-- The production written call, framed once (the two `withCtx` frames of one message merge). -/
 theorem writtenCall_framed (msg : String) (eff : NeedPlan.CallShape) :
@@ -629,7 +631,7 @@ theorem ordinaryCall_extension_is_dot_call (a : Nat) (target : Expr) (F : Ident)
       (reCountValueBoundary <$> evalCounted (.dotMember target F fallback (some args)) ctx env).runState s := by
   have hD := KatLang.DotFunnel.dot_run target F fallback (some args) ctx env s s' alg? hfb hprobe hmiss
   have hx : ((KatLang.DotFunnel.lexicalRun F target fallback (some args) ctx env evalUnbounded).runState s').1 ≠
-      .error .fuelExhausted := fun h => hD.2 h hc
+      .incomplete := fun h => hD.2 h hc
   have hwr := KatLang.DotFunnel.written_eq_lexical_production F target fallback hfb hsp (some args) ctx env
   have hframe : (writtenCall (CtxMsg.dotCall target F) ⟨fallback, target :: args, ctx, env, .dot target F fallback⟩).runState s' =
       (reCountValueBoundary <$> withCtx (CtxMsg.dotCall target F)
@@ -643,14 +645,15 @@ theorem ordinaryCall_extension_is_dot_call (a : Nat) (target : Expr) (F : Ident)
         (KatLang.DotFunnel.lexicalRun F target fallback (some args) ctx env evalUnbounded)).runState s' := by
     rw [map_run, map_run, hD.1 hx, KatLang.FiniteLoop.ctx_run]
   have hne : ((writtenCall (CtxMsg.dotCall target F)
-      ⟨fallback, target :: args, ctx, env, .dot target F fallback⟩).runState s').1 ≠ .error .fuelExhausted := by
+      ⟨fallback, target :: args, ctx, env, .dot target F fallback⟩).runState s').1 ≠ .incomplete := by
     rw [hframe, map_run, KatLang.FiniteLoop.ctx_run]
     revert hx
     rcases (KatLang.DotFunnel.lexicalRun F target fallback (some args) ctx env evalUnbounded).runState s' with ⟨o, t⟩
     intro hx
     cases o with
     | ok v => nofun
-    | error e => cases e <;> first | exact absurd rfl hx | nofun
+    | error e => nofun
+    | incomplete => exact absurd rfl hx
   have heff : NeedPlan.effective ⟨.dotMember target F fallback none, args, ctx, env, .dot target F fallback⟩
       .extension = ⟨fallback, target :: args, ctx, env, .dot target F fallback⟩ := rfl
   have hmsg : NeedPlan.CallShape.ctxMsg ⟨.dotMember target F fallback none, args, ctx, env, .dot target F fallback⟩ =
@@ -691,7 +694,7 @@ theorem dot_member_run (target : Expr) (N : Ident) (fallback : Expr) (args : Out
         ((memberRun owner p args ctx env N (.bound owner p)).runState s') := by
   have hu := production_unfolds (.evalCounted (.dotMember target N fallback (some args)) ctx env) s hc
   have hc' : ((withCtx (CtxMsg.dotCall target N)
-      (evalDotCallCounted target N fallback (some args) ctx env)).runState s).1 ≠ .error .fuelExhausted := by
+      (evalDotCallCounted target N fallback (some args) ctx env)).runState s).1 ≠ .incomplete := by
     change ((evalStep evalUnbounded (.evalCounted (.dotMember target N fallback (some args)) ctx env)).runState s).1 ≠ _
     rw [hu]; exact hc
   change (evalUnbounded (.evalCounted (.dotMember target N fallback (some args)) ctx env)).runState s = _
@@ -836,6 +839,7 @@ theorem member_projection_of_probe (n N : Ident) (fallback : Expr) (ctx : EvalCt
         (.projectNeedStructuralMember (.dotMember (.resolve n) N fallback none) ctx)
         (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember (.resolve n) N fallback none) ctx)
         (fun _ => rfl) s hcb).trans hbody
+    | incomplete => cases hprobe'
 
 /-- **STEP 1, member route (plan side).** When the plan's structural projection of the argumentless
     member path `target.N` reaches the selected member at `s'` and the member run completes there,
@@ -868,7 +872,7 @@ theorem ordinaryCall_member_run (a : Nat) (target : Expr) (N : Ident) (fallback 
     rw [bind_run, bind_run, hcal]
   have hne : ((writtenCallNamed (CtxMsg.dotCall target N)
       ⟨.dotMember target N fallback none, args, ctx, env, .dot target N fallback⟩ N).runState s).1 ≠
-      .error .fuelExhausted := by
+      .incomplete := by
     rw [hframe, map_run, KatLang.FiniteLoop.ctx_run]
     revert hcomp
     unfold ProductionCompletes
@@ -876,7 +880,8 @@ theorem ordinaryCall_member_run (a : Nat) (target : Expr) (N : Ident) (fallback 
     intro hx
     cases o with
     | ok v => nofun
-    | error e => cases e <;> first | exact absurd rfl hx | nofun
+    | error e => nofun
+    | incomplete => exact absurd rfl hx
   have hw := ordinaryCall_is_written_call_named a
     ⟨.dotMember target N fallback none, args, ctx, env, .dot target N fallback⟩ .call (by decide) (by decide) s hne
   exact hw.trans hframe
@@ -1062,6 +1067,7 @@ theorem member_projection_run (target : Expr) (N : Ident) (fallback : Expr) (ctx
         (.projectNeedStructuralMember (.dotMember target N fallback none) ctx)
         (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember target N fallback none) ctx)
         (fun _ => rfl) s hcb).trans hbody
+  | incomplete => cases hstruct
 
 theorem lookup_of_props_nil (w : Algorithm) (N : Ident) (h : w.props = []) :
     Algorithm.lookupPropDefAny? w N = none := by
@@ -1087,16 +1093,16 @@ theorem resolveAlg_memberless (e : Expr) (ctx : EvalCtx) (s s' : EvalState) (w :
   | algorithmExpr a => exact absurd rfl (hb a)
   | param x => exact absurd rfl (hp x)
   | capture rows =>
-    have h'' : ((Except.ok ((wireToCaller ctx (Algorithm.mk none [] [] [] rows)).withDeclarationId
-        (some (.runtime s.nextRuntimeDeclaration))) : Except Error Algorithm),
+    have h'' : ((EvalOutcome.ok ((wireToCaller ctx (Algorithm.mk none [] [] [] rows)).withDeclarationId
+        (some (.runtime s.nextRuntimeDeclaration))) : EvalOutcome Algorithm),
         ({ s with nextRuntimeDeclaration := s.nextRuntimeDeclaration + 1 } : EvalState)) = (.ok w, s') := h'
     injection h'' with h1 _
     injection h1 with h1
     subst h1
     exact wrapper_props ctx rows _
   | dotMember o n fb args =>
-    have h'' : ((Except.ok ((wireToCaller ctx (Algorithm.mk none [] [] [] [.dotMember o n fb args])).withDeclarationId
-        (some (.runtime s.nextRuntimeDeclaration))) : Except Error Algorithm),
+    have h'' : ((EvalOutcome.ok ((wireToCaller ctx (Algorithm.mk none [] [] [] [.dotMember o n fb args])).withDeclarationId
+        (some (.runtime s.nextRuntimeDeclaration))) : EvalOutcome Algorithm),
         ({ s with nextRuntimeDeclaration := s.nextRuntimeDeclaration + 1 } : EvalState)) = (.ok w, s') := h'
     injection h'' with h1 _
     injection h1 with h1
@@ -1124,13 +1130,14 @@ theorem valueHeadProbe_memberless (e : Expr) (ctx : EvalCtx) (s s' : EvalState) 
   rw [hrun] at h
   cases o with
   | ok w =>
-    have h1 : ((Except.ok (some w) : Except Error (Option Algorithm)), t) = (.ok (some owner), s') := h
+    have h1 : ((EvalOutcome.ok (some w) : EvalOutcome (Option Algorithm)), t) = (.ok (some owner), s') := h
     injection h1 with h2 h3
     injection h2 with h2
     injection h2 with h2
     subst h2 h3
     exact resolveAlg_memberless e ctx s t w hr hb hp hrun
   | error err => cases err <;> cases h
+  | incomplete => cases h
 
 /-- **THE PROBE IS THE PLAN'S PROJECTED STRUCTURE.** Whenever the production receiver probe of
     `target` completes at `(.ok (some owner), s')` with an `owner` that declares a member, the
@@ -1186,6 +1193,7 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
           unfold projectedStructure
           rw [bind_run, hhead]
           exact hstr
+        | incomplete => cases hprobe'
     | .algorithmExpr a =>
       have hhead : (projectNeedStructuralMember (.algorithmExpr a) ctx).runState s =
           (.ok (some (wireToCaller ctx a)), s) := by
@@ -1231,13 +1239,14 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
         cases r with
         | error e => cases h
         | ok w =>
-          have h1 : ((Except.ok (some w) : Except Error (Option Algorithm)), u) = (.ok (some owner), s') := h
+          have h1 : ((EvalOutcome.ok (some w) : EvalOutcome (Option Algorithm)), u) = (.ok (some owner), s') := h
           injection h1 with h2 h3
           injection h2 with h2
           injection h2 with h2
           subst h2 h3
           have := lookup_of_props_nil w N (resolveAlg_memberless _ ctx t u w (by nofun) (by nofun) (by nofun) hrun)
           rw [this] at hlook; cases hlook
+        | incomplete => cases h
       cases ro with
       | error e => cases hprobe'
       | ok r? =>
@@ -1271,7 +1280,7 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
                 cases m? with
                 | none => exact (hcarrier s2 hprobe').elim
                 | some member =>
-                  have h1 : ((Except.ok (some member) : Except Error (Option Algorithm)), s2) =
+                  have h1 : ((EvalOutcome.ok (some member) : EvalOutcome (Option Algorithm)), s2) =
                       (.ok (some owner), s') := hprobe'
                   injection h1 with h2 h3
                   injection h2 with h2
@@ -1284,6 +1293,8 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
                   unfold projectedStructure
                   rw [bind_run, hstep]
                   exact hst
+              | incomplete => cases hprobe'
+      | incomplete => cases hprobe'
     | .dotMember o n fb (some args) =>
       exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
     | .num v => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
@@ -1453,7 +1464,7 @@ theorem resolved_origin_agrees (o₁ o₂ : CalleeOrigin) (g : Algorithm) (args 
       (NeedSupply.form evalSupplySpread ctx env args >>= fun cells =>
         evalSuppliedCallCounted o₂ g cells ctx env name).runState t := by
     have hc' : ((NeedSupply.form evalSupplySpread ctx env args >>= fun cells =>
-        evalSuppliedCallCounted o₂ g cells ctx env name).runState t).1 ≠ .error .fuelExhausted := by
+        evalSuppliedCallCounted o₂ g cells ctx env name).runState t).1 ≠ .incomplete := by
       rw [← hb₂]; exact hc
     rw [bind_run] at hc' ⊢
     rw [bind_run]
@@ -1462,6 +1473,7 @@ theorem resolved_origin_agrees (o₁ o₂ : CalleeOrigin) (g : Algorithm) (args 
     cases fo with
     | error e => rfl
     | ok cells => exact supplied_origin_agrees o₁ o₂ g cells ctx env name t2 hg (hagree t2) hc'
+    | incomplete => rfl
   have hstep : ∀ rec, evalStep rec (.evalResolvedCallCounted g args ctx env name o₁) =
       (NeedSupply.form rec.evalSupplySpread ctx env args >>= fun cells =>
         rec (.evalSuppliedCallCounted o₁ g cells ctx env name)) := by
@@ -1497,6 +1509,7 @@ theorem memberRun_origin_agrees (owner : Algorithm) (p : PropDef) (args : Output
   | ok g =>
     exact resolved_origin_agrees o₁ o₂ g args ctx env name t1
       (resolveAliasTarget_not_alias _ ctx s' t1 g hr) hagree hc
+  | incomplete => rfl
 
 /-- **State-inert receiver navigation.** From EVERY state, the receiver's structure as the plan's
     callee law reads it is `owner`, and reading it changes nothing: the navigation neither demands,
@@ -1530,11 +1543,12 @@ theorem written_origin_is_bound (target : Expr) (N : Ident) (fallback : Expr) (c
       dsimp only
       unfold EvalBody.writtenCalleeBinding?
       dsimp only
-      rw [bind_run, evalAttempt_runState_of_complete _ t t1 _ hh' rfl]
+      rw [bind_run, evalAttempt_runState_of_complete _ t t1 (.ok _) hh']
       dsimp only
-      rw [bind_run, evalAttempt_runState_of_complete _ t1 t _ hs' rfl]
+      rw [bind_run, evalAttempt_runState_of_complete _ t1 t (.ok _) hs']
       dsimp only
       rw [hlook]
+  | incomplete => cases hn
 
 /-- **THE MEMBER BRIDGE over a state-inert receiver, for EVERY bundle** — `t.N()`, `t.N(xs*)` and
     every other written list. After a probe completing at `(.ok alg?, s')` that selects the declared

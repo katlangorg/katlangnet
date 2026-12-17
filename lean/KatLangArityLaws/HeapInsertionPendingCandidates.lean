@@ -409,6 +409,7 @@ theorem bind_runState_ok_inv {α β : Type} {m : EvalM α} {f : α → EvalM β}
   rcases hm : m.runState s with ⟨e | a, t⟩
   · rw [hm] at h; cases h
   · rw [hm] at h; exact ⟨a, t, rfl, h⟩
+  · rw [hm] at h; cases h
 
 /-- The demand law is needed only for controls that the binder actually demands. Pair each
     descriptor with its supplied item and select its strict value and whole-number slots. -/
@@ -562,11 +563,11 @@ theorem probeMisses_inserted (ι : Insertion) (recp reco : EvalRec) (b : Builtin
     plan side, from `T` of that state, with its image under `f`, ending in `T` of production's state, which is in
     `P`. -/
 theorem simulates_forward {α : Type} {P : EvalState → Prop} {T : EvalState → EvalState} {f : α → α}
-    {mp mo : EvalM α} (h : Simulates P T (fun o₁ o₂ => o₂ = Except.map f o₁) mp mo) (hk : Keeps P mo)
+    {mp mo : EvalM α} (h : Simulates P T (fun o₁ o₂ => o₂ = EvalOutcome.map f o₁) mp mo) (hk : Keeps P mo)
     {s s' : EvalState} {a : α} (hP : P s) (ho : mo.runState s = (.ok a, s')) :
     P s' ∧ mp.runState (T s) = (.ok (f a), T s') := by
   obtain ⟨-, hrun⟩ := h s hP
-  have hne : (mo.runState s).1 ≠ .error .fuelExhausted := by rw [ho]; nofun
+  have hne : (mo.runState s).1 ≠ .incomplete := by rw [ho]; nofun
   obtain ⟨hR, hT⟩ := hrun hne
   have hPs := hk s hP hne
   rw [ho] at hR hT hPs
@@ -575,7 +576,7 @@ theorem simulates_forward {α : Type} {P : EvalState → Prop} {T : EvalState �
 /-- The plan-side answers to the binder's demand requests, from `BodySimulates`' premises at an insertion. -/
 theorem demand_forward (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (ctx : EvalCtx) (item : CallableCallItem) (hQ : Q (.demandSequenceBuiltinCallItemValue item ctx)) :
     ∀ s item' s', P s → (reco.demandSequenceBuiltinCallItemValue item ctx).runState s = (.ok item', s') →
@@ -590,7 +591,7 @@ theorem demand_forward (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState �
     current shift and ends in the plan-side state of production's. -/
 theorem bind_pending_inserted (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
@@ -624,7 +625,7 @@ theorem bind_pending_inserted (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
     outcome mapped by `shiftRet` and the state embedded. -/
 theorem bindStep_pending_simulates (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}
@@ -645,7 +646,7 @@ theorem bindStep_pending_simulates (ι : Insertion) (Q : EvalCall → Prop) (P :
         controlItems).runState s₂ = (.ok controls, s₃)) :
     (evalStep recp (shiftCall ι.site (.bindSequenceBuiltinArguments b metadata args ctx))).runState
         (embed ι s₀) =
-      (Except.map (shiftRet ι.site (.bindSequenceBuiltinArguments b metadata args ctx))
+      (EvalOutcome.map (shiftRet ι.site (.bindSequenceBuiltinArguments b metadata args ctx))
           ((evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s₀).1,
         embed ι ((evalStep reco (.bindSequenceBuiltinArguments b metadata args ctx)).runState s₀).2) := by
   obtain ⟨hprod, hplan⟩ := bind_pending_inserted ι Q P recp reco hkeep hrec b metadata args ctx hQ hQc hitems
@@ -658,7 +659,7 @@ theorem bindStep_pending_simulates (ι : Insertion) (Q : EvalCall → Prop) (P :
 theorem bindStep_pending_historical_ne (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop)
     (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
-    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     {collectionItem : CallableCallItem} {controlItems : List CallableCallItem}

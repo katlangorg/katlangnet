@@ -273,7 +273,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[RUN-01](constitution.md#law-run-01)** The meaning of a program is independent of the execution route *(C#-only)*
 - **[RUN-02](constitution.md#law-run-02)** The run is the unit of evaluation state
-- **[RUN-03](constitution.md#law-run-03)** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-82)*
+- **[RUN-03](constitution.md#law-run-03)** Runtime protection is host policy: it may stop a run, never redefine it
 - **[RUN-04](constitution.md#law-run-04)** Initial front-end errors block evaluation. Deferred errors stop the run at materialization. Recovery gives malformed text no meaning *(C#-only)*
 - **[RUN-05](constitution.md#law-run-05)** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
 - **[RUN-06](constitution.md#law-run-06)** Rendering affects only presentation. Reading and checking source display settings can affect the run *(C#-only)*

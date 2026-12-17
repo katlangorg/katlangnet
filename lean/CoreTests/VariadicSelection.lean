@@ -73,7 +73,7 @@ def root (out : List Expr) : Expr :=
     zero-supply invocation of an exported property — here every property of the root — also opens the
     entry of its calculation, a hit as well as a miss (owner decision 2026-12-12, option B with B1 (ii): `EvalCtx.enterExportedCalculation`), so each read
     counts one context and each body its own calls besides. -/
-def runWithContexts (out : List Expr) : Except Error Result × Nat :=
+def runWithContexts (out : List Expr) : EvalOutcome Result × Nat :=
   let (result, state) := (runResultM (root out)).runState EvalState.empty
   (result, state.nextBindingContext - 1)
 
@@ -82,7 +82,7 @@ def contexts (out : List Expr) : Nat := (runWithContexts out).snd
 def fails (check : Error -> Bool) (out : List Expr) : Bool :=
   match (runWithContexts out).fst with
   | .error err => check err
-  | .ok _ => false
+  | _ => false
 
 def sel (receiver : Expr) (selectors : List Expr) : Expr := .index receiver selectors
 def data : Expr := resolve "Data"
@@ -253,7 +253,7 @@ def receivers : List Expr :=
   , .listLiteral [], .emptySequence 0, .capture [num 1, .capture [num 2, num 3]]
   , .listLiteral [.emptySequence 0, .listLiteral []], .listLiteral [.stringLiteral "abc", .stringLiteral "def"] ]
 
-def sameOutcome (a b : Except Error Result) : Bool :=
+def sameOutcome (a b : EvalOutcome Result) : Bool :=
   match a, b with
   | .ok x, .ok y => x == y
   | .error x, .error y => innermostIsBadIndex x && innermostIsBadIndex y

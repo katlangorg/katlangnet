@@ -53,9 +53,9 @@ def innermostLocalOnlyMember : Error → Option Ident
   | _ => none
 
 /-- The member a run's `LocalOnlyProperty` refusal names; `none` for a success or another error. -/
-def refusedMember : Except Error Result → Option Ident
+def refusedMember : EvalOutcome Result → Option Ident
   | .error e => innermostLocalOnlyMember e
-  | .ok _ => none
+  | _ => none
 
 /-! ## The decision's examples
 

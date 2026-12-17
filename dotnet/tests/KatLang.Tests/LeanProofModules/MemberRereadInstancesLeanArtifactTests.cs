@@ -508,7 +508,7 @@ public class MemberRereadInstancesLeanArtifactTests
         def alg? : Option Algorithm :=
           match ((resolveDotReceiver? target ctx).runState entry).1 with
           | .ok a => a
-          | .error _ => none
+          | .error _ | .incomplete => none
         /-- The probe's exit state (the receiver's FIRST navigation: every first-time write is made). -/
         def probed : EvalState := ((resolveDotReceiver? target ctx).runState entry).2
         def owner : Algorithm := alg?.getD (alg [] [] [] [])
@@ -573,8 +573,8 @@ public class MemberRereadInstancesLeanArtifactTests
         /-- **REACHED (4).** The production VALUE demand of the plan cell passes through that flight. -/
         theorem demand_passes :
             (demandNeed 0).runState fin =
-              (let res := (NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x
-               (res.1, withState 0 (.completed res.1) res.2)) :=
+              KatLang.PlanAlgorithmBridge.shellOutcome 0
+                ((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x) :=
           demand_passes_flight 0 fin x _ src ctx [] shape .call plan_cell rfl rfl rfl flight nofun demand_done
 
         /-- The probe's own run over recorded data: the navigation core completes it from `entry`. -/

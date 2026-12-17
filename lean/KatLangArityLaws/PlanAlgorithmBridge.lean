@@ -132,10 +132,10 @@ open KatLang.FiniteLoop (ctxOutcome ctx_run ctxOutcome_fuel)
     `T s` completes exactly when the production-side run `mo` from `s` does, and then its outcome is
     related to production's by `R` and its final state is `T` of production's. -/
 def Simulates {α β : Type} (P : EvalState → Prop) (T : EvalState → EvalState)
-    (R : Except Error α → Except Error β → Prop) (mp : EvalM β) (mo : EvalM α) : Prop :=
+    (R : EvalOutcome α → EvalOutcome β → Prop) (mp : EvalM β) (mo : EvalM α) : Prop :=
   ∀ s, P s →
-    ((mp.runState (T s)).1 = .error .fuelExhausted ↔ (mo.runState s).1 = .error .fuelExhausted) ∧
-    ((mo.runState s).1 ≠ .error .fuelExhausted →
+    ((mp.runState (T s)).1 = .incomplete ↔ (mo.runState s).1 = .incomplete) ∧
+    ((mo.runState s).1 ≠ .incomplete →
       R (mo.runState s).1 (mp.runState (T s)).1 ∧ (mp.runState (T s)).2 = T (mo.runState s).2)
 
 /-- **THE NON-OBSERVATION CONTRACT.** From every production-side state satisfying `P` and every
@@ -149,16 +149,16 @@ def Simulates {α β : Type} (P : EvalState → Prop) (T : EvalState → EvalSta
 def InsertedOn {α : Type} (P : EvalState → Prop) (base count plan : Nat) (ρ : Site → α → α)
     (mp mo : EvalM α) : Prop :=
   ∀ (ι : Insertion) (s : EvalState), ι.base = base → ι.cells.length = count → ι.plan = plan → P s →
-    ((mp.runState (embed ι s)).1 = .error .fuelExhausted ↔ (mo.runState s).1 = .error .fuelExhausted) ∧
-    ((mo.runState s).1 ≠ .error .fuelExhausted →
-      mp.runState (embed ι s) = (shiftExcept (ρ ι.site) (mo.runState s).1, embed ι (mo.runState s).2))
+    ((mp.runState (embed ι s)).1 = .incomplete ↔ (mo.runState s).1 = .incomplete) ∧
+    ((mo.runState s).1 ≠ .incomplete →
+      mp.runState (embed ι s) = (shiftOutcome (ρ ι.site) (mo.runState s).1, embed ι (mo.runState s).2))
 
 /-- The contract is the general shape at the insertion's state transformation. -/
 theorem insertedOn_iff_simulates {α : Type} (P : EvalState → Prop) (base count plan : Nat) (ρ : Site → α → α)
     (mp mo : EvalM α) :
     InsertedOn P base count plan ρ mp mo ↔
       ∀ ι : Insertion, ι.base = base → ι.cells.length = count → ι.plan = plan →
-        Simulates P (embed ι) (fun o₁ o₂ => o₂ = shiftExcept (ρ ι.site) o₁) mp mo := by
+        Simulates P (embed ι) (fun o₁ o₂ => o₂ = shiftOutcome (ρ ι.site) o₁) mp mo := by
   constructor
   · intro h ι hb hc hp s hP
     obtain ⟨h1, h2⟩ := h ι s hb hc hp hP
@@ -217,9 +217,9 @@ theorem After.intro {α : Type} {D : EvalState → Prop} {m : EvalM α} {v : α}
     insertion of a base, count and plan cell (`InsertedOn.at`). -/
 def InsertedAt {α : Type} (D : EvalState → Prop) (ι : Insertion) (ρ : Site → α → α) (mp mo : EvalM α) : Prop :=
   ∀ s, D s →
-    ((mp.runState (embed ι s)).1 = .error .fuelExhausted ↔ (mo.runState s).1 = .error .fuelExhausted) ∧
-    ((mo.runState s).1 ≠ .error .fuelExhausted →
-      mp.runState (embed ι s) = (shiftExcept (ρ ι.site) (mo.runState s).1, embed ι (mo.runState s).2))
+    ((mp.runState (embed ι s)).1 = .incomplete ↔ (mo.runState s).1 = .incomplete) ∧
+    ((mo.runState s).1 ≠ .incomplete →
+      mp.runState (embed ι s) = (shiftOutcome (ρ ι.site) (mo.runState s).1, embed ι (mo.runState s).2))
 
 theorem InsertedOn.at {α : Type} {P : EvalState → Prop} {base count plan : Nat} {ρ : Site → α → α}
     {mp mo : EvalM α} (h : InsertedOn P base count plan ρ mp mo) (ι : Insertion) (hb : ι.base = base)
@@ -247,7 +247,7 @@ instance (plan : Nat) (s : EvalState) : Decidable (Unrecorded plan s) := by
 /-- From the states of `D`, a completed run of `m` ends in a state of `G`
     (`PlanConservativity.Keeps P` is `KeepsOn P P`). -/
 def KeepsOn {α : Type} (D G : EvalState → Prop) (m : EvalM α) : Prop :=
-  ∀ s, D s → (m.runState s).1 ≠ .error .fuelExhausted → G (m.runState s).2
+  ∀ s, D s → (m.runState s).1 ≠ .incomplete → G (m.runState s).2
 
 theorem keepsOn_of_keeps {α : Type} {P : EvalState → Prop} {m : EvalM α} (h : Keeps P m) : KeepsOn P P m := h
 
@@ -275,14 +275,14 @@ theorem heapKept_size {h h' : Array NeedCell} (k : HeapKept h h') : h.size ≤ h
 /-- **THE BRIDGE'S CONCLUSION**: the plan-side outcome is production's with its value shifted past
     the inserted cells (an error unchanged), and the two final states are in THE relation
     `HeapInsertion.Inserted` — `Frame` at production's final state AND the embedding equation. -/
-def Bridged (ι : Insertion) (plan prod : Except Error CountedResult × EvalState) : Prop :=
-  plan.1 = shiftExcept (shiftCounted ι.site) prod.1 ∧ Inserted ι plan.2 prod.2
+def Bridged (ι : Insertion) (plan prod : EvalOutcome CountedResult × EvalState) : Prop :=
+  plan.1 = shiftOutcome (shiftCounted ι.site) prod.1 ∧ Inserted ι plan.2 prod.2
 
-theorem Bridged.run_eq {ι : Insertion} {plan prod : Except Error CountedResult × EvalState}
-    (h : Bridged ι plan prod) : plan = (shiftExcept (shiftCounted ι.site) prod.1, embed ι prod.2) :=
+theorem Bridged.run_eq {ι : Insertion} {plan prod : EvalOutcome CountedResult × EvalState}
+    (h : Bridged ι plan prod) : plan = (shiftOutcome (shiftCounted ι.site) prod.1, embed ι prod.2) :=
   Prod.ext h.1 h.2.2
 
-theorem Bridged.frame {ι : Insertion} {plan prod : Except Error CountedResult × EvalState}
+theorem Bridged.frame {ι : Insertion} {plan prod : EvalOutcome CountedResult × EvalState}
     (h : Bridged ι plan prod) : Frame ι.base ι.plan prod.2 := h.2.1
 
 /-! ## The transfer (§ 6.2) -/
@@ -291,28 +291,28 @@ theorem Bridged.frame {ι : Insertion} {plan prod : Except Error CountedResult �
     plan-side call of a production-side call) and the per-call outcome relation `R`, every evaluator
     body simulates whenever its recursive answer does and keeps `P`. -/
 def BodySimulates (Q : EvalCall → Prop) (P : EvalState → Prop) (T : EvalState → EvalState)
-    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → Except Error c.Ret → Except Error (κ c).Ret → Prop) : Prop :=
+    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → EvalOutcome c.Ret → EvalOutcome (κ c).Ret → Prop) : Prop :=
   ∀ recp reco : EvalRec, (∀ c, Q c → Keeps P (reco c)) →
     (∀ c, Q c → Simulates P T (R c) (recp (κ c)) (reco c)) →
     ∀ c, Q c → Simulates P T (R c) (evalStep recp (κ c)) (evalStep reco c)
 
 theorem simulates_normalize {α β : Type} (P : EvalState → Prop) (T : EvalState → EvalState)
-    (R : Except Error α → Except Error β → Prop) (mp : EvalM β) (mo : EvalM α)
+    (R : EvalOutcome α → EvalOutcome β → Prop) (mp : EvalM β) (mo : EvalM α)
     (h : Simulates P T R mp mo) : Simulates P T R mp.normalizeIncomplete mo.normalizeIncomplete := by
   intro s hP
   obtain ⟨hiff, hrun⟩ := h s hP
-  by_cases hc : (mo.runState s).1 = .error .fuelExhausted
+  by_cases hc : (mo.runState s).1 = .incomplete
   · have hcp := hiff.2 hc
     rw [normalize_of_incomplete mo s hc, normalize_of_incomplete mp (T s) hcp]
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
-  · have hcp : (mp.runState (T s)).1 ≠ .error .fuelExhausted := fun hp => hc (hiff.1 hp)
+  · have hcp : (mp.runState (T s)).1 ≠ .incomplete := fun hp => hc (hiff.1 hp)
     rw [normalize_of_complete mo s hc, normalize_of_complete mp (T s) hcp]
     exact ⟨hiff, hrun⟩
 
 /-- **The transfer, at every fuel.** The same fuel index serves both sides: the two core runs are
     incomplete together or complete together, related. -/
 theorem simulates_fuel (Q : EvalCall → Prop) (P : EvalState → Prop) (T : EvalState → EvalState)
-    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → Except Error c.Ret → Except Error (κ c).Ret → Prop)
+    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → EvalOutcome c.Ret → EvalOutcome (κ c).Ret → Prop)
     (hkeep : BodyKeeps Q P) (hbody : BodySimulates Q P T κ R) :
     ∀ n c, Q c → Simulates P T (R c) (evalFuel n (κ c)) (evalFuel n c) := by
   intro n
@@ -329,16 +329,16 @@ theorem simulates_fuel (Q : EvalCall → Prop) (P : EvalState → Prop) (T : Eva
     the production-side run does — whatever administrative depth either is reached at — with
     related outcomes and final states. -/
 theorem simulates_production (Q : EvalCall → Prop) (P : EvalState → Prop) (T : EvalState → EvalState)
-    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → Except Error c.Ret → Except Error (κ c).Ret → Prop)
+    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → EvalOutcome c.Ret → EvalOutcome (κ c).Ret → Prop)
     (hkeep : BodyKeeps Q P) (hbody : BodySimulates Q P T κ R) (c : EvalCall) (hq : Q c) :
     Simulates P T (R c) (evalUnbounded (κ c)) (evalUnbounded c) := by
   intro s hP
   have hfuel := fun m => simulates_fuel Q P T κ R hkeep hbody m c hq s hP
   by_cases hc : ProductionCompletes (evalUnbounded c) s
   · obtain ⟨m, hr, hm⟩ := (production_completes_iff c s _).1 ⟨rfl, hc⟩
-    have hne : ((evalFuel m c).runState s).1 ≠ .error .fuelExhausted := (evalFuel_completes_iff m c s).1 hm
+    have hne : ((evalFuel m c).runState s).1 ≠ .incomplete := (evalFuel_completes_iff m c s).1 hm
     obtain ⟨hiff, hrun⟩ := hfuel m
-    have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .error .fuelExhausted := fun hp => hne (hiff.1 hp)
+    have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .incomplete := fun hp => hne (hiff.1 hp)
     have hmp : Completes (evalFuel m (κ c)) (T s) := (evalFuel_completes_iff m (κ c) (T s)).2 hnep
     obtain ⟨hprod, hpc⟩ := (production_completes_iff (κ c) (T s) _).2 ⟨m, rfl, hmp⟩
     rw [hprod, ← hr]
@@ -347,10 +347,10 @@ theorem simulates_production (Q : EvalCall → Prop) (P : EvalState → Prop) (T
     have hcp : ¬ ProductionCompletes (evalUnbounded (κ c)) (T s) := by
       intro hcp
       obtain ⟨m, _, hm⟩ := (production_completes_iff (κ c) (T s) _).1 ⟨rfl, hcp⟩
-      have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .error .fuelExhausted :=
+      have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .incomplete :=
         (evalFuel_completes_iff m (κ c) (T s)).1 hm
       obtain ⟨hiff, _⟩ := hfuel m
-      have hne : ((evalFuel m c).runState s).1 ≠ .error .fuelExhausted := fun ho => hnep (hiff.2 ho)
+      have hne : ((evalFuel m c).runState s).1 ≠ .incomplete := fun ho => hnep (hiff.2 ho)
       exact hc ((production_completes_iff c s _).2 ⟨m, rfl, (evalFuel_completes_iff m c s).2 hne⟩).2
     rw [hs, production_incomplete_state (κ c) (T s) hcp]
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
@@ -436,7 +436,7 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
   -- the framed composite completes, because the whole call does
   have hcomp : ((algorithmCalleeOf receiver ctx env >>= fun found =>
       evalResolvedCallCounted found.1 args ctx env found.2.1 (.cell found.2.2)).runState s₁).1 ≠
-      .error .fuelExhausted := by
+      .incomplete := by
     unfold ProductionCompletes at hc
     rw [hrun] at hc
     exact (ctxOutcome_fuel _ _).1 hc
@@ -458,7 +458,7 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
   | error e => rfl
   | ok value =>
     dsimp only at hcomp ⊢
-    have hexp : ((capturedCall value args ctx env).runState s₂).1 ≠ .error .fuelExhausted ∧
+    have hexp : ((capturedCall value args ctx env).runState s₂).1 ≠ .incomplete ∧
         (match (decodeCallRef value).runState s₂ with
          | (.ok plan, t₁) =>
            (match (NeedPlan.calleeCell productionPlanRoute.classify plan).runState t₁ with
@@ -469,10 +469,14 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
                   | (.ok name, t₄) =>
                     (evalResolvedCallCounted (callee, name, cell).1 args ctx env (callee, name, cell).2.1
                       (.cell (callee, name, cell).2.2)).runState t₄
-                  | (.error e, t₄) => (.error e, t₄))
-               | (.error e, t₃) => (.error e, t₃))
-            | (.error e, t₂) => (.error e, t₂))
-         | (.error e, t₁) => (.error e, t₁)) = (capturedCall value args ctx env).runState s₂ := by
+                  | (.error e, t₄) => (.error e, t₄)
+                  | (.incomplete, t₄) => (.incomplete, t₄))
+               | (.error e, t₃) => (.error e, t₃)
+               | (.incomplete, t₃) => (.incomplete, t₃))
+            | (.error e, t₂) => (.error e, t₂)
+            | (.incomplete, t₂) => (.incomplete, t₂))
+         | (.error e, t₁) => (.error e, t₁)
+         | (.incomplete, t₁) => (.incomplete, t₁)) = (capturedCall value args ctx env).runState s₂ := by
       have heq : (match (decodeCallRef value).runState s₂ with
          | (.ok plan, t₁) =>
            (match (NeedPlan.calleeCell productionPlanRoute.classify plan).runState t₁ with
@@ -483,10 +487,14 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
                   | (.ok name, t₄) =>
                     (evalResolvedCallCounted (callee, name, cell).1 args ctx env (callee, name, cell).2.1
                       (.cell (callee, name, cell).2.2)).runState t₄
-                  | (.error e, t₄) => (.error e, t₄))
-               | (.error e, t₃) => (.error e, t₃))
-            | (.error e, t₂) => (.error e, t₂))
-         | (.error e, t₁) => (.error e, t₁)) = (capturedCall value args ctx env).runState s₂ := by
+                  | (.error e, t₄) => (.error e, t₄)
+                  | (.incomplete, t₄) => (.incomplete, t₄))
+               | (.error e, t₃) => (.error e, t₃)
+               | (.incomplete, t₃) => (.incomplete, t₃))
+            | (.error e, t₂) => (.error e, t₂)
+            | (.incomplete, t₂) => (.incomplete, t₂))
+         | (.error e, t₁) => (.error e, t₁)
+         | (.incomplete, t₁) => (.incomplete, t₁)) = (capturedCall value args ctx env).runState s₂ := by
         unfold capturedCall
         simp only [bind_run]
         rcases (decodeCallRef value).runState s₂ with ⟨_ | plan, t₁⟩
@@ -499,6 +507,9 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
             · rfl
             · dsimp only
               rcases (NeedPlan.calleeName plan).runState t₃ with ⟨_ | name, t₄⟩ <;> rfl
+            · rfl
+          · rfl
+        · rfl
       refine ⟨?_, heq⟩
       rw [← heq]
       revert hcomp
@@ -514,6 +525,10 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
             rcases (NeedPlan.calleeName plan).runState t₃ with ⟨_ | name, t₄⟩
             · exact id
             · exact id
+            · exact id
+          · exact id
+        · exact id
+      · exact id
     rw [algorithmOfValue_eq value args ctx env s₂ hexp.1, ← hexp.2]
     rcases (decodeCallRef value).runState s₂ with ⟨_ | plan, t₁⟩
     · rfl
@@ -525,6 +540,10 @@ theorem grouped_is_core (f receiver fallback : Expr) (args : OutputBundle) (ctx 
         · rfl
         · dsimp only
           rcases (NeedPlan.calleeName plan).runState t₃ with ⟨_ | name, t₄⟩ <;> rfl
+        · rfl
+      · rfl
+    · rfl
+  | incomplete => rfl
 
 /-! ## The plan side: the inserted cells -/
 
@@ -648,8 +667,15 @@ theorem establish_run (a : Nat) (x : EvalState) (ca : NeedCell) (shape : NeedPla
 /-- What the VALUE completion shell makes of its computation's run: an incomplete outcome
     propagates and completes nothing; a completed outcome — success or ordinary failure — is
     returned and memoized in the cell. -/
-def shellOutcome (a : Nat) (r : Except Error CountedResult × EvalState) : Except Error CountedResult × EvalState :=
-  if r.1.isIncomplete then (.error .fuelExhausted, r.2) else (r.1, withState a (.completed r.1) r.2)
+def shellOutcome (a : Nat) : EvalOutcome CountedResult × EvalState → EvalOutcome CountedResult × EvalState
+  | (.ok v, t) => (.ok v, withState a (.completed (.ok v)) t)
+  | (.error e, t) => (.error e, withState a (.completed (.error e)) t)
+  | (.incomplete, t) => (.incomplete, t)
+
+/-- A completed computation's outcome is returned and memoized. -/
+theorem shellOutcome_ofExcept (a : Nat) (o : Except Error CountedResult) (t : EvalState) :
+    shellOutcome a (.ofExcept o, t) = (.ofExcept o, withState a (.completed o) t) := by
+  cases o <;> rfl
 
 /-- **The shell of a suspended expression cell that is no plan**: mark `evaluating`, run the written
     expression's evaluator, memoize the outcome. -/
@@ -665,14 +691,10 @@ theorem step_expression_run (ev : Expr → EvalCtx → ValEnv → EvalM CountedR
   have hr' : (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
       { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (o, t) := by
     rw [hv]; exact hr
-  unfold shellOutcome
-  cases hinc : o.isIncomplete with
-  | true =>
-    rw [KatLang.NeedControl.Memo.suspended_incomplete ev route demand a s t cell o hc hs hr' hinc]
-    rfl
-  | false =>
-    rw [KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell o hc hs hr' hinc]
-    rfl
+  cases o with
+  | incomplete => exact KatLang.NeedControl.Memo.suspended_incomplete ev route demand a s t cell hc hs hr'
+  | ok x => exact KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell (.ok x) hc hs hr'
+  | error err => exact KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell (.error err) hc hs hr'
 
 /-- **The production VALUE demand of such a cell**, with no completion premise on the demand itself:
     when the cell's written-expression evaluator completes from the `evaluating` state, the
@@ -702,9 +724,8 @@ theorem demand_expression_run (a : Nat) (s : EvalState) (cell : NeedCell) (e : E
     rcases (evalSuppliedAt a e c v).runState (withState a .evaluating s) with ⟨o, t⟩
     intro hcomp
     cases o with
-    | ok r => unfold shellOutcome; nofun
-    | error err =>
-      cases err <;> first | exact absurd rfl hcomp | (unfold shellOutcome; nofun)
+    | ok _ | error _ => unfold shellOutcome; nofun
+    | incomplete => exact absurd rfl hcomp
   exact (production_eq_of_step (.demandNeedRecursive a)
     (fun rec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
     (fun _ => rfl) s hcB).trans hU
@@ -740,7 +761,8 @@ theorem receiver_cell_run (r : Nat) (source receiver fallback : Expr) (ctx : Eva
     intro hc
     cases o with
     | ok value => nofun
-    | error err => cases err <;> first | exact absurd rfl hc | nofun
+    | error err => nofun
+    | incomplete => exact absurd rfl hc
   exact (production_eq_of_step (.evalSuppliedAt r source ctx env)
     (fun rec => EvalBody.evalSuppliedAt rec r source ctx env) (fun _ => rfl) s hcb).trans hbody
 
@@ -771,6 +793,18 @@ theorem plannedCallee_split (link : Nat) :
 def receiverMemo (σ : Site) : Except Error Result → Except Error CountedResult
   | .ok v => .ok (shiftResult σ v, Result.valueCount (shiftResult σ v))
   | .error e => .error e
+
+/-- The state the completion shell leaves in the receiver cell after the receiver read's outcome: a
+    completed read is memoized (`receiverMemo`); an incomplete one completes nothing, and the cell
+    keeps the shell's `evaluating` mark. -/
+def receiverState (σ : Site) : EvalOutcome Result → NeedState
+  | .ok v => .completed (receiverMemo σ (.ok v))
+  | .error e => .completed (receiverMemo σ (.error e))
+  | .incomplete => .evaluating
+
+@[simp] theorem receiverState_ofExcept (σ : Site) (o : Except Error Result) :
+    receiverState σ (.ofExcept o) = .completed (receiverMemo σ o) := by
+  cases o <;> rfl
 
 theorem disciplined_invocationReceiverValue (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
     Disciplined (invocationReceiverValue receiver ctx env) := by
@@ -804,11 +838,11 @@ theorem planned_value_run (E : EvalState → Prop) (a : Nat) (x : EvalState) (ca
       (invocationReceiverValue receiver shape.caller shape.values))
     (hcomp : ProductionCompletes (invocationReceiverValue receiver shape.caller shape.values) x) :
     (NeedPlan.calleeCell productionPlanRoute.classify a >>= plannedValue).runState x =
-      (shiftExcept (shiftResult ⟨x.needs.size, 2⟩)
+      (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩)
           ((invocationReceiverValue receiver shape.caller shape.values).runState x).1,
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-          (.completed (receiverMemo ⟨x.needs.size, 2⟩
-            ((invocationReceiverValue receiver shape.caller shape.values).runState x).1)))
+          (receiverState ⟨x.needs.size, 2⟩
+            ((invocationReceiverValue receiver shape.caller shape.values).runState x).1))
           ((invocationReceiverValue receiver shape.caller shape.values).runState x).2) := by
   obtain ⟨x₁, hcal, hrcv⟩ := establish_run a x ca shape receiver fallback hinv ha hnone hshape hroute hedge hnp
   have hlink : linkEdge? shape.callee = some (receiver, fallback) := by rw [hedge]; exact linkEdge_algorithm _ _
@@ -850,47 +884,39 @@ theorem planned_value_run (E : EvalState → Prop) (a : Nat) (x : EvalState) (ca
   unfold ProductionCompletes at hcomp
   rw [hr] at hcomp
   simp only at hrun hcomp hkeepSize
+  obtain ⟨done, rfl⟩ := (EvalOutcome.incomplete_or_completed o₁).resolve_left hcomp
   -- the receiver cell's evaluator from the `evaluating` state
   have hsupRun : (reCountValueBoundary <$> evalSuppliedAt (x.needs.size + 1) shape.callee shape.caller shape.values).runState
       (withState (x.needs.size + 1) .evaluating
         (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x)) =
-      (receiverMemo ⟨x.needs.size, 2⟩ o₁,
+      (.ofExcept (receiverMemo ⟨x.needs.size, 2⟩ done),
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x₄) := by
     rw [hmark, map_run, hsup, bind_run, hrun]
-    cases o₁ <;> rfl
+    cases done <;> rfl
   have hsupc : ProductionCompletes (evalSuppliedAt (x.needs.size + 1) shape.callee shape.caller shape.values)
       (withState (x.needs.size + 1) .evaluating
         (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x)) := by
     unfold ProductionCompletes
     rw [hmark, hsup, bind_run, hrun]
-    cases o₁ with
-    | ok v => nofun
-    | error e => cases e <;> first | exact absurd rfl hcomp | nofun
+    cases done <;> nofun
   have hdem := demand_expression_run (x.needs.size + 1)
     (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x)
     (receiverCellOf shape.callee shape.caller shape.values .suspended) shape.callee shape.caller shape.values
     hgetR rfl rfl hplan hsupc
   rw [hsupRun] at hdem
   -- the memoized outcome is a write of the inserted receiver cell
-  have hmemo : withState (x.needs.size + 1) (.completed (receiverMemo ⟨x.needs.size, 2⟩ o₁))
+  have hmemo : withState (x.needs.size + 1) (.completed (receiverMemo ⟨x.needs.size, 2⟩ done))
       (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x₄) =
       embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-        (.completed (receiverMemo ⟨x.needs.size, 2⟩ o₁))) x₄ :=
+        (.completed (receiverMemo ⟨x.needs.size, 2⟩ done))) x₄ :=
     embed_modify_inserted (planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating) x₄ hkeepSize 1
-      (Nat.lt_succ_self 1) (fun c => { c with state := .completed (receiverMemo ⟨x.needs.size, 2⟩ o₁) })
-  have hninc : (receiverMemo ⟨x.needs.size, 2⟩ o₁).isIncomplete = false := by
-    cases o₁ with
-    | ok v => rfl
-    | error e => cases e <;> first | exact absurd rfl hcomp | rfl
+      (Nat.lt_succ_self 1) (fun c => { c with state := .completed (receiverMemo ⟨x.needs.size, 2⟩ done) })
   have hshell : (demandNeedRecursive (x.needs.size + 1)).runState
       (embed (planInsertion x.needs.size a shape.callee shape.caller shape.values .suspended) x) =
-      (receiverMemo ⟨x.needs.size, 2⟩ o₁,
+      (.ofExcept (receiverMemo ⟨x.needs.size, 2⟩ done),
         embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-          (.completed (receiverMemo ⟨x.needs.size, 2⟩ o₁))) x₄) := by
-    rw [hdem]
-    unfold shellOutcome
-    simp only [hninc, Bool.false_eq_true, ite_false]
-    rw [hmemo]
+          (.completed (receiverMemo ⟨x.needs.size, 2⟩ done))) x₄) := by
+    rw [hdem, shellOutcome_ofExcept, hmemo]
   -- assemble
   have hprv : plannedReceiverValue (linkCell shape.callee shape.caller shape.values (x.needs.size + 1))
       (x.needs.size + 1) = Prod.fst <$> demandNeedRecursive (x.needs.size + 1) :=
@@ -899,7 +925,7 @@ theorem planned_value_run (E : EvalState → Prop) (a : Nat) (x : EvalState) (ca
   unfold plannedValue
   simp only [bind_run, hrcv, get_run, hgetL]
   rw [hprv, map_run, hshell]
-  cases o₁ <;> rfl
+  cases done <;> rfl
 
 /-! ## The plan side: the captured callee, the heap-read name and origin, the resolved tail -/
 
@@ -948,6 +974,8 @@ theorem calleeCell_records (p c : Nat) (s t : EvalState)
             · obtain ⟨c3, hc3, _⟩ := k2 p c1 hc1
               cases h
               exact ⟨{ c3 with callee := some c }, by simp [Array.getElem?_modify, hc3], rfl⟩
+            · cases h
+        · cases h
 
 /-- A cell whose callee cell is successfully established or read either had it recorded already or
     is a written invocation. -/
@@ -1029,6 +1057,8 @@ theorem algorithmPlanCall_split (a : Nat) (shape : NeedPlan.CallShape) :
         (NeedPlan.dispatchNameIn t'.needs a shape .algorithm)
         (NeedPlan.dispatchOriginIn t'.needs a shape .algorithm))).runState t' with ⟨orr, t''⟩
       cases orr <;> rfl
+    | incomplete => rfl
+  | incomplete => rfl
 
 /-- **The plan side's tail IS the captured call.** At a plan-side state where the plan cell `a`
     records its link `k`, the link records its receiver cell `rc`, and that cell is COMPLETED with
@@ -1055,12 +1085,12 @@ theorem plan_tail_run (a k rc : Nat) (shape : NeedPlan.CallShape) (msg : String)
     dsimp only
     rcases hc : (NeedPlan.calleeCell productionPlanRoute.classify p).runState y with ⟨oc, y₁⟩
     cases oc with
-    | error e => cases e <;> rfl
+    | error e => rfl
     | ok c =>
       dsimp only
       rcases hg : (capturedCallee c).runState y₁ with ⟨og, y₂⟩
       cases og with
-      | error e => cases e <;> rfl
+      | error e => rfl
       | ok g =>
         -- the heap facts the name and origin read, kept from `y` to `y₂`
         have HK1 : HeapKept y.needs y₁.needs := by
@@ -1096,10 +1126,12 @@ theorem plan_tail_run (a k rc : Nat) (shape : NeedPlan.CallShape) (msg : String)
         obtain ⟨hname, hcn, horigin, -⟩ := algorithm_tail_name_origin y₂ a k rc p cnt c shape ca2 cl2 cr2 d2 n
           ha2 (ka2.callee k (ka1.callee k hcallee)) hl2 (kl2.receiver _ (kl1.receiver _ hrcv)) hr2
           (kr2.completed _ (kr1.completed _ hst)) hn hd2 (kd.callee c hdc)
-        have hctx : ctxOutcome msg ((Except.ok g : Except Error Algorithm), y₂) = (.ok g, y₂) := rfl
+        have hctx : ctxOutcome msg ((EvalOutcome.ok g : EvalOutcome Algorithm), y₂) = (.ok g, y₂) := rfl
         rw [hctx]
         dsimp only
         rw [hname, horigin, hcn]
+      | incomplete => rfl
+    | incomplete => rfl
   | argView p => rfl
   | sequenceValue rs => rfl
   | listValue rs => rfl
@@ -1123,8 +1155,8 @@ def algorithmProduction (msg : String) (receiver : Expr) (args : OutputBundle) (
     the outcome of production's own receiver read from the comparison state (shifted, counted). -/
 def finalInsertion (x : EvalState) (a : Nat) (shape : NeedPlan.CallShape) (receiver : Expr) : Insertion :=
   planInsertion x.needs.size a shape.callee shape.caller shape.values
-    (.completed (receiverMemo ⟨x.needs.size, 2⟩
-      ((invocationReceiverValue receiver shape.caller shape.values).runState x).1))
+    (receiverState ⟨x.needs.size, 2⟩
+      ((invocationReceiverValue receiver shape.caller shape.values).runState x).1)
 
 theorem embedCell_plan_callee (ι : Insertion) (c : NeedCell) : (embedCell ι ι.plan c).callee = some ι.base := by
   simp [embedCell]
@@ -1162,7 +1194,7 @@ theorem tail_bridge (D : EvalState → Prop) (a : Nat) (shape : NeedPlan.CallSha
     (hcomp : ProductionCompletes (algorithmOfValue v (some shape.args) shape.caller shape.values) x₄) :
     (planTail a shape shape.ctxMsg (shiftResult ι.site v)).runState (embed ι x₄) =
       ctxOutcome shape.ctxMsg
-        (shiftExcept (shiftCounted ι.site)
+        (shiftOutcome (shiftCounted ι.site)
             ((algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄).1,
           embed ι ((algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄).2) := by
   obtain ⟨hiff, hrun⟩ := ctail x₄ hPx
@@ -1219,12 +1251,13 @@ theorem ctx_state {α : Type} (c : String) (m : EvalM α) (s : EvalState) :
   rcases m.runState s with ⟨o, t⟩
   cases o with
   | ok a => rfl
-  | error e => cases e <;> rfl
+  | error e => rfl
+  | incomplete => rfl
 
 /-- The production core completes when the framed, re-counted production side does. -/
 theorem core_completes (msg : String) (receiver : Expr) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv)
     (x : EvalState) (hcomp : ProductionCompletes (algorithmProduction msg receiver args ctx env) x) :
-    ((algorithmCore receiver args ctx env).runState x).1 ≠ .error .fuelExhausted := by
+    ((algorithmCore receiver args ctx env).runState x).1 ≠ .incomplete := by
   unfold ProductionCompletes algorithmProduction at hcomp
   rw [map_run, ctx_run] at hcomp
   intro h
@@ -1265,8 +1298,8 @@ theorem production_frame (E : EvalState → Prop) (a : Nat) (msg : String) (rece
   cases o₁ with
   | error e =>
     dsimp only at hcore hK1 hk1 ⊢
-    have hne : e ≠ Error.fuelExhausted := fun h => hcore (by rw [h])
-    exact ⟨halt, heapKept_size hK1, hk1 (fun h => hne (Except.error.inj h))⟩
+    exact ⟨halt, heapKept_size hK1, hk1 nofun⟩
+  | incomplete => exact absurd rfl hcore
   | ok v =>
     dsimp only at hcore hK1 ⊢
     have hK2 : HeapKept x₄.needs ((algorithmOfValue v (some args) ctx env).runState x₄).2.needs :=
@@ -1320,7 +1353,7 @@ theorem algorithm_core_bridge (E : EvalState → Prop) (a : Nat) (shape : NeedPl
       ((ordinaryCall productionPlanRoute a shape .algorithm).runState x)
       ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x) := by
   have hrunEq : (ordinaryCall productionPlanRoute a shape .algorithm).runState x =
-      (shiftExcept (shiftCounted ⟨x.needs.size, 2⟩)
+      (shiftOutcome (shiftCounted ⟨x.needs.size, 2⟩)
           ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).1,
         embed (finalInsertion x a shape receiver)
           ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).2) := by
@@ -1340,7 +1373,7 @@ theorem algorithm_core_bridge (E : EvalState → Prop) (a : Nat) (shape : NeedPl
     have hK1 : HeapKept x.needs ((invocationReceiverValue receiver shape.caller shape.values).runState x).2.needs :=
       disciplined_invocationReceiverValue receiver shape.caller shape.values x
     have hplanRun : (algorithmPlanCall a shape).runState x =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 2⟩)
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 2⟩)
             ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).1,
           embed (finalInsertion x a shape receiver)
             ((algorithmProduction shape.ctxMsg receiver shape.args shape.caller shape.values).runState x).2) := by
@@ -1353,9 +1386,8 @@ theorem algorithm_core_bridge (E : EvalState → Prop) (a : Nat) (shape : NeedPl
       rw [hr] at hcomp hK1
       simp only at hK1
       cases o₁ with
-      | error e =>
-        simp only at hcomp
-        cases e <;> first | exact absurd rfl hcomp | rfl
+      | error e => rfl
+      | incomplete => exact absurd rfl hcomp
       | ok v =>
         dsimp only at hcomp ⊢
         have hle₄ : x.needs.size ≤ x₄.needs.size := heapKept_size hK1
@@ -1385,14 +1417,14 @@ theorem algorithm_core_bridge (E : EvalState → Prop) (a : Nat) (shape : NeedPl
         rcases ht : (algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄ with ⟨o₂, x₅⟩
         rw [ht] at hcomp htail
         simp only at htail
-        have hne₂ : o₂ ≠ .error .fuelExhausted := by
+        have hne₂ : o₂ ≠ .incomplete := by
           intro h
           subst h
           exact hcomp rfl
         have hctxv : ctxOutcome shape.ctxMsg
-            (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) (Except.ok v),
+            (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) (EvalOutcome.ok v),
               embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
-                (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) x₄) =
+                (receiverState ⟨x.needs.size, 2⟩ (.ok v))) x₄) =
             (.ok (shiftResult ⟨x.needs.size, 2⟩ v),
               embed (planInsertion x.needs.size a shape.callee shape.caller shape.values
                 (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) x₄) := rfl
@@ -1401,11 +1433,12 @@ theorem algorithm_core_bridge (E : EvalState → Prop) (a : Nat) (shape : NeedPl
         rw [htail]
         cases o₂ with
         | ok r =>
-          show ((Except.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 2⟩ r)) : Except Error CountedResult), _) = _
+          show ((EvalOutcome.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 2⟩ r)) : EvalOutcome CountedResult), _) = _
           rw [reCount_shift]
           rfl
-        | error e => cases e <;> first | exact absurd rfl hne₂ | rfl
-    have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .error .fuelExhausted := by
+        | error e => rfl
+        | incomplete => exact absurd rfl hne₂
+    have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .incomplete := by
       rw [hplanRun]
       unfold ProductionCompletes at hcomp
       revert hcomp
@@ -1413,7 +1446,8 @@ theorem algorithm_core_bridge (E : EvalState → Prop) (a : Nat) (shape : NeedPl
       intro hcomp
       cases o with
       | ok r => nofun
-      | error e => cases e <;> first | exact absurd rfl hcomp | nofun
+      | error e => nofun
+      | incomplete => exact absurd rfl hcomp
     rw [ordinaryCall_algorithm_is_production a shape x hplanc, hplanRun]
   have hframe := production_frame E a shape.ctxMsg receiver shape.args shape.caller shape.values x ca ha hE kread ktail
     hcomp
@@ -1430,14 +1464,15 @@ def groupedShape (receiver fallback : Expr) (args : OutputBundle) (ctx : EvalCtx
   ⟨.dotMember receiver "Algorithm" fallback none, args, ctx, env, .call⟩
 
 theorem map_completes {α β : Type} (f : α → β) (m : EvalM α) (s : EvalState)
-    (h : (m.runState s).1 ≠ .error .fuelExhausted) : ((f <$> m).runState s).1 ≠ .error .fuelExhausted := by
+    (h : (m.runState s).1 ≠ .incomplete) : ((f <$> m).runState s).1 ≠ .incomplete := by
   rw [map_run]
   revert h
   rcases m.runState s with ⟨o, t⟩
   intro h
   cases o with
   | ok v => nofun
-  | error e => cases e <;> first | exact absurd rfl h | nofun
+  | error e => nofun
+  | incomplete => exact absurd rfl h
 
 /-- **THE `.Algorithm` BRIDGE, dot form `target.Algorithm(args)`**, when selection chooses the
     intrinsic and not a declared member. At the plan's flight `x` — the cell `a` holds the written
@@ -1592,26 +1627,26 @@ theorem algorithm_bridge_grouped_settled (E : EvalState → Prop) (a : Nat) (rec
 
 /-- **A structured failure is EQUAL on the two sides** — payload and context chain: no `Error`
     carries a need address, so the shift leaves it alone. -/
-theorem bridge_failure_exact {σ : Site} {plan prod : Except Error CountedResult × EvalState} {st : EvalState}
-    (h : plan = (shiftExcept (shiftCounted σ) prod.1, st)) (e : Error) (he : prod.1 = .error e) :
+theorem bridge_failure_exact {σ : Site} {plan prod : EvalOutcome CountedResult × EvalState} {st : EvalState}
+    (h : plan = (shiftOutcome (shiftCounted σ) prod.1, st)) (e : Error) (he : prod.1 = .error e) :
     plan.1 = .error e := by
   rw [h, he]
   rfl
 
 /-- **An address-free result is EQUAL on the two sides**, with its emitted count: a value that
     carries no call reference and no argument view is unshifted. -/
-theorem bridge_addressFree_exact {σ : Site} {plan prod : Except Error CountedResult × EvalState} {st : EvalState}
-    (h : plan = (shiftExcept (shiftCounted σ) prod.1, st)) (r : Result) (n : Nat) (hr : prod.1 = .ok (r, n))
+theorem bridge_addressFree_exact {σ : Site} {plan prod : EvalOutcome CountedResult × EvalState} {st : EvalState}
+    (h : plan = (shiftOutcome (shiftCounted σ) prod.1, st)) (r : Result) (n : Nat) (hr : prod.1 = .ok (r, n))
     (hfree : ∀ a, ¬ KatLang.AddressInvariant.Mentions r a) : plan.1 = .ok (r, n) := by
   rw [h, hr]
-  show (Except.ok (shiftCounted σ (r, n)) : Except Error CountedResult) = _
+  show (EvalOutcome.ok (shiftCounted σ (r, n)) : EvalOutcome CountedResult) = _
   unfold shiftCounted
   rw [shiftResult_addressFree σ r hfree]
 
 /-- The two sides complete together: the plan's outcome is incomplete only if production's is. -/
-theorem bridge_completes {σ : Site} {plan prod : Except Error CountedResult × EvalState} {st : EvalState}
-    (h : plan = (shiftExcept (shiftCounted σ) prod.1, st)) (hc : prod.1 ≠ .error .fuelExhausted) :
-    plan.1 ≠ .error .fuelExhausted := by
+theorem bridge_completes {σ : Site} {plan prod : EvalOutcome CountedResult × EvalState} {st : EvalState}
+    (h : plan = (shiftOutcome (shiftCounted σ) prod.1, st)) (hc : prod.1 ≠ .incomplete) :
+    plan.1 ≠ .incomplete := by
   rw [h]
   revert hc
   rcases prod with ⟨o, t⟩
@@ -1619,21 +1654,22 @@ theorem bridge_completes {σ : Site} {plan prod : Except Error CountedResult × 
   cases o with
   | ok r => nofun
   | error e => exact hc
+  | incomplete => exact hc
 
 /-- A structured failure of a bridged pair is EQUAL on the two sides. -/
-theorem Bridged.failure_exact {ι : Insertion} {plan prod : Except Error CountedResult × EvalState}
+theorem Bridged.failure_exact {ι : Insertion} {plan prod : EvalOutcome CountedResult × EvalState}
     (h : Bridged ι plan prod) (e : Error) (he : prod.1 = .error e) : plan.1 = .error e :=
   bridge_failure_exact h.run_eq e he
 
 /-- An address-free result of a bridged pair is EQUAL on the two sides, with its count. -/
-theorem Bridged.addressFree_exact {ι : Insertion} {plan prod : Except Error CountedResult × EvalState}
+theorem Bridged.addressFree_exact {ι : Insertion} {plan prod : EvalOutcome CountedResult × EvalState}
     (h : Bridged ι plan prod) (r : Result) (n : Nat) (hr : prod.1 = .ok (r, n))
     (hfree : ∀ a, ¬ KatLang.AddressInvariant.Mentions r a) : plan.1 = .ok (r, n) :=
   bridge_addressFree_exact h.run_eq r n hr hfree
 
 /-- The two sides of a bridged pair complete together. -/
-theorem Bridged.completes {ι : Insertion} {plan prod : Except Error CountedResult × EvalState}
-    (h : Bridged ι plan prod) (hc : prod.1 ≠ .error .fuelExhausted) : plan.1 ≠ .error .fuelExhausted :=
+theorem Bridged.completes {ι : Insertion} {plan prod : EvalOutcome CountedResult × EvalState}
+    (h : Bridged ι plan prod) (hc : prod.1 ≠ .incomplete) : plan.1 ≠ .incomplete :=
   bridge_completes h.run_eq hc
 
 /-! ## Why the self-reference is not an admissible tail input
@@ -1884,7 +1920,7 @@ theorem algorithm_core_bridge_param (E : EvalState → Prop) (a : Nat) (shape : 
   obtain ⟨hiff, hrun⟩ := cread x hE
   have hrun := hrun hU1c
   have hhead : (NeedPlan.calleeCell productionPlanRoute.classify a >>= plannedValue).runState x =
-      (shiftExcept (shiftResult ⟨x.needs.size, 1⟩)
+      (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩)
           ((invocationReceiverValue (.param name) shape.caller shape.values).runState x).1,
         embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
           ((invocationReceiverValue (.param name) shape.caller shape.values).runState x).2) := by
@@ -1896,7 +1932,7 @@ theorem algorithm_core_bridge_param (E : EvalState → Prop) (a : Nat) (shape : 
   have hK1 : HeapKept x.needs ((invocationReceiverValue (.param name) shape.caller shape.values).runState x).2.needs :=
     disciplined_invocationReceiverValue (.param name) shape.caller shape.values x
   have hplanRun : (algorithmPlanCall a shape).runState x =
-      (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩)
+      (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩)
           ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).1,
         embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
           ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).2) := by
@@ -1910,7 +1946,7 @@ theorem algorithm_core_bridge_param (E : EvalState → Prop) (a : Nat) (shape : 
     cases o₁ with
     | error e =>
       simp only at hcomp
-      cases e <;> first | exact absurd rfl hcomp | rfl
+      rfl
     | ok v =>
       dsimp only at hcomp ⊢
       have hle₄ : x.needs.size ≤ x₄.needs.size := heapKept_size hK1
@@ -1942,12 +1978,12 @@ theorem algorithm_core_bridge_param (E : EvalState → Prop) (a : Nat) (shape : 
       rcases ht : (algorithmOfValue v (some shape.args) shape.caller shape.values).runState x₄ with ⟨o₂, x₅⟩
       rw [ht] at hcomp htail
       simp only at htail
-      have hne₂ : o₂ ≠ .error .fuelExhausted := by
+      have hne₂ : o₂ ≠ .incomplete := by
         intro h
         subst h
         exact hcomp rfl
       have hctxv : ctxOutcome shape.ctxMsg
-          (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) (Except.ok v),
+          (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) (EvalOutcome.ok v),
             embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) x₄) =
           (.ok (shiftResult ⟨x.needs.size, 1⟩ v),
             embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b) x₄) := rfl
@@ -1956,11 +1992,15 @@ theorem algorithm_core_bridge_param (E : EvalState → Prop) (a : Nat) (shape : 
       rw [htail]
       cases o₂ with
       | ok r =>
-        show ((Except.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 1⟩ r)) : Except Error CountedResult), _) = _
+        show ((EvalOutcome.ok (reCountValueBoundary (shiftCounted ⟨x.needs.size, 1⟩ r)) : EvalOutcome CountedResult), _) = _
         rw [reCount_shift]
         rfl
-      | error e => cases e <;> first | exact absurd rfl hne₂ | rfl
-  have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .error .fuelExhausted := by
+      | error e => rfl
+      | incomplete => exact absurd rfl hne₂
+    | incomplete =>
+      simp only at hcomp
+      exact absurd rfl hcomp
+  have hplanc : ((algorithmPlanCall a shape).runState x).1 ≠ .incomplete := by
     rw [hplanRun]
     unfold ProductionCompletes at hcomp
     revert hcomp
@@ -1968,9 +2008,10 @@ theorem algorithm_core_bridge_param (E : EvalState → Prop) (a : Nat) (shape : 
     intro hcomp
     cases o with
     | ok r => nofun
-    | error e => cases e <;> first | exact absurd rfl hcomp | nofun
+    | error e => nofun
+    | incomplete => exact absurd rfl hcomp
   have hrunEq : (ordinaryCall productionPlanRoute a shape .algorithm).runState x =
-      (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩)
+      (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩)
           ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).1,
         embed (paramInsertion x.needs.size a shape.callee shape.caller shape.values b)
           ((algorithmProduction shape.ctxMsg (.param name) shape.args shape.caller shape.values).runState x).2) := by
@@ -2095,24 +2136,25 @@ read returns `v` — and every contract premise is a plain equation between two 
 form a concrete reached state instantiates (`PlanAlgorithmBridgeInstances`), every premise a
 decided fact about that state. Nothing is asked of any other state, insertion or value. -/
 
-theorem shiftExcept_fuel_iff {α : Type} (f : α → α) (o : Except Error α) :
-    shiftExcept f o = .error .fuelExhausted ↔ o = .error .fuelExhausted := by
+theorem shiftOutcome_fuel_iff {α : Type} (f : α → α) (o : EvalOutcome α) :
+    shiftOutcome f o = .incomplete ↔ o = .incomplete := by
   cases o with
   | ok v => exact ⟨nofun, nofun⟩
-  | error e => exact Iff.rfl
+  | error e => exact ⟨nofun, nofun⟩
+  | incomplete => exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 /-- The contract at one insertion over ONE state is one equation between the two runs. -/
 theorem insertedAt_singleton {α : Type} {ι : Insertion} {ρ : Site → α → α} {mp mo : EvalM α} {x t : EvalState}
-    {o : Except Error α} (hmo : mo.runState x = (o, t))
-    (hmp : mp.runState (embed ι x) = (shiftExcept (ρ ι.site) o, embed ι t)) :
+    {o : EvalOutcome α} (hmo : mo.runState x = (o, t))
+    (hmp : mp.runState (embed ι x) = (shiftOutcome (ρ ι.site) o, embed ι t)) :
     InsertedAt (fun s => s = x) ι ρ mp mo := by
   intro s hs
   subst hs
   rw [hmo, hmp]
-  exact ⟨shiftExcept_fuel_iff _ _, fun _ => rfl⟩
+  exact ⟨shiftOutcome_fuel_iff _ _, fun _ => rfl⟩
 
 /-- The reachable results of a computation from ONE state: its own result there. -/
-theorem after_singleton {α : Type} {m : EvalM α} {x t : EvalState} {o : Except Error α}
+theorem after_singleton {α : Type} {m : EvalM α} {x t : EvalState} {o : EvalOutcome α}
     (hm : m.runState x = (o, t)) {v : α} {s : EvalState} (h : After (fun s => s = x) m v s) :
     o = .ok v ∧ s = t := by
   obtain ⟨s₀, hs₀, hr⟩ := h
@@ -2122,17 +2164,17 @@ theorem after_singleton {α : Type} {m : EvalM α} {x t : EvalState} {o : Except
 
 /-- The contract from the tail entries of `v` over ONE comparison state: one equation between the
     two tail runs, asked only when the receiver read returned `v`. -/
-theorem insertedAt_after_singleton {α β : Type} {read : EvalM α} {x x₄ : EvalState} {o₁ : Except Error α}
+theorem insertedAt_after_singleton {α β : Type} {read : EvalM α} {x x₄ : EvalState} {o₁ : EvalOutcome α}
     (hread : read.runState x = (o₁, x₄)) {v : α} {ι : Insertion} {ρ : Site → β → β} {mp mo : EvalM β}
     (h : o₁ = .ok v → ∃ o₂ x₅, mo.runState x₄ = (o₂, x₅) ∧
-      mp.runState (embed ι x₄) = (shiftExcept (ρ ι.site) o₂, embed ι x₅)) :
+      mp.runState (embed ι x₄) = (shiftOutcome (ρ ι.site) o₂, embed ι x₅)) :
     InsertedAt (After (fun s => s = x) read v) ι ρ mp mo := by
   intro s hs
   obtain ⟨ho, hst⟩ := after_singleton hread hs
   subst hst
   obtain ⟨o₂, x₅, hmo, hmp⟩ := h ho
   rw [hmo, hmp]
-  exact ⟨shiftExcept_fuel_iff _ _, fun _ => rfl⟩
+  exact ⟨shiftOutcome_fuel_iff _ _, fun _ => rfl⟩
 
 /-- **THE `.Algorithm` BRIDGE, dot form, AT ONE STATE.** `algorithm_bridge_dot` at the singleton entry
     domain: production's receiver read from `x` (`hread`) and the plan side's from the plan-side
@@ -2149,11 +2191,11 @@ theorem algorithm_bridge_dot_at (a : Nat) (target fallback : Expr) (args : Outpu
     (hprobe : (resolveDotReceiver? target ctx).runState x = (.ok alg?, x'))
     (hmiss : selectDotEdge ctx target "Algorithm" alg? = .ok (.miss .algorithm))
     (hinv : Inv x)
-    (o₁ : Except Error Result) (x₄ : EvalState)
+    (o₁ : EvalOutcome Result) (x₄ : EvalState)
     (hread : (invocationReceiverValue target ctx env).runState x = (o₁, x₄))
     (hreadP : (invocationReceiverValue target ctx env).runState
         (embed (planInsertion x.needs.size a (.dotMember target "Algorithm" fallback none) ctx env .evaluating) x) =
-      (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) o₁,
+      (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) o₁,
         embed (planInsertion x.needs.size a (.dotMember target "Algorithm" fallback none) ctx env .evaluating) x₄))
     (hreadU : Unrecorded a x₄)
     (htail : ∀ v, o₁ = .ok v → PlanCallees x₄ ∧ ∃ o₂ x₅,
@@ -2161,7 +2203,7 @@ theorem algorithm_bridge_dot_at (a : Nat) (target fallback : Expr) (args : Outpu
       (algorithmOfValue (shiftResult ⟨x.needs.size, 2⟩ v) (some args) ctx env).runState
           (embed (planInsertion x.needs.size a (.dotMember target "Algorithm" fallback none) ctx env
             (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) x₄) =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 2⟩) o₂,
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 2⟩) o₂,
           embed (planInsertion x.needs.size a (.dotMember target "Algorithm" fallback none) ctx env
             (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) x₅) ∧
       Unrecorded a x₅)
@@ -2202,11 +2244,11 @@ theorem algorithm_bridge_grouped_at (a : Nat) (receiver fallback : Expr) (args :
     (hsus : ca.suspension = .expression (.call (.dotMember receiver "Algorithm" fallback none) args) ctx env)
     (hroute : ca.route = some .algorithm) (hnone : ca.callee = none)
     (hinv : Inv x)
-    (o₁ : Except Error Result) (x₄ : EvalState)
+    (o₁ : EvalOutcome Result) (x₄ : EvalState)
     (hread : (invocationReceiverValue receiver ctx env).runState x = (o₁, x₄))
     (hreadP : (invocationReceiverValue receiver ctx env).runState
         (embed (planInsertion x.needs.size a (.dotMember receiver "Algorithm" fallback none) ctx env .evaluating) x) =
-      (shiftExcept (shiftResult ⟨x.needs.size, 2⟩) o₁,
+      (shiftOutcome (shiftResult ⟨x.needs.size, 2⟩) o₁,
         embed (planInsertion x.needs.size a (.dotMember receiver "Algorithm" fallback none) ctx env .evaluating) x₄))
     (hreadU : Unrecorded a x₄)
     (htail : ∀ v, o₁ = .ok v → PlanCallees x₄ ∧ ∃ o₂ x₅,
@@ -2214,7 +2256,7 @@ theorem algorithm_bridge_grouped_at (a : Nat) (receiver fallback : Expr) (args :
       (algorithmOfValue (shiftResult ⟨x.needs.size, 2⟩ v) (some args) ctx env).runState
           (embed (planInsertion x.needs.size a (.dotMember receiver "Algorithm" fallback none) ctx env
             (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) x₄) =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 2⟩) o₂,
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 2⟩) o₂,
           embed (planInsertion x.needs.size a (.dotMember receiver "Algorithm" fallback none) ctx env
             (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))) x₅) ∧
       Unrecorded a x₅)
@@ -2260,11 +2302,11 @@ theorem algorithm_bridge_dot_param_at (a : Nat) (name : Ident) (fallback : Expr)
     (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x)
-    (o₁ : Except Error Result) (x₄ : EvalState)
+    (o₁ : EvalOutcome Result) (x₄ : EvalState)
     (hread : (invocationReceiverValue (.param name) ctx env).runState x = (o₁, x₄))
     (hreadP : (invocationReceiverValue (.param name) ctx env).runState
         (embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x) =
-      (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) o₁,
+      (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) o₁,
         embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x₄))
     (hreadU : Unrecorded a x₄)
     (htail : ∀ v, o₁ = .ok v → PlanCallees x₄ ∧
@@ -2273,7 +2315,7 @@ theorem algorithm_bridge_dot_param_at (a : Nat) (name : Ident) (fallback : Expr)
       (algorithmOfValue v (some args) ctx env).runState x₄ = (o₂, x₅) ∧
       (algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ v) (some args) ctx env).runState
           (embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x₄) =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩) o₂,
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩) o₂,
           embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x₅) ∧
       Unrecorded a x₅)
     (hprod : ProductionCompletes
@@ -2319,11 +2361,11 @@ theorem algorithm_bridge_grouped_param_at (a : Nat) (name : Ident) (fallback : E
     (hbound : parameterAddressIn x.lexicalActivations name ctx = some b)
     (hbk : b < x.needs.size)
     (hinv : Inv x)
-    (o₁ : Except Error Result) (x₄ : EvalState)
+    (o₁ : EvalOutcome Result) (x₄ : EvalState)
     (hread : (invocationReceiverValue (.param name) ctx env).runState x = (o₁, x₄))
     (hreadP : (invocationReceiverValue (.param name) ctx env).runState
         (embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x) =
-      (shiftExcept (shiftResult ⟨x.needs.size, 1⟩) o₁,
+      (shiftOutcome (shiftResult ⟨x.needs.size, 1⟩) o₁,
         embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x₄))
     (hreadU : Unrecorded a x₄)
     (htail : ∀ v, o₁ = .ok v → PlanCallees x₄ ∧
@@ -2332,7 +2374,7 @@ theorem algorithm_bridge_grouped_param_at (a : Nat) (name : Ident) (fallback : E
       (algorithmOfValue v (some args) ctx env).runState x₄ = (o₂, x₅) ∧
       (algorithmOfValue (shiftResult ⟨x.needs.size, 1⟩ v) (some args) ctx env).runState
           (embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x₄) =
-        (shiftExcept (shiftCounted ⟨x.needs.size, 1⟩) o₂,
+        (shiftOutcome (shiftCounted ⟨x.needs.size, 1⟩) o₂,
           embed (paramInsertion x.needs.size a (.dotMember (.param name) "Algorithm" fallback none) ctx env b) x₅) ∧
       Unrecorded a x₅)
     (hprod : ProductionCompletes
@@ -2386,7 +2428,7 @@ admissible tail entries. This section derives those premises
   selects; and `algorithmOfValue v` for the receiver read's REACHED results `v`. -/
 
 open KatLang.PlanConservativity (keeps_production)
-open KatLang.FiniteLoop (nested_run nest_ne_fuel)
+open KatLang.FiniteLoop (nested_run)
 
 /-- **The per-body insertion obligation.** For every insertion of `count` cells at `base` with plan
     cell `plan`: every evaluator body, run on the SHIFTED call from the plan-side state, simulates
@@ -2394,19 +2436,22 @@ open KatLang.FiniteLoop (nested_run nest_ne_fuel)
     same insertion — whenever its recursive answer does and keeps `P`. -/
 def BodyInserted (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat) : Prop :=
   ∀ ι : Insertion, ι.base = base → ι.cells.length = count → ι.plan = plan →
-    BodySimulates Q P (embed ι) (shiftCall ι.site) (fun c o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    BodySimulates Q P (embed ι) (shiftCall ι.site) (fun c o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
 
 /-- **The transfer, at the insertion.** Under the per-body obligations, every production operation
     of the domain satisfies the contract against its shifted call. -/
 theorem inserted_production (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (hkeep : BodyKeeps Q P) (hbody : BodyInserted Q P base count plan) (c : EvalCall) (hq : Q c)
     (ι : Insertion) (hb : ι.base = base) (hc : ι.cells.length = count) (hp : ι.plan = plan) :
-    Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
+    Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁)
       (evalUnbounded (shiftCall ι.site c)) (evalUnbounded c) :=
   simulates_production Q P (embed ι) (shiftCall ι.site)
-    (fun c o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁) hkeep (hbody ι hb hc hp) c hq
+    (fun c o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι.site c) o₁) hkeep (hbody ι hb hc hp) c hq
 
 theorem shiftExcept_eq_map {α : Type} (f : α → α) (o : Except Error α) : shiftExcept f o = Except.map f o := by
+  cases o <;> rfl
+
+theorem shiftOutcome_eq_map {α : Type} (f : α → α) (o : EvalOutcome α) : shiftOutcome f o = EvalOutcome.map f o := by
   cases o <;> rfl
 
 theorem site_of (ι : Insertion) {base count : Nat} (hb : ι.base = base) (hc : ι.cells.length = count) :
@@ -2426,7 +2471,7 @@ theorem InsertedOn.bindAfter {α β : Type} {P : EvalState → Prop} {base count
   obtain ⟨hiff, hrun⟩ := hm ι s hb hc hp hP
   have hsite := site_of ι hb hc
   rw [bind_run, bind_run]
-  by_cases hinc : (mo.runState s).1 = .error .fuelExhausted
+  by_cases hinc : (mo.runState s).1 = .incomplete
   · have hincp := hiff.2 hinc
     rcases hr : mo.runState s with ⟨o, t⟩
     rcases hrp : mp.runState (embed ι s) with ⟨op, tp⟩
@@ -2447,6 +2492,10 @@ theorem InsertedOn.bindAfter {α β : Type} {P : EvalState → Prop} {base count
       have := hf x ι t hb hc hp ⟨s, hP, hr⟩
       rw [← hsite] at this
       exact this
+    | incomplete =>
+      refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun _ => rfl⟩
+      · exact h
+      · exact h
 
 /-- The contract composes along `>>=` when the continuation satisfies it from every state of `P`
     (the special case of `InsertedOn.bindAfter` for a head that keeps `P`). -/
@@ -2464,7 +2513,7 @@ theorem InsertedOn.nested {α : Type} {P : EvalState → Prop} {base count plan 
   intro ι s hb hc hp hP
   obtain ⟨hiff, hrun⟩ := hm ι s hb hc hp hP
   rw [nested_run, nested_run]
-  by_cases hinc : (mo.runState s).1 = .error .fuelExhausted
+  by_cases hinc : (mo.runState s).1 = .incomplete
   · have hincp := hiff.2 hinc
     rcases hr : mo.runState s with ⟨o, t⟩
     rcases hrp : mp.runState (embed ι s) with ⟨op, tp⟩
@@ -2479,14 +2528,13 @@ theorem InsertedOn.nested {α : Type} {P : EvalState → Prop} {base count plan 
     cases o with
     | ok a =>
       refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun _ => rfl⟩
-      · exact absurd h (by simp [shiftExcept])
+      · exact absurd h (by simp [shiftOutcome])
       · exact absurd h (by simp)
     | error e =>
-      have hne : e ≠ .fuelExhausted := fun h => hinc (by rw [h])
-      have hn := nest_ne_fuel e hne
       refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun _ => rfl⟩
-      · injection h with h; exact absurd h hn
-      · injection h with h; exact absurd h hn
+      · exact absurd h (by simp [shiftOutcome])
+      · exact absurd h (by simp)
+    | incomplete => exact absurd rfl hinc
 
 theorem keeps_nested {α : Type} {P : EvalState → Prop} {m : EvalM α} (h : Keeps P m) :
     Keeps P (withNestedMissingOutput m) := by
@@ -2497,11 +2545,8 @@ theorem keeps_nested {α : Type} {P : EvalState → Prop} {m : EvalM α} (h : Ke
   rw [hr] at hne hk
   cases o with
   | ok a => exact hk (by nofun)
-  | error e =>
-    refine hk (fun h => hne ?_)
-    injection h with h
-    subst h
-    rfl
+  | error e => exact hk (by nofun)
+  | incomplete => exact absurd rfl hne
 
 /-- **The operations the `.Algorithm` bridge shares between its two sides, as a call domain** —
     SCOPED to what the production side runs from `P`: the receiver's identity probe; the value read
@@ -2534,8 +2579,8 @@ theorem keeps_receiver_read (hkeep : BodyKeeps Q P) (hQ : AlgorithmCalls Q P rec
   cases o with
   | error e =>
     dsimp only at hne hk ⊢
-    have he : e ≠ Error.fuelExhausted := fun h => hne (by rw [h])
-    exact hk (fun h => he (Except.error.inj h))
+    exact hk nofun
+  | incomplete => exact absurd rfl hne
   | ok alg? =>
     dsimp only at hne hk ⊢
     have hPt : P t := hk (by nofun)
@@ -2564,7 +2609,7 @@ end Bodies
 theorem insertedOn_of_simulates {α : Type} {P : EvalState → Prop} {base count plan : Nat} {ρ : Site → α → α}
     {mp mo : EvalM α} (mp' : Site → EvalM α)
     (h : ∀ ι : Insertion, ι.base = base → ι.cells.length = count → ι.plan = plan →
-      Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (ρ ι.site) o₁) (mp' ι.site) mo)
+      Simulates P (embed ι) (fun o₁ o₂ => o₂ = EvalOutcome.map (ρ ι.site) o₁) (mp' ι.site) mo)
     (hmp : mp' ⟨base, count⟩ = mp) : InsertedOn P base count plan ρ mp mo := by
   intro ι s hb hc hp hP
   have hsim := h ι hb hc hp s hP
@@ -2572,7 +2617,7 @@ theorem insertedOn_of_simulates {α : Type} {P : EvalState → Prop} {base count
   obtain ⟨hiff, hrun⟩ := hsim
   refine ⟨hiff, fun hne => ?_⟩
   obtain ⟨ho, hs⟩ := hrun hne
-  rw [site_of ι hb hc, shiftExcept_eq_map]
+  rw [site_of ι hb hc, shiftOutcome_eq_map]
   exact Prod.ext ho hs
 
 /-- **The contract for the receiver read**, from the per-body obligations, for a caller context and
@@ -2607,11 +2652,11 @@ theorem inserted_receiver_read (Q : EvalCall → Prop) (P : EvalState → Prop) 
       InsertedOn.bindAfter (fp := fun out => pure out.fst) (fo := fun out => pure out.fst) hcounted
         (fun out ι t hb hc _ _ => by
           have hsite : ι.site = ⟨base, count⟩ := site_of ι hb hc
-          show ((Except.ok (shiftCounted ⟨base, count⟩ out).fst : Except Error Result) = .error .fuelExhausted ↔
-              (Except.ok out.fst : Except Error Result) = .error .fuelExhausted) ∧
-            ((Except.ok out.fst : Except Error Result) ≠ .error .fuelExhausted →
-              ((Except.ok (shiftCounted ⟨base, count⟩ out).fst : Except Error Result), embed ι t) =
-                (shiftExcept (shiftResult ι.site) (Except.ok out.fst), embed ι t))
+          show ((EvalOutcome.ok (shiftCounted ⟨base, count⟩ out).fst : EvalOutcome Result) = .incomplete ↔
+              (EvalOutcome.ok out.fst : EvalOutcome Result) = .incomplete) ∧
+            ((EvalOutcome.ok out.fst : EvalOutcome Result) ≠ .incomplete →
+              ((EvalOutcome.ok (shiftCounted ⟨base, count⟩ out).fst : EvalOutcome Result), embed ι t) =
+                (shiftOutcome (shiftResult ι.site) (EvalOutcome.ok out.fst), embed ι t))
           rw [hsite]
           exact ⟨⟨nofun, nofun⟩, fun _ => rfl⟩)
     exact InsertedOn.nested heval ι s hb hc hp (hs.keeps hkprobe)

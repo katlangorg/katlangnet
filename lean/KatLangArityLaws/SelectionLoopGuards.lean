@@ -27,26 +27,26 @@ def neg (n : Int) : Expr := .unary .minus (.num n)
 def block (param : String) (body : Expr) : Expr := .algorithmExpr (alg [param] [] [] [body])
 
 /-- The public run: its outcome and the `tick()` counter of its exit state. -/
-def runTicks (e : Expr) : Except Error Result × Nat :=
+def runTicks (e : Expr) : EvalOutcome Result × Nat :=
   match (runResultM e).runState EvalState.empty with
   | (outcome, s) => (outcome, s.tickCounter)
 
-def gives (r : Except Error Result × Nat) (v : Result) (ticks : Nat) : Bool :=
+def gives (r : EvalOutcome Result × Nat) (v : Result) (ticks : Nat) : Bool :=
   match r with
   | (.ok value, n) => value == v && n == ticks
-  | (.error _, _) => false
+  | _ => false
 
-def failsBadIndex (r : Except Error Result × Nat) (ticks : Nat) : Bool :=
+def failsBadIndex (r : EvalOutcome Result × Nat) (ticks : Nat) : Bool :=
   match r with
   | (.error e, n) =>
       (match KatLang.CallReferenceGuards.innermost e with | .badIndex => true | _ => false) && n == ticks
-  | (.ok _, _) => false
+  | _ => false
 
-def failsNotANumber (r : Except Error Result × Nat) (ticks : Nat) : Bool :=
+def failsNotANumber (r : EvalOutcome Result × Nat) (ticks : Nat) : Bool :=
   match r with
   | (.error e, n) =>
       (match KatLang.CallReferenceGuards.innermost e with | .typeMismatch _ => true | _ => false) && n == ticks
-  | (.ok _, _) => false
+  | _ => false
 
 def atoms (xs : List Int) : Result := .sequenceValue (xs.map Result.atom)
 
@@ -59,7 +59,7 @@ def bigAlg : Algorithm := alg ["n"] [] [] [.binary .and (gt tick (.num 0)) (gt (
 def filteredAlg : Algorithm :=
   alg [] [] [] [.dotCall (.listLiteral [.num 1, .num 2, .num 3, .num 4]) "filter" (some [.resolve "Big"])]
 
-def onF (selectors : List Expr) : Except Error Result × Nat :=
+def onF (selectors : List Expr) : EvalOutcome Result × Nat :=
   runTicks (.algorithmExpr (algPrivate [] [] [("Big", bigAlg), ("F", filteredAlg)]
     [.index (.resolve "F") selectors]))
 
@@ -83,7 +83,7 @@ def onF (selectors : List Expr) : Except Error Result × Nat :=
 /-! ## 2. An argument view: the supply prepared after a valid selector, one cell demanded -/
 
 /-- `R = Capture(Add(tick(), tick()))`: the view's two cells each run `tick()` when demanded. -/
-def onView (selectors : List Expr) : Except Error Result × Nat :=
+def onView (selectors : List Expr) : EvalOutcome Result × Nat :=
   runTicks (KatLang.CallReferenceGuards.program
     (KatLang.ArgumentViewGuards.withR (KatLang.ArgumentViewGuards.callF "Add" [tick, tick]))
     [.index (KatLang.ArgumentViewGuards.args KatLang.ArgumentViewGuards.R) selectors])
@@ -104,7 +104,7 @@ def onView (selectors : List Expr) : Except Error Result × Nat :=
 
 /-! ## 3. A list literal: deferred positions read in selector order -/
 
-def onList (items : List Expr) (selectors : List Expr) : Except Error Result × Nat :=
+def onList (items : List Expr) (selectors : List Expr) : EvalOutcome Result × Nat :=
   runTicks (.algorithmExpr (algPrivate [] [] [] [.index (.listLiteral items) selectors]))
 
 -- Empty and invalid selector supplies leave the deferred positions untouched.

@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -14,7 +14,7 @@ open KatLang (Pattern CondBranch)
 -- (block [123]).string → Result.str "123"
 def test52 : Bool :=
   match runResult (.dotCall (.algorithmExpr (alg [] [] [] [.num 123])) "string" none) with
-  | Except.ok (Result.str "123") => true
+  | EvalOutcome.ok (Result.str "123") => true
   | _ => false
 
 #guard test52
@@ -24,7 +24,7 @@ def test52 : Bool :=
 -- (block [0]).string → Result.str "0"
 def test53 : Bool :=
   match runResult (.dotCall (.algorithmExpr (alg [] [] [] [.num 0])) "string" none) with
-  | Except.ok (Result.str "0") => true
+  | EvalOutcome.ok (Result.str "0") => true
   | _ => false
 
 #guard test53
@@ -33,7 +33,7 @@ def test53 : Bool :=
 -- (block [-5]).string → Result.str "-5"
 def test54 : Bool :=
   match runResult (.dotCall (.algorithmExpr (alg [] [] [] [.num (-5)])) "string" none) with
-  | Except.ok (Result.str "-5") => true
+  | EvalOutcome.ok (Result.str "-5") => true
   | _ => false
 
 #guard test54
@@ -45,7 +45,7 @@ def test55 : Bool :=
     .dotCall (.resolve "A") "string" none
   ]
   match runResult (.algorithmExpr innerAlg) with
-  | Except.ok (Result.str "123") => true
+  | EvalOutcome.ok (Result.str "123") => true
   | _ => false
 
 #guard test55
@@ -54,7 +54,7 @@ def test55 : Bool :=
 -- (.num 42).string → Result.str "42"
 def test56 : Bool :=
   match runResult (.dotCall (.num 42) "string" none) with
-  | Except.ok (Result.str "42") => true
+  | EvalOutcome.ok (Result.str "42") => true
   | _ => false
 
 #guard test56
@@ -63,7 +63,7 @@ def test56 : Bool :=
 -- ("hello").string → Error.typeMismatch
 def test57 : Bool :=
   match runResult (.dotCall (.stringLiteral "hello") "string" none) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard test57
@@ -72,7 +72,7 @@ def test57 : Bool :=
 -- (1, 2).string -> Error (sequence value is not a numeric atom)
 def test58 : Bool :=
   match runResult (.dotCall (.capture [.num 1, .num 2]) "string" none) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 #guard test58
@@ -84,7 +84,7 @@ def test58 : Bool :=
 -- Test 38: String literal evaluates to Result.str
 def test38 : Bool :=
   match runResult (.stringLiteral "hello") with
-  | Except.ok (.str "hello") => true
+  | EvalOutcome.ok (.str "hello") => true
   | _ => false
 
 #guard test38
@@ -92,7 +92,7 @@ def test38 : Bool :=
 -- Test 39: String equality — same values
 def test39 : Bool :=
   match runResult (.compare .eq (.stringLiteral "a") (.stringLiteral "a")) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard test39
@@ -100,7 +100,7 @@ def test39 : Bool :=
 -- Test 40: String equality — different values
 def test40 : Bool :=
   match runResult (.compare .eq (.stringLiteral "a") (.stringLiteral "b")) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard test40
@@ -108,7 +108,7 @@ def test40 : Bool :=
 -- Test 41: String inequality
 def test41 : Bool :=
   match runResult (.compare .ne (.stringLiteral "a") (.stringLiteral "b")) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard test41
@@ -116,7 +116,7 @@ def test41 : Bool :=
 -- Test 42: String equality is case-sensitive
 def test42 : Bool :=
   match runResult (.compare .eq (.stringLiteral "Apples") (.stringLiteral "apples")) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard test42
@@ -124,7 +124,7 @@ def test42 : Bool :=
 -- Test 43: Unsupported binary operation on strings → typeMismatch
 def test43 : Bool :=
   match runResult (.binary .add (.stringLiteral "a") (.stringLiteral "b")) with
-  | Except.error (Error.typeMismatch _) => true
+  | EvalOutcome.error (Error.typeMismatch _) => true
   | _ => false
 
 #guard test43
@@ -132,7 +132,7 @@ def test43 : Bool :=
 -- Test 44: Mixed string/number in binary → typeMismatch
 def test44 : Bool :=
   match runResult (.binary .add (.num 1) (.stringLiteral "a")) with
-  | Except.error (Error.typeMismatch _) => true
+  | EvalOutcome.error (Error.typeMismatch _) => true
   | _ => false
 
 #guard test44
@@ -140,7 +140,7 @@ def test44 : Bool :=
 -- Test 45: Unary minus on string → typeMismatch
 def test45 : Bool :=
   match runResult (.unary .minus (.stringLiteral "hello")) with
-  | Except.error (Error.typeMismatch _) => true
+  | EvalOutcome.error (Error.typeMismatch _) => true
   | _ => false
 
 #guard test45
@@ -156,7 +156,7 @@ def test45a : Bool :=
   match runResult (.binary .mod
     (.capture [.num 3, .num 4, .num 5, .num 6])
     (.num 2)) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating `(3, 4, 5, 6) mod 2`" err &&
       innermostIsTypeMismatch numericScalarModLeftSequenceValueMessage err
   | _ => false
@@ -168,7 +168,7 @@ def test45b : Bool :=
   match runResult (.binary .mod
     (.num 2)
     (.capture [.num 3, .num 4, .num 5, .num 6])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating `2 mod (3, 4, 5, 6)`" err &&
       innermostIsTypeMismatch numericScalarModRightSequenceValueMessage err
   | _ => false
@@ -190,7 +190,7 @@ def seqVal (xs : List Int) : KatLang.Expr :=
 -- Test 45c: structurally identical sequence values compare equal.
 def sequenceValueEqualitySameElements : Bool :=
   match runResult (.compare .eq (seqVal [1, 2]) (seqVal [1, 2])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard sequenceValueEqualitySameElements
@@ -198,7 +198,7 @@ def sequenceValueEqualitySameElements : Bool :=
 -- Test 45d: sequence values differing in an element compare unequal.
 def sequenceValueEqualityDifferentElement : Bool :=
   match runResult (.compare .eq (seqVal [1, 2]) (seqVal [1, 3])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard sequenceValueEqualityDifferentElement
@@ -206,7 +206,7 @@ def sequenceValueEqualityDifferentElement : Bool :=
 -- Test 45e: sequence values of different lengths compare unequal.
 def sequenceValueEqualityDifferentLength : Bool :=
   match runResult (.compare .eq (seqVal [1, 2]) (seqVal [1, 2, 3])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard sequenceValueEqualityDifferentLength
@@ -216,7 +216,7 @@ def nestedSequenceValueEqualityEqual : Bool :=
   let left  := .capture [.num 1, seqVal [2, 3]]
   let right := .capture [.num 1, seqVal [2, 3]]
   match runResult (.compare .eq left right) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard nestedSequenceValueEqualityEqual
@@ -226,7 +226,7 @@ def nestedSequenceValueEqualityDifferentInner : Bool :=
   let left  := .capture [.num 1, seqVal [2, 3]]
   let right := .capture [.num 1, seqVal [2, 4]]
   match runResult (.compare .eq left right) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard nestedSequenceValueEqualityDifferentInner
@@ -234,7 +234,7 @@ def nestedSequenceValueEqualityDifferentInner : Bool :=
 -- Test 45h: equality between different value kinds returns 0, never a type error.
 def numberVsSequenceValueEqualityDifferentKinds : Bool :=
   match runResult (.compare .eq (.num 1) (seqVal [1, 2])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard numberVsSequenceValueEqualityDifferentKinds
@@ -242,7 +242,7 @@ def numberVsSequenceValueEqualityDifferentKinds : Bool :=
 -- Test 45i: inequality is the negation of structural equality across kinds.
 def numberVsSequenceValueInequalityDifferentKinds : Bool :=
   match runResult (.compare .ne (.num 1) (seqVal [1, 2])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard numberVsSequenceValueInequalityDifferentKinds
@@ -250,7 +250,7 @@ def numberVsSequenceValueInequalityDifferentKinds : Bool :=
 -- Test 45j: `!=` negates structural equality for equal sequence values.
 def sequenceValueInequalitySameElements : Bool :=
   match runResult (.compare .ne (seqVal [1, 2]) (seqVal [1, 2])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard sequenceValueInequalitySameElements
@@ -259,14 +259,14 @@ def sequenceValueInequalitySameElements : Bool :=
 -- mismatch). Contrast with Test 44, where `+` on number/string still type-errors.
 def mixedNumberStringEqualityDifferentKinds : Bool :=
   match runResult (.compare .eq (.num 1) (.stringLiteral "a")) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard mixedNumberStringEqualityDifferentKinds
 
 def mixedNumberStringInequalityDifferentKinds : Bool :=
   match runResult (.compare .ne (.num 1) (.stringLiteral "a")) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard mixedNumberStringInequalityDifferentKinds
@@ -277,7 +277,7 @@ def numericScalarLtLeftSequenceValueMessage : String :=
 
 def orderingSequenceValueOperandStillRejected : Bool :=
   match runResult (.compare .lt (seqVal [1, 2]) (seqVal [1, 2])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating `(1, 2) < (1, 2)`" err &&
       innermostIsTypeMismatch numericScalarLtLeftSequenceValueMessage err
   | _ => false
@@ -290,7 +290,7 @@ def numericScalarAddLeftSequenceValueMessage : String :=
 
 def arithmeticSequenceValueOperandStillRejected : Bool :=
   match runResult (.binary .add (seqVal [1, 2]) (seqVal [1, 2])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating `(1, 2) + (1, 2)`" err &&
       innermostIsTypeMismatch numericScalarAddLeftSequenceValueMessage err
   | _ => false
@@ -304,7 +304,7 @@ def nestedSequenceValueEqualityDoesNotFlatten : Bool :=
   let left  := .capture [.num 1, seqVal [2, 3]]
   let right := .capture [seqVal [1, 2], .num 3]
   match runResult (.compare .eq left right) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard nestedSequenceValueEqualityDoesNotFlatten
@@ -312,7 +312,7 @@ def nestedSequenceValueEqualityDoesNotFlatten : Bool :=
 -- Test 45o: sequence equality is ordered pairwise equality, not set equality.
 def sequenceValueEqualityIsOrderSensitive : Bool :=
   match runResult (.compare .eq (seqVal [1, 2]) (seqVal [2, 1])) with
-  | Except.ok (.bool false) => true
+  | EvalOutcome.ok (.bool false) => true
   | _ => false
 
 #guard sequenceValueEqualityIsOrderSensitive
@@ -326,7 +326,7 @@ def emptyPropertyToPropertyEquality : Bool :=
     ] [
       .compare .eq (.resolve "A") (.resolve "B")
     ])) with
-  | Except.ok (.bool true) => true
+  | EvalOutcome.ok (.bool true) => true
   | _ => false
 
 #guard emptyPropertyToPropertyEquality
@@ -343,7 +343,7 @@ def test46 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Price", priceAlg)] [
     .call (resolve "Price") [.stringLiteral "apples"]
   ])) with
-  | Except.ok [80] => true
+  | EvalOutcome.ok [80] => true
   | _ => false
 
 #guard test46
@@ -353,8 +353,8 @@ def test47 : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Price", priceAlg)] [
     .call (resolve "Price") [.stringLiteral "bananas"]
   ])) with
-  | Except.error err => innermostIsNoMatchingBranch "Price" err
-  | Except.ok _    => false
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "Price" err
+  | EvalOutcome.ok _ | EvalOutcome.incomplete => false
 
 #guard test47
 
@@ -365,7 +365,7 @@ def test48 : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Echo", echoAlg)] [
     .call (resolve "Echo") [.stringLiteral "hello"]
   ])) with
-  | Except.ok (.str "hello") => true
+  | EvalOutcome.ok (.str "hello") => true
   | _ => false
 
 #guard test48
@@ -375,7 +375,7 @@ def test48 : Bool :=
 def test49 : Bool :=
   let nameAlg := alg [] [] [] [.stringLiteral "KatLang"]
   match runResult (.algorithmExpr (algPrivate [] [] [("Name", nameAlg)] [resolve "Name"])) with
-  | Except.ok (.str "KatLang") => true
+  | EvalOutcome.ok (.str "KatLang") => true
   | _ => false
 
 #guard test49
@@ -397,7 +397,7 @@ def test50d : Bool := !Pattern.isMatchEquivalent (.litString "a") (.bind "x")
 def test51 : Bool :=
   -- param "x" makes the block have params=["x"]
   match runResult (.algorithmExpr (alg ["x"] [] [] [.param "x"])) with
-  | Except.error (Error.unresolvedImplicitParams ["x"]) => true
+  | EvalOutcome.error (Error.unresolvedImplicitParams ["x"]) => true
   | _ => false
 
 #guard test51
@@ -410,23 +410,23 @@ def test51 : Bool :=
 -- stays the intrinsic. C#: `RejectDotStringIntrinsicArguments`.
 def testStringIntrinsicRejectsArguments_AlgorithmReceiver : Bool :=
   match runResult (.dotCall (.algorithmExpr (alg [] [] [] [.num 123])) "string" (some [.num 1])) with
-  | Except.error err => innermostIsArityMismatch 0 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
   | _ => false
 
 def testStringIntrinsicRejectsArguments_ValueReceiver : Bool :=
   match runResult (.dotCall (.num 42) "string" (some [.num 1, .num 2])) with
-  | Except.error err => innermostIsArityMismatch 0 2 err
+  | EvalOutcome.error err => innermostIsArityMismatch 0 2 err
   | _ => false
 
 def testStringIntrinsicRejectsArguments_SpreadCountsOpenedItems : Bool :=
   let three := alg [] [] [] [.num 1, .num 2, .num 3]
   match runResult (.dotCall (.num 42) "string" (some [.sequenceSpread (.algorithmExpr three)])) with
-  | Except.error err => innermostIsArityMismatch 0 3 err
+  | EvalOutcome.error err => innermostIsArityMismatch 0 3 err
   | _ => false
 
 def testStringIntrinsicEmptyArgumentList_StaysTheIntrinsic : Bool :=
   match runResult (.dotCall (.num 42) "string" (some [])) with
-  | Except.ok (Result.str "42") => true
+  | EvalOutcome.ok (Result.str "42") => true
   | _ => false
 
 #guard testStringIntrinsicRejectsArguments_AlgorithmReceiver
@@ -459,28 +459,28 @@ def q45IsTypeMismatch : Error -> Bool
 def testQ45_RejectionDemandsNothing : Bool :=
   [q45Fails, .algorithmExpr (alg [] [] [] [q45Fails])].all fun receiver =>
     match runResult (q45StringCall receiver [q45Fails]) with
-    | Except.error err => innermostIsArityMismatch 0 1 err
+    | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
     | _ => false
 
 -- `(1 / 0).string([2]*)`: the spread is formed — its one item is counted — and the
 -- receiver is still never demanded.
 def testQ45_FormedSpreadIsCountedWithoutTheReceiver : Bool :=
   match runResult (q45StringCall q45Fails [.sequenceSpread (.listLiteral [.num 2])]) with
-  | Except.error err => innermostIsArityMismatch 0 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
   | _ => false
 
 -- `42.string([1 / 0]*)`: an explicit spread executes while the supply is formed, so its
 -- failure is raised there, before the cardinality check.
 def testQ45_SpreadFailureIsRaisedAtFormation : Bool :=
   match runResult (q45StringCall (.num 42) [.sequenceSpread (.listLiteral [q45Fails])]) with
-  | Except.error err => innermostIsDivByZero err
+  | EvalOutcome.error err => innermostIsDivByZero err
   | _ => false
 
 -- `(1 / 0).string([not 1]*)`: formation precedes the receiver demand — the spread's own
 -- failure is reported, never the receiver's division.
 def testQ45_FormationPrecedesTheReceiver : Bool :=
   match runResult (q45StringCall q45Fails [.sequenceSpread (.listLiteral [.unary .not (.num 1)])]) with
-  | Except.error err => q45IsTypeMismatch err && !innermostIsDivByZero err
+  | EvalOutcome.error err => q45IsTypeMismatch err && !innermostIsDivByZero err
   | _ => false
 
 -- `42.string(()*)`, `(1 / 0).string(()*)` and `{ 1 / 0 }.string()`: a supply of zero
@@ -488,13 +488,13 @@ def testQ45_FormationPrecedesTheReceiver : Bool :=
 -- itself, which demands its receiver after formation.
 def testQ45_ZeroItemSupplyDemandsTheReceiver : Bool :=
   (match runResult (q45StringCall (.num 42) [.sequenceSpread (.emptySequence 0)]) with
-   | Except.ok (Result.str "42") => true
+   | EvalOutcome.ok (Result.str "42") => true
    | _ => false) &&
   (match runResult (q45StringCall q45Fails [.sequenceSpread (.emptySequence 0)]) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false) &&
   (match runResult (q45StringCall (.algorithmExpr (alg [] [] [] [q45Fails])) []) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false)
 
 #guard testQ45_RejectionDemandsNothing
@@ -515,7 +515,7 @@ def testQ45_ZeroItemSupplyDemandsTheReceiver : Bool :=
 /-- A run whose value is the string `expected`. -/
 def strRunsTo (e : KatLang.Expr) (expected : String) : Bool :=
   match runResult e with
-  | Except.ok (Result.str s) => s == expected
+  | EvalOutcome.ok (Result.str s) => s == expected
   | _ => false
 
 -- Braces, backslashes and double quotes are ordinary characters of a literal: nothing is read
@@ -528,10 +528,10 @@ def strRunsTo (e : KatLang.Expr) (expected : String) : Bool :=
 -- Strings stay separate values beside numbers: a sequence of a string and a number is two
 -- values of their own kinds, and no operator joins them into one text.
 #guard match runResult (.algorithmExpr (alg [] [] [] [.stringLiteral "Total", .binary .add (num 3) (num 8)])) with
-  | Except.ok (Result.sequenceValue [Result.str "Total", Result.atom 11]) => true
+  | EvalOutcome.ok (Result.sequenceValue [Result.str "Total", Result.atom 11]) => true
   | _ => false
 #guard match runResult (.binary .add (.stringLiteral "a") (.stringLiteral "b")) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false
 
 -- The diagnostic name of a string is its text in single quotes exactly as stored: a diagnostic
@@ -544,7 +544,7 @@ def strRunsTo (e : KatLang.Expr) (expected : String) : Bool :=
 
 -- A string has no callable identity, and the post-elaboration invariant admits it as a value.
 #guard match runResult (.call (.stringLiteral "x") []) with
-  | Except.error err => innermostIsNotAnAlgorithm "string literal" err
+  | EvalOutcome.error err => innermostIsNotAnAlgorithm "string literal" err
   | _ => false
 #guard KatLang.postElabInvariant (.stringLiteral "{load('u')}")
 

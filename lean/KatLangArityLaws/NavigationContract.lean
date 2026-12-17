@@ -112,7 +112,7 @@ variable (K : Contract)
     precondition ends in an invariant state, an extension of the entry state, with a result
     satisfying the result contract. -/
 def Holds (c : EvalCall) (m : EvalM c.Ret) : Prop :=
-  ∀ s, K.inv s → K.pre c s → (m.runState s).1 ≠ .error .fuelExhausted →
+  ∀ s, K.inv s → K.pre c s → (m.runState s).1 ≠ .incomplete →
     K.inv (m.runState s).2 ∧ K.ext s (m.runState s).2 ∧
       ∀ x, (m.runState s).1 = .ok x → K.post c x (m.runState s).2
 
@@ -124,7 +124,7 @@ def Keeps (rec : EvalRec) : Prop := ∀ c, K.Holds c (rec c)
     incomplete outcome). No second evaluator: where it answers, it is `rec`. -/
 noncomputable def guard (rec : EvalRec) : EvalRec := fun c =>
   ⟨fun s => @ite _ (K.inv s ∧ K.pre c s) (Classical.propDecidable _)
-    ((rec c).runState s) (.error .fuelExhausted, {})⟩
+    ((rec c).runState s) (.incomplete, {})⟩
 
 theorem guard_run_of (rec : EvalRec) (c : EvalCall) (s : EvalState) (hi : K.inv s) (hp : K.pre c s) :
     (K.guard rec c).runState s = (rec c).runState s := by
@@ -132,7 +132,7 @@ theorem guard_run_of (rec : EvalRec) (c : EvalCall) (s : EvalState) (hi : K.inv 
   rw [ite_eq_left ⟨hi, hp⟩]
 
 theorem guard_run_of_not (rec : EvalRec) (c : EvalCall) (s : EvalState) (h : ¬ (K.inv s ∧ K.pre c s)) :
-    (K.guard rec c).runState s = (.error .fuelExhausted, {}) := by
+    (K.guard rec c).runState s = (.incomplete, {}) := by
   show @ite _ (K.inv s ∧ K.pre c s) (Classical.propDecidable _) _ _ = _
   rw [ite_eq_right h]
 
@@ -162,7 +162,7 @@ def navBody (c : EvalCall) : Bool := navStatic c && !isProjection c
     every fuel iterate of the core is (`evalFuel_incomplete_normal`), and all the obligation has to
     range over. -/
 def NormalRec (rec : EvalRec) : Prop :=
-  ∀ (c : EvalCall) (s : EvalState), ((rec c).runState s).1 = .error .fuelExhausted → (rec c).IsIncompleteAt s
+  ∀ (c : EvalCall) (s : EvalState), ((rec c).runState s).1 = .incomplete → (rec c).IsIncompleteAt s
 
 theorem normalRec_fuel (n : Nat) : NormalRec (evalFuel n) := fun c s h => evalFuel_incomplete_normal n c s h
 
@@ -174,7 +174,7 @@ def Contract.BodySound (K : Contract) : Prop :=
   ∀ rec : EvalRec, NormalRec rec → K.Keeps rec →
     K.Keeps (evalStep rec) ∧
     ∀ (c : EvalCall) (s : EvalState), navBody c = true → K.inv s → K.pre c s →
-      ((evalStep rec c).runState s).1 ≠ .error .fuelExhausted →
+      ((evalStep rec c).runState s).1 ≠ .incomplete →
       (evalStep (K.guard rec) c).runState s = (evalStep rec c).runState s
 
 /-! ## The navigation bodies ask only navigation-shaped questions -/
@@ -221,7 +221,7 @@ theorem Contract.keeps_fuel (K : Contract) (hbody : K.BodySound) : ∀ n, K.Keep
   | succ n ih =>
     intro c s hi hp hne
     rw [evalFuel_succ] at hne ⊢
-    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .error .fuelExhausted
+    by_cases hraw : ((evalStep (evalFuel n) c).runState s).1 = .incomplete
     · rw [normalize_of_incomplete _ s hraw] at hne
       exact absurd rfl hne
     · rw [normalize_of_complete _ s hraw]
@@ -264,7 +264,7 @@ theorem navFuel_agrees (K : Contract) (hbody : K.BodySound)
     · rw [ite_eq_right hproj, evalFuel_succ]
       rw [evalFuel_succ] at hne
       -- the core's body completes
-      have hraw : ((evalStep (evalFuel n) c).runState s).1 ≠ .error .fuelExhausted := by
+      have hraw : ((evalStep (evalFuel n) c).runState s).1 ≠ .incomplete := by
         intro hraw
         rw [normalize_of_incomplete _ s hraw] at hne
         exact hne rfl
@@ -309,7 +309,7 @@ theorem navFuel_agrees (K : Contract) (hbody : K.BodySound)
           unfold EvalM.IsIncompleteAt at hinc
           rw [← hbodyeq, hinc]
         · rw [← heq, hbodyeq]
-      have hraw' : ((evalStep (navFuel n) c).runState s).1 ≠ .error .fuelExhausted := by rw [hstep]; exact hraw
+      have hraw' : ((evalStep (navFuel n) c).runState s).1 ≠ .incomplete := by rw [hstep]; exact hraw
       rw [normalize_of_complete _ s hraw', normalize_of_complete _ s hraw, hstep]
 
 /-- **B1 — REACHABLE NAVIGATION IS ADMITTED, relative to the per-body obligation.** For every contract
@@ -509,8 +509,8 @@ theorem navRuns_of_contract (K : Contract) (hbody : K.BodySound) (hadm : K.Admit
 /-- **B1 with re-read.** Such a navigation that minted no runtime identity is a navigation extension
     and is RE-READ — the same outcome, no write — from every navigation extension of its exit state. -/
 theorem reread_of_contract (K : Contract) (hbody : K.BodySound) (hadm : K.Admits)
-    (c : EvalCall) (s t : EvalState) (o : Except Error c.Ret) (hc : navStatic c = true) (hi : K.inv s)
-    (hp : K.pre c s) (hrun : (evalUnbounded c).runState s = (o, t)) (hne : o ≠ .error .fuelExhausted)
+    (c : EvalCall) (s t : EvalState) (o : EvalOutcome c.Ret) (hc : navStatic c = true) (hi : K.inv s)
+    (hp : K.pre c s) (hrun : (evalUnbounded c).runState s = (o, t)) (hne : o ≠ .incomplete)
     (hmint : t.nextRuntimeDeclaration = s.nextRuntimeDeclaration) :
     NavExt s t ∧ ∀ u, NavExt t u → (evalUnbounded c).runState u = (o, u) ∧ NavRuns c u (o, u) := by
   have hnav := navRuns_of_contract K hbody hadm c s hc hi hp (by unfold ProductionCompletes; rw [hrun]; exact hne)
@@ -610,21 +610,21 @@ theorem addressContract_keeps_step (rec : EvalRec) (hn : NormalRec rec) (hk : ad
   classical
   -- the completed part of `rec`, stopping at the entry state where `rec` does not complete
   let part : EvalRec := fun c =>
-    ⟨fun s => if ((rec c).runState s).1 = .error .fuelExhausted then (.error .fuelExhausted, s) else (rec c).runState s⟩
+    ⟨fun s => if ((rec c).runState s).1 = .incomplete then (.incomplete, s) else (rec c).runState s⟩
   have hpart : ∀ c s, (part c).runState s =
-      if ((rec c).runState s).1 = .error .fuelExhausted then (.error .fuelExhausted, s) else (rec c).runState s :=
+      if ((rec c).runState s).1 = .incomplete then (.incomplete, s) else (rec c).runState s :=
     fun _ _ => rfl
   have hsound : RecSound part := by
     intro c _ s vs ps
     rw [hpart]
-    by_cases hc : ((rec c).runState s).1 = .error .fuelExhausted
+    by_cases hc : ((rec c).runState s).1 = .incomplete
     · rw [ite_eq_left hc]
       exact ⟨vs, Nat.le_refl _, fun _ h => by cases h⟩
     · rw [ite_eq_right hc]
       exact hk c s vs ps hc
   have hle : rec ⊑ part := by
     intro c s
-    by_cases hc : ((rec c).runState s).1 = .error .fuelExhausted
+    by_cases hc : ((rec c).runState s).1 = .incomplete
     · exact .inl (hn c s hc)
     · right
       rw [hpart, ite_eq_right hc]

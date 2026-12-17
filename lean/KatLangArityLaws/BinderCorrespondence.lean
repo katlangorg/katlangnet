@@ -154,6 +154,7 @@ theorem oneEvents_structural_shape (k : NeedCapabilities EvalM) (p : NeedPattern
       .value address ::
         match runEval (NeedBinder.structuralRead k p address) s with
         | (.error _, _) => []
+        | (.incomplete, _) => []
         | (.ok (value, _), s1) =>
           match structuralItems p value with
           | none => []
@@ -161,6 +162,7 @@ theorem oneEvents_structural_shape (k : NeedCapabilities EvalM) (p : NeedPattern
             readyEvents k items s1 ++
               match runEval (readyCells k items) s1 with
               | (.error _, _) => []
+              | (.incomplete, _) => []
               | (.ok cells, s2) =>
                 if needAcceptsCardinality ps cells.length = true then
                   sourcesEvents k ps (needLevelSources ps cells) repeated bound family s2
@@ -208,6 +210,9 @@ theorem name_substitution (V C : Nat → Prop) (k₁ k₂ : NeedCapabilities Eva
     · have h1' : runEval (k₂.callable address) s = (.ok (some identity), s1) := by rw [← hca, h1]
       simp only [h1']
       exact ⟨by trivial, by trivial⟩
+    · have h1' : runEval (k₂.callable address) s = (.incomplete, s1) := by rw [← hca, h1]
+      simp only [h1']
+      exact ⟨by trivial, by trivial⟩
   · have hr' : repeated.contains name = false := by simpa using hr
     constructor
     · rw [BinderCore.core_plain_name_is_pure k₁ name address repeated bound family hr',
@@ -253,6 +258,8 @@ theorem structural_substitution (V C : Nat → Prop) (k₁ k₂ : NeedCapabiliti
         · simp only [hacc, ↓reduceIte] at hrest
           obtain ⟨hrun, hev⟩ := ih cells s2 (avoids_append hrest).2
           simp [hrun, hev]
+      · simp
+  · simp
 
 mutual
   /-- CHANNEL SUBSTITUTION, one pattern: agreement outside `V`/`C` and a schedule that avoids
@@ -280,6 +287,7 @@ mutual
         obtain ⟨hrun, hev⟩ := name_substitution V C k₁ k₂ hk name adapter repeated bound family s1
           (avoids_cons havoid).2
         simp [hrun, hev]
+      · simp
     | sequence ps =>
       exact structural_substitution V C k₁ k₂ hk _ ps (Or.inl rfl) address repeated bound family s
         (fun cells s2 h => sources_substitution V C k₁ k₂ hk ps (needLevelSources ps cells) repeated bound family s2 h)
@@ -324,6 +332,8 @@ mutual
           obtain ⟨hrun', hev'⟩ := sources_substitution V C k₁ k₂ hk rest sources.tail repeated next family s2
             (avoids_append hrest).2
           simp [hrun', hev']
+        · simp
+      · simp
 end
 
 /-- (b) RESULTS DEPEND ON THE CHANNELS ONLY THROUGH THE INVOKED CELLS (the roadmap's R3
@@ -505,7 +515,7 @@ theorem ready_loop_cells (k : NeedCapabilities EvalM) (items : List Result) (acc
     ∀ c ∈ cells, c ∈ acc ∨ NeedEvent.ready c ∈ readyEvents k items s := by
   induction items generalizing acc s with
   | nil =>
-    simp only [List.mapM.loop, runEval_pure, Prod.mk.injEq, Except.ok.injEq] at h
+    simp only [List.mapM.loop, runEval_pure, Prod.mk.injEq, EvalOutcome.ok.injEq] at h
     intro c hc
     rw [← h.1] at hc
     exact Or.inl (List.mem_reverse.mp hc)
@@ -521,6 +531,7 @@ theorem ready_loop_cells (k : NeedCapabilities EvalM) (items : List Result) (acc
         · exact Or.inr List.mem_cons_self
         · exact Or.inl hc'
       · exact Or.inr (List.mem_cons_of_mem _ hc')
+    · simp [h1] at h
 
 theorem ready_cells_are_allocated (k : NeedCapabilities EvalM) (items : List Result) (s : EvalState)
     (cells : List Nat) (s' : EvalState) (h : runEval (readyCells k items) s = (.ok cells, s')) :
@@ -543,6 +554,7 @@ theorem readyEvents_are_allocations (k : NeedCapabilities EvalM) (items : List R
       rcases List.mem_cons.mp hev with rfl | hev
       · rfl
       · exact ih s' ev hev
+    · simp
 
 theorem addressEvents_are_allocations (k : NeedCapabilities EvalM) (source : NeedSource Nat) (s : EvalState) :
     ∀ ev ∈ addressEvents k source s, ev.isInvocation = false := by
@@ -624,9 +636,10 @@ theorem bindOne_literal_result (k : NeedCapabilities EvalM) (literal : Pattern) 
   · simp [h1] at h
   · simp only [h1, thenRun_ok, runEval_pure] at h
     by_cases hm : (matchPattern literal value).isSome = true
-    · simp only [hm, ↓reduceIte, Prod.mk.injEq, Except.ok.injEq, Option.some.injEq] at h
+    · simp only [hm, ↓reduceIte, Prod.mk.injEq, EvalOutcome.ok.injEq, Option.some.injEq] at h
       exact h.1.symm
     · simp [hm] at h
+  · simp [h1] at h
 
 theorem mem_inspected_tail {repeated : List Ident} {p : NeedPattern} {rest : List NeedPattern}
     {sources : List (NeedSource Nat)} {a : Nat} (h : a ∈ inspectedCells repeated rest sources.tail) :
@@ -670,6 +683,8 @@ theorem structural_origin (k : NeedCapabilities EvalM) (p : NeedPattern) (ps : L
                   (nested_inspected_cells_are_allocated k repeated ps items s1 cells s2 h2 _ hc))
               · exact allocated_cons (allocated_append_right hc)
             · simp [hacc] at hs
+          · simp [h2] at hs
+    · simp [h1] at hev'
 
 mutual
   /-- THE ORIGIN OF AN INVOCATION, one pattern: every VALUE or CALLABLE invocation is on the
@@ -708,6 +723,7 @@ mutual
             exact Or.inr ⟨.reference address adapter, List.mem_cons_self,
               by simp [ha, NeedEvent.allocated?]⟩
           · simp at hev
+      · simp [h1] at hev
     | sequence ps =>
       exact structural_origin k _ ps (Or.inl rfl) address repeated bound family s
         (fun cells s2 => sources_origin k ps (needLevelSources ps cells) repeated bound family s2)
@@ -737,7 +753,7 @@ mutual
         cases hsrc : sources.headD .missing with
         | cell c =>
           rw [hsrc] at h
-          simp only [NeedBinder.sourceAddress, runEval_pure, Prod.mk.injEq, Except.ok.injEq] at h
+          simp only [NeedBinder.sourceAddress, runEval_pure, Prod.mk.injEq, EvalOutcome.ok.injEq] at h
           refine Or.inl (fun hp => ?_)
           simp only [inspectedCells, hsrc, hp, ↓reduceIte, List.mem_append, List.mem_singleton]
           exact Or.inl h.1.symm
@@ -773,6 +789,8 @@ mutual
               rcases sources_origin k rest sources.tail repeated mid family s2 ev hev hinv with hc | hc
               · exact Or.inl (mem_inspected_tail hc)
               · exact Or.inr (allocated_append_right (allocated_append_right hc))
+            · simp [h2] at hev
+        · simp only [h1, List.not_mem_nil] at hev
 end
 
 /-- (b′) THE STATIC FORM — WHERE A HEAD INVOKES ITS CHANNELS: every VALUE demand and CALLABLE
@@ -861,19 +879,21 @@ inductive Incompatibility : Error → Prop
   | count (minimum supplied : Nat) : Incompatibility (Error.arityMismatch minimum supplied)
 
 /-- How a clause attempt's outcome relates to the ordinary binding's: the same binding, the same
-    raised error, the same non-match (a literal mismatch), or a non-match where the ordinary
-    binding raises an incompatibility. -/
-inductive ModeAgree {β : Type} : Except Error (Option β) → Except Error (Option β) → Prop
+    raised error, the same incompletion, the same non-match (a literal mismatch), or a non-match
+    where the ordinary binding raises an incompatibility. -/
+inductive ModeAgree {β : Type} : EvalOutcome (Option β) → EvalOutcome (Option β) → Prop
   | bound (env : β) : ModeAgree (.ok (some env)) (.ok (some env))
   | raised (e : Error) : ModeAgree (.error e) (.error e)
+  | incomplete : ModeAgree .incomplete .incomplete
   | incompatible (e : Error) (h : Incompatibility e) : ModeAgree (.ok none) (.error e)
   | nonMatch : ModeAgree (.ok none) (.ok none)
 
 /-- Equal outcomes always agree. -/
-theorem ModeAgree.refl {β : Type} : ∀ r : Except Error (Option β), ModeAgree r r
+theorem ModeAgree.refl {β : Type} : ∀ r : EvalOutcome (Option β), ModeAgree r r
   | .ok (some env) => .bound env
   | .ok none => .nonMatch
   | .error e => .raised e
+  | .incomplete => .incomplete
 
 /-- The two modes of one name occurrence. -/
 theorem name_modes (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (repeated : List Ident)
@@ -893,6 +913,7 @@ theorem name_modes (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (
         rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
         · exact ⟨by trivial, .raised e⟩
         · exact ⟨by trivial, .bound _⟩
+        · exact ⟨by trivial, .incomplete⟩
       · exact ⟨by trivial, .incompatible _ .repeatedMix⟩
       · simp only
         rcases h2 : runEval (k.whole address) s1 with ⟨e | own, s2⟩
@@ -903,6 +924,7 @@ theorem name_modes (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (
             exact ⟨by trivial, .bound _⟩
           · simp only [hag, Bool.false_eq_true, ↓reduceIte]
             exact ⟨by trivial, .incompatible _ (.repeatedValue name)⟩
+        · exact ⟨by trivial, .incomplete⟩
     · simp only
       rcases hg : bound.groupOf name with _ | (earlier | anchor)
       · exact ⟨by trivial, .bound _⟩
@@ -913,6 +935,7 @@ theorem name_modes (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) (
         · simp only [hc, Bool.false_eq_true, ↓reduceIte]
           exact ⟨by trivial, .incompatible _ .repeatedIdentity⟩
       · exact ⟨by trivial, .incompatible _ .repeatedMix⟩
+    · exact ⟨by trivial, .incomplete⟩
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound true hr',
       BinderCore.core_plain_name_is_pure k name address repeated bound false hr']
@@ -957,6 +980,10 @@ theorem structural_modes (k : NeedCapabilities EvalM) (p : NeedPattern) (ps : Li
         · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
           obtain ⟨hs, hm, he⟩ := ih cells s2
           exact ⟨hs, hm, by rw [he]⟩
+      · simp only [thenRun_incomplete]
+        exact ⟨by trivial, .incomplete, by trivial⟩
+  · simp only [thenRun_incomplete]
+    exact ⟨by trivial, .incomplete, by trivial⟩
 
 
 mutual
@@ -984,6 +1011,8 @@ mutual
       · simp only [thenRun_ok]
         obtain ⟨hs, hm⟩ := name_modes k name adapter repeated bound s1
         exact ⟨hs, hm, by trivial⟩
+      · simp only [thenRun_incomplete]
+        exact ⟨by trivial, .incomplete, by trivial⟩
     | sequence ps =>
       exact structural_modes k _ ps (Or.inl rfl) address repeated bound s
         (fun cells s2 => sources_modes k ps (needLevelSources ps cells) repeated bound s2)
@@ -1025,39 +1054,46 @@ mutual
         | raised e =>
           simp only [thenRun_error]
           exact ⟨by trivial, .raised e, by trivial⟩
+        | incomplete =>
+          simp only [thenRun_incomplete]
+          exact ⟨by trivial, .incomplete, by trivial⟩
         | incompatible e hinc =>
           simp only [thenRun_ok, thenRun_error]
           exact ⟨by trivial, .incompatible e hinc, by trivial⟩
         | nonMatch =>
           simp only [thenRun_ok]
           exact ⟨by trivial, .nonMatch, by trivial⟩
+      · simp only [thenRun_incomplete]
+        exact ⟨by trivial, .incomplete, by trivial⟩
 end
 
 /-- A non-match on the attempt side is an incompatibility error or the same non-match (a literal
     mismatch) on the ordinary side. -/
-theorem ModeAgree.of_non_match {β : Type} {a b : Except Error (Option β)} (h : ModeAgree a b)
+theorem ModeAgree.of_non_match {β : Type} {a b : EvalOutcome (Option β)} (h : ModeAgree a b)
     (ha : a = .ok none) : (∃ e, Incompatibility e ∧ b = .error e) ∨ b = .ok none := by
   cases h with
   | bound env => cases ha
   | raised e => cases ha
+  | incomplete => cases ha
   | incompatible e hinc => exact Or.inl ⟨e, hinc, rfl⟩
   | nonMatch => exact Or.inr rfl
 
 /-- WHERE THE MODES DIFFER: differing outcomes are a non-match against an incompatibility error. -/
-theorem ModeAgree.of_differing {β : Type} {a b : Except Error (Option β)} (h : ModeAgree a b) (hne : a ≠ b) :
+theorem ModeAgree.of_differing {β : Type} {a b : EvalOutcome (Option β)} (h : ModeAgree a b) (hne : a ≠ b) :
     a = .ok none ∧ ∃ e, Incompatibility e ∧ b = .error e := by
   cases h with
   | bound env => exact absurd rfl hne
   | raised e => exact absurd rfl hne
+  | incomplete => exact absurd rfl hne
   | incompatible e hinc => exact ⟨rfl, e, hinc, rfl⟩
   | nonMatch => exact absurd rfl hne
 
 /-- (c) A CLAUSE ATTEMPT IS THE ORDINARY BINDING UP TO ITS FIRST INCOMPATIBILITY (the roadmap's R3
     obligation (c), whole head, EVERY head): binding in family mode and in ordinary mode performs
     the same invocations in the same order (equal schedules), reaches the same final state, and
-    gives related outcomes — the same binding, the same raised error, the same non-match (a
-    literal mismatch), or a non-match where the ordinary binding raises one of the five
-    incompatibility errors. The outcomes differ ONLY in that last case
+    gives related outcomes — the same binding, the same raised error, the same incompletion, the
+    same non-match (a literal mismatch), or a non-match where the ordinary binding raises one of the
+    five incompatibility errors. The outcomes differ ONLY in that last case
     (`production_modes_differ_only_at_an_incompatibility`). -/
 theorem level_modes (k : NeedCapabilities EvalM) (ps : List NeedPattern) (cells : List Nat) (s : EvalState) :
     (runEval (NeedBinder.bindLevel k ps cells (needRepeatedNames ps) {} true) s).2
@@ -1091,6 +1127,7 @@ theorem family_attempt_is_the_ordinary_binding (k : NeedCapabilities EvalM) (ps 
   · cases hm with
     | bound env => simp only [thenRun_ok, runEval_pure]; exact .bound _
     | raised e => exact .raised e
+    | incomplete => exact .incomplete
     | incompatible e h => simp only [thenRun_ok, thenRun_error, runEval_pure]; exact .incompatible e h
     | nonMatch => simp only [thenRun_ok, runEval_pure]; exact .nonMatch
 
@@ -1126,12 +1163,14 @@ theorem name_ordinary_is_never_a_non_match (k : NeedCapabilities EvalM) (name : 
         · simp
         · simp only
           by_cases hag : (own == anchor) = true <;> simp [hag]
+        · simp
     · simp only
       rcases hg : bound.groupOf name with _ | (earlier | anchor)
       · simp
       · simp only
         by_cases hc : sameRepeatedCallableIdentity earlier identity = true <;> simp [hc]
       · simp
+    · simp
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound false hr']
     simp
@@ -1158,6 +1197,8 @@ theorem structural_ordinary_is_never_a_non_match (k : NeedCapabilities EvalM) (p
         · simp
         · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
           exact ih cells s2
+      · simp
+  · simp
 
 mutual
   theorem one_ordinary_is_never_a_non_match (k : NeedCapabilities EvalM) (p : NeedPattern) (address : Nat)
@@ -1174,6 +1215,7 @@ mutual
       · simp
       · simp only [thenRun_ok]
         exact name_ordinary_is_never_a_non_match k name adapter repeated bound s1
+      · simp
     | sequence ps =>
       simp only [NeedPattern.literalFree] at hlf
       exact structural_ordinary_is_never_a_non_match k _ ps (Or.inl rfl) address repeated bound s
@@ -1206,6 +1248,8 @@ mutual
           exact absurd rfl hone
         · simp only [thenRun_ok]
           exact sources_ordinary_is_never_a_non_match k rest sources.tail repeated next s2 hlf.2
+        · simp
+      · simp
 end
 
 /-- For a literal-free head the ordinary binding is never a non-match. -/
@@ -1223,6 +1267,7 @@ theorem ordinary_binding_is_never_a_non_match (k : NeedCapabilities EvalM) (ps :
   · simp
   · rw [h] at hlevel
     exact absurd rfl hlevel
+  · simp
   · simp
 
 mutual

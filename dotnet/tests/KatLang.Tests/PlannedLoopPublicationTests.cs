@@ -392,8 +392,8 @@ public class PlannedLoopPublicationTests
 
     /// <summary>
     /// The module observes with the definitions the four generated artifacts share, verbatim, and
-    /// keeps the observation-state guards beside them: a missing observation is <c>none</c>, never
-    /// <c>some 0</c>. Every other guard of the module is a table guard, so no unpinned guard exists.
+    /// keeps the run-outcome and observation-state guards beside them: an incomplete route satisfies no
+    /// completed expectation, and a missing observation is <c>none</c>, never <c>some 0</c>. Every other guard of the module is a table guard, so no unpinned guard exists.
     /// </summary>
     [Fact]
     public void LeanModule_UsesTheSharedObservationDefinitions_AndHoldsNoGuardOutsideTheTable()
@@ -401,15 +401,19 @@ public class PlannedLoopPublicationTests
         var leanText = File.ReadAllText(Path.Combine(RepoRoot.Find(), LeanTablePath)).ReplaceLineEndings("\n");
         var contracts = new StringBuilder();
         LeanObsTemplate.AppendCacheObservationContracts(contracts);
+        var outcomeContracts = new StringBuilder();
+        LeanObsTemplate.AppendRunOutcomeContracts(outcomeContracts);
+        const int ContractGuards = LeanObsTemplate.RunOutcomeContractGuards + LeanObsTemplate.CacheObservationContractGuards;
 
         var definitions = leanText[..leanText.IndexOf(TableStart, StringComparison.Ordinal)];
         Assert.Contains(LeanObsTemplate.SharedDefinitions.ReplaceLineEndings("\n"), definitions, StringComparison.Ordinal);
         Assert.Contains(LeanObsTemplate.CacheObservationDefinitions.ReplaceLineEndings("\n"), definitions, StringComparison.Ordinal);
         Assert.Contains(contracts.ToString(), definitions, StringComparison.Ordinal);
+        Assert.Contains(outcomeContracts.ToString(), definitions, StringComparison.Ordinal);
 
         static int Guards(string text) => text.Split('\n').Count(line => line.StartsWith("#guard ", StringComparison.Ordinal));
-        Assert.Equal(LeanObsTemplate.CacheObservationContractGuards, Guards(definitions));
-        Assert.Equal(LeanObsTemplate.CacheObservationContractGuards + Guards(ExpectedTable()), Guards(leanText));
+        Assert.Equal(ContractGuards, Guards(definitions));
+        Assert.Equal(ContractGuards + Guards(ExpectedTable()), Guards(leanText));
         Assert.DoesNotContain("== none", ExpectedTable(), StringComparison.Ordinal);
     }
 

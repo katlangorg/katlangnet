@@ -159,7 +159,8 @@ theorem metaLoopCaptureSourced_run (classify : NeedPlan.CallShape → EvalM Plan
     (metaLoopCaptureSourced classify read view adapter).runState s =
       (match (NeedPlan.loopCalleeCell classify a).runState s2 with
        | (.ok c, t) => (.ok (c, cells), t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [metaLoopCaptureSourced, bind_run, hread, decodeCallRef, pure_run, hview]
   rcases (NeedPlan.loopCalleeCell classify a).runState s2 with ⟨_ | c, t⟩ <;> rfl
 
@@ -170,7 +171,8 @@ theorem metaLoopCapture_projects (classify : NeedPlan.CallShape → EvalM PlanRo
     (metaLoopCapture classify read view adapter).runState s =
       (match (metaLoopCaptureSourced classify read view adapter).runState s with
        | (.ok r, t) => (.ok (r.1, r.2.map Prod.fst), t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   simp only [metaLoopCapture, bind_run]
   rcases (metaLoopCaptureSourced classify read view adapter).runState s with ⟨_ | ⟨c, cells⟩, t⟩ <;> rfl
 
@@ -184,7 +186,8 @@ theorem metaLoopCapture_run (classify : NeedPlan.CallShape → EvalM PlanRoute) 
     (metaLoopCapture classify read view adapter).runState s =
       (match (NeedPlan.loopCalleeCell classify a).runState s2 with
        | (.ok c, t) => (.ok (c, cells.map Prod.fst), t)
-       | (.error e, t) => (.error e, t)) := by
+       | (.error e, t) => (.error e, t)
+       | (.incomplete, t) => (.incomplete, t)) := by
   rw [metaLoopCapture_projects, metaLoopCaptureSourced_run classify read view adapter a k cells s s1 s2 hread hview]
   rcases (NeedPlan.loopCalleeCell classify a).runState s2 with ⟨_ | c, t⟩ <;> rfl
 
@@ -355,12 +358,15 @@ theorem repeat_setup_order {α : Type} (setup : EvalM α) (count : EvalM Int) (s
          match count.runState s1 with
          | (.ok n, s2) => (.ok (c, n), s2)
          | (.error e, s2) => (.error e, s2)
-       | (.error e, s1) => (.error e, s1)) := by
+         | (.incomplete, s2) => (.incomplete, s2)
+       | (.error e, s1) => (.error e, s1)
+       | (.incomplete, s1) => (.incomplete, s1)) := by
   simp only [metaRepeatSetup, bind_run]
   rcases setup.runState s with ⟨_ | c, s1⟩
   · rfl
   · simp only [pure_run]
     rcases count.runState s1 with ⟨_ | n, s2⟩ <;> rfl
+  · rfl
 
 /-- A failing setup (a captured spread's failure) is the loop's failure: the count is never
     demanded. -/

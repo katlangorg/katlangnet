@@ -192,12 +192,13 @@ def decls : List (Ident × Algorithm) :=
       ⟨.bind "n", alg [] [] [] [sub (.param "n") (.num 1), lt (.param "n") 100]⟩])]
 
 def program (rows : List Expr) : Expr := .algorithmExpr (algPrivate [] [] decls rows)
-def run (rows : List Expr) : Except Error Result := runResult (program rows)
+def run (rows : List Expr) : EvalOutcome Result := runResult (program rows)
 
-def obs (r : Except Error Result) : String :=
+def obs (r : EvalOutcome Result) : String :=
   match r with
   | .ok v => reprStr v
   | .error _ => "error"
+  | .incomplete => "incomplete"
 
 /-- `repeat(step, 1)` and `step` complete with the same full value. -/
 def sameAsCall (step : Expr) : Bool :=
@@ -205,7 +206,7 @@ def sameAsCall (step : Expr) : Bool :=
   | .ok a, .ok b => reprStr a == reprStr b
   | _, _ => false
 
-def valueIs (r : Except Error Result) (v : Result) : Bool := obs r == reprStr v
+def valueIs (r : EvalOutcome Result) (v : Result) : Bool := obs r == reprStr v
 
 -- Scalar rows: arithmetic, comparison, unary, strings, Booleans, `()`, several rows, a call inside
 -- an operator.
@@ -274,7 +275,7 @@ def valueIs (r : Except Error Result) (v : Result) : Bool := obs r == reprStr v
 -- A capture row is ONE grouped slot: the second round meets a one-cell state (as `Group`, FG-L1).
 #guard match run [loopRepeat (callN "Flip" [.num 1, .num 2]) (.num 2)] with
   | .error e => (match e with | .withContext _ (.arityMismatch ..) => true | .arityMismatch .. => true | _ => false)
-  | .ok _ => false
+  | _ => false
 #guard valueIs (run [loopWhile (callN "Next" [.num 0])]) (.atom 3)
 #guard valueIs (run [loopWhile (callN "Down" [.num 3])]) (.atom 0)
 
@@ -295,19 +296,19 @@ def entry (a : Algorithm) (n : Int) : Nat × ResolvedArgumentAlgorithm × Algori
   | (.ok (c, step, some invoked), s) => (c, step, invoked, s)
   | (_, s) => (0, { need := 0 }, a, s)
 
-def viaRepeat (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
+def viaRepeat (a : Algorithm) (n : Int) : EvalOutcome CountedResult × EvalState :=
   let (c, step, _, s) := entry a n
   (repeatAfterSetup evalUnbounded step stepCtx [] "S" 1 [(c, none)]).runState s
 
-def viaCall (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
+def viaCall (a : Algorithm) (n : Int) : EvalOutcome CountedResult × EvalState :=
   let (c, _, invoked, s) := entry a n
   (evalNeedUserSupply invoked [c] stepCtx []).runState s
 
-def viaFamily (a : Algorithm) (n : Int) : Except Error CountedResult × EvalState :=
+def viaFamily (a : Algorithm) (n : Int) : EvalOutcome CountedResult × EvalState :=
   let (c, _, invoked, s) := entry a n
   (evalNeedFamilySupply invoked [c] stepCtx [] "S").runState s
 
-def viaStep (a : Algorithm) (n : Int) : Except Error (List Result) × EvalState :=
+def viaStep (a : Algorithm) (n : Int) : EvalOutcome (List Result) × EvalState :=
   let (c, _, invoked, s) := entry a n
   (runNeedStepSlots invoked stepCtx [] [(c, none)] "S").runState s
 
@@ -325,6 +326,6 @@ def viaStep (a : Algorithm) (n : Int) : Except Error (List Result) × EvalState 
 -- `user_slots_canonical`: every slot of a scalar-row step is canonical.
 #guard match (viaStep nextStep 1).1 with
   | .ok ys => ys.length == 2 && ys.all (fun y => reprStr y.normalize == reprStr y)
-  | .error _ => false
+  | _ => false
 
 end KatLang.FiniteLoopSurfaceGuards

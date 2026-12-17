@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -34,7 +34,7 @@ def variadicSimpleRoot : Algorithm :=
 -- receiver `Arg*.Collect` supplies the three items (count 3).
 def variadicDotCallReceiverIsOneArgument : Bool :=
   (match runFlat (.algorithmExpr variadicSimpleRoot) with
-   | Except.ok [1] => true
+   | EvalOutcome.ok [1] => true
    | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [
       ("Arg", alg [] [] [] [.num 1, .num 2, .num 3]),
@@ -42,7 +42,7 @@ def variadicDotCallReceiverIsOneArgument : Bool :=
     ] [
       .dotCall (.dotCall (sequenceSpread (resolve "Arg")) "Collect" none) "count" none
     ])) with
-   | Except.ok [3] => true
+   | EvalOutcome.ok [3] => true
    | _ => false)
 
 #guard variadicDotCallReceiverIsOneArgument
@@ -54,7 +54,7 @@ def normalParameterStillPreservesBoundary : Bool :=
   ] [
     .dotCall (.dotCall (resolve "Arg") "Collect" none) "count" none
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard normalParameterStillPreservesBoundary
@@ -82,9 +82,9 @@ def variadicPreservesNestedSequenceValues : Bool :=
     ("Arg", alg [] [] [] [.capture [.num 1, .num 2], .capture [.num 3, .num 4]]),
     ("Collect", variadicCollectAlg)
   ] [.dotCall (resolve "Arg") "Collect" none]))
-  (match collected with | .ok value => value == .listValue [nested] | .error _ => false) &&
+  (match collected with | .ok value => value == .listValue [nested] | .error _ | .incomplete => false) &&
     (match runFlat (.algorithmExpr variadicNestedSequenceValuesRoot) with
-     | Except.ok [1, 4] => true
+     | EvalOutcome.ok [1, 4] => true
      | _ => false)
 
 #guard variadicPreservesNestedSequenceValues
@@ -144,14 +144,14 @@ def variadicMeanMatchesBuiltinSumCount : Bool :=
   ]
   let rejectsElement (receiver : KatLang.Expr) : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] props [.dotCall receiver "Mean" none])) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   (match runFlat (.algorithmExpr (algPrivate [] [] props [
     .call (resolve "Mean") [sequenceSpread (resolve "Arg")],
     .dotCall (sequenceSpread (resolve "Arg")) "Mean" none,
     resolve "Direct"
   ])) with
-  | Except.ok [2, 2, 2] => true
+  | EvalOutcome.ok [2, 2, 2] => true
   | _ => false) &&
   rejectsElement (resolve "Arg") &&
   rejectsElement (sequenceSpreadReceiver (resolve "Arg"))
@@ -180,7 +180,7 @@ def variadicCountsArgumentsWhileBuiltinCountReadsContents : Bool :=
     .call (resolve "CountViaVariadic") [sequenceSpread (resolve "Arg")],
     .call (resolve "CountAtoms") [resolve "Arg"]
   ])) with
-  | Except.ok [1, 1, 2, 2, 4] => true
+  | EvalOutcome.ok [1, 1, 2, 2, 4] => true
   | _ => false
 
 #guard variadicCountsArgumentsWhileBuiltinCountReadsContents
@@ -202,7 +202,7 @@ def ordinaryAndVariadicCountStayStructurallyDifferent : Bool :=
     .dotCall (resolve "ArgList") "Ordinary" none,
     .dotCall (resolve "ArgList") "Variadic" none
   ])) with
-  | Except.ok [3, 1, 3, 1] => true
+  | EvalOutcome.ok [3, 1, 3, 1] => true
   | _ => false
 
 #guard ordinaryAndVariadicCountStayStructurallyDifferent
@@ -218,7 +218,7 @@ def variadicBeforeSuffixSupportsDotCall : Bool :=
     .dotCall (sequenceSpread (resolve "Arg"))
       "Scale" (some [.num 10])
   ])) with
-  | Except.ok [10, 20, 30] => true
+  | EvalOutcome.ok [10, 20, 30] => true
   | _ => false
 
 #guard variadicBeforeSuffixSupportsDotCall
@@ -234,7 +234,7 @@ def variadicInlineTupleDotCallWithSuffixCapturesReceiverItems : Bool :=
     .dotCall sequenceSpread1230
       "TotalWithFee" (some [.num 5])
   ])) with
-  | Except.ok (.atom 65) => true
+  | EvalOutcome.ok (.atom 65) => true
   | _ => false
 
 #guard variadicInlineTupleDotCallWithSuffixCapturesReceiverItems
@@ -252,12 +252,12 @@ def collectingNamedMultiOutputDotCallWithSuffixIsOneArgument : Bool :=
   (match runResult (.algorithmExpr (algPrivate [] [] props [
     .dotCall (resolve "Data") "TotalWithFee" (some [.num 5])
   ])) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] props [
     .dotCall (sequenceSpread (resolve "Data")) "TotalWithFee" (some [.num 5])
   ])) with
-  | Except.ok [65] => true
+  | EvalOutcome.ok [65] => true
   | _ => false)
 
 #guard collectingNamedMultiOutputDotCallWithSuffixIsOneArgument
@@ -278,13 +278,13 @@ def variadicSpreadReceiverOpensSequenceAndListAlike : Bool :=
     match runFlat (.algorithmExpr (algPrivate [] [] dataProps [
       .dotCall receiver "TotalWithFee" (some [.num 5])
     ])) with
-    | Except.ok [65] => true
+    | EvalOutcome.ok [65] => true
     | _ => false
   let rejectsElement (receiver : KatLang.Expr) : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] dataProps [
       .dotCall receiver "TotalWithFee" (some [.num 5])
     ])) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   rejectsElement (resolve "Data") &&
   totals65 (sequenceSpread (resolve "Data")) &&
@@ -302,7 +302,7 @@ def variadicSpreadReceiverOpensSequenceAndListAlike : Bool :=
 -- `((10, 20), 30)` opens exactly ONE level, so the inner pair is still one
 -- collected element.
 def variadicNestedInlineTupleDotCallIsOneArgument : Bool :=
-  let run (receiver : KatLang.Expr) : Except KatLang.Error Result :=
+  let run (receiver : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] [
       ("TotalWithFee", variadicTotalWithFeeAlg)
     ] [
@@ -310,12 +310,12 @@ def variadicNestedInlineTupleDotCallIsOneArgument : Bool :=
     ]))
   let rejectsElement (receiver : KatLang.Expr) : Bool :=
     match run receiver with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   rejectsElement (.capture [.capture [.num 10, .num 20, .num 30]]) &&
   rejectsElement (.capture [.capture [.num 10, .num 20], .num 30]) &&
   (match run (sequenceSpread (.capture [.capture [.num 10, .num 20, .num 30]])) with
-   | Except.ok (.atom 65) => true
+   | EvalOutcome.ok (.atom 65) => true
    | _ => false) &&
   rejectsElement (sequenceSpread (.capture [.capture [.num 10, .num 20], .num 30]))
 
@@ -327,7 +327,7 @@ def ordinaryInlineTupleDotCallStillPreservesReceiverBoundary : Bool :=
   ] [
     .dotCall (.capture [.num 10, .num 20, .num 30]) "Collect" none
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard ordinaryInlineTupleDotCallStillPreservesReceiverBoundary
@@ -341,11 +341,11 @@ def sequenceBuiltinInlineTupleDotCallBehaviorUnchanged : Bool :=
     ]) "sum" none
   let inlineWorks :=
     match runFlat inlineSum with
-    | Except.ok [60] => true
+    | EvalOutcome.ok [60] => true
     | _ => false
   let nestedFails :=
     match runFlat nestedSum with
-    | Except.ok [60] => true
+    | EvalOutcome.ok [60] => true
     | _ => false
   inlineWorks && nestedFails
 
@@ -369,7 +369,7 @@ def variadicScaleMatchesBuiltinMap : Bool :=
           "Scale" (some [.num 10]))
         builtinMap)
   ])) with
-  | Except.ok (.sequenceValue [scaled, mapped]) =>
+  | EvalOutcome.ok (.sequenceValue [scaled, mapped]) =>
       scaled == mapped && scaled == .listValue [.atom 10, .atom 20, .atom 30]
   | _ => false
 
@@ -389,8 +389,8 @@ def collectingBindingErrorWhenNormalParamsCannotBind : Bool :=
   -- scalar item, which is not opened (rule 5); the matcher needs at least the two
   -- fixed bindings (first, last), so it reports arityMismatch 2 1.
   match runResult (.algorithmExpr collectingBindingErrorRoot) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+  | _ => false
 
 #guard collectingBindingErrorWhenNormalParamsCannotBind
 
@@ -421,7 +421,7 @@ def sequenceValueCollectingCapturesImmediateSequenceValueItems : Bool :=
       .capture [.num 1, .num 2, .num 3]
     ]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard sequenceValueCollectingCapturesImmediateSequenceValueItems
@@ -435,7 +435,7 @@ def sequenceValueCollectingRemovesOnlyOneSequenceValueBoundary : Bool :=
       ]
     ]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceValueCollectingRemovesOnlyOneSequenceValueBoundary
@@ -449,7 +449,7 @@ def sequenceValueCollectingPreservesNestedSequenceValueItem : Bool :=
       ]
     ]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard sequenceValueCollectingPreservesNestedSequenceValueItem
@@ -458,8 +458,8 @@ def sequenceValueCollectingRequiresSequenceValueSlot : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValueCollectingCountAlg)] [
     .call (resolve "F") [.num 1, .num 2, .num 3]
   ])) with
-  | Except.error err => innermostIsArityMismatch 1 3 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 1 3 err
+  | _ => false
 
 #guard sequenceValueCollectingRequiresSequenceValueSlot
 
@@ -471,7 +471,7 @@ def sequenceValueCollectingWithMixedTopLevelParameters : Bool :=
       .num 5
     ]
   ])) with
-  | Except.ok [3, 4, 5] => true
+  | EvalOutcome.ok [3, 4, 5] => true
   | _ => false
 
 #guard sequenceValueCollectingWithMixedTopLevelParameters
@@ -493,7 +493,7 @@ def sequenceValueSeparateVariadicsDifferentLevelsBindIndependently : Bool :=
       .num 4
     ]
   ])) with
-  | Except.ok [2, 2] => true
+  | EvalOutcome.ok [2, 2] => true
   | _ => false
 
 #guard sequenceValueSeparateVariadicsDifferentLevelsBindIndependently
@@ -515,7 +515,7 @@ def sequenceValueHeadTailPatternBindsWithinOneSlot : Bool :=
       .capture [.num 1, .num 2, .num 3, .num 4]
     ]
   ])) with
-  | Except.ok [1, 3] => true
+  | EvalOutcome.ok [1, 3] => true
   | _ => false
 
 #guard sequenceValueHeadTailPatternBindsWithinOneSlot
@@ -539,7 +539,7 @@ def sequenceValueFirstMiddleLastPatternBindsWithinOneSlot : Bool :=
       .capture [.num 1, .num 2, .num 3, .num 4, .num 5]
     ]
   ])) with
-  | Except.ok [1, 3, 5] => true
+  | EvalOutcome.ok [1, 3, 5] => true
   | _ => false
 
 #guard sequenceValueFirstMiddleLastPatternBindsWithinOneSlot
@@ -564,7 +564,7 @@ def sequenceValueCollectingWithSuffixInsideSequenceValueBindsWithinOneSlot : Boo
       .num 4
     ]
   ])) with
-  | Except.ok [2, 3, 4] => true
+  | EvalOutcome.ok [2, 3, 4] => true
   | _ => false
 
 #guard sequenceValueCollectingWithSuffixInsideSequenceValueBindsWithinOneSlot
@@ -576,8 +576,8 @@ def sequenceValueCollectingWithSuffixInsideSequenceValueRequiresSuffixValue : Bo
       .num 4
     ]
   ])) with
-  | Except.error err => innermostIsArityMismatch 1 0 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err
+  | _ => false
 
 #guard sequenceValueCollectingWithSuffixInsideSequenceValueRequiresSuffixValue
 
@@ -604,7 +604,7 @@ def sequenceValuePatternParenScalarPropertyItemIsNotOrphan : Bool :=
       ]
     ]
   ])) with
-  | Except.ok (.atom 5) => true
+  | EvalOutcome.ok (.atom 5) => true
   | _ => false
 
 #guard sequenceValuePatternParenScalarPropertyItemIsNotOrphan
@@ -624,7 +624,7 @@ def sequenceValuePatternParenSequencePropertyItemStaysCanonical : Bool :=
       ]
     ]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard sequenceValuePatternParenSequencePropertyItemStaysCanonical
@@ -641,7 +641,7 @@ def sequenceValuePatternEmptySequenceSiblingItemIsPreserved : Bool :=
       ]
     ]
   ])) with
-  | Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
 
 #guard sequenceValuePatternEmptySequenceSiblingItemIsPreserved
@@ -664,7 +664,7 @@ def sequenceValuePatternSpreadOfEmptyStillContributesNoItems : Bool :=
       ]
     ]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [
     ("E", alg [] [] [] [.emptySequence 0]),
@@ -677,7 +677,7 @@ def sequenceValuePatternSpreadOfEmptyStillContributesNoItems : Bool :=
       ]
     ]
   ])) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false)
 
 #guard sequenceValuePatternSpreadOfEmptyStillContributesNoItems
@@ -800,10 +800,10 @@ def oneElementListPatternRejectsTheSelectedSequence : Bool :=
     .call (resolve "F") [.capture [.index (resolve "S") [.num 0]]]
   ]))
   (match direct with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   (match grouped with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false)
 
 #guard oneElementListPatternRejectsTheSelectedSequence
@@ -822,16 +822,16 @@ def singletonSequencePatternIsRejectedBeforeEvaluation : Bool :=
     [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"]
   let rejected (f : Algorithm) : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] [("F", f)] [.num 0])) with
-    | Except.error err => innermostIsIllegalInEval KatLang.singletonSequencePatternMessage err
+    | EvalOutcome.error err => innermostIsIllegalInEval KatLang.singletonSequencePatternMessage err
     | _ => false
   rejected singleton && rejected nested && rejected listInside &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("F", collector)]
       [.call (resolve "F") [.capture [.num 1, .num 2]]])) with
-   | Except.ok (.listValue [.atom 1, .atom 2]) => true
+   | EvalOutcome.ok (.listValue [.atom 1, .atom 2]) => true
    | _ => false) &&
   (match runResult (.algorithmExpr (algPrivate [] [] [("F", oneElementListFirstAlg)]
       [.call (resolve "F") [.listLiteral [.num 7]]])) with
-   | Except.ok (.atom 7) => true
+   | EvalOutcome.ok (.atom 7) => true
    | _ => false)
 
 #guard singletonSequencePatternIsRejectedBeforeEvaluation
@@ -848,7 +848,7 @@ def sequenceValueSingletonPatternBindsTheOneListElement : Bool :=
   ] [
     .call (resolve "F") [.listLiteral [.index (resolve "S") [.num 0]]]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard sequenceValueSingletonPatternBindsTheOneListElement
@@ -870,9 +870,9 @@ def sequenceValuePatternLiteralWrappedPairOpensLikeThePair : Bool :=
   let hostDeeplyGrouped := runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValuePairFirstAlg)] [
     .call (resolve "F") [.capture [.capture [.capture [.num 1, .num 2]]]]
   ]))
-  (match source with | Except.ok (.atom 1) => true | _ => false) &&
-  (match hostGrouped with | Except.ok (.atom 1) => true | _ => false) &&
-  (match hostDeeplyGrouped with | Except.ok (.atom 1) => true | _ => false)
+  (match source with | EvalOutcome.ok (.atom 1) => true | _ => false) &&
+  (match hostGrouped with | EvalOutcome.ok (.atom 1) => true | _ => false) &&
+  (match hostDeeplyGrouped with | EvalOutcome.ok (.atom 1) => true | _ => false)
 
 #guard sequenceValuePatternLiteralWrappedPairOpensLikeThePair
 
@@ -885,8 +885,8 @@ def sequenceValuePatternThreeItemValueReportsValueArity : Bool :=
   let hostGrouped := runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValuePairFirstAlg)] [
     .call (resolve "F") [.capture [.capture [.num 1, .num 2, .num 3]]]
   ]))
-  (match source with | Except.error err => innermostIsArityMismatch 2 3 err | _ => false) &&
-  (match hostGrouped with | Except.error err => innermostIsArityMismatch 2 3 err | _ => false)
+  (match source with | EvalOutcome.error err => innermostIsArityMismatch 2 3 err | _ => false) &&
+  (match hostGrouped with | EvalOutcome.error err => innermostIsArityMismatch 2 3 err | _ => false)
 
 #guard sequenceValuePatternThreeItemValueReportsValueArity
 
@@ -901,7 +901,7 @@ def sequenceValuePatternPropertyStoredWrappedPairOpensCanonically : Bool :=
   ] [
     .call (resolve "F") [.resolve "A"]
   ])) with
-  | Except.ok (.atom 1) => true
+  | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard sequenceValuePatternPropertyStoredWrappedPairOpensCanonically
@@ -923,8 +923,8 @@ def sequenceValuePatternWrappedPairWithFixedSuffixOpensLikeThePair : Bool :=
   let hostGrouped := runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValuePairFirstWithFixedSuffixAlg)] [
     .call (resolve "F") [.capture [.capture [.num 1, .num 2]], .num 3]
   ]))
-  (match source with | Except.ok (.atom 1) => true | _ => false) &&
-  (match hostGrouped with | Except.ok (.atom 1) => true | _ => false)
+  (match source with | EvalOutcome.ok (.atom 1) => true | _ => false) &&
+  (match hostGrouped with | EvalOutcome.ok (.atom 1) => true | _ => false)
 
 #guard sequenceValuePatternWrappedPairWithFixedSuffixOpensLikeThePair
 
@@ -946,8 +946,8 @@ def sequenceValuePatternSingleCaptureRejectsThePair : Bool :=
   let hostGrouped := runResult (.algorithmExpr (algPrivate [] [] [("F", oneElementListIdAlg)] [
     .call (resolve "F") [.capture [.capture [.num 1, .num 2]]]
   ]))
-  (match source with | Except.error err => innermostIsAnyTypeMismatch err | _ => false) &&
-  (match hostGrouped with | Except.error err => innermostIsAnyTypeMismatch err | _ => false)
+  (match source with | EvalOutcome.error err => innermostIsAnyTypeMismatch err | _ => false) &&
+  (match hostGrouped with | EvalOutcome.error err => innermostIsAnyTypeMismatch err | _ => false)
 
 #guard sequenceValuePatternSingleCaptureRejectsThePair
 
@@ -958,7 +958,7 @@ def sequenceValuePatternSingleCaptureBindsTheListElementAsCanonicalItem : Bool :
   match runResult (.algorithmExpr (algPrivate [] [] [("F", oneElementListIdAlg)] [
     .call (resolve "F") [.listLiteral [.capture [.num 1, .num 2]]]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]) => true
   | _ => false
 
 #guard sequenceValuePatternSingleCaptureBindsTheListElementAsCanonicalItem
@@ -975,7 +975,7 @@ def sequenceValuePatternSingleCaptureListElementCountsItems : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", sequenceValueSingleCaptureCountAlg)] [
     .call (resolve "F") [.listLiteral [.capture [.num 1, .num 2]]]
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceValuePatternSingleCaptureListElementCountsItems
@@ -1001,7 +1001,7 @@ def sequenceValuePatternOpensTheValueOfSpreadCapturesAndBlocks : Bool :=
     match runResult (.algorithmExpr (algPrivate [] []
         [("A", alg [] [] [] [.listLiteral [.listLiteral [.num 1, .num 2]]]), ("Q", sequenceCollector)]
         [.call (resolve "Q") [argument]])) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   let pairSum := algWithParameterPatterns [
     .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]
@@ -1011,12 +1011,12 @@ def sequenceValuePatternOpensTheValueOfSpreadCapturesAndBlocks : Bool :=
   let collected (argument : KatLang.Expr) : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] [("A", a), ("P", collector)]
       [.call (resolve "P") [argument]])) with
-    | Except.ok (.listValue [.atom 1, .atom 2]) => true
+    | EvalOutcome.ok (.listValue [.atom 1, .atom 2]) => true
     | _ => false
   let summed (argument : KatLang.Expr) : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] [("S", s), ("F", pairSum)]
       [.call (resolve "F") [argument]])) with
-    | Except.ok (.atom 3) => true
+    | EvalOutcome.ok (.atom 3) => true
     | _ => false
   collected (.capture [.sequenceSpread (.resolve "A")]) &&
   collected (.sequenceSpread (.resolve "A")) &&
@@ -1039,7 +1039,7 @@ def sequenceValuePatternTwoEmptySiblingItemsBindPositionally : Bool :=
       .capture [.emptySequence 0, .emptySequence 0]
     ]
   ])) with
-  | Except.ok (.sequenceValue []) => true
+  | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
 
 #guard sequenceValuePatternTwoEmptySiblingItemsBindPositionally
@@ -1100,7 +1100,7 @@ def sequenceValueCollectingIsNotTopLevelVariadic : Bool :=
       .call (resolve "F") [.num 1, .num 2, .num 3]
     ]))
   match sequenceValueCall, flatCall with
-  | Except.ok [2, 3], Except.error err => innermostIsArityMismatch 2 3 err
+  | EvalOutcome.ok [2, 3], EvalOutcome.error err => innermostIsArityMismatch 2 3 err
   | _, _ => false
 
 #guard sequenceValueCollectingIsNotTopLevelVariadic
@@ -1133,7 +1133,7 @@ def sequenceValueCollectingLoopStepSpreadGrowsHistoryFlat : Bool :=
       (.dotCall (.call (resolve "Step") [.capture [.num 1, .num 2], .num 2]) "repeat" (some [.num 2]))
       [.num 0]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 3, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3, .atom 4]) => true
   | _ => false
 
 #guard sequenceValueCollectingLoopStepSpreadGrowsHistoryFlat
@@ -1167,7 +1167,7 @@ def sequenceValueCollectingLoopStepWithSuffixInsideSequenceValuePreservesStateSh
       (.dotCall (.call (resolve "Step") [.capture [.num 1, .num 2], .num 3]) "repeat" (some [.num 2]))
       [.num 0]
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 3]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 3]) => true
   | _ => false
 
 #guard sequenceValueCollectingLoopStepWithSuffixInsideSequenceValuePreservesStateShape
@@ -1205,7 +1205,7 @@ def variadicLoopStepRepeatOneIterationCapturesStateItems : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicAppendNextAlg)] [
     .dotCall (.call (resolve "Step") [.num 1, .num 2, .num 4]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5]) => true
   | _ => false
 
 #guard variadicLoopStepRepeatOneIterationCapturesStateItems
@@ -1214,7 +1214,7 @@ def variadicLoopStepRepeatTwoIterationsKeepsExpandedState : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicAppendNextAlg)] [
     .dotCall (.call (resolve "Step") [.num 1, .num 2, .num 4]) "repeat" (some [.num 2])
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
   | _ => false
 
 #guard variadicLoopStepRepeatTwoIterationsKeepsExpandedState
@@ -1226,7 +1226,7 @@ def variadicLoopStepWhileUsesExpandedState : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicWhileAppendNextAlg)] [
     .dotCall (.call (resolve "Step") [.num 1, .num 2, .num 4]) "while" none
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5]) => true
   | _ => false
 
 #guard variadicLoopStepWhileUsesExpandedState
@@ -1244,7 +1244,7 @@ def variadicLoopStepWhileOneRowSlotIsNotAFlag : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicWhileOneRowAlg)] [
     .dotCall (.call (resolve "Step") [.num 1, .num 2, .num 4]) "while" none
   ])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsBooleanRequired "while continuation flag (the step's last output)"
         "a sequence value with 5 sequence elements: (1, 2, 4, 5, true)" err
   | _ => false
@@ -1258,7 +1258,7 @@ def sequenceBuiltinDotCallVariadicRepeatReceiverTakeUsesFinalStateSlots : Bool :
       "take"
       (some [.num 5])
   ])) with
-  | Except.ok [1, 2, 4, 5, 6] => true
+  | EvalOutcome.ok [1, 2, 4, 5, 6] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallVariadicRepeatReceiverTakeUsesFinalStateSlots
@@ -1297,7 +1297,7 @@ def variadicLoopStepCapturesExtraMiddleStateSlots : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicPrefixMiddleSuffixAlg)] [
     .dotCall (.call (resolve "Step") [.num 10, .num 20, .num 30, .num 40]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok [10, 2, 40] => true
+  | EvalOutcome.ok [10, 2, 40] => true
   | _ => false
 
 #guard variadicLoopStepCapturesExtraMiddleStateSlots
@@ -1307,7 +1307,7 @@ def variadicLoopStepExactStructuralCountBinds : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicPrefixMiddleSuffixAlg)] [
     .dotCall (.call (resolve "Step") [.num 10, .num 20, .num 30]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok [10, 1, 30] => true
+  | EvalOutcome.ok [10, 1, 30] => true
   | _ => false
 
 #guard variadicLoopStepExactStructuralCountBinds
@@ -1319,7 +1319,7 @@ def variadicLoopStepEmptyMiddleBindsEmptyList : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicPrefixMiddleSuffixAlg)] [
     .dotCall (.call (resolve "Step") [.num 10, .num 20]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok [10, 0, 20] => true
+  | EvalOutcome.ok [10, 0, 20] => true
   | _ => false
 
 #guard variadicLoopStepEmptyMiddleBindsEmptyList
@@ -1330,7 +1330,7 @@ def variadicLoopStepBelowFixedMinimumFails : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicPrefixMiddleSuffixAlg)] [
     .dotCall (.call (resolve "Step") [.num 10]) "repeat" (some [.num 1])
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false
 
 #guard variadicLoopStepBelowFixedMinimumFails
@@ -1344,7 +1344,7 @@ def variadicLoopStepExtraMiddleRepeatsTwice : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Step", loopVariadicPrefixMiddleSuffixIncrementAlg)] [
     .dotCall (.call (resolve "Step") [.num 0, .num 5, .num 5, .num 10]) "repeat" (some [.num 2])
   ])) with
-  | Except.ok [2, 5, 5, 12] => true
+  | EvalOutcome.ok [2, 5, 5, 12] => true
   | _ => false
 
 #guard variadicLoopStepExtraMiddleRepeatsTwice
@@ -1380,7 +1380,7 @@ def sequenceBuiltinDotCallRepeatReceiverTakeUsesFinalStateSlots : Bool :=
       "take"
       (some [.num 1])
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallRepeatReceiverTakeUsesFinalStateSlots
@@ -1392,7 +1392,7 @@ def sequenceBuiltinDotCallRepeatReceiverCountUsesFinalStateSlots : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallRepeatReceiverCountUsesFinalStateSlots
@@ -1404,7 +1404,7 @@ def sequenceBuiltinDotCallRepeatSequenceValueStateCountsOneItem : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallRepeatSequenceValueStateCountsOneItem
@@ -1416,7 +1416,7 @@ def sequenceBuiltinDotCallWhileReceiverTakeUsesFinalStateSlots : Bool :=
       "take"
       (some [.num 1])
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallWhileReceiverTakeUsesFinalStateSlots
@@ -1428,7 +1428,7 @@ def sequenceBuiltinDotCallWhileReceiverCountUsesFinalStateSlots : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [2] => true
+  | EvalOutcome.ok [2] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallWhileReceiverCountUsesFinalStateSlots
@@ -1440,7 +1440,7 @@ def sequenceBuiltinDotCallWhileSequenceValueStateCountsOneItem : Bool :=
       "count"
       none
   ])) with
-  | Except.ok [1] => true
+  | EvalOutcome.ok [1] => true
   | _ => false
 
 #guard sequenceBuiltinDotCallWhileSequenceValueStateCountsOneItem
@@ -1472,7 +1472,7 @@ def loopInitialManyExplicitArgsCreateManySlots : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopBoundaryPairStepAlg)] [
     .dotCall (.call (resolve "Step") [.num 1, .num 2]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.sequenceValue [.atom 2, .atom 3]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 2, .atom 3]) => true
   | _ => false
 
 #guard loopInitialManyExplicitArgsCreateManySlots
@@ -1485,7 +1485,7 @@ def loopInitialExplicitVariadicStepCapturesManySlots : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Step", loopBoundaryVariadicIdentityAlg)] [
     .dotCall (.call (resolve "Step") [.num 1, .num 2, .num 3]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.listValue [.atom 1, .atom 2, .atom 3]) => true
+  | EvalOutcome.ok (.listValue [.atom 1, .atom 2, .atom 3]) => true
   | _ => false
 
 #guard loopInitialExplicitVariadicStepCapturesManySlots
@@ -1497,7 +1497,7 @@ def loopInitialSequenceValuePropertyArgIsOneSlot : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [resolve "List"]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4]) => true
   | _ => false
 
 #guard loopInitialSequenceValuePropertyArgIsOneSlot
@@ -1509,7 +1509,7 @@ def loopInitialSequenceValueArgDoesNotSatisfyTwoOrdinaryParams : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [resolve "Pair"]) "repeat" (some [.num 1])
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false
 
 #guard loopInitialSequenceValueArgDoesNotSatisfyTwoOrdinaryParams
@@ -1521,7 +1521,7 @@ def loopInitialExplicitSelectionsSplitSequenceValueArg : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [.index (resolve "Pair") [.num 0], .index (resolve "Pair") [.num 1]]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.atom 3) => true
+  | EvalOutcome.ok (.atom 3) => true
   | _ => false
 
 #guard loopInitialExplicitSelectionsSplitSequenceValueArg
@@ -1533,7 +1533,7 @@ def loopInitialSequenceValueHistorySlotCanBePreservedAcrossRepeat : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [resolve "List"]) "repeat" (some [.num 2])
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
   | _ => false
 
 #guard loopInitialSequenceValueHistorySlotCanBePreservedAcrossRepeat
@@ -1545,7 +1545,7 @@ def loopInitialSpreadStepOutputStillBecomesNextStateSlots : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [resolve "List"]) "repeat" (some [.num 2])
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
   | _ => false
 
 #guard loopInitialSpreadStepOutputStillBecomesNextStateSlots
@@ -1557,7 +1557,7 @@ def loopInitialMultiOutputPropertyArgIsOneSlot : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [resolve "Values"]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.sequenceValue [.atom 1, .atom 2, .atom 4]) => true
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4]) => true
   | _ => false
 
 #guard loopInitialMultiOutputPropertyArgIsOneSlot
@@ -1572,7 +1572,7 @@ def loopInitialExplicitSelectionsSplitMultiOutputProperty : Bool :=
   ] [
     .dotCall (.call (resolve "Step") [.index (resolve "Values") [.num 0], .index (resolve "Values") [.num 1], .index (resolve "Values") [.num 2]]) "repeat" (some [.num 1])
   ])) with
-  | Except.ok (.listValue [.atom 1, .atom 2, .atom 4]) => true
+  | EvalOutcome.ok (.listValue [.atom 1, .atom 2, .atom 4]) => true
   | _ => false
 
 #guard loopInitialExplicitSelectionsSplitMultiOutputProperty
@@ -1599,7 +1599,7 @@ def deconstructionDirectItemSupply : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructSumAlg)] [
     .call (resolve "F") deconstructFiveItems
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard deconstructionDirectItemSupply
@@ -1611,7 +1611,7 @@ def deconstructionSingleGroupedArgumentRequiresSpread : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("A", deconstructFiveArg), ("F", deconstructSumAlg)] [
     .call (resolve "F") [resolve "A"]
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false
 
 #guard deconstructionSingleGroupedArgumentRequiresSpread
@@ -1621,7 +1621,7 @@ def deconstructionSpreadArgument : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("A", deconstructFiveArg), ("F", deconstructSumAlg)] [
     .call (resolve "F") [sequenceSpread (resolve "A")]
   ])) with
-  | Except.ok [15] => true
+  | EvalOutcome.ok [15] => true
   | _ => false
 
 #guard deconstructionSpreadArgument
@@ -1631,7 +1631,7 @@ def deconstructionEmptyRest : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructSumAlg)] [
     .call (resolve "F") [.num 1, .num 2]
   ])) with
-  | Except.ok [3] => true
+  | EvalOutcome.ok [3] => true
   | _ => false
 
 #guard deconstructionEmptyRest
@@ -1649,7 +1649,7 @@ def deconstructionMatchingAlgorithm : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructionMatchAlg)] [
     .call (resolve "F") [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6, .num 7]
   ])) with
-  | Except.ok [1, 2, 3, 6, 7] => true
+  | EvalOutcome.ok [1, 2, 3, 6, 7] => true
   | _ => false
 
 #guard deconstructionMatchingAlgorithm
@@ -1665,7 +1665,7 @@ def deconstructionScalarArgument : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructFirstTailAlg)] [
     .call (resolve "F") [.num 1]
   ])) with
-  | Except.ok [1, 0] => true
+  | EvalOutcome.ok [1, 0] => true
   | _ => false
 
 #guard deconstructionScalarArgument
@@ -1684,12 +1684,12 @@ def sequenceValuePatternScalarArgument : Bool :=
   (match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructSequenceValueFirstTailAlg)] [
     .call (resolve "F") [.num 1]
   ])) with
-  | Except.error err => innermostIsAnyTypeMismatch err
+  | EvalOutcome.error err => innermostIsAnyTypeMismatch err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructSequenceValueFirstTailAlg)] [
     .call (resolve "F") [.capture [.num 1, .num 2, .num 3]]
   ])) with
-  | Except.ok [1, 2] => true
+  | EvalOutcome.ok [1, 2] => true
   | _ => false)
 
 #guard sequenceValuePatternScalarArgument
@@ -1716,16 +1716,16 @@ def sequenceValueDeconstructionCallbackOnScalarBindsLikeCall : Bool :=
       sequenceItems [.num 1, .num 2, .num 3],
       .resolve "F"
     ])) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   (match runResult (program (.call (resolve "F") [.num 1])) with
-   | Except.error err => innermostIsAnyTypeMismatch err
+   | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   (match runResult (program (.call (resolve "map") [
       .listLiteral [.capture [.num 1, .num 2], .capture [.num 3, .num 4, .num 5]],
       .resolve "F"
     ])) with
-   | Except.ok (.listValue [
+   | EvalOutcome.ok (.listValue [
        .listValue [.atom 1, .atom 1],
        .listValue [.atom 3, .atom 2]]) => true
    | _ => false)
@@ -1762,7 +1762,7 @@ def deconstructionCallbackOnSequenceValueRows : Bool :=
   ] [
     .dotCall (resolve "Rows") "map" (some [resolve "F"])
   ])) with
-  | Except.error err => innermostIsArityMismatch 2 1 err
+  | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [
     ("Rows", deconstructionRowsAlg),
@@ -1770,7 +1770,7 @@ def deconstructionCallbackOnSequenceValueRows : Bool :=
   ] [
     .dotCall (resolve "Rows") "map" (some [resolve "G"])
   ])) with
-  | Except.ok [6, 15] => true
+  | EvalOutcome.ok [6, 15] => true
   | _ => false)
 
 #guard deconstructionCallbackOnSequenceValueRows
@@ -1791,25 +1791,25 @@ def restOnlyConsumesItemSupply : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] [("A", deconstructFiveArg), ("Sum", restOnlyCollectAlg)] [
       .call (resolve "Sum") [resolve "A"]
     ])) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   let spreadArg :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("A", deconstructFiveArg), ("Sum", restOnlyCollectAlg)] [
       .call (resolve "Sum") [sequenceSpread (resolve "A")]
     ])) with
-    | Except.ok [15] => true
+    | EvalOutcome.ok [15] => true
     | _ => false
   let multipleSlots :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("Sum", restOnlyCollectAlg)] [
       .call (resolve "Sum") [.num 1, .num 2, .num 3]
     ])) with
-    | Except.ok [6] => true
+    | EvalOutcome.ok [6] => true
     | _ => false
   let singleListArg :=
     match runResult (.algorithmExpr (algPrivate [] [] [("Sum", restOnlyCollectAlg)] [
       .call (resolve "Sum") [.listLiteral [.num 1, .num 2, .num 3]]
     ])) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   singleGroupedArg && spreadArg && multipleSlots && singleListArg
 
@@ -1829,7 +1829,7 @@ def restFunctionShapedArgumentReportsTypeMismatch : Bool :=
   ] [
     .call (resolve "G") [resolve "sum"]
   ])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch 1 0 err
   | _ => false
 
@@ -1844,7 +1844,7 @@ def restErroredValuePropertyArgumentSurfacesRealError : Bool :=
   ] [
     .call (resolve "G") [resolve "Bad"]
   ])) with
-  | Except.error err => innermostIsDivByZero err
+  | EvalOutcome.error err => innermostIsDivByZero err
   | _ => false
 
 #guard restErroredValuePropertyArgumentSurfacesRealError
@@ -1866,7 +1866,7 @@ def restErroredCollectingOnlyArgumentSurfacesRealError : Bool :=
   ] [
     .call (resolve "G") [resolve "Bad"]
   ])) with
-  | Except.error err => innermostIsDivByZero err
+  | EvalOutcome.error err => innermostIsDivByZero err
   | _ => false
 
 #guard restErroredCollectingOnlyArgumentSurfacesRealError
@@ -1882,7 +1882,7 @@ def restRequiringCallableArgumentReportsTypeMismatch : Bool :=
   ] [
     .call (resolve "G") [resolve "Inc"]
   ])) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       innermostIsArityMismatch 1 0 err
   | _ => false
 
@@ -1898,7 +1898,7 @@ def mixedVariadicPlainSequenceArgumentPreservesBoundary : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.num 1, .num 2]), ("G", mixedVariadicBoundaryAlg)] [
     .call (resolve "G") [resolve "A"]
   ])) with
-  | Except.ok [2, 0] => true
+  | EvalOutcome.ok [2, 0] => true
   | _ => false
 
 #guard mixedVariadicPlainSequenceArgumentPreservesBoundary
@@ -1907,7 +1907,7 @@ def mixedVariadicExplicitSpreadOpensSequenceArgument : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.num 1, .num 2]), ("G", mixedVariadicBoundaryAlg)] [
     .call (resolve "G") [sequenceSpread (resolve "A")]
   ])) with
-  | Except.ok [1, 1] => true
+  | EvalOutcome.ok [1, 1] => true
   | _ => false
 
 #guard mixedVariadicExplicitSpreadOpensSequenceArgument
@@ -1928,13 +1928,13 @@ def restOnlyLoneSequenceIsOneArgument : Bool :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("A", deconstructFiveArg), ("G", itemSupplySumAlg)] [
       .call (resolve "G") args
     ])) with
-    | Except.ok [15] => true
+    | EvalOutcome.ok [15] => true
     | _ => false
   let elementFails (args : List KatLang.Expr) : Bool :=
     match runResult (.algorithmExpr (algPrivate [] [] [("A", deconstructFiveArg), ("G", itemSupplySumAlg)] [
       .call (resolve "G") args
     ])) with
-    | Except.error err => innermostIsAnyTypeMismatch err
+    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
     | _ => false
   elementFails [resolve "A"]
     && sumsTo15 [sequenceSpread (resolve "A")]
@@ -1951,7 +1951,7 @@ def restOnlyEmptyCallSumsToZero : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("G", itemSupplySumAlg)] [
     .call (resolve "G") []
   ])) with
-  | Except.ok [0] => true
+  | EvalOutcome.ok [0] => true
   | _ => false
 
 #guard restOnlyEmptyCallSumsToZero
@@ -1973,11 +1973,11 @@ def restOnlyPreservesSiblingGroupedValues : Bool :=
     ] [ .call (resolve "G") argExprs ]
   let preserved :=
     match runFlat (.algorithmExpr (twoItemRoot [resolve "A", resolve "B"])) with
-    | Except.ok [2] => true
+    | EvalOutcome.ok [2] => true
     | _ => false
   let opened :=
     match runFlat (.algorithmExpr (twoItemRoot [sequenceSpread (resolve "A"), sequenceSpread (resolve "B")])) with
-    | Except.ok [4] => true
+    | EvalOutcome.ok [4] => true
     | _ => false
   preserved && opened
 
@@ -2001,13 +2001,13 @@ def repeatedSingletonBoundaryDoesNotImplicitlyOpenCallArgument : Bool :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructSumAlg)] [
       .call (resolve "F") [nestedSingletonFive]
     ])) with
-    | Except.error err => innermostIsArityMismatch 2 1 err
+    | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
     | _ => false
   let spreadMixed :=
     match runFlat (.algorithmExpr (algPrivate [] [] [("F", deconstructSumAlg)] [
       .call (resolve "F") [sequenceSpread nestedSingletonFive]
     ])) with
-    | Except.ok [15] => true
+    | EvalOutcome.ok [15] => true
     | _ => false
   plainMixed && spreadMixed
 

@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -70,7 +70,7 @@ def chainsCompareAdjacentPairs : Bool :=
 def emptyChainIsTrue : Bool :=
   evaluatesToBool (.comparison (.num 7) []) true &&
   (match runResult (.comparison (.compare .lt (.num 1) (.boolLiteral true)) []) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `<` expects numeric scalar operands, but the right operand was a Boolean value: true" err
    | _ => false)
@@ -82,18 +82,18 @@ def emptyChainIsTrue : Bool :=
 -- reported against THAT link, `2 < true`, never against the whole chain.
 def falseLinkNeverShortCircuits : Bool :=
   (match runResult (chain (.num 3) [(.lt, .num 2), (.lt, .boolLiteral true)]) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `2 < true`" err &&
        innermostIsTypeMismatch
          "operator `<` expects numeric scalar operands, but the right operand was a Boolean value: true" err
    | _ => false) &&
   -- a later operand's evaluation error is reported after an earlier false link
   (match runResult (chain (.num 3) [(.lt, .num 2), (.lt, .binary .div (.num 1) (.num 0))]) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false) &&
   -- the same holds when the false link is followed by a string rejection
   (match runResult (chain (.num 3) [(.lt, .num 2), (.lt, .stringLiteral "s")]) with
-   | Except.error err => innermostIsTypeMismatch "Cannot apply operator to string and non-string operands" err
+   | EvalOutcome.error err => innermostIsTypeMismatch "Cannot apply operator to string and non-string operands" err
    | _ => false)
 
 #guard falseLinkNeverShortCircuits
@@ -104,18 +104,18 @@ def falseLinkNeverShortCircuits : Bool :=
 def errorsTerminateTheChain : Bool :=
   -- operand error before a later invalid link: the division error wins
   (match runResult (chain (.binary .div (.num 1) (.num 0)) [(.lt, .num 2), (.lt, .boolLiteral true)]) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false) &&
   -- link error before a later invalid link: the FIRST link's rejection wins
   (match runResult (chain (.num 1) [(.lt, .boolLiteral true), (.lt, .stringLiteral "s")]) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `1 < true`" err &&
        innermostIsTypeMismatch
          "operator `<` expects numeric scalar operands, but the right operand was a Boolean value: true" err
    | _ => false) &&
   -- a link error's context names the two ADJACENT operands (here the middle pair)
   (match runResult (chain (.num 1) [(.lt, .num 2), (.gt, .boolLiteral false), (.lt, .num 9)]) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `2 > false`" err &&
        innermostIsTypeMismatch
          "operator `>` expects numeric scalar operands, but the right operand was a Boolean value: false" err
@@ -136,7 +136,7 @@ def middleOperandIsEvaluatedOnce : Bool :=
     .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2])] [body])
   let contextsAfter (body : KatLang.Expr) : Option (Result × Nat) :=
     match KatLang.runResultWithState (program body) with
-    | Except.ok (value, state) => some (value, state.nextBindingContext)
+    | EvalOutcome.ok (value, state) => some (value, state.nextBindingContext)
     | _ => none
   match contextsAfter (.compare .eq (.call (resolve "A") []) (.num 2)),
         contextsAfter (chain (.num 1) [(.lt, .call (resolve "A") []), (.lt, .num 3)]),
@@ -154,14 +154,14 @@ def operandsEvaluateLeftToRightIncrementally : Bool :=
   -- the first operand's error (div0) wins over the second operand's DIFFERENT error
   -- (the string negation), so the first operand was evaluated first
   (match runResult (chain (.binary .div (.num 1) (.num 0)) [(.lt, .unary .minus (.stringLiteral "s"))]) with
-   | Except.error err => innermostIsDivByZero err
+   | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false) &&
   -- and the mirror image: a failing second operand surfaces after a fine first one
   (match runResult (chain (.num 1) [(.lt, .unary .minus (.stringLiteral "s"))]) with
-   | Except.error err => innermostIsTypeMismatch "operator `-` expects a numeric scalar operand, but the operand was a string: 's'" err
+   | EvalOutcome.error err => innermostIsTypeMismatch "operator `-` expects a numeric scalar operand, but the operand was a string: 's'" err
    | _ => false) &&
   (match runResult (chain (.num 1) [(.lt, .boolLiteral true), (.lt, .binary .div (.num 1) (.num 0))]) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        innermostIsTypeMismatch
          "operator `<` expects numeric scalar operands, but the right operand was a Boolean value: true" err
    | _ => false)
@@ -183,13 +183,13 @@ def chainsAreOrdinaryBooleanValues : Bool :=
   evaluatesToBool (.compare .eq (.compare .lt (.num 1) (.num 2)) (.compare .lt (.num 3) (.num 4))) true &&
   -- 1 < (2 == 2) orders a number against a Boolean: the ordering rejection
   (match runResult (.compare .lt (.num 1) (.compare .eq (.num 2) (.num 2))) with
-   | Except.error err =>
+   | EvalOutcome.error err =>
        hasContext "while evaluating `1 < (2 == 2)`" err &&
        innermostIsTypeMismatch
          "operator `<` expects numeric scalar operands, but the right operand was a Boolean value: true" err
    | _ => false) &&
   (match runFlat (.call (resolve "if") [chain (.num 1) [(.lt, .num 2), (.lt, .num 3)], .num 7, .num 9]) with
-   | Except.ok [7] => true
+   | EvalOutcome.ok [7] => true
    | _ => false)
 
 #guard chainsAreOrdinaryBooleanValues
@@ -198,7 +198,7 @@ def chainsAreOrdinaryBooleanValues : Bool :=
 -- chain, and a chain emits exactly one value.
 def chainCountedParity : Bool :=
   match runCountedProgram (.algorithmExpr (alg [] [] [] [chain (.num 1) [(.lt, .num 2), (.eq, .num 2)]])) with
-  | Except.ok (.bool true, 1) => true
+  | EvalOutcome.ok (.bool true, 1) => true
   | _ => false
 
 #guard chainCountedParity

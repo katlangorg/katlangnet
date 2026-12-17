@@ -93,7 +93,6 @@ theorem passes_iff (a : Algorithm) : Passes a ↔ ActivatedBody.admissionError? 
     | some e =>
       rw [hd] at h₁
       simp at h₁
-      cases h₁
   · intro h s
     rw [check_runState, h]
 
@@ -108,7 +107,6 @@ theorem fails_iff (a : Algorithm) (e : Error) :
     | none =>
       rw [hd] at h₁
       simp at h₁
-      cases h₁
     | some e' =>
       rw [hd] at h₁
       simp at h₁
@@ -193,24 +191,6 @@ theorem admissionError?_kinds (a : Algorithm) (e : Error) (h : ActivatedBody.adm
     exact .inl ⟨p, opens, bs, d, rfl, h ▸ hc⟩
   | builtin _ => exact nomatch h
   | alias p opens pr t d r => exact nomatch h
-
-/-- The decision never refuses with the R7 incomplete outcome. -/
-theorem admissionError?_ne_fuelExhausted (a : Algorithm) (e : Error)
-    (h : ActivatedBody.admissionError? a = some e) : e ≠ .fuelExhausted := by
-  rcases admissionError?_kinds a e h with ⟨p, opens, bs, d, rfl, hc⟩ | ⟨_, rfl⟩
-  · unfold conditionalValueAccessError? at hc
-    cases hf : flatBinderUserEquivalent? (.conditional p opens bs d) with
-    | some simple =>
-      rw [hf] at hc
-      injection hc with hc
-      rw [← hc]
-      nofun
-    | none =>
-      rw [hf] at hc
-      injection hc with hc
-      rw [← hc]
-      nofun
-  · nofun
 
 /-! ## 3. Where the check happens -/
 
@@ -300,9 +280,9 @@ theorem property_read_binds_first (rec : EvalRec) (p : Option ScopeCtx) (head : 
 
 /-- A step that fails with an ordinary error at `s` fails so at the next fuel, from `s`. -/
 private theorem fuel_of_step (c : EvalCall) (n : Nat) (s : EvalState) (e : Error)
-    (he : e ≠ .fuelExhausted) (hstep : (evalStep (evalFuel n) c).runState s = (.error e, s)) :
+    (hstep : (evalStep (evalFuel n) c).runState s = (.error e, s)) :
     (evalFuel (n + 1) c).runState s = (.error e, s) := by
-  rw [evalFuel_succ, normalize_of_complete _ s (by rw [hstep]; intro h'; apply he; injection h'),
+  rw [evalFuel_succ, normalize_of_complete _ s (by rw [hstep]; nofun),
     hstep]
 
 /-- **FUEL.** The check is part of the reader's own evaluator step and takes no fuel of its own: at
@@ -314,12 +294,11 @@ theorem fuel_readers_refuse (n : Nat) (a : Algorithm) (ha : NotBuiltin a) (e : E
     (evalFuel (n + 1) (.evalExplicitSequenceValueItems a ctx env)).runState s = (.error e, s) ∧
     (evalFuel (n + 1) (.evalAlgOutputSlots a ctx env)).runState s = (.error e, s) ∧
     (evalFuel (n + 1) (.whileVerdictSlots a ctx env)).runState s = (.error e, s) := by
-  have he := admissionError?_ne_fuelExhausted a e h
   obtain ⟨h₁, h₂, h₃, h₄⟩ := readers_refuse (evalFuel n) a ha e h ctx env s
-  exact ⟨fuel_of_step (.evalAlgOutputPreparedCore a ctx env) n s e he h₁,
-    fuel_of_step (.evalExplicitSequenceValueItems a ctx env) n s e he h₂,
-    fuel_of_step (.evalAlgOutputSlots a ctx env) n s e he h₃,
-    fuel_of_step (.whileVerdictSlots a ctx env) n s e he h₄⟩
+  exact ⟨fuel_of_step (.evalAlgOutputPreparedCore a ctx env) n s e h₁,
+    fuel_of_step (.evalExplicitSequenceValueItems a ctx env) n s e h₂,
+    fuel_of_step (.evalAlgOutputSlots a ctx env) n s e h₃,
+    fuel_of_step (.whileVerdictSlots a ctx env) n s e h₄⟩
 
 /-- **At production**, from every entry state and without a completion premise: the refusal, the
     state unchanged, at all four readers. -/
@@ -329,15 +308,14 @@ theorem production_readers_refuse (a : Algorithm) (ha : NotBuiltin a) (e : Error
     (evalExplicitSequenceValueItems a ctx env).runState s = (.error e, s) ∧
     (evalAlgOutputSlots a ctx env).runState s = (.error e, s) ∧
     (whileVerdictSlots a ctx env).runState s = (.error e, s) := by
-  have he := admissionError?_ne_fuelExhausted a e h
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact production_of_answer_free (.evalAlgOutputPreparedCore a ctx env) s _
-      (fun rec => (readers_refuse rec a ha e h ctx env s).1) (by intro h'; apply he; injection h')
+      (fun rec => (readers_refuse rec a ha e h ctx env s).1) (by nofun)
   · exact production_of_answer_free (.evalExplicitSequenceValueItems a ctx env) s _
-      (fun rec => (readers_refuse rec a ha e h ctx env s).2.1) (by intro h'; apply he; injection h')
+      (fun rec => (readers_refuse rec a ha e h ctx env s).2.1) (by nofun)
   · exact production_of_answer_free (.evalAlgOutputSlots a ctx env) s _
-      (fun rec => (readers_refuse rec a ha e h ctx env s).2.2.1) (by intro h'; apply he; injection h')
+      (fun rec => (readers_refuse rec a ha e h ctx env s).2.2.1) (by nofun)
   · exact production_of_answer_free (.whileVerdictSlots a ctx env) s _
-      (fun rec => (readers_refuse rec a ha e h ctx env s).2.2.2) (by intro h'; apply he; injection h')
+      (fun rec => (readers_refuse rec a ha e h ctx env s).2.2.2) (by nofun)
 
 end KatLang.BodyAdmissionDecision

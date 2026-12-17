@@ -129,7 +129,7 @@ theorem bodyKeeps_demand_refuted (Q : EvalCall → Prop) (hQ : Q (.demandNeedRec
   have recorded : (run.2.needs[0]?).bind NeedCell.callee = some 1 := rfl
   intro keep
   have hk := keep recErr (fun _ _ _ hs _ => hs) _ hQ demandState demandState_framed
-  have complete : run.1 ≠ .error .fuelExhausted := by
+  have complete : run.1 ≠ .incomplete := by
     intro he
     rw [he] at ordinary
     cases ordinary

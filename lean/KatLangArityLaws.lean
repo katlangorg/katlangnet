@@ -1271,12 +1271,9 @@ theorem resolveOpen_opens_the_target_structure (e : Expr) (ctx : EvalCtx) (a pro
     (hb : provider.isBuiltin = false) (hr : provider.requiresArguments = false) :
     (resolveOpen e ctx).runState state = (.ok provider, state'') := by
   rw [resolveOpen]
-  show ((resolveAlgForOpen e ctx).runState >>= fun a => _) state = _
-  simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rw [h]
-  show ((openStructure (openStructureFuel a) ctx a).runState >>= fun p => _) state' = _
-  simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rw [hs]
+  rw [EvalM.bind_runState, h]
+  dsimp only
+  rw [EvalM.bind_runState, hs]
   simp [hb, hr]
   rfl
 
@@ -1521,7 +1518,7 @@ relation of `first` to the selection core itself is `first_is_selection_at_zero`
 is subsumed by `first_is_select_zero_total`.) -/
 theorem first_is_select_zero (x : Result) (xs : List Result) (s : EvalState) :
     (evalFirstCounted (x :: xs)).run s
-      = (Except.ok ((x, Result.valueCount x), s) : Except Error (CountedResult × EvalState))
+      = (.ok ((x, Result.valueCount x), s) : EvalOutcome (CountedResult × EvalState))
     ∧ Result.select? (Result.sequenceValue (x :: xs)) 0 = some x := by
   constructor
   · rfl
@@ -1532,7 +1529,7 @@ theorem first_is_select_zero (x : Result) (xs : List Result) (s : EvalState) :
 relation to the selection core is `last_is_selection_at_count_minus_one`). -/
 theorem last_is_select_last (x : Result) (xs : List Result) (s : EvalState) :
     (evalLastCounted (xs ++ [x])).run s
-      = (Except.ok ((x, Result.valueCount x), s) : Except Error (CountedResult × EvalState))
+      = (.ok ((x, Result.valueCount x), s) : EvalOutcome (CountedResult × EvalState))
     ∧ Result.select? (Result.sequenceValue (xs ++ [x])) xs.length = some x := by
   constructor
   · simp only [evalLastCounted, List.getLast?_concat]
@@ -1548,11 +1545,11 @@ for the prepared input, `first_arm` / `last_arm` for the dispatch; that the bind
 input before the dispatch is the body `EvalBody.bindSequenceBuiltinArguments`, run by CoreTests
 `ErrorTaxonomy`). -/
 theorem first_empty_is_badIndex (s : EvalState) :
-    (evalFirstCounted []).run s = (Except.error Error.badIndex : Except Error (CountedResult × EvalState)) := rfl
+    (evalFirstCounted []).run s = (.error Error.badIndex : EvalOutcome (CountedResult × EvalState)) := rfl
 
 /-- The `last` twin of `first_empty_is_badIndex`. -/
 theorem last_empty_is_badIndex (s : EvalState) :
-    (evalLastCounted []).run s = (Except.error Error.badIndex : Except Error (CountedResult × EvalState)) := rfl
+    (evalLastCounted []).run s = (.error Error.badIndex : EvalOutcome (CountedResult × EvalState)) := rfl
 
 /-- SEQ-04 made TOTAL (Q-27, decided 2026-10-05), at the helper level: over EVERY collection
 view, the empty one included, `evalFirstCounted` is `select?` at position 0 under the same value
@@ -1562,9 +1559,9 @@ boundary, or the `badIndex` that `selectPosition` reports when `select?` names n
 theorem first_is_select_zero_total (items : List Result) (s : EvalState) :
     (evalFirstCounted items).run s
       = (match Result.select? (Result.sequenceValue items) 0 with
-          | some x => Except.ok ((x, Result.valueCount x), s)
-          | none => Except.error Error.badIndex
-          : Except Error (CountedResult × EvalState)) := by
+          | some x => .ok ((x, Result.valueCount x), s)
+          | none => .error Error.badIndex
+          : EvalOutcome (CountedResult × EvalState)) := by
   cases items with
   | nil => rfl
   | cons x xs => simp [evalFirstCounted, Result.select?, Result.projectionItems]; rfl
@@ -1575,11 +1572,11 @@ otherwise `select?` at the last position under the same value boundary. The rela
 selection core is `last_is_selection_at_count_minus_one`. -/
 theorem last_is_select_last_total (items : List Result) (s : EvalState) :
     (evalLastCounted items).run s
-      = (if items.length = 0 then Except.error Error.badIndex
+      = (if items.length = 0 then .error Error.badIndex
          else match Result.select? (Result.sequenceValue items) (items.length - 1) with
-          | some x => Except.ok ((x, Result.valueCount x), s)
-          | none => Except.error Error.badIndex
-          : Except Error (CountedResult × EvalState)) := by
+          | some x => .ok ((x, Result.valueCount x), s)
+          | none => .error Error.badIndex
+          : EvalOutcome (CountedResult × EvalState)) := by
   cases items with
   | nil => rfl
   | cons x xs =>
@@ -1607,10 +1604,10 @@ slots call (`expectPreparedSequenceBuiltinAlgorithmSuffixArg`, the `while`/`repe
 callable). -/
 theorem invoking_slot_without_callable_is_notAnAlgorithm (role : String) (s : EvalState) :
     (projectInvokingSlot role none).run s
-      = (Except.error (Error.notAnAlgorithm role) : Except Error (Algorithm × EvalState)) := rfl
+      = (.error (Error.notAnAlgorithm role) : EvalOutcome (Algorithm × EvalState)) := rfl
 
 theorem invoking_slot_with_callable_is_that_callable (role : String) (a : Algorithm) (s : EvalState) :
-    (projectInvokingSlot role (some a)).run s = (Except.ok (a, s) : Except Error (Algorithm × EvalState)) := rfl
+    (projectInvokingSlot role (some a)).run s = (.ok (a, s) : EvalOutcome (Algorithm × EvalState)) := rfl
 
 /-- Q-06's shared diagnostic vocabulary: a reducer role is distinct from the
 per-invocation "reduce step" frame. Pin the concrete roles, since the generic
@@ -1871,14 +1868,16 @@ supplied order, from the state its predecessor left, then validated and its posi
 once; the first failure — of a demand, a validation or a read — ends the run with that error and
 state. -/
 def selectManyTrace {α : Type} (demand : α → EvalM Result) (atIndex : Nat → EvalM Result) :
-    List α → EvalState → Except Error (List Result) × EvalState
+    List α → EvalState → EvalOutcome (List Result) × EvalState
   | [], state => (.ok [], state)
   | cell :: rest, state =>
       match (demand cell).runState state with
       | (.error err, state') => (.error err, state')
+      | (.incomplete, state') => (.incomplete, state')
       | (.ok value, state') =>
           match (selectorIndex value >>= atIndex).runState state' with
           | (.error err, state'') => (.error err, state'')
+          | (.incomplete, state'') => (.incomplete, state'')
           | (.ok selected, state'') =>
               let tail := selectManyTrace demand atIndex rest state''
               (tail.1.map (selected :: ·), tail.2)
@@ -1909,6 +1908,14 @@ theorem selectMany_runs_as_its_trace {α : Type} (demand : α → EvalM Result)
                       rw [selectMany_successful_selector_continues demand atIndex cell rest value
                         selected state state' state'' hd hp, ih]
                       simp [selectManyTrace, hd, hp]
+                  | incomplete =>
+                      rw [selectMany, EvalM.bind_runState, hd]
+                      dsimp only
+                      rw [← EvalM.bind_assoc, EvalM.bind_runState, hp]
+                      simp [selectManyTrace, hd, hp]
+          | incomplete =>
+              rw [selectMany, EvalM.bind_runState, hd]
+              simp [selectManyTrace, hd]
 
 private theorem selectMany_trace_stops_at_a_failing_prefix {α : Type} (demand : α → EvalM Result)
     (atIndex : Nat → EvalM Result) (cells rest : List α) (state : EvalState) (err : Error)
@@ -1935,11 +1942,14 @@ private theorem selectMany_trace_stops_at_a_failing_prefix {α : Type} (demand :
                           rw [ht] at hfail
                           cases tr with
                           | error e =>
-                              simp [Except.map] at hfail
+                              simp [EvalOutcome.map] at hfail
                               obtain ⟨rfl, rfl⟩ := hfail
                               rw [ih state'' ht]
                               rfl
-                          | ok vs => simp [Except.map] at hfail
+                          | ok vs => simp [EvalOutcome.map] at hfail
+                          | incomplete => simp [EvalOutcome.map] at hfail
+                  | incomplete => simp [hp] at hfail
+          | incomplete => simp [hd] at hfail
 
 /-- LATER SELECTORS ARE NOT DEMANDED AFTER A FAILURE: once a run of supplied selectors fails,
 appending further selectors changes nothing — the run's error AND its final state are exactly
@@ -2006,7 +2016,7 @@ theorem selectWith_successful_selector_continues {α : Type} (demand : α → Ev
 supplied order, from the state its predecessor left, and its position selected at once; the first
 failure — of a demand or of a position — ends the run with that error and state. -/
 def selectionTrace {α : Type} (demand : α → EvalM Result) (receiver : Result) :
-    List α → EvalState → Except Error (List Result) × EvalState :=
+    List α → EvalState → EvalOutcome (List Result) × EvalState :=
   selectManyTrace demand (selectAt receiver)
 
 /-- LEFT TO RIGHT, EACH SELECTOR ONCE, FIRST FAILURE STOPS: running the selection core
@@ -2090,9 +2100,7 @@ theorem select_is_a_value_boundary {α : Type} (demand : α → EvalM Result)
       = (.ok (reCountValueBoundary (selected, n)), s') := by
   have hp := selectPosition_selects_a_named_position receiver i selected hi h s'
   have hrun := selectWith_successful_selector_continues demand receiver cell [] (.atom i) selected s s' s' hd hp
-  show ((selectWith demand receiver [cell]).runState >>= fun a => _) s = _
-  simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rw [hrun]
+  rw [EvalM.bind_runState, hrun]
   rfl
 
 /-- BRACKETS SOLVE THE INVOCATION AMBIGUITY; THEY DO NOT REMOVE THE ORDINARY
@@ -2114,7 +2122,8 @@ theorem selectionOf_single (receiver selector : Result) (s : EvalState) :
     (selectionOf receiver [selector]).runState s
       = match (selectPosition receiver selector).runState s with
         | (.ok selected, s') => (.ok (selectionResult [selected]), s')
-        | (.error e, s') => (.error e, s') := by
+        | (.error e, s') => (.error e, s')
+        | (.incomplete, s') => (.incomplete, s') := by
   unfold selectionOf
   rw [EvalM.bind_runState]
   cases h : (selectPosition receiver selector).runState s with
@@ -2125,6 +2134,11 @@ theorem selectionOf_single (receiver selector : Result) (s : EvalState) :
           rfl
       | error e =>
           rw [selectWith_failing_position_ends_it _ receiver selector [] selector e s s s' rfl h]
+      | incomplete =>
+          rw [selectWith_runs_as_its_trace]
+          have h' : (selectorIndex selector >>= selectAt receiver).runState s = (.incomplete, s') := h
+          have hd : (pure selector : EvalM Result).runState s = (.ok selector, s) := rfl
+          simp [selectionTrace, selectManyTrace, hd, h']
 
 /-- `first(v) ≡ v[0]` for EVERY evaluated receiver value `v` — a scalar, a string
 (`''` included), a sequence, a list, empty or not — at the level of the helpers: the `first`

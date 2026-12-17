@@ -146,7 +146,7 @@ theorem okSat_of_approx {α : Type} {P : α → Prop} {m m' : EvalM α} (hle : E
     OkSat P m := by
   intro s a t hrun
   rcases hle s with hi | he
-  · rw [show m.runState s = (.error .fuelExhausted, {}) from hi] at hrun
+  · rw [show m.runState s = (.incomplete, {}) from hi] at hrun
     cases hrun
   · exact h s a t (he ▸ hrun)
 

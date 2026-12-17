@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure)
+open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 
 --------------------------------------------------------------------------------
 -- callable signature validation tests
@@ -11,7 +11,7 @@ open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateP
 def callableSignatureValidates (signature : KatLang.CallableSignature) : Bool :=
   match KatLang.CallableSignature.validate signature with
   | .ok () => true
-  | .error _ => false
+  | _ => false
 
 def callableSignatureValidationRejectsMultipleCollecting : Bool :=
   let signature : KatLang.CallableSignature := {
@@ -94,7 +94,7 @@ def receiver1 : Algorithm :=
 
 def test1 : Bool :=
   match runFlat (.dotCall (.algorithmExpr receiver1) "X" none) with
-  | Except.ok [42] => true
+  | EvalOutcome.ok [42] => true
   | _ => false
 
 #guard test1
@@ -108,8 +108,8 @@ def receiver2 : Algorithm :=
 
 def test2a : Bool :=
   match runResult (.dotCall (.algorithmExpr receiver2) "F" none) with
-  | Except.error err => innermostIsArityMismatch 1 0 err   -- F expects 1 arg, got 0
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 1 0 err   -- F expects 1 arg, got 0
+  | _ => false
 
 #guard test2a
 -- EXPECTED: Except.error (arityMismatch 1 0)
@@ -119,7 +119,7 @@ def test2a : Bool :=
 -- a.F(10) where F(x) = x + 1 → 11
 def test2b : Bool :=
   match runFlat (.dotCall (.algorithmExpr receiver2) "F" (some [.num 10])) with
-  | Except.ok [11] => true
+  | EvalOutcome.ok [11] => true
   | _ => false
 
 #guard test2b
@@ -132,10 +132,10 @@ def receiver2c : Algorithm :=
 
 def test2c : Bool :=
   match runResult (.algorithmExpr receiver2c) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating property A" err
       && innermostIsArityMismatch 1 0 err
-  | Except.ok _ => false
+  | _ => false
 
 #guard test2c
 -- EXPECTED: Except.error (withContext "while evaluating property A" (arityMismatch 1 0))
@@ -154,7 +154,7 @@ def directCallRoot : Algorithm :=
 
 def directCallWorks : Bool :=
   match runFlat (.algorithmExpr directCallRoot) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard directCallWorks
@@ -166,10 +166,10 @@ def directCallArityRoot : Algorithm :=
 
 def directCallUsesOwnArity : Bool :=
   match runResult (.algorithmExpr directCallArityRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating call to Algo" err
       && innermostIsArityMismatch 1 0 err
-  | Except.ok _ => false
+  | _ => false
 
 #guard directCallUsesOwnArity
 
@@ -183,7 +183,7 @@ def zeroArgOutputCallRoot : Algorithm :=
 
 def zeroArgOutputCallWorks : Bool :=
   match runFlat (.algorithmExpr zeroArgOutputCallRoot) with
-  | Except.ok [5] => true
+  | EvalOutcome.ok [5] => true
   | _ => false
 
 #guard zeroArgOutputCallWorks
@@ -195,8 +195,8 @@ def zeroArgOutputRejectsExtraArgsRoot : Algorithm :=
 
 def zeroArgOutputRejectsExtraArgs : Bool :=
   match runResult (.algorithmExpr zeroArgOutputRejectsExtraArgsRoot) with
-  | Except.error err => innermostIsArityMismatch 0 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
+  | _ => false
 
 #guard zeroArgOutputRejectsExtraArgs
 
@@ -207,7 +207,7 @@ def zeroArgPropertyCacheCountedOutputRoot : Algorithm :=
 
 def zeroArgPropertyCachePreservesCountedOutput : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgPropertyCacheCountedOutputRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 1, Result.atom 2], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 1, Result.atom 2], state) =>
       match state.zeroArgPropertyCache with
       | [(_, (Result.sequenceValue [Result.atom 1, Result.atom 2], 2))] => true
       | _ => false
@@ -225,7 +225,7 @@ def zeroArgPropertyAndExplicitCallRoot : Algorithm :=
 
 def zeroArgPropertyAndExplicitCallStillEvaluate : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgPropertyAndExplicitCallRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
       state.zeroArgPropertyCache.length == 1
   | _ => false
 
@@ -244,7 +244,7 @@ def zeroArgOuterFreshNestedPropertyStyleRoot : Algorithm :=
 -- emitted rows, never the call's re-counted one value (CACHE-PUB-1; formerly B() populated nothing).
 def zeroArgOuterFreshCallKeepsNestedPropertyStyleCache : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgOuterFreshNestedPropertyStyleRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
       match state.zeroArgPropertyCache with
       | [(keyA, (Result.atom 3, 1)), (keyB, (Result.sequenceValue [Result.atom 3, Result.atom 3], 2))] =>
           keyA.propertyName == "A" && keyA.accessKind == .lexical && keyB.propertyName == "B"
@@ -262,7 +262,7 @@ def zeroArgStructuralPropertyCacheRoot : Algorithm :=
 
 def zeroArgStructuralPropertyAccessUsesCache : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgStructuralPropertyCacheRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 4, Result.atom 4], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 4, Result.atom 4], state) =>
       match state.zeroArgPropertyCache with
       | [(key, (Result.atom 4, 1))] =>
           key.propertyName == "A" && key.accessKind == .lexical
@@ -279,7 +279,7 @@ def zeroArgBuiltinPropertyCacheRoot : Algorithm :=
 
 def zeroArgBuiltinPropertyAccessUsesCache : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgBuiltinPropertyCacheRoot) with
-  | Except.ok (_, state) =>
+  | EvalOutcome.ok (_, state) =>
       match state.zeroArgPropertyCache with
       | [(key, (Result.sequenceValue [], _))] =>
           key.propertyName == "E" && key.accessKind == .lexical
@@ -303,7 +303,7 @@ def zeroArgExplicitNestedFreshCallsRoot : Algorithm :=
 -- second leaves it unchanged; `C()` establishes C's (CACHE-PUB-1; formerly the cache stayed empty).
 def zeroArgExplicitNestedCallsBypassDirectCache : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgExplicitNestedFreshCallsRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
       state.zeroArgPropertyCache.map (fun entry => (entry.fst.propertyName, entry.snd.snd))
         == [("A", 1), ("C", 2)]
   | _ => false
@@ -321,7 +321,7 @@ def zeroArgCacheKeyDistinguishesLexicalContextRoot : Algorithm :=
 
 def zeroArgCacheKeyDistinguishesLexicalContext : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgCacheKeyDistinguishesLexicalContextRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 1, Result.atom 2], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 1, Result.atom 2], state) =>
       let aEntries := state.zeroArgPropertyCache.filter (fun entry => entry.fst.propertyName == "A")
       aEntries.length == 2
   | _ => false
@@ -342,7 +342,7 @@ def zeroArgExportedPropertyAcrossCallsRoot : Algorithm :=
 
 def zeroArgExportedPropertyIsEvaluatedOncePerRunAcrossCalls : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgExportedPropertyAcrossCallsRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 4, Result.atom 5], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 4, Result.atom 5], state) =>
       match state.zeroArgPropertyCache with
       | [(key, (Result.atom 3, 1))] =>
           key.propertyName == "Big" && key.accessKind == .lexical
@@ -368,7 +368,7 @@ def zeroArgLocalOnlyPropertyPerActivationRoot : Algorithm :=
 
 def zeroArgLocalOnlyPropertyIsKeyedByBindingContext : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgLocalOnlyPropertyPerActivationRoot) with
-  | Except.ok (Result.sequenceValue [Result.atom 40, Result.atom 200], state) =>
+  | EvalOutcome.ok (Result.sequenceValue [Result.atom 40, Result.atom 200], state) =>
       let pEntries := state.zeroArgPropertyCache.filter (fun entry => entry.fst.propertyName == "P")
       pEntries.length == 2
         && pEntries.all (fun entry =>
@@ -527,7 +527,7 @@ def zeroArgNestedPropertyAcrossExplicitOuterCallsRoot : Algorithm :=
 
 def zeroArgNestedPropertyKeepsOneEntryAcrossExplicitOuterCalls : Bool :=
   match KatLang.runResultWithState (.algorithmExpr zeroArgNestedPropertyAcrossExplicitOuterCallsRoot) with
-  | Except.ok (Result.sequenceValue [
+  | EvalOutcome.ok (Result.sequenceValue [
         Result.sequenceValue [Result.atom 3, Result.atom 3],
         Result.sequenceValue [Result.atom 3, Result.atom 3]], state) =>
       state.zeroArgPropertyCache.map (·.fst.propertyName) == ["A", "B"]
@@ -547,7 +547,7 @@ def helperDotCallRoot : Algorithm :=
 
 def helperDotCallStillWorks : Bool :=
   match runFlat (.algorithmExpr helperDotCallRoot) with
-  | Except.ok [12] => true
+  | EvalOutcome.ok [12] => true
   | _ => false
 
 #guard helperDotCallStillWorks
@@ -567,7 +567,7 @@ def capturedLocalHelperRoot : Algorithm :=
 
 def capturedLocalHelperStillWorks : Bool :=
   match runFlat (.algorithmExpr capturedLocalHelperRoot) with
-  | Except.ok [14] => true
+  | EvalOutcome.ok [14] => true
   | _ => false
 
 #guard capturedLocalHelperStillWorks
@@ -587,8 +587,8 @@ def capturedLocalOnlyDotRoot : Algorithm :=
 
 def capturedLocalOnlyDotRejected : Bool :=
   match runResult (.algorithmExpr capturedLocalOnlyDotRoot) with
-  | Except.error err => innermostIsLocalOnlyProperty "Algo" "Prop" (.localCapturedAncestorParams ["x"]) err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsLocalOnlyProperty "Algo" "Prop" (.localCapturedAncestorParams ["x"]) err
+  | _ => false
 
 #guard capturedLocalOnlyDotRejected
 
@@ -599,8 +599,8 @@ def capturedLocalOnlyDotCallRoot : Algorithm :=
 
 def capturedLocalOnlyDotCallRejected : Bool :=
   match runResult (.algorithmExpr capturedLocalOnlyDotCallRoot) with
-  | Except.error err => innermostIsLocalOnlyProperty "Algo" "Prop" (.localCapturedAncestorParams ["x"]) err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsLocalOnlyProperty "Algo" "Prop" (.localCapturedAncestorParams ["x"]) err
+  | _ => false
 
 #guard capturedLocalOnlyDotCallRejected
 
@@ -611,8 +611,8 @@ def helperDirectCallStillFailsRoot : Algorithm :=
 
 def helperDirectCallStillFails : Bool :=
   match runResult (.algorithmExpr helperDirectCallStillFailsRoot) with
-  | Except.error err => innermostIsArityMismatch 0 1 err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsArityMismatch 0 1 err
+  | _ => false
 
 #guard helperDirectCallStillFails
 
@@ -623,10 +623,10 @@ def parametrizedValuePositionRoot : Algorithm :=
 
 def parametrizedValuePositionRejectsBareUse : Bool :=
   match runResult (.algorithmExpr parametrizedValuePositionRoot) with
-  | Except.error err =>
+  | EvalOutcome.error err =>
       hasContext "while evaluating property Algo" err
       && innermostIsArityMismatch 1 0 err
-  | Except.ok _ => false
+  | _ => false
 
 #guard parametrizedValuePositionRejectsBareUse
 
@@ -646,7 +646,7 @@ def nestedDirectCallRoot : Algorithm :=
 
 def nestedDirectCallWorks : Bool :=
   match runFlat (.algorithmExpr nestedDirectCallRoot) with
-  | Except.ok [15, 15] => true
+  | EvalOutcome.ok [15, 15] => true
   | _ => false
 
 #guard nestedDirectCallWorks
@@ -671,8 +671,8 @@ def conditionalLocalInnerRoot : Algorithm :=
 
 def conditionalLocalInnerRejected : Bool :=
   match runResult (.algorithmExpr conditionalLocalInnerRoot) with
-  | Except.error err => innermostIsLocalOnlyProperty "Outer" "Inner" .localConditional err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsLocalOnlyProperty "Outer" "Inner" .localConditional err
+  | _ => false
 
 #guard conditionalLocalInnerRejected
 
@@ -696,8 +696,8 @@ def conditionalSplitHelpersRoot : Algorithm :=
 
 def conditionalSplitHelpersRejected : Bool :=
   match runResult (.algorithmExpr conditionalSplitHelpersRoot) with
-  | Except.error err => innermostIsLocalOnlyProperty "Outer" "Second" .localConditional err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsLocalOnlyProperty "Outer" "Second" .localConditional err
+  | _ => false
 
 #guard conditionalSplitHelpersRejected
 
@@ -714,7 +714,7 @@ def outputDotCallOrdinaryRoot : Algorithm :=
 
 def outputDotCallOrdinaryWorks : Bool :=
   match runFlat (.algorithmExpr outputDotCallOrdinaryRoot) with
-  | Except.ok [7] => true
+  | EvalOutcome.ok [7] => true
   | _ => false
 
 #guard outputDotCallOrdinaryWorks
@@ -729,7 +729,7 @@ def bareOutputAccessOrdinaryRoot : Algorithm :=
 
 def bareOutputAccessOrdinaryWorks : Bool :=
   match runFlat (.algorithmExpr bareOutputAccessOrdinaryRoot) with
-  | Except.ok [9] => true
+  | EvalOutcome.ok [9] => true
   | _ => false
 
 #guard bareOutputAccessOrdinaryWorks
@@ -741,8 +741,8 @@ def missingOutputMemberRoot : Algorithm :=
 
 def missingOutputMemberIsOrdinaryUnknownName : Bool :=
   match runResult (.algorithmExpr missingOutputMemberRoot) with
-  | Except.error err => innermostIsUnknownName "Output" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsUnknownName "Output" err
+  | _ => false
 
 #guard missingOutputMemberIsOrdinaryUnknownName
 

@@ -139,7 +139,7 @@ def head : Algorithm :=
     [.algorithmExpr (alg [] [] [decl "O" 72 (isPublic := true), decl "P" 73 (isPublic := true)] [])]
     [decl "L" 71] [.num 0] (some (.syntax 400))
 
-def raw (name : Ident) : Except Error ResolvedProperty :=
+def raw (name : Ident) : EvalOutcome ResolvedProperty :=
   let ctx := { EvalCtx.empty.push head with headScope := some (head.asScopeCtx.withActivation 5) }
   runEvalM (lookupLexicalPropertyRaw head name ctx)
 
@@ -148,20 +148,20 @@ def raw (name : Ident) : Except Error ResolvedProperty :=
 #guard match raw "L" with
   | .ok r => r.owner.declarationId == some (.syntax 400) && reprStr r.owner == reprStr head &&
       r.binding.identity == some (.syntax 71) && r.alg.parent.any (·.activation == some 5)
-  | .error _ => false
+  | _ => false
 /- A parent-chain hit IS the structural lookup's result. -/
 #guard match raw "Q" with
   | .ok r => reprStr (some r) == reprStr (lookupInParentsStructuralProperty inner "Q")
-  | .error _ => false
+  | _ => false
 /- The opens pass runs only after the whole structural walk misses: `O` comes from the head's open. -/
 #guard match raw "O" with
   | .ok r => r.binding.identity == some (.syntax 72) &&
       (lookupInParentsStructuralProperty inner "O").isNone
-  | .error _ => false
+  | _ => false
 /- The enclosing level's P (21) wins over P (73) in the head's open target. -/
 #guard match raw "P" with
   | .ok r => r.binding.identity == some (.syntax 21)
-  | .error _ => false
+  | _ => false
 #guard match raw "Z" with
   | .error (.unknownName "Z") => true
   | _ => false

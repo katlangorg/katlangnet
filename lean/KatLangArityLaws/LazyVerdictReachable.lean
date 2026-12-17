@@ -212,16 +212,20 @@ theorem demand_suspended_step {a : Nat} {s : EvalState} {c : NeedCell} (hc : s.n
   | error e =>
     exfalso
     simp only [finishAt] at hstep
-    split at hstep <;> cases hstep
+    cases hstep
   | ok x =>
     have hvx : VerdictValue x := producing_step_verdict hb _ _ _ _ x t₁ hx
-    simp only [finishAt, Except.isIncomplete, Bool.false_eq_true, ↓reduceIte] at hstep
+    simp only [finishAt] at hstep
     injection hstep with h1 h2
     injection h1 with h1
     rw [reCount_verdict hvx] at h1
     subst h1
     rw [reCount_verdict hvx] at h2
     exact ⟨hvx, t₁, rfl, h2.symm⟩
+  | incomplete =>
+    exfalso
+    simp only [finishAt] at hstep
+    cases hstep
 
 /-- A COMPLETED verdict cell's demand returns its memo with nothing changed: in a state satisfying the invariant, a
     Boolean at count one. -/
@@ -238,8 +242,8 @@ theorem demand_completed_verdict {s : EvalState} (vs : Inv s) {a : Nat} {c : Nee
       (EvalRec.demandNeedRecursive evalUnbounded) a).runState s = (.ok r, t) :=
     (production_unfolds (.demandNeedRecursive a) s hcomp).trans hr
   rw [KatLang.NeedControl.Memo.completed_sticky _ _ _ a s c o hc hs] at hstep
-  injection hstep with h1 h2
-  subst h1 h2
+  obtain ⟨h1, rfl⟩ := Prod.mk.inj hstep
+  obtain rfl := EvalOutcome.ofExcept_eq_ok.1 h1
   exact ⟨((vs.cells a c hc).memo hv r hs).1, rfl, rfl⟩
 
 /-- The shape of a verdict suspension. -/
@@ -327,6 +331,7 @@ theorem export_after_verdicts (m : EvalM Result) (hm : SoundOver Inv (fun _ => T
     by_cases hc : v.containsCallRef
     · simp [hc] at h
     · simp [hc] at h; subst h; exact hr v rfl
+  | incomplete => exact ⟨hv, fun r h => by cases h⟩
 
 /-- A root with a missing input (Q-42) runs its earlier rows by one production call: the state it leaves satisfies
     the invariant. -/
@@ -386,6 +391,7 @@ theorem export_state (m : EvalM Result) (s : EvalState) :
   | ok v =>
     simp only
     rw [KatLang.ValidationFrame.exportRunValue_runState]
+  | incomplete => rfl
 
 /-- A root with a missing input ends in its entry state or in the state of its one production call. -/
 theorem missingRootInputs_reachable (wired : Algorithm) (rootRows : RootRowInputs) {s : EvalState}
@@ -448,11 +454,12 @@ theorem runResultWithState_verdicts {e : Expr} {rootRows : RootRowInputs} {v : R
   | error err => cases h
   | ok v' =>
     have hv : v' = v ∧ t' = t := by
-      simp only [Except.map] at h
+      simp only [EvalOutcome.map] at h
       injection h with h
       exact ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩
     obtain ⟨rfl, rfl⟩ := hv
     exact ⟨hp.1, hp.2 v' rfl⟩
+  | incomplete => cases h
 
 /-- The final state of a public run read whole (`runResultWithState`) is REACHABLE: every reachable-state theorem
     above applies to it. -/
@@ -466,10 +473,11 @@ theorem runResultWithState_reachable {e : Expr} {rootRows : RootRowInputs} {v : 
   | error err => cases h
   | ok v' =>
     have ht : t' = t := by
-      simp only [Except.map] at h
+      simp only [EvalOutcome.map] at h
       injection h with h
       exact congrArg Prod.snd h
     exact ht ▸ hp
+  | incomplete => cases h
 
 /-- Every completed verdict memo of the final heap of a public run is a Boolean at count one. -/
 theorem runResultWithState_memo {e : Expr} {rootRows : RootRowInputs} {v : Result} {t : EvalState}

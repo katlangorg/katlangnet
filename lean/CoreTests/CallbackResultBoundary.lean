@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests.CallbackResultBoundary
-open KatLang (alg algPrivate runResult Algorithm Error Result resolve)
+open KatLang (alg algPrivate runResult Algorithm Error Result resolve EvalOutcome)
 open KatLangTests (sequenceSpread runRawCountedProgram innermostIsMissingOutput innermostIsAnyTypeMismatch)
 
 /-! # A callback returns its ordinary call result (HO-03; Q-25 resolved October 2026, Option B)
@@ -71,13 +71,13 @@ private def innermost : Error -> Error
   | e => e
 
 /-- The same value, or failures with the same innermost error. -/
-private def sameOutcome (a b : Except Error Result) : Bool :=
+private def sameOutcome (a b : EvalOutcome Result) : Bool :=
   match a, b with
   | .ok x, .ok y => x == y
   | .error x, .error y => (repr (innermost x)).pretty == (repr (innermost y)).pretty
   | _, _ => false
 
-private def run (row : KatLang.Expr) : Except Error Result := runResult (program [row])
+private def run (row : KatLang.Expr) : EvalOutcome Result := runResult (program [row])
 
 private def okIs (row : KatLang.Expr) (expected : Result) : Bool :=
   match run row with
@@ -144,7 +144,7 @@ def reduceIsTheNestedOrdinaryCalls : Bool :=
 --    itself (a root program re-counts its rows), its emitted count is `valueCount` of its
 --    value — 0 exactly for `()`, whether steps ran or the initial value was returned.
 private def countedReduce (items : List KatLang.Expr) (step : Algorithm) (initial : KatLang.Expr) :
-    Except Error KatLang.CountedResult :=
+    EvalOutcome KatLang.CountedResult :=
   runRawCountedProgram (.call (resolve "reduce") [.listLiteral items, .algorithmExpr step, initial])
 
 #guard match countedReduce [.num 1] (alg ["x", "acc"] [] [] [.param "acc"]) (.emptySequence 0) with
@@ -229,18 +229,18 @@ private def lazyProps : List (String × Algorithm) := [
   ("A", .alias none [] [] (resolve "Pick"))
 ]
 
-private def lazyRun (row : KatLang.Expr) : Except Error Result :=
+private def lazyRun (row : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] lazyProps [row]))
 
 private def lazyIs (row : KatLang.Expr) (expected : Result) : Bool :=
   match lazyRun row with
   | .ok value => value == expected
-  | .error _ => false
+  | _ => false
 
 private def lazyFailsWith (row : KatLang.Expr) (check : Error → Bool) : Bool :=
   match lazyRun row with
-  | .ok _ => false
   | .error e => check (innermost e)
+  | _ => false
 
 private def isDivByZero : Error → Bool
   | .divByZero => true

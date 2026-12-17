@@ -41,21 +41,21 @@ def withR (captured : Expr) (more : List (Ident × Algorithm) := []) : List (Ide
   extra ++ [("R", alg [] [] [] [callF "Capture" [captured]])] ++ more
 
 def run (captured : Expr) (rows : List Expr) (more : List (Ident × Algorithm) := []) :
-    Except Error Result :=
+    EvalOutcome Result :=
   runResult (program (withR captured more) rows)
 
 def heap (captured : Expr) (rows : List Expr) (more : List (Ident × Algorithm) := []) : Array NeedCell :=
   finalHeap (program (withR captured more) rows)
 
-def isBadIndex (r : Except Error Result) : Bool :=
+def isBadIndex (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .badIndex => true | _ => false
-  | .ok _ => false
+  | _ => false
 
-def isCycle (r : Except Error Result) : Bool :=
+def isCycle (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with | .demandCycle => true | _ => false
-  | .ok _ => false
+  | _ => false
 
 def add1020 : Expr := callF "Add" [.num 10, .num 20]
 def addSq : Expr := callF "Add" [sq 5, sq 6]

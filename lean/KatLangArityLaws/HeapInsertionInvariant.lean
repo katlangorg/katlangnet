@@ -393,14 +393,14 @@ theorem run_congr_of_asks {rec rec' : EvalRec} {P : EvalCall → EvalState → P
 open Classical in
 /-- `rec`, answering incomplete in the entry state wherever `G` fails. -/
 noncomputable def guarded (G : EvalState → Prop) (rec : EvalRec) : EvalRec := fun c =>
-  ⟨fun s => if G s then (rec c).runState s else (.error .fuelExhausted, s)⟩
+  ⟨fun s => if G s then (rec c).runState s else (.incomplete, s)⟩
 
 theorem guarded_on {G : EvalState → Prop} (rec : EvalRec) (c : EvalCall) {s : EvalState} (h : G s) :
     (guarded G rec c).runState s = (rec c).runState s := by
   simp [guarded, h]
 
 theorem guarded_off {G : EvalState → Prop} (rec : EvalRec) (c : EvalCall) {s : EvalState} (h : ¬ G s) :
-    (guarded G rec c).runState s = (.error .fuelExhausted, s) := by
+    (guarded G rec c).runState s = (.incomplete, s) := by
   simp [guarded, h]
 
 /-- The request contract of the relation from a root heap `root`: a request is entered in a state related to
@@ -511,7 +511,7 @@ instance (PH : Array NeedCell → Prop) [FrameClosed PH] : Records (Keeping PH) 
 
 /-- `rec`, with its incomplete answers stopping in their entry state. -/
 def stay (rec : EvalRec) : EvalRec := fun c =>
-  ⟨fun s => if ((rec c).runState s).1.isIncomplete then (.error .fuelExhausted, s) else (rec c).runState s⟩
+  ⟨fun s => if ((rec c).runState s).1.isIncomplete then (.incomplete, s) else (rec c).runState s⟩
 
 /-- A dialogue that completes along `rec` runs the same along `stay rec`: no incomplete answer was met. -/
 theorem run_stay (rec : EvalRec) {α : Type} :
@@ -540,7 +540,7 @@ theorem keeps_of_recordFree (PH : Array NeedCell → Prop) [FrameClosed PH] (rec
     intro c' t ht
     show PH ((stay rec c').runState t).2.needs
     by_cases hinc : ((rec c').runState t).1.isIncomplete = true
-    · have hst : (stay rec c').runState t = (.error .fuelExhausted, t) := by simp only [stay, hinc]; rfl
+    · have hst : (stay rec c').runState t = (.incomplete, t) := by simp only [stay, hinc]; rfl
       rw [hst]
       exact ht
     · have hst : (stay rec c').runState t = (rec c').runState t := by simp only [stay, hinc]; rfl
@@ -721,7 +721,7 @@ theorem tail_entries_planCallees {E : EvalState → Prop} (receiver : Expr) (ctx
 /-- The transfer of a simulation at every fuel, with its keeping premise taken at fuel level
     (`PlanAlgorithmBridge.simulates_fuel` takes it as the per-body obligation `BodyKeeps`). -/
 theorem simulates_fuel_of_keeps (Q : EvalCall → Prop) (P : EvalState → Prop) (T : EvalState → EvalState)
-    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → Except Error c.Ret → Except Error (κ c).Ret → Prop)
+    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → EvalOutcome c.Ret → EvalOutcome (κ c).Ret → Prop)
     (hkeep : ∀ n c, Q c → Keeps P (evalFuel n c)) (hbody : BodySimulates Q P T κ R) :
     ∀ n c, Q c → Simulates P T (R c) (evalFuel n (κ c)) (evalFuel n c) := by
   intro n
@@ -735,16 +735,16 @@ theorem simulates_fuel_of_keeps (Q : EvalCall → Prop) (P : EvalState → Prop)
 
 /-- The transfer to production, with its keeping premise at fuel level. -/
 theorem simulates_production_of_keeps (Q : EvalCall → Prop) (P : EvalState → Prop) (T : EvalState → EvalState)
-    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → Except Error c.Ret → Except Error (κ c).Ret → Prop)
+    (κ : EvalCall → EvalCall) (R : (c : EvalCall) → EvalOutcome c.Ret → EvalOutcome (κ c).Ret → Prop)
     (hkeep : ∀ n c, Q c → Keeps P (evalFuel n c)) (hbody : BodySimulates Q P T κ R) (c : EvalCall) (hq : Q c) :
     Simulates P T (R c) (evalUnbounded (κ c)) (evalUnbounded c) := by
   intro s hP
   have hfuel := fun m => simulates_fuel_of_keeps Q P T κ R hkeep hbody m c hq s hP
   by_cases hc : ProductionCompletes (evalUnbounded c) s
   · obtain ⟨m, hr, hm⟩ := (production_completes_iff c s _).1 ⟨rfl, hc⟩
-    have hne : ((evalFuel m c).runState s).1 ≠ .error .fuelExhausted := (evalFuel_completes_iff m c s).1 hm
+    have hne : ((evalFuel m c).runState s).1 ≠ .incomplete := (evalFuel_completes_iff m c s).1 hm
     obtain ⟨hiff, hrun⟩ := hfuel m
-    have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .error .fuelExhausted := fun hp => hne (hiff.1 hp)
+    have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .incomplete := fun hp => hne (hiff.1 hp)
     have hmp : Completes (evalFuel m (κ c)) (T s) := (evalFuel_completes_iff m (κ c) (T s)).2 hnep
     obtain ⟨hprod, hpc⟩ := (production_completes_iff (κ c) (T s) _).2 ⟨m, rfl, hmp⟩
     rw [hprod, ← hr]
@@ -753,10 +753,10 @@ theorem simulates_production_of_keeps (Q : EvalCall → Prop) (P : EvalState →
     have hcp : ¬ ProductionCompletes (evalUnbounded (κ c)) (T s) := by
       intro hcp
       obtain ⟨m, _, hm⟩ := (production_completes_iff (κ c) (T s) _).1 ⟨rfl, hcp⟩
-      have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .error .fuelExhausted :=
+      have hnep : ((evalFuel m (κ c)).runState (T s)).1 ≠ .incomplete :=
         (evalFuel_completes_iff m (κ c) (T s)).1 hm
       obtain ⟨hiff, _⟩ := hfuel m
-      have hne : ((evalFuel m c).runState s).1 ≠ .error .fuelExhausted := fun ho => hnep (hiff.2 ho)
+      have hne : ((evalFuel m c).runState s).1 ≠ .incomplete := fun ho => hnep (hiff.2 ho)
       exact hc ((production_completes_iff c s _).2 ⟨m, rfl, (evalFuel_completes_iff m c s).2 hne⟩).2
     rw [hs, production_incomplete_state (κ c) (T s) hcp]
     exact ⟨⟨fun _ => rfl, fun _ => rfl⟩, fun hne => absurd rfl hne⟩
@@ -770,10 +770,10 @@ theorem inserted_production_framed (Q : EvalCall → Prop) (base count plan : Na
     (hbody : BodyInserted Q (Framed base plan) base count plan) (c : EvalCall) (hq : Q c)
     (ι : Insertion) (hb : ι.base = base) (hc : ι.cells.length = count) (hp : ι.plan = plan) :
     Simulates (Framed base plan) (embed ι)
-      (fun o₁ o₂ => o₂ = Except.map (KatLang.HeapInsertion.shiftRet ι.site c) o₁)
+      (fun o₁ o₂ => o₂ = EvalOutcome.map (KatLang.HeapInsertion.shiftRet ι.site c) o₁)
       (evalUnbounded (KatLang.HeapInsertion.shiftCall ι.site c)) (evalUnbounded c) :=
   simulates_production_of_keeps Q (Framed base plan) (embed ι) (KatLang.HeapInsertion.shiftCall ι.site)
-    (fun c o₁ o₂ => o₂ = Except.map (KatLang.HeapInsertion.shiftRet ι.site c) o₁)
+    (fun c o₁ o₂ => o₂ = EvalOutcome.map (KatLang.HeapInsertion.shiftRet ι.site c) o₁)
     (fun n c hq => keeps_framed_fuel n c (hu n c hq)) (hbody ι hb hc hp) c hq
 
 /-! ## 7. The bridges at the invariant

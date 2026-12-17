@@ -680,15 +680,6 @@ inductive Error where
   | spreadMissingOutput : Error          -- the spread operand's OWN output is missing (Q-36)
   | unresolvedImplicitParams : List Ident -> Error  -- top-level block has unresolved implicit parameters
   | withContext      : String -> Error -> Error -- contextual wrapper
-  /-- R7: the INCOMPLETE outcome of the fuel-indexed evaluator core (`evalFuel`) — the formal
-      computation ran out of its proof index before completing. It is not a language error and
-      no C# error kind corresponds to it. No ordinary probe catches it (`evalAttempt`,
-      `tryCatch`), so an incomplete computation is not published as a VALUE, CALLABLE, plan
-      or property-cache outcome. Compiled production retries incomplete attempts; a completed
-      production run does not return this sentinel. The kernel-level default for noncompletion
-      in `evalUnbounded` is nevertheless this constructor with the entry state: this encoding
-      is an open R7 representation decision, not a proved public nontermination/error boundary. -/
-  | fuelExhausted    : Error
   deriving Repr
 
 -- * IMPORTANT: Needed for compiling `partial` definitions.
@@ -2717,51 +2708,134 @@ namespace EvalState
   def empty : EvalState := {}
 end EvalState
 
-/-- Errors retain completed evaluator state. A failed value probe may be
-    accepted through its algorithm channel; nested properties whose own owning
-    evaluation completed keep their published result even when that enclosing
-    probe fails. The wrapper's `run` projection preserves the public
-    Except-shaped result API. -/
-structure EvalM (α : Type) where
-  runState : ExceptT Error (StateM EvalState) α
+/-- THE OUTCOME OF ONE EVALUATION ATTEMPT (RUN-03, Q-82 option B). A COMPLETED attempt gives a value
+    (`ok`) or an ordinary error (`error`). An `incomplete` one established neither: the total core
+    ran out of its proof index (`evalFuel`). It is no `Error`, so nothing that takes an `Error` or
+    stores a completed outcome (`Except Error`: a cell's VALUE, its CALLABLE, a plan's supply) can
+    hold it. At one fuel it is no claim of divergence, and it corresponds to no KatLang error and no
+    C# resource limit. -/
+inductive EvalOutcome (α : Type) where
+  | error (err : Error)
+  | ok (value : α)
+  | incomplete
+  deriving Repr
 
-instance : Monad EvalM where
-  pure a := ⟨pure a⟩
-  bind m f := ⟨m.runState >>= fun a => (f a).runState⟩
+namespace EvalOutcome
 
-instance : MonadStateOf EvalState EvalM where
-  get := ⟨get⟩
-  set s := ⟨set s⟩
-  modifyGet f := ⟨modifyGet f⟩
+/-- A completed outcome: the one way from a value or an ordinary error to an attempt's outcome. -/
+@[inline] def ofExcept {α : Type} : Except Error α → EvalOutcome α
+  | .error err => .error err
+  | .ok value => .ok value
 
-/-- Whether an outcome is the R7 INCOMPLETE outcome (`Error.fuelExhausted`), which no ordinary
-    probe observes. -/
-def _root_.Except.isIncomplete {α : Type} : Except Error α → Bool
-  | .error .fuelExhausted => true
+@[simp] theorem ofExcept_ok {α : Type} (value : α) : ofExcept (.ok value) = .ok value := rfl
+@[simp] theorem ofExcept_error {α : Type} (err : Error) : ofExcept (.error err : Except Error α) = .error err := rfl
+
+/-- The value of a successful attempt; `none` for an error and for incompletion. -/
+def toOption {α : Type} : EvalOutcome α → Option α
+  | .ok value => some value
+  | _ => none
+
+/-- The completed outcome of an attempt; `none` exactly when the attempt is incomplete. -/
+def completed? {α : Type} : EvalOutcome α → Option (Except Error α)
+  | .error err => some (.error err)
+  | .ok value => some (.ok value)
+  | .incomplete => none
+
+/-- Whether the attempt completed neither with a value nor with an ordinary error. -/
+def isIncomplete {α : Type} : EvalOutcome α → Bool
+  | .incomplete => true
   | _ => false
 
-instance : MonadExceptOf Error EvalM where
-  throw err := ⟨throw err⟩
-  -- R7: an incomplete outcome passes through every handler unobserved.
+/-- Map the value of a successful attempt; an error and incompletion are unchanged. -/
+@[inline] def map {α β : Type} (f : α → β) : EvalOutcome α → EvalOutcome β
+  | .error err => .error err
+  | .ok value => .ok (f value)
+  | .incomplete => .incomplete
+
+theorem isIncomplete_eq_true {α : Type} {o : EvalOutcome α} (h : o.isIncomplete = true) :
+    o = .incomplete := by
+  cases o with
+  | incomplete => rfl
+  | ok _ => cases h
+  | error _ => cases h
+
+/-- No completed outcome is incomplete: the type of completed outcomes excludes it. -/
+@[simp] theorem isIncomplete_ofExcept {α : Type} (o : Except Error α) : (ofExcept o).isIncomplete = false := by
+  cases o <;> rfl
+
+@[simp] theorem completed?_ofExcept {α : Type} (o : Except Error α) : (ofExcept o).completed? = some o := by
+  cases o <;> rfl
+
+theorem ofExcept_ne_incomplete {α : Type} (o : Except Error α) : ofExcept o ≠ .incomplete := by
+  cases o <;> nofun
+
+theorem ofExcept_eq_ok {α : Type} {o : Except Error α} {value : α} : ofExcept o = .ok value ↔ o = .ok value := by
+  cases o <;> simp
+
+theorem ofExcept_eq_error {α : Type} {o : Except Error α} {err : Error} :
+    ofExcept o = .error err ↔ o = .error err := by
+  cases o <;> simp
+
+theorem ofExcept_inj {α : Type} {o o' : Except Error α} : ofExcept o = ofExcept o' ↔ o = o' := by
+  cases o <;> cases o' <;> simp
+
+/-- Every outcome is incomplete or one completed outcome. -/
+theorem incomplete_or_completed {α : Type} (o : EvalOutcome α) : o = .incomplete ∨ ∃ c, o = ofExcept c := by
+  cases o with
+  | incomplete => exact .inl rfl
+  | ok value => exact .inr ⟨.ok value, rfl⟩
+  | error err => exact .inr ⟨.error err, rfl⟩
+
+end EvalOutcome
+
+/-- A state-threading computation that may be incomplete (`EvalOutcome`).
+    Errors retain completed evaluator state. A failed value probe may be
+    accepted through its algorithm channel; nested properties whose own owning
+    evaluation completed keep their published result even when that enclosing
+    probe fails. The wrapper's `run` projection drops the state of every
+    outcome but a value. -/
+structure EvalM (α : Type) where
+  runState : EvalState → EvalOutcome α × EvalState
+
+/-- Sequencing: the continuation runs only after a value. An ordinary error and incompletion
+    end the computation with the state they were reached in. -/
+@[always_inline, inline] protected def EvalM.bind {α β : Type} (m : EvalM α) (f : α → EvalM β) : EvalM β :=
+  ⟨fun state =>
+    match m.runState state with
+    | (.ok a, next) => (f a).runState next
+    | (.error err, next) => (.error err, next)
+    | (.incomplete, next) => (.incomplete, next)⟩
+
+@[always_inline] instance : Monad EvalM where
+  pure a := ⟨fun state => (.ok a, state)⟩
+  bind := EvalM.bind
+
+@[always_inline] instance : MonadStateOf EvalState EvalM where
+  get := ⟨fun state => (.ok state, state)⟩
+  set s := ⟨fun _ => (.ok (), s)⟩
+  modifyGet f := ⟨fun state => match f state with | (a, next) => (.ok a, next)⟩
+
+@[always_inline] instance : MonadExceptOf Error EvalM where
+  throw err := ⟨fun state => (.error err, state)⟩
+  -- A handler observes ordinary errors only: incompletion passes through it.
   tryCatch m handler := ⟨fun state =>
     match m.runState state with
-    | (.error err, next) =>
-        if (Except.error err : Except Error Unit).isIncomplete then (.error err, next)
-        else (handler err).runState next
-    | (.ok a, next) => (.ok a, next)⟩
+    | (.error err, next) => (handler err).runState next
+    | (.ok a, next) => (.ok a, next)
+    | (.incomplete, next) => (.incomplete, next)⟩
 
-instance : MonadLift (Except Error) EvalM where
-  monadLift e := ⟨match e with | .ok a => pure a | .error err => throw err⟩
+/-- A completed outcome as a computation: the state is untouched. -/
+@[always_inline] instance : MonadLift (Except Error) EvalM where
+  monadLift e := ⟨fun state => (.ofExcept e, state)⟩
 
 namespace EvalM
-  def error {A : Type} (err : Error) : EvalM A := ⟨throw err⟩
+  def error {A : Type} (err : Error) : EvalM A := ⟨fun state => (.error err, state)⟩
   def ok {A : Type} (value : A) : EvalM A := pure value
 
   @[simp] theorem pure_bind {A B : Type} (value : A) (next : A -> EvalM B) :
       (pure value >>= next : EvalM B) = next value := rfl
 
-  /-- Bind is associative (`EvalM` is the lawful `ExceptT Error (StateM EvalState)` in a wrapper,
-      without a global `LawfulMonad` instance). -/
+  /-- Bind is associative (without a global `LawfulMonad` instance). -/
   theorem bind_assoc {A B C : Type} (x : EvalM A) (f : A -> EvalM B) (g : B -> EvalM C) :
       ((x >>= f) >>= g : EvalM C) = (x >>= fun a => f a >>= g) := by
     cases x with
@@ -2769,11 +2843,11 @@ namespace EvalM
       show EvalM.mk _ = EvalM.mk _
       congr 1
       funext s
-      show ((run >>= fun a => (f a).runState) >>= fun b => (g b).runState) s
-        = (run >>= fun a => (f a).runState >>= fun b => (g b).runState) s
-      rw [LawfulMonad.bind_assoc]
+      dsimp only [bind, EvalM.bind]
+      rcases run s with ⟨o, next⟩
+      cases o <;> rfl
 
-  def run {A : Type} (m : EvalM A) (state : EvalState) : Except Error (A × EvalState) :=
+  def run {A : Type} (m : EvalM A) (state : EvalState) : EvalOutcome (A × EvalState) :=
     let (result, nextState) := m.runState state
     result.map (fun value => (value, nextState))
 end EvalM
@@ -2781,48 +2855,38 @@ end EvalM
 instance {A : Type} : Nonempty (EvalM A) := Nonempty.intro (.error Error.badArity)
 
 /-- Capture a probe's error without rolling back successful nested cache
-    stores or binding identities. The failed property itself is never stored. -/
+    stores or binding identities. The failed property itself is never stored.
+    The captured outcome is a COMPLETED one (`Except Error`): an incomplete probe
+    gives no outcome to capture, so it propagates and the continuation never runs. -/
 def evalAttempt {A : Type} (m : EvalM A) : EvalM (Except Error A) :=
   ⟨fun state =>
-    let (result, nextState) := m.runState state
-    -- R7: an incomplete outcome is not a failure the probe can capture; it propagates.
-    if result.isIncomplete then (.error .fuelExhausted, nextState) else (.ok result, nextState)⟩
+    match m.runState state with
+    | (.ok value, next) => (.ok (.ok value), next)
+    | (.error err, next) => (.ok (.error err), next)
+    | (.incomplete, next) => (.incomplete, next)⟩
 
 theorem EvalM.modify_runState (f : EvalState → EvalState) (s : EvalState) :
     (modify f : EvalM Unit).runState s = (.ok (), f s) := rfl
 
-theorem _root_.Except.isIncomplete_eq_true {α : Type} {o : Except Error α} (h : o.isIncomplete = true) :
-    o = .error .fuelExhausted := by
-  cases o with
-  | ok _ => cases h
-  | error e => cases e <;> first | rfl | cases h
-
-/-- `evalAttempt` captures every COMPLETED outcome of its probe, success or ordinary failure. -/
+/-- `evalAttempt` captures every completed outcome of its probe, success or ordinary failure. -/
 theorem evalAttempt_runState_of_complete {A : Type} (m : EvalM A) (s t : EvalState)
-    (o : Except Error A) (h : m.runState s = (o, t)) (hc : o.isIncomplete = false) :
+    (o : Except Error A) (h : m.runState s = (.ofExcept o, t)) :
     (evalAttempt m).runState s = (.ok o, t) := by
   unfold evalAttempt
-  show (match m.runState s with
-        | (result, nextState) =>
-          if result.isIncomplete then ((Except.error Error.fuelExhausted : Except Error (Except Error A)), nextState)
-          else (Except.ok result, nextState)) = _
-  rw [h]; simp [hc]
+  dsimp only
+  rw [h]
+  cases o <;> rfl
 
-/-- R7: `evalAttempt` never captures the incomplete outcome; it propagates unchanged. -/
+/-- `evalAttempt` never captures incompletion; it propagates unchanged. -/
 theorem evalAttempt_runState_of_incomplete {A : Type} (m : EvalM A) (s t : EvalState)
-    (h : m.runState s = (.error .fuelExhausted, t)) :
-    (evalAttempt m).runState s = (.error .fuelExhausted, t) := by
+    (h : m.runState s = (.incomplete, t)) :
+    (evalAttempt m).runState s = (.incomplete, t) := by
   unfold evalAttempt
-  show (match m.runState s with
-        | (result, nextState) =>
-          if result.isIncomplete then ((Except.error Error.fuelExhausted : Except Error (Except Error A)), nextState)
-          else (Except.ok result, nextState)) = _
-  rw [h]; rfl
+  dsimp only
+  rw [h]
 
-def runEvalM (m : EvalM A) : Except Error A :=
-  match m.run EvalState.empty with
-  | .ok (value, _) => .ok value
-  | .error err => .error err
+def runEvalM (m : EvalM A) : EvalOutcome A :=
+  (m.run EvalState.empty).map Prod.fst
 
 namespace EvalCtx
   def empty : EvalCtx := { callStack := [] }
@@ -10190,10 +10254,12 @@ round is one call, `EvalBody.whileLoop`; a derived answer is no edge — `rec.ev
 can make many sibling calls at one index; fuel is not a bound on all work or all helper recursion.
 Fuel is a proof index only: it is not a KatLang
 argument, not a C# budget, not a language error and not a bound on terminating programs. Running
-out is the INCOMPLETE outcome `(.error .fuelExhausted, {})` (`EvalM.incomplete`), which retains
-nothing and supports no resumption; `evalAttempt`/`tryCatch` never capture it, so it is never
-memoized as a VALUE, CALLABLE or plan failure, never published to the property cache and never
-caught by an ordinary language probe — it aborts the whole fueled computation. More fuel never
+out is the INCOMPLETE outcome `(.incomplete, {})` (`EvalM.incomplete`), which retains
+nothing and supports no resumption. It is an `EvalOutcome`, never an `Error` (RUN-03):
+`evalAttempt`/`tryCatch` pass it through, and the memos store completed outcomes only
+(`Except Error`), so it is never a VALUE, CALLABLE or plan failure, never published to the
+property cache and never caught by an ordinary language probe — it aborts the whole fueled
+computation. More fuel never
 changes a COMPLETED outcome, failure included (`KatLangArityLaws/EvaluatorCore.lean`): the
 answers are ordered by `EvalM.Approx` (incomplete below everything, a completed outcome only
 below itself), `evalStep` is monotone, so the iterates form a chain.
@@ -10215,12 +10281,12 @@ printers the validation and the bodies reach through `reprStr` (§ Total `Repr` 
 
 namespace EvalM
 
-/-- R7: the INCOMPLETE outcome (`Error.fuelExhausted`) with no retained state. -/
-def incomplete {α : Type} : EvalM α := ⟨fun _ => (.error .fuelExhausted, {})⟩
+/-- R7: the INCOMPLETE outcome (`EvalOutcome.incomplete`) with no retained state. -/
+def incomplete {α : Type} : EvalM α := ⟨fun _ => (.incomplete, {})⟩
 
 /-- One run of `m` ends in the incomplete outcome. -/
 def IsIncompleteAt {α : Type} (m : EvalM α) (s : EvalState) : Prop :=
-  m.runState s = (.error .fuelExhausted, {})
+  m.runState s = (.incomplete, {})
 
 /-- R7 approximation order: at every entry state, `a` is incomplete or agrees with `b`
     exactly (outcome AND final state). -/
@@ -10235,38 +10301,30 @@ theorem ext {α : Type} {a b : EvalM α} (h : ∀ s, a.runState s = b.runState s
 def normalizeIncomplete {α : Type} (m : EvalM α) : EvalM α :=
   ⟨fun s =>
     match m.runState s with
-    | (.error .fuelExhausted, _) => (.error .fuelExhausted, {})
+    | (.incomplete, _) => (.incomplete, {})
     | r => r⟩
 
 theorem bind_runState {α β : Type} (m : EvalM α) (f : α → EvalM β) (s : EvalState) :
     (m >>= f).runState s =
       (match m.runState s with
        | (.ok a, next) => (f a).runState next
-       | (.error e, next) => (.error e, next)) := by
-  show (ExceptT.bind m.runState (fun a => (f a).runState)).run s = _
-  simp only [ExceptT.bind, ExceptT.mk, ExceptT.bindCont, ExceptT.run, bind, StateT.bind]
-  rcases m.runState s with ⟨r, next⟩
-  cases r <;> rfl
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) := rfl
 
 end EvalM
 
 /-- META-DIAG-1 at `EvalM`: a META capture keeps the capture's outcome and state, its error
-    mapped through `NeedPlan.bindingRefusal` (which leaves the incomplete outcome, the one error
-    `EvalM`'s handler does not observe, unchanged). -/
+    mapped through `NeedPlan.bindingRefusal`. Incompletion, which `EvalM`'s handler does not
+    observe, is unchanged. -/
 theorem NeedBinder.captureMeta_runState (name : Ident) (capture : EvalM Nat) (s : EvalState) :
     (NeedBinder.captureMeta name capture).runState s =
       (match capture.runState s with
        | (.ok a, next) => (.ok a, next)
-       | (.error e, next) => (.error (NeedPlan.bindingRefusal name e), next)) := by
+       | (.error e, next) => (.error (NeedPlan.bindingRefusal name e), next)
+       | (.incomplete, next) => (.incomplete, next)) := by
   unfold NeedBinder.captureMeta tryCatchThe
-  rcases h : capture.runState s with ⟨_ | a, next⟩
-  · rename_i err
-    by_cases hi : (Except.error err : Except Error Unit).isIncomplete = true
-    · cases Except.isIncomplete_eq_true hi
-      simp [MonadExceptOf.tryCatch, h, NeedPlan.bindingRefusal, Except.isIncomplete]
-    · simp [MonadExceptOf.tryCatch, h, hi, throwThe, MonadExceptOf.throw]
-      rfl
-  · simp [MonadExceptOf.tryCatch, h]
+  dsimp only [MonadExceptOf.tryCatch]
+  rcases capture.runState s with ⟨_ | a | _, next⟩ <;> rfl
 
 instance instPartialOrderEvalM {α : Type} : Lean.Order.PartialOrder (EvalM α) where
   rel := EvalM.Approx
@@ -10308,6 +10366,7 @@ instance : Lean.Order.MonoBind EvalM where
     cases r with
     | error e => right; rfl
     | ok v => exact h v next
+    | incomplete => right; rfl
 
 @[partial_fixpoint_monotone] theorem monotone_evalAttempt {α γ : Type} [Lean.Order.PartialOrder γ]
     (f : γ → EvalM α) (h : Lean.Order.monotone f) :
@@ -10315,7 +10374,7 @@ instance : Lean.Order.MonoBind EvalM where
   intro x y hxy s
   show EvalM.IsIncompleteAt _ s ∨ _
   rcases h x y hxy s with h' | h'
-  · left; unfold EvalM.IsIncompleteAt at h' ⊢; simp [evalAttempt, h', Except.isIncomplete]
+  · left; unfold EvalM.IsIncompleteAt at h' ⊢; simp [evalAttempt, h']
   · right; simp [evalAttempt, h']
 
 @[partial_fixpoint_monotone] theorem monotone_normalizeIncomplete {α γ : Type} [Lean.Order.PartialOrder γ]
@@ -14456,19 +14515,26 @@ def initialFuel : Nat := 2 ^ 24
 
 /-- R7: the production fuel search from one entry state: the core at `fuel`, and — only when that
     is incomplete — again from the SAME entry state with more fuel. A `partial_fixpoint`: its
-    unfolding equation `searchFuel.eq_1` and its fixpoint induction are kernel theorems; it returns
-    `none` exactly when every attempt is incomplete, which compiled code never observes (it keeps
-    searching, i.e. the program diverges). -/
+    unfolding equation `searchFuel.eq_1` and its fixpoint induction are kernel theorems. Its answer is a
+    COMPLETED outcome by type (`Except Error`): the first value or ordinary error, with its final state.
+    It returns `none` exactly when every attempt is incomplete, which compiled code never observes (it
+    keeps searching, i.e. the program diverges). -/
 def searchFuel (c : EvalCall) (s : EvalState) (fuel : Nat) : Option (Except Error c.Ret × EvalState) :=
   match (evalFuel fuel c).runState s with
-  | (.error .fuelExhausted, _) => searchFuel c s (2 * fuel + 1)
-  | r => some r
+  | (.ok value, next) => some (.ok value, next)
+  | (.error err, next) => some (.error err, next)
+  | (.incomplete, _) => searchFuel c s (2 * fuel + 1)
 partial_fixpoint
 
 /-- R7: THE PRODUCTION EVALUATOR at one call: the total core under the fuel search
-    (`searchFuel`). Every production operation below is this at its call. -/
+    (`searchFuel`). Every production operation below is this at its call. A search that completes
+    gives its completed outcome. The kernel-level default of a search with no completing fuel is
+    `incomplete` with the ENTRY state. -/
 def evalUnbounded (c : EvalCall) : EvalM c.Ret :=
-  ⟨fun s => (searchFuel c s initialFuel).getD (.error .fuelExhausted, s)⟩
+  ⟨fun s =>
+    match searchFuel c s initialFuel with
+    | some (outcome, next) => (.ofExcept outcome, next)
+    | none => (.incomplete, s)⟩
 
 /-! The production operations: each is `evalUnbounded` at its own call. -/
 
@@ -16779,16 +16845,14 @@ def runResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
           missingRootInputs wired rootRows ctx
     | _ => exportRunValue (<- evalRunValue e ctx [])
 
-def runResultWithState (e : Expr) (rootRows : RootRowInputs := []) : Except Error (Result × EvalState) :=
+def runResultWithState (e : Expr) (rootRows : RootRowInputs := []) : EvalOutcome (Result × EvalState) :=
   runResultM e rootRows |>.run EvalState.empty
 
-def runResult (e : Expr) (rootRows : RootRowInputs := []) : Except Error Result :=
-  match runResultWithState e rootRows with
-  | .ok (result, _) => .ok result
-  | .error err => .error err
+def runResult (e : Expr) (rootRows : RootRowInputs := []) : EvalOutcome Result :=
+  (runResultWithState e rootRows).map Prod.fst
 
-def runFlat (e : Expr) (rootRows : RootRowInputs := []) : Except Error (List Int) := do
-  pure (Result.hostAtoms (<- runResult e rootRows))
+def runFlat (e : Expr) (rootRows : RootRowInputs := []) : EvalOutcome (List Int) :=
+  (runResult e rootRows).map Result.hostAtoms
 
 --------------------------------------------------------------------------------
 -- Core sugar (surface syntax is external)

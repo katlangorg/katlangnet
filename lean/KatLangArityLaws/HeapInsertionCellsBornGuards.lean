@@ -579,7 +579,7 @@ private def failingProperty : Expr :=
 
 #guard match runResult failingProperty with
   | .error e => KatLangTests.innermostIsDivByZero e
-  | .ok _ => false
+  | _ => false
 #guard certifiedUpTo isPropertyAccess failingProperty
 #guard finishesAvoiding failingProperty firstUncovered
 #guard (endState failingProperty).zeroArgPropertyCache.isEmpty

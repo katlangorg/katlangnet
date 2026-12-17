@@ -52,10 +52,9 @@ theorem bind_run {α β : Type} (m : EvalM α) (f : α → EvalM β) (st : EvalS
     (m >>= f).runState st =
       (match m.runState st with
        | (.ok a, next) => (f a).runState next
-       | (.error e, next) => (.error e, next)) := by
-  simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
-  rcases m.runState st with ⟨out, next⟩
-  cases out <;> rfl
+       | (.error e, next) => (.error e, next)
+       | (.incomplete, next) => (.incomplete, next)) := by
+  exact EvalM.bind_runState _ _ _
 
 theorem pure_run {α : Type} (a : α) (st : EvalState) :
     (pure a : EvalM α).runState st = (.ok a, st) := rfl
@@ -90,7 +89,9 @@ theorem supply_reader_left_to_right (form : Expr → EvalM (List Result)) (e : E
          match (OutputRows.formLeftToRight form rest).runState s₁ with
          | (.ok ys, s₂) => (.ok (xs ++ ys), s₂)
          | (.error err, s₂) => (.error err, s₂)
-       | (.error err, s₁) => (.error err, s₁)) := by
+         | (.incomplete, s₂) => (.incomplete, s₂)
+       | (.error err, s₁) => (.error err, s₁)
+       | (.incomplete, s₁) => (.incomplete, s₁)) := by
   simp only [OutputRows.formLeftToRight, bind_run]
   rcases (form e).runState st with ⟨out, s₁⟩
   cases out with
@@ -99,6 +100,7 @@ theorem supply_reader_left_to_right (form : Expr → EvalM (List Result)) (e : E
     simp only
     rcases (OutputRows.formLeftToRight form rest).runState s₁ with ⟨out₂, s₂⟩
     cases out₂ <;> rfl
+  | incomplete => rfl
 
 /-! ## Flag discovery passes over effectful empty rows, right to left -/
 
@@ -173,7 +175,8 @@ theorem cf2_true_forms_earlier_rows_once (form : Expr → EvalM (List Result))
     (WhileRound.conditionFirst form (pre ++ r :: trail)).runState s =
       (match (OutputRows.formLeftToRight form pre).runState s₂ with
        | (.ok ys, s₃) => (.ok (some (WhileRound.nextSlots (ys ++ x :: xs))), s₃)
-       | (.error err, s₃) => (.error err, s₃)) := by
+       | (.error err, s₃) => (.error err, s₃)
+       | (.incomplete, s₃) => (.incomplete, s₃)) := by
   unfold WhileRound.conditionFirst
   rw [bind_run, round_reverse, discover_empty_suffix form trail s s₁ htrail, discover_found form r _ s₁ s₂ x xs hr]
   simp only [List.reverse_reverse, hlast, bind_run, flag_bool f true hf s₂]
@@ -302,7 +305,8 @@ theorem splitContSlots_run (supply : List Result) (st : EvalState) :
        | some last =>
          match (WhileRound.flag last).runState st with
          | (.ok c, s₁) => (.ok (WhileRound.nextSlots supply, c), s₁)
-         | (.error err, s₁) => (.error err, s₁)) := by
+         | (.error err, s₁) => (.error err, s₁)
+         | (.incomplete, s₁) => (.incomplete, s₁)) := by
   unfold splitContSlots
   cases supply.getLast? with
   | none => rfl
@@ -355,11 +359,13 @@ theorem atomic_round_is_split (supply : List Result) (st : EvalState) :
     (WhileRound.ofSupply supply).runState st =
       (match (splitContSlots supply).runState st with
        | (.ok (next, cont), s₁) => (.ok (if cont then some next else none), s₁)
-       | (.error err, s₁) => (.error err, s₁)) := by
+       | (.error err, s₁) => (.error err, s₁)
+       | (.incomplete, s₁) => (.incomplete, s₁)) := by
   simp only [WhileRound.ofSupply, bind_run]
   rcases (splitContSlots supply).runState st with ⟨out, s₁⟩
   cases out with
   | error err => rfl
   | ok p => rcases p with ⟨next, cont⟩; rfl
+  | incomplete => rfl
 
 end KatLang.WhileRoundLaws

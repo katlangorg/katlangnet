@@ -201,6 +201,7 @@ theorem DiscAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → E
     cases out with
     | error e => exact hm
     | ok x => exact hm.trans (hf x t)
+    | incomplete => exact hm
 
 theorem DiscAt.set {st t : EvalState} (h : HeapKept st.needs t.needs) : DiscAt st (set t : EvalM PUnit) := h
 
@@ -1261,7 +1262,7 @@ theorem production_invocations_keep_value' (a : Nat) (s : EvalState)
     (cell : NeedCell) (outcome : Except Error CountedResult) (hc : s.needs[a]? = some cell)
     (hs : cell.state = .completed outcome) (refs : List NeedPlan.CallReference) :
     (demandNeed a).runState ((refs.mapM invokeNeedCall).runState s).2 =
-      (outcome, ((refs.mapM invokeNeedCall).runState s).2) :=
+      (.ofExcept outcome, ((refs.mapM invokeNeedCall).runState s).2) :=
   completed_survives _ (disciplined_mapM _ (production_invoke_disciplined productionDiscipline_holds) refs)
     _ _ _ a s cell outcome hc hs
 

@@ -87,20 +87,20 @@ def sRecorded (q : Nat) : EvalState :=
       { suspension := .expression (.param "x") EvalCtx.empty (env 1), state := .completed (.ok (.callRef q, 1)) }] }
 
 /-- The first position a dispatch result lists. -/
-def firstPos : Except Error CountedResult → Nat
+def firstPos : EvalOutcome CountedResult → Nat
   | .ok (.listValue (.deferred c :: _), _) => c
   | _ => 0
 
-def prod (a : Nat) (s : EvalState) : Except Error CountedResult × EvalState :=
+def prod (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
   (evalStep orcA (.demandNeedRecursive a)).runState s
-def plan (a : Nat) (s : EvalState) : Except Error CountedResult × EvalState :=
+def plan (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
   (evalStep orcA (shiftCall ι.site (.demandNeedRecursive a))).runState (embed ι s)
 
 /-! ## At a cell other than the plan cell -/
 
 theorem fresh_outcome : (prod 2 (sFresh 1)).1 = .ok (.listValue [.deferred 6], 1) ∧
     (plan 2 (sFresh 1)).1 = .ok (.listValue [.deferred 7], 1) := ⟨rfl, rfl⟩
-theorem fresh_related : (plan 2 (sFresh 1)).1 = Except.map (shiftCounted ι.site) (prod 2 (sFresh 1)).1 := by rfl
+theorem fresh_related : (plan 2 (sFresh 1)).1 = EvalOutcome.map (shiftCounted ι.site) (prod 2 (sFresh 1)).1 := by rfl
 theorem fresh_state : (plan 2 (sFresh 1)).2 = embed ι (prod 2 (sFresh 1)).2 := by rfl
 theorem fresh_appends : (prod 2 (sFresh 1)).2.needs.size = 3 + 4 := by rfl
 
@@ -122,7 +122,7 @@ theorem plan_cycle_state : (plan 0 (sFresh 1)).2 = embed ι (prod 0 (sFresh 1)).
 
 theorem valsafe_outcome : (prod 2 (sFresh 0)).1 = .ok (.listValue [.deferred 6], 1) ∧
     (plan 2 (sFresh 0)).1 = .ok (.listValue [.deferred 6], 1) := ⟨rfl, rfl⟩
-theorem valsafe_unrelated : (plan 2 (sFresh 0)).1 ≠ Except.map (shiftCounted ι.site) (prod 2 (sFresh 0)).1 ∧
+theorem valsafe_unrelated : (plan 2 (sFresh 0)).1 ≠ EvalOutcome.map (shiftCounted ι.site) (prod 2 (sFresh 0)).1 ∧
     (plan 2 (sFresh 0)).2.needs.size = 7 ∧ (embed ι (prod 2 (sFresh 0)).2).needs.size = 8 :=
   ⟨fun h => absurd (congrArg firstPos h) (by decide), rfl, rfl⟩
 
@@ -162,7 +162,7 @@ theorem origin_receiver_away : CalleeReceiverAwayAt ι.plan orcA 2 (sRecorded 0)
 /-- The plan side's dispatch receives the origin `.cell 1`, the callee `embed` recorded at the plan cell. -/
 theorem origin_outcome : (prod 2 (sRecorded 0)).1 = .ok (.listValue [.deferred 6], 1) ∧
     (plan 2 (sRecorded 0)).1 = .ok (.listValue [.deferred 1, .deferred 7], 1) := ⟨rfl, rfl⟩
-theorem origin_unrelated : (plan 2 (sRecorded 0)).1 ≠ Except.map (shiftCounted ι.site) (prod 2 (sRecorded 0)).1 :=
+theorem origin_unrelated : (plan 2 (sRecorded 0)).1 ≠ EvalOutcome.map (shiftCounted ι.site) (prod 2 (sRecorded 0)).1 :=
   fun h => absurd (congrArg firstPos h) (by decide)
 theorem origin_toward : ¬ OriginAway ι.plan 2 (prod 2 (sRecorded 0)).2 := fun h => h rfl
 

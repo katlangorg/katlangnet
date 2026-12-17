@@ -277,7 +277,7 @@ theorem name_model (hk : ModelCaps k Rel) (M : Model) (s : EvalState) (name : Id
     (repeated : List Ident) (bound : NeedBindState) (family : Bool) (hs : Rel M s)
     (hd : nameDefined M name address repeated = true) :
     ∃ t, runEval (NeedBinder.bindName k name address repeated bound family) s
-      = (nameStep M.obs repeated family bound name address, t) ∧ Rel M t := by
+      = (.ofExcept (nameStep M.obs repeated family bound name address), t) ∧ Rel M t := by
   by_cases hr : repeated.contains name = true
   · simp only [nameDefined, hr, Bool.not_true, Bool.false_or] at hd
     rw [repeated_name_binding k name address repeated bound family s hr]
@@ -289,21 +289,21 @@ theorem name_model (hk : ModelCaps k Rel) (M : Model) (s : EvalState) (name : Id
       simp only [nameStep, hr, hc, ↓reduceIte, conflictOutcome]
       rcases bound.groupOf name with _ | (earlier | anchor)
       · rfl
-      · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true <;> simp [hsame]
-      · rfl
+      · by_cases hsame : sameRepeatedCallableIdentity earlier identity = true <;> cases family <;> simp [hsame]
+      · cases family <;> rfl
     | none =>
       simp only
       rcases hg : bound.groupOf name with _ | (earlier | anchor)
       · obtain ⟨t2, h2, i2⟩ := hk.whole M t1 address i1 hd
-        exact ⟨t2, by simp only [h2, nameStep, hr, hc, hg, ↓reduceIte], i2⟩
-      · exact ⟨t1, by simp only [nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome], i1⟩
+        exact ⟨t2, by simp only [h2, nameStep, hr, hc, hg, ↓reduceIte, EvalOutcome.ofExcept_ok], i2⟩
+      · exact ⟨t1, by simp only [nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]; cases family <;> rfl, i1⟩
       · obtain ⟨t2, h2, i2⟩ := hk.whole M t1 address i1 hd
         refine ⟨t2, ?_, i2⟩
         simp only [h2, nameStep, hr, hc, hg, ↓reduceIte, conflictOutcome]
-        by_cases hv : ((M.obs address).1 == anchor) = true <;> simp [hv]
+        by_cases hv : ((M.obs address).1 == anchor) = true <;> cases family <;> simp [hv]
   · have hr' : repeated.contains name = false := by simpa using hr
     rw [BinderCore.core_plain_name_is_pure k name address repeated bound family hr']
-    exact ⟨s, by simp only [runEval_pure, nameStep, hr', Bool.false_eq_true, ↓reduceIte], hs⟩
+    exact ⟨s, by simp only [runEval_pure, nameStep, hr', Bool.false_eq_true, ↓reduceIte, EvalOutcome.ofExcept_ok], hs⟩
 
 theorem ready_loop_model (hk : ModelCaps k Rel) : ∀ (items : List Result) (acc : List Nat) (M : Model) (s : EvalState),
     Rel M s → (∀ x ∈ items, x.isLazy = false) → ∃ t,
@@ -334,8 +334,8 @@ theorem gate_model (ps : List NeedPattern) (cells : List Nat) (family : Bool) (M
     (accepted : Option Walk) (w : Walk) (hw : gateWalk ps cells family M accepted = some w)
     (rest : EvalM (Option NeedBindState)) (s : EvalState) (hs : Rel M s)
     (hrest : needAcceptsCardinality ps cells.length = true → accepted = some w →
-      ∃ t, runEval rest s = (w.1, t) ∧ Rel w.2.1 t) :
-    ∃ t, runEval (NeedBinder.cardinalityGate ps cells.length family rest) s = (w.1, t) ∧ Rel w.2.1 t := by
+      ∃ t, runEval rest s = (.ofExcept w.1, t) ∧ Rel w.2.1 t) :
+    ∃ t, runEval (NeedBinder.cardinalityGate ps cells.length family rest) s = (.ofExcept w.1, t) ∧ Rel w.2.1 t := by
   unfold gateWalk at hw
   unfold NeedBinder.cardinalityGate
   cases hacc : needAcceptsCardinality ps cells.length
@@ -353,10 +353,10 @@ theorem cons_model (p : NeedPattern) (rest : List NeedPattern) (sources : List (
     (w0 : Option Walk) (w : Walk)
     (hw : andThen w0 (fun M2 next => walkSources M2 rest sources.tail repeated next family) = some w)
     (hfirst : ∀ w1, w0 = some w1 →
-      ∃ t, runEval (NeedBinder.bindOne k p address repeated bound family) t0 = (w1.1, t) ∧ Rel w1.2.1 t)
+      ∃ t, runEval (NeedBinder.bindOne k p address repeated bound family) t0 = (.ofExcept w1.1, t) ∧ Rel w1.2.1 t)
     (hrest : ∀ M2 next t w2, Rel M2 t → walkSources M2 rest sources.tail repeated next family = some w2 →
-      ∃ t', runEval (NeedBinder.bindSources k rest sources.tail repeated next family) t = (w2.1, t') ∧ Rel w2.2.1 t') :
-    ∃ t, runEval (NeedBinder.bindSources k (p :: rest) sources repeated bound family) s = (w.1, t) ∧ Rel w.2.1 t := by
+      ∃ t', runEval (NeedBinder.bindSources k rest sources.tail repeated next family) t = (.ofExcept w2.1, t') ∧ Rel w2.2.1 t') :
+    ∃ t, runEval (NeedBinder.bindSources k (p :: rest) sources repeated bound family) s = (.ofExcept w.1, t) ∧ Rel w.2.1 t := by
   simp only [NeedBinder.bindSources, runEval_bind, hsa, thenRun_ok]
   unfold andThen at hw
   rcases w0 with _ | ⟨r, M2, log1⟩
@@ -376,7 +376,7 @@ mutual
   theorem one_model (hk : ModelCaps k Rel) (p : NeedPattern) (address : Nat) (repeated : List Ident)
       (bound : NeedBindState) (family : Bool) (M : Model) (s : EvalState) (w : Walk) (hs : Rel M s)
       (hw : walkOne M p address repeated bound family = some w) :
-      ∃ t, runEval (NeedBinder.bindOne k p address repeated bound family) s = (w.1, t) ∧ Rel w.2.1 t := by
+      ∃ t, runEval (NeedBinder.bindOne k p address repeated bound family) s = (.ofExcept w.1, t) ∧ Rel w.2.1 t := by
     cases p with
     | bind name collecting =>
       simp only [walkOne] at hw
@@ -467,7 +467,7 @@ mutual
   theorem sources_model (hk : ModelCaps k Rel) (ps : List NeedPattern) (sources : List (NeedSource Nat))
       (repeated : List Ident) (bound : NeedBindState) (family : Bool) (M : Model) (s : EvalState) (w : Walk)
       (hs : Rel M s) (hw : walkSources M ps sources repeated bound family = some w) :
-      ∃ t, runEval (NeedBinder.bindSources k ps sources repeated bound family) s = (w.1, t) ∧ Rel w.2.1 t := by
+      ∃ t, runEval (NeedBinder.bindSources k ps sources repeated bound family) s = (.ofExcept w.1, t) ∧ Rel w.2.1 t := by
     cases ps with
     | nil =>
       simp only [walkSources, Option.some.injEq] at hw
@@ -500,7 +500,7 @@ end
     walk's outcome. -/
 theorem head_model (hk : ModelCaps k Rel) (ps : List NeedPattern) (cells : List Nat) (family : Bool)
     (M : Model) (s : EvalState) (w : Walk) (hs : Rel M s) (hw : walkHead M ps cells family = some w) :
-    ∃ t, runEval (NeedBinder.bindPatterns k ps cells family) s = (w.1.map (Option.map NeedBindState.bound), t)
+    ∃ t, runEval (NeedBinder.bindPatterns k ps cells family) s = (.ofExcept (w.1.map (Option.map NeedBindState.bound)), t)
       ∧ Rel w.2.1 t := by
   unfold walkHead at hw
   obtain ⟨t, ht, hr⟩ := gate_model ps cells family M _ w hw _ s hs (fun _ hacc =>
@@ -1491,7 +1491,7 @@ theorem shell_value (M : Model) (s : EvalState) (a : Nat) (hs : ProdRel M s) (ha
         { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } =
         (.ok o.1, { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) }) := by
       rw [hsus, LazyCollections.suspendedValue_ready_concrete (ev a) route demand a o.1 (hs.concrete a o ho)]; rfl
-    refine ⟨_, Memo.suspended_retains_state (ev a) route demand a s _ c (.ok o.1) hc hv hr rfl, ?_⟩
+    refine ⟨_, Memo.suspended_retains_state (ev a) route demand a s _ c (.ok o.1) hc hv hr, ?_⟩
     refine prodRel_update (c' := { c with state := .completed (.ok o.1) }) hs hc ?_ (by simp) ?_ rfl ?_
     · simp [Array.getElem?_modify, hc]
     · intro b hb; simp [Array.getElem?_modify, Ne.symm hb]
@@ -1641,7 +1641,7 @@ theorem production_head_walk (ev : Nat → Expr → EvalCtx → ValEnv → EvalM
     (hf : Fits M (needRepeatedNames ps) ps (needLevelSources ps cells)) :
     ∃ w t, walkHead M ps cells family = some w ∧
       runEval (bindNeedPatterns (NeedChannels.shell ev route demand written) ps cells family) s
-        = (w.1.map (Option.map NeedBindState.bound), t) ∧
+        = (.ofExcept (w.1.map (Option.map NeedBindState.bound)), t) ∧
       ProdRel w.2.1 t := by
   obtain ⟨w, hw⟩ := head_defined M ps cells family (prodRel_wf hs) hp hf
   obtain ⟨t, ht, hr⟩ := head_model (shell_model_caps ev route demand written) ps cells family M s w hs hw
@@ -1839,7 +1839,7 @@ theorem production_head_walk_no_cross (ev : Nat → Expr → EvalCtx → ValEnv 
     (hf : Fits M (needRepeatedNames ps) ps (needLevelSources ps cells)) (hd : ModelNoCross M) :
     ∃ w t, walkHead M ps cells family = some w ∧
       runEval (bindNeedPatterns (NeedChannels.shell ev route demand written) ps cells family) s
-        = (w.1.map (Option.map NeedBindState.bound), t) ∧
+        = (.ofExcept (w.1.map (Option.map NeedBindState.bound)), t) ∧
       ProdRel w.2.1 t ∧ ∀ addresses : List Nat, CallableTransOn (addresses.map (contrib w.2.1.obs)) := by
   obtain ⟨w, t, hw, ht, hr⟩ := production_head_walk ev route demand written M s ps cells family hs hp hf
   exact ⟨w, t, hw, ht, hr, fun addresses =>

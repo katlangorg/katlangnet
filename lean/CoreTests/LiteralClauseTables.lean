@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algPrivate runFlat runResult Algorithm Error Result)
+open KatLang (alg algPrivate runFlat runResult Algorithm Error Result EvalOutcome)
 open KatLang (resolve param num)
 open KatLang (Pattern CondBranch)
 
@@ -53,8 +53,8 @@ def tripleWithDefault : Algorithm :=
 def tripleOnly : Algorithm := .conditional none [] (tripleClauses 16)
 
 #guard match runResult (program [("T", tripleOnly)] [callNamed "T" [.num 20]]) with
-  | Except.error err => innermostIsNoMatchingBranch "T" err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsNoMatchingBranch "T" err
+  | _ => false
 
 -- 3. Two positions: the second value is demanded only where a clause matches the first.
 --    `G(5, 1 / 0)` never divides; each `G(tick(), tick())` ticks twice; the last tick is 5.
@@ -69,8 +69,8 @@ def gridWithDefault : Algorithm :=
 
 -- 4. A matching first value demands the second, whose failure is the call's.
 #guard match runResult (program [("G", gridWithDefault)] [callNamed "G" [.num 1, divideOneByZero]]) with
-  | Except.error err => innermostIsDivByZero err
-  | Except.ok _ => false
+  | EvalOutcome.error err => innermostIsDivByZero err
+  | _ => false
 
 -- 5. Nested lookups: an inner dispatch runs inside the outer one's first demand.
 def rotationTable : Algorithm :=

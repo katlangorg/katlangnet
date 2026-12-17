@@ -236,11 +236,12 @@ theorem runResultWithState_canonical {e : Expr} {rootRows : RootRowInputs} {v : 
   | error err => cases h
   | ok v' =>
     have hv : v' = v ∧ t' = t := by
-      simp only [Except.map] at h
+      simp only [EvalOutcome.map] at h
       injection h with h
       exact ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩
     obtain ⟨rfl, rfl⟩ := hv
     exact ⟨hp.2 v' rfl, hp.1⟩
+  | incomplete => cases h
 
 /-- Any successful read of a cell from the actual final state of a public run returns an
     orphan-free value. This also applies when the address comes from a deferred position.
@@ -255,11 +256,8 @@ theorem demand_after_run_orphanFree {e : Expr} {rootRows : RootRowInputs} {v : R
 theorem runResult_canonical {e : Expr} {rootRows : RootRowInputs} {v : Result}
     (h : runResult e rootRows = .ok v) : v.normalize = v := by
   unfold runResult at h
-  split at h
-  · rename_i r t heq
-    cases h
-    exact (runResultWithState_canonical heq).1
-  · cases h
+  rcases hrun : runResultWithState e rootRows with err | ⟨r, t⟩ | _ <;> rw [hrun] at h <;> cases h
+  exact (runResultWithState_canonical hrun).1
 
 /-- **NO ONE-ITEM SEQUENCE ANYWHERE IN THE RETURNED TREE** — at the top, inside a sequence, inside
     a list element, at every depth. -/

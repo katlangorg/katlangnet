@@ -2,7 +2,7 @@ import KatLang
 import CoreTests.Common
 
 namespace KatLangTests
-open KatLang (alg algPrivate publicProp publicLocalProp runFlat runResult runResultWithState Algorithm Error Result PropExposure)
+open KatLang (alg algPrivate publicProp publicLocalProp runFlat runResult runResultWithState Algorithm Error Result PropExposure EvalOutcome)
 open KatLang (resolve param num)
 
 --------------------------------------------------------------------------------
@@ -31,10 +31,10 @@ open KatLang (resolve param num)
 -- C#: `DotSemanticsDecisionTests`.
 --------------------------------------------------------------------------------
 
-def dotIdRun (props : List (KatLang.Ident × Algorithm)) (out : List KatLang.Expr) : Except Error Result :=
+def dotIdRun (props : List (KatLang.Ident × Algorithm)) (out : List KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] props out))
 
-def dotIdFlat (props : List (KatLang.Ident × Algorithm)) (out : List KatLang.Expr) : Except Error (List Int) :=
+def dotIdFlat (props : List (KatLang.Ident × Algorithm)) (out : List KatLang.Expr) : EvalOutcome (List Int) :=
   runFlat (.algorithmExpr (algPrivate [] [] props out))
 
 /-- `Obj = { public string = 5 ⏎ 7 }`. -/
@@ -125,7 +125,7 @@ def dotStringBranchOnlyMemberIsLocalOnly : Bool :=
   ]
   match dotIdRun [("F", family)] [.dotCall (resolve "F") "string" none] with
   | .error err => innermostIsLocalOnlyProperty "F" "string" .localConditional err
-  | .ok _ => false
+  | _ => false
 
 #guard dotStringBranchOnlyMemberIsLocalOnly
 
@@ -137,7 +137,7 @@ def dotStringInaccessibleMemberIsLocalOnly : Bool :=
   let g := alg ["x"] [] [publicProp "Sub" sub] [num 0]
   match dotIdRun [("G", g)] [.dotCall (.dotCall (resolve "G") "Sub" none) "string" none] with
   | .error err => innermostIsLocalOnlyProperty "G.Sub" "string" (.localCapturedAncestorParams ["x"]) err
-  | .ok _ => false
+  | _ => false
 
 #guard dotStringInaccessibleMemberIsLocalOnly
 
@@ -181,12 +181,12 @@ def dotIdCacheProps : List (KatLang.Ident × Algorithm) :=
 def dotIdContexts (out : List KatLang.Expr) : Option Nat :=
   match runResultWithState (.algorithmExpr (algPrivate [] [] dotIdCacheProps out)) with
   | .ok (_, state) => some (state.nextBindingContext - 1)
-  | .error _ => none
+  | _ => none
 
 def dotIdCacheEntries (out : List KatLang.Expr) : Option Nat :=
   match runResultWithState (.algorithmExpr (algPrivate [] [] dotIdCacheProps out)) with
   | .ok (_, state) => some (state.zeroArgPropertyCache.filter (fun e => e.fst.propertyName == "V")).length
-  | .error _ => none
+  | _ => none
 
 def dotIdMemberRead : KatLang.Expr := .dotCall (resolve "Cached") "V" none
 def dotIdMemberCall : KatLang.Expr := .dotCall (resolve "Cached") "V" (some [])
@@ -234,7 +234,7 @@ def argumentBearingDotCalleeIsNotCallable : Bool :=
   let x := alg [] [] [publicProp "Mk" (alg ["k"] [] [] [.binary .add (param "k") (num 1)])] []
   match dotIdRun [("X", x)] [.call (.dotCall (resolve "X") "Mk" (some [num 1])) []] with
   | .error err => innermostIsNotAnAlgorithm KatLang.computedDotCalleeDescription err
-  | .ok _ => false
+  | _ => false
 
 #guard argumentBearingDotCalleeIsNotCallable
 
@@ -270,7 +270,7 @@ def groupedInaccessibleCalleeIsLocalOnly : Bool :=
   let g := alg ["p"] [] [publicProp "Sub" sub] [num 0]
   match dotIdRun [("G", g)] [.call (.dotCall (.dotCall (resolve "G") "Sub" none) "M" none) [num 5]] with
   | .error err => innermostIsLocalOnlyProperty "G.Sub" "M" (.localCapturedAncestorParams ["p"]) err
-  | .ok _ => false
+  | _ => false
 
 #guard groupedInaccessibleCalleeIsLocalOnly
 

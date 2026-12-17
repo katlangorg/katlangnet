@@ -27,31 +27,31 @@ def dot (receiver : Expr) (name : String) (args : Option (List Expr) := none) : 
   .dotCall receiver name args
 
 /-- `F(*xs) = body` called with `args`. -/
-def run (body : List Expr) (args : List Expr) : Except Error Result :=
+def run (body : List Expr) (args : List Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (alg [] [] [] [.call (.algorithmExpr (collecting body)) args]))
 
-def isOk (expected : Result) : Except Error Result → Bool
+def isOk (expected : Result) : EvalOutcome Result → Bool
   | .ok value => value == expected
-  | .error _ => false
-def isDiv : Except Error Result → Bool
+  | _ => false
+def isDiv : EvalOutcome Result → Bool
   | .error error => KatLangTests.innermostIsDivByZero error
-  | .ok _ => false
-def isBadIndex : Except Error Result → Bool
+  | _ => false
+def isBadIndex : EvalOutcome Result → Bool
   | .error error => KatLangTests.innermostIsBadIndex error
-  | .ok _ => false
+  | _ => false
 partial def innermostError : Error → Error
   | .withContext _ inner => innermostError inner
   | error => error
-def isType : Except Error Result → Bool
+def isType : EvalOutcome Result → Bool
   | .error error => match innermostError error with
     | .typeMismatch _ => true
     | _ => false
-  | .ok _ => false
-def isArity : Except Error Result → Bool
+  | _ => false
+def isArity : EvalOutcome Result → Bool
   | .error error => match innermostError error with
     | .arityMismatch _ _ => true
     | _ => false
-  | .ok _ => false
+  | _ => false
 
 def n (value : Int) : Result := .atom value
 
@@ -98,12 +98,12 @@ private def carrier (name : Ident) (target : Expr) : PropDef :=
   localProp name (.alias none [] [] target none false)
 private def fWith (props : List PropDef) (rows : List Expr) : PropDef :=
   privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] props rows)
-private def program (props : List PropDef) (out : Expr) : Except Error Result :=
+private def program (props : List PropDef) (out : Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (alg [] [] props [out]))
 private def callF (args : List Expr) : Expr := .call (.resolve "F") args
 private def oneHop : List PropDef := [reference "A" xs]
 private def twoHops : List PropDef := oneHop ++ [reference "B" (.resolve "A")]
-private def viaA (rows : List Expr) (args : List Expr) : Except Error Result :=
+private def viaA (rows : List Expr) (args : List Expr) : EvalOutcome Result :=
   program [fWith oneHop rows] (callF args)
 private def A : Expr := .resolve "A"
 

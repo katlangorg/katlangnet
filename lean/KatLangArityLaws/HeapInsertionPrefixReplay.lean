@@ -21,8 +21,8 @@ open EvaluatorCore EvaluatorDialogue
 def prefixRunWith (uncovered target : Stop) (tag : Nat) : Nat → EvalRec
   | 0 => fun _ => EvalM.incomplete
   | Nat.succ n => fun c => ⟨fun s =>
-      if target c s then (.error .fuelExhausted, { EvalState.empty with tickCounter := tag })
-      else if uncovered c s then (.error .fuelExhausted, {})
+      if target c s then (.incomplete, { EvalState.empty with tickCounter := tag })
+      else if uncovered c s then (.incomplete, {})
       else (evalStep (prefixRunWith uncovered target tag n) c).runState s⟩
 
 /-- The tagged interpreter at the decision procedure of `Covered`. -/
@@ -68,7 +68,7 @@ private theorem prefixRun_quiet (uncovered target : Stop) (i j : Nat) : ∀ n c 
     cases stop : uncovered c s with
     | true =>
       simp only [history, stop, ↓reduceIte, List.mem_singleton, forall_eq] at h
-      simp [Agree, prefixRunWith, h, stop, history, Except.isIncomplete]
+      simp [Agree, prefixRunWith, h, stop, history, EvalOutcome.isIncomplete]
     | false =>
       simp only [history, stop, Bool.false_eq_true, ↓reduceIte, History.enter, List.forall_mem_cons] at h
       obtain ⟨eq, inc, complete⟩ := walk_agree ih (body c s) h.2

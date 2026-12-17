@@ -54,13 +54,13 @@ def OkPost {α : Type} (m : EvalM α) (Q : α → Prop) : Prop :=
 
 theorem OkPost.pure {α : Type} {Q : α → Prop} {a : α} (h : Q a) : OkPost (Pure.pure a : EvalM α) Q := by
   intro s a' s' hr
-  change ((Except.ok a, s) : Except Error α × EvalState) = (.ok a', s') at hr
+  change ((.ok a, s) : EvalOutcome α × EvalState) = (.ok a', s') at hr
   cases hr
   exact h
 
 theorem OkPost.error {α : Type} {Q : α → Prop} (e : Error) : OkPost (EvalM.error e : EvalM α) Q := by
   intro s a s' hr
-  change ((Except.error e, s) : Except Error α × EvalState) = (.ok a, s') at hr
+  change ((.error e, s) : EvalOutcome α × EvalState) = (.ok a, s') at hr
   cases hr
 
 theorem OkPost.bind {α β : Type} {m : EvalM α} {k : α → EvalM β} {R : α → Prop} {Q : β → Prop}
@@ -73,6 +73,8 @@ theorem OkPost.bind {α β : Type} {m : EvalM α} {k : α → EvalM β} {R : α 
     cases hr
   · intro hr
     exact hk a (hm s a s' hms) s' b s'' hr
+  · intro hr
+    cases hr
 
 theorem OkPost.error_bind {α β : Type} {Q : β → Prop} (e : Error) (k : α → EvalM β) :
     OkPost (EvalM.error e >>= k) Q :=
@@ -87,7 +89,7 @@ theorem OkPost.weaken {α : Type} {m : EvalM α} {Q Q' : α → Prop} (h : OkPos
 theorem OkPost.normalizeIncomplete {α : Type} {m : EvalM α} {Q : α → Prop} (h : OkPost m Q) :
     OkPost m.normalizeIncomplete Q := by
   intro s a s' hr
-  by_cases hc : (m.runState s).1 = .error .fuelExhausted
+  by_cases hc : (m.runState s).1 = .incomplete
   · rw [normalize_of_incomplete m s hc] at hr
     cases hr
   · rw [normalize_of_complete m s hc] at hr
@@ -629,14 +631,14 @@ def AsksWithin (P : EvalCall → Bool) (rec : EvalRec) {α : Type} : Dialogue α
 
 /-- `rec` on the source domain; elsewhere THE incomplete outcome, carrying the state `mark`. -/
 def markOutside (mark : EvalState) (rec : EvalRec) : EvalRec := fun c =>
-  if callbackSupplyDomain c then rec c else ⟨fun _ => (.error .fuelExhausted, mark)⟩
+  if callbackSupplyDomain c then rec c else ⟨fun _ => (.incomplete, mark)⟩
 
 theorem markOutside_inside (mark : EvalState) (rec : EvalRec) {c : EvalCall} (hc : callbackSupplyDomain c = true) :
     markOutside mark rec c = rec c := by
   simp only [markOutside, hc, ite_true]
 
 theorem markOutside_outside (mark : EvalState) (rec : EvalRec) {c : EvalCall} (hc : callbackSupplyDomain c = false)
-    (s : EvalState) : (markOutside mark rec c).runState s = (.error .fuelExhausted, mark) := by
+    (s : EvalState) : (markOutside mark rec c).runState s = (.incomplete, mark) := by
   simp only [markOutside, hc, Bool.false_eq_true, ite_false]
 
 /-- A tree whose runs over two differently marked oracles agree asks only requests of the domain along the path the

@@ -50,6 +50,7 @@ def observe (e : Expr) : String × Nat :=
   | (.ok value, state) => (neutral value, state.aliasCells.length)
   | (.error (.illegalInEval message), state) => ("refused: " ++ message, state.aliasCells.length)
   | (.error _, state) => ("err", state.aliasCells.length)
+  | (.incomplete, state) => ("incomplete", state.aliasCells.length)
 
 def row : Expr := .dotCall (.call (.resolve "Pick") [.call (.resolve "tick") []]) "Algorithm" none
 
@@ -105,7 +106,7 @@ def refusedWith (e : Expr) (v : AdmissionViolation) : Bool :=
   verdict e == some v &&
   (match (runResultM e []).runState EvalState.empty with
    | (.error err, state) => reprStr err == reprStr v.toError && reprStr state == reprStr EvalState.empty
-   | (.ok _, _) => false)
+   | _ => false)
 
 /-- Whether the rule finds, somewhere in the identified tree, a different list of own declarations. -/
 def listsDiffer (e : Expr) : Bool := (declarationDifferences (identified e)).contains .declarations
