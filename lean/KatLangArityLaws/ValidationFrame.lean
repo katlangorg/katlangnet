@@ -129,7 +129,6 @@ theorem Expr.aliasCount_equation (e : Expr) :
       | .binary _ left right => left.aliasCount + right.aliasCount
       | .comparison first links => first.aliasCount + (links.map (fun link => link.operand.aliasCount)).sum
       | .index target selectors => target.aliasCount + (selectors.map Expr.aliasCount).sum
-      | .sequenceConstruct left right => left.aliasCount + right.aliasCount
       | .sequenceSpread operand => operand.aliasCount
       | .listLiteral items => (items.map Expr.aliasCount).sum
       | .capture rows => (rows.map Expr.aliasCount).sum
@@ -245,10 +244,7 @@ theorem validateExprTree_equation (e : Expr) (chain : List Algorithm) (aliases :
       | .index target selectors => do
           validateExprTree target chain aliases
           selectors.forM (fun selector => validateExprTree selector chain aliases)
-      | .sequenceConstruct left right => do
-        validateExprTree left chain aliases
-        validateExprTree right chain aliases
-      | .emptySequence _ => pure ()
+      | .emptySequence => pure ()
       | .sequenceSpread operand => do
           validateExprTree operand chain aliases
       | .listLiteral items =>
@@ -284,7 +280,6 @@ theorem scanHostProvenanceExpr_equation (e : Expr) :
       | .index target selectors => do
           scanHostProvenanceExpr target
           selectors.forM scanHostProvenanceExpr
-      | .sequenceConstruct left right => do scanHostProvenanceExpr left; scanHostProvenanceExpr right
       | .sequenceSpread operand => scanHostProvenanceExpr operand
       | .listLiteral items => items.forM scanHostProvenanceExpr
       | .capture rows => rows.forM scanHostProvenanceExpr

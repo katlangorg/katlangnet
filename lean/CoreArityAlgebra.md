@@ -350,7 +350,7 @@ the checked opening as well, view refusal included
 evaluation itself has no theorem (Q-66), and it can hold for values and errors
 only: C#'s grouped spelling materializes more items, so a resource limit can
 separate them
-(`SequenceConstructSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
+(`CaptureSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
 
 ## Collecting binding collects an exact list
 
@@ -427,8 +427,8 @@ section laws such as `sequenceItems? (Val.seq xs) = some xs` and to model
 pre-normalization structure. Observable KatLang sequence values, by contrast,
 are **canonical**: every construction/capture boundary that stores or returns a
 newly built sequence value goes through `capture` / `normalize`. In the full
-model, the spread expression's value and its reopening layers, the loop result
-and the internal join apply the deep `Result.normalize`, while output rows, the
+model, the spread expression's value, its reopening layers and the loop result
+apply the deep `Result.normalize`, while output rows, the
 written `.capture` arm, written-slot reification and selection combine with the
 *shallow* singleton-erasing `combineOutputSlots`; the two agree exactly on
 canonical items (`combineOutputSlots_eq_capture_iff_canonical` over `Result`), and the

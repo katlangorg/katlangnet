@@ -80,7 +80,6 @@ public class ModuleLoaderTests
             Expr.Unary(_, var operand) => ContainsRawLoad(operand),
             Expr.Binary(_, var left, var right) => ContainsRawLoad(left) || ContainsRawLoad(right),
             Expr.Index(var target, var selectors) => ContainsRawLoad(target) || selectors.Any(ContainsRawLoad),
-            Expr.SequenceConstruct(var left, var right) => ContainsRawLoad(left) || ContainsRawLoad(right),
             Expr.SequenceSpread(var operand) => ContainsRawLoad(operand),
             Expr.Grace(var inner, _) => ContainsRawLoad(inner),
             _ => false,
@@ -866,17 +865,17 @@ public class ModuleLoaderTests
     }
 
     [Fact]
-    public void ContainsRawLoad_TraversesSequenceConstruct()
+    public void ContainsRawLoad_TraversesEveryCaptureRow()
     {
-        // Regression: the helper must traverse Expr.SequenceConstruct so a raw `load`
-        // sitting in a joined expression is not silently skipped.
+        // Regression: the helper must read every row of a group so a raw `load`
+        // sitting beside another row is not silently skipped.
         var rawLoad = new Expr.Call(
             new Expr.Resolve("load"),
             [new Expr.StringLiteral("https://katlang.org/x.kat")]);
 
-        Assert.True(ContainsRawLoad(new Expr.SequenceConstruct(new Expr.Num(1), rawLoad)));
-        Assert.True(ContainsRawLoad(new Expr.SequenceConstruct(rawLoad, new Expr.Num(1))));
-        Assert.False(ContainsRawLoad(new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2))));
+        Assert.True(ContainsRawLoad(new Expr.Capture([new Expr.Num(1), rawLoad])));
+        Assert.True(ContainsRawLoad(new Expr.Capture([rawLoad, new Expr.Num(1)])));
+        Assert.False(ContainsRawLoad(new Expr.Capture([new Expr.Num(1), new Expr.Num(2)])));
     }
 
     [Fact]

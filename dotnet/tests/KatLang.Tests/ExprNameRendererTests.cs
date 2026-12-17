@@ -16,11 +16,11 @@ public class ExprNameRendererTests
     private static string Open(Expr e) => ExprNameRenderer.Render(e, ExprNameMode.Open);
     private static string Diag(Expr e) => ExprNameRenderer.Render(e, ExprNameMode.DiagnosticName);
 
-    private static Expr JoinChain(int joins)
+    private static Expr GroupChain(int levels)
     {
-        Expr chain = new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2));
-        for (var i = 0; i < joins; i++)
-            chain = new Expr.SequenceConstruct(chain, new Expr.Num(3));
+        Expr chain = new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]);
+        for (var i = 0; i < levels; i++)
+            chain = new Expr.Capture([chain, new Expr.Num(3)]);
         return chain;
     }
 
@@ -45,8 +45,7 @@ public class ExprNameRendererTests
         Assert.Equal("{...}", Open(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], []))));
         Assert.Equal("(1, x)", Open(new Expr.Capture(OutputBundle.From([new Expr.Num(1m), new Expr.Resolve("x")]))));
         Assert.Equal("()", Open(new Expr.Capture(OutputBundle.Empty)));
-        Assert.Equal("()", Open(new Expr.EmptySequence(0)));
-        Assert.Equal("((()))", Open(new Expr.EmptySequence(2)));
+        Assert.Equal("()", Open(new Expr.EmptySequence()));
         Assert.Equal("(nativeCall)", Open(new Expr.NativeCall("sin", ["x"])));
     }
 
@@ -98,10 +97,9 @@ public class ExprNameRendererTests
         Assert.Equal("a*", Open(new Expr.SequenceSpread(a)));
         Assert.Equal("(-a)*", Open(new Expr.SequenceSpread(new Expr.Unary(UnaryOp.Minus, a))));
 
-        // Lists and internal joins.
+        // Lists.
         Assert.Equal("[a, b]", Open(new Expr.ListLiteral([a, b])));
         Assert.Equal("[]", Open(new Expr.ListLiteral([])));
-        Assert.Equal("(1, 2)", Open(new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2))));
     }
 
     [Fact]
@@ -272,10 +270,10 @@ public class ExprNameRendererTests
             Diag(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [one, two]))));
         Assert.Equal("()", Diag(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], []))));
 
-        // Internal joins render as one sequence value.
+        // A group renders its rows, and an inner group keeps its own parentheses.
         Assert.Equal(
             "((1, 2), 3)",
-            Diag(new Expr.SequenceConstruct(new Expr.SequenceConstruct(one, two), new Expr.Num(3))));
+            Diag(new Expr.Capture([new Expr.Capture([one, two]), new Expr.Num(3)])));
 
         // Everything else falls back to the Open spelling.
         Assert.Equal("a.f", Diag(new Expr.DotCall(new Expr.Resolve("a"), "f", null)));
@@ -376,9 +374,8 @@ public class ExprNameRendererTests
     {
         // End-to-end pin through public evaluation: the binary operand-shape context
         // renders exactly as before the iterative renderer.
-        var join = new Expr.SequenceConstruct(
-            new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2)), new Expr.Num(3));
-        var result = Evaluator.Run(new Expr.Binary(BinaryOp.Add, join, new Expr.Num(1)));
+        var group = new Expr.Capture([new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]), new Expr.Num(3)]);
+        var result = Evaluator.Run(new Expr.Binary(BinaryOp.Add, group, new Expr.Num(1)));
         Assert.True(result.IsError);
         var withContext = Assert.IsType<EvalError.WithContext>(result.Error);
         Assert.Equal("while evaluating `((1, 2), 3) + 1`", withContext.ErrorContext.ToString());
@@ -387,7 +384,7 @@ public class ExprNameRendererTests
     // ── Bounded, deterministic deep rendering ───────────────────────────────────
 
     public static TheoryData<string> DeepShapes => new(
-        "join", "spread", "binaryLeft", "binaryRight", "unary", "index",
+        "capture", "spread", "binaryLeft", "binaryRight", "unary", "index",
         "dotcall", "call", "gracePost", "list", "blockOutput");
 
     private static Expr BuildDeepShape(string shape, int levels)
@@ -397,7 +394,7 @@ public class ExprNameRendererTests
         {
             expr = shape switch
             {
-                "join" => new Expr.SequenceConstruct(expr, new Expr.Num(1)),
+                "capture" => new Expr.Capture([expr, new Expr.Num(1)]),
                 "spread" => new Expr.SequenceSpread(expr),
                 "binaryLeft" => new Expr.Binary(BinaryOp.Add, expr, new Expr.Num(1)),
                 "binaryRight" => new Expr.Binary(BinaryOp.Add, new Expr.Num(1), expr),
@@ -449,8 +446,8 @@ public class ExprNameRendererTests
         // The shared internal helpers used by the evaluator AND the optimizer reason
         // strings (LoopExprPlan, SequencePipelineOptimizer summaries) all route
         // through the same engine.
-        var joined = Evaluator.OpenExprName(JoinChain(200_000));
-        Assert.True(joined.Length <= ExprNameRenderer.MaxRenderedNameLength + 1);
+        var grouped = Evaluator.OpenExprName(GroupChain(200_000));
+        Assert.True(grouped.Length <= ExprNameRenderer.MaxRenderedNameLength + 1);
 
         var spread = Evaluator.OpenExprName(SpreadChain(200_000));
         Assert.True(spread.Length <= ExprNameRenderer.MaxRenderedNameLength + 1);
@@ -469,14 +466,6 @@ public class ExprNameRendererTests
         var bigLiteral = Open(new Expr.StringLiteral(new string('s', 100_000)));
         Assert.True(bigLiteral.Length <= ExprNameRenderer.MaxRenderedNameLength + 1);
         Assert.StartsWith("'sss", bigLiteral);
-
-        // EmptySequence depth is host-controlled: the former renderer materialized
-        // 2*(depth+1) characters (or threw on negatives); the engine caps the run
-        // and never allocates proportional storage.
-        var hugeEmpty = Open(new Expr.EmptySequence(int.MaxValue));
-        Assert.True(hugeEmpty.Length <= ExprNameRenderer.MaxRenderedNameLength + 1);
-        var negativeEmpty = Open(new Expr.EmptySequence(-5));
-        Assert.Equal(string.Empty, negativeEmpty);
     }
 
     [Fact]
@@ -565,7 +554,7 @@ public class ExprNameRendererTests
         // The name inside a real diagnostic: a sequence operand of `+` fails with a context that
         // names the whole expression, the string literal included (the same route as
         // Golden_EvaluatorErrorMessages_AreUnchangedAtOrdinaryDepth).
-        var operand = new Expr.SequenceConstruct(literal, new Expr.Num(2));
+        var operand = new Expr.Capture([literal, new Expr.Num(2)]);
         var result = Evaluator.Run(new Expr.Binary(BinaryOp.Add, operand, new Expr.Num(1)));
         Assert.True(result.IsError);
         var context = Assert.IsType<EvalError.WithContext>(result.Error).ErrorContext.ToString();
@@ -622,7 +611,7 @@ public class ExprNameRendererTests
     {
         // A name that fits the bound renders fully — elision is deterministic and
         // only ever appears past the bound.
-        var chain = JoinChain(20);
+        var chain = GroupChain(20);
         var rendered = Open(chain);
         Assert.DoesNotContain(ExprNameRenderer.TruncationMarker, rendered);
         Assert.StartsWith("(((", rendered);
@@ -673,13 +662,13 @@ public class ExprNameRendererTests
     public void SuccessfulDeepCompoundCallee_DoesNotRenderDiagnosticName(
         bool enableOptimizations)
     {
-        const int joins = 50_000;
-        var call = SuccessfulComplexCalleeCall(joins);
+        // The count of one number behind fifty thousand spreads.
+        var call = SuccessfulComplexCalleeCall(SpreadChain(50_000));
 
         var flatObservations = new EvaluationObservations();
         var flat = Evaluator.RunObserved(call, flatObservations, enableOptimizations);
         Assert.False(flat.IsError);
-        Assert.Equal([joins + 2m], flat.Value.ToAtoms());
+        Assert.Equal([1m], flat.Value.ToAtoms());
         Assert.Equal(0, flatObservations.CallDiagnosticNameRenderCount);
 
         var countedObservations = new EvaluationObservations();
@@ -688,7 +677,7 @@ public class ExprNameRendererTests
             enableOptimizations: enableOptimizations,
             observations: countedObservations);
         Assert.False(counted.IsError);
-        Assert.Equal([joins + 2m], counted.Value.Value.ToAtoms());
+        Assert.Equal([1m], counted.Value.Value.ToAtoms());
         Assert.Equal(1, counted.Value.EmittedCount);
         Assert.Equal(0, countedObservations.CallDiagnosticNameRenderCount);
     }
@@ -716,7 +705,7 @@ public class ExprNameRendererTests
     [Fact]
     public void OrdinaryAndDottedFailures_RetainExactDiagnosticNamesAndText()
     {
-        var receiver = JoinChain(2);
+        var receiver = GroupChain(2);
         var compoundFunction = CallableCompoundCallee(receiver);
         var ordinaryFailure = new Expr.Call(compoundFunction, Arguments(new Expr.Num(9)));
         var ordinaryName = Open(compoundFunction);
@@ -772,7 +761,7 @@ public class ExprNameRendererTests
     {
         var observations = new EvaluationObservations();
         var (result, _) = Evaluator.RunCountedObserved(
-            SuccessfulComplexCalleeCall(joinCount: 50),
+            SuccessfulComplexCalleeCall(GroupChain(50)),
             limits: new EvaluationLimits { MaxCollectionItems = 1 },
             observations: observations);
 
@@ -785,7 +774,7 @@ public class ExprNameRendererTests
     public void SuccessfulComplexCallee_CallHeavyAllocationMeasurement()
     {
         const int iterations = 2_000;
-        var call = SuccessfulComplexCalleeCall(joinCount: 50);
+        var call = SuccessfulComplexCalleeCall(GroupChain(50));
 
         // Warm the exact path before measuring. This is an informational focused
         // measurement, not a permanent machine-dependent allocation ceiling.
@@ -805,8 +794,8 @@ public class ExprNameRendererTests
             + $"({allocated / (double)iterations:F1} bytes/call)");
     }
 
-    private static Expr SuccessfulComplexCalleeCall(int joinCount)
-        => new Expr.Call(CallableCompoundCallee(JoinChain(joinCount)), OutputBundle.Empty);
+    private static Expr SuccessfulComplexCalleeCall(Expr receiver)
+        => new Expr.Call(CallableCompoundCallee(receiver), OutputBundle.Empty);
 
     /// <summary>
     /// A COMPOUND callee that resolves to a callable and whose diagnostic name renders the whole

@@ -26,7 +26,7 @@ in every context, for every supply: the evaluator arm of such a row fixes the co
   bare list position (`plainRows_give`): a list literal is a LIST however many of its positions
   are deferred.
 * `valueRow` — a scalar row, a capture `(b, a)`, a name `K`, an inline block, a selection
-  `xs[i]`, a list `[x, x]`, an internal join, or an explicit spread `v*`. A non-spread value row
+  `xs[i]`, a list `[x, x]`, or an explicit spread `v*`. A non-spread value row
   completes at a value-boundary count (`valueRow_bounded`); a spread is admitted by `RowBoundary`
   as it is.
 
@@ -317,29 +317,6 @@ theorem listLiteral_bounded (elements : List Expr) (ctx : EvalCtx) (env : ValEnv
   unfold EvalBody.evalListLiteralCounted
   exact okSat_bind fun _ => okSat_pure (Nat.le_refl _)
 
-theorem construct_loop_bounded (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (leaves : List Expr) (items : List Result),
-      OkSat Bounded (EvalBody.evalSequenceConstructCounted.loop evalUnbounded ctx env leaves items) := by
-  intro leaves
-  induction leaves with
-  | nil => intro items; exact okSat_pure (valueCount_le _)
-  | cons leaf rest ih =>
-    intro items
-    unfold EvalBody.evalSequenceConstructCounted.loop
-    split
-    · exact okSat_bind fun _ => ih _
-    · refine okSat_bind fun _ => ?_
-      split
-      · exact ih _
-      · exact ih _
-
-theorem construct_bounded (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    OkSat Bounded (evalUnbounded (.evalSequenceConstructCounted e ctx env)) := by
-  refine okSat_call (.evalSequenceConstructCounted e ctx env) Bounded ?_
-  show OkSat _ (EvalBody.evalSequenceConstructCounted evalUnbounded e ctx env)
-  unfold EvalBody.evalSequenceConstructCounted
-  exact construct_loop_bounded ctx env _ _
-
 /-! ## 3. The surface row classes -/
 
 /-- SCALAR ROWS: a row whose OWN evaluator arm forms one canonical scalar value (or `()`),
@@ -347,30 +324,30 @@ theorem construct_bounded (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
     comparison operators. Operands are unrestricted: `x + 1`, `F(x) * 2`, `x < n` are scalar rows
     for parameters `x`, `n` and any call `F(x)`. -/
 def scalarRow : Expr → Bool
-  | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _
+  | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence
   | .unary _ _ | .binary _ _ _ | .comparison _ _ => true
   | _ => false
 
 /-- VALUE-BOUNDARY ROWS: a scalar row, or a row whose own arm re-counts its value at a value
-    boundary (a capture `(…)`, a name `A`, an inline block, a selection `v[i]`, a list `[…]`, an
-    internal join), or an explicit spread `v*` (which `RowBoundary` admits as it is). Not here:
+    boundary (a capture `(…)`, a name `A`, an inline block, a selection `v[i]`, a list `[…]`),
+    or an explicit spread `v*` (which `RowBoundary` admits as it is). Not here:
     a bare parameter `x`, a bare call `F(…)` and a dot member `R.F`, whose count is the supplied
     cell's or the callee's (see the module notes). -/
 def valueRow : Expr → Bool
-  | .capture _ | .resolve _ | .algorithmExpr _ | .index _ _ | .listLiteral _ | .sequenceConstruct _ _
+  | .capture _ | .resolve _ | .algorithmExpr _ | .index _ _ | .listLiteral _
   | .sequenceSpread _ => true
   | e => scalarRow e
 
 theorem valueRow_of_scalarRow {e : Expr} (h : scalarRow e = true) : valueRow e = true := by
   cases e <;> first | rfl | exact h
 
-theorem canon_empty (depth : Nat) :
-    Canonical (buildEmptySequenceValue depth, Result.valueCount (buildEmptySequenceValue depth)) :=
-  ⟨valueCount_le (buildEmptySequenceValue depth), by simp [buildEmptySequenceValue, Result.normalize]⟩
+theorem canon_empty :
+    Canonical (buildEmptySequenceValue, Result.valueCount buildEmptySequenceValue) :=
+  ⟨valueCount_le buildEmptySequenceValue, by simp [buildEmptySequenceValue, Result.normalize]⟩
 
-theorem scal_empty (depth : Nat) :
-    Scalar (buildEmptySequenceValue depth, Result.valueCount (buildEmptySequenceValue depth)) :=
-  ⟨valueCount_le (buildEmptySequenceValue depth), .inr (.inr (.inr rfl))⟩
+theorem scal_empty :
+    Scalar (buildEmptySequenceValue, Result.valueCount buildEmptySequenceValue) :=
+  ⟨valueCount_le buildEmptySequenceValue, .inr (.inr (.inr rfl))⟩
 
 /-- **A scalar row completes with a scalar value at a value-boundary count**, from every state, in
     every context: a number, a Boolean, a string or `()`. -/
@@ -385,7 +362,7 @@ theorem scalarRow_scalar (e : Expr) (h : scalarRow e = true) (ctx : EvalCtx) (en
   · exact okSat_nested (unary_scalar _ _ _ _)
   · exact okSat_nested (binary_scalar _ _ _ _ _)
   · exact okSat_nested (comparison_scalar _ _ _ _)
-  · exact okSat_pure (scal_empty _)
+  · exact okSat_pure scal_empty
 
 /-- **A scalar row completes with a canonical value at a value-boundary count**, from every state,
     in every context. -/
@@ -406,7 +383,6 @@ theorem valueRow_bounded (e : Expr) (h : valueRow e = true) (hsp : ¬ ∃ x, e =
       · exact okSat_bind fun _ => okSat_bind fun _ => okSat_pure (valueCount_le _)
       · refine okSat_bind fun _ => okSat_bind fun _ => ?_
         split <;> exact okSat_bind fun _ => okSat_pure (valueCount_le _)
-    · exact okSat_nested (construct_bounded _ _ _)
     · exact absurd ⟨_, rfl⟩ hsp
     · exact okSat_nested (listLiteral_bounded _ _ _)
     · split

@@ -663,7 +663,7 @@ public class PatternBindingErrorPrecedenceTests
             Properties: [],
             Output: [new Expr.ListLiteral([new Expr.Param("a")])]);
 
-        foreach (var item in new Expr[] { new Expr.EmptySequence(0), new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]), new Expr.Num(7) })
+        foreach (var item in new Expr[] { new Expr.EmptySequence(), new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]), new Expr.Num(7) })
         {
             var illegal = Assert.IsType<EvalError.IllegalInEval>(RunHostMap(callee, item).Error);
             Assert.Equal("Only one collecting binding is allowed per pattern level.", illegal.Reason);

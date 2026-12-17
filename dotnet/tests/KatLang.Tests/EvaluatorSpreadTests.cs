@@ -118,7 +118,7 @@ public class EvaluatorSpreadTests
     }
 
     [Fact]
-    public void Eval_SequenceConstruct_CommaConstructionDiffersByEmittedSlotCount()
+    public void Eval_GroupedRowsAndSeparateRows_DifferByEmittedSlotCount()
     {
         var expected = Result.FromItems([SequenceValue(Atom(1), Atom(2)), Atom(3)]);
 
@@ -140,7 +140,7 @@ public class EvaluatorSpreadTests
     }
 
     [Fact]
-    public void Eval_SequenceSpreadAfterSequenceConstruct_AppliesToImmediateExpression()
+    public void Eval_SequenceSpreadInsideAGroup_AppliesToImmediateExpression()
     {
         // The inner `*` binds to `b` only, so both forms supply the ONE
         // sequence-valued argument (1, 2), which the collecting parameter collects
@@ -208,12 +208,9 @@ public class EvaluatorSpreadTests
     {
         const int itemCount = 8192;
 
-        // A spread AST over a deep internal sequence-construction chain
-        // stays stack-safe and spreads all 8192 items.
-        var deepJoin = LongOneJoin(itemCount);
-        var spreadJoin = new Expr.SequenceSpread(deepJoin);
-
-        var flatR = Evaluator.RunFlat(spreadJoin);
+        // A spread over a wide group supplies all 8192 items.
+        var wide = new Expr.Capture([.. Enumerable.Range(0, itemCount).Select(static _ => new Expr.Num(1))]);
+        var flatR = Evaluator.RunFlat(new Expr.SequenceSpread(wide));
         if (flatR.IsError)
             Assert.Fail($"Expected success but got error: {flatR.Error}");
         Assert.Equal(Enumerable.Repeat(Decimal128.One, itemCount), flatR.Value);
@@ -227,7 +224,7 @@ public class EvaluatorSpreadTests
                 ParameterPatterns: [],
                 Opens: [],
                 Properties: [],
-                Output: [deepJoin]))],
+                Output: [wide]))],
             Output:
             [
                 BuiltinCall("sum", new Expr.Resolve("Values")),
@@ -250,14 +247,6 @@ public class EvaluatorSpreadTests
         if (nestedR.IsError)
             Assert.Fail($"Expected success but got error: {nestedR.Error}");
         Assert.Equal([1m], nestedR.Value);
-
-        static Expr LongOneJoin(int count)
-        {
-            Expr expr = new Expr.Num(1);
-            for (var i = 1; i < count; i++)
-                expr = new Expr.SequenceConstruct(expr, new Expr.Num(1));
-            return expr;
-        }
 
         static Expr BuiltinCall(string name, Expr arg) =>
             new Expr.Call(new Expr.Resolve(name), [arg]);
@@ -353,7 +342,7 @@ public class EvaluatorSpreadTests
     }
 
     [Fact]
-    public void Eval_SequenceConstruct_ErrorOrder_StopsAtEarlierContribution()
+    public void Eval_GroupedRows_ErrorOrder_StopsAtEarlierRow()
     {
         // Sequence-value evaluation evaluates contributions left to right and surfaces the
         // first failure: the unknown-name error from `m.Nope` (the probe's receiver is bound to
@@ -705,7 +694,7 @@ public class EvaluatorSpreadTests
     }
 
     [Fact]
-    public void Eval_SequenceConstruct_CommaCreatesSiblingOutputSlots()
+    public void Eval_CommaCreatesSiblingOutputSlots()
     {
         AssertEvalCounted(
             "1, 2, 3",

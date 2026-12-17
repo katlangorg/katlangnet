@@ -56,7 +56,7 @@ This document covers language semantics. The areas below are deliberately outsid
 1. **Presentation.** Message text, arity payload numbers, context frames, argument blame, synthetic-frame transparency, receiver-aware diagnostics, suggestions and provenance notes, rendered names, bounded diagnostic lists, spans and coordinate spaces, which diagnostic code a malformed form reports and how often, display text of rows and collections, the host decimal-places API, and output formatters. *Residue:* the error kind (RUN-07, FORMAL-06); presentation is not meaning (RUN-06); `.string` text, which is a value (OP-14, DOT-08); lowercase Boolean display (BOOL-01).
 2. **Host policy and protection.** Limit values and their calibration, which resource verdict fires on which route, parser budgets, structural preflight, the stack backstop, traversal of deep or shared values, source-processing limits, module count and splice charging, cancellation observation points, and the mechanism that makes limits terminal. *Residue:* RUN-03 and RUN-01.
 3. **Mechanisms whose only law is transparency.** Planned loops and their eligibility gates, pipeline fusion, async twins and routing, operational counters, planning memos, cache-key representation, front-end sharing structures, binder duplication, lookup twins, and the front end's pass staging. *Residue:* RUN-01, RES-09, FORMAL-05.
-4. **Host-built shapes outside the source-reachable core.** `Expr.SequenceConstruct`, single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, host exposure metadata that contradicts a property's reads, `EmptySequence` depth, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08. The truth view's clause for a redundant singleton sequence around a Boolean also belongs here: no public run of the Lean evaluator hands it such an operand ([BOOL-02](#law-bool-02)).
+4. **Host-built shapes outside the source-reachable core.** Single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, host exposure metadata that contradicts a property's reads, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08. The truth view's clause for a redundant singleton sequence around a Boolean also belongs here: no public run of the Lean evaluator hands it such an operand ([BOOL-02](#law-bool-02)).
 5. **API, packaging, CLI and process.** The public API layering and baseline, closed hierarchies, `RunResult` projections, host-level immutability, host-atom projections, host-operation API details, the downloader contract, CLI flags, release and CI workflows, validation levels and regeneration flags.
 6. **Library surface details.** The exact builtin and Math inventory and parameter names, transcendental accuracy, the near-one power band, quantum propagation of arithmetic, `round`'s digit rules, NaN placement in `order`, range-bound canonicalization, which equal `min`/`max` representative is returned, the PRNG algorithm and cross-version stream stability. *Residue:* OP-07, OP-11, COLL-01, RAND-01 to RAND-03.
 7. **Editor and tooling.** Hover, references, completion ranking, classification, module provenance collection, recovery binders, and the representation of scope-visibility views. *Residue:* RES-09.
@@ -128,7 +128,6 @@ true == 1, [1] == 1, [] == (), '1' == 1, (1, 2) == [1, 2], false == 0
 **Qualifications**
 - This is the value-side law: it holds for values from every route, spread capture and host returns included. Parenthesis erasure (`(E)` ≡ `E`, SYN) is its parser-side face.
 - Host-operation results are normalized at the host boundary, before any consumer or cache sees them: a host `[(9)]` is observed as `[9]`, and the list keeps its constructor and its length. A host-constructed `SequenceValue` may be non-canonical outside evaluation, where it is not yet a KatLang value.
-- The internal `SequenceConstruct` join drops non-spread `()` leaves, and a spread leaf contributes exactly its spread items. The parser never produces it, so this is not surface semantics (FORMAL-08).
 - Parentheses around ONE ordinary expression are erased by the parser (SYN), so `(7) == 7` alone exercises grouping. The second example spreads a list to exercise capture at different lengths.
 - With `Row = ('Ada', 10)`, `Captured = ([Row]*)` and `Rows = [Row]`, `Captured[0]` selects the first field, because the capture of a one-row table IS the row, while `Rows[0]` selects the whole row.
 
@@ -8048,7 +8047,7 @@ KatLang has two implementations of one meaning. The Lean model `lean/KatLang.lea
 ### FORMAL-02 — Lean models the elaborated core; surface syntax and front-end elaboration are C#-only, and both sides run the same elaborated program
 
 - The Lean model's domain is the post-elaboration core:
-  - the constructors of `inductive Expr` in `lean/KatLang.lean`, including `dotMember` and the internal `sequenceConstruct`. The helper `Expr.dotCall` builds a `dotMember`.
+  - the constructors of `inductive Expr` in `lean/KatLang.lean`, including `dotMember`. The helper `Expr.dotCall` builds a `dotMember`.
   - six value kinds: `Int` atom, string, Boolean, sequence, list, and the call reference with its argument-view facet;
   - four algorithm kinds: user, conditional (clause family), builtin, and alias, a transparent reference or a structural forwarding carrier (FWD-03);
   - the 22 prelude builtins;
@@ -8222,13 +8221,11 @@ Add((1, 2))
 
 ### FORMAL-08 — The constitution is stated over the source-reachable elaborated core; host-built shapes outside it are not constitutional
 
-- Every tree produced by a successful parse and front-end elaboration of source satisfies:
-  - (a) no `Expr.SequenceConstruct`;
+- Every tree produced by a successful parse and front-end elaboration of source satisfies (the letters (a) and (f) are not used):
   - (b) no surviving `Expr.Grace`;
   - (c) `Expr.Param` appears only as elaboration output, never from the parser;
   - (d) no `Expr.NativeCall`, which exists only as the body of a prelude Math member or configured host operation;
-  - (e) a parenthesized group survives only as a `Capture` of at least two slots or of one spread slot; `()` is `EmptySequence`; no `Capture` carries declarations; and a `Capture` that elaboration synthesizes has the same two shapes (FWD-02);
-  - (f) every `EmptySequence` has depth 0;
+  - (e) a parenthesized group survives only as a `Capture` of at least two slots or of one spread slot; `()` is `EmptySequence`, however many parentheses enclose it; no `Capture` carries declarations; and a `Capture` that elaboration synthesizes has the same two shapes (FWD-02);
   - (g) every `Comparison` has at least one link;
   - (h) a `SequenceSpread` appears only as a whole slot or as the operand of another spread; the lowered fluent leading argument of `A*.F(…)` counts as a whole slot, and `(A*)` is the spread slot of a capture;
   - (i) a `Call`'s function is `Resolve`, `Param` or an ARGUMENTLESS `DotCall` (SYN-09, DOT-09), with one exception: the synthesized assignment-deconstruction helper call, whose callee is an `AlgorithmExpr`;
@@ -8239,7 +8236,7 @@ Add((1, 2))
   - (n) no parameter or branch pattern contains a one-item sequence pattern (PAT-06);
   - (o) the unpacking receiver appears only as the one parameter of a synthesized deconstruction helper (VAR-05);
   - (p) a `meta` capture is only a plain, fixed name written once at the top level of an ordinary explicit parameter list, never inside a structural pattern and never a clause-family binder (CR-1).
-- Every law in the other families is a law over such trees. The behavior of the low-level evaluator and of the Lean model on host-built shapes outside this core is evaluator or model totality. Lean guards and defensive-branch tests pin it, but it is not constitutional. Examples: `SequenceConstruct` joins; a single-row or empty `capture`; a capture or number callee; a zero-link comparison chain; a surviving Grace, which is `IllegalInEval`; a hand-built single-branch conditional with an ordinary binder head; an unpacking receiver written by a host outside a deconstruction helper.
+- Every law in the other families is a law over such trees. The behavior of the low-level evaluator and of the Lean model on host-built shapes outside this core is evaluator or model totality. Lean guards and defensive-branch tests pin it, but it is not constitutional. Examples: a single-row or empty `capture`; a capture or number callee; a zero-link comparison chain; a surviving Grace, which is `IllegalInEval`; a hand-built single-branch conditional with an ordinary binder head; an unpacking receiver written by a host outside a deconstruction helper.
 - A host-built tree that violates (l) or (n), or that nests a `meta` capture in a structural pattern or repeats its name, is refused before evaluation as `IllegalInEval`, never given a meaning. In C# only, so is a `meta` clause-family binder.
 - **Admission covers compiled and host-built trees alike.** Successful elaboration preserves declaration identity, giving a changed elaboration its own identity linked to the written one (FWD-03), and rejects duplicate names (PROP-01). Refusal of the submitted tree precedes every row, `tick()`, host call and publication (RUN-07 (e)).
   - *Both engines* compare every occurrence of a declaration identity with the first as a whole written declaration. A conflict gives `IllegalInEval`. After declaration checks and any Lean-only checks, the first repeated name at the first offending level gives `DuplicateProperty`, even in unread bodies or host-supplied parents. These checks precede the validation walk.
@@ -8249,7 +8246,7 @@ Add((1, 2))
 
 **Qualifications**
 - The rule concerns successful elaborations. A result with diagnostics may keep recovery shapes or a refused `load` kept as written, and such a result is never evaluated (RUN-04).
-- Clauses (a), (b), (j), (k), (l) and (n), and the placement part of (p), have dedicated checkers, in Lean and C# or in C# alone. The others hold by construction and are pinned by inspecting their construction sites. Lean's `postElabInvariant` states only (j) and (k); it admits `sequenceConstruct` because the Lean model's `Expr` must represent internal nodes.
+- Clauses (b), (j), (k), (l) and (n), and the placement part of (p), have dedicated checkers, in Lean and C# or in C# alone. The others hold by construction and are pinned by inspecting their construction sites. Lean's `postElabInvariant` states only (j) and (k).
 
 *Evidence.* [Ledger row E-6](../design/formal-correspondence-ledger.md#evaluator-and-heap) covers public admission, its premises and the host-parent comparisons.
 

@@ -775,10 +775,10 @@ instance : WriteFrame NavKept :=
 /-- The property access writes only the cache and the owner set: its own writes keep the alias
     table and the counter, its calculation is covered by the recursive answer. -/
 theorem navKept_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKept (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     Preserves NavKept
-      (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc := KatLang.EvaluatorCacheLaws.EvalBody.zeroArgPropertyCalculation_pres (R := NavKept) rec hrec request
     resolvedAlgorithm ctx env
   intro s
@@ -793,11 +793,11 @@ theorem navKept_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKep
       · exact hcalc s
       · simp only [EvalM.bind_runState, KatLang.EvaluatorCacheLaws.set_runState]
         obtain ⟨o, t2, hm, hc⟩ := evalAttempt_cases (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)
-          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
-        have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+        have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         rw [hm] at hk
         have hstart : NavKept s
-            { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties } :=
+            { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties } :=
           NavKept.of_fields rfl rfl
         have hk' := hstart.trans hk
         rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
@@ -818,10 +818,10 @@ theorem navKept_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKep
     binding context and keeps the alias table and the counter, and the reader's own context after a
     local-only read's note otherwise. -/
 theorem navKept_property_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKept (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     Preserves NavKept
-      (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
@@ -830,9 +830,9 @@ theorem navKept_property_step (rec : EvalRec) (hrec : ∀ c, Preserves NavKept (
           { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
     simp only [EvalM.bind_runState, hentry]
     exact NavKept.trans (t := { s with nextBindingContext := s.nextBindingContext + 1 }) (NavKept.of_fields rfl rfl)
-      (navKept_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
+      (navKept_publication_step rec hrec owner binding resolvedAlgorithm _ _ request _)
   · -- A local-only request runs the publication law in the accessing context.
-    exact navKept_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request s
+    exact navKept_publication_step rec hrec owner binding resolvedAlgorithm ctx env request s
 
 /-- **WHOLE RUN (production).** Every production operation, from every state, whatever its outcome,
     keeps every recorded alias binding cell and never moves the runtime-declaration counter back. -/

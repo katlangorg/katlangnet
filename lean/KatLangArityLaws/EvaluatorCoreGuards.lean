@@ -214,7 +214,7 @@ def publicationWith (first : EvalM Unit) : EvalOutcome CountedResult × Nat × N
   let rec' : EvalRec
     | .evalOutputRowsPreparedCore rows ctx env => do first; evalFuel 100 (.evalOutputRowsPreparedCore rows ctx env)
     | c => evalFuel 100 c
-  let r := (EvalBody.zeroArgPropertyPublication rec' .lexical (alg [] [] [property] []) property property.alg
+  let r := (EvalBody.zeroArgPropertyPublication rec' (alg [] [] [property] []) property property.alg
     EvalCtx.empty [] .read).runState EvalState.empty
   (r.1, r.2.zeroArgPropertyCache.length, r.2.activeZeroArgProperties.length)
 

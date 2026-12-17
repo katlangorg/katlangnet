@@ -27,9 +27,8 @@ public static partial class Evaluator
     /// structural depth ceiling (binary/unary spines at ~330-340 nodes, index spines at
     /// ~270-285, list spines at ~290-300 in Debug), so within-ceiling safety REQUIRES that their
     /// nesting consume no proportional call stack. Algorithm-carrying kinds (blocks, calls, dot-calls) stay on their
-    /// recursive paths and are bounded by the structural ceiling instead; the internal
-    /// sequence-join kinds already have their own iterative handling
-    /// (<see cref="EvalSequenceConstructCounted"/>, <see cref="EvalSequenceSpreadCounted"/>).
+    /// recursive paths and are bounded by the structural ceiling instead; spread chains
+    /// already have their own iterative handling (<see cref="EvalSequenceSpreadCounted"/>).
     /// <para>It is also the ONE decision of whether a child expression is pushed as a machine
     /// frame (no dispatch head) or delegated through <see cref="Eval"/> (one dispatch head),
     /// which is why the planned loop evaluator reads it too: a planned expression charges the
@@ -798,8 +797,7 @@ public static partial class Evaluator
     /// normalization of the RESULT GROUPING only (<see cref="MakeCheckedSequenceCapture"/>, which
     /// reserves only what it stores) — zero selections are <c>()</c>, one is the selected value
     /// itself, several are ONE sequence of the selected values kept whole (a selected <c>()</c> or
-    /// <c>[]</c> stays an element; never <see cref="Expr.SequenceConstruct"/>'s join, which drops
-    /// <c>()</c> leaves) — re-counted at the value boundary. No record of the selector count
+    /// <c>[]</c> stays an element) — re-counted at the value boundary. No record of the selector count
     /// survives. Lean: <c>selectionResult</c>.
     /// </summary>
     private static EvalResult<CountedResult> CompleteSelection(List<Result>? selected, EvalCtx ctx, Expr.Index selection)
@@ -1045,8 +1043,8 @@ public static partial class Evaluator
         // Structural nesting charges no dynamic invocation depth; the pre-evaluation
         // structural preflight (AstStructuralPreflight) bounds every accepted tree to
         // EvaluationLimits.MaxSupportedAstDepth before evaluation begins, and the
-        // pure-expression composite kinds (unary, binary, index, list literal, and the
-        // internal sequence joins) evaluate ITERATIVELY, so recursion here grows only
+        // pure-expression composite kinds (unary, binary, index, list literal) and
+        // spread chains evaluate ITERATIVELY, so recursion here grows only
         // at algorithm boundaries (blocks, calls, dot-calls) — the shapes the ceiling
         // is calibrated against. Deliberately NO TryEnsureSufficientExecutionStack
         // probe here: the runtime's conservative reserve (its size depends on the
@@ -1077,9 +1075,7 @@ public static partial class Evaluator
             Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.ListLiteral
                 => ProjectCountedValue(EvalExpressionSpineCounted(expr, ctx, valEnv)),
 
-            Expr.SequenceConstruct => ProjectCountedValue(EvalSequenceConstructCounted(expr, ctx, valEnv)),
-
-            Expr.EmptySequence(var depth) => EvalResult<Result>.Ok(BuildEmptySequenceValue(depth)),
+            Expr.EmptySequence => EvalResult<Result>.Ok(BuildEmptySequenceValue()),
 
             Expr.SequenceSpread => ProjectCountedValue(EvalSequenceSpreadCounted(expr, ctx, valEnv)),
 
@@ -1161,14 +1157,12 @@ public static partial class Evaluator
 
             Expr.SequenceSpread => EvalSequenceSpreadCounted(expr, ctx, valEnv),
 
-            Expr.SequenceConstruct => EvalSequenceConstructCounted(expr, ctx, valEnv),
-
             // The spine kinds share ONE arm (one call site in this recursive frame); the
             // spine machine owns the index-expression span.
             Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.ListLiteral
                 => EvalExpressionSpineCounted(expr, ctx, valEnv),
 
-            Expr.EmptySequence(var depth) => CountValue(BuildEmptySequenceValue(depth)),
+            Expr.EmptySequence => CountValue(BuildEmptySequenceValue()),
 
             Expr.AlgorithmExpr(var alg) => CountValue(EvalAlgorithmExprValue(expr, alg, ctx, valEnv)),
 

@@ -2,7 +2,12 @@ using KatLang.Tests.AsyncEvaluation;
 
 namespace KatLang.Tests;
 
-public class SequenceConstructSpreadReviewTests
+/// <summary>
+/// A spread item of a written group <c>(x*, 3)</c>: the items each star supplies, one evaluation of the operand
+/// across real suspension, the operand's own error span, and the exact materialization charge. The groups are
+/// host-built around parsed operands, so one operand node can be shared or repeated.
+/// </summary>
+public class CaptureSpreadReviewTests
 {
     private static Expr Spread(Expr operand, int layers)
     {
@@ -37,13 +42,11 @@ public class SequenceConstructSpreadReviewTests
         for (var layers = 1; layers <= 3; layers++)
         {
             var leaf = Spread(operand, layers);
-            var join = new Expr.SequenceConstruct(leaf, new Expr.Num(3));
             var capture = new Expr.Capture([leaf, new Expr.Num(3)]);
             var pinned = $"ok raw={expected[layers - 1]} n=1";
-            Assert.Equal(pinned, AsyncEvaluationHarness.NeutralOf(Evaluator.RunCounted(join)));
             Assert.Equal(pinned, AsyncEvaluationHarness.NeutralOf(Evaluator.RunCounted(capture)));
             Assert.Equal(pinned, AsyncEvaluationHarness.NeutralOf(await AsyncEvaluationHarness.Complete(
-                Evaluator.RunCountedAsync(join, new PassThroughAsyncZeroArgPropertyResultCache()))));
+                Evaluator.RunCountedAsync(capture, new PassThroughAsyncZeroArgPropertyResultCache()))));
         }
     }
 
@@ -60,8 +63,7 @@ public class SequenceConstructSpreadReviewTests
         foreach (var writtenCalls in new[] { 1, 2 })
         {
             var leaf = Spread(new Expr.Call(new Expr.Resolve("Pulse"), []), layers);
-            Expr join = new Expr.SequenceConstruct(leaf, new Expr.Num(3));
-            if (writtenCalls == 2) join = new Expr.SequenceConstruct(leaf, join);
+            var group = new Expr.Capture(writtenCalls == 1 ? [leaf, new Expr.Num(3)] : [leaf, leaf, new Expr.Num(3)]);
             var pinned = $"ok raw={(writtenCalls == 1 ? once : twice)} n=1";
             var syncCalls = 0;
             var syncHost = HostOperations.Create(HostOperation.Create("Pulse", (_, _) =>
@@ -69,7 +71,7 @@ public class SequenceConstructSpreadReviewTests
                 syncCalls++;
                 return data;
             }));
-            var (sync, syncBudget) = Evaluator.RunCountedObserved(join, hostOperations: syncHost);
+            var (sync, syncBudget) = Evaluator.RunCountedObserved(group, hostOperations: syncHost);
             Assert.Equal(pinned, AsyncEvaluationHarness.NeutralOf(sync));
             Assert.Equal(writtenCalls, syncCalls);
 
@@ -83,7 +85,7 @@ public class SequenceConstructSpreadReviewTests
                 await release.Task;
                 return data;
             }));
-            var pending = Evaluator.RunCountedObservedAsync(join, hostOperations: asyncHost).AsTask();
+            var pending = Evaluator.RunCountedObservedAsync(group, hostOperations: asyncHost).AsTask();
             try
             {
                 await reached.Task.WaitAsync(TimeSpan.FromSeconds(45));
@@ -111,12 +113,11 @@ public class SequenceConstructSpreadReviewTests
             { Span = new SourceSpan(4, 5, 4, 7) };
         var empty = new Algorithm.User(null, [], [], [new Property("Unused", new Algorithm.User(null, [], [], [], [new Expr.Num(1)]))], []);
         Expr Root(Expr row) => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("A", empty)], [row]));
-        var join = Root(new Expr.SequenceConstruct(leaf, new Expr.Num(3)));
-        var written = Evaluator.RunCounted(Root(new Expr.Capture([leaf, new Expr.Num(3)])));
-        var sync = Evaluator.RunCounted(join);
+        var group = Root(new Expr.Capture([leaf, new Expr.Num(3)]));
+        var sync = Evaluator.RunCounted(group);
         var cache = new SuspendingAsyncZeroArgPropertyResultCache();
-        var asyncResult = await AsyncEvaluationHarness.Complete(Evaluator.RunCountedAsync(join, cache));
-        foreach (var outcome in new[] { written, sync, asyncResult })
+        var asyncResult = await AsyncEvaluationHarness.Complete(Evaluator.RunCountedAsync(group, cache));
+        foreach (var outcome in new[] { sync, asyncResult })
         {
             Assert.True(outcome.IsError);
             var error = outcome.Error;
@@ -134,16 +135,16 @@ public class SequenceConstructSpreadReviewTests
     [InlineData("[[7]]", "S[L[7], 3]", 4)]
     public async Task SpreadLeaf_ReservationCountsTheSuppliedItemsExactly(string source, string expected, long items)
     {
-        // Operand list: 1 slot; nested list, if present: 1; join: 2. A lone
+        // Operand list: 1 slot; nested list, if present: 1; group: 2. A lone
         // spread item creates no sequence. These independent totals detect over/undercharge.
         var operand = Assert.Single(SourceProvenance.ParseValid(source).Root.Output);
-        var join = new Expr.SequenceConstruct(new Expr.SequenceSpread(operand), new Expr.Num(3));
+        var group = new Expr.Capture([new Expr.SequenceSpread(operand), new Expr.Num(3)]);
         foreach (var cap in new[] { items - 1, items })
         {
             var limit = new EvaluationLimits { MaxMaterializedItems = cap };
-            var (sync, budget) = Evaluator.RunCountedObserved(join, limit);
+            var (sync, budget) = Evaluator.RunCountedObserved(group, limit);
             var (asyncResult, asyncBudget) = await AsyncEvaluationHarness.Complete(Evaluator.RunCountedObservedAsync(
-                join, limit, zeroArgPropertyResultCache: new PassThroughAsyncZeroArgPropertyResultCache()));
+                group, limit, zeroArgPropertyResultCache: new PassThroughAsyncZeroArgPropertyResultCache()));
             Assert.True((cap < items) == sync.IsError,
                 $"cap={cap}, materialized={budget.MaterializedItems}, outcome={AsyncEvaluationHarness.NeutralOf(sync)}");
             Assert.Equal(AsyncEvaluationHarness.NeutralOf(sync), AsyncEvaluationHarness.NeutralOf(asyncResult));

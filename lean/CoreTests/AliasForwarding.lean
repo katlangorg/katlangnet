@@ -258,8 +258,8 @@ def afSameOutcome : EvalOutcome Result -> EvalOutcome Result -> Bool
 def afSupplies : List (List KatLang.Expr) :=
   [ [], [num 7], [num 7, num 7], [num 7, num 8], [.listLiteral [num 7]], [.listLiteral [.listLiteral [num 7]]]
   , [.capture [num 2, num 3]], [.listLiteral [num 2, num 3]], [.capture [num 1, num 2, num 3]]
-  , [.listLiteral [num 1, num 2, num 3]], [.emptySequence 0, .listLiteral []], [.listLiteral [], .emptySequence 0]
-  , [.emptySequence 0], [.listLiteral []], [resolve "Bad"], [resolve "Inc"], [num 7, resolve "Bad"]
+  , [.listLiteral [num 1, num 2, num 3]], [.emptySequence, .listLiteral []], [.listLiteral [], .emptySequence]
+  , [.emptySequence], [.listLiteral []], [resolve "Bad"], [resolve "Inc"], [num 7, resolve "Bad"]
   , [.listLiteral [.call (resolve "Id") [num 7]]] ]
 
 def afAliasPairs : List (String × String) :=

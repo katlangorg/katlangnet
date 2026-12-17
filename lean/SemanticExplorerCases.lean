@@ -10,15 +10,14 @@ the neutral observation recorded from the C# evaluator. A failing guard is a
 Lean/C# divergence on that case.
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- surface corpus cases: 2821
+- surface corpus cases: 2827
 - excluded parse-level cases (Lean has no surface parser): 16
-- Lean-representable surface cases: 2805
-- internal-node cases: 19
-- neutral guards: 2824 case guards + 2 count guards
+- Lean-representable surface cases: 2811
+- neutral guards: 2811 case guards + 1 count guard
 - supplementary errorObs guards compare supported shared payloads independently
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 2820 programs have no cache observation, which is not an empty cache
+  the other 2807 programs have no cache observation, which is not an empty cache
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_SEMANTIC_EXPLORER = "1"
@@ -274,7 +273,7 @@ def cacheTotal (c : ProgramCase) : Option Nat :=
 -- cache (`some 0`) and a completed run with entries are three different observations, and
 -- a failed run keeps the entries of its state exactly as a successful one does.
 def observedEntryProbe : ZeroArgPropertyCacheKey :=
-  { accessKind := .lexical, owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
+  { owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
     propertyAlgorithm := "", valEnv := none, bindingContext := none }
 #guard (publicationsOf .incomplete EvalState.empty).isNone
 #guard (publicationsOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone
@@ -284,7 +283,7 @@ def observedEntryProbe : ZeroArgPropertyCacheKey :=
     { EvalState.empty with zeroArgPropertyCache := [(observedEntryProbe, (.atom 7, 1))] }).map List.length == some 1
 -- root__e: ()
 def case_root__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_root__e == "ok raw=S[] n=1"
 
 -- root__n0: 0
@@ -314,7 +313,7 @@ def case_root__pbt : Expr :=
 
 -- root__pbt_e: (true, ())
 def case_root__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])
 #guard obs case_root__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- root__pbt_1: (true, 1)
@@ -355,17 +354,17 @@ def case_root__p123 : Expr :=
 
 -- root__pee: ((), ())
 def case_root__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])
 #guard obs case_root__pee == "ok raw=S[S[], S[]] n=1"
 
 -- root__pe1: ((), 1)
 def case_root__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .num 1])])
 #guard obs case_root__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- root__p1e: (1, ())
 def case_root__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [.num 1, .emptySequence])])
 #guard obs case_root__p1e == "ok raw=S[1, S[]] n=1"
 
 -- root__p12_3: ((1, 2), 3)
@@ -380,22 +379,22 @@ def case_root__p12_34 : Expr :=
 
 -- root__pe_12: ((), (1, 2))
 def case_root__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])
 #guard obs case_root__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- root__ppe1_2: (((), 1), 2)
 def case_root__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])
 #guard obs case_root__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- root__p12_e: ((1, 2), ())
 def case_root__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])
 #guard obs case_root__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- root__ppe: (())
 def case_root__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_root__ppe == "ok raw=S[] n=1"
 
 -- root__pp1: ((1))
@@ -435,7 +434,7 @@ def case_root__lle : Expr :=
 
 -- root__l_e: [()]
 def case_root__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.listLiteral [.emptySequence])])
 #guard obs case_root__l_e == "ok raw=L[S[]] n=1"
 
 -- root__l_p12: [(1, 2)]
@@ -455,7 +454,7 @@ def case_root__pl1 : Expr :=
 
 -- capture__e: x = () \n x
 def case_capture__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [.resolve "x"])
 #guard obs case_capture__e == "ok raw=S[] n=1"
 
 -- capture__n0: x = 0 \n x
@@ -485,7 +484,7 @@ def case_capture__pbt : Expr :=
 
 -- capture__pbt_e: x = (true, ()) \n x
 def case_capture__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [.resolve "x"])
 #guard obs case_capture__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- capture__pbt_1: x = (true, 1) \n x
@@ -525,17 +524,17 @@ def case_capture__p123 : Expr :=
 
 -- capture__pee: x = ((), ()) \n x
 def case_capture__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [.resolve "x"])
 #guard obs case_capture__pee == "ok raw=S[S[], S[]] n=1"
 
 -- capture__pe1: x = ((), 1) \n x
 def case_capture__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [.resolve "x"])
 #guard obs case_capture__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- capture__p1e: x = (1, ()) \n x
 def case_capture__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [.resolve "x"])
 #guard obs case_capture__p1e == "ok raw=S[1, S[]] n=1"
 
 -- capture__p12_3: x = ((1, 2), 3) \n x
@@ -550,22 +549,22 @@ def case_capture__p12_34 : Expr :=
 
 -- capture__pe_12: x = ((), (1, 2)) \n x
 def case_capture__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [.resolve "x"])
 #guard obs case_capture__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- capture__ppe1_2: x = (((), 1), 2) \n x
 def case_capture__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [.resolve "x"])
 #guard obs case_capture__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- capture__p12_e: x = ((1, 2), ()) \n x
 def case_capture__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [.resolve "x"])
 #guard obs case_capture__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- capture__ppe: x = (()) \n x
 def case_capture__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [.resolve "x"])
 #guard obs case_capture__ppe == "ok raw=S[] n=1"
 
 -- capture__pp1: x = ((1)) \n x
@@ -605,7 +604,7 @@ def case_capture__lle : Expr :=
 
 -- capture__l_e: x = [()] \n x
 def case_capture__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [.resolve "x"])
 #guard obs case_capture__l_e == "ok raw=L[S[]] n=1"
 
 -- capture__l_p12: x = [(1, 2)] \n x
@@ -625,7 +624,7 @@ def case_capture__pl1 : Expr :=
 
 -- captureCall__e: x = () \n x()
 def case_captureCall__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__e == "ok raw=S[] n=1"
 
 -- captureCall__n0: x = 0 \n x()
@@ -655,7 +654,7 @@ def case_captureCall__pbt : Expr :=
 
 -- captureCall__pbt_e: x = (true, ()) \n x()
 def case_captureCall__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- captureCall__pbt_1: x = (true, 1) \n x()
@@ -695,17 +694,17 @@ def case_captureCall__p123 : Expr :=
 
 -- captureCall__pee: x = ((), ()) \n x()
 def case_captureCall__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__pee == "ok raw=S[S[], S[]] n=1"
 
 -- captureCall__pe1: x = ((), 1) \n x()
 def case_captureCall__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- captureCall__p1e: x = (1, ()) \n x()
 def case_captureCall__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__p1e == "ok raw=S[1, S[]] n=1"
 
 -- captureCall__p12_3: x = ((1, 2), 3) \n x()
@@ -720,22 +719,22 @@ def case_captureCall__p12_34 : Expr :=
 
 -- captureCall__pe_12: x = ((), (1, 2)) \n x()
 def case_captureCall__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- captureCall__ppe1_2: x = (((), 1), 2) \n x()
 def case_captureCall__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- captureCall__p12_e: x = ((1, 2), ()) \n x()
 def case_captureCall__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- captureCall__ppe: x = (()) \n x()
 def case_captureCall__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__ppe == "ok raw=S[] n=1"
 
 -- captureCall__pp1: x = ((1)) \n x()
@@ -775,7 +774,7 @@ def case_captureCall__lle : Expr :=
 
 -- captureCall__l_e: x = [()] \n x()
 def case_captureCall__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.call (.resolve "x") [])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.call (.resolve "x") [])])
 #guard obs case_captureCall__l_e == "ok raw=L[S[]] n=1"
 
 -- captureCall__l_p12: x = [(1, 2)] \n x()
@@ -795,7 +794,7 @@ def case_captureCall__pl1 : Expr :=
 
 -- dotAccess__e: A = { \n     X = () \n } \n A.X
 def case_dotAccess__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.emptySequence 0)])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [.emptySequence])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__e == "ok raw=S[] n=1"
 
 -- dotAccess__n0: A = { \n     X = 0 \n } \n A.X
@@ -825,7 +824,7 @@ def case_dotAccess__pbt : Expr :=
 
 -- dotAccess__pbt_e: A = { \n     X = (true, ()) \n } \n A.X
 def case_dotAccess__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- dotAccess__pbt_1: A = { \n     X = (true, 1) \n } \n A.X
@@ -865,17 +864,17 @@ def case_dotAccess__p123 : Expr :=
 
 -- dotAccess__pee: A = { \n     X = ((), ()) \n } \n A.X
 def case_dotAccess__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__pee == "ok raw=S[S[], S[]] n=1"
 
 -- dotAccess__pe1: A = { \n     X = ((), 1) \n } \n A.X
 def case_dotAccess__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- dotAccess__p1e: A = { \n     X = (1, ()) \n } \n A.X
 def case_dotAccess__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__p1e == "ok raw=S[1, S[]] n=1"
 
 -- dotAccess__p12_3: A = { \n     X = ((1, 2), 3) \n } \n A.X
@@ -890,22 +889,22 @@ def case_dotAccess__p12_34 : Expr :=
 
 -- dotAccess__pe_12: A = { \n     X = ((), (1, 2)) \n } \n A.X
 def case_dotAccess__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- dotAccess__ppe1_2: A = { \n     X = (((), 1), 2) \n } \n A.X
 def case_dotAccess__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- dotAccess__p12_e: A = { \n     X = ((1, 2), ()) \n } \n A.X
 def case_dotAccess__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- dotAccess__ppe: A = { \n     X = (()) \n } \n A.X
 def case_dotAccess__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.emptySequence 0)])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [.emptySequence])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__ppe == "ok raw=S[] n=1"
 
 -- dotAccess__pp1: A = { \n     X = ((1)) \n } \n A.X
@@ -945,7 +944,7 @@ def case_dotAccess__lle : Expr :=
 
 -- dotAccess__l_e: A = { \n     X = [()] \n } \n A.X
 def case_dotAccess__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" none)])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.listLiteral [.emptySequence])])] [])] [(.dotCall (.resolve "A") "X" none)])
 #guard obs case_dotAccess__l_e == "ok raw=L[S[]] n=1"
 
 -- dotAccess__l_p12: A = { \n     X = [(1, 2)] \n } \n A.X
@@ -965,7 +964,7 @@ def case_dotAccess__pl1 : Expr :=
 
 -- dotAccessCall__e: A = { \n     X = () \n } \n A.X()
 def case_dotAccessCall__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.emptySequence 0)])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [.emptySequence])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__e == "ok raw=S[] n=1"
 
 -- dotAccessCall__n0: A = { \n     X = 0 \n } \n A.X()
@@ -995,7 +994,7 @@ def case_dotAccessCall__pbt : Expr :=
 
 -- dotAccessCall__pbt_e: A = { \n     X = (true, ()) \n } \n A.X()
 def case_dotAccessCall__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- dotAccessCall__pbt_1: A = { \n     X = (true, 1) \n } \n A.X()
@@ -1035,17 +1034,17 @@ def case_dotAccessCall__p123 : Expr :=
 
 -- dotAccessCall__pee: A = { \n     X = ((), ()) \n } \n A.X()
 def case_dotAccessCall__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__pee == "ok raw=S[S[], S[]] n=1"
 
 -- dotAccessCall__pe1: A = { \n     X = ((), 1) \n } \n A.X()
 def case_dotAccessCall__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- dotAccessCall__p1e: A = { \n     X = (1, ()) \n } \n A.X()
 def case_dotAccessCall__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__p1e == "ok raw=S[1, S[]] n=1"
 
 -- dotAccessCall__p12_3: A = { \n     X = ((1, 2), 3) \n } \n A.X()
@@ -1060,22 +1059,22 @@ def case_dotAccessCall__p12_34 : Expr :=
 
 -- dotAccessCall__pe_12: A = { \n     X = ((), (1, 2)) \n } \n A.X()
 def case_dotAccessCall__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- dotAccessCall__ppe1_2: A = { \n     X = (((), 1), 2) \n } \n A.X()
 def case_dotAccessCall__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- dotAccessCall__p12_e: A = { \n     X = ((1, 2), ()) \n } \n A.X()
 def case_dotAccessCall__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- dotAccessCall__ppe: A = { \n     X = (()) \n } \n A.X()
 def case_dotAccessCall__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.emptySequence 0)])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [.emptySequence])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__ppe == "ok raw=S[] n=1"
 
 -- dotAccessCall__pp1: A = { \n     X = ((1)) \n } \n A.X()
@@ -1115,7 +1114,7 @@ def case_dotAccessCall__lle : Expr :=
 
 -- dotAccessCall__l_e: A = { \n     X = [()] \n } \n A.X()
 def case_dotAccessCall__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [(.listLiteral [.emptySequence])])] [])] [(.dotCall (.resolve "A") "X" (some []))])
 #guard obs case_dotAccessCall__l_e == "ok raw=L[S[]] n=1"
 
 -- dotAccessCall__l_p12: A = { \n     X = [(1, 2)] \n } \n A.X()
@@ -1135,7 +1134,7 @@ def case_dotAccessCall__pl1 : Expr :=
 
 -- fixed__e: F(a) = a \n F(())
 def case_fixed__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [.emptySequence])])
 #guard obs case_fixed__e == "ok raw=S[] n=1"
 
 -- fixed__n0: F(a) = a \n F(0)
@@ -1165,7 +1164,7 @@ def case_fixed__pbt : Expr :=
 
 -- fixed__pbt_e: F(a) = a \n F((true, ()))
 def case_fixed__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_fixed__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- fixed__pbt_1: F(a) = a \n F((true, 1))
@@ -1205,17 +1204,17 @@ def case_fixed__p123 : Expr :=
 
 -- fixed__pee: F(a) = a \n F(((), ()))
 def case_fixed__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_fixed__pee == "ok raw=S[S[], S[]] n=1"
 
 -- fixed__pe1: F(a) = a \n F(((), 1))
 def case_fixed__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_fixed__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- fixed__p1e: F(a) = a \n F((1, ()))
 def case_fixed__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_fixed__p1e == "ok raw=S[1, S[]] n=1"
 
 -- fixed__p12_3: F(a) = a \n F(((1, 2), 3))
@@ -1230,22 +1229,22 @@ def case_fixed__p12_34 : Expr :=
 
 -- fixed__pe_12: F(a) = a \n F(((), (1, 2)))
 def case_fixed__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_fixed__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- fixed__ppe1_2: F(a) = a \n F((((), 1), 2))
 def case_fixed__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_fixed__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- fixed__p12_e: F(a) = a \n F(((1, 2), ()))
 def case_fixed__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_fixed__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- fixed__ppe: F(a) = a \n F((()))
 def case_fixed__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [.emptySequence])])
 #guard obs case_fixed__ppe == "ok raw=S[] n=1"
 
 -- fixed__pp1: F(a) = a \n F(((1)))
@@ -1285,7 +1284,7 @@ def case_fixed__lle : Expr :=
 
 -- fixed__l_e: F(a) = a \n F([()])
 def case_fixed__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [.emptySequence])])])
 #guard obs case_fixed__l_e == "ok raw=L[S[]] n=1"
 
 -- fixed__l_p12: F(a) = a \n F([(1, 2)])
@@ -1305,7 +1304,7 @@ def case_fixed__pl1 : Expr :=
 
 -- fixedSpread__e: F(a) = a \n F(()*)
 def case_fixedSpread__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_fixedSpread__e == "err arity"
 
 #guard errorObs case_fixedSpread__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -1336,7 +1335,7 @@ def case_fixedSpread__pbt : Expr :=
 
 -- fixedSpread__pbt_e: F(a) = a \n F((true, ())*)
 def case_fixedSpread__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_fixedSpread__pbt_e == "err arity"
 
 #guard errorObs case_fixedSpread__pbt_e == .matched (some { kind := "arity", names := [], counts := [1, 2] })
@@ -1381,19 +1380,19 @@ def case_fixedSpread__p123 : Expr :=
 #guard errorObs case_fixedSpread__p123 == .matched (some { kind := "arity", names := [], counts := [1, 3] })
 -- fixedSpread__pee: F(a) = a \n F(((), ())*)
 def case_fixedSpread__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_fixedSpread__pee == "err arity"
 
 #guard errorObs case_fixedSpread__pee == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- fixedSpread__pe1: F(a) = a \n F(((), 1)*)
 def case_fixedSpread__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_fixedSpread__pe1 == "err arity"
 
 #guard errorObs case_fixedSpread__pe1 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- fixedSpread__p1e: F(a) = a \n F((1, ())*)
 def case_fixedSpread__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_fixedSpread__p1e == "err arity"
 
 #guard errorObs case_fixedSpread__p1e == .matched (some { kind := "arity", names := [], counts := [1, 2] })
@@ -1411,25 +1410,25 @@ def case_fixedSpread__p12_34 : Expr :=
 #guard errorObs case_fixedSpread__p12_34 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- fixedSpread__pe_12: F(a) = a \n F(((), (1, 2))*)
 def case_fixedSpread__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_fixedSpread__pe_12 == "err arity"
 
 #guard errorObs case_fixedSpread__pe_12 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- fixedSpread__ppe1_2: F(a) = a \n F((((), 1), 2)*)
 def case_fixedSpread__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_fixedSpread__ppe1_2 == "err arity"
 
 #guard errorObs case_fixedSpread__ppe1_2 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- fixedSpread__p12_e: F(a) = a \n F(((1, 2), ())*)
 def case_fixedSpread__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_fixedSpread__p12_e == "err arity"
 
 #guard errorObs case_fixedSpread__p12_e == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- fixedSpread__ppe: F(a) = a \n F((())*)
 def case_fixedSpread__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_fixedSpread__ppe == "err arity"
 
 #guard errorObs case_fixedSpread__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -1474,7 +1473,7 @@ def case_fixedSpread__lle : Expr :=
 
 -- fixedSpread__l_e: F(a) = a \n F([()]*)
 def case_fixedSpread__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_fixedSpread__l_e == "ok raw=S[] n=1"
 
 -- fixedSpread__l_p12: F(a) = a \n F([(1, 2)]*)
@@ -1495,7 +1494,7 @@ def case_fixedSpread__pl1 : Expr :=
 
 -- collecting__e: F(*a) = a \n F(())
 def case_collecting__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.emptySequence])])
 #guard obs case_collecting__e == "ok raw=L[S[]] n=1"
 
 -- collecting__n0: F(*a) = a \n F(0)
@@ -1525,7 +1524,7 @@ def case_collecting__pbt : Expr :=
 
 -- collecting__pbt_e: F(*a) = a \n F((true, ()))
 def case_collecting__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_collecting__pbt_e == "ok raw=L[S[true, S[]]] n=1"
 
 -- collecting__pbt_1: F(*a) = a \n F((true, 1))
@@ -1565,17 +1564,17 @@ def case_collecting__p123 : Expr :=
 
 -- collecting__pee: F(*a) = a \n F(((), ()))
 def case_collecting__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_collecting__pee == "ok raw=L[S[S[], S[]]] n=1"
 
 -- collecting__pe1: F(*a) = a \n F(((), 1))
 def case_collecting__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_collecting__pe1 == "ok raw=L[S[S[], 1]] n=1"
 
 -- collecting__p1e: F(*a) = a \n F((1, ()))
 def case_collecting__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_collecting__p1e == "ok raw=L[S[1, S[]]] n=1"
 
 -- collecting__p12_3: F(*a) = a \n F(((1, 2), 3))
@@ -1590,22 +1589,22 @@ def case_collecting__p12_34 : Expr :=
 
 -- collecting__pe_12: F(*a) = a \n F(((), (1, 2)))
 def case_collecting__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_collecting__pe_12 == "ok raw=L[S[S[], S[1, 2]]] n=1"
 
 -- collecting__ppe1_2: F(*a) = a \n F((((), 1), 2))
 def case_collecting__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_collecting__ppe1_2 == "ok raw=L[S[S[S[], 1], 2]] n=1"
 
 -- collecting__p12_e: F(*a) = a \n F(((1, 2), ()))
 def case_collecting__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_collecting__p12_e == "ok raw=L[S[S[1, 2], S[]]] n=1"
 
 -- collecting__ppe: F(*a) = a \n F((()))
 def case_collecting__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.emptySequence])])
 #guard obs case_collecting__ppe == "ok raw=L[S[]] n=1"
 
 -- collecting__pp1: F(*a) = a \n F(((1)))
@@ -1645,7 +1644,7 @@ def case_collecting__lle : Expr :=
 
 -- collecting__l_e: F(*a) = a \n F([()])
 def case_collecting__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [.emptySequence])])])
 #guard obs case_collecting__l_e == "ok raw=L[L[S[]]] n=1"
 
 -- collecting__l_p12: F(*a) = a \n F([(1, 2)])
@@ -1665,7 +1664,7 @@ def case_collecting__pl1 : Expr :=
 
 -- collectingSpread__e: F(*a) = a \n F(()*)
 def case_collectingSpread__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_collectingSpread__e == "ok raw=L[] n=1"
 
 -- collectingSpread__n0: F(*a) = a \n F(0*)
@@ -1695,7 +1694,7 @@ def case_collectingSpread__pbt : Expr :=
 
 -- collectingSpread__pbt_e: F(*a) = a \n F((true, ())*)
 def case_collectingSpread__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_collectingSpread__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- collectingSpread__pbt_1: F(*a) = a \n F((true, 1)*)
@@ -1735,17 +1734,17 @@ def case_collectingSpread__p123 : Expr :=
 
 -- collectingSpread__pee: F(*a) = a \n F(((), ())*)
 def case_collectingSpread__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_collectingSpread__pee == "ok raw=L[S[], S[]] n=1"
 
 -- collectingSpread__pe1: F(*a) = a \n F(((), 1)*)
 def case_collectingSpread__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_collectingSpread__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- collectingSpread__p1e: F(*a) = a \n F((1, ())*)
 def case_collectingSpread__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_collectingSpread__p1e == "ok raw=L[1, S[]] n=1"
 
 -- collectingSpread__p12_3: F(*a) = a \n F(((1, 2), 3)*)
@@ -1760,22 +1759,22 @@ def case_collectingSpread__p12_34 : Expr :=
 
 -- collectingSpread__pe_12: F(*a) = a \n F(((), (1, 2))*)
 def case_collectingSpread__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_collectingSpread__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- collectingSpread__ppe1_2: F(*a) = a \n F((((), 1), 2)*)
 def case_collectingSpread__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_collectingSpread__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- collectingSpread__p12_e: F(*a) = a \n F(((1, 2), ())*)
 def case_collectingSpread__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_collectingSpread__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- collectingSpread__ppe: F(*a) = a \n F((())*)
 def case_collectingSpread__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_collectingSpread__ppe == "ok raw=L[] n=1"
 
 -- collectingSpread__pp1: F(*a) = a \n F(((1))*)
@@ -1815,7 +1814,7 @@ def case_collectingSpread__lle : Expr :=
 
 -- collectingSpread__l_e: F(*a) = a \n F([()]*)
 def case_collectingSpread__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_collectingSpread__l_e == "ok raw=L[S[]] n=1"
 
 -- collectingSpread__l_p12: F(*a) = a \n F([(1, 2)]*)
@@ -1835,7 +1834,7 @@ def case_collectingSpread__pl1 : Expr :=
 
 -- collectingViaProp__e: F(*a) = a \n x = () \n F(x)
 def case_collectingViaProp__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__e == "ok raw=L[S[]] n=1"
 
 -- collectingViaProp__n0: F(*a) = a \n x = 0 \n F(x)
@@ -1865,7 +1864,7 @@ def case_collectingViaProp__pbt : Expr :=
 
 -- collectingViaProp__pbt_e: F(*a) = a \n x = (true, ()) \n F(x)
 def case_collectingViaProp__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__pbt_e == "ok raw=L[S[true, S[]]] n=1"
 
 -- collectingViaProp__pbt_1: F(*a) = a \n x = (true, 1) \n F(x)
@@ -1905,17 +1904,17 @@ def case_collectingViaProp__p123 : Expr :=
 
 -- collectingViaProp__pee: F(*a) = a \n x = ((), ()) \n F(x)
 def case_collectingViaProp__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__pee == "ok raw=L[S[S[], S[]]] n=1"
 
 -- collectingViaProp__pe1: F(*a) = a \n x = ((), 1) \n F(x)
 def case_collectingViaProp__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__pe1 == "ok raw=L[S[S[], 1]] n=1"
 
 -- collectingViaProp__p1e: F(*a) = a \n x = (1, ()) \n F(x)
 def case_collectingViaProp__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__p1e == "ok raw=L[S[1, S[]]] n=1"
 
 -- collectingViaProp__p12_3: F(*a) = a \n x = ((1, 2), 3) \n F(x)
@@ -1930,22 +1929,22 @@ def case_collectingViaProp__p12_34 : Expr :=
 
 -- collectingViaProp__pe_12: F(*a) = a \n x = ((), (1, 2)) \n F(x)
 def case_collectingViaProp__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__pe_12 == "ok raw=L[S[S[], S[1, 2]]] n=1"
 
 -- collectingViaProp__ppe1_2: F(*a) = a \n x = (((), 1), 2) \n F(x)
 def case_collectingViaProp__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__ppe1_2 == "ok raw=L[S[S[S[], 1], 2]] n=1"
 
 -- collectingViaProp__p12_e: F(*a) = a \n x = ((1, 2), ()) \n F(x)
 def case_collectingViaProp__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__p12_e == "ok raw=L[S[S[1, 2], S[]]] n=1"
 
 -- collectingViaProp__ppe: F(*a) = a \n x = (()) \n F(x)
 def case_collectingViaProp__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__ppe == "ok raw=L[S[]] n=1"
 
 -- collectingViaProp__pp1: F(*a) = a \n x = ((1)) \n F(x)
@@ -1985,7 +1984,7 @@ def case_collectingViaProp__lle : Expr :=
 
 -- collectingViaProp__l_e: F(*a) = a \n x = [()] \n F(x)
 def case_collectingViaProp__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.resolve "x"])])
 #guard obs case_collectingViaProp__l_e == "ok raw=L[L[S[]]] n=1"
 
 -- collectingViaProp__l_p12: F(*a) = a \n x = [(1, 2)] \n F(x)
@@ -2005,7 +2004,7 @@ def case_collectingViaProp__pl1 : Expr :=
 
 -- dotCollectingViaProp__e: F(*a) = a \n x = () \n x.F
 def case_dotCollectingViaProp__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__e == "ok raw=L[S[]] n=1"
 
 -- dotCollectingViaProp__n0: F(*a) = a \n x = 0 \n x.F
@@ -2035,7 +2034,7 @@ def case_dotCollectingViaProp__pbt : Expr :=
 
 -- dotCollectingViaProp__pbt_e: F(*a) = a \n x = (true, ()) \n x.F
 def case_dotCollectingViaProp__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__pbt_e == "ok raw=L[S[true, S[]]] n=1"
 
 -- dotCollectingViaProp__pbt_1: F(*a) = a \n x = (true, 1) \n x.F
@@ -2075,17 +2074,17 @@ def case_dotCollectingViaProp__p123 : Expr :=
 
 -- dotCollectingViaProp__pee: F(*a) = a \n x = ((), ()) \n x.F
 def case_dotCollectingViaProp__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__pee == "ok raw=L[S[S[], S[]]] n=1"
 
 -- dotCollectingViaProp__pe1: F(*a) = a \n x = ((), 1) \n x.F
 def case_dotCollectingViaProp__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__pe1 == "ok raw=L[S[S[], 1]] n=1"
 
 -- dotCollectingViaProp__p1e: F(*a) = a \n x = (1, ()) \n x.F
 def case_dotCollectingViaProp__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__p1e == "ok raw=L[S[1, S[]]] n=1"
 
 -- dotCollectingViaProp__p12_3: F(*a) = a \n x = ((1, 2), 3) \n x.F
@@ -2100,22 +2099,22 @@ def case_dotCollectingViaProp__p12_34 : Expr :=
 
 -- dotCollectingViaProp__pe_12: F(*a) = a \n x = ((), (1, 2)) \n x.F
 def case_dotCollectingViaProp__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__pe_12 == "ok raw=L[S[S[], S[1, 2]]] n=1"
 
 -- dotCollectingViaProp__ppe1_2: F(*a) = a \n x = (((), 1), 2) \n x.F
 def case_dotCollectingViaProp__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__ppe1_2 == "ok raw=L[S[S[S[], 1], 2]] n=1"
 
 -- dotCollectingViaProp__p12_e: F(*a) = a \n x = ((1, 2), ()) \n x.F
 def case_dotCollectingViaProp__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__p12_e == "ok raw=L[S[S[1, 2], S[]]] n=1"
 
 -- dotCollectingViaProp__ppe: F(*a) = a \n x = (()) \n x.F
 def case_dotCollectingViaProp__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__ppe == "ok raw=L[S[]] n=1"
 
 -- dotCollectingViaProp__pp1: F(*a) = a \n x = ((1)) \n x.F
@@ -2155,7 +2154,7 @@ def case_dotCollectingViaProp__lle : Expr :=
 
 -- dotCollectingViaProp__l_e: F(*a) = a \n x = [()] \n x.F
 def case_dotCollectingViaProp__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.resolve "x") "F" none)])
 #guard obs case_dotCollectingViaProp__l_e == "ok raw=L[L[S[]]] n=1"
 
 -- dotCollectingViaProp__l_p12: F(*a) = a \n x = [(1, 2)] \n x.F
@@ -2175,7 +2174,7 @@ def case_dotCollectingViaProp__pl1 : Expr :=
 
 -- literalDotCollecting__e: F(*a) = a \n (()).F
 def case_literalDotCollecting__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.emptySequence 0) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.emptySequence) "F" none)])
 #guard obs case_literalDotCollecting__e == "ok raw=L[S[]] n=1"
 
 -- literalDotCollecting__n0: F(*a) = a \n (0).F
@@ -2205,7 +2204,7 @@ def case_literalDotCollecting__pbt : Expr :=
 
 -- literalDotCollecting__pbt_e: F(*a) = a \n ((true, ())).F
 def case_literalDotCollecting__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.boolLiteral true, (.emptySequence 0)]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.boolLiteral true, .emptySequence]) "F" none)])
 #guard obs case_literalDotCollecting__pbt_e == "ok raw=L[S[true, S[]]] n=1"
 
 -- literalDotCollecting__pbt_1: F(*a) = a \n ((true, 1)).F
@@ -2245,17 +2244,17 @@ def case_literalDotCollecting__p123 : Expr :=
 
 -- literalDotCollecting__pee: F(*a) = a \n (((), ())).F
 def case_literalDotCollecting__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.emptySequence 0), (.emptySequence 0)]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.emptySequence, .emptySequence]) "F" none)])
 #guard obs case_literalDotCollecting__pee == "ok raw=L[S[S[], S[]]] n=1"
 
 -- literalDotCollecting__pe1: F(*a) = a \n (((), 1)).F
 def case_literalDotCollecting__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.emptySequence 0), .num 1]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.emptySequence, .num 1]) "F" none)])
 #guard obs case_literalDotCollecting__pe1 == "ok raw=L[S[S[], 1]] n=1"
 
 -- literalDotCollecting__p1e: F(*a) = a \n ((1, ())).F
 def case_literalDotCollecting__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.num 1, (.emptySequence 0)]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.num 1, .emptySequence]) "F" none)])
 #guard obs case_literalDotCollecting__p1e == "ok raw=L[S[1, S[]]] n=1"
 
 -- literalDotCollecting__p12_3: F(*a) = a \n (((1, 2), 3)).F
@@ -2270,22 +2269,22 @@ def case_literalDotCollecting__p12_34 : Expr :=
 
 -- literalDotCollecting__pe_12: F(*a) = a \n (((), (1, 2))).F
 def case_literalDotCollecting__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [.emptySequence, (.capture [.num 1, .num 2])]) "F" none)])
 #guard obs case_literalDotCollecting__pe_12 == "ok raw=L[S[S[], S[1, 2]]] n=1"
 
 -- literalDotCollecting__ppe1_2: F(*a) = a \n ((((), 1), 2)).F
 def case_literalDotCollecting__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.capture [.emptySequence, .num 1]), .num 2]) "F" none)])
 #guard obs case_literalDotCollecting__ppe1_2 == "ok raw=L[S[S[S[], 1], 2]] n=1"
 
 -- literalDotCollecting__p12_e: F(*a) = a \n (((1, 2), ())).F
 def case_literalDotCollecting__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.capture [(.capture [.num 1, .num 2]), .emptySequence]) "F" none)])
 #guard obs case_literalDotCollecting__p12_e == "ok raw=L[S[S[1, 2], S[]]] n=1"
 
 -- literalDotCollecting__ppe: F(*a) = a \n ((())).F
 def case_literalDotCollecting__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.emptySequence 0) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.emptySequence) "F" none)])
 #guard obs case_literalDotCollecting__ppe == "ok raw=L[S[]] n=1"
 
 -- literalDotCollecting__pp1: F(*a) = a \n (((1))).F
@@ -2325,7 +2324,7 @@ def case_literalDotCollecting__lle : Expr :=
 
 -- literalDotCollecting__l_e: F(*a) = a \n ([()]).F
 def case_literalDotCollecting__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.listLiteral [(.emptySequence 0)]) "F" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.dotCall (.listLiteral [.emptySequence]) "F" none)])
 #guard obs case_literalDotCollecting__l_e == "ok raw=L[L[S[]]] n=1"
 
 -- literalDotCollecting__l_p12: F(*a) = a \n ([(1, 2)]).F
@@ -2345,7 +2344,7 @@ def case_literalDotCollecting__pl1 : Expr :=
 
 -- fluentSpreadCollecting__e: F(*a) = a \n x = () \n x*.F
 def case_fluentSpreadCollecting__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__e == "ok raw=L[] n=1"
 
 -- fluentSpreadCollecting__n0: F(*a) = a \n x = 0 \n x*.F
@@ -2375,7 +2374,7 @@ def case_fluentSpreadCollecting__pbt : Expr :=
 
 -- fluentSpreadCollecting__pbt_e: F(*a) = a \n x = (true, ()) \n x*.F
 def case_fluentSpreadCollecting__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- fluentSpreadCollecting__pbt_1: F(*a) = a \n x = (true, 1) \n x*.F
@@ -2415,17 +2414,17 @@ def case_fluentSpreadCollecting__p123 : Expr :=
 
 -- fluentSpreadCollecting__pee: F(*a) = a \n x = ((), ()) \n x*.F
 def case_fluentSpreadCollecting__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__pee == "ok raw=L[S[], S[]] n=1"
 
 -- fluentSpreadCollecting__pe1: F(*a) = a \n x = ((), 1) \n x*.F
 def case_fluentSpreadCollecting__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- fluentSpreadCollecting__p1e: F(*a) = a \n x = (1, ()) \n x*.F
 def case_fluentSpreadCollecting__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__p1e == "ok raw=L[1, S[]] n=1"
 
 -- fluentSpreadCollecting__p12_3: F(*a) = a \n x = ((1, 2), 3) \n x*.F
@@ -2440,22 +2439,22 @@ def case_fluentSpreadCollecting__p12_34 : Expr :=
 
 -- fluentSpreadCollecting__pe_12: F(*a) = a \n x = ((), (1, 2)) \n x*.F
 def case_fluentSpreadCollecting__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- fluentSpreadCollecting__ppe1_2: F(*a) = a \n x = (((), 1), 2) \n x*.F
 def case_fluentSpreadCollecting__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- fluentSpreadCollecting__p12_e: F(*a) = a \n x = ((1, 2), ()) \n x*.F
 def case_fluentSpreadCollecting__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- fluentSpreadCollecting__ppe: F(*a) = a \n x = (()) \n x*.F
 def case_fluentSpreadCollecting__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__ppe == "ok raw=L[] n=1"
 
 -- fluentSpreadCollecting__pp1: F(*a) = a \n x = ((1)) \n x*.F
@@ -2495,7 +2494,7 @@ def case_fluentSpreadCollecting__lle : Expr :=
 
 -- fluentSpreadCollecting__l_e: F(*a) = a \n x = [()] \n x*.F
 def case_fluentSpreadCollecting__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "x"))])])
 #guard obs case_fluentSpreadCollecting__l_e == "ok raw=L[S[]] n=1"
 
 -- fluentSpreadCollecting__l_p12: F(*a) = a \n x = [(1, 2)] \n x*.F
@@ -2515,7 +2514,7 @@ def case_fluentSpreadCollecting__pl1 : Expr :=
 
 -- mixed_h__e: F(h, *t) = h \n F(()*)
 def case_mixed_h__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixed_h__e == "err arity"
 
 #guard errorObs case_mixed_h__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -2546,7 +2545,7 @@ def case_mixed_h__pbt : Expr :=
 
 -- mixed_h__pbt_e: F(h, *t) = h \n F((true, ())*)
 def case_mixed_h__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_mixed_h__pbt_e == "ok raw=true n=1"
 
 -- mixed_h__pbt_1: F(h, *t) = h \n F((true, 1)*)
@@ -2586,17 +2585,17 @@ def case_mixed_h__p123 : Expr :=
 
 -- mixed_h__pee: F(h, *t) = h \n F(((), ())*)
 def case_mixed_h__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_mixed_h__pee == "ok raw=S[] n=1"
 
 -- mixed_h__pe1: F(h, *t) = h \n F(((), 1)*)
 def case_mixed_h__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_mixed_h__pe1 == "ok raw=S[] n=1"
 
 -- mixed_h__p1e: F(h, *t) = h \n F((1, ())*)
 def case_mixed_h__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_mixed_h__p1e == "ok raw=1 n=1"
 
 -- mixed_h__p12_3: F(h, *t) = h \n F(((1, 2), 3)*)
@@ -2611,22 +2610,22 @@ def case_mixed_h__p12_34 : Expr :=
 
 -- mixed_h__pe_12: F(h, *t) = h \n F(((), (1, 2))*)
 def case_mixed_h__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_mixed_h__pe_12 == "ok raw=S[] n=1"
 
 -- mixed_h__ppe1_2: F(h, *t) = h \n F((((), 1), 2)*)
 def case_mixed_h__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_mixed_h__ppe1_2 == "ok raw=S[S[], 1] n=1"
 
 -- mixed_h__p12_e: F(h, *t) = h \n F(((1, 2), ())*)
 def case_mixed_h__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_mixed_h__p12_e == "ok raw=S[1, 2] n=1"
 
 -- mixed_h__ppe: F(h, *t) = h \n F((())*)
 def case_mixed_h__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixed_h__ppe == "err arity"
 
 #guard errorObs case_mixed_h__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -2668,7 +2667,7 @@ def case_mixed_h__lle : Expr :=
 
 -- mixed_h__l_e: F(h, *t) = h \n F([()]*)
 def case_mixed_h__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "h"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_mixed_h__l_e == "ok raw=S[] n=1"
 
 -- mixed_h__l_p12: F(h, *t) = h \n F([(1, 2)]*)
@@ -2688,7 +2687,7 @@ def case_mixed_h__pl1 : Expr :=
 
 -- mixed_t__e: F(h, *t) = t \n F(()*)
 def case_mixed_t__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixed_t__e == "err arity"
 
 #guard errorObs case_mixed_t__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -2719,7 +2718,7 @@ def case_mixed_t__pbt : Expr :=
 
 -- mixed_t__pbt_e: F(h, *t) = t \n F((true, ())*)
 def case_mixed_t__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_mixed_t__pbt_e == "ok raw=L[S[]] n=1"
 
 -- mixed_t__pbt_1: F(h, *t) = t \n F((true, 1)*)
@@ -2759,17 +2758,17 @@ def case_mixed_t__p123 : Expr :=
 
 -- mixed_t__pee: F(h, *t) = t \n F(((), ())*)
 def case_mixed_t__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_mixed_t__pee == "ok raw=L[S[]] n=1"
 
 -- mixed_t__pe1: F(h, *t) = t \n F(((), 1)*)
 def case_mixed_t__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_mixed_t__pe1 == "ok raw=L[1] n=1"
 
 -- mixed_t__p1e: F(h, *t) = t \n F((1, ())*)
 def case_mixed_t__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_mixed_t__p1e == "ok raw=L[S[]] n=1"
 
 -- mixed_t__p12_3: F(h, *t) = t \n F(((1, 2), 3)*)
@@ -2784,22 +2783,22 @@ def case_mixed_t__p12_34 : Expr :=
 
 -- mixed_t__pe_12: F(h, *t) = t \n F(((), (1, 2))*)
 def case_mixed_t__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_mixed_t__pe_12 == "ok raw=L[S[1, 2]] n=1"
 
 -- mixed_t__ppe1_2: F(h, *t) = t \n F((((), 1), 2)*)
 def case_mixed_t__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_mixed_t__ppe1_2 == "ok raw=L[2] n=1"
 
 -- mixed_t__p12_e: F(h, *t) = t \n F(((1, 2), ())*)
 def case_mixed_t__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_mixed_t__p12_e == "ok raw=L[S[]] n=1"
 
 -- mixed_t__ppe: F(h, *t) = t \n F((())*)
 def case_mixed_t__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixed_t__ppe == "err arity"
 
 #guard errorObs case_mixed_t__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -2841,7 +2840,7 @@ def case_mixed_t__lle : Expr :=
 
 -- mixed_t__l_e: F(h, *t) = t \n F([()]*)
 def case_mixed_t__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_mixed_t__l_e == "ok raw=L[] n=1"
 
 -- mixed_t__l_p12: F(h, *t) = t \n F([(1, 2)]*)
@@ -2861,7 +2860,7 @@ def case_mixed_t__pl1 : Expr :=
 
 -- mixedBack_t__e: F(*t, z) = t \n F(()*)
 def case_mixedBack_t__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixedBack_t__e == "err arity"
 
 #guard errorObs case_mixedBack_t__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -2892,7 +2891,7 @@ def case_mixedBack_t__pbt : Expr :=
 
 -- mixedBack_t__pbt_e: F(*t, z) = t \n F((true, ())*)
 def case_mixedBack_t__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_mixedBack_t__pbt_e == "ok raw=L[true] n=1"
 
 -- mixedBack_t__pbt_1: F(*t, z) = t \n F((true, 1)*)
@@ -2932,17 +2931,17 @@ def case_mixedBack_t__p123 : Expr :=
 
 -- mixedBack_t__pee: F(*t, z) = t \n F(((), ())*)
 def case_mixedBack_t__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_mixedBack_t__pee == "ok raw=L[S[]] n=1"
 
 -- mixedBack_t__pe1: F(*t, z) = t \n F(((), 1)*)
 def case_mixedBack_t__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_mixedBack_t__pe1 == "ok raw=L[S[]] n=1"
 
 -- mixedBack_t__p1e: F(*t, z) = t \n F((1, ())*)
 def case_mixedBack_t__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_mixedBack_t__p1e == "ok raw=L[1] n=1"
 
 -- mixedBack_t__p12_3: F(*t, z) = t \n F(((1, 2), 3)*)
@@ -2957,22 +2956,22 @@ def case_mixedBack_t__p12_34 : Expr :=
 
 -- mixedBack_t__pe_12: F(*t, z) = t \n F(((), (1, 2))*)
 def case_mixedBack_t__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_mixedBack_t__pe_12 == "ok raw=L[S[]] n=1"
 
 -- mixedBack_t__ppe1_2: F(*t, z) = t \n F((((), 1), 2)*)
 def case_mixedBack_t__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_mixedBack_t__ppe1_2 == "ok raw=L[S[S[], 1]] n=1"
 
 -- mixedBack_t__p12_e: F(*t, z) = t \n F(((1, 2), ())*)
 def case_mixedBack_t__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_mixedBack_t__p12_e == "ok raw=L[S[1, 2]] n=1"
 
 -- mixedBack_t__ppe: F(*t, z) = t \n F((())*)
 def case_mixedBack_t__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixedBack_t__ppe == "err arity"
 
 #guard errorObs case_mixedBack_t__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -3014,7 +3013,7 @@ def case_mixedBack_t__lle : Expr :=
 
 -- mixedBack_t__l_e: F(*t, z) = t \n F([()]*)
 def case_mixedBack_t__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "t"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_mixedBack_t__l_e == "ok raw=L[] n=1"
 
 -- mixedBack_t__l_p12: F(*t, z) = t \n F([(1, 2)]*)
@@ -3034,7 +3033,7 @@ def case_mixedBack_t__pl1 : Expr :=
 
 -- mixedBack_z__e: F(*t, z) = z \n F(()*)
 def case_mixedBack_z__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixedBack_z__e == "err arity"
 
 #guard errorObs case_mixedBack_z__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -3065,7 +3064,7 @@ def case_mixedBack_z__pbt : Expr :=
 
 -- mixedBack_z__pbt_e: F(*t, z) = z \n F((true, ())*)
 def case_mixedBack_z__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_mixedBack_z__pbt_e == "ok raw=S[] n=1"
 
 -- mixedBack_z__pbt_1: F(*t, z) = z \n F((true, 1)*)
@@ -3105,17 +3104,17 @@ def case_mixedBack_z__p123 : Expr :=
 
 -- mixedBack_z__pee: F(*t, z) = z \n F(((), ())*)
 def case_mixedBack_z__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_mixedBack_z__pee == "ok raw=S[] n=1"
 
 -- mixedBack_z__pe1: F(*t, z) = z \n F(((), 1)*)
 def case_mixedBack_z__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_mixedBack_z__pe1 == "ok raw=1 n=1"
 
 -- mixedBack_z__p1e: F(*t, z) = z \n F((1, ())*)
 def case_mixedBack_z__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_mixedBack_z__p1e == "ok raw=S[] n=1"
 
 -- mixedBack_z__p12_3: F(*t, z) = z \n F(((1, 2), 3)*)
@@ -3130,22 +3129,22 @@ def case_mixedBack_z__p12_34 : Expr :=
 
 -- mixedBack_z__pe_12: F(*t, z) = z \n F(((), (1, 2))*)
 def case_mixedBack_z__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_mixedBack_z__pe_12 == "ok raw=S[1, 2] n=1"
 
 -- mixedBack_z__ppe1_2: F(*t, z) = z \n F((((), 1), 2)*)
 def case_mixedBack_z__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_mixedBack_z__ppe1_2 == "ok raw=2 n=1"
 
 -- mixedBack_z__p12_e: F(*t, z) = z \n F(((1, 2), ())*)
 def case_mixedBack_z__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_mixedBack_z__p12_e == "ok raw=S[] n=1"
 
 -- mixedBack_z__ppe: F(*t, z) = z \n F((())*)
 def case_mixedBack_z__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_mixedBack_z__ppe == "err arity"
 
 #guard errorObs case_mixedBack_z__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -3187,7 +3186,7 @@ def case_mixedBack_z__lle : Expr :=
 
 -- mixedBack_z__l_e: F(*t, z) = z \n F([()]*)
 def case_mixedBack_z__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "t", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_mixedBack_z__l_e == "ok raw=S[] n=1"
 
 -- mixedBack_z__l_p12: F(*t, z) = z \n F([(1, 2)]*)
@@ -3207,7 +3206,7 @@ def case_mixedBack_z__pl1 : Expr :=
 
 -- deconPair_x__e: x, y = () \n x
 def case_deconPair_x__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__e == "err arity"
 
 #guard errorObs case_deconPair_x__e == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3243,7 +3242,7 @@ def case_deconPair_x__pbt : Expr :=
 #guard errorObs case_deconPair_x__pbt == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPair_x__pbt_e: x, y = (true, ()) \n x
 def case_deconPair_x__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__pbt_e == "ok raw=true n=1"
 
 -- deconPair_x__pbt_1: x, y = (true, 1) \n x
@@ -3287,17 +3286,17 @@ def case_deconPair_x__p123 : Expr :=
 #guard errorObs case_deconPair_x__p123 == .matched (some { kind := "arity", names := [], counts := [2, 3] })
 -- deconPair_x__pee: x, y = ((), ()) \n x
 def case_deconPair_x__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__pee == "ok raw=S[] n=1"
 
 -- deconPair_x__pe1: x, y = ((), 1) \n x
 def case_deconPair_x__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__pe1 == "ok raw=S[] n=1"
 
 -- deconPair_x__p1e: x, y = (1, ()) \n x
 def case_deconPair_x__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__p1e == "ok raw=1 n=1"
 
 -- deconPair_x__p12_3: x, y = ((1, 2), 3) \n x
@@ -3312,22 +3311,22 @@ def case_deconPair_x__p12_34 : Expr :=
 
 -- deconPair_x__pe_12: x, y = ((), (1, 2)) \n x
 def case_deconPair_x__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__pe_12 == "ok raw=S[] n=1"
 
 -- deconPair_x__ppe1_2: x, y = (((), 1), 2) \n x
 def case_deconPair_x__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__ppe1_2 == "ok raw=S[S[], 1] n=1"
 
 -- deconPair_x__p12_e: x, y = ((1, 2), ()) \n x
 def case_deconPair_x__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__p12_e == "ok raw=S[1, 2] n=1"
 
 -- deconPair_x__ppe: x, y = (()) \n x
 def case_deconPair_x__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__ppe == "err arity"
 
 #guard errorObs case_deconPair_x__ppe == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3372,7 +3371,7 @@ def case_deconPair_x__lle : Expr :=
 #guard errorObs case_deconPair_x__lle == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPair_x__l_e: x, y = [()] \n x
 def case_deconPair_x__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPair_x__l_e == "err arity"
 
 #guard errorObs case_deconPair_x__l_e == .matched (some { kind := "arity", names := [], counts := [2, 1] })
@@ -3395,7 +3394,7 @@ def case_deconPair_x__pl1 : Expr :=
 #guard errorObs case_deconPair_x__pl1 == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPair_y__e: x, y = () \n y
 def case_deconPair_y__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__e == "err arity"
 
 #guard errorObs case_deconPair_y__e == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3431,7 +3430,7 @@ def case_deconPair_y__pbt : Expr :=
 #guard errorObs case_deconPair_y__pbt == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPair_y__pbt_e: x, y = (true, ()) \n y
 def case_deconPair_y__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__pbt_e == "ok raw=S[] n=1"
 
 -- deconPair_y__pbt_1: x, y = (true, 1) \n y
@@ -3475,17 +3474,17 @@ def case_deconPair_y__p123 : Expr :=
 #guard errorObs case_deconPair_y__p123 == .matched (some { kind := "arity", names := [], counts := [2, 3] })
 -- deconPair_y__pee: x, y = ((), ()) \n y
 def case_deconPair_y__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__pee == "ok raw=S[] n=1"
 
 -- deconPair_y__pe1: x, y = ((), 1) \n y
 def case_deconPair_y__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__pe1 == "ok raw=1 n=1"
 
 -- deconPair_y__p1e: x, y = (1, ()) \n y
 def case_deconPair_y__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__p1e == "ok raw=S[] n=1"
 
 -- deconPair_y__p12_3: x, y = ((1, 2), 3) \n y
@@ -3500,22 +3499,22 @@ def case_deconPair_y__p12_34 : Expr :=
 
 -- deconPair_y__pe_12: x, y = ((), (1, 2)) \n y
 def case_deconPair_y__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__pe_12 == "ok raw=S[1, 2] n=1"
 
 -- deconPair_y__ppe1_2: x, y = (((), 1), 2) \n y
 def case_deconPair_y__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__ppe1_2 == "ok raw=2 n=1"
 
 -- deconPair_y__p12_e: x, y = ((1, 2), ()) \n y
 def case_deconPair_y__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__p12_e == "ok raw=S[] n=1"
 
 -- deconPair_y__ppe: x, y = (()) \n y
 def case_deconPair_y__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__ppe == "err arity"
 
 #guard errorObs case_deconPair_y__ppe == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3560,7 +3559,7 @@ def case_deconPair_y__lle : Expr :=
 #guard errorObs case_deconPair_y__lle == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPair_y__l_e: x, y = [()] \n y
 def case_deconPair_y__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_deconPair_y__l_e == "err arity"
 
 #guard errorObs case_deconPair_y__l_e == .matched (some { kind := "arity", names := [], counts := [2, 1] })
@@ -3583,7 +3582,7 @@ def case_deconPair_y__pl1 : Expr :=
 #guard errorObs case_deconPair_y__pl1 == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPairSpread_x__e: x, y = (()*) \n x
 def case_deconPairSpread_x__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__e == "err arity"
 
 #guard errorObs case_deconPairSpread_x__e == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3619,7 +3618,7 @@ def case_deconPairSpread_x__pbt : Expr :=
 #guard errorObs case_deconPairSpread_x__pbt == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconPairSpread_x__pbt_e: x, y = ((true, ())*) \n x
 def case_deconPairSpread_x__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__pbt_e == "ok raw=true n=1"
 
 -- deconPairSpread_x__pbt_1: x, y = ((true, 1)*) \n x
@@ -3662,17 +3661,17 @@ def case_deconPairSpread_x__p123 : Expr :=
 #guard errorObs case_deconPairSpread_x__p123 == .matched (some { kind := "arity", names := [], counts := [2, 3] })
 -- deconPairSpread_x__pee: x, y = (((), ())*) \n x
 def case_deconPairSpread_x__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__pee == "ok raw=S[] n=1"
 
 -- deconPairSpread_x__pe1: x, y = (((), 1)*) \n x
 def case_deconPairSpread_x__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, .num 1]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__pe1 == "ok raw=S[] n=1"
 
 -- deconPairSpread_x__p1e: x, y = ((1, ())*) \n x
 def case_deconPairSpread_x__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.num 1, .emptySequence]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__p1e == "ok raw=1 n=1"
 
 -- deconPairSpread_x__p12_3: x, y = (((1, 2), 3)*) \n x
@@ -3687,22 +3686,22 @@ def case_deconPairSpread_x__p12_34 : Expr :=
 
 -- deconPairSpread_x__pe_12: x, y = (((), (1, 2))*) \n x
 def case_deconPairSpread_x__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__pe_12 == "ok raw=S[] n=1"
 
 -- deconPairSpread_x__ppe1_2: x, y = ((((), 1), 2)*) \n x
 def case_deconPairSpread_x__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__ppe1_2 == "ok raw=S[S[], 1] n=1"
 
 -- deconPairSpread_x__p12_e: x, y = (((1, 2), ())*) \n x
 def case_deconPairSpread_x__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__p12_e == "ok raw=S[1, 2] n=1"
 
 -- deconPairSpread_x__ppe: x, y = ((())*) \n x
 def case_deconPairSpread_x__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__ppe == "err arity"
 
 #guard errorObs case_deconPairSpread_x__ppe == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3747,7 +3746,7 @@ def case_deconPairSpread_x__lle : Expr :=
 #guard errorObs case_deconPairSpread_x__lle == .matched (some { kind := "arity", names := [], counts := [2, 0] })
 -- deconPairSpread_x__l_e: x, y = ([()]*) \n x
 def case_deconPairSpread_x__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.emptySequence]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"])
 #guard obs case_deconPairSpread_x__l_e == "err arity"
 
 #guard errorObs case_deconPairSpread_x__l_e == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -3769,7 +3768,7 @@ def case_deconPairSpread_x__pl1 : Expr :=
 #guard errorObs case_deconPairSpread_x__pl1 == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- deconCollect_t__e: h, *t = () \n t
 def case_deconCollect_t__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__e == "err arity"
 
 #guard errorObs case_deconCollect_t__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -3800,7 +3799,7 @@ def case_deconCollect_t__pbt : Expr :=
 
 -- deconCollect_t__pbt_e: h, *t = (true, ()) \n t
 def case_deconCollect_t__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__pbt_e == "ok raw=L[S[]] n=1"
 
 -- deconCollect_t__pbt_1: h, *t = (true, 1) \n t
@@ -3840,17 +3839,17 @@ def case_deconCollect_t__p123 : Expr :=
 
 -- deconCollect_t__pee: h, *t = ((), ()) \n t
 def case_deconCollect_t__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__pee == "ok raw=L[S[]] n=1"
 
 -- deconCollect_t__pe1: h, *t = ((), 1) \n t
 def case_deconCollect_t__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__pe1 == "ok raw=L[1] n=1"
 
 -- deconCollect_t__p1e: h, *t = (1, ()) \n t
 def case_deconCollect_t__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__p1e == "ok raw=L[S[]] n=1"
 
 -- deconCollect_t__p12_3: h, *t = ((1, 2), 3) \n t
@@ -3865,22 +3864,22 @@ def case_deconCollect_t__p12_34 : Expr :=
 
 -- deconCollect_t__pe_12: h, *t = ((), (1, 2)) \n t
 def case_deconCollect_t__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__pe_12 == "ok raw=L[S[1, 2]] n=1"
 
 -- deconCollect_t__ppe1_2: h, *t = (((), 1), 2) \n t
 def case_deconCollect_t__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__ppe1_2 == "ok raw=L[2] n=1"
 
 -- deconCollect_t__p12_e: h, *t = ((1, 2), ()) \n t
 def case_deconCollect_t__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__p12_e == "ok raw=L[S[]] n=1"
 
 -- deconCollect_t__ppe: h, *t = (()) \n t
 def case_deconCollect_t__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__ppe == "err arity"
 
 #guard errorObs case_deconCollect_t__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -3922,7 +3921,7 @@ def case_deconCollect_t__lle : Expr :=
 
 -- deconCollect_t__l_e: h, *t = [()] \n t
 def case_deconCollect_t__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollect_t__l_e == "ok raw=L[] n=1"
 
 -- deconCollect_t__l_p12: h, *t = [(1, 2)] \n t
@@ -3942,7 +3941,7 @@ def case_deconCollect_t__pl1 : Expr :=
 
 -- deconCollectSpread_t__e: h, *t = (()*) \n t
 def case_deconCollectSpread_t__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__e == "err arity"
 
 #guard errorObs case_deconCollectSpread_t__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -3973,7 +3972,7 @@ def case_deconCollectSpread_t__pbt : Expr :=
 
 -- deconCollectSpread_t__pbt_e: h, *t = ((true, ())*) \n t
 def case_deconCollectSpread_t__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__pbt_e == "ok raw=L[S[]] n=1"
 
 -- deconCollectSpread_t__pbt_1: h, *t = ((true, 1)*) \n t
@@ -4013,17 +4012,17 @@ def case_deconCollectSpread_t__p123 : Expr :=
 
 -- deconCollectSpread_t__pee: h, *t = (((), ())*) \n t
 def case_deconCollectSpread_t__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__pee == "ok raw=L[S[]] n=1"
 
 -- deconCollectSpread_t__pe1: h, *t = (((), 1)*) \n t
 def case_deconCollectSpread_t__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, .num 1]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__pe1 == "ok raw=L[1] n=1"
 
 -- deconCollectSpread_t__p1e: h, *t = ((1, ())*) \n t
 def case_deconCollectSpread_t__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.num 1, .emptySequence]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__p1e == "ok raw=L[S[]] n=1"
 
 -- deconCollectSpread_t__p12_3: h, *t = (((1, 2), 3)*) \n t
@@ -4038,22 +4037,22 @@ def case_deconCollectSpread_t__p12_34 : Expr :=
 
 -- deconCollectSpread_t__pe_12: h, *t = (((), (1, 2))*) \n t
 def case_deconCollectSpread_t__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__pe_12 == "ok raw=L[S[1, 2]] n=1"
 
 -- deconCollectSpread_t__ppe1_2: h, *t = ((((), 1), 2)*) \n t
 def case_deconCollectSpread_t__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__ppe1_2 == "ok raw=L[2] n=1"
 
 -- deconCollectSpread_t__p12_e: h, *t = (((1, 2), ())*) \n t
 def case_deconCollectSpread_t__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__p12_e == "ok raw=L[S[]] n=1"
 
 -- deconCollectSpread_t__ppe: h, *t = ((())*) \n t
 def case_deconCollectSpread_t__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__ppe == "err arity"
 
 #guard errorObs case_deconCollectSpread_t__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -4096,7 +4095,7 @@ def case_deconCollectSpread_t__lle : Expr :=
 #guard errorObs case_deconCollectSpread_t__lle == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- deconCollectSpread_t__l_e: h, *t = ([()]*) \n t
 def case_deconCollectSpread_t__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.emptySequence]))])]), privateProp "h" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "h"])) [.resolve "$deconstruct$0"])]), privateProp "t" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [.param "t"])) [.resolve "$deconstruct$0"])])] [.resolve "t"])
 #guard obs case_deconCollectSpread_t__l_e == "err arity"
 
 #guard errorObs case_deconCollectSpread_t__l_e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -4117,7 +4116,7 @@ def case_deconCollectSpread_t__pl1 : Expr :=
 
 -- deconPrefix_p__e: *p, z = () \n p
 def case_deconPrefix_p__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__e == "err arity"
 
 #guard errorObs case_deconPrefix_p__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -4148,7 +4147,7 @@ def case_deconPrefix_p__pbt : Expr :=
 
 -- deconPrefix_p__pbt_e: *p, z = (true, ()) \n p
 def case_deconPrefix_p__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__pbt_e == "ok raw=L[true] n=1"
 
 -- deconPrefix_p__pbt_1: *p, z = (true, 1) \n p
@@ -4188,17 +4187,17 @@ def case_deconPrefix_p__p123 : Expr :=
 
 -- deconPrefix_p__pee: *p, z = ((), ()) \n p
 def case_deconPrefix_p__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__pee == "ok raw=L[S[]] n=1"
 
 -- deconPrefix_p__pe1: *p, z = ((), 1) \n p
 def case_deconPrefix_p__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__pe1 == "ok raw=L[S[]] n=1"
 
 -- deconPrefix_p__p1e: *p, z = (1, ()) \n p
 def case_deconPrefix_p__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__p1e == "ok raw=L[1] n=1"
 
 -- deconPrefix_p__p12_3: *p, z = ((1, 2), 3) \n p
@@ -4213,22 +4212,22 @@ def case_deconPrefix_p__p12_34 : Expr :=
 
 -- deconPrefix_p__pe_12: *p, z = ((), (1, 2)) \n p
 def case_deconPrefix_p__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__pe_12 == "ok raw=L[S[]] n=1"
 
 -- deconPrefix_p__ppe1_2: *p, z = (((), 1), 2) \n p
 def case_deconPrefix_p__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__ppe1_2 == "ok raw=L[S[S[], 1]] n=1"
 
 -- deconPrefix_p__p12_e: *p, z = ((1, 2), ()) \n p
 def case_deconPrefix_p__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__p12_e == "ok raw=L[S[1, 2]] n=1"
 
 -- deconPrefix_p__ppe: *p, z = (()) \n p
 def case_deconPrefix_p__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__ppe == "err arity"
 
 #guard errorObs case_deconPrefix_p__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -4270,7 +4269,7 @@ def case_deconPrefix_p__lle : Expr :=
 
 -- deconPrefix_p__l_e: *p, z = [()] \n p
 def case_deconPrefix_p__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "p"])
 #guard obs case_deconPrefix_p__l_e == "ok raw=L[] n=1"
 
 -- deconPrefix_p__l_p12: *p, z = [(1, 2)] \n p
@@ -4290,7 +4289,7 @@ def case_deconPrefix_p__pl1 : Expr :=
 
 -- deconPrefix_z__e: *p, z = () \n z
 def case_deconPrefix_z__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__e == "err arity"
 
 #guard errorObs case_deconPrefix_z__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -4321,7 +4320,7 @@ def case_deconPrefix_z__pbt : Expr :=
 
 -- deconPrefix_z__pbt_e: *p, z = (true, ()) \n z
 def case_deconPrefix_z__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__pbt_e == "ok raw=S[] n=1"
 
 -- deconPrefix_z__pbt_1: *p, z = (true, 1) \n z
@@ -4361,17 +4360,17 @@ def case_deconPrefix_z__p123 : Expr :=
 
 -- deconPrefix_z__pee: *p, z = ((), ()) \n z
 def case_deconPrefix_z__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__pee == "ok raw=S[] n=1"
 
 -- deconPrefix_z__pe1: *p, z = ((), 1) \n z
 def case_deconPrefix_z__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__pe1 == "ok raw=1 n=1"
 
 -- deconPrefix_z__p1e: *p, z = (1, ()) \n z
 def case_deconPrefix_z__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__p1e == "ok raw=S[] n=1"
 
 -- deconPrefix_z__p12_3: *p, z = ((1, 2), 3) \n z
@@ -4386,22 +4385,22 @@ def case_deconPrefix_z__p12_34 : Expr :=
 
 -- deconPrefix_z__pe_12: *p, z = ((), (1, 2)) \n z
 def case_deconPrefix_z__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__pe_12 == "ok raw=S[1, 2] n=1"
 
 -- deconPrefix_z__ppe1_2: *p, z = (((), 1), 2) \n z
 def case_deconPrefix_z__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__ppe1_2 == "ok raw=2 n=1"
 
 -- deconPrefix_z__p12_e: *p, z = ((1, 2), ()) \n z
 def case_deconPrefix_z__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__p12_e == "ok raw=S[] n=1"
 
 -- deconPrefix_z__ppe: *p, z = (()) \n z
 def case_deconPrefix_z__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.emptySequence 0)]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__ppe == "err arity"
 
 #guard errorObs case_deconPrefix_z__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -4443,7 +4442,7 @@ def case_deconPrefix_z__lle : Expr :=
 
 -- deconPrefix_z__l_e: *p, z = [()] \n z
 def case_deconPrefix_z__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "p" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "p"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "p", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "z"])
 #guard obs case_deconPrefix_z__l_e == "ok raw=S[] n=1"
 
 -- deconPrefix_z__l_p12: *p, z = [(1, 2)] \n z
@@ -4463,7 +4462,7 @@ def case_deconPrefix_z__pl1 : Expr :=
 
 -- seqWrapPair__e: ((), 99)
 def case_seqWrapPair__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .num 99])])
 #guard obs case_seqWrapPair__e == "ok raw=S[S[], 99] n=1"
 
 -- seqWrapPair__n0: (0, 99)
@@ -4493,7 +4492,7 @@ def case_seqWrapPair__pbt : Expr :=
 
 -- seqWrapPair__pbt_e: ((true, ()), 99)
 def case_seqWrapPair__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.boolLiteral true, .emptySequence]), .num 99])])
 #guard obs case_seqWrapPair__pbt_e == "ok raw=S[S[true, S[]], 99] n=1"
 
 -- seqWrapPair__pbt_1: ((true, 1), 99)
@@ -4533,17 +4532,17 @@ def case_seqWrapPair__p123 : Expr :=
 
 -- seqWrapPair__pee: (((), ()), 99)
 def case_seqWrapPair__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.emptySequence, .emptySequence]), .num 99])])
 #guard obs case_seqWrapPair__pee == "ok raw=S[S[S[], S[]], 99] n=1"
 
 -- seqWrapPair__pe1: (((), 1), 99)
 def case_seqWrapPair__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 99])])
 #guard obs case_seqWrapPair__pe1 == "ok raw=S[S[S[], 1], 99] n=1"
 
 -- seqWrapPair__p1e: ((1, ()), 99)
 def case_seqWrapPair__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, (.emptySequence 0)]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .emptySequence]), .num 99])])
 #guard obs case_seqWrapPair__p1e == "ok raw=S[S[1, S[]], 99] n=1"
 
 -- seqWrapPair__p12_3: (((1, 2), 3), 99)
@@ -4558,22 +4557,22 @@ def case_seqWrapPair__p12_34 : Expr :=
 
 -- seqWrapPair__pe_12: (((), (1, 2)), 99)
 def case_seqWrapPair__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 99])])
 #guard obs case_seqWrapPair__pe_12 == "ok raw=S[S[S[], S[1, 2]], 99] n=1"
 
 -- seqWrapPair__ppe1_2: ((((), 1), 2), 99)
 def case_seqWrapPair__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 99])])
 #guard obs case_seqWrapPair__ppe1_2 == "ok raw=S[S[S[S[], 1], 2], 99] n=1"
 
 -- seqWrapPair__p12_e: (((1, 2), ()), 99)
 def case_seqWrapPair__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 99])])
 #guard obs case_seqWrapPair__p12_e == "ok raw=S[S[S[1, 2], S[]], 99] n=1"
 
 -- seqWrapPair__ppe: ((()), 99)
 def case_seqWrapPair__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .num 99])])
 #guard obs case_seqWrapPair__ppe == "ok raw=S[S[], 99] n=1"
 
 -- seqWrapPair__pp1: (((1)), 99)
@@ -4613,7 +4612,7 @@ def case_seqWrapPair__lle : Expr :=
 
 -- seqWrapPair__l_e: ([()], 99)
 def case_seqWrapPair__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.listLiteral [(.emptySequence 0)]), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.listLiteral [.emptySequence]), .num 99])])
 #guard obs case_seqWrapPair__l_e == "ok raw=S[L[S[]], 99] n=1"
 
 -- seqWrapPair__l_p12: ([(1, 2)], 99)
@@ -4633,7 +4632,7 @@ def case_seqWrapPair__pl1 : Expr :=
 
 -- seqWrapSolo__e: (())
 def case_seqWrapSolo__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_seqWrapSolo__e == "ok raw=S[] n=1"
 
 -- seqWrapSolo__n0: (0)
@@ -4663,7 +4662,7 @@ def case_seqWrapSolo__pbt : Expr :=
 
 -- seqWrapSolo__pbt_e: ((true, ()))
 def case_seqWrapSolo__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])
 #guard obs case_seqWrapSolo__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- seqWrapSolo__pbt_1: ((true, 1))
@@ -4703,17 +4702,17 @@ def case_seqWrapSolo__p123 : Expr :=
 
 -- seqWrapSolo__pee: (((), ()))
 def case_seqWrapSolo__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])
 #guard obs case_seqWrapSolo__pee == "ok raw=S[S[], S[]] n=1"
 
 -- seqWrapSolo__pe1: (((), 1))
 def case_seqWrapSolo__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .num 1])])
 #guard obs case_seqWrapSolo__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- seqWrapSolo__p1e: ((1, ()))
 def case_seqWrapSolo__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [.num 1, .emptySequence])])
 #guard obs case_seqWrapSolo__p1e == "ok raw=S[1, S[]] n=1"
 
 -- seqWrapSolo__p12_3: (((1, 2), 3))
@@ -4728,22 +4727,22 @@ def case_seqWrapSolo__p12_34 : Expr :=
 
 -- seqWrapSolo__pe_12: (((), (1, 2)))
 def case_seqWrapSolo__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])
 #guard obs case_seqWrapSolo__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- seqWrapSolo__ppe1_2: ((((), 1), 2))
 def case_seqWrapSolo__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])
 #guard obs case_seqWrapSolo__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- seqWrapSolo__p12_e: (((1, 2), ()))
 def case_seqWrapSolo__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])
 #guard obs case_seqWrapSolo__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- seqWrapSolo__ppe: ((()))
 def case_seqWrapSolo__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_seqWrapSolo__ppe == "ok raw=S[] n=1"
 
 -- seqWrapSolo__pp1: (((1)))
@@ -4783,7 +4782,7 @@ def case_seqWrapSolo__lle : Expr :=
 
 -- seqWrapSolo__l_e: ([()])
 def case_seqWrapSolo__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.listLiteral [.emptySequence])])
 #guard obs case_seqWrapSolo__l_e == "ok raw=L[S[]] n=1"
 
 -- seqWrapSolo__l_p12: ([(1, 2)])
@@ -4803,7 +4802,7 @@ def case_seqWrapSolo__pl1 : Expr :=
 
 -- spreadRoot__e: ()*, 997
 def case_spreadRoot__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.emptySequence 0)), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.emptySequence)), .num 997])
 #guard obs case_spreadRoot__e == "ok raw=997 n=1"
 
 -- spreadRoot__n0: 0*, 997
@@ -4833,7 +4832,7 @@ def case_spreadRoot__pbt : Expr :=
 
 -- spreadRoot__pbt_e: (true, ())*, 997
 def case_spreadRoot__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence])), .num 997])
 #guard obs case_spreadRoot__pbt_e == "ok raw=S[true, S[], 997] n=3"
 
 -- spreadRoot__pbt_1: (true, 1)*, 997
@@ -4873,17 +4872,17 @@ def case_spreadRoot__p123 : Expr :=
 
 -- spreadRoot__pee: ((), ())*, 997
 def case_spreadRoot__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.emptySequence, .emptySequence])), .num 997])
 #guard obs case_spreadRoot__pee == "ok raw=S[S[], S[], 997] n=3"
 
 -- spreadRoot__pe1: ((), 1)*, 997
 def case_spreadRoot__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.emptySequence 0), .num 1])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.emptySequence, .num 1])), .num 997])
 #guard obs case_spreadRoot__pe1 == "ok raw=S[S[], 1, 997] n=3"
 
 -- spreadRoot__p1e: (1, ())*, 997
 def case_spreadRoot__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.num 1, .emptySequence])), .num 997])
 #guard obs case_spreadRoot__p1e == "ok raw=S[1, S[], 997] n=3"
 
 -- spreadRoot__p12_3: ((1, 2), 3)*, 997
@@ -4898,22 +4897,22 @@ def case_spreadRoot__p12_34 : Expr :=
 
 -- spreadRoot__pe_12: ((), (1, 2))*, 997
 def case_spreadRoot__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])])), .num 997])
 #guard obs case_spreadRoot__pe_12 == "ok raw=S[S[], S[1, 2], 997] n=3"
 
 -- spreadRoot__ppe1_2: (((), 1), 2)*, 997
 def case_spreadRoot__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2])), .num 997])
 #guard obs case_spreadRoot__ppe1_2 == "ok raw=S[S[S[], 1], 2, 997] n=3"
 
 -- spreadRoot__p12_e: ((1, 2), ())*, 997
 def case_spreadRoot__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence])), .num 997])
 #guard obs case_spreadRoot__p12_e == "ok raw=S[S[1, 2], S[], 997] n=3"
 
 -- spreadRoot__ppe: (())*, 997
 def case_spreadRoot__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.emptySequence 0)), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.emptySequence)), .num 997])
 #guard obs case_spreadRoot__ppe == "ok raw=997 n=1"
 
 -- spreadRoot__pp1: ((1))*, 997
@@ -4953,7 +4952,7 @@ def case_spreadRoot__lle : Expr :=
 
 -- spreadRoot__l_e: [()]*, 997
 def case_spreadRoot__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.listLiteral [(.emptySequence 0)])), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.listLiteral [.emptySequence])), .num 997])
 #guard obs case_spreadRoot__l_e == "ok raw=S[S[], 997] n=2"
 
 -- spreadRoot__l_p12: [(1, 2)]*, 997
@@ -4973,7 +4972,7 @@ def case_spreadRoot__pl1 : Expr :=
 
 -- spreadInSeq__e: (()*, 99)
 def case_spreadInSeq__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0)), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence)), .num 99])])
 #guard obs case_spreadInSeq__e == "ok raw=99 n=1"
 
 -- spreadInSeq__n0: (0*, 99)
@@ -5003,7 +5002,7 @@ def case_spreadInSeq__pbt : Expr :=
 
 -- spreadInSeq__pbt_e: ((true, ())*, 99)
 def case_spreadInSeq__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence])), .num 99])])
 #guard obs case_spreadInSeq__pbt_e == "ok raw=S[true, S[], 99] n=1"
 
 -- spreadInSeq__pbt_1: ((true, 1)*, 99)
@@ -5043,17 +5042,17 @@ def case_spreadInSeq__p123 : Expr :=
 
 -- spreadInSeq__pee: (((), ())*, 99)
 def case_spreadInSeq__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, .emptySequence])), .num 99])])
 #guard obs case_spreadInSeq__pee == "ok raw=S[S[], S[], 99] n=1"
 
 -- spreadInSeq__pe1: (((), 1)*, 99)
 def case_spreadInSeq__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), .num 1])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, .num 1])), .num 99])])
 #guard obs case_spreadInSeq__pe1 == "ok raw=S[S[], 1, 99] n=1"
 
 -- spreadInSeq__p1e: ((1, ())*, 99)
 def case_spreadInSeq__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.num 1, .emptySequence])), .num 99])])
 #guard obs case_spreadInSeq__p1e == "ok raw=S[1, S[], 99] n=1"
 
 -- spreadInSeq__p12_3: (((1, 2), 3)*, 99)
@@ -5068,22 +5067,22 @@ def case_spreadInSeq__p12_34 : Expr :=
 
 -- spreadInSeq__pe_12: (((), (1, 2))*, 99)
 def case_spreadInSeq__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])])), .num 99])])
 #guard obs case_spreadInSeq__pe_12 == "ok raw=S[S[], S[1, 2], 99] n=1"
 
 -- spreadInSeq__ppe1_2: ((((), 1), 2)*, 99)
 def case_spreadInSeq__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2])), .num 99])])
 #guard obs case_spreadInSeq__ppe1_2 == "ok raw=S[S[S[], 1], 2, 99] n=1"
 
 -- spreadInSeq__p12_e: (((1, 2), ())*, 99)
 def case_spreadInSeq__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence])), .num 99])])
 #guard obs case_spreadInSeq__p12_e == "ok raw=S[S[1, 2], S[], 99] n=1"
 
 -- spreadInSeq__ppe: ((())*, 99)
 def case_spreadInSeq__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0)), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence)), .num 99])])
 #guard obs case_spreadInSeq__ppe == "ok raw=99 n=1"
 
 -- spreadInSeq__pp1: (((1))*, 99)
@@ -5123,7 +5122,7 @@ def case_spreadInSeq__lle : Expr :=
 
 -- spreadInSeq__l_e: ([()]*, 99)
 def case_spreadInSeq__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [(.emptySequence 0)])), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.emptySequence])), .num 99])])
 #guard obs case_spreadInSeq__l_e == "ok raw=S[S[], 99] n=1"
 
 -- spreadInSeq__l_p12: ([(1, 2)]*, 99)
@@ -5143,7 +5142,7 @@ def case_spreadInSeq__pl1 : Expr :=
 
 -- count__e: count(())
 def case_count__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.emptySequence])])
 #guard obs case_count__e == "ok raw=0 n=1"
 
 -- count__n0: count(0)
@@ -5173,7 +5172,7 @@ def case_count__pbt : Expr :=
 
 -- count__pbt_e: count((true, ()))
 def case_count__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_count__pbt_e == "ok raw=2 n=1"
 
 -- count__pbt_1: count((true, 1))
@@ -5213,17 +5212,17 @@ def case_count__p123 : Expr :=
 
 -- count__pee: count(((), ()))
 def case_count__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_count__pee == "ok raw=2 n=1"
 
 -- count__pe1: count(((), 1))
 def case_count__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_count__pe1 == "ok raw=2 n=1"
 
 -- count__p1e: count((1, ()))
 def case_count__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_count__p1e == "ok raw=2 n=1"
 
 -- count__p12_3: count(((1, 2), 3))
@@ -5238,22 +5237,22 @@ def case_count__p12_34 : Expr :=
 
 -- count__pe_12: count(((), (1, 2)))
 def case_count__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_count__pe_12 == "ok raw=2 n=1"
 
 -- count__ppe1_2: count((((), 1), 2))
 def case_count__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_count__ppe1_2 == "ok raw=2 n=1"
 
 -- count__p12_e: count(((1, 2), ()))
 def case_count__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_count__p12_e == "ok raw=2 n=1"
 
 -- count__ppe: count((()))
 def case_count__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.emptySequence])])
 #guard obs case_count__ppe == "ok raw=0 n=1"
 
 -- count__pp1: count(((1)))
@@ -5293,7 +5292,7 @@ def case_count__lle : Expr :=
 
 -- count__l_e: count([()])
 def case_count__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [.emptySequence])])])
 #guard obs case_count__l_e == "ok raw=1 n=1"
 
 -- count__l_p12: count([(1, 2)])
@@ -5313,7 +5312,7 @@ def case_count__pl1 : Expr :=
 
 -- countSpread__e: count(()*)
 def case_countSpread__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_countSpread__e == "err arity"
 
 #guard errorObs case_countSpread__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -5344,7 +5343,7 @@ def case_countSpread__pbt : Expr :=
 
 -- countSpread__pbt_e: count((true, ())*)
 def case_countSpread__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))])])
 #guard obs case_countSpread__pbt_e == "err arity"
 
 #guard errorObs case_countSpread__pbt_e == .matched (some { kind := "arity", names := [], counts := [1, 2] })
@@ -5389,19 +5388,19 @@ def case_countSpread__p123 : Expr :=
 #guard errorObs case_countSpread__p123 == .matched (some { kind := "arity", names := [], counts := [1, 3] })
 -- countSpread__pee: count(((), ())*)
 def case_countSpread__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.emptySequence, .emptySequence]))])])
 #guard obs case_countSpread__pee == "err arity"
 
 #guard errorObs case_countSpread__pee == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- countSpread__pe1: count(((), 1)*)
 def case_countSpread__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.emptySequence 0), .num 1]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.emptySequence, .num 1]))])])
 #guard obs case_countSpread__pe1 == "err arity"
 
 #guard errorObs case_countSpread__pe1 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- countSpread__p1e: count((1, ())*)
 def case_countSpread__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.num 1, .emptySequence]))])])
 #guard obs case_countSpread__p1e == "err arity"
 
 #guard errorObs case_countSpread__p1e == .matched (some { kind := "arity", names := [], counts := [1, 2] })
@@ -5419,25 +5418,25 @@ def case_countSpread__p12_34 : Expr :=
 #guard errorObs case_countSpread__p12_34 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- countSpread__pe_12: count(((), (1, 2))*)
 def case_countSpread__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))])])
 #guard obs case_countSpread__pe_12 == "err arity"
 
 #guard errorObs case_countSpread__pe_12 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- countSpread__ppe1_2: count((((), 1), 2)*)
 def case_countSpread__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))])])
 #guard obs case_countSpread__ppe1_2 == "err arity"
 
 #guard errorObs case_countSpread__ppe1_2 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- countSpread__p12_e: count(((1, 2), ())*)
 def case_countSpread__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))])])
 #guard obs case_countSpread__p12_e == "err arity"
 
 #guard errorObs case_countSpread__p12_e == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- countSpread__ppe: count((())*)
 def case_countSpread__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_countSpread__ppe == "err arity"
 
 #guard errorObs case_countSpread__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -5482,7 +5481,7 @@ def case_countSpread__lle : Expr :=
 
 -- countSpread__l_e: count([()]*)
 def case_countSpread__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.listLiteral [.emptySequence]))])])
 #guard obs case_countSpread__l_e == "ok raw=0 n=1"
 
 -- countSpread__l_p12: count([(1, 2)]*)
@@ -5503,7 +5502,7 @@ def case_countSpread__pl1 : Expr :=
 
 -- dotCount__e: x = () \n x.count
 def case_dotCount__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__e == "ok raw=0 n=1"
 
 -- dotCount__n0: x = 0 \n x.count
@@ -5533,7 +5532,7 @@ def case_dotCount__pbt : Expr :=
 
 -- dotCount__pbt_e: x = (true, ()) \n x.count
 def case_dotCount__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__pbt_e == "ok raw=2 n=1"
 
 -- dotCount__pbt_1: x = (true, 1) \n x.count
@@ -5573,17 +5572,17 @@ def case_dotCount__p123 : Expr :=
 
 -- dotCount__pee: x = ((), ()) \n x.count
 def case_dotCount__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__pee == "ok raw=2 n=1"
 
 -- dotCount__pe1: x = ((), 1) \n x.count
 def case_dotCount__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__pe1 == "ok raw=2 n=1"
 
 -- dotCount__p1e: x = (1, ()) \n x.count
 def case_dotCount__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__p1e == "ok raw=2 n=1"
 
 -- dotCount__p12_3: x = ((1, 2), 3) \n x.count
@@ -5598,22 +5597,22 @@ def case_dotCount__p12_34 : Expr :=
 
 -- dotCount__pe_12: x = ((), (1, 2)) \n x.count
 def case_dotCount__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__pe_12 == "ok raw=2 n=1"
 
 -- dotCount__ppe1_2: x = (((), 1), 2) \n x.count
 def case_dotCount__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__ppe1_2 == "ok raw=2 n=1"
 
 -- dotCount__p12_e: x = ((1, 2), ()) \n x.count
 def case_dotCount__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__p12_e == "ok raw=2 n=1"
 
 -- dotCount__ppe: x = (()) \n x.count
 def case_dotCount__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__ppe == "ok raw=0 n=1"
 
 -- dotCount__pp1: x = ((1)) \n x.count
@@ -5653,7 +5652,7 @@ def case_dotCount__lle : Expr :=
 
 -- dotCount__l_e: x = [()] \n x.count
 def case_dotCount__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.dotCall (.resolve "x") "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.dotCall (.resolve "x") "count" none)])
 #guard obs case_dotCount__l_e == "ok raw=1 n=1"
 
 -- dotCount__l_p12: x = [(1, 2)] \n x.count
@@ -5673,7 +5672,7 @@ def case_dotCount__pl1 : Expr :=
 
 -- literalDotCount__e: (()).count
 def case_literalDotCount__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.emptySequence 0) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.emptySequence) "count" none)])
 #guard obs case_literalDotCount__e == "ok raw=0 n=1"
 
 -- literalDotCount__n0: (0).count
@@ -5703,7 +5702,7 @@ def case_literalDotCount__pbt : Expr :=
 
 -- literalDotCount__pbt_e: ((true, ())).count
 def case_literalDotCount__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.boolLiteral true, (.emptySequence 0)]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.boolLiteral true, .emptySequence]) "count" none)])
 #guard obs case_literalDotCount__pbt_e == "ok raw=2 n=1"
 
 -- literalDotCount__pbt_1: ((true, 1)).count
@@ -5743,17 +5742,17 @@ def case_literalDotCount__p123 : Expr :=
 
 -- literalDotCount__pee: (((), ())).count
 def case_literalDotCount__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.emptySequence 0), (.emptySequence 0)]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.emptySequence, .emptySequence]) "count" none)])
 #guard obs case_literalDotCount__pee == "ok raw=2 n=1"
 
 -- literalDotCount__pe1: (((), 1)).count
 def case_literalDotCount__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.emptySequence 0), .num 1]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.emptySequence, .num 1]) "count" none)])
 #guard obs case_literalDotCount__pe1 == "ok raw=2 n=1"
 
 -- literalDotCount__p1e: ((1, ())).count
 def case_literalDotCount__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.num 1, (.emptySequence 0)]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.num 1, .emptySequence]) "count" none)])
 #guard obs case_literalDotCount__p1e == "ok raw=2 n=1"
 
 -- literalDotCount__p12_3: (((1, 2), 3)).count
@@ -5768,22 +5767,22 @@ def case_literalDotCount__p12_34 : Expr :=
 
 -- literalDotCount__pe_12: (((), (1, 2))).count
 def case_literalDotCount__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [.emptySequence, (.capture [.num 1, .num 2])]) "count" none)])
 #guard obs case_literalDotCount__pe_12 == "ok raw=2 n=1"
 
 -- literalDotCount__ppe1_2: ((((), 1), 2)).count
 def case_literalDotCount__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.capture [.emptySequence, .num 1]), .num 2]) "count" none)])
 #guard obs case_literalDotCount__ppe1_2 == "ok raw=2 n=1"
 
 -- literalDotCount__p12_e: (((1, 2), ())).count
 def case_literalDotCount__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.capture [(.capture [.num 1, .num 2]), .emptySequence]) "count" none)])
 #guard obs case_literalDotCount__p12_e == "ok raw=2 n=1"
 
 -- literalDotCount__ppe: ((())).count
 def case_literalDotCount__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.emptySequence 0) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.emptySequence) "count" none)])
 #guard obs case_literalDotCount__ppe == "ok raw=0 n=1"
 
 -- literalDotCount__pp1: (((1))).count
@@ -5823,7 +5822,7 @@ def case_literalDotCount__lle : Expr :=
 
 -- literalDotCount__l_e: ([()]).count
 def case_literalDotCount__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [(.emptySequence 0)]) "count" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.emptySequence]) "count" none)])
 #guard obs case_literalDotCount__l_e == "ok raw=1 n=1"
 
 -- literalDotCount__l_p12: ([(1, 2)]).count
@@ -5843,7 +5842,7 @@ def case_literalDotCount__pl1 : Expr :=
 
 -- index0__e: x = () \n x[0]
 def case_index0__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__e == "err index"
 
 #guard errorObs case_index0__e == .matched (some { kind := "index", names := [], counts := [] })
@@ -5874,7 +5873,7 @@ def case_index0__pbt : Expr :=
 
 -- index0__pbt_e: x = (true, ()) \n x[0]
 def case_index0__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__pbt_e == "ok raw=true n=1"
 
 -- index0__pbt_1: x = (true, 1) \n x[0]
@@ -5914,17 +5913,17 @@ def case_index0__p123 : Expr :=
 
 -- index0__pee: x = ((), ()) \n x[0]
 def case_index0__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__pee == "ok raw=S[] n=1"
 
 -- index0__pe1: x = ((), 1) \n x[0]
 def case_index0__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__pe1 == "ok raw=S[] n=1"
 
 -- index0__p1e: x = (1, ()) \n x[0]
 def case_index0__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__p1e == "ok raw=1 n=1"
 
 -- index0__p12_3: x = ((1, 2), 3) \n x[0]
@@ -5939,22 +5938,22 @@ def case_index0__p12_34 : Expr :=
 
 -- index0__pe_12: x = ((), (1, 2)) \n x[0]
 def case_index0__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__pe_12 == "ok raw=S[] n=1"
 
 -- index0__ppe1_2: x = (((), 1), 2) \n x[0]
 def case_index0__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__ppe1_2 == "ok raw=S[S[], 1] n=1"
 
 -- index0__p12_e: x = ((1, 2), ()) \n x[0]
 def case_index0__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__p12_e == "ok raw=S[1, 2] n=1"
 
 -- index0__ppe: x = (()) \n x[0]
 def case_index0__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__ppe == "err index"
 
 #guard errorObs case_index0__ppe == .matched (some { kind := "index", names := [], counts := [] })
@@ -5996,7 +5995,7 @@ def case_index0__lle : Expr :=
 
 -- index0__l_e: x = [()] \n x[0]
 def case_index0__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index0__l_e == "ok raw=S[] n=1"
 
 -- index0__l_p12: x = [(1, 2)] \n x[0]
@@ -6016,7 +6015,7 @@ def case_index0__pl1 : Expr :=
 
 -- index1__e: x = () \n x[1]
 def case_index1__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__e == "err index"
 
 #guard errorObs case_index1__e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6052,7 +6051,7 @@ def case_index1__pbt : Expr :=
 #guard errorObs case_index1__pbt == .matched (some { kind := "index", names := [], counts := [] })
 -- index1__pbt_e: x = (true, ()) \n x[1]
 def case_index1__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__pbt_e == "ok raw=S[] n=1"
 
 -- index1__pbt_1: x = (true, 1) \n x[1]
@@ -6095,17 +6094,17 @@ def case_index1__p123 : Expr :=
 
 -- index1__pee: x = ((), ()) \n x[1]
 def case_index1__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__pee == "ok raw=S[] n=1"
 
 -- index1__pe1: x = ((), 1) \n x[1]
 def case_index1__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__pe1 == "ok raw=1 n=1"
 
 -- index1__p1e: x = (1, ()) \n x[1]
 def case_index1__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__p1e == "ok raw=S[] n=1"
 
 -- index1__p12_3: x = ((1, 2), 3) \n x[1]
@@ -6120,22 +6119,22 @@ def case_index1__p12_34 : Expr :=
 
 -- index1__pe_12: x = ((), (1, 2)) \n x[1]
 def case_index1__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__pe_12 == "ok raw=S[1, 2] n=1"
 
 -- index1__ppe1_2: x = (((), 1), 2) \n x[1]
 def case_index1__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__ppe1_2 == "ok raw=2 n=1"
 
 -- index1__p12_e: x = ((1, 2), ()) \n x[1]
 def case_index1__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__p12_e == "ok raw=S[] n=1"
 
 -- index1__ppe: x = (()) \n x[1]
 def case_index1__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__ppe == "err index"
 
 #guard errorObs case_index1__ppe == .matched (some { kind := "index", names := [], counts := [] })
@@ -6180,7 +6179,7 @@ def case_index1__lle : Expr :=
 #guard errorObs case_index1__lle == .matched (some { kind := "index", names := [], counts := [] })
 -- index1__l_e: x = [()] \n x[1]
 def case_index1__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.index (.resolve "x") [.num 1])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.index (.resolve "x") [.num 1])])
 #guard obs case_index1__l_e == "err index"
 
 #guard errorObs case_index1__l_e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6203,7 +6202,7 @@ def case_index1__pl1 : Expr :=
 #guard errorObs case_index1__pl1 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__e: x = () \n x[9]
 def case_indexBig__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__e == "err index"
 
 #guard errorObs case_indexBig__e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6239,7 +6238,7 @@ def case_indexBig__pbt : Expr :=
 #guard errorObs case_indexBig__pbt == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__pbt_e: x = (true, ()) \n x[9]
 def case_indexBig__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__pbt_e == "err index"
 
 #guard errorObs case_indexBig__pbt_e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6289,19 +6288,19 @@ def case_indexBig__p123 : Expr :=
 #guard errorObs case_indexBig__p123 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__pee: x = ((), ()) \n x[9]
 def case_indexBig__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__pee == "err index"
 
 #guard errorObs case_indexBig__pee == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__pe1: x = ((), 1) \n x[9]
 def case_indexBig__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__pe1 == "err index"
 
 #guard errorObs case_indexBig__pe1 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__p1e: x = (1, ()) \n x[9]
 def case_indexBig__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__p1e == "err index"
 
 #guard errorObs case_indexBig__p1e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6319,25 +6318,25 @@ def case_indexBig__p12_34 : Expr :=
 #guard errorObs case_indexBig__p12_34 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__pe_12: x = ((), (1, 2)) \n x[9]
 def case_indexBig__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__pe_12 == "err index"
 
 #guard errorObs case_indexBig__pe_12 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__ppe1_2: x = (((), 1), 2) \n x[9]
 def case_indexBig__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__ppe1_2 == "err index"
 
 #guard errorObs case_indexBig__ppe1_2 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__p12_e: x = ((1, 2), ()) \n x[9]
 def case_indexBig__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__p12_e == "err index"
 
 #guard errorObs case_indexBig__p12_e == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__ppe: x = (()) \n x[9]
 def case_indexBig__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__ppe == "err index"
 
 #guard errorObs case_indexBig__ppe == .matched (some { kind := "index", names := [], counts := [] })
@@ -6385,7 +6384,7 @@ def case_indexBig__lle : Expr :=
 #guard errorObs case_indexBig__lle == .matched (some { kind := "index", names := [], counts := [] })
 -- indexBig__l_e: x = [()] \n x[9]
 def case_indexBig__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.index (.resolve "x") [.num 9])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.index (.resolve "x") [.num 9])])
 #guard obs case_indexBig__l_e == "err index"
 
 #guard errorObs case_indexBig__l_e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6409,7 +6408,7 @@ def case_indexBig__pl1 : Expr :=
 #guard errorObs case_indexBig__pl1 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__e: x = () \n x[-1]
 def case_indexNeg__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__e == "err index"
 
 #guard errorObs case_indexNeg__e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6445,7 +6444,7 @@ def case_indexNeg__pbt : Expr :=
 #guard errorObs case_indexNeg__pbt == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__pbt_e: x = (true, ()) \n x[-1]
 def case_indexNeg__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__pbt_e == "err index"
 
 #guard errorObs case_indexNeg__pbt_e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6493,19 +6492,19 @@ def case_indexNeg__p123 : Expr :=
 #guard errorObs case_indexNeg__p123 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__pee: x = ((), ()) \n x[-1]
 def case_indexNeg__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__pee == "err index"
 
 #guard errorObs case_indexNeg__pee == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__pe1: x = ((), 1) \n x[-1]
 def case_indexNeg__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__pe1 == "err index"
 
 #guard errorObs case_indexNeg__pe1 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__p1e: x = (1, ()) \n x[-1]
 def case_indexNeg__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__p1e == "err index"
 
 #guard errorObs case_indexNeg__p1e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6523,25 +6522,25 @@ def case_indexNeg__p12_34 : Expr :=
 #guard errorObs case_indexNeg__p12_34 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__pe_12: x = ((), (1, 2)) \n x[-1]
 def case_indexNeg__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__pe_12 == "err index"
 
 #guard errorObs case_indexNeg__pe_12 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__ppe1_2: x = (((), 1), 2) \n x[-1]
 def case_indexNeg__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__ppe1_2 == "err index"
 
 #guard errorObs case_indexNeg__ppe1_2 == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__p12_e: x = ((1, 2), ()) \n x[-1]
 def case_indexNeg__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__p12_e == "err index"
 
 #guard errorObs case_indexNeg__p12_e == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__ppe: x = (()) \n x[-1]
 def case_indexNeg__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__ppe == "err index"
 
 #guard errorObs case_indexNeg__ppe == .matched (some { kind := "index", names := [], counts := [] })
@@ -6589,7 +6588,7 @@ def case_indexNeg__lle : Expr :=
 #guard errorObs case_indexNeg__lle == .matched (some { kind := "index", names := [], counts := [] })
 -- indexNeg__l_e: x = [()] \n x[-1]
 def case_indexNeg__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.index (.resolve "x") [(.unary .minus (.num 1))])])
 #guard obs case_indexNeg__l_e == "err index"
 
 #guard errorObs case_indexNeg__l_e == .matched (some { kind := "index", names := [], counts := [] })
@@ -6613,7 +6612,7 @@ def case_indexNeg__pl1 : Expr :=
 #guard errorObs case_indexNeg__pl1 == .matched (some { kind := "index", names := [], counts := [] })
 -- eqSelf__e: x = () \n x == x
 def case_eqSelf__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__e == "ok raw=true n=1"
 
 -- eqSelf__n0: x = 0 \n x == x
@@ -6643,7 +6642,7 @@ def case_eqSelf__pbt : Expr :=
 
 -- eqSelf__pbt_e: x = (true, ()) \n x == x
 def case_eqSelf__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__pbt_e == "ok raw=true n=1"
 
 -- eqSelf__pbt_1: x = (true, 1) \n x == x
@@ -6683,17 +6682,17 @@ def case_eqSelf__p123 : Expr :=
 
 -- eqSelf__pee: x = ((), ()) \n x == x
 def case_eqSelf__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__pee == "ok raw=true n=1"
 
 -- eqSelf__pe1: x = ((), 1) \n x == x
 def case_eqSelf__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__pe1 == "ok raw=true n=1"
 
 -- eqSelf__p1e: x = (1, ()) \n x == x
 def case_eqSelf__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__p1e == "ok raw=true n=1"
 
 -- eqSelf__p12_3: x = ((1, 2), 3) \n x == x
@@ -6708,22 +6707,22 @@ def case_eqSelf__p12_34 : Expr :=
 
 -- eqSelf__pe_12: x = ((), (1, 2)) \n x == x
 def case_eqSelf__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__pe_12 == "ok raw=true n=1"
 
 -- eqSelf__ppe1_2: x = (((), 1), 2) \n x == x
 def case_eqSelf__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__ppe1_2 == "ok raw=true n=1"
 
 -- eqSelf__p12_e: x = ((1, 2), ()) \n x == x
 def case_eqSelf__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__p12_e == "ok raw=true n=1"
 
 -- eqSelf__ppe: x = (()) \n x == x
 def case_eqSelf__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__ppe == "ok raw=true n=1"
 
 -- eqSelf__pp1: x = ((1)) \n x == x
@@ -6763,7 +6762,7 @@ def case_eqSelf__lle : Expr :=
 
 -- eqSelf__l_e: x = [()] \n x == x
 def case_eqSelf__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.resolve "x") }])])
 #guard obs case_eqSelf__l_e == "ok raw=true n=1"
 
 -- eqSelf__l_p12: x = [(1, 2)] \n x == x
@@ -6783,7 +6782,7 @@ def case_eqSelf__pl1 : Expr :=
 
 -- neqSelf__e: x = () \n x != x
 def case_neqSelf__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__e == "ok raw=false n=1"
 
 -- neqSelf__n0: x = 0 \n x != x
@@ -6813,7 +6812,7 @@ def case_neqSelf__pbt : Expr :=
 
 -- neqSelf__pbt_e: x = (true, ()) \n x != x
 def case_neqSelf__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__pbt_e == "ok raw=false n=1"
 
 -- neqSelf__pbt_1: x = (true, 1) \n x != x
@@ -6853,17 +6852,17 @@ def case_neqSelf__p123 : Expr :=
 
 -- neqSelf__pee: x = ((), ()) \n x != x
 def case_neqSelf__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__pee == "ok raw=false n=1"
 
 -- neqSelf__pe1: x = ((), 1) \n x != x
 def case_neqSelf__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__pe1 == "ok raw=false n=1"
 
 -- neqSelf__p1e: x = (1, ()) \n x != x
 def case_neqSelf__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__p1e == "ok raw=false n=1"
 
 -- neqSelf__p12_3: x = ((1, 2), 3) \n x != x
@@ -6878,22 +6877,22 @@ def case_neqSelf__p12_34 : Expr :=
 
 -- neqSelf__pe_12: x = ((), (1, 2)) \n x != x
 def case_neqSelf__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__pe_12 == "ok raw=false n=1"
 
 -- neqSelf__ppe1_2: x = (((), 1), 2) \n x != x
 def case_neqSelf__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__ppe1_2 == "ok raw=false n=1"
 
 -- neqSelf__p12_e: x = ((1, 2), ()) \n x != x
 def case_neqSelf__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__p12_e == "ok raw=false n=1"
 
 -- neqSelf__ppe: x = (()) \n x != x
 def case_neqSelf__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__ppe == "ok raw=false n=1"
 
 -- neqSelf__pp1: x = ((1)) \n x != x
@@ -6933,7 +6932,7 @@ def case_neqSelf__lle : Expr :=
 
 -- neqSelf__l_e: x = [()] \n x != x
 def case_neqSelf__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])])] [(.comparison (.resolve "x") [{ op := .ne, operand := (.resolve "x") }])])
 #guard obs case_neqSelf__l_e == "ok raw=false n=1"
 
 -- neqSelf__l_p12: x = [(1, 2)] \n x != x
@@ -6953,7 +6952,7 @@ def case_neqSelf__pl1 : Expr :=
 
 -- eqIdentity__e: I(a) = a \n x = () \n x == I(x)
 def case_eqIdentity__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__e == "ok raw=true n=1"
 
 -- eqIdentity__n0: I(a) = a \n x = 0 \n x == I(x)
@@ -6983,7 +6982,7 @@ def case_eqIdentity__pbt : Expr :=
 
 -- eqIdentity__pbt_e: I(a) = a \n x = (true, ()) \n x == I(x)
 def case_eqIdentity__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__pbt_e == "ok raw=true n=1"
 
 -- eqIdentity__pbt_1: I(a) = a \n x = (true, 1) \n x == I(x)
@@ -7023,17 +7022,17 @@ def case_eqIdentity__p123 : Expr :=
 
 -- eqIdentity__pee: I(a) = a \n x = ((), ()) \n x == I(x)
 def case_eqIdentity__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__pee == "ok raw=true n=1"
 
 -- eqIdentity__pe1: I(a) = a \n x = ((), 1) \n x == I(x)
 def case_eqIdentity__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__pe1 == "ok raw=true n=1"
 
 -- eqIdentity__p1e: I(a) = a \n x = (1, ()) \n x == I(x)
 def case_eqIdentity__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__p1e == "ok raw=true n=1"
 
 -- eqIdentity__p12_3: I(a) = a \n x = ((1, 2), 3) \n x == I(x)
@@ -7048,22 +7047,22 @@ def case_eqIdentity__p12_34 : Expr :=
 
 -- eqIdentity__pe_12: I(a) = a \n x = ((), (1, 2)) \n x == I(x)
 def case_eqIdentity__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__pe_12 == "ok raw=true n=1"
 
 -- eqIdentity__ppe1_2: I(a) = a \n x = (((), 1), 2) \n x == I(x)
 def case_eqIdentity__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__ppe1_2 == "ok raw=true n=1"
 
 -- eqIdentity__p12_e: I(a) = a \n x = ((1, 2), ()) \n x == I(x)
 def case_eqIdentity__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__p12_e == "ok raw=true n=1"
 
 -- eqIdentity__ppe: I(a) = a \n x = (()) \n x == I(x)
 def case_eqIdentity__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__ppe == "ok raw=true n=1"
 
 -- eqIdentity__pp1: I(a) = a \n x = ((1)) \n x == I(x)
@@ -7103,7 +7102,7 @@ def case_eqIdentity__lle : Expr :=
 
 -- eqIdentity__l_e: I(a) = a \n x = [()] \n x == I(x)
 def case_eqIdentity__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.call (.resolve "I") [.resolve "x"]) }])])
 #guard obs case_eqIdentity__l_e == "ok raw=true n=1"
 
 -- eqIdentity__l_p12: I(a) = a \n x = [(1, 2)] \n x == I(x)
@@ -7123,7 +7122,7 @@ def case_eqIdentity__pl1 : Expr :=
 
 -- identity__e: I(a) = a \n x = () \n I(x)
 def case_identity__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__e == "ok raw=S[] n=1"
 
 -- identity__n0: I(a) = a \n x = 0 \n I(x)
@@ -7153,7 +7152,7 @@ def case_identity__pbt : Expr :=
 
 -- identity__pbt_e: I(a) = a \n x = (true, ()) \n I(x)
 def case_identity__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- identity__pbt_1: I(a) = a \n x = (true, 1) \n I(x)
@@ -7193,17 +7192,17 @@ def case_identity__p123 : Expr :=
 
 -- identity__pee: I(a) = a \n x = ((), ()) \n I(x)
 def case_identity__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__pee == "ok raw=S[S[], S[]] n=1"
 
 -- identity__pe1: I(a) = a \n x = ((), 1) \n I(x)
 def case_identity__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- identity__p1e: I(a) = a \n x = (1, ()) \n I(x)
 def case_identity__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__p1e == "ok raw=S[1, S[]] n=1"
 
 -- identity__p12_3: I(a) = a \n x = ((1, 2), 3) \n I(x)
@@ -7218,22 +7217,22 @@ def case_identity__p12_34 : Expr :=
 
 -- identity__pe_12: I(a) = a \n x = ((), (1, 2)) \n I(x)
 def case_identity__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- identity__ppe1_2: I(a) = a \n x = (((), 1), 2) \n I(x)
 def case_identity__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- identity__p12_e: I(a) = a \n x = ((1, 2), ()) \n I(x)
 def case_identity__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- identity__ppe: I(a) = a \n x = (()) \n I(x)
 def case_identity__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__ppe == "ok raw=S[] n=1"
 
 -- identity__pp1: I(a) = a \n x = ((1)) \n I(x)
@@ -7273,7 +7272,7 @@ def case_identity__lle : Expr :=
 
 -- identity__l_e: I(a) = a \n x = [()] \n I(x)
 def case_identity__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [.resolve "x"])])
 #guard obs case_identity__l_e == "ok raw=L[S[]] n=1"
 
 -- identity__l_p12: I(a) = a \n x = [(1, 2)] \n I(x)
@@ -7293,7 +7292,7 @@ def case_identity__pl1 : Expr :=
 
 -- identityTwice__e: I(a) = a \n x = () \n I(I(x))
 def case_identityTwice__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__e == "ok raw=S[] n=1"
 
 -- identityTwice__n0: I(a) = a \n x = 0 \n I(I(x))
@@ -7323,7 +7322,7 @@ def case_identityTwice__pbt : Expr :=
 
 -- identityTwice__pbt_e: I(a) = a \n x = (true, ()) \n I(I(x))
 def case_identityTwice__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- identityTwice__pbt_1: I(a) = a \n x = (true, 1) \n I(I(x))
@@ -7363,17 +7362,17 @@ def case_identityTwice__p123 : Expr :=
 
 -- identityTwice__pee: I(a) = a \n x = ((), ()) \n I(I(x))
 def case_identityTwice__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__pee == "ok raw=S[S[], S[]] n=1"
 
 -- identityTwice__pe1: I(a) = a \n x = ((), 1) \n I(I(x))
 def case_identityTwice__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- identityTwice__p1e: I(a) = a \n x = (1, ()) \n I(I(x))
 def case_identityTwice__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__p1e == "ok raw=S[1, S[]] n=1"
 
 -- identityTwice__p12_3: I(a) = a \n x = ((1, 2), 3) \n I(I(x))
@@ -7388,22 +7387,22 @@ def case_identityTwice__p12_34 : Expr :=
 
 -- identityTwice__pe_12: I(a) = a \n x = ((), (1, 2)) \n I(I(x))
 def case_identityTwice__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- identityTwice__ppe1_2: I(a) = a \n x = (((), 1), 2) \n I(I(x))
 def case_identityTwice__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- identityTwice__p12_e: I(a) = a \n x = ((1, 2), ()) \n I(I(x))
 def case_identityTwice__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- identityTwice__ppe: I(a) = a \n x = (()) \n I(I(x))
 def case_identityTwice__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.emptySequence 0)]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.emptySequence]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__ppe == "ok raw=S[] n=1"
 
 -- identityTwice__pp1: I(a) = a \n x = ((1)) \n I(I(x))
@@ -7443,7 +7442,7 @@ def case_identityTwice__lle : Expr :=
 
 -- identityTwice__l_e: I(a) = a \n x = [()] \n I(I(x))
 def case_identityTwice__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "I") [.resolve "x"])])])
 #guard obs case_identityTwice__l_e == "ok raw=L[S[]] n=1"
 
 -- identityTwice__l_p12: I(a) = a \n x = [(1, 2)] \n I(I(x))
@@ -7463,7 +7462,7 @@ def case_identityTwice__pl1 : Expr :=
 
 -- propChain__e: P = () \n Q = P \n Q
 def case_propChain__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.emptySequence 0)]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.emptySequence]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__e == "ok raw=S[] n=1"
 
 -- propChain__n0: P = 0 \n Q = P \n Q
@@ -7493,7 +7492,7 @@ def case_propChain__pbt : Expr :=
 
 -- propChain__pbt_e: P = (true, ()) \n Q = P \n Q
 def case_propChain__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.boolLiteral true, (.emptySequence 0)])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.boolLiteral true, .emptySequence])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- propChain__pbt_1: P = (true, 1) \n Q = P \n Q
@@ -7533,17 +7532,17 @@ def case_propChain__p123 : Expr :=
 
 -- propChain__pee: P = ((), ()) \n Q = P \n Q
 def case_propChain__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__pee == "ok raw=S[S[], S[]] n=1"
 
 -- propChain__pe1: P = ((), 1) \n Q = P \n Q
 def case_propChain__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.emptySequence 0), .num 1])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- propChain__p1e: P = (1, ()) \n Q = P \n Q
 def case_propChain__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.num 1, (.emptySequence 0)])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__p1e == "ok raw=S[1, S[]] n=1"
 
 -- propChain__p12_3: P = ((1, 2), 3) \n Q = P \n Q
@@ -7558,22 +7557,22 @@ def case_propChain__p12_34 : Expr :=
 
 -- propChain__pe_12: P = ((), (1, 2)) \n Q = P \n Q
 def case_propChain__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- propChain__ppe1_2: P = (((), 1), 2) \n Q = P \n Q
 def case_propChain__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- propChain__p12_e: P = ((1, 2), ()) \n Q = P \n Q
 def case_propChain__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- propChain__ppe: P = (()) \n Q = P \n Q
 def case_propChain__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.emptySequence 0)]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.emptySequence]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__ppe == "ok raw=S[] n=1"
 
 -- propChain__pp1: P = ((1)) \n Q = P \n Q
@@ -7613,7 +7612,7 @@ def case_propChain__lle : Expr :=
 
 -- propChain__l_e: P = [()] \n Q = P \n Q
 def case_propChain__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "Q" (.alias none [] [] (.resolve "P"))] [.resolve "Q"])
 #guard obs case_propChain__l_e == "ok raw=L[S[]] n=1"
 
 -- propChain__l_p12: P = [(1, 2)] \n Q = P \n Q
@@ -7633,7 +7632,7 @@ def case_propChain__pl1 : Expr :=
 
 -- take1__e: take((), 1)
 def case_take1__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .num 1])])
 #guard obs case_take1__e == "ok raw=L[] n=1"
 
 -- take1__n0: take(0, 1)
@@ -7663,7 +7662,7 @@ def case_take1__pbt : Expr :=
 
 -- take1__pbt_e: take((true, ()), 1)
 def case_take1__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.boolLiteral true, .emptySequence]), .num 1])])
 #guard obs case_take1__pbt_e == "ok raw=L[true] n=1"
 
 -- take1__pbt_1: take((true, 1), 1)
@@ -7703,17 +7702,17 @@ def case_take1__p123 : Expr :=
 
 -- take1__pee: take(((), ()), 1)
 def case_take1__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, .emptySequence]), .num 1])])
 #guard obs case_take1__pee == "ok raw=L[S[]] n=1"
 
 -- take1__pe1: take(((), 1), 1)
 def case_take1__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), .num 1]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, .num 1]), .num 1])])
 #guard obs case_take1__pe1 == "ok raw=L[S[]] n=1"
 
 -- take1__p1e: take((1, ()), 1)
 def case_take1__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, .emptySequence]), .num 1])])
 #guard obs case_take1__p1e == "ok raw=L[1] n=1"
 
 -- take1__p12_3: take(((1, 2), 3), 1)
@@ -7728,22 +7727,22 @@ def case_take1__p12_34 : Expr :=
 
 -- take1__pe_12: take(((), (1, 2)), 1)
 def case_take1__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 1])])
 #guard obs case_take1__pe_12 == "ok raw=L[S[]] n=1"
 
 -- take1__ppe1_2: take((((), 1), 2), 1)
 def case_take1__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 1])])
 #guard obs case_take1__ppe1_2 == "ok raw=L[S[S[], 1]] n=1"
 
 -- take1__p12_e: take(((1, 2), ()), 1)
 def case_take1__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 1])])
 #guard obs case_take1__p12_e == "ok raw=L[S[1, 2]] n=1"
 
 -- take1__ppe: take((()), 1)
 def case_take1__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .num 1])])
 #guard obs case_take1__ppe == "ok raw=L[] n=1"
 
 -- take1__pp1: take(((1)), 1)
@@ -7783,7 +7782,7 @@ def case_take1__lle : Expr :=
 
 -- take1__l_e: take([()], 1)
 def case_take1__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [(.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.emptySequence]), .num 1])])
 #guard obs case_take1__l_e == "ok raw=L[S[]] n=1"
 
 -- take1__l_p12: take([(1, 2)], 1)
@@ -7803,7 +7802,7 @@ def case_take1__pl1 : Expr :=
 
 -- take9__e: take((), 9)
 def case_take9__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .num 9])])
 #guard obs case_take9__e == "ok raw=L[] n=1"
 
 -- take9__n0: take(0, 9)
@@ -7833,7 +7832,7 @@ def case_take9__pbt : Expr :=
 
 -- take9__pbt_e: take((true, ()), 9)
 def case_take9__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.boolLiteral true, .emptySequence]), .num 9])])
 #guard obs case_take9__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- take9__pbt_1: take((true, 1), 9)
@@ -7873,17 +7872,17 @@ def case_take9__p123 : Expr :=
 
 -- take9__pee: take(((), ()), 9)
 def case_take9__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, .emptySequence]), .num 9])])
 #guard obs case_take9__pee == "ok raw=L[S[], S[]] n=1"
 
 -- take9__pe1: take(((), 1), 9)
 def case_take9__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), .num 1]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, .num 1]), .num 9])])
 #guard obs case_take9__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- take9__p1e: take((1, ()), 9)
 def case_take9__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, (.emptySequence 0)]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, .emptySequence]), .num 9])])
 #guard obs case_take9__p1e == "ok raw=L[1, S[]] n=1"
 
 -- take9__p12_3: take(((1, 2), 3), 9)
@@ -7898,22 +7897,22 @@ def case_take9__p12_34 : Expr :=
 
 -- take9__pe_12: take(((), (1, 2)), 9)
 def case_take9__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 9])])
 #guard obs case_take9__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- take9__ppe1_2: take((((), 1), 2), 9)
 def case_take9__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 9])])
 #guard obs case_take9__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- take9__p12_e: take(((1, 2), ()), 9)
 def case_take9__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 9])])
 #guard obs case_take9__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- take9__ppe: take((()), 9)
 def case_take9__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .num 9])])
 #guard obs case_take9__ppe == "ok raw=L[] n=1"
 
 -- take9__pp1: take(((1)), 9)
@@ -7953,7 +7952,7 @@ def case_take9__lle : Expr :=
 
 -- take9__l_e: take([()], 9)
 def case_take9__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [(.emptySequence 0)]), .num 9])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.emptySequence]), .num 9])])
 #guard obs case_take9__l_e == "ok raw=L[S[]] n=1"
 
 -- take9__l_p12: take([(1, 2)], 9)
@@ -7973,7 +7972,7 @@ def case_take9__pl1 : Expr :=
 
 -- skip1__e: skip((), 1)
 def case_skip1__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.emptySequence 0), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [.emptySequence, .num 1])])
 #guard obs case_skip1__e == "ok raw=L[] n=1"
 
 -- skip1__n0: skip(0, 1)
@@ -8003,7 +8002,7 @@ def case_skip1__pbt : Expr :=
 
 -- skip1__pbt_e: skip((true, ()), 1)
 def case_skip1__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.boolLiteral true, .emptySequence]), .num 1])])
 #guard obs case_skip1__pbt_e == "ok raw=L[S[]] n=1"
 
 -- skip1__pbt_1: skip((true, 1), 1)
@@ -8043,17 +8042,17 @@ def case_skip1__p123 : Expr :=
 
 -- skip1__pee: skip(((), ()), 1)
 def case_skip1__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.emptySequence, .emptySequence]), .num 1])])
 #guard obs case_skip1__pee == "ok raw=L[S[]] n=1"
 
 -- skip1__pe1: skip(((), 1), 1)
 def case_skip1__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.emptySequence 0), .num 1]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.emptySequence, .num 1]), .num 1])])
 #guard obs case_skip1__pe1 == "ok raw=L[1] n=1"
 
 -- skip1__p1e: skip((1, ()), 1)
 def case_skip1__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.num 1, (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.num 1, .emptySequence]), .num 1])])
 #guard obs case_skip1__p1e == "ok raw=L[S[]] n=1"
 
 -- skip1__p12_3: skip(((1, 2), 3), 1)
@@ -8068,22 +8067,22 @@ def case_skip1__p12_34 : Expr :=
 
 -- skip1__pe_12: skip(((), (1, 2)), 1)
 def case_skip1__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 1])])
 #guard obs case_skip1__pe_12 == "ok raw=L[S[1, 2]] n=1"
 
 -- skip1__ppe1_2: skip((((), 1), 2), 1)
 def case_skip1__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 1])])
 #guard obs case_skip1__ppe1_2 == "ok raw=L[2] n=1"
 
 -- skip1__p12_e: skip(((1, 2), ()), 1)
 def case_skip1__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 1])])
 #guard obs case_skip1__p12_e == "ok raw=L[S[]] n=1"
 
 -- skip1__ppe: skip((()), 1)
 def case_skip1__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.emptySequence 0), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [.emptySequence, .num 1])])
 #guard obs case_skip1__ppe == "ok raw=L[] n=1"
 
 -- skip1__pp1: skip(((1)), 1)
@@ -8123,7 +8122,7 @@ def case_skip1__lle : Expr :=
 
 -- skip1__l_e: skip([()], 1)
 def case_skip1__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [(.emptySequence 0)]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [.emptySequence]), .num 1])])
 #guard obs case_skip1__l_e == "ok raw=L[] n=1"
 
 -- skip1__l_p12: skip([(1, 2)], 1)
@@ -8143,7 +8142,7 @@ def case_skip1__pl1 : Expr :=
 
 -- distinct__e: distinct(())
 def case_distinct__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [.emptySequence])])
 #guard obs case_distinct__e == "ok raw=L[] n=1"
 
 -- distinct__n0: distinct(0)
@@ -8173,7 +8172,7 @@ def case_distinct__pbt : Expr :=
 
 -- distinct__pbt_e: distinct((true, ()))
 def case_distinct__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_distinct__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- distinct__pbt_1: distinct((true, 1))
@@ -8213,17 +8212,17 @@ def case_distinct__p123 : Expr :=
 
 -- distinct__pee: distinct(((), ()))
 def case_distinct__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_distinct__pee == "ok raw=L[S[]] n=1"
 
 -- distinct__pe1: distinct(((), 1))
 def case_distinct__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_distinct__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- distinct__p1e: distinct((1, ()))
 def case_distinct__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_distinct__p1e == "ok raw=L[1, S[]] n=1"
 
 -- distinct__p12_3: distinct(((1, 2), 3))
@@ -8238,22 +8237,22 @@ def case_distinct__p12_34 : Expr :=
 
 -- distinct__pe_12: distinct(((), (1, 2)))
 def case_distinct__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_distinct__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- distinct__ppe1_2: distinct((((), 1), 2))
 def case_distinct__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_distinct__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- distinct__p12_e: distinct(((1, 2), ()))
 def case_distinct__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_distinct__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- distinct__ppe: distinct((()))
 def case_distinct__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [.emptySequence])])
 #guard obs case_distinct__ppe == "ok raw=L[] n=1"
 
 -- distinct__pp1: distinct(((1)))
@@ -8293,7 +8292,7 @@ def case_distinct__lle : Expr :=
 
 -- distinct__l_e: distinct([()])
 def case_distinct__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.listLiteral [.emptySequence])])])
 #guard obs case_distinct__l_e == "ok raw=L[S[]] n=1"
 
 -- distinct__l_p12: distinct([(1, 2)])
@@ -8313,7 +8312,7 @@ def case_distinct__pl1 : Expr :=
 
 -- order__e: order(())
 def case_order__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.emptySequence])])
 #guard obs case_order__e == "ok raw=L[] n=1"
 
 -- order__n0: order(0)
@@ -8343,7 +8342,7 @@ def case_order__pbt : Expr :=
 
 -- order__pbt_e: order((true, ()))
 def case_order__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_order__pbt_e == "err type"
 
 -- order__pbt_1: order((true, 1))
@@ -8383,17 +8382,17 @@ def case_order__p123 : Expr :=
 
 -- order__pee: order(((), ()))
 def case_order__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_order__pee == "err type"
 
 -- order__pe1: order(((), 1))
 def case_order__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_order__pe1 == "err type"
 
 -- order__p1e: order((1, ()))
 def case_order__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_order__p1e == "err type"
 
 -- order__p12_3: order(((1, 2), 3))
@@ -8408,22 +8407,22 @@ def case_order__p12_34 : Expr :=
 
 -- order__pe_12: order(((), (1, 2)))
 def case_order__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_order__pe_12 == "err type"
 
 -- order__ppe1_2: order((((), 1), 2))
 def case_order__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_order__ppe1_2 == "err type"
 
 -- order__p12_e: order(((1, 2), ()))
 def case_order__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_order__p12_e == "err type"
 
 -- order__ppe: order((()))
 def case_order__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.emptySequence])])
 #guard obs case_order__ppe == "ok raw=L[] n=1"
 
 -- order__pp1: order(((1)))
@@ -8463,7 +8462,7 @@ def case_order__lle : Expr :=
 
 -- order__l_e: order([()])
 def case_order__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [.emptySequence])])])
 #guard obs case_order__l_e == "err type"
 
 -- order__l_p12: order([(1, 2)])
@@ -8483,7 +8482,7 @@ def case_order__pl1 : Expr :=
 
 -- mapId__e: M(a) = a \n map((), M)
 def case_mapId__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.emptySequence 0), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [.emptySequence, .resolve "M"])])
 #guard obs case_mapId__e == "ok raw=L[] n=1"
 
 -- mapId__n0: M(a) = a \n map(0, M)
@@ -8513,7 +8512,7 @@ def case_mapId__pbt : Expr :=
 
 -- mapId__pbt_e: M(a) = a \n map((true, ()), M)
 def case_mapId__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.boolLiteral true, (.emptySequence 0)]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.boolLiteral true, .emptySequence]), .resolve "M"])])
 #guard obs case_mapId__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- mapId__pbt_1: M(a) = a \n map((true, 1), M)
@@ -8553,17 +8552,17 @@ def case_mapId__p123 : Expr :=
 
 -- mapId__pee: M(a) = a \n map(((), ()), M)
 def case_mapId__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.emptySequence, .emptySequence]), .resolve "M"])])
 #guard obs case_mapId__pee == "ok raw=L[S[], S[]] n=1"
 
 -- mapId__pe1: M(a) = a \n map(((), 1), M)
 def case_mapId__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.emptySequence 0), .num 1]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.emptySequence, .num 1]), .resolve "M"])])
 #guard obs case_mapId__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- mapId__p1e: M(a) = a \n map((1, ()), M)
 def case_mapId__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.num 1, (.emptySequence 0)]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.num 1, .emptySequence]), .resolve "M"])])
 #guard obs case_mapId__p1e == "ok raw=L[1, S[]] n=1"
 
 -- mapId__p12_3: M(a) = a \n map(((1, 2), 3), M)
@@ -8578,22 +8577,22 @@ def case_mapId__p12_34 : Expr :=
 
 -- mapId__pe_12: M(a) = a \n map(((), (1, 2)), M)
 def case_mapId__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .resolve "M"])])
 #guard obs case_mapId__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- mapId__ppe1_2: M(a) = a \n map((((), 1), 2), M)
 def case_mapId__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .resolve "M"])])
 #guard obs case_mapId__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- mapId__p12_e: M(a) = a \n map(((1, 2), ()), M)
 def case_mapId__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .resolve "M"])])
 #guard obs case_mapId__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- mapId__ppe: M(a) = a \n map((()), M)
 def case_mapId__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.emptySequence 0), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [.emptySequence, .resolve "M"])])
 #guard obs case_mapId__ppe == "ok raw=L[] n=1"
 
 -- mapId__pp1: M(a) = a \n map(((1)), M)
@@ -8633,7 +8632,7 @@ def case_mapId__lle : Expr :=
 
 -- mapId__l_e: M(a) = a \n map([()], M)
 def case_mapId__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "M"])])
+  .algorithmExpr (alg [] [] [privateProp "M" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "M"])])
 #guard obs case_mapId__l_e == "ok raw=L[S[]] n=1"
 
 -- mapId__l_p12: M(a) = a \n map([(1, 2)], M)
@@ -8653,7 +8652,7 @@ def case_mapId__pl1 : Expr :=
 
 -- patternHead__e: P((h, *t)) = [h, t] \n P(())
 def case_patternHead__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_patternHead__e == "err arity"
 
 #guard errorObs case_patternHead__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -8684,7 +8683,7 @@ def case_patternHead__pbt : Expr :=
 
 -- patternHead__pbt_e: P((h, *t)) = [h, t] \n P((true, ()))
 def case_patternHead__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_patternHead__pbt_e == "ok raw=L[true, L[S[]]] n=1"
 
 -- patternHead__pbt_1: P((h, *t)) = [h, t] \n P((true, 1))
@@ -8724,17 +8723,17 @@ def case_patternHead__p123 : Expr :=
 
 -- patternHead__pee: P((h, *t)) = [h, t] \n P(((), ()))
 def case_patternHead__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_patternHead__pee == "ok raw=L[S[], L[S[]]] n=1"
 
 -- patternHead__pe1: P((h, *t)) = [h, t] \n P(((), 1))
 def case_patternHead__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_patternHead__pe1 == "ok raw=L[S[], L[1]] n=1"
 
 -- patternHead__p1e: P((h, *t)) = [h, t] \n P((1, ()))
 def case_patternHead__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_patternHead__p1e == "ok raw=L[1, L[S[]]] n=1"
 
 -- patternHead__p12_3: P((h, *t)) = [h, t] \n P(((1, 2), 3))
@@ -8749,22 +8748,22 @@ def case_patternHead__p12_34 : Expr :=
 
 -- patternHead__pe_12: P((h, *t)) = [h, t] \n P(((), (1, 2)))
 def case_patternHead__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_patternHead__pe_12 == "ok raw=L[S[], L[S[1, 2]]] n=1"
 
 -- patternHead__ppe1_2: P((h, *t)) = [h, t] \n P((((), 1), 2))
 def case_patternHead__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_patternHead__ppe1_2 == "ok raw=L[S[S[], 1], L[2]] n=1"
 
 -- patternHead__p12_e: P((h, *t)) = [h, t] \n P(((1, 2), ()))
 def case_patternHead__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_patternHead__p12_e == "ok raw=L[S[1, 2], L[S[]]] n=1"
 
 -- patternHead__ppe: P((h, *t)) = [h, t] \n P((()))
 def case_patternHead__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_patternHead__ppe == "err arity"
 
 #guard errorObs case_patternHead__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -8805,7 +8804,7 @@ def case_patternHead__lle : Expr :=
 
 -- patternHead__l_e: P((h, *t)) = [h, t] \n P([()])
 def case_patternHead__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.emptySequence])])])
 #guard obs case_patternHead__l_e == "err type"
 
 -- patternHead__l_p12: P((h, *t)) = [h, t] \n P([(1, 2)])
@@ -8825,7 +8824,7 @@ def case_patternHead__pl1 : Expr :=
 
 -- patternHeadMap__e: P((h, *t)) = [h, t] \n map([()], P)
 def case_patternHeadMap__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_patternHeadMap__e == "err arity"
 
 #guard errorObs case_patternHeadMap__e == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -8856,7 +8855,7 @@ def case_patternHeadMap__pbt : Expr :=
 
 -- patternHeadMap__pbt_e: P((h, *t)) = [h, t] \n map([(true, ())], P)
 def case_patternHeadMap__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
 #guard obs case_patternHeadMap__pbt_e == "ok raw=L[L[true, L[S[]]]] n=1"
 
 -- patternHeadMap__pbt_1: P((h, *t)) = [h, t] \n map([(true, 1)], P)
@@ -8896,17 +8895,17 @@ def case_patternHeadMap__p123 : Expr :=
 
 -- patternHeadMap__pee: P((h, *t)) = [h, t] \n map([((), ())], P)
 def case_patternHeadMap__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .emptySequence])]), .resolve "P"])])
 #guard obs case_patternHeadMap__pee == "ok raw=L[L[S[], L[S[]]]] n=1"
 
 -- patternHeadMap__pe1: P((h, *t)) = [h, t] \n map([((), 1)], P)
 def case_patternHeadMap__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), .num 1])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .num 1])]), .resolve "P"])])
 #guard obs case_patternHeadMap__pe1 == "ok raw=L[L[S[], L[1]]] n=1"
 
 -- patternHeadMap__p1e: P((h, *t)) = [h, t] \n map([(1, ())], P)
 def case_patternHeadMap__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .emptySequence])]), .resolve "P"])])
 #guard obs case_patternHeadMap__p1e == "ok raw=L[L[1, L[S[]]]] n=1"
 
 -- patternHeadMap__p12_3: P((h, *t)) = [h, t] \n map([((1, 2), 3)], P)
@@ -8921,22 +8920,22 @@ def case_patternHeadMap__p12_34 : Expr :=
 
 -- patternHeadMap__pe_12: P((h, *t)) = [h, t] \n map([((), (1, 2))], P)
 def case_patternHeadMap__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_patternHeadMap__pe_12 == "ok raw=L[L[S[], L[S[1, 2]]]] n=1"
 
 -- patternHeadMap__ppe1_2: P((h, *t)) = [h, t] \n map([(((), 1), 2)], P)
 def case_patternHeadMap__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), .resolve "P"])])
 #guard obs case_patternHeadMap__ppe1_2 == "ok raw=L[L[S[S[], 1], L[2]]] n=1"
 
 -- patternHeadMap__p12_e: P((h, *t)) = [h, t] \n map([((1, 2), ())], P)
 def case_patternHeadMap__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), .resolve "P"])])
 #guard obs case_patternHeadMap__p12_e == "ok raw=L[L[S[1, 2], L[S[]]]] n=1"
 
 -- patternHeadMap__ppe: P((h, *t)) = [h, t] \n map([(())], P)
 def case_patternHeadMap__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_patternHeadMap__ppe == "err arity"
 
 #guard errorObs case_patternHeadMap__ppe == .matched (some { kind := "arity", names := [], counts := [1, 0] })
@@ -8977,7 +8976,7 @@ def case_patternHeadMap__lle : Expr :=
 
 -- patternHeadMap__l_e: P((h, *t)) = [h, t] \n map([[()]], P)
 def case_patternHeadMap__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.emptySequence])]), .resolve "P"])])
 #guard obs case_patternHeadMap__l_e == "err type"
 
 -- patternHeadMap__l_p12: P((h, *t)) = [h, t] \n map([[(1, 2)]], P)
@@ -8997,7 +8996,7 @@ def case_patternHeadMap__pl1 : Expr :=
 
 -- patternPair__e: P((x, y)) = [x, y] \n P(())
 def case_patternPair__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_patternPair__e == "err arity"
 
 #guard errorObs case_patternPair__e == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -9028,7 +9027,7 @@ def case_patternPair__pbt : Expr :=
 
 -- patternPair__pbt_e: P((x, y)) = [x, y] \n P((true, ()))
 def case_patternPair__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_patternPair__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- patternPair__pbt_1: P((x, y)) = [x, y] \n P((true, 1))
@@ -9069,17 +9068,17 @@ def case_patternPair__p123 : Expr :=
 #guard errorObs case_patternPair__p123 == .matched (some { kind := "arity", names := [], counts := [2, 3] })
 -- patternPair__pee: P((x, y)) = [x, y] \n P(((), ()))
 def case_patternPair__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_patternPair__pee == "ok raw=L[S[], S[]] n=1"
 
 -- patternPair__pe1: P((x, y)) = [x, y] \n P(((), 1))
 def case_patternPair__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_patternPair__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- patternPair__p1e: P((x, y)) = [x, y] \n P((1, ()))
 def case_patternPair__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_patternPair__p1e == "ok raw=L[1, S[]] n=1"
 
 -- patternPair__p12_3: P((x, y)) = [x, y] \n P(((1, 2), 3))
@@ -9094,22 +9093,22 @@ def case_patternPair__p12_34 : Expr :=
 
 -- patternPair__pe_12: P((x, y)) = [x, y] \n P(((), (1, 2)))
 def case_patternPair__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_patternPair__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- patternPair__ppe1_2: P((x, y)) = [x, y] \n P((((), 1), 2))
 def case_patternPair__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_patternPair__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- patternPair__p12_e: P((x, y)) = [x, y] \n P(((1, 2), ()))
 def case_patternPair__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_patternPair__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- patternPair__ppe: P((x, y)) = [x, y] \n P((()))
 def case_patternPair__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_patternPair__ppe == "err arity"
 
 #guard errorObs case_patternPair__ppe == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -9150,7 +9149,7 @@ def case_patternPair__lle : Expr :=
 
 -- patternPair__l_e: P((x, y)) = [x, y] \n P([()])
 def case_patternPair__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.emptySequence])])])
 #guard obs case_patternPair__l_e == "err type"
 
 -- patternPair__l_p12: P((x, y)) = [x, y] \n P([(1, 2)])
@@ -9170,7 +9169,7 @@ def case_patternPair__pl1 : Expr :=
 
 -- patternPairMap__e: P((x, y)) = [x, y] \n map([()], P)
 def case_patternPairMap__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_patternPairMap__e == "err arity"
 
 #guard errorObs case_patternPairMap__e == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -9201,7 +9200,7 @@ def case_patternPairMap__pbt : Expr :=
 
 -- patternPairMap__pbt_e: P((x, y)) = [x, y] \n map([(true, ())], P)
 def case_patternPairMap__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
 #guard obs case_patternPairMap__pbt_e == "ok raw=L[L[true, S[]]] n=1"
 
 -- patternPairMap__pbt_1: P((x, y)) = [x, y] \n map([(true, 1)], P)
@@ -9242,17 +9241,17 @@ def case_patternPairMap__p123 : Expr :=
 #guard errorObs case_patternPairMap__p123 == .matched (some { kind := "arity", names := [], counts := [2, 3] })
 -- patternPairMap__pee: P((x, y)) = [x, y] \n map([((), ())], P)
 def case_patternPairMap__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .emptySequence])]), .resolve "P"])])
 #guard obs case_patternPairMap__pee == "ok raw=L[L[S[], S[]]] n=1"
 
 -- patternPairMap__pe1: P((x, y)) = [x, y] \n map([((), 1)], P)
 def case_patternPairMap__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), .num 1])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .num 1])]), .resolve "P"])])
 #guard obs case_patternPairMap__pe1 == "ok raw=L[L[S[], 1]] n=1"
 
 -- patternPairMap__p1e: P((x, y)) = [x, y] \n map([(1, ())], P)
 def case_patternPairMap__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .emptySequence])]), .resolve "P"])])
 #guard obs case_patternPairMap__p1e == "ok raw=L[L[1, S[]]] n=1"
 
 -- patternPairMap__p12_3: P((x, y)) = [x, y] \n map([((1, 2), 3)], P)
@@ -9267,22 +9266,22 @@ def case_patternPairMap__p12_34 : Expr :=
 
 -- patternPairMap__pe_12: P((x, y)) = [x, y] \n map([((), (1, 2))], P)
 def case_patternPairMap__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_patternPairMap__pe_12 == "ok raw=L[L[S[], S[1, 2]]] n=1"
 
 -- patternPairMap__ppe1_2: P((x, y)) = [x, y] \n map([(((), 1), 2)], P)
 def case_patternPairMap__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), .resolve "P"])])
 #guard obs case_patternPairMap__ppe1_2 == "ok raw=L[L[S[S[], 1], 2]] n=1"
 
 -- patternPairMap__p12_e: P((x, y)) = [x, y] \n map([((1, 2), ())], P)
 def case_patternPairMap__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), .resolve "P"])])
 #guard obs case_patternPairMap__p12_e == "ok raw=L[L[S[1, 2], S[]]] n=1"
 
 -- patternPairMap__ppe: P((x, y)) = [x, y] \n map([(())], P)
 def case_patternPairMap__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_patternPairMap__ppe == "err arity"
 
 #guard errorObs case_patternPairMap__ppe == .matched (some { kind := "arity", names := [], counts := [2, 0] })
@@ -9323,7 +9322,7 @@ def case_patternPairMap__lle : Expr :=
 
 -- patternPairMap__l_e: P((x, y)) = [x, y] \n map([[()]], P)
 def case_patternPairMap__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.emptySequence])]), .resolve "P"])])
 #guard obs case_patternPairMap__l_e == "err type"
 
 -- patternPairMap__l_p12: P((x, y)) = [x, y] \n map([[(1, 2)]], P)
@@ -9343,7 +9342,7 @@ def case_patternPairMap__pl1 : Expr :=
 
 -- listPatternHead__e: P([h, *t]) = [h, t] \n P(())
 def case_listPatternHead__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternHead__e == "err type"
 
 -- listPatternHead__n0: P([h, *t]) = [h, t] \n P(0)
@@ -9373,7 +9372,7 @@ def case_listPatternHead__pbt : Expr :=
 
 -- listPatternHead__pbt_e: P([h, *t]) = [h, t] \n P((true, ()))
 def case_listPatternHead__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_listPatternHead__pbt_e == "err type"
 
 -- listPatternHead__pbt_1: P([h, *t]) = [h, t] \n P((true, 1))
@@ -9413,17 +9412,17 @@ def case_listPatternHead__p123 : Expr :=
 
 -- listPatternHead__pee: P([h, *t]) = [h, t] \n P(((), ()))
 def case_listPatternHead__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_listPatternHead__pee == "err type"
 
 -- listPatternHead__pe1: P([h, *t]) = [h, t] \n P(((), 1))
 def case_listPatternHead__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_listPatternHead__pe1 == "err type"
 
 -- listPatternHead__p1e: P([h, *t]) = [h, t] \n P((1, ()))
 def case_listPatternHead__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_listPatternHead__p1e == "err type"
 
 -- listPatternHead__p12_3: P([h, *t]) = [h, t] \n P(((1, 2), 3))
@@ -9438,22 +9437,22 @@ def case_listPatternHead__p12_34 : Expr :=
 
 -- listPatternHead__pe_12: P([h, *t]) = [h, t] \n P(((), (1, 2)))
 def case_listPatternHead__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_listPatternHead__pe_12 == "err type"
 
 -- listPatternHead__ppe1_2: P([h, *t]) = [h, t] \n P((((), 1), 2))
 def case_listPatternHead__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_listPatternHead__ppe1_2 == "err type"
 
 -- listPatternHead__p12_e: P([h, *t]) = [h, t] \n P(((1, 2), ()))
 def case_listPatternHead__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_listPatternHead__p12_e == "err type"
 
 -- listPatternHead__ppe: P([h, *t]) = [h, t] \n P((()))
 def case_listPatternHead__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternHead__ppe == "err type"
 
 -- listPatternHead__pp1: P([h, *t]) = [h, t] \n P(((1)))
@@ -9494,7 +9493,7 @@ def case_listPatternHead__lle : Expr :=
 
 -- listPatternHead__l_e: P([h, *t]) = [h, t] \n P([()])
 def case_listPatternHead__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.emptySequence])])])
 #guard obs case_listPatternHead__l_e == "ok raw=L[S[], L[]] n=1"
 
 -- listPatternHead__l_p12: P([h, *t]) = [h, t] \n P([(1, 2)])
@@ -9514,7 +9513,7 @@ def case_listPatternHead__pl1 : Expr :=
 
 -- listPatternHeadMap__e: P([h, *t]) = [h, t] \n map([()], P)
 def case_listPatternHeadMap__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__e == "err type"
 
 -- listPatternHeadMap__n0: P([h, *t]) = [h, t] \n map([0], P)
@@ -9544,7 +9543,7 @@ def case_listPatternHeadMap__pbt : Expr :=
 
 -- listPatternHeadMap__pbt_e: P([h, *t]) = [h, t] \n map([(true, ())], P)
 def case_listPatternHeadMap__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pbt_e == "err type"
 
 -- listPatternHeadMap__pbt_1: P([h, *t]) = [h, t] \n map([(true, 1)], P)
@@ -9584,17 +9583,17 @@ def case_listPatternHeadMap__p123 : Expr :=
 
 -- listPatternHeadMap__pee: P([h, *t]) = [h, t] \n map([((), ())], P)
 def case_listPatternHeadMap__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pee == "err type"
 
 -- listPatternHeadMap__pe1: P([h, *t]) = [h, t] \n map([((), 1)], P)
 def case_listPatternHeadMap__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), .num 1])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .num 1])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pe1 == "err type"
 
 -- listPatternHeadMap__p1e: P([h, *t]) = [h, t] \n map([(1, ())], P)
 def case_listPatternHeadMap__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p1e == "err type"
 
 -- listPatternHeadMap__p12_3: P([h, *t]) = [h, t] \n map([((1, 2), 3)], P)
@@ -9609,22 +9608,22 @@ def case_listPatternHeadMap__p12_34 : Expr :=
 
 -- listPatternHeadMap__pe_12: P([h, *t]) = [h, t] \n map([((), (1, 2))], P)
 def case_listPatternHeadMap__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pe_12 == "err type"
 
 -- listPatternHeadMap__ppe1_2: P([h, *t]) = [h, t] \n map([(((), 1), 2)], P)
 def case_listPatternHeadMap__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__ppe1_2 == "err type"
 
 -- listPatternHeadMap__p12_e: P([h, *t]) = [h, t] \n map([((1, 2), ())], P)
 def case_listPatternHeadMap__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p12_e == "err type"
 
 -- listPatternHeadMap__ppe: P([h, *t]) = [h, t] \n map([(())], P)
 def case_listPatternHeadMap__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__ppe == "err type"
 
 -- listPatternHeadMap__pp1: P([h, *t]) = [h, t] \n map([((1))], P)
@@ -9665,7 +9664,7 @@ def case_listPatternHeadMap__lle : Expr :=
 
 -- listPatternHeadMap__l_e: P([h, *t]) = [h, t] \n map([[()]], P)
 def case_listPatternHeadMap__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__l_e == "ok raw=L[L[S[], L[]]] n=1"
 
 -- listPatternHeadMap__l_p12: P([h, *t]) = [h, t] \n map([[(1, 2)]], P)
@@ -9685,7 +9684,7 @@ def case_listPatternHeadMap__pl1 : Expr :=
 
 -- listPatternPair__e: P([x, y]) = [x, y] \n P(())
 def case_listPatternPair__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternPair__e == "err type"
 
 -- listPatternPair__n0: P([x, y]) = [x, y] \n P(0)
@@ -9715,7 +9714,7 @@ def case_listPatternPair__pbt : Expr :=
 
 -- listPatternPair__pbt_e: P([x, y]) = [x, y] \n P((true, ()))
 def case_listPatternPair__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_listPatternPair__pbt_e == "err type"
 
 -- listPatternPair__pbt_1: P([x, y]) = [x, y] \n P((true, 1))
@@ -9757,17 +9756,17 @@ def case_listPatternPair__p123 : Expr :=
 
 -- listPatternPair__pee: P([x, y]) = [x, y] \n P(((), ()))
 def case_listPatternPair__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_listPatternPair__pee == "err type"
 
 -- listPatternPair__pe1: P([x, y]) = [x, y] \n P(((), 1))
 def case_listPatternPair__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_listPatternPair__pe1 == "err type"
 
 -- listPatternPair__p1e: P([x, y]) = [x, y] \n P((1, ()))
 def case_listPatternPair__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_listPatternPair__p1e == "err type"
 
 -- listPatternPair__p12_3: P([x, y]) = [x, y] \n P(((1, 2), 3))
@@ -9782,22 +9781,22 @@ def case_listPatternPair__p12_34 : Expr :=
 
 -- listPatternPair__pe_12: P([x, y]) = [x, y] \n P(((), (1, 2)))
 def case_listPatternPair__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_listPatternPair__pe_12 == "err type"
 
 -- listPatternPair__ppe1_2: P([x, y]) = [x, y] \n P((((), 1), 2))
 def case_listPatternPair__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_listPatternPair__ppe1_2 == "err type"
 
 -- listPatternPair__p12_e: P([x, y]) = [x, y] \n P(((1, 2), ()))
 def case_listPatternPair__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_listPatternPair__p12_e == "err type"
 
 -- listPatternPair__ppe: P([x, y]) = [x, y] \n P((()))
 def case_listPatternPair__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternPair__ppe == "err type"
 
 -- listPatternPair__pp1: P([x, y]) = [x, y] \n P(((1)))
@@ -9840,7 +9839,7 @@ def case_listPatternPair__lle : Expr :=
 #guard errorObs case_listPatternPair__lle == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- listPatternPair__l_e: P([x, y]) = [x, y] \n P([()])
 def case_listPatternPair__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.emptySequence])])])
 #guard obs case_listPatternPair__l_e == "err arity"
 
 #guard errorObs case_listPatternPair__l_e == .matched (some { kind := "arity", names := [], counts := [2, 1] })
@@ -9863,7 +9862,7 @@ def case_listPatternPair__pl1 : Expr :=
 #guard errorObs case_listPatternPair__pl1 == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- listPatternPairMap__e: P([x, y]) = [x, y] \n map([()], P)
 def case_listPatternPairMap__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternPairMap__e == "err type"
 
 -- listPatternPairMap__n0: P([x, y]) = [x, y] \n map([0], P)
@@ -9893,7 +9892,7 @@ def case_listPatternPairMap__pbt : Expr :=
 
 -- listPatternPairMap__pbt_e: P([x, y]) = [x, y] \n map([(true, ())], P)
 def case_listPatternPairMap__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pbt_e == "err type"
 
 -- listPatternPairMap__pbt_1: P([x, y]) = [x, y] \n map([(true, 1)], P)
@@ -9935,17 +9934,17 @@ def case_listPatternPairMap__p123 : Expr :=
 
 -- listPatternPairMap__pee: P([x, y]) = [x, y] \n map([((), ())], P)
 def case_listPatternPairMap__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pee == "err type"
 
 -- listPatternPairMap__pe1: P([x, y]) = [x, y] \n map([((), 1)], P)
 def case_listPatternPairMap__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), .num 1])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .num 1])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pe1 == "err type"
 
 -- listPatternPairMap__p1e: P([x, y]) = [x, y] \n map([(1, ())], P)
 def case_listPatternPairMap__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p1e == "err type"
 
 -- listPatternPairMap__p12_3: P([x, y]) = [x, y] \n map([((1, 2), 3)], P)
@@ -9960,22 +9959,22 @@ def case_listPatternPairMap__p12_34 : Expr :=
 
 -- listPatternPairMap__pe_12: P([x, y]) = [x, y] \n map([((), (1, 2))], P)
 def case_listPatternPairMap__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pe_12 == "err type"
 
 -- listPatternPairMap__ppe1_2: P([x, y]) = [x, y] \n map([(((), 1), 2)], P)
 def case_listPatternPairMap__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__ppe1_2 == "err type"
 
 -- listPatternPairMap__p12_e: P([x, y]) = [x, y] \n map([((1, 2), ())], P)
 def case_listPatternPairMap__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p12_e == "err type"
 
 -- listPatternPairMap__ppe: P([x, y]) = [x, y] \n map([(())], P)
 def case_listPatternPairMap__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0)]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternPairMap__ppe == "err type"
 
 -- listPatternPairMap__pp1: P([x, y]) = [x, y] \n map([((1))], P)
@@ -10018,7 +10017,7 @@ def case_listPatternPairMap__lle : Expr :=
 #guard errorObs case_listPatternPairMap__lle == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- listPatternPairMap__l_e: P([x, y]) = [x, y] \n map([[()]], P)
 def case_listPatternPairMap__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.emptySequence 0)])]), .resolve "P"])])
+  .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__l_e == "err arity"
 
 #guard errorObs case_listPatternPairMap__l_e == .matched (some { kind := "arity", names := [], counts := [2, 1] })
@@ -10041,7 +10040,7 @@ def case_listPatternPairMap__pl1 : Expr :=
 #guard errorObs case_listPatternPairMap__pl1 == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- filterKeep__e: T(a) = true \n filter((), T)
 def case_filterKeep__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.emptySequence 0), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [.emptySequence, .resolve "T"])])
 #guard obs case_filterKeep__e == "ok raw=L[] n=1"
 
 -- filterKeep__n0: T(a) = true \n filter(0, T)
@@ -10071,7 +10070,7 @@ def case_filterKeep__pbt : Expr :=
 
 -- filterKeep__pbt_e: T(a) = true \n filter((true, ()), T)
 def case_filterKeep__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.boolLiteral true, (.emptySequence 0)]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.boolLiteral true, .emptySequence]), .resolve "T"])])
 #guard obs case_filterKeep__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- filterKeep__pbt_1: T(a) = true \n filter((true, 1), T)
@@ -10111,17 +10110,17 @@ def case_filterKeep__p123 : Expr :=
 
 -- filterKeep__pee: T(a) = true \n filter(((), ()), T)
 def case_filterKeep__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.emptySequence, .emptySequence]), .resolve "T"])])
 #guard obs case_filterKeep__pee == "ok raw=L[S[], S[]] n=1"
 
 -- filterKeep__pe1: T(a) = true \n filter(((), 1), T)
 def case_filterKeep__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.emptySequence 0), .num 1]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.emptySequence, .num 1]), .resolve "T"])])
 #guard obs case_filterKeep__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- filterKeep__p1e: T(a) = true \n filter((1, ()), T)
 def case_filterKeep__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.num 1, (.emptySequence 0)]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.num 1, .emptySequence]), .resolve "T"])])
 #guard obs case_filterKeep__p1e == "ok raw=L[1, S[]] n=1"
 
 -- filterKeep__p12_3: T(a) = true \n filter(((1, 2), 3), T)
@@ -10136,22 +10135,22 @@ def case_filterKeep__p12_34 : Expr :=
 
 -- filterKeep__pe_12: T(a) = true \n filter(((), (1, 2)), T)
 def case_filterKeep__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .resolve "T"])])
 #guard obs case_filterKeep__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- filterKeep__ppe1_2: T(a) = true \n filter((((), 1), 2), T)
 def case_filterKeep__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .resolve "T"])])
 #guard obs case_filterKeep__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- filterKeep__p12_e: T(a) = true \n filter(((1, 2), ()), T)
 def case_filterKeep__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .resolve "T"])])
 #guard obs case_filterKeep__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- filterKeep__ppe: T(a) = true \n filter((()), T)
 def case_filterKeep__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.emptySequence 0), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [.emptySequence, .resolve "T"])])
 #guard obs case_filterKeep__ppe == "ok raw=L[] n=1"
 
 -- filterKeep__pp1: T(a) = true \n filter(((1)), T)
@@ -10191,7 +10190,7 @@ def case_filterKeep__lle : Expr :=
 
 -- filterKeep__l_e: T(a) = true \n filter([()], T)
 def case_filterKeep__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.listLiteral [(.emptySequence 0)]), .resolve "T"])])
+  .algorithmExpr (alg [] [] [privateProp "T" (alg ["a"] [] [] [.boolLiteral true])] [(.call (.resolve "filter") [(.listLiteral [.emptySequence]), .resolve "T"])])
 #guard obs case_filterKeep__l_e == "ok raw=L[S[]] n=1"
 
 -- filterKeep__l_p12: T(a) = true \n filter([(1, 2)], T)
@@ -10211,7 +10210,7 @@ def case_filterKeep__pl1 : Expr :=
 
 -- atoms__e: atoms(())
 def case_atoms__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [.emptySequence])])
 #guard obs case_atoms__e == "ok raw=L[] n=1"
 
 -- atoms__n0: atoms(0)
@@ -10241,7 +10240,7 @@ def case_atoms__pbt : Expr :=
 
 -- atoms__pbt_e: atoms((true, ()))
 def case_atoms__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.boolLiteral true, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_atoms__pbt_e == "ok raw=L[] n=1"
 
 -- atoms__pbt_1: atoms((true, 1))
@@ -10281,17 +10280,17 @@ def case_atoms__p123 : Expr :=
 
 -- atoms__pee: atoms(((), ()))
 def case_atoms__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_atoms__pee == "ok raw=L[] n=1"
 
 -- atoms__pe1: atoms(((), 1))
 def case_atoms__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_atoms__pe1 == "ok raw=L[1] n=1"
 
 -- atoms__p1e: atoms((1, ()))
 def case_atoms__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.num 1, (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_atoms__p1e == "ok raw=L[1] n=1"
 
 -- atoms__p12_3: atoms(((1, 2), 3))
@@ -10306,22 +10305,22 @@ def case_atoms__p12_34 : Expr :=
 
 -- atoms__pe_12: atoms(((), (1, 2)))
 def case_atoms__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_atoms__pe_12 == "ok raw=L[1, 2] n=1"
 
 -- atoms__ppe1_2: atoms((((), 1), 2))
 def case_atoms__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_atoms__ppe1_2 == "ok raw=L[1, 2] n=1"
 
 -- atoms__p12_e: atoms(((1, 2), ()))
 def case_atoms__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_atoms__p12_e == "ok raw=L[1, 2] n=1"
 
 -- atoms__ppe: atoms((()))
 def case_atoms__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [.emptySequence])])
 #guard obs case_atoms__ppe == "ok raw=L[] n=1"
 
 -- atoms__pp1: atoms(((1)))
@@ -10361,7 +10360,7 @@ def case_atoms__lle : Expr :=
 
 -- atoms__l_e: atoms([()])
 def case_atoms__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.listLiteral [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.listLiteral [.emptySequence])])])
 #guard obs case_atoms__l_e == "ok raw=L[] n=1"
 
 -- atoms__l_p12: atoms([(1, 2)])
@@ -10381,7 +10380,7 @@ def case_atoms__pl1 : Expr :=
 
 -- takeCapture__e: x = take((), 1) \n x
 def case_takeCapture__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__e == "ok raw=L[] n=1"
 
 -- takeCapture__n0: x = take(0, 1) \n x
@@ -10411,7 +10410,7 @@ def case_takeCapture__pbt : Expr :=
 
 -- takeCapture__pbt_e: x = take((true, ()), 1) \n x
 def case_takeCapture__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.boolLiteral true, .emptySequence]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__pbt_e == "ok raw=L[true] n=1"
 
 -- takeCapture__pbt_1: x = take((true, 1), 1) \n x
@@ -10451,17 +10450,17 @@ def case_takeCapture__p123 : Expr :=
 
 -- takeCapture__pee: x = take(((), ()), 1) \n x
 def case_takeCapture__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, .emptySequence]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__pee == "ok raw=L[S[]] n=1"
 
 -- takeCapture__pe1: x = take(((), 1), 1) \n x
 def case_takeCapture__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), .num 1]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, .num 1]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__pe1 == "ok raw=L[S[]] n=1"
 
 -- takeCapture__p1e: x = take((1, ()), 1) \n x
 def case_takeCapture__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, (.emptySequence 0)]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, .emptySequence]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__p1e == "ok raw=L[1] n=1"
 
 -- takeCapture__p12_3: x = take(((1, 2), 3), 1) \n x
@@ -10476,22 +10475,22 @@ def case_takeCapture__p12_34 : Expr :=
 
 -- takeCapture__pe_12: x = take(((), (1, 2)), 1) \n x
 def case_takeCapture__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__pe_12 == "ok raw=L[S[]] n=1"
 
 -- takeCapture__ppe1_2: x = take((((), 1), 2), 1) \n x
 def case_takeCapture__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__ppe1_2 == "ok raw=L[S[S[], 1]] n=1"
 
 -- takeCapture__p12_e: x = take(((1, 2), ()), 1) \n x
 def case_takeCapture__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__p12_e == "ok raw=L[S[1, 2]] n=1"
 
 -- takeCapture__ppe: x = take((()), 1) \n x
 def case_takeCapture__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__ppe == "ok raw=L[] n=1"
 
 -- takeCapture__pp1: x = take(((1)), 1) \n x
@@ -10531,7 +10530,7 @@ def case_takeCapture__lle : Expr :=
 
 -- takeCapture__l_e: x = take([()], 1) \n x
 def case_takeCapture__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [(.emptySequence 0)]), .num 1])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.emptySequence]), .num 1])])] [.resolve "x"])
 #guard obs case_takeCapture__l_e == "ok raw=L[S[]] n=1"
 
 -- takeCapture__l_p12: x = take([(1, 2)], 1) \n x
@@ -10551,7 +10550,7 @@ def case_takeCapture__pl1 : Expr :=
 
 -- takeIdentity__e: I(a) = a \n I(take((), 1))
 def case_takeIdentity__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [.emptySequence, .num 1])])])
 #guard obs case_takeIdentity__e == "ok raw=L[] n=1"
 
 -- takeIdentity__n0: I(a) = a \n I(take(0, 1))
@@ -10581,7 +10580,7 @@ def case_takeIdentity__pbt : Expr :=
 
 -- takeIdentity__pbt_e: I(a) = a \n I(take((true, ()), 1))
 def case_takeIdentity__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.boolLiteral true, .emptySequence]), .num 1])])])
 #guard obs case_takeIdentity__pbt_e == "ok raw=L[true] n=1"
 
 -- takeIdentity__pbt_1: I(a) = a \n I(take((true, 1), 1))
@@ -10621,17 +10620,17 @@ def case_takeIdentity__p123 : Expr :=
 
 -- takeIdentity__pee: I(a) = a \n I(take(((), ()), 1))
 def case_takeIdentity__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.emptySequence, .emptySequence]), .num 1])])])
 #guard obs case_takeIdentity__pee == "ok raw=L[S[]] n=1"
 
 -- takeIdentity__pe1: I(a) = a \n I(take(((), 1), 1))
 def case_takeIdentity__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.emptySequence 0), .num 1]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.emptySequence, .num 1]), .num 1])])])
 #guard obs case_takeIdentity__pe1 == "ok raw=L[S[]] n=1"
 
 -- takeIdentity__p1e: I(a) = a \n I(take((1, ()), 1))
 def case_takeIdentity__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.num 1, (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.num 1, .emptySequence]), .num 1])])])
 #guard obs case_takeIdentity__p1e == "ok raw=L[1] n=1"
 
 -- takeIdentity__p12_3: I(a) = a \n I(take(((1, 2), 3), 1))
@@ -10646,22 +10645,22 @@ def case_takeIdentity__p12_34 : Expr :=
 
 -- takeIdentity__pe_12: I(a) = a \n I(take(((), (1, 2)), 1))
 def case_takeIdentity__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 1])])])
 #guard obs case_takeIdentity__pe_12 == "ok raw=L[S[]] n=1"
 
 -- takeIdentity__ppe1_2: I(a) = a \n I(take((((), 1), 2), 1))
 def case_takeIdentity__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 1])])])
 #guard obs case_takeIdentity__ppe1_2 == "ok raw=L[S[S[], 1]] n=1"
 
 -- takeIdentity__p12_e: I(a) = a \n I(take(((1, 2), ()), 1))
 def case_takeIdentity__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 1])])])
 #guard obs case_takeIdentity__p12_e == "ok raw=L[S[1, 2]] n=1"
 
 -- takeIdentity__ppe: I(a) = a \n I(take((()), 1))
 def case_takeIdentity__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [.emptySequence, .num 1])])])
 #guard obs case_takeIdentity__ppe == "ok raw=L[] n=1"
 
 -- takeIdentity__pp1: I(a) = a \n I(take(((1)), 1))
@@ -10701,7 +10700,7 @@ def case_takeIdentity__lle : Expr :=
 
 -- takeIdentity__l_e: I(a) = a \n I(take([()], 1))
 def case_takeIdentity__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.listLiteral [(.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.listLiteral [.emptySequence]), .num 1])])])
 #guard obs case_takeIdentity__l_e == "ok raw=L[S[]] n=1"
 
 -- takeIdentity__l_p12: I(a) = a \n I(take([(1, 2)], 1))
@@ -10721,7 +10720,7 @@ def case_takeIdentity__pl1 : Expr :=
 
 -- takeCount__e: count(take((), 1))
 def case_takeCount__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [.emptySequence, .num 1])])])
 #guard obs case_takeCount__e == "ok raw=0 n=1"
 
 -- takeCount__n0: count(take(0, 1))
@@ -10751,7 +10750,7 @@ def case_takeCount__pbt : Expr :=
 
 -- takeCount__pbt_e: count(take((true, ()), 1))
 def case_takeCount__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.boolLiteral true, .emptySequence]), .num 1])])])
 #guard obs case_takeCount__pbt_e == "ok raw=1 n=1"
 
 -- takeCount__pbt_1: count(take((true, 1), 1))
@@ -10791,17 +10790,17 @@ def case_takeCount__p123 : Expr :=
 
 -- takeCount__pee: count(take(((), ()), 1))
 def case_takeCount__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.emptySequence, .emptySequence]), .num 1])])])
 #guard obs case_takeCount__pee == "ok raw=1 n=1"
 
 -- takeCount__pe1: count(take(((), 1), 1))
 def case_takeCount__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.emptySequence 0), .num 1]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.emptySequence, .num 1]), .num 1])])])
 #guard obs case_takeCount__pe1 == "ok raw=1 n=1"
 
 -- takeCount__p1e: count(take((1, ()), 1))
 def case_takeCount__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.num 1, (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.num 1, .emptySequence]), .num 1])])])
 #guard obs case_takeCount__p1e == "ok raw=1 n=1"
 
 -- takeCount__p12_3: count(take(((1, 2), 3), 1))
@@ -10816,22 +10815,22 @@ def case_takeCount__p12_34 : Expr :=
 
 -- takeCount__pe_12: count(take(((), (1, 2)), 1))
 def case_takeCount__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 1])])])
 #guard obs case_takeCount__pe_12 == "ok raw=1 n=1"
 
 -- takeCount__ppe1_2: count(take((((), 1), 2), 1))
 def case_takeCount__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 1])])])
 #guard obs case_takeCount__ppe1_2 == "ok raw=1 n=1"
 
 -- takeCount__p12_e: count(take(((1, 2), ()), 1))
 def case_takeCount__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 1])])])
 #guard obs case_takeCount__p12_e == "ok raw=1 n=1"
 
 -- takeCount__ppe: count(take((()), 1))
 def case_takeCount__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [.emptySequence, .num 1])])])
 #guard obs case_takeCount__ppe == "ok raw=0 n=1"
 
 -- takeCount__pp1: count(take(((1)), 1))
@@ -10871,7 +10870,7 @@ def case_takeCount__lle : Expr :=
 
 -- takeCount__l_e: count(take([()], 1))
 def case_takeCount__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.listLiteral [(.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.listLiteral [.emptySequence]), .num 1])])])
 #guard obs case_takeCount__l_e == "ok raw=1 n=1"
 
 -- takeCount__l_p12: count(take([(1, 2)], 1))
@@ -10891,7 +10890,7 @@ def case_takeCount__pl1 : Expr :=
 
 -- takeCollecting__e: G(*a) = a \n G(take((), 1))
 def case_takeCollecting__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [.emptySequence, .num 1])])])
 #guard obs case_takeCollecting__e == "ok raw=L[L[]] n=1"
 
 -- takeCollecting__n0: G(*a) = a \n G(take(0, 1))
@@ -10921,7 +10920,7 @@ def case_takeCollecting__pbt : Expr :=
 
 -- takeCollecting__pbt_e: G(*a) = a \n G(take((true, ()), 1))
 def case_takeCollecting__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.boolLiteral true, (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.boolLiteral true, .emptySequence]), .num 1])])])
 #guard obs case_takeCollecting__pbt_e == "ok raw=L[L[true]] n=1"
 
 -- takeCollecting__pbt_1: G(*a) = a \n G(take((true, 1), 1))
@@ -10961,17 +10960,17 @@ def case_takeCollecting__p123 : Expr :=
 
 -- takeCollecting__pee: G(*a) = a \n G(take(((), ()), 1))
 def case_takeCollecting__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.emptySequence, .emptySequence]), .num 1])])])
 #guard obs case_takeCollecting__pee == "ok raw=L[L[S[]]] n=1"
 
 -- takeCollecting__pe1: G(*a) = a \n G(take(((), 1), 1))
 def case_takeCollecting__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.emptySequence 0), .num 1]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.emptySequence, .num 1]), .num 1])])])
 #guard obs case_takeCollecting__pe1 == "ok raw=L[L[S[]]] n=1"
 
 -- takeCollecting__p1e: G(*a) = a \n G(take((1, ()), 1))
 def case_takeCollecting__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.num 1, (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.num 1, .emptySequence]), .num 1])])])
 #guard obs case_takeCollecting__p1e == "ok raw=L[L[1]] n=1"
 
 -- takeCollecting__p12_3: G(*a) = a \n G(take(((1, 2), 3), 1))
@@ -10986,22 +10985,22 @@ def case_takeCollecting__p12_34 : Expr :=
 
 -- takeCollecting__pe_12: G(*a) = a \n G(take(((), (1, 2)), 1))
 def case_takeCollecting__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.emptySequence, (.capture [.num 1, .num 2])]), .num 1])])])
 #guard obs case_takeCollecting__pe_12 == "ok raw=L[L[S[]]] n=1"
 
 -- takeCollecting__ppe1_2: G(*a) = a \n G(take((((), 1), 2), 1))
 def case_takeCollecting__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.capture [.emptySequence, .num 1]), .num 2]), .num 1])])])
 #guard obs case_takeCollecting__ppe1_2 == "ok raw=L[L[S[S[], 1]]] n=1"
 
 -- takeCollecting__p12_e: G(*a) = a \n G(take(((1, 2), ()), 1))
 def case_takeCollecting__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), .emptySequence]), .num 1])])])
 #guard obs case_takeCollecting__p12_e == "ok raw=L[L[S[1, 2]]] n=1"
 
 -- takeCollecting__ppe: G(*a) = a \n G(take((()), 1))
 def case_takeCollecting__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [.emptySequence, .num 1])])])
 #guard obs case_takeCollecting__ppe == "ok raw=L[L[]] n=1"
 
 -- takeCollecting__pp1: G(*a) = a \n G(take(((1)), 1))
@@ -11041,7 +11040,7 @@ def case_takeCollecting__lle : Expr :=
 
 -- takeCollecting__l_e: G(*a) = a \n G(take([()], 1))
 def case_takeCollecting__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.listLiteral [(.emptySequence 0)]), .num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.listLiteral [.emptySequence]), .num 1])])])
 #guard obs case_takeCollecting__l_e == "ok raw=L[L[S[]]] n=1"
 
 -- takeCollecting__l_p12: G(*a) = a \n G(take([(1, 2)], 1))
@@ -11061,7 +11060,7 @@ def case_takeCollecting__pl1 : Expr :=
 
 -- spreadRootStacked__e: ()**, 997
 def case_spreadRootStacked__e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.emptySequence 0))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.emptySequence))), .num 997])
 #guard obs case_spreadRootStacked__e == "ok raw=997 n=1"
 
 -- spreadRootStacked__n0: 0**, 997
@@ -11091,7 +11090,7 @@ def case_spreadRootStacked__pbt : Expr :=
 
 -- spreadRootStacked__pbt_e: (true, ())**, 997
 def case_spreadRootStacked__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.boolLiteral true, .emptySequence]))), .num 997])
 #guard obs case_spreadRootStacked__pbt_e == "ok raw=S[true, S[], 997] n=3"
 
 -- spreadRootStacked__pbt_1: (true, 1)**, 997
@@ -11131,17 +11130,17 @@ def case_spreadRootStacked__p123 : Expr :=
 
 -- spreadRootStacked__pee: ((), ())**, 997
 def case_spreadRootStacked__pee : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, .emptySequence]))), .num 997])
 #guard obs case_spreadRootStacked__pee == "ok raw=S[S[], S[], 997] n=3"
 
 -- spreadRootStacked__pe1: ((), 1)**, 997
 def case_spreadRootStacked__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), .num 1]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, .num 1]))), .num 997])
 #guard obs case_spreadRootStacked__pe1 == "ok raw=S[S[], 1, 997] n=3"
 
 -- spreadRootStacked__p1e: (1, ())**, 997
 def case_spreadRootStacked__p1e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.num 1, (.emptySequence 0)]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.num 1, .emptySequence]))), .num 997])
 #guard obs case_spreadRootStacked__p1e == "ok raw=S[1, S[], 997] n=3"
 
 -- spreadRootStacked__p12_3: ((1, 2), 3)**, 997
@@ -11156,22 +11155,22 @@ def case_spreadRootStacked__p12_34 : Expr :=
 
 -- spreadRootStacked__pe_12: ((), (1, 2))**, 997
 def case_spreadRootStacked__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])]))), .num 997])
 #guard obs case_spreadRootStacked__pe_12 == "ok raw=S[S[], S[1, 2], 997] n=3"
 
 -- spreadRootStacked__ppe1_2: (((), 1), 2)**, 997
 def case_spreadRootStacked__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2]))), .num 997])
 #guard obs case_spreadRootStacked__ppe1_2 == "ok raw=S[S[S[], 1], 2, 997] n=3"
 
 -- spreadRootStacked__p12_e: ((1, 2), ())**, 997
 def case_spreadRootStacked__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence]))), .num 997])
 #guard obs case_spreadRootStacked__p12_e == "ok raw=S[S[1, 2], S[], 997] n=3"
 
 -- spreadRootStacked__ppe: (())**, 997
 def case_spreadRootStacked__ppe : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.emptySequence 0))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.emptySequence))), .num 997])
 #guard obs case_spreadRootStacked__ppe == "ok raw=997 n=1"
 
 -- spreadRootStacked__pp1: ((1))**, 997
@@ -11211,7 +11210,7 @@ def case_spreadRootStacked__lle : Expr :=
 
 -- spreadRootStacked__l_e: [()]**, 997
 def case_spreadRootStacked__l_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.listLiteral [(.emptySequence 0)]))), .num 997])
+  .algorithmExpr (alg [] [] [] [(.sequenceSpread (.sequenceSpread (.listLiteral [.emptySequence]))), .num 997])
 #guard obs case_spreadRootStacked__l_e == "ok raw=997 n=1"
 
 -- spreadRootStacked__l_p12: [(1, 2)]**, 997
@@ -11231,7 +11230,7 @@ def case_spreadRootStacked__pl1 : Expr :=
 
 -- collectingStacked__e: F(*a) = a \n F(()**)
 def case_collectingStacked__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.emptySequence 0)))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.emptySequence)))])])
 #guard obs case_collectingStacked__e == "ok raw=L[] n=1"
 
 -- collectingStacked__n0: F(*a) = a \n F(0**)
@@ -11261,7 +11260,7 @@ def case_collectingStacked__pbt : Expr :=
 
 -- collectingStacked__pbt_e: F(*a) = a \n F((true, ())**)
 def case_collectingStacked__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.boolLiteral true, .emptySequence])))])])
 #guard obs case_collectingStacked__pbt_e == "ok raw=L[true, S[]] n=1"
 
 -- collectingStacked__pbt_1: F(*a) = a \n F((true, 1)**)
@@ -11301,17 +11300,17 @@ def case_collectingStacked__p123 : Expr :=
 
 -- collectingStacked__pee: F(*a) = a \n F(((), ())**)
 def case_collectingStacked__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, .emptySequence])))])])
 #guard obs case_collectingStacked__pee == "ok raw=L[S[], S[]] n=1"
 
 -- collectingStacked__pe1: F(*a) = a \n F(((), 1)**)
 def case_collectingStacked__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), .num 1])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, .num 1])))])])
 #guard obs case_collectingStacked__pe1 == "ok raw=L[S[], 1] n=1"
 
 -- collectingStacked__p1e: F(*a) = a \n F((1, ())**)
 def case_collectingStacked__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.num 1, (.emptySequence 0)])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.num 1, .emptySequence])))])])
 #guard obs case_collectingStacked__p1e == "ok raw=L[1, S[]] n=1"
 
 -- collectingStacked__p12_3: F(*a) = a \n F(((1, 2), 3)**)
@@ -11326,22 +11325,22 @@ def case_collectingStacked__p12_34 : Expr :=
 
 -- collectingStacked__pe_12: F(*a) = a \n F(((), (1, 2))**)
 def case_collectingStacked__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])])))])])
 #guard obs case_collectingStacked__pe_12 == "ok raw=L[S[], S[1, 2]] n=1"
 
 -- collectingStacked__ppe1_2: F(*a) = a \n F((((), 1), 2)**)
 def case_collectingStacked__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2])))])])
 #guard obs case_collectingStacked__ppe1_2 == "ok raw=L[S[S[], 1], 2] n=1"
 
 -- collectingStacked__p12_e: F(*a) = a \n F(((1, 2), ())**)
 def case_collectingStacked__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence])))])])
 #guard obs case_collectingStacked__p12_e == "ok raw=L[S[1, 2], S[]] n=1"
 
 -- collectingStacked__ppe: F(*a) = a \n F((())**)
 def case_collectingStacked__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.emptySequence 0)))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.emptySequence)))])])
 #guard obs case_collectingStacked__ppe == "ok raw=L[] n=1"
 
 -- collectingStacked__pp1: F(*a) = a \n F(((1))**)
@@ -11381,7 +11380,7 @@ def case_collectingStacked__lle : Expr :=
 
 -- collectingStacked__l_e: F(*a) = a \n F([()]**)
 def case_collectingStacked__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.listLiteral [(.emptySequence 0)])))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.sequenceSpread (.listLiteral [.emptySequence])))])])
 #guard obs case_collectingStacked__l_e == "ok raw=L[] n=1"
 
 -- collectingStacked__l_p12: F(*a) = a \n F([(1, 2)]**)
@@ -11401,7 +11400,7 @@ def case_collectingStacked__pl1 : Expr :=
 
 -- captureStacked__e: x = (()**) \n x
 def case_captureStacked__e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.emptySequence 0)))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.emptySequence)))])])] [.resolve "x"])
 #guard obs case_captureStacked__e == "ok raw=S[] n=1"
 
 -- captureStacked__n0: x = (0**) \n x
@@ -11431,7 +11430,7 @@ def case_captureStacked__pbt : Expr :=
 
 -- captureStacked__pbt_e: x = ((true, ())**) \n x
 def case_captureStacked__pbt_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.boolLiteral true, (.emptySequence 0)])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.boolLiteral true, .emptySequence])))])])] [.resolve "x"])
 #guard obs case_captureStacked__pbt_e == "ok raw=S[true, S[]] n=1"
 
 -- captureStacked__pbt_1: x = ((true, 1)**) \n x
@@ -11471,17 +11470,17 @@ def case_captureStacked__p123 : Expr :=
 
 -- captureStacked__pee: x = (((), ())**) \n x
 def case_captureStacked__pee : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), (.emptySequence 0)])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, .emptySequence])))])])] [.resolve "x"])
 #guard obs case_captureStacked__pee == "ok raw=S[S[], S[]] n=1"
 
 -- captureStacked__pe1: x = (((), 1)**) \n x
 def case_captureStacked__pe1 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), .num 1])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, .num 1])))])])] [.resolve "x"])
 #guard obs case_captureStacked__pe1 == "ok raw=S[S[], 1] n=1"
 
 -- captureStacked__p1e: x = ((1, ())**) \n x
 def case_captureStacked__p1e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.num 1, (.emptySequence 0)])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.num 1, .emptySequence])))])])] [.resolve "x"])
 #guard obs case_captureStacked__p1e == "ok raw=S[1, S[]] n=1"
 
 -- captureStacked__p12_3: x = (((1, 2), 3)**) \n x
@@ -11496,22 +11495,22 @@ def case_captureStacked__p12_34 : Expr :=
 
 -- captureStacked__pe_12: x = (((), (1, 2))**) \n x
 def case_captureStacked__pe_12 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.emptySequence 0), (.capture [.num 1, .num 2])])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [.emptySequence, (.capture [.num 1, .num 2])])))])])] [.resolve "x"])
 #guard obs case_captureStacked__pe_12 == "ok raw=S[S[], S[1, 2]] n=1"
 
 -- captureStacked__ppe1_2: x = ((((), 1), 2)**) \n x
 def case_captureStacked__ppe1_2 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.capture [(.emptySequence 0), .num 1]), .num 2])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.emptySequence, .num 1]), .num 2])))])])] [.resolve "x"])
 #guard obs case_captureStacked__ppe1_2 == "ok raw=S[S[S[], 1], 2] n=1"
 
 -- captureStacked__p12_e: x = (((1, 2), ())**) \n x
 def case_captureStacked__p12_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.capture [(.capture [.num 1, .num 2]), .emptySequence])))])])] [.resolve "x"])
 #guard obs case_captureStacked__p12_e == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- captureStacked__ppe: x = ((())**) \n x
 def case_captureStacked__ppe : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.emptySequence 0)))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.emptySequence)))])])] [.resolve "x"])
 #guard obs case_captureStacked__ppe == "ok raw=S[] n=1"
 
 -- captureStacked__pp1: x = (((1))**) \n x
@@ -11551,7 +11550,7 @@ def case_captureStacked__lle : Expr :=
 
 -- captureStacked__l_e: x = ([()]**) \n x
 def case_captureStacked__l_e : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.listLiteral [(.emptySequence 0)])))])])] [.resolve "x"])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.listLiteral [.emptySequence])))])])] [.resolve "x"])
 #guard obs case_captureStacked__l_e == "ok raw=S[] n=1"
 
 -- captureStacked__l_p12: x = ([(1, 2)]**) \n x
@@ -11686,7 +11685,7 @@ def case_special__skipToOnePair : Expr :=
 
 -- special__distinctEmpties: distinct((), ())
 def case_special__distinctEmpties : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.emptySequence 0), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [.emptySequence, .emptySequence])])
 #guard obs case_special__distinctEmpties == "err arity"
 
 #guard errorObs case_special__distinctEmpties == .matched (some { kind := "arity", names := [], counts := [1, 2] })
@@ -11698,7 +11697,7 @@ def case_special__distinctPairsToOne : Expr :=
 #guard errorObs case_special__distinctPairsToOne == .matched (some { kind := "arity", names := [], counts := [1, 2] })
 -- special__takeEmpties: take((), (), 2)
 def case_special__takeEmpties : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.emptySequence 0), (.emptySequence 0), .num 2])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [.emptySequence, .emptySequence, .num 2])])
 #guard obs case_special__takeEmpties == "err arity"
 
 #guard errorObs case_special__takeEmpties == .matched (some { kind := "arity", names := [], counts := [2, 3] })
@@ -11746,7 +11745,7 @@ def case_special__orderSingle : Expr :=
 
 -- special__orderEmpty: order(())
 def case_special__orderEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.emptySequence])])
 #guard obs case_special__orderEmpty == "ok raw=L[] n=1"
 
 -- special__atomsNested: atoms(((1, 2), (3, 4)))
@@ -11756,78 +11755,109 @@ def case_special__atomsNested : Expr :=
 
 -- special__emptyOpGreater: () > 1
 def case_special__emptyOpGreater : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence 0) [{ op := .gt, operand := (.num 1) }])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .gt, operand := (.num 1) }])])
 #guard obs case_special__emptyOpGreater == "err type"
 
 -- special__emptyOpPlus: () + 1
 def case_special__emptyOpPlus : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence 0) (.num 1))])
+  .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.num 1))])
 #guard obs case_special__emptyOpPlus == "err type"
 
 -- special__emptyOpPlusRight: 1 + ()
 def case_special__emptyOpPlusRight : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .add (.num 1) (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.binary .add (.num 1) (.emptySequence))])
 #guard obs case_special__emptyOpPlusRight == "err type"
 
 -- special__emptyOpDivRight: 10 / ()
 def case_special__emptyOpDivRight : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .div (.num 10) (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.binary .div (.num 10) (.emptySequence))])
 #guard obs case_special__emptyOpDivRight == "err type"
 
 -- special__emptyOpAnd: () and 7
 def case_special__emptyOpAnd : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .and (.emptySequence 0) (.num 7))])
+  .algorithmExpr (alg [] [] [] [(.binary .and (.emptySequence) (.num 7))])
 #guard obs case_special__emptyOpAnd == "err type"
 
 -- special__emptyOpString: () + 'text'
 def case_special__emptyOpString : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence 0) (.stringLiteral "text"))])
+  .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.stringLiteral "text"))])
 #guard obs case_special__emptyOpString == "err type"
 
 -- special__emptyOpBoth: () + ()
 def case_special__emptyOpBoth : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence 0) (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.emptySequence))])
 #guard obs case_special__emptyOpBoth == "err type"
 
 -- special__emptyUnaryMinus: -()
 def case_special__emptyUnaryMinus : Expr :=
-  .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence))])
 #guard obs case_special__emptyUnaryMinus == "err type"
 
 -- special__emptyUnaryNot: not ()
 def case_special__emptyUnaryNot : Expr :=
-  .algorithmExpr (alg [] [] [] [(.unary .not (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.unary .not (.emptySequence))])
 #guard obs case_special__emptyUnaryNot == "err type"
 
 -- special__emptyEqEmpty: () == ()
 def case_special__emptyEqEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence 0) [{ op := .eq, operand := (.emptySequence 0) }])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }])])
 #guard obs case_special__emptyEqEmpty == "ok raw=true n=1"
 
 -- special__emptyEqNestedEmpty: () == (())
 def case_special__emptyEqNestedEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence 0) [{ op := .eq, operand := (.emptySequence 0) }])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }])])
 #guard obs case_special__emptyEqNestedEmpty == "ok raw=true n=1"
 
 -- special__emptyNeNestedEmpty: () != (())
 def case_special__emptyNeNestedEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence 0) [{ op := .ne, operand := (.emptySequence 0) }])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .ne, operand := (.emptySequence) }])])
 #guard obs case_special__emptyNeNestedEmpty == "ok raw=false n=1"
 
 -- special__propBodyEmptySlot: P = (), 99 \n P
 def case_special__propBodyEmptySlot : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.emptySequence 0), .num 99])] [.resolve "P"])
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.emptySequence, .num 99])] [.resolve "P"])
 #guard obs case_special__propBodyEmptySlot == "ok raw=S[S[], 99] n=1"
 
 -- special__rootEmptySlots: (), 99
 def case_special__rootEmptySlots : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0), .num 99])
+  .algorithmExpr (alg [] [] [] [.emptySequence, .num 99])
 #guard obs case_special__rootEmptySlots == "ok raw=S[S[], 99] n=2"
 
 -- special__seqOfSpreadEmpty: ((()*), 1)
 def case_special__seqOfSpreadEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.sequenceSpread (.emptySequence 0))]), .num 1])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [(.sequenceSpread (.emptySequence))]), .num 1])])
 #guard obs case_special__seqOfSpreadEmpty == "ok raw=S[S[], 1] n=1"
+
+-- special__seqSpreadLoneList: ([[7]]*, 3)
+def case_special__seqSpreadLoneList : Expr :=
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [(.listLiteral [.num 7])])), .num 3])])
+#guard obs case_special__seqSpreadLoneList == "ok raw=S[L[7], 3] n=1"
+
+-- special__seqSpreadStackedLoneList: ([[[7]]]**, 3)
+def case_special__seqSpreadStackedLoneList : Expr :=
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.sequenceSpread (.listLiteral [(.listLiteral [(.listLiteral [.num 7])])]))), .num 3])])
+#guard obs case_special__seqSpreadStackedLoneList == "ok raw=S[L[7], 3] n=1"
+
+-- special__seqSpreadMissingOutput: ({A = 1}*, 3)
+def case_special__seqSpreadMissingOutput : Expr :=
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1])] []))), .num 3])])
+#guard obs case_special__seqSpreadMissingOutput == "err spreadMissingOutput"
+
+#guard errorObs case_special__seqSpreadMissingOutput == .matched (some { kind := "spreadMissingOutput", names := [], counts := [] })
+-- special__sharedEntryOpenedNameFirst: open Lib \n Lib = { public X = tick() } \n X, Lib.X, X, tick()
+def case_special__sharedEntryOpenedNameFirst : Expr :=
+  .algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [(.call (.resolve "tick") [])])] [])] [.resolve "X", (.dotCall (.resolve "Lib") "X" none), .resolve "X", (.call (.resolve "tick") [])])
+#guard obs case_special__sharedEntryOpenedNameFirst == "ok raw=S[1, 1, 1, 2] n=4"
+
+-- special__sharedEntryMemberPathFirst: open Lib \n Lib = { public X = tick() } \n Lib.X, X, Lib.X, tick()
+def case_special__sharedEntryMemberPathFirst : Expr :=
+  .algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [(.call (.resolve "tick") [])])] [])] [(.dotCall (.resolve "Lib") "X" none), .resolve "X", (.dotCall (.resolve "Lib") "X" none), (.call (.resolve "tick") [])])
+#guard obs case_special__sharedEntryMemberPathFirst == "ok raw=S[1, 1, 1, 2] n=4"
+
+-- special__sharedEntryExplicitCallBetweenReads: A = tick() \n A, A(), A
+def case_special__sharedEntryExplicitCallBetweenReads : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A", (.call (.resolve "A") []), .resolve "A"])
+#guard obs case_special__sharedEntryExplicitCallBetweenReads == "ok raw=S[1, 2, 1] n=3"
 
 -- special__indexPairInSeq: x = ((1, 2), (3, 4)) \n (x[0], 99)
 def case_special__indexPairInSeq : Expr :=
@@ -11836,7 +11866,7 @@ def case_special__indexPairInSeq : Expr :=
 
 -- special__indexEmptyItemRoot: x = ((), ()) \n x[0]
 def case_special__indexEmptyItemRoot : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_special__indexEmptyItemRoot == "ok raw=S[] n=1"
 
 -- special__indexCapturedEq: x = ((1, 2), (3, 4)) \n y = x[0] \n y == (1, 2)
@@ -11883,7 +11913,7 @@ def case_special__mixedSingleGrouped : Expr :=
 #guard errorObs case_special__mixedSingleGrouped == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- special__sumEmpty: sum(())
 def case_special__sumEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [.emptySequence])])
 #guard obs case_special__sumEmpty == "ok raw=0 n=1"
 
 -- special__spreadWithSiblingSeqLiteral: x = (1, 2) \n (x*, 99)
@@ -11893,7 +11923,7 @@ def case_special__spreadWithSiblingSeqLiteral : Expr :=
 
 -- special__spreadEmptyBetween: (1*, (), 2*)
 def case_special__spreadEmptyBetween : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.num 1)), (.emptySequence 0), (.sequenceSpread (.num 2))])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.num 1)), .emptySequence, (.sequenceSpread (.num 2))])])
 #guard obs case_special__spreadEmptyBetween == "ok raw=S[1, S[], 2] n=1"
 
 -- special__rootSpreadExtra: A = (1, 2) \n A*, 99
@@ -12155,7 +12185,7 @@ def case_special__listEmptyListSpreadBetween : Expr :=
 
 -- special__listEmptySeqSpreadBetween: [1, ()*, 2]
 def case_special__listEmptySeqSpreadBetween : Expr :=
-  .algorithmExpr (alg [] [] [] [(.listLiteral [.num 1, (.sequenceSpread (.emptySequence 0)), .num 2])])
+  .algorithmExpr (alg [] [] [] [(.listLiteral [.num 1, (.sequenceSpread (.emptySequence)), .num 2])])
 #guard obs case_special__listEmptySeqSpreadBetween == "ok raw=L[1, 2] n=1"
 
 -- special__listNeSeq: [1, 2] == (1, 2)
@@ -12165,7 +12195,7 @@ def case_special__listNeSeq : Expr :=
 
 -- special__listEmptyNeEmptySeq: [] == ()
 def case_special__listEmptyNeEmptySeq : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.listLiteral []) [{ op := .eq, operand := (.emptySequence 0) }])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.listLiteral []) [{ op := .eq, operand := (.emptySequence) }])])
 #guard obs case_special__listEmptyNeEmptySeq == "ok raw=false n=1"
 
 -- special__listSingletonNeItem: [7] == 7
@@ -12401,7 +12431,7 @@ def case_special__minScalar : Expr :=
 
 -- special__minEmpty: min(())
 def case_special__minEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [.emptySequence])])
 #guard obs case_special__minEmpty == "err illegalInEval"
 
 -- special__minNestedItem: min(((1, 2), 3))
@@ -12426,7 +12456,7 @@ def case_special__maxList : Expr :=
 
 -- special__maxEmpty: max(())
 def case_special__maxEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "max") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "max") [.emptySequence])])
 #guard obs case_special__maxEmpty == "err illegalInEval"
 
 -- special__maxDot: x = 3, 1, 2 \n x.max
@@ -12451,12 +12481,12 @@ def case_special__firstListElementStaysExact : Expr :=
 
 -- special__firstEmptyItem: first(((), 1))
 def case_special__firstEmptyItem : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.capture [(.emptySequence 0), .num 1])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_special__firstEmptyItem == "ok raw=S[] n=1"
 
 -- special__firstEmpty: first(())
 def case_special__firstEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [.emptySequence])])
 #guard obs case_special__firstEmpty == "err index"
 
 #guard errorObs case_special__firstEmpty == .matched (some { kind := "index", names := [], counts := [] })
@@ -12477,7 +12507,7 @@ def case_special__lastListElementStaysExact : Expr :=
 
 -- special__lastEmpty: last(())
 def case_special__lastEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "last") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "last") [.emptySequence])])
 #guard obs case_special__lastEmpty == "err index"
 
 #guard errorObs case_special__lastEmpty == .matched (some { kind := "index", names := [], counts := [] })
@@ -12503,7 +12533,7 @@ def case_special__orderDescScalar : Expr :=
 
 -- special__orderDescEmpty: orderDesc(())
 def case_special__orderDescEmpty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "orderDesc") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "orderDesc") [.emptySequence])])
 #guard obs case_special__orderDescEmpty == "ok raw=L[] n=1"
 
 -- special__orderDescString: orderDesc(('b', 'a'))
@@ -12533,12 +12563,12 @@ def case_special__whileTwoSlotState : Expr :=
 
 -- special__whileEmptyInitialState: S(a) = a, 0 \n while(S(()))
 def case_special__whileEmptyInitialState : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", .num 0])] [(.call (.resolve "while") [(.call (.resolve "S") [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", .num 0])] [(.call (.resolve "while") [(.call (.resolve "S") [.emptySequence])])])
 #guard obs case_special__whileEmptyInitialState == "err type"
 
 -- special__whileNonNumericContinuation: S(a) = a, () \n while(S(1))
 def case_special__whileNonNumericContinuation : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", (.emptySequence 0)])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 1])])])
+  .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", .emptySequence])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 1])])])
 #guard obs case_special__whileNonNumericContinuation == "err type"
 
 -- special__whileDot: S(a) = a - 1, a > 1 \n S(3).while
@@ -12563,7 +12593,7 @@ def case_special__loopResultSpreadOpensIt : Expr :=
 
 -- special__loopZeroSlotResult: Drop(*xs) = { ()* } \n repeat(Drop(5), 1), repeat(Drop(5), 1)*, 9
 def case_special__loopZeroSlotResult : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Drop" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.sequenceSpread (.emptySequence 0))])] [(.call (.resolve "repeat") [(.call (.resolve "Drop") [.num 5]), .num 1]), (.sequenceSpread (.call (.resolve "repeat") [(.call (.resolve "Drop") [.num 5]), .num 1])), .num 9])
+  .algorithmExpr (alg [] [] [privateProp "Drop" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.sequenceSpread (.emptySequence))])] [(.call (.resolve "repeat") [(.call (.resolve "Drop") [.num 5]), .num 1]), (.sequenceSpread (.call (.resolve "repeat") [(.call (.resolve "Drop") [.num 5]), .num 1])), .num 9])
 #guard obs case_special__loopZeroSlotResult == "ok raw=S[S[], 9] n=2"
 
 -- special__repeatedNameStepSpreadRowIsTwoSlots: Dup(x, x) = { (x + 1, x + 1)* } \n Dup(1, 1).repeat(2)
@@ -12663,7 +12693,7 @@ def case_special__loopStepBuiltinCollectionNextArity : Expr :=
 #guard errorObs case_special__loopStepBuiltinCollectionNextArity == .matched (some { kind := "arity", names := [], counts := [2, 1] })
 -- special__loopStepBuiltinEmptyResultIsTheFlag: while(first([()]))
 def case_special__loopStepBuiltinEmptyResultIsTheFlag : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "first") [(.listLiteral [(.emptySequence 0)])])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "first") [(.listLiteral [.emptySequence])])])])
 #guard obs case_special__loopStepBuiltinEmptyResultIsTheFlag == "err type"
 
 -- special__loopStepBuiltinLazyIf: repeat(if(false, 1 / 0, 2), 1)
@@ -12765,7 +12795,7 @@ def case_special__containsListItem : Expr :=
 
 -- special__containsEmptyItem: contains(((), 1), ())
 def case_special__containsEmptyItem : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.capture [(.emptySequence 0), .num 1]), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.capture [.emptySequence, .num 1]), .emptySequence])])
 #guard obs case_special__containsEmptyItem == "ok raw=true n=1"
 
 -- special__containsScalarCollection: contains(7, 7)
@@ -13211,7 +13241,7 @@ def case_special__aliasKeepsListPatternRejection : Expr :=
 
 -- special__aliasKeepsBinderlessSignature: E((), []) = 1 \n A = E \n A((), [])
 def case_special__aliasKeepsBinderlessSignature : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "E")), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "A") [(.emptySequence 0), (.listLiteral [])])])
+  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "E")), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "A") [.emptySequence, (.listLiteral [])])])
 #guard obs case_special__aliasKeepsBinderlessSignature == "ok raw=1 n=1"
 
 -- special__aliasOfCollectorKeepsSignature: C(*xs) = xs \n A = C \n A(1, 2)
@@ -13603,7 +13633,7 @@ def case_special__huntGenFaultsAF0004 : Expr :=
 #guard errorObs (withRootRows case_special__huntGenFaultsAF0004 [["Nope"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["Nope"], counts := [] })
 -- special__huntGenFaultsAF0005: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n [tick(), 20][[1, 2][5], first(())]
 def case_special__huntGenFaultsAF0005 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.index (.listLiteral [(.call (.resolve "tick") []), .num 20]) [(.index (.listLiteral [.num 1, .num 2]) [.num 5]), (.call (.resolve "first") [(.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.index (.listLiteral [(.call (.resolve "tick") []), .num 20]) [(.index (.listLiteral [.num 1, .num 2]) [.num 5]), (.call (.resolve "first") [.emptySequence])])])
 #guard obs case_special__huntGenFaultsAF0005 == "err index"
 
 #guard errorObs case_special__huntGenFaultsAF0005 == .matched (some { kind := "index", names := [], counts := [] })
@@ -13670,7 +13700,7 @@ def case_special__huntGenFaultsAF0016 : Expr :=
 #guard errorObs case_special__huntGenFaultsAF0016 == .matched (some { kind := "arity", names := [], counts := [2, 3] })
 -- special__huntGenFaultsAF0017: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n Id(1, 2) + first(())
 def case_special__huntGenFaultsAF0017 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.binary .add (.call (.resolve "Id") [.num 1, .num 2]) (.call (.resolve "first") [(.emptySequence 0)]))])
+  .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.binary .add (.call (.resolve "Id") [.num 1, .num 2]) (.call (.resolve "first") [.emptySequence]))])
 #guard obs case_special__huntGenFaultsAF0017 == "err arity"
 
 #guard errorObs case_special__huntGenFaultsAF0017 == .matched (some { kind := "arity", names := [], counts := [1, 2] })
@@ -13803,12 +13833,12 @@ def case_special__huntGenEqAQ0002 : Expr :=
 
 -- special__huntGenEqAQ0003: Same(x, x) = 1 \n P0 = [false, []] \n P1 = (P0, -1, true) \n P2 = (P0, P0, P0) \n P3 = P1 \n P4 = P0 \n P5 = ((), P2, 'a') \n P6 = [P0, P1, P1] \n P7 = (P3, P0, false, P1) \n [P6, P4] != [P4, P6], P4 == P5
 def case_special__huntGenEqAQ0003 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.listLiteral [.boolLiteral false, (.listLiteral [])])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", (.unary .minus (.num 1)), .boolLiteral true])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P3" (.alias none [] [] (.resolve "P1")), privateProp "P4" (.alias none [] [] (.resolve "P0")), privateProp "P5" (alg [] [] [] [(.capture [(.emptySequence 0), .resolve "P2", .stringLiteral "a"])]), privateProp "P6" (alg [] [] [] [(.listLiteral [.resolve "P0", .resolve "P1", .resolve "P1"])]), privateProp "P7" (alg [] [] [] [(.capture [.resolve "P3", .resolve "P0", .boolLiteral false, .resolve "P1"])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P6", .resolve "P4"]) [{ op := .ne, operand := (.listLiteral [.resolve "P4", .resolve "P6"]) }]), (.comparison (.resolve "P4") [{ op := .eq, operand := (.resolve "P5") }])])
+  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.listLiteral [.boolLiteral false, (.listLiteral [])])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", (.unary .minus (.num 1)), .boolLiteral true])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P3" (.alias none [] [] (.resolve "P1")), privateProp "P4" (.alias none [] [] (.resolve "P0")), privateProp "P5" (alg [] [] [] [(.capture [.emptySequence, .resolve "P2", .stringLiteral "a"])]), privateProp "P6" (alg [] [] [] [(.listLiteral [.resolve "P0", .resolve "P1", .resolve "P1"])]), privateProp "P7" (alg [] [] [] [(.capture [.resolve "P3", .resolve "P0", .boolLiteral false, .resolve "P1"])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P6", .resolve "P4"]) [{ op := .ne, operand := (.listLiteral [.resolve "P4", .resolve "P6"]) }]), (.comparison (.resolve "P4") [{ op := .eq, operand := (.resolve "P5") }])])
 #guard obs case_special__huntGenEqAQ0003 == "ok raw=S[true, false] n=2"
 
 -- special__huntGenEqAQ0004: Same(x, x) = 1 \n P0 = (1, 2, ()) \n P1 = (P0, 2, P0) \n P2 = (P1, [], P0) \n P3 = P0 \n P4 = [1] \n [P4, P3] != [P3, P4], P2 == P4, P3 == P2, contains([P3, P3, P1, P2], P0)
 def case_special__huntGenEqAQ0004 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.num 1, .num 2, (.emptySequence 0)])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", .num 2, .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P1", (.listLiteral []), .resolve "P0"])]), privateProp "P3" (.alias none [] [] (.resolve "P0")), privateProp "P4" (alg [] [] [] [(.listLiteral [.num 1])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P4", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P4"]) }]), (.comparison (.resolve "P2") [{ op := .eq, operand := (.resolve "P4") }]), (.comparison (.resolve "P3") [{ op := .eq, operand := (.resolve "P2") }]), (.call (.resolve "contains") [(.listLiteral [.resolve "P3", .resolve "P3", .resolve "P1", .resolve "P2"]), .resolve "P0"])])
+  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.num 1, .num 2, .emptySequence])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", .num 2, .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P1", (.listLiteral []), .resolve "P0"])]), privateProp "P3" (.alias none [] [] (.resolve "P0")), privateProp "P4" (alg [] [] [] [(.listLiteral [.num 1])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P4", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P4"]) }]), (.comparison (.resolve "P2") [{ op := .eq, operand := (.resolve "P4") }]), (.comparison (.resolve "P3") [{ op := .eq, operand := (.resolve "P2") }]), (.call (.resolve "contains") [(.listLiteral [.resolve "P3", .resolve "P3", .resolve "P1", .resolve "P2"]), .resolve "P0"])])
 #guard obs case_special__huntGenEqAQ0004 == "ok raw=S[true, false, false, true] n=4"
 
 -- special__huntGenEqAQ0005: Same(x, x) = 1 \n P0 = [-1, false, true, []] \n P1 = 1 \n P2 = P1 \n P3 = 'b' \n P4 = [P0, P1] \n P3 == P4, distinct([P2, P3]).count
@@ -13833,17 +13863,17 @@ def case_special__huntGenEqAQ0008 : Expr :=
 
 -- special__huntGenEqAQ0009: Same(x, x) = 1 \n P0 = ('b', 'a', (), 2) \n P1 = (P0, P0, P0) \n P2 = (P1, P1, P0, 1) \n P3 = [[]] \n P4 = [P3] \n P5 = [0, P1, false, P0] \n P6 = (-1, true) \n P7 = [] \n P8 = [] \n [P2, P0] != [P0, P2], P5 == P1, contains([P1, P4, P5], P2), Same(P2, P5), contains([P8], P0)
 def case_special__huntGenEqAQ0009 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.stringLiteral "b", .stringLiteral "a", (.emptySequence 0), .num 2])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P1", .resolve "P1", .resolve "P0", .num 1])]), privateProp "P3" (alg [] [] [] [(.listLiteral [(.listLiteral [])])]), privateProp "P4" (alg [] [] [] [(.listLiteral [.resolve "P3"])]), privateProp "P5" (alg [] [] [] [(.listLiteral [.num 0, .resolve "P1", .boolLiteral false, .resolve "P0"])]), privateProp "P6" (alg [] [] [] [(.capture [(.unary .minus (.num 1)), .boolLiteral true])]), privateProp "P7" (alg [] [] [] [(.listLiteral [])]), privateProp "P8" (alg [] [] [] [(.listLiteral [])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P2", .resolve "P0"]) [{ op := .ne, operand := (.listLiteral [.resolve "P0", .resolve "P2"]) }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P1") }]), (.call (.resolve "contains") [(.listLiteral [.resolve "P1", .resolve "P4", .resolve "P5"]), .resolve "P2"]), (.call (.resolve "Same") [.resolve "P2", .resolve "P5"]), (.call (.resolve "contains") [(.listLiteral [.resolve "P8"]), .resolve "P0"])])
+  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.stringLiteral "b", .stringLiteral "a", .emptySequence, .num 2])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P1", .resolve "P1", .resolve "P0", .num 1])]), privateProp "P3" (alg [] [] [] [(.listLiteral [(.listLiteral [])])]), privateProp "P4" (alg [] [] [] [(.listLiteral [.resolve "P3"])]), privateProp "P5" (alg [] [] [] [(.listLiteral [.num 0, .resolve "P1", .boolLiteral false, .resolve "P0"])]), privateProp "P6" (alg [] [] [] [(.capture [(.unary .minus (.num 1)), .boolLiteral true])]), privateProp "P7" (alg [] [] [] [(.listLiteral [])]), privateProp "P8" (alg [] [] [] [(.listLiteral [])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P2", .resolve "P0"]) [{ op := .ne, operand := (.listLiteral [.resolve "P0", .resolve "P2"]) }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P1") }]), (.call (.resolve "contains") [(.listLiteral [.resolve "P1", .resolve "P4", .resolve "P5"]), .resolve "P2"]), (.call (.resolve "Same") [.resolve "P2", .resolve "P5"]), (.call (.resolve "contains") [(.listLiteral [.resolve "P8"]), .resolve "P0"])])
 #guard obs case_special__huntGenEqAQ0009 == "err type"
 
 -- special__huntGenEqAQ0010: Same(x, x) = 1 \n P0 = ((), 'a', 'b') \n P1 = ['b', P0, P0, P0] \n P2 = [P1] \n P3 = P0 \n P4 = P0 \n P5 = [1, P2, P3, P1] \n P6 = 1 \n [P0, P3] != [P3, P0], [P6, P4] != [P4, P6], P6 == P5, P4 == P3, distinct([P3, P5]).count
 def case_special__huntGenEqAQ0010 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [(.emptySequence 0), .stringLiteral "a", .stringLiteral "b"])]), privateProp "P1" (alg [] [] [] [(.listLiteral [.stringLiteral "b", .resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P1"])]), privateProp "P3" (.alias none [] [] (.resolve "P0")), privateProp "P4" (.alias none [] [] (.resolve "P0")), privateProp "P5" (alg [] [] [] [(.listLiteral [.num 1, .resolve "P2", .resolve "P3", .resolve "P1"])]), privateProp "P6" (alg [] [] [] [.num 1]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P0", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P0"]) }]), (.comparison (.listLiteral [.resolve "P6", .resolve "P4"]) [{ op := .ne, operand := (.listLiteral [.resolve "P4", .resolve "P6"]) }]), (.comparison (.resolve "P6") [{ op := .eq, operand := (.resolve "P5") }]), (.comparison (.resolve "P4") [{ op := .eq, operand := (.resolve "P3") }]), (.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P3", .resolve "P5"])]) "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.emptySequence, .stringLiteral "a", .stringLiteral "b"])]), privateProp "P1" (alg [] [] [] [(.listLiteral [.stringLiteral "b", .resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P1"])]), privateProp "P3" (.alias none [] [] (.resolve "P0")), privateProp "P4" (.alias none [] [] (.resolve "P0")), privateProp "P5" (alg [] [] [] [(.listLiteral [.num 1, .resolve "P2", .resolve "P3", .resolve "P1"])]), privateProp "P6" (alg [] [] [] [.num 1]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P0", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P0"]) }]), (.comparison (.listLiteral [.resolve "P6", .resolve "P4"]) [{ op := .ne, operand := (.listLiteral [.resolve "P4", .resolve "P6"]) }]), (.comparison (.resolve "P6") [{ op := .eq, operand := (.resolve "P5") }]), (.comparison (.resolve "P4") [{ op := .eq, operand := (.resolve "P3") }]), (.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P3", .resolve "P5"])]) "count" none)])
 #guard obs case_special__huntGenEqAQ0010 == "ok raw=S[false, true, false, true, 2] n=5"
 
 -- special__huntGenEqAQ0011: Same(x, x) = 1 \n P0 = 1 \n P1 = P0 \n P2 = [P0, P0] \n P3 = [()] \n P4 = [P2, P3, 1] \n P5 = [P3, P1, 2] \n distinct([P2, P0, P0, P5, P5]).count, contains([P1, P4, P5, P3, P5], P5), [P5, P3] != [P3, P5], P0 == P4
 def case_special__huntGenEqAQ0011 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [.num 1]), privateProp "P1" (.alias none [] [] (.resolve "P0")), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P0", .resolve "P0"])]), privateProp "P3" (alg [] [] [] [(.listLiteral [(.emptySequence 0)])]), privateProp "P4" (alg [] [] [] [(.listLiteral [.resolve "P2", .resolve "P3", .num 1])]), privateProp "P5" (alg [] [] [] [(.listLiteral [.resolve "P3", .resolve "P1", .num 2])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P2", .resolve "P0", .resolve "P0", .resolve "P5", .resolve "P5"])]) "count" none), (.call (.resolve "contains") [(.listLiteral [.resolve "P1", .resolve "P4", .resolve "P5", .resolve "P3", .resolve "P5"]), .resolve "P5"]), (.comparison (.listLiteral [.resolve "P5", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P5"]) }]), (.comparison (.resolve "P0") [{ op := .eq, operand := (.resolve "P4") }])])
+  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [.num 1]), privateProp "P1" (.alias none [] [] (.resolve "P0")), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P0", .resolve "P0"])]), privateProp "P3" (alg [] [] [] [(.listLiteral [.emptySequence])]), privateProp "P4" (alg [] [] [] [(.listLiteral [.resolve "P2", .resolve "P3", .num 1])]), privateProp "P5" (alg [] [] [] [(.listLiteral [.resolve "P3", .resolve "P1", .num 2])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P2", .resolve "P0", .resolve "P0", .resolve "P5", .resolve "P5"])]) "count" none), (.call (.resolve "contains") [(.listLiteral [.resolve "P1", .resolve "P4", .resolve "P5", .resolve "P3", .resolve "P5"]), .resolve "P5"]), (.comparison (.listLiteral [.resolve "P5", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P5"]) }]), (.comparison (.resolve "P0") [{ op := .eq, operand := (.resolve "P4") }])])
 #guard obs case_special__huntGenEqAQ0011 == "ok raw=S[3, true, true, false] n=4"
 
 -- special__huntGenEqAQ0012: Same(x, x) = 1 \n P0 = 'b' \n P1 = P0 \n P2 = [P1] \n P1 == P2, distinct([P1, P0, P1, P2, P0]).count, Same(P2, P0), contains([P2, P0, P0, P0], P0)
@@ -13858,7 +13888,7 @@ def case_special__huntGenEqAQ0013 : Expr :=
 
 -- special__huntGenEqAQ0014: Same(x, x) = 1 \n P0 = [false] \n P1 = P0 \n P2 = (P0, 'b') \n P3 = ['a', P0] \n P4 = ('a', -1, P3, 'a') \n P5 = (false, 'a') \n P6 = (P3, P4, ()) \n [P6, P1] != [P1, P6], P1 == P1, P5 == P2, P5 == P0
 def case_special__huntGenEqAQ0014 : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.listLiteral [.boolLiteral false])]), privateProp "P1" (.alias none [] [] (.resolve "P0")), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P0", .stringLiteral "b"])]), privateProp "P3" (alg [] [] [] [(.listLiteral [.stringLiteral "a", .resolve "P0"])]), privateProp "P4" (alg [] [] [] [(.capture [.stringLiteral "a", (.unary .minus (.num 1)), .resolve "P3", .stringLiteral "a"])]), privateProp "P5" (alg [] [] [] [(.capture [.boolLiteral false, .stringLiteral "a"])]), privateProp "P6" (alg [] [] [] [(.capture [.resolve "P3", .resolve "P4", (.emptySequence 0)])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P6", .resolve "P1"]) [{ op := .ne, operand := (.listLiteral [.resolve "P1", .resolve "P6"]) }]), (.comparison (.resolve "P1") [{ op := .eq, operand := (.resolve "P1") }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P2") }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P0") }])])
+  .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.listLiteral [.boolLiteral false])]), privateProp "P1" (.alias none [] [] (.resolve "P0")), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P0", .stringLiteral "b"])]), privateProp "P3" (alg [] [] [] [(.listLiteral [.stringLiteral "a", .resolve "P0"])]), privateProp "P4" (alg [] [] [] [(.capture [.stringLiteral "a", (.unary .minus (.num 1)), .resolve "P3", .stringLiteral "a"])]), privateProp "P5" (alg [] [] [] [(.capture [.boolLiteral false, .stringLiteral "a"])]), privateProp "P6" (alg [] [] [] [(.capture [.resolve "P3", .resolve "P4", .emptySequence])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P6", .resolve "P1"]) [{ op := .ne, operand := (.listLiteral [.resolve "P1", .resolve "P6"]) }]), (.comparison (.resolve "P1") [{ op := .eq, operand := (.resolve "P1") }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P2") }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P0") }])])
 #guard obs case_special__huntGenEqAQ0014 == "ok raw=S[true, true, false, false] n=4"
 
 -- special__huntGenExpoAX0000Pair: F(y) = { \n   K1(0) = map([1, 2], { x * 4 })[1] \n   K1(m) = m + 8 * 2 \n   H2(z) = z + 1 * [3, 9][0] \n   P3 = y + y \n   H4(z) = z + P3 \n   P5 = H2(P3 * y) + 0 \n   P3 + P5 + P5 \n } \n F(1), F(2)
@@ -14241,7 +14271,7 @@ def case_special__huntA5Select1S07ScalarOut : Expr :=
 #guard errorObs case_special__huntA5Select1S07ScalarOut == .matched (some { kind := "index", names := [], counts := [] })
 -- special__huntA6Spread1P01CollTable: Coll(*xs) = xs \n Coll(()), Coll((1, 2)), Coll((1, 2)*), (1, 2).Coll, Coll(), Coll([1, 2]), Coll([1, 2]*), Coll([(1, 2)]*), Coll([()]*), Coll((), 3)
 def case_special__huntA6Spread1P01CollTable : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.emptySequence 0)]), (.call (.resolve "Coll") [(.capture [.num 1, .num 2])]), (.call (.resolve "Coll") [(.sequenceSpread (.capture [.num 1, .num 2]))]), (.dotCall (.capture [.num 1, .num 2]) "Coll" none), (.call (.resolve "Coll") []), (.call (.resolve "Coll") [(.listLiteral [.num 1, .num 2])]), (.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))]), (.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [(.capture [.num 1, .num 2])]))]), (.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [(.emptySequence 0)]))]), (.call (.resolve "Coll") [(.emptySequence 0), .num 3])])
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [.emptySequence]), (.call (.resolve "Coll") [(.capture [.num 1, .num 2])]), (.call (.resolve "Coll") [(.sequenceSpread (.capture [.num 1, .num 2]))]), (.dotCall (.capture [.num 1, .num 2]) "Coll" none), (.call (.resolve "Coll") []), (.call (.resolve "Coll") [(.listLiteral [.num 1, .num 2])]), (.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))]), (.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [(.capture [.num 1, .num 2])]))]), (.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [.emptySequence]))]), (.call (.resolve "Coll") [.emptySequence, .num 3])])
 #guard obs case_special__huntA6Spread1P01CollTable == "ok raw=S[L[S[]], L[S[1, 2]], L[1, 2], L[S[1, 2]], L[], L[L[1, 2]], L[1, 2], L[S[1, 2]], L[S[]], L[S[], 3]] n=10"
 
 -- special__huntA6Spread1P02Cnt: Cnt(*xs) = xs.count \n Cnt((10, 7)), Cnt((10, 7)*)
@@ -14528,7 +14558,7 @@ def case_special__huntA12Builtins1B04MapTwoRows : Expr :=
 
 -- special__huntA12Builtins1B05MapEmptyRow: map([1, 2], { if(x > 0, (), ()) })
 def case_special__huntA12Builtins1B05MapEmptyRow : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }]), (.emptySequence 0), (.emptySequence 0)])]))])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }]), .emptySequence, .emptySequence])]))])])
 #guard obs case_special__huntA12Builtins1B05MapEmptyRow == "ok raw=L[S[], S[]] n=1"
 
 -- special__huntA12Builtins1B06FilterNonbool: filter([1, 2], { x })
@@ -14538,13 +14568,13 @@ def case_special__huntA12Builtins1B06FilterNonbool : Expr :=
 
 -- special__huntA12Edge2G01WhileEmptySpreadOnly: Step(n) = ()* \n Step(0).while
 def case_special__huntA12Edge2G01WhileEmptySpreadOnly : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.sequenceSpread (.emptySequence 0))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.sequenceSpread (.emptySequence))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
 #guard obs case_special__huntA12Edge2G01WhileEmptySpreadOnly == "err arity"
 
 #guard errorObs case_special__huntA12Edge2G01WhileEmptySpreadOnly == .matched (some { kind := "badArity", names := [], counts := [] })
 -- special__huntA12Edge2G02WhileEmptyRow: Step(n) = () \n Step(0).while
 def case_special__huntA12Edge2G02WhileEmptyRow : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.emptySequence 0)])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [.emptySequence])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
 #guard obs case_special__huntA12Edge2G02WhileEmptyRow == "err type"
 
 -- special__huntA12Edge2G03WhileListFlag: Step(n) = n + 1, [true] \n Step(0).while
@@ -14554,7 +14584,7 @@ def case_special__huntA12Edge2G03WhileListFlag : Expr :=
 
 -- special__huntA12Edge2G04RepeatZeroRowStep: Step(n) = ()* \n Step(0).repeat(1)
 def case_special__huntA12Edge2G04RepeatZeroRowStep : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.sequenceSpread (.emptySequence 0))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "repeat" (some [.num 1]))])
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.sequenceSpread (.emptySequence))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "repeat" (some [.num 1]))])
 #guard obs case_special__huntA12Edge2G04RepeatZeroRowStep == "ok raw=S[] n=1"
 
 -- special__huntA12Edge2G05RepeatEmptyState: Z(*xs) = xs.count \n Z().repeat(2)
@@ -14660,7 +14690,7 @@ def case_special__huntA14Open1O09OpenPrivateNotProvided : Expr :=
 #guard obs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == "err unresolvedImplicitParams"
 
 #guard errorObs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["X"], counts := [] })
--- 2805 differential cases.
+-- 2811 differential cases.
 
 /--
 Machine-checked surface partition count: the id list is built by the same
@@ -16929,6 +16959,12 @@ def surfaceCaseIds : List String := [
   "special__propBodyEmptySlot",
   "special__rootEmptySlots",
   "special__seqOfSpreadEmpty",
+  "special__seqSpreadLoneList",
+  "special__seqSpreadStackedLoneList",
+  "special__seqSpreadMissingOutput",
+  "special__sharedEntryOpenedNameFirst",
+  "special__sharedEntryMemberPathFirst",
+  "special__sharedEntryExplicitCallBetweenReads",
   "special__indexPairInSeq",
   "special__indexEmptyItemRoot",
   "special__indexCapturedEq",
@@ -17474,7 +17510,7 @@ def surfaceCaseIds : List String := [
   "special__huntA14Open1O06CountUserCallable",
   "special__huntA14Open1O09OpenPrivateNotProvided"
 ]
-#guard surfaceCaseIds.length == 2805
+#guard surfaceCaseIds.length == 2811
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -17488,136 +17524,4 @@ def cachePilotCaseIds : List String := [
 ]
 #guard cachePilotCaseIds.length == 4
 
-/-!
-Direct internal-node cases: `Expr.sequenceConstruct` is an INTERNAL node —
-the surface parser never produces it and its value evaluation drops `()`
-leaves, unlike written parentheses. These cases pin that internal behavior
-against the C# evaluator's observations of the same hand-constructed ASTs
-(see dotnet/tests/KatLang.Tests/SequenceConstructContainmentTests.cs and
-SemanticExplorerCorpus.InternalNodeCases).
--/
--- internal__sc_e_1: SequenceConstruct[(), 1] drops the () leaf and singleton-collapses
-def case_internal__sc_e_1 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.emptySequence 0) (.num 1))])
-#guard obs case_internal__sc_e_1 == "ok raw=1 n=1"
-
--- internal__sc_1_e: SequenceConstruct[1, ()] drops the () leaf and singleton-collapses
-def case_internal__sc_1_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.num 1) (.emptySequence 0))])
-#guard obs case_internal__sc_1_e == "ok raw=1 n=1"
-
--- internal__sc_e_e: SequenceConstruct[(), ()] drops both () leaves to the empty sequence
-def case_internal__sc_e_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.emptySequence 0) (.emptySequence 0))])
-#guard obs case_internal__sc_e_e == "ok raw=S[] n=1"
-
--- internal__sc_p12_e: SequenceConstruct[(1,2), ()] drops () and collapses to the pair
-def case_internal__sc_p12_e : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.capture [.num 1, .num 2]) (.emptySequence 0))])
-#guard obs case_internal__sc_p12_e == "ok raw=S[1, 2] n=1"
-
--- internal__sc_e_p12: SequenceConstruct[(), (1,2)] drops () and collapses to the pair
-def case_internal__sc_e_p12 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.emptySequence 0) (.capture [.num 1, .num 2]))])
-#guard obs case_internal__sc_e_p12 == "ok raw=S[1, 2] n=1"
-
--- internal__sc_1_2: SequenceConstruct[1, 2] matches written (1, 2)
-def case_internal__sc_1_2 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.num 1) (.num 2))])
-#guard obs case_internal__sc_1_2 == "ok raw=S[1, 2] n=1"
-
--- internal__sc_p12_p34: SequenceConstruct of two pairs preserves nested structure
-def case_internal__sc_p12_p34 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.capture [.num 1, .num 2]) (.capture [.num 3, .num 4]))])
-#guard obs case_internal__sc_p12_p34 == "ok raw=S[S[1, 2], S[3, 4]] n=1"
-
--- internal__sc_spread_3: SequenceConstruct[(1,2)*, 3] splices the spread leaf
-def case_internal__sc_spread_3 : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.sequenceSpread (.capture [.num 1, .num 2])) (.num 3))])
-#guard obs case_internal__sc_spread_3 == "ok raw=S[1, 2, 3] n=1"
-
--- internal__sc_spread_lone_list: SequenceConstruct[[[7]]*, 3] keeps the lone list item whole
-def case_internal__sc_spread_lone_list : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.sequenceSpread (.listLiteral [(.listLiteral [.num 7])])) (.num 3))])
-#guard obs case_internal__sc_spread_lone_list == "ok raw=S[L[7], 3] n=1"
-
--- internal__sc_spread_lone_empty: SequenceConstruct[[()]*, 3] keeps the spread-produced () item
-def case_internal__sc_spread_lone_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.sequenceSpread (.listLiteral [(.emptySequence 0)])) (.num 3))])
-#guard obs case_internal__sc_spread_lone_empty == "ok raw=S[S[], 3] n=1"
-
--- internal__sc_spread_lone_pair: SequenceConstruct[[(1,2)]*, 3] keeps the lone pair item whole
-def case_internal__sc_spread_lone_pair : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.sequenceSpread (.listLiteral [(.capture [.num 1, .num 2])])) (.num 3))])
-#guard obs case_internal__sc_spread_lone_pair == "ok raw=S[S[1, 2], 3] n=1"
-
--- internal__sc_spread_stacked_lone: SequenceConstruct[[[[7]]]**, 3] opens one boundary per written star
-def case_internal__sc_spread_stacked_lone : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.sequenceSpread (.sequenceSpread (.listLiteral [(.listLiteral [(.listLiteral [.num 7])])]))) (.num 3))])
-#guard obs case_internal__sc_spread_stacked_lone == "ok raw=S[L[7], 3] n=1"
-
--- internal__sc_spread_missing_output: SequenceConstruct[{A = 1}*, 3] fails like the spread anywhere else
-def case_internal__sc_spread_missing_output : Expr :=
-  .algorithmExpr (alg [] [] [] [(.sequenceConstruct (.sequenceSpread (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1])] []))) (.num 3))])
-#guard obs case_internal__sc_spread_missing_output == "err spreadMissingOutput"
-
-#guard errorObs case_internal__sc_spread_missing_output == .matched (some { kind := "spreadMissingOutput", names := [], counts := [] })
--- internal__sc_count_arg: count of the internal node observes the ()-dropped value
-def case_internal__sc_count_arg : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceConstruct (.emptySequence 0) (.num 1))])])
-#guard obs case_internal__sc_count_arg == "ok raw=1 n=1"
-
--- internal__sc_take_collection: a SequenceConstruct collection argument binds like the grouped surface form
-def case_internal__sc_take_collection : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 5)), .num 2])])
-#guard obs case_internal__sc_take_collection == "ok raw=L[1, 2] n=1"
-
--- internal__sc_take_collection_empty: () leaf vanishes from a SequenceConstruct collection argument (written parens keep it)
-def case_internal__sc_take_collection_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.sequenceConstruct (.sequenceConstruct (.emptySequence 0) (.num 1)) (.num 2)), .num 2])])
-#guard obs case_internal__sc_take_collection_empty == "ok raw=L[1, 2] n=1"
-
--- internal__sc_take_block_leaf: a nested pair inside a SequenceConstruct collection argument stays one item
-def case_internal__sc_take_block_leaf : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.sequenceConstruct (.num 1) (.capture [.num 2, .num 5])), .num 2])])
-#guard obs case_internal__sc_take_block_leaf == "ok raw=L[1, S[2, 5]] n=1"
-
--- internal__sc_sum_arg: sum of the internal node matches the grouped surface form
-def case_internal__sc_sum_arg : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.sequenceConstruct (.num 1) (.num 2))])])
-#guard obs case_internal__sc_sum_arg == "ok raw=3 n=1"
-
--- internal__sc_call_function: SequenceConstruct in call-function position is notAnAlgorithm
-def case_internal__sc_call_function : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.sequenceConstruct (.num 1) (.num 2)) [.num 3])])
-#guard obs case_internal__sc_call_function == "err notAnAlgorithm"
-
-/--
-Machine-checked internal-node partition count (see the surfaceCaseIds note).
--/
-def internalNodeCaseIds : List String := [
-  "internal__sc_e_1",
-  "internal__sc_1_e",
-  "internal__sc_e_e",
-  "internal__sc_p12_e",
-  "internal__sc_e_p12",
-  "internal__sc_1_2",
-  "internal__sc_p12_p34",
-  "internal__sc_spread_3",
-  "internal__sc_spread_lone_list",
-  "internal__sc_spread_lone_empty",
-  "internal__sc_spread_lone_pair",
-  "internal__sc_spread_stacked_lone",
-  "internal__sc_spread_missing_output",
-  "internal__sc_count_arg",
-  "internal__sc_take_collection",
-  "internal__sc_take_collection_empty",
-  "internal__sc_take_block_leaf",
-  "internal__sc_sum_arg",
-  "internal__sc_call_function"
-]
-#guard internalNodeCaseIds.length == 19
-
--- 19 internal-node cases.
--- Total: 2824 case guards (2805 surface + 19 internal-node).
 end SemanticExplorerCases

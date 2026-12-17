@@ -31,17 +31,13 @@ programs, where the body equations say nothing about the values an operand evalu
 4. the operand is EVALUATED ONCE whatever the number of stars or groupings: every user call opens
    one binding context (`EvalState.nextBindingContext`), so a fresh call operand `Id(v)` opens
    one context under every spelling, including operands whose supply changes across layers;
-5. the INTERNAL join (`sequenceConstruct`, host-built only) reads a spread leaf exactly as a
-   written capture reads a spread row (`evalCounted` + `countedTopLevelValues`, never re-spread):
-   with the non-empty second leaf `3`, the join equals the written capture in value and emitted
-   count for every operand value and every spelling;
-6. hand-written join shapes, independent of the capture route: a lone structured item stays
-   whole, a lone spread-produced `()` stays an item, a stacked leaf opens one boundary per star,
-   and a NON-spread `()` leaf is still dropped.
+5. hand-written group shapes: beside a second row, a lone structured item a spread supplies stays
+   whole, a lone spread-supplied `()` stays an item, a stacked spread opens one boundary per star,
+   and a written `()` row is an item too;
+6. a spread row of a group evaluates its operand once, under every spelling.
 
 C# twins: `StarSyntaxTests` (`RepeatedSpread_*`), `ListValueTests.StackedSpread_*` (1–4);
-`SequenceConstructContainmentTests` (`DirectSequenceConstruct_*`) and the `internal__sc_spread_*`
-explorer cases (5–6).
+`EmptySequenceItemTests` and the `special__seqSpread*` explorer cases (5–6).
 -/
 
 namespace KatLangTests.RepeatedSpread
@@ -50,7 +46,7 @@ open KatLang
 def n (i : Int) : Expr := .num i
 def lit (items : List Expr) : Expr := .listLiteral items
 def tup (items : List Expr) : Expr := .capture items
-def unit : Expr := .emptySequence 0
+def unit : Expr := .emptySequence
 
 /-- The adversarial operand values, as written expressions. -/
 def operandValues : List Expr :=
@@ -196,49 +192,34 @@ def operandIsEvaluatedOnceUnderEverySpelling : Bool :=
 
 #guard operandIsEvaluatedOnceUnderEverySpelling
 
-/-- 5. The INTERNAL join (`sequenceConstruct`, host-built only) reads a spread leaf exactly as a
-written capture reads a spread row: the spread expression's items, one boundary per written star,
-never reopened. The join differs from written parentheses ONLY in dropping a non-spread `()` leaf,
-so with the non-empty second leaf `3` the two agree — value and emitted count — for every operand
-value and every spelling. -/
-def joinSpreadLeafSuppliesExactlyTheSpreadItems : Bool :=
-  operandValues.all fun value =>
-    spellings.all fun (_, spell) =>
-      match counted (.sequenceConstruct (spell value) (n 3)), counted (.capture [spell value, n 3]) with
-      | .ok (joined, joinedCount), .ok (captured, capturedCount) =>
-          joined == captured && joinedCount == capturedCount
-      | _, _ => false
-
-#guard joinSpreadLeafSuppliesExactlyTheSpreadItems
-
-/-- 6. Hand-written join observations, independent of the capture route: a LONE structured item
-stays whole, a lone spread-produced `()` stays an item, a stacked leaf opens one boundary per
-star — while a NON-spread `()` leaf is still dropped (join semantics). -/
-def joinSpreadLeafShapesArePinned : Bool :=
-  let join (leaf : Expr) : Option Result :=
-    match counted (.sequenceConstruct leaf (n 3)) with
+/-- 5. Hand-written observations of the group `(row, 3)`: a LONE structured item that a spread row
+supplies stays whole, a lone spread-supplied `()` stays an item, a stacked spread opens one
+boundary per star, and a written `()` row is an item. -/
+def groupSpreadRowShapesArePinned : Bool :=
+  let group (row : Expr) : Option Result :=
+    match counted (.capture [row, n 3]) with
     | .ok (value, 1) => some value
     | _ => none
-  join (.sequenceSpread (lit [lit [n 7]])) == some (.sequenceValue [atomList [7], .atom 3]) &&
-  join (.sequenceSpread (lit [unit])) == some (.sequenceValue [.sequenceValue [], .atom 3]) &&
-  join (.sequenceSpread (lit [tup [n 1, n 2]]))
+  group (.sequenceSpread (lit [lit [n 7]])) == some (.sequenceValue [atomList [7], .atom 3]) &&
+  group (.sequenceSpread (lit [unit])) == some (.sequenceValue [.sequenceValue [], .atom 3]) &&
+  group (.sequenceSpread (lit [tup [n 1, n 2]]))
     == some (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3]) &&
-  join (stacked2 (lit [lit [lit [n 7]]])) == some (.sequenceValue [atomList [7], .atom 3]) &&
-  join (.sequenceSpread (tup [n 1, n 2])) == some (.sequenceValue [.atom 1, .atom 2, .atom 3]) &&
-  join unit == some (.atom 3)
+  group (stacked2 (lit [lit [lit [n 7]]])) == some (.sequenceValue [atomList [7], .atom 3]) &&
+  group (.sequenceSpread (tup [n 1, n 2])) == some (.sequenceValue [.atom 1, .atom 2, .atom 3]) &&
+  group (.sequenceSpread unit) == some (.atom 3) &&
+  group unit == some (.sequenceValue [.sequenceValue [], .atom 3])
 
-#guard joinSpreadLeafShapesArePinned
+#guard groupSpreadRowShapesArePinned
 
-/-- A join's spread leaf evaluates its FRESH call operand once, under every spelling.
+/-- 6. A spread row of a group evaluates its FRESH call operand once, under every spelling.
 The twice-written control opens two binding contexts; property caching cannot mask replay. -/
-def joinSpreadLeafEvaluatesItsOperandOnce : Bool :=
+def groupSpreadRowEvaluatesItsOperandOnce : Bool :=
   [lit [lit [lit [n 7]]], lit [unit], lit [tup [n 1, n 2]]].all fun value =>
     let call := Expr.call (resolve "Id") [value]
     spellings.all fun (_, spell) =>
-      contextsOpened value [.sequenceConstruct (spell call) (n 3)] == some 1 &&
-      contextsOpened value [.sequenceConstruct (spell call) (.sequenceConstruct (spell call) (n 3))]
-        == some 2
+      contextsOpened value [.capture [spell call, n 3]] == some 1 &&
+      contextsOpened value [.capture [spell call, spell call, n 3]] == some 2
 
-#guard joinSpreadLeafEvaluatesItsOperandOnce
+#guard groupSpreadRowEvaluatesItsOperandOnce
 
 end KatLangTests.RepeatedSpread

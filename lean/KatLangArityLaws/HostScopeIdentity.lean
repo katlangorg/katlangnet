@@ -49,7 +49,7 @@ RESULTS.
    `hostChain_reconstruction`, `hostChain_branch_scope`.
 6. The declaring-scope relation: `sameDeclaringScope_host_distinct`,
    `sameDeclaringScope_parent_distinct`, `sameRepeatedCallableIdentity_parent_distinct`.
-7. Isolation: `cacheKey_hostOwners_context_free` (the new component reads neither access kind,
+7. Isolation: `cacheKey_hostOwners_context_free` (the new component reads neither
    binding, context, environment nor binding context).
 8. Token-free compatibility and renaming: `hostMarks_tokenFree`, `cacheKey_tokenFree`,
    `aliasCellKey_tokenFree`, `aliasCellKey_eq_iff_of_tokenFree`; `hostMarks_rename`,
@@ -232,30 +232,30 @@ theorem hostMarks_separate (c c' : List (Option Nat)) (i t : Nat) (hc : c[i]? = 
 /-! ## 3/4. The property-cache owner -/
 
 /-- The typed host component of a property-cache key is the owner chain's host marks. -/
-theorem cacheKey_hostOwners (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem cacheKey_hostOwners (owner : Algorithm) (binding : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat) :
-    (zeroArgPropertyCacheKey k owner binding ctx env obc).hostOwners = hostMarks 0 owner.asScopeCtx.hostChain :=
+    (zeroArgPropertyCacheKey owner binding ctx env obc).hostOwners = hostMarks 0 owner.asScopeCtx.hostChain :=
   rfl
 
-/-- 7. ISOLATION: the host component reads only the owner — never the access kind, the binding,
+/-- 7. ISOLATION: the host component reads only the owner — never the binding,
     the access context, the value environment or the owner's binding context — so every existing
     environment, activation and run distinction of the key is untouched by it. -/
-theorem cacheKey_hostOwners_context_free (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem cacheKey_hostOwners_context_free (owner : Algorithm)
     (b b' : PropDef) (ctx ctx' : EvalCtx) (env env' : ValEnv) (obc obc' : Option Nat) :
-    (zeroArgPropertyCacheKey k owner b ctx env obc).hostOwners =
-      (zeroArgPropertyCacheKey k' owner b' ctx' env' obc').hostOwners := rfl
+    (zeroArgPropertyCacheKey owner b ctx env obc).hostOwners =
+      (zeroArgPropertyCacheKey owner b' ctx' env' obc').hostOwners := rfl
 
 /-- SAME-OBJECT REUSE: the key depends on its owner only through the owner's declaration, the
     structural shape of its scope and its host chain; two owners agreeing on those — one host object
     reached through several edges, an equivalent owned reconstruction under the same host ancestry —
     have one key when the remaining components agree. -/
-theorem cacheKey_eq_of_owner_components (k : ZeroArgPropertyAccessKind) (o o' : Algorithm) (b : PropDef)
+theorem cacheKey_eq_of_owner_components (o o' : Algorithm) (b : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat)
     (hd : o.declarationId = o'.declarationId)
     (hs : cacheScopeShape o.asScopeCtx = cacheScopeShape o'.asScopeCtx)
     (hh : o.asScopeCtx.hostChain = o'.asScopeCtx.hostChain)
     (hc : o.asScopeCtx.componentChain = o'.asScopeCtx.componentChain) :
-    zeroArgPropertyCacheKey k o b ctx env obc = zeroArgPropertyCacheKey k o' b ctx env obc := by
+    zeroArgPropertyCacheKey o b ctx env obc = zeroArgPropertyCacheKey o' b ctx env obc := by
   have ho : propertyKeyOwner o.asScopeCtx = propertyKeyOwner o'.asScopeCtx := by
     change reprStr o.declarationId ++ reprStr (cacheScopeShape o.asScopeCtx) =
       reprStr o'.declarationId ++ reprStr (cacheScopeShape o'.asScopeCtx)
@@ -264,21 +264,21 @@ theorem cacheKey_eq_of_owner_components (k : ZeroArgPropertyAccessKind) (o o' : 
 
 /-- DISTINCT-OBJECT SEPARATION: different host marks are different keys, whatever else the two
     accesses share (declaration, property list, shape, environments). -/
-theorem cacheKey_separates_hostMarks (k k' : ZeroArgPropertyAccessKind) (o o' : Algorithm) (b b' : PropDef)
+theorem cacheKey_separates_hostMarks (o o' : Algorithm) (b b' : PropDef)
     (ctx ctx' : EvalCtx) (env env' : ValEnv) (obc obc' : Option Nat)
     (h : hostMarks 0 o.asScopeCtx.hostChain ≠ hostMarks 0 o'.asScopeCtx.hostChain) :
-    zeroArgPropertyCacheKey k o b ctx env obc ≠ zeroArgPropertyCacheKey k' o' b' ctx' env' obc' :=
+    zeroArgPropertyCacheKey o b ctx env obc ≠ zeroArgPropertyCacheKey o' b' ctx' env' obc' :=
   fun heq => h (by
     have := congrArg ZeroArgPropertyCacheKey.hostOwners heq
     simpa only [cacheKey_hostOwners] using this)
 
 /-- A host ANCESTOR at any depth `i` of the owner's scope separates: if the ancestor there is the host
     object `t` for one owner and not for the other, the keys differ (HOST-NESTED-1). -/
-theorem cacheKey_separates_ancestor (k k' : ZeroArgPropertyAccessKind) (o o' : Algorithm) (b b' : PropDef)
+theorem cacheKey_separates_ancestor (o o' : Algorithm) (b b' : PropDef)
     (ctx ctx' : EvalCtx) (env env' : ValEnv) (obc obc' : Option Nat) (i t : Nat) (l : ScopeCtx)
     (hl : o.asScopeCtx.ancestor? i = some l) (ht : l.declarationId = some (.host t))
     (hl' : ∀ l', o'.asScopeCtx.ancestor? i = some l' → l'.declarationId ≠ some (.host t)) :
-    zeroArgPropertyCacheKey k o b ctx env obc ≠ zeroArgPropertyCacheKey k' o' b' ctx' env' obc' := by
+    zeroArgPropertyCacheKey o b ctx env obc ≠ zeroArgPropertyCacheKey o' b' ctx' env' obc' := by
   apply cacheKey_separates_hostMarks
   apply hostMarks_separate _ _ i t
   · rw [hostChain_get_ancestor, hl]; simp [ht, PropertyIdentity.hostToken?]
@@ -502,9 +502,9 @@ theorem hostMarks_tokenFree : ∀ (d : Nat) (c : List (Option Nat)), (∀ x ∈ 
 
 /-- On a host-token-free owner the host field is constant `[]`. Ordinary unannotated source also
     satisfies `cacheKey_componentFree`, so both added typed fields are constant there. -/
-theorem cacheKey_tokenFree (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (b : PropDef) (ctx : EvalCtx)
+theorem cacheKey_tokenFree (owner : Algorithm) (b : PropDef) (ctx : EvalCtx)
     (env : ValEnv) (obc : Option Nat) (h : ∀ x ∈ owner.asScopeCtx.hostChain, x = none) :
-    (zeroArgPropertyCacheKey k owner b ctx env obc).hostOwners = [] :=
+    (zeroArgPropertyCacheKey owner b ctx env obc).hostOwners = [] :=
   hostMarks_tokenFree 0 _ h
 
 /-- The host marks are constant (`[]`) on a host-token-free chain; component provenance is
@@ -531,15 +531,15 @@ theorem aliasCellKey_eq_iff_of_tokenFree (a b : Algorithm) (ha : ∀ x ∈ Scope
   · intro h; rw [h]
 
 /-- Component marks are a typed field of the actual production cache key, not a printer fact. -/
-theorem cacheKey_componentOwners (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (b : PropDef)
+theorem cacheKey_componentOwners (owner : Algorithm) (b : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat) :
-    (zeroArgPropertyCacheKey k owner b ctx env obc).componentOwners =
+    (zeroArgPropertyCacheKey owner b ctx env obc).componentOwners =
       hostMarks 0 owner.asScopeCtx.componentChain := rfl
 
-theorem cacheKey_separates_components (k : ZeroArgPropertyAccessKind) (a b : Algorithm) (p : PropDef)
+theorem cacheKey_separates_components (a b : Algorithm) (p : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat)
     (h : hostMarks 0 a.asScopeCtx.componentChain ≠ hostMarks 0 b.asScopeCtx.componentChain) :
-    zeroArgPropertyCacheKey k a p ctx env obc ≠ zeroArgPropertyCacheKey k b p ctx env obc := by
+    zeroArgPropertyCacheKey a p ctx env obc ≠ zeroArgPropertyCacheKey b p ctx env obc := by
   intro eq
   exact h (congrArg ZeroArgPropertyCacheKey.componentOwners eq)
 
@@ -554,10 +554,10 @@ theorem aliasChaseKey_separates_components (a b : Algorithm)
     aliasChaseKey a ≠ aliasChaseKey b :=
   fun eq => h (congrArg AliasChaseKey.componentMarks eq)
 
-theorem cacheKey_componentFree (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (b : PropDef)
+theorem cacheKey_componentFree (owner : Algorithm) (b : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat)
     (h : ∀ x ∈ owner.asScopeCtx.componentChain, x = none) :
-    (zeroArgPropertyCacheKey k owner b ctx env obc).componentOwners = [] := hostMarks_tokenFree 0 _ h
+    (zeroArgPropertyCacheKey owner b ctx env obc).componentOwners = [] := hostMarks_tokenFree 0 _ h
 
 /-- Renaming every host token of a chain by `f`. -/
 def renameHostChain (f : Nat → Nat) (c : List (Option Nat)) : List (Option Nat) := c.map (Option.map f)

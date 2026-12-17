@@ -124,7 +124,7 @@ def case_guard_zero_parameter__user_hof_property : Expr :=
 #guard obsFine case_guard_zero_parameter__user_hof_property == "err arityMismatch(0,1)"
 
 def case_guard_kind__unary_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.unary .minus .emptySequence)])
 #guard obsFine case_guard_kind__unary_empty == "err typeMismatch"
 
 def case_guard_kind__unary_pair : Expr :=
@@ -140,7 +140,7 @@ def case_guard_kind__selector_list : Expr :=
 #guard obsFine case_guard_kind__selector_list == "err typeMismatch"
 
 def case_guard_kind__selector_empty : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2])] [(.index (.resolve "A") [.emptySequence 0])])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2])] [(.index (.resolve "A") [.emptySequence])])
 #guard obsFine case_guard_kind__selector_empty == "err typeMismatch"
 
 def case_guard_kind__range_list : Expr :=
@@ -168,11 +168,11 @@ def case_guard_kind__take_string : Expr :=
 #guard obsFine case_guard_kind__take_string == "err typeMismatch"
 
 def case_guard_kind__skip_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [.num 1, .num 2]), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [.num 1, .num 2]), .emptySequence])])
 #guard obsFine case_guard_kind__skip_empty == "err typeMismatch"
 
 def case_guard_domain__first_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [.emptySequence])])
 #guard obsFine case_guard_domain__first_empty == "err badIndex"
 
 def case_guard_domain__last_empty_list : Expr :=
@@ -180,11 +180,11 @@ def case_guard_domain__last_empty_list : Expr :=
 #guard obsFine case_guard_domain__last_empty_list == "err badIndex"
 
 def case_guard_domain__dot_first_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.dotCall (.emptySequence 0) "first" none)])
+  .algorithmExpr (alg [] [] [] [(.dotCall .emptySequence "first" none)])
 #guard obsFine case_guard_domain__dot_first_empty == "err badIndex"
 
 def case_guard_domain__min_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [.emptySequence])])
 #guard obsFine case_guard_domain__min_empty == "err illegalInEval"
 
 def case_guard_domain__avg_empty_list : Expr :=
@@ -192,7 +192,7 @@ def case_guard_domain__avg_empty_list : Expr :=
 #guard obsFine case_guard_domain__avg_empty_list == "err illegalInEval"
 
 def case_guard_domain__index_empty : Expr :=
-  .algorithmExpr (alg [] [] [] [(.index (.emptySequence 0) [.num 0])])
+  .algorithmExpr (alg [] [] [] [(.index .emptySequence [.num 0])])
 #guard obsFine case_guard_domain__index_empty == "err badIndex"
 
 def case_guard_domain__repeat_negative : Expr :=
@@ -222,7 +222,7 @@ def case_callback_result__map_result_rows_are_one_value : Expr :=
 #guard obsFine case_callback_result__map_result_rows_are_one_value == "ok n=1"
 
 def case_guard_cardinality__while_no_slot : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "W" (alg ["x"] [] [] [(.sequenceSpread (.param "x"))])] [(.call (.resolve "while") [.call (.resolve "W") [(.emptySequence 0)]])])
+  .algorithmExpr (alg [] [] [privateProp "W" (alg ["x"] [] [] [(.sequenceSpread (.param "x"))])] [(.call (.resolve "while") [.call (.resolve "W") [.emptySequence]])])
 #guard obsFine case_guard_cardinality__while_no_slot == "err badArity"
 
 def case_guard_cardinality__repeated_values : Expr :=

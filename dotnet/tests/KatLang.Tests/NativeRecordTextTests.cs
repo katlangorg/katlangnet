@@ -38,7 +38,8 @@ public class NativeRecordTextTests
             new Expr.Binary(BinaryOp.Add, unary, unary),
             new Expr.Comparison(unary, [new ComparisonLink(ComparisonOp.Lt, leaf)]),
             new Expr.Index(unary, args),
-            new Expr.SequenceConstruct(leaf, unary),
+            new Expr.EmptySequence(),
+            new Expr.EmptySequence { Span = Span },
             new Expr.SequenceSpread(unary) { SpreadMarkerSpan = Span },
             new Expr.DotCall(unary, "m") { MemberSpan = Span },
             fallback,
@@ -96,7 +97,7 @@ public class NativeRecordTextTests
     /// </summary>
     private static string? GeneratedText(object? value)
     {
-        if (value is not (Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.SequenceConstruct
+        if (value is not (Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index
             or Expr.SequenceSpread or Expr.DotCall or Expr.Grace or Expr.AlgorithmExpr or Expr.Call
             or Algorithm.User or Algorithm.Conditional or Algorithm.Alias or ScopeCtx or EvalError.WithContext
             or ComparisonLink))
@@ -129,7 +130,7 @@ public class NativeRecordTextTests
 
         var equality = Names(static type => IsHandWritten(type.GetMethod("Equals", DeclaredInstance, [type])));
         var text = Names(static type => IsHandWritten(type.GetMethod("PrintMembers", DeclaredInstance, [typeof(StringBuilder)])));
-        Assert.Equal(14, equality.Length);
+        Assert.Equal(13, equality.Length);
         Assert.Equal(equality, text);
 
         // The one error record that holds an error writes all three members itself.

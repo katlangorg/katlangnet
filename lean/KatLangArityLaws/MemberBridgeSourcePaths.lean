@@ -189,7 +189,7 @@ namespace OpenSpreadNone
 /-- As `OpenEmpty`, the formation running a spread. -/
 def target : Expr := .resolve "OBox"
 def N : Ident := "V"
-def args : OutputBundle := [.sequenceSpread (.emptySequence 0)]
+def args : OutputBundle := [.sequenceSpread .emptySequence]
 def path : Expr := .dotMember target N (.resolve N) none
 /-- The plan's written source `OBox.V(()*)`. -/
 def src : Expr := .dotMember target N (.resolve N) (some args)

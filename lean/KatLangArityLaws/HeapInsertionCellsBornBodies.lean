@@ -193,7 +193,7 @@ private theorem terminal_bounds {rec : EvalRec} (hr : BoundedRec rec) (t : Alias
     | plain a _ => exact call_bound hr (.evalZeroArgumentDemandOutputCounted a ctx env) hp
     | runtime a _ => exact call_bound hr (.aliasValue a ctx env) hp
     | binding owner binding a _ =>
-      exact bsound_missingCtx mono _ (call_bound hr (.evalZeroArgPropertyAccessCounted .lexical owner binding a ctx env _)
+      exact bsound_missingCtx mono _ (call_bound hr (.evalZeroArgPropertyAccessCounted owner binding a ctx env _)
         (fun s ps => ⟨(hp s ps).1.1, (hp s ps).1.2.1, (hp s ps).1.2.2, (hp s ps).2⟩))
   case tail =>
     cases r with
@@ -331,7 +331,6 @@ theorem evalCounted_keeps : bornContract.BodyAt (fun c => ∃ e ctx env, Counted
   | call f args =>
     exact call_bound hr (.evalCallCountedExpr f args ctx env)
       (fun _ h => ⟨h.2.1.1, bExprs_mem h.2.1.2, h.2.2⟩)
-  | sequenceConstruct h t => exact (call_bound hr (.evalSequenceConstructCounted _ ctx env) (fun _ h => h.2)).nested mono
   | sequenceSpread e => exact call_bound hr (.evalSequenceSpreadCounted _ ctx env) (fun _ h => h.2)
   | listLiteral xs =>
     exact (call_bound hr (.evalListLiteralCounted xs ctx env)
@@ -374,7 +373,7 @@ theorem evalCounted_keeps : bornContract.BodyAt (fun c => ∃ e ctx env, Counted
   | comparison a ls =>
     exact (call_bound hr (.evalComparisonCounted a ls ctx env)
       (fun _ h => ⟨h.2.1.1, links_mem h.2.1.2, h.2.2⟩)).nested mono
-  | num _ | stringLiteral _ | boolLiteral _ | emptySequence _ => exact BSound.pure _ (fun _ _ => ⟨trivial, trivial⟩)
+  | num _ | stringLiteral _ | boolLiteral _ | emptySequence => exact BSound.pure _ (fun _ _ => ⟨trivial, trivial⟩)
 
 private theorem identify_bsound {P : EvalState → Prop} (a : Algorithm)
     (bound : ∀ s, P s → BAlg s.lexicalActivations.size a) :
@@ -2446,12 +2445,12 @@ private theorem grows_fields {s t : EvalState} (needs : t.needs = s.needs)
     the calculation alone; an owning request marks its key active, runs the calculation, and releases the
     key on success and on an ordinary error. Only a success publishes, and the published counted result is
     valid in the heap the calculation returned. No write changes a cell or an activation. -/
-private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm)
+private theorem publication_bsound {rec : EvalRec} (owner : Algorithm)
     (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
     {P : EvalState → Prop} (mono : GMono P)
     (calculation : BSound P (EvalBody.zeroArgPropertyCalculation rec request a ctx env)
       (fun r s => CRV s.needs r)) :
-    BSound P (EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request)
+    BSound P (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request)
       (fun _ _ => True) := by
   have plain := calculation.post (Q' := fun _ _ => True) (fun _ _ _ => trivial)
   unfold EvalBody.zeroArgPropertyPublication
@@ -2459,7 +2458,7 @@ private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgProperty
   · intro s hs ps
     rw [HeapInsertionBinderExits.get_bind_run]
     dsimp only
-    generalize zeroArgPropertyCacheKey accessKind owner binding ctx env
+    generalize zeroArgPropertyCacheKey owner binding ctx env
       (propertyOwnerBindingContext a.parent s) (propertyOwnerInvocation a.parent s) = key
     cases hl : s.zeroArgPropertyCache.lookup key with
     | some cached =>
@@ -2502,7 +2501,7 @@ private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgProperty
   · exact plain
 
 /-- **THE ZERO-ARGUMENT PROPERTY ACCESS KEEPS THE COMBINED CONTRACT**
-    (`EvalBody.evalZeroArgPropertyAccessCounted`), for every access kind, owner, binding, resolved
+    (`EvalBody.evalZeroArgPropertyAccessCounted`), for every owner, binding, resolved
     algorithm, context, value environment and request:
     * an EXPORTED binding runs the publication law in the context of an exported calculation
       (`EvalCtx.enterExportedCalculation`, owner decision of 2026-12-12). That context keeps the reader's
@@ -2516,20 +2515,20 @@ private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgProperty
       ordinary error.
     Every answer ends in a reached state. The evaluator's fuel rule is not involved. -/
 theorem evalZeroArgPropertyAccessCounted_keeps : bornContract.BodyAt (fun c =>
-    ∃ accessKind owner binding a ctx env request,
-      c = .evalZeroArgPropertyAccessCounted accessKind owner binding a ctx env request) := by
+    ∃ owner binding a ctx env request,
+      c = .evalZeroArgPropertyAccessCounted owner binding a ctx env request) := by
   apply bodyAt_of_bounds
-  rintro rec hr ha c s ⟨accessKind, owner, binding, a, ctx, env, request, rfl⟩ hp
+  rintro rec hr ha c s ⟨owner, binding, a, ctx, env, request, rfl⟩ hp
   apply bounds_from_run (s := s) _ hp
-  let c := EvalCall.evalZeroArgPropertyAccessCounted accessKind owner binding a ctx env request
+  let c := EvalCall.evalZeroArgPropertyAccessCounted owner binding a ctx env request
   have mono := gmono_pre c
   have sound := addressContract_rec ha
   have law (ctx' : EvalCtx) (env' : ValEnv) : BSound (CalcIn a ctx' env')
-      (EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx' env' request)
+      (EvalBody.zeroArgPropertyPublication rec owner binding a ctx' env' request)
       (fun _ _ => True ∧ True) :=
-    (publication_bsound accessKind owner binding a ctx' env' request (calcIn_mono a ctx' env')
+    (publication_bsound owner binding a ctx' env' request (calcIn_mono a ctx' env')
       (calculation_bsound hr sound request a ctx' env')).post (fun _ _ _ => ⟨trivial, trivial⟩)
-  change BSound (Inputs c) (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding a ctx env request)
+  change BSound (Inputs c) (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding a ctx env request)
     (fun _ _ => True ∧ True)
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
@@ -2587,7 +2586,7 @@ theorem covered_keeps : bornContract.BodyAt Covered := by
     case projectParameterCallable => exact projectParameterCallable_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case projectNeedStructuralMember => exact projectNeedStructuralMember_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case evalZeroArgPropertyAccessCounted =>
-      exact evalZeroArgPropertyAccessCounted_keeps rec hr _ s ⟨_, _, _, _, _, _, _, rfl⟩ hp
+      exact evalZeroArgPropertyAccessCounted_keeps rec hr _ s ⟨_, _, _, _, _, _, rfl⟩ hp
     case resolveAliasTarget => exact resolveAliasTarget_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case resolveAliasStructure => exact resolveAliasStructure_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case resolveAliasValueTarget => exact resolveAliasValueTarget_keeps rec hr _ s ⟨_, _, rfl⟩ hp

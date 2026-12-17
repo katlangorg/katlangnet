@@ -912,7 +912,7 @@ namespace RuntimeSpreadNone
 /-- `RTC = Capture(FM(0)).Algorithm`: a runtime-target alias. -/
 def target : Expr := .resolve "RTC"
 def N : Ident := "Pair"
-def args : OutputBundle := [.sequenceSpread (.emptySequence 0)]
+def args : OutputBundle := [.sequenceSpread .emptySequence]
 def path : Expr := .dotMember target N (.resolve N) none
 /-- The plan's written source `RTC.Pair(()*)`. -/
 def src : Expr := .dotMember target N (.resolve N) (some args)
@@ -1428,7 +1428,7 @@ namespace PathRefSpreadNone
 /-- `ALS = Lib.Sub`: the reference's own row is a member path. -/
 def target : Expr := .resolve "ALS"
 def N : Ident := "K"
-def args : OutputBundle := [.sequenceSpread (.emptySequence 0)]
+def args : OutputBundle := [.sequenceSpread .emptySequence]
 def path : Expr := .dotMember target N (.resolve N) none
 /-- The plan's written source `ALS.K(()*)`. -/
 def src : Expr := .dotMember target N (.resolve N) (some args)

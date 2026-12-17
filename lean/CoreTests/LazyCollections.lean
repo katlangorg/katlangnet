@@ -114,7 +114,7 @@ private def threeTicks : Algorithm := alg [] [] [] [lst [tick, tick, tick]]
 
 -- Each position holds one whole value: `[(), [], [1 / 0]].count` is 3 and the nested list's
 -- element stays unread by `[[1, 1 / 0], 2][0][0]`.
-#guard gives (value [dot (lst [.emptySequence 0, lst [], lst [bad]]) "count"]) (.atom 3)
+#guard gives (value [dot (lst [.emptySequence, lst [], lst [bad]]) "count"]) (.atom 3)
 #guard gives (value [.index (.index (lst [lst [.num 1, bad], .num 2]) [.num 0]) [.num 0]]) (.atom 1)
 
 -- An unread element's failure never surfaces: `[1 / 0, 7].last` is 7.

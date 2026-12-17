@@ -122,7 +122,7 @@ public sealed class Fe3MeetingNameSharingTests
         var exposed = PropertyExposureResolver.Resolve(resolved, observed.Exposure);
         var program = new Expr.AlgorithmExpr(exposed);
         Assert.Null(AstStructuralPreflight.Check(
-            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, observed.Preflight));
+            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, observed.Preflight));
         var (result, _) = Evaluator.RunCountedObserved(program,
             observations: new EvaluationObservations { PreEvaluationTraversal = observed.Admission });
         Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);

@@ -253,8 +253,6 @@ public class FrontEndTraversalTests
                 [new ComparisonLink(ComparisonOp.Lt, new Expr.Num(2)), new ComparisonLink(ComparisonOp.Le, child)]),
             ["Index.Target"] = child => new Expr.Index(child, [new Expr.Num(0)]),
             ["Index.Selector"] = child => new Expr.Index(new Expr.Num(1), [child]),
-            ["SequenceConstruct.Left"] = child => new Expr.SequenceConstruct(child, new Expr.Num(1)),
-            ["SequenceConstruct.Right"] = child => new Expr.SequenceConstruct(new Expr.Num(1), child),
             ["SequenceSpread.Operand"] = child => new Expr.SequenceSpread(child),
             ["ListLiteral.Item"] = child => new Expr.ListLiteral([child]),
             ["Capture.Row"] = child => new Expr.Capture([child]),
@@ -477,8 +475,6 @@ public class FrontEndTraversalTests
             "Comparison.Link",
             "Index.Target",
             "Index.Selector",
-            "SequenceConstruct.Left",
-            "SequenceConstruct.Right",
             "SequenceSpread.Operand",
             "ListLiteral.Item",
             "Grace.Inner",
@@ -611,8 +607,6 @@ public class FrontEndTraversalTests
         { "DotCall.Argument", true },
         // Context-inheriting children inside a property definition: the load
         // elaborates to the stub module.
-        { "SequenceConstruct.Left", false },
-        { "SequenceConstruct.Right", false },
         { "SequenceSpread.Operand", false },
         { "ListLiteral.Item", false },
         { "Capture.Row", false },

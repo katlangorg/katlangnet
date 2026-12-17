@@ -66,7 +66,7 @@ public class EvaluatorIdentityStateReviewTests
         Assert.Equal(scope.ToString(), unowned.ToString());
         Assert.DoesNotContain("Owner", owner.ToString());
         Assert.False(AstStructuralPreflight.TryGetChild(scope, 0, out _));
-        Assert.Null(AstStructuralPreflight.Check(owner, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+        Assert.Null(AstStructuralPreflight.Check(owner, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
     }
 
     [Fact]

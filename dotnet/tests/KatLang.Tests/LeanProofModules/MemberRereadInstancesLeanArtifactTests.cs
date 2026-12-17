@@ -123,7 +123,7 @@ public class MemberRereadInstancesLeanArtifactTests
         string Wrote,
         string WroteDoc);
 
-    private const string SpreadNone = "[.sequenceSpread (.emptySequence 0)]";
+    private const string SpreadNone = "[.sequenceSpread .emptySequence]";
     private const string SpreadOne = "[.sequenceSpread (.listLiteral [.num 5])]";
     private const string SpreadFails = "[.sequenceSpread (.binary .div (.num 1) (.num 0))]";
 

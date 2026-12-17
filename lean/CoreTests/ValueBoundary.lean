@@ -145,10 +145,10 @@ def boundaryRootOutputStaysMultiOutput : Bool :=
 
 #guard boundaryRootOutputStaysMultiOutput
 
-/-- Regression: redundant empty sequence nesting normalizes before the
-    boundary re-count observes it. -/
+/-- Regression: a capture of `()` is `()` before the boundary re-count
+    observes it. -/
 def boundaryCanonicalizesNestedEmptySequence : Bool :=
-  match runCountedProgram (.algorithmExpr (algPrivate [] [] [("F", alg [] [] [] [.emptySequence 1])] [.resolve "F"])) with
+  match runCountedProgram (.algorithmExpr (algPrivate [] [] [("F", alg [] [] [] [.capture [.emptySequence]])] [.resolve "F"])) with
   | .ok (Result.sequenceValue [], 1) => true
   | _ => false
 
@@ -262,7 +262,7 @@ def boundaryMapSpreadOpensItems : Bool :=
 
 /-- `atoms((1, (2, 3)))` is ONE exact list value `[1, 2, 3]`;
     `atoms(...)*` opens the one list boundary into three items. -/
-def boundaryAtomsArg : List KatLang.Expr := [sequenceItems [.num 1, sequenceItems [.num 2, .num 3]]]
+def boundaryAtomsArg : List KatLang.Expr := [.capture [.num 1, .capture [.num 2, .num 3]]]
 
 def boundaryAtomsIsOneValue : Bool :=
   match runCountedProgram (.algorithmExpr (algPrivate [] [] []

@@ -36,7 +36,7 @@ THE INVARIANT is `Framed base plan`: `Frame base plan` and `PlanCallees`, nothin
    `Framed base plan` exactly when it ends with the plan cell unrecorded (`framed_iff_unrecorded`,
    `keeps_framed_production`, `keeps_framed_fuel`). Preservation of the invariant is preservation of
    `Unrecorded plan`.
-4. **PER BODY** (§ 5): the 68 requests of `CalleeRecords.RecordFree` keep every heap predicate closed under
+4. **PER BODY** (§ 5): the 66 requests of `CalleeRecords.RecordFree` keep every heap predicate closed under
    callee-less pushes and frame writes whenever their recursive answers do (`keeps_of_recordFree`), in
    `PlanConservativity.Keeps`' own form; in particular they keep `Framed base plan`
    (`framed_bodyKeepsAt`). Both calls of a collection builtin, the binder and the consumer, are among them
@@ -530,7 +530,7 @@ theorem run_stay (rec : EvalRec) {α : Type} :
       exact run_stay rec _ h
 
 /-- **A RECORD-FREE BODY KEEPS EVERY FRAME-CLOSED HEAP PREDICATE** whenever its recursive answers keep it, in
-    `PlanConservativity.Keeps`' own form: the per-body keeping obligation `BodyKeeps` at one of the 68 requests
+    `PlanConservativity.Keeps`' own form: the per-body keeping obligation `BodyKeeps` at one of the 66 requests
     of `RecordFree`, for recursive answers that keep the predicate on every call. -/
 theorem keeps_of_recordFree (PH : Array NeedCell → Prop) [FrameClosed PH] (rec : EvalRec)
     (hrec : ∀ c, Keeps (fun s => PH s.needs) (rec c)) (c : EvalCall) (hc : RecordFree c) :
@@ -571,7 +571,7 @@ instance (base plan : Nat) : FrameClosed (FramedH base plan) where
     framed_of_recorded (W := fun _ => False) (s := { needs := h }) (t := { needs := h.modify a g }) hs
       (RecHeapKept.frame _ _ a g hsusp hcal) (fun x => x)
 
-/-- **THE 68 RECORD-FREE BODIES KEEP THE INVARIANT** whenever their recursive answers do: the per-body keeping
+/-- **THE 66 RECORD-FREE BODIES KEEP THE INVARIANT** whenever their recursive answers do: the per-body keeping
     obligation of `Framed base plan` at every request of `RecordFree`. The premise speaks of the recursive
     answers on every call; it is not discharged for the 14 other requests, so this is no whole-run
     statement. -/

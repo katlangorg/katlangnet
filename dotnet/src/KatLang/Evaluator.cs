@@ -782,7 +782,6 @@ public static partial class Evaluator
         Expr.Binary => "binary",
         Expr.Comparison => "comparison",
         Expr.Index => "index",
-        Expr.SequenceConstruct => "sequenceConstruct",
         Expr.EmptySequence => "emptySequence",
         Expr.SequenceSpread => "spread",
         Expr.ListLiteral => "listLiteral",
@@ -799,7 +798,7 @@ public static partial class Evaluator
     /// Extract a descriptive name from an open expression for error messages.
     /// Rendering is iterative and output-bounded (<see cref="ExprNameRenderer"/>):
     /// it never consumes CLR stack proportional to the expression's depth, so the
-    /// arbitrarily deep internal join/spread chains the structural preflight
+    /// arbitrarily deep spread chains the structural preflight
     /// deliberately accepts stay safe on every diagnostic path, and names beyond
     /// the bound are deterministically elided with the established <c>…</c> marker.
     /// Lean: openExprName (Lean models the unbounded spelling; the bound is
@@ -3267,13 +3266,6 @@ public static partial class Evaluator
     {
         switch (expr)
         {
-            case Expr.SequenceConstruct(var e1, var e2):
-                {
-                    _ = e1;
-                    _ = e2;
-                    return new EvalError.BadOpenForm("sequence construction expressions cannot be opened") { Span = expr.Span };
-                }
-
             case Expr.SequenceSpread(var operand):
                 {
                     _ = operand;
@@ -3412,7 +3404,6 @@ public static partial class Evaluator
 
             // Value forms are not algorithms. Lean: notAnAlgorithm <description> — each
             // description is structured payload and must match exactly.
-            Expr.SequenceConstruct => new EvalError.NotAnAlgorithm("sequence construct expression") { Span = expr.Span },
             Expr.SequenceSpread => new EvalError.NotAnAlgorithm("spread expression") { Span = expr.Span },
             Expr.Num(var n) => new EvalError.NotAnAlgorithm($"num({Rendering.ValueTextRenderer.FormatNumberInvariant(n)})") { Span = expr.Span },
             Expr.EmptySequence => new EvalError.NotAnAlgorithm("empty sequence value") { Span = expr.Span },
@@ -3780,7 +3771,7 @@ public static partial class Evaluator
     {
         var effectiveLimit = (limits ?? EvaluationLimits.Default).EffectiveMaxAstDepth;
         return AstStructuralPreflight.CheckAdmittedProgram(
-                expr, effectiveLimit, AstConsumerProfile.EvaluatorIterativeJoinSpines, out facts, nodeCountHint, tables, observations,
+                expr, effectiveLimit, AstConsumerProfile.EvaluatorIterativeSpreadChains, out facts, nodeCountHint, tables, observations,
                 propertyBindings, cancellationToken)
                 is { } rejection
             ? AstStructuralPreflight.ToEvalError(rejection, effectiveLimit)

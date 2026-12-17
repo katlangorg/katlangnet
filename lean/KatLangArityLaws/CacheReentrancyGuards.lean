@@ -59,11 +59,10 @@ def failedRun (outcome : EvalOutcome Result × List (Ident × Result × Nat) × 
 /-! ## 1. Key equality (synthetic keys) -/
 
 def baseKey : ZeroArgPropertyCacheKey :=
-  { accessKind := .lexical, owner := "o", hostOwners := [(1, 2)], componentOwners := [(3, 4)],
+  { owner := "o", hostOwners := [(1, 2)], componentOwners := [(3, 4)],
     propertyName := "P", propertyAlgorithm := "a", valEnv := some "e", bindingContext := some 1 }
 
 #guard baseKey == { baseKey with owner := "o" }
-#guard !(baseKey == { baseKey with accessKind := .structural })
 #guard !(baseKey == { baseKey with owner := "p" })
 #guard !(baseKey == { baseKey with hostOwners := [(1, 3)] })
 #guard !(baseKey == { baseKey with hostOwners := [] })
@@ -83,12 +82,14 @@ example (l : List ZeroArgPropertyCacheKey) (a : ZeroArgPropertyCacheKey) (h : a 
 def ownerAlg : Algorithm := alg [] [] [] []
 def localP (body : Algorithm) : PropDef := privateLocalProp "P" (.localCapturedAncestorParams ["x"]) body
 def body1 : Algorithm := alg [] [] [] [.num 1]
-def keyWith (k : ZeroArgPropertyAccessKind) (context : Option Nat) : ZeroArgPropertyCacheKey :=
-  zeroArgPropertyCacheKey k ownerAlg (localP body1) EvalCtx.empty [] context
+def keyWith (context : Option Nat) : ZeroArgPropertyCacheKey :=
+  zeroArgPropertyCacheKey ownerAlg (localP body1) EvalCtx.empty [] context
 
--- The real constructor: the spelling normalizes, the owner context does not.
-#guard keyWith .lexical (some 1) == keyWith .structural (some 1)
-#guard !(keyWith .lexical (some 1) == keyWith .lexical (some 2))
+-- The real constructor: the reader's own context and values do not split the entry of a retained
+-- owner context; another owner context does.
+#guard keyWith (some 1) ==
+  zeroArgPropertyCacheKey ownerAlg (localP body1) { EvalCtx.empty with bindingContext := 9 } [("x", .atom 3)] (some 1)
+#guard !(keyWith (some 1) == keyWith (some 2))
 
 /-! ## 2. Nested same-key success: the owner wins -/
 
@@ -153,9 +154,9 @@ def pairDecls : List (Ident × Algorithm) :=
 
 `key` is the request's entry-state key. Everything below observes `key` itself. -/
 
-def key : ZeroArgPropertyCacheKey := keyAt .lexical ownerAlg (localP body1) body1 EvalCtx.empty [] EvalState.empty
+def key : ZeroArgPropertyCacheKey := keyAt ownerAlg (localP body1) body1 EvalCtx.empty [] EvalState.empty
 def request (r : ZeroArgPropertyRequest) : EvalM CountedResult :=
-  evalZeroArgPropertyAccessCounted .lexical ownerAlg (localP body1) body1 EvalCtx.empty [] r
+  evalZeroArgPropertyAccessCounted ownerAlg (localP body1) body1 EvalCtx.empty [] r
 def holds (r : ZeroArgPropertyRequest) (s : EvalState) : Option CountedResult :=
   ZeroArgPropertyCache.lookup ((request r).runState s).2.zeroArgPropertyCache key
 def outcomeIs (r : ZeroArgPropertyRequest) (s : EvalState) (v : CountedResult) : Bool :=
@@ -185,9 +186,9 @@ def established : EvalState := { zeroArgPropertyCache := [(key, (.atom 9, 3))] }
 def isIncomplete {α : Type} (o : EvalOutcome α) : Bool := o.isIncomplete
 
 def body (rec : EvalRec) (r : ZeroArgPropertyRequest) : EvalM CountedResult :=
-  EvalBody.evalZeroArgPropertyAccessCounted rec .lexical ownerAlg (localP body1) body1 EvalCtx.empty [] r
+  EvalBody.evalZeroArgPropertyAccessCounted rec ownerAlg (localP body1) body1 EvalCtx.empty [] r
 def coreCall (r : ZeroArgPropertyRequest) : EvalCall :=
-  .evalZeroArgPropertyAccessCounted .lexical ownerAlg (localP body1) body1 EvalCtx.empty [] r
+  .evalZeroArgPropertyAccessCounted ownerAlg (localP body1) body1 EvalCtx.empty [] r
 
 /-- An answer that keeps the state, so that the raw body's own exit is visible. -/
 def stall : EvalRec := fun _ => ⟨fun s => (.incomplete, s)⟩

@@ -70,15 +70,14 @@ public class EvaluatorDefensiveBranchTests
     }
 
     /// <summary>
-    /// <c>Expr.SequenceConstruct</c> is an INTERNAL sequence-join node the parser
-    /// must never produce (guarded by <c>SequenceConstructContainmentTests</c>).
-    /// It is a legal evaluation node, but never a legal <c>open</c> target.
+    /// A spread is a legal evaluation node, but never a legal <c>open</c> target: the parser
+    /// rejects it there, so the evaluator's own rejection is reached from a prebuilt AST only.
     /// </summary>
     [Fact]
-    public void SequenceConstructOpenTarget_IsRejected_OnlyFromAPrebuiltAst()
+    public void SpreadOpenTarget_IsRejected_OnlyFromAPrebuiltAst()
     {
         var error = FailsWith(Program(Root(
-            opens: [new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2))],
+            opens: [new Expr.SequenceSpread(new Expr.Resolve("Math"))],
             output: [new Expr.Resolve("Missing")])));
 
         Assert.IsType<EvalError.BadOpenForm>(error);

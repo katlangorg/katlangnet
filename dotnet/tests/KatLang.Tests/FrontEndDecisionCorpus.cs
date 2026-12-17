@@ -1236,7 +1236,6 @@ internal static class FrontEndDecisionCorpus
         Expr.Capture(var rows) => rows,
         Expr.ListLiteral(var items) => items,
         Expr.SequenceSpread(var operand) => [operand],
-        Expr.SequenceConstruct(var left, var right) => [left, right],
         Expr.Unary(_, var operand) => [operand],
         Expr.Binary(_, var left, var right) => [left, right],
         Expr.Comparison(var first, var links) => [first, .. links.Select(static link => link.Operand)],
@@ -1562,7 +1561,7 @@ internal static class FrontEndDecisionCorpus
 
             foreach (var child in Children(expression))
                 Row(child, level, valueOperand: expression is Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index
-                    or Expr.Capture or Expr.ListLiteral or Expr.SequenceSpread or Expr.SequenceConstruct);
+                    or Expr.Capture or Expr.ListLiteral or Expr.SequenceSpread);
         }
 
         private void Name(Expr node, FrontEndLevel level, FrontEndSite site, SourceSpan? writtenAt = null, Expr? callee = null, bool valueOperand = false)

@@ -954,7 +954,7 @@ public sealed partial class DeclarationAdmissionTests
         var loader = new ModuleLoader(new DiagnosticBag(), (_, _) => throw new InvalidOperationException("nothing is fetched"));
         var region = new DeferredModuleRegion(loader, raw, ModuleLoader.LoadContext.PropertyDef, 0, 0, null, []);
         var root = new Expr.AlgorithmExpr(raw with { Properties = [new Property("F", raw with { DeferredRegion = region })] });
-        Assert.Null(AstStructuralPreflight.Check(root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+        Assert.Null(AstStructuralPreflight.Check(root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
 
         var refused = new Evaluation.DeferredBodyAdmission(root, EvaluationLimits.MaxSupportedAstDepth).Admit(region, raw);
         Assert.Equal(DeclarationsMessage, Assert.IsType<EvalError.IllegalInEval>(refused).Reason);

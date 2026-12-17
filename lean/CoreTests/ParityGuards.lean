@@ -221,7 +221,7 @@ def builtinAcceptedAritySpotFailures : List String :=
 -- policy). Pin that distinction so the accepted direction of the sweep stays
 -- meaningful.
 def builtinEmptyPolicyFailuresAreNotArityErrors : Bool :=
-  [alg [] [] [] [.emptySequence 0], alg [] [] [] [.listLiteral []]].all fun emptyArg =>
+  [alg [] [] [] [.emptySequence], alg [] [] [] [.listLiteral []]].all fun emptyArg =>
     ([(KatLang.Builtin.firstBuiltin, innermostIsBadIndex),
       (.lastBuiltin, innermostIsBadIndex),
       (.minBuiltin, innermostIsIllegalInEval "min requires a non-empty collection"),
@@ -322,7 +322,7 @@ def builtinProjectionExplicitCases
     ("if/numeric-condition-rejected", .ifBuiltin,
       [builtinProbeValueArg 1, builtinProbeValueArg 1, builtinProbeValueArg 2], .failedOtherwise),
     ("if/atom-free-condition", .ifBuiltin,
-      [alg [] [] [] [.emptySequence 0], builtinProbeValueArg 1, builtinProbeValueArg 2],
+      [alg [] [] [] [.emptySequence], builtinProbeValueArg 1, builtinProbeValueArg 2],
       .failedOtherwise),
     -- A block supplied for `meta step` (no written call) is the META refusal, before the count.
     ("while/block-is-meta-refused", .whileBuiltin,
@@ -829,20 +829,20 @@ def evalProjectionProbes : List (String × KatLang.Expr × Bool) :=
     ("binary-and-numbers-rejected", .binary .and (.num 1) (.num 1), false),
     ("binary-lt-booleans-rejected", .compare .lt (.boolLiteral false) (.boolLiteral true), false),
     ("binary-eq-bool-number", .compare .eq (.boolLiteral true) (.num 1), true),
-    ("unary-minus-empty-rejected", .unary .minus (.emptySequence 0), false),
-    ("unary-not-empty-rejected", .unary .not (.emptySequence 0), false),
+    ("unary-minus-empty-rejected", .unary .minus .emptySequence, false),
+    ("unary-not-empty-rejected", .unary .not .emptySequence, false),
     ("unary-string-rejected", .unary .minus (.stringLiteral "s"), false),
     ("binary-add", .binary .add (.num 2) (.num 3), true),
     ("binary-eq-mixed-kinds", .compare .eq (.num 1) (.stringLiteral "1"), true),
     ("binary-ne-strings", .compare .ne (.stringLiteral "a") (.stringLiteral "b"), true),
     -- SYN-01: `()` is an ordinary non-scalar operand for the non-equality
     -- operators, so both sides and the both-empty case are operand errors.
-    ("binary-empty-left-rejected", .binary .add (.emptySequence 0) (.num 5), false),
-    ("binary-empty-right-rejected", .binary .add (.num 5) (.emptySequence 0), false),
-    ("binary-both-empty-rejected", .binary .add (.emptySequence 0) (.emptySequence 0), false),
-    ("binary-empty-order-rejected", .compare .gt (.emptySequence 0) (.num 10), false),
-    ("binary-empty-logical-rejected", .binary .and (.emptySequence 0) (.num 7), false),
-    ("binary-empty-string-rejected", .binary .add (.emptySequence 0) (.stringLiteral "text"), false),
+    ("binary-empty-left-rejected", .binary .add .emptySequence (.num 5), false),
+    ("binary-empty-right-rejected", .binary .add (.num 5) .emptySequence, false),
+    ("binary-both-empty-rejected", .binary .add .emptySequence .emptySequence, false),
+    ("binary-empty-order-rejected", .compare .gt .emptySequence (.num 10), false),
+    ("binary-empty-logical-rejected", .binary .and .emptySequence (.num 7), false),
+    ("binary-empty-string-rejected", .binary .add .emptySequence (.stringLiteral "text"), false),
     ("binary-string-op-rejected", .binary .add (.stringLiteral "a") (.stringLiteral "b"), false),
     ("binary-mixed-string-rejected", .compare .lt (.num 1) (.stringLiteral "b"), false),
     ("binary-div-by-zero", .binary .div (.num 1) (.num 0), false),
@@ -856,7 +856,7 @@ def evalProjectionProbes : List (String × KatLang.Expr × Bool) :=
     ("param-unknown", .param "nope", false),
     ("resolve-cached-property", resolve "Value", true),
     ("resolve-unknown", resolve "NoSuchName", false),
-    ("empty-sequence", .emptySequence 0, true),
+    ("empty-sequence", .emptySequence, true),
     ("capture", .capture [.num 1, .num 2], true),
     ("list-literal", .listLiteral [.num 1, .capture [.num 2, .num 3]], true),
     ("sequence-spread", .sequenceSpread (resolve "Pair"), true),

@@ -655,7 +655,7 @@ def activationHolding (r : Result) : EvalState :=
   { needs := #[baseCell, baseCell], lexicalActivations := #[{ values := [("v", r)] }] }
 
 def cacheKey : ZeroArgPropertyCacheKey :=
-  { accessKind := .lexical, owner := "O", hostOwners := [], componentOwners := [], propertyName := "P",
+  { owner := "O", hostOwners := [], componentOwners := [], propertyName := "P",
     propertyAlgorithm := "", valEnv := none, bindingContext := none }
 
 /-- `Inv.cache`, a property-cache entry. -/

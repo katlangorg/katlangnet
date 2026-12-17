@@ -128,7 +128,6 @@ mutual
         first.holdsBuiltin b || (links.map (fun link => link.operand.holdsBuiltin b)).any id
     | .index target selectors =>
         target.holdsBuiltin b || (selectors.map (Expr.holdsBuiltin b)).any id
-    | .sequenceConstruct left right => left.holdsBuiltin b || right.holdsBuiltin b
     | .sequenceSpread operand => operand.holdsBuiltin b
     | .listLiteral items => (items.map (Expr.holdsBuiltin b)).any id
     | .capture rows => (rows.map (Expr.holdsBuiltin b)).any id
@@ -137,7 +136,7 @@ mutual
         target.holdsBuiltin b || fallback.holdsBuiltin b || (match args? with
           | none => false
           | some args => (args.map (Expr.holdsBuiltin b)).any id)
-    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
+    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence | .resolve _ => false
   termination_by e => sizeOf e
   decreasing_by validation_decreasing
 end
@@ -288,7 +287,7 @@ decreasing_by validation_decreasing
 def AdmittedExpr (e : Expr) (chain : List Algorithm) (aliases : Nat) : Prop :=
   match e with
   | .unary _ operand | .sequenceSpread operand => AdmittedExpr operand chain aliases
-  | .binary _ left right | .sequenceConstruct left right =>
+  | .binary _ left right =>
       AdmittedExpr left chain aliases ∧ AdmittedExpr right chain aliases
   | .comparison first links =>
       AdmittedExpr first chain aliases ∧ ∀ link ∈ links, AdmittedExpr link.operand chain aliases
@@ -678,9 +677,6 @@ theorem Expr.heldInternalOperations_has (op : InternalOperation) (e : Expr) :
     simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
     rw [ihE target (by validation_decreasing),
       any_map_congr (l := selectors) fun selector _ => ihE selector (by validation_decreasing)]
-  case sequenceConstruct left right =>
-    simp only [HeldInternalOperations.has_union]
-    rw [ihE left (by validation_decreasing), ihE right (by validation_decreasing)]
   case sequenceSpread operand => exact ihE operand (by validation_decreasing)
   case listLiteral items =>
     simp only [HeldInternalOperations.has_unionAll_map]

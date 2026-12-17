@@ -30,7 +30,7 @@ def loopWhile (step : Expr) : Expr := callN "while" [step]
 #guard scalarRow (lt (.param "x") 3)
 #guard scalarRow (.unary .minus (.param "x"))
 #guard scalarRow (mul (callN "F" [.param "x"]) (.num 2))
-#guard scalarRow (.emptySequence 0)
+#guard scalarRow .emptySequence
 #guard valueRow (.capture [.param "b", .param "a"])
 #guard valueRow (.index (.param "xs") [.num 0])
 #guard valueRow (.listLiteral [.param "x"])
@@ -175,14 +175,13 @@ def decls : List (Ident × Algorithm) :=
    ("Neg", alg ["x"] [] [] [.unary .minus (.param "x")]),
    ("Not", alg ["x"] [] [] [.unary .not (.param "x")]),
    ("Lit", alg ["x"] [] [] [.stringLiteral "a", .boolLiteral true]),
-   ("Unit", alg ["x"] [] [] [.emptySequence 0]),
+   ("Unit", alg ["x"] [] [] [.emptySequence]),
    ("Twice", alg ["x"] [] [] [add (.param "x") (.num 1), mul (.param "x") (.num 2)]),
    ("Sel", alg ["xs"] [] [] [.index (.param "xs") [.num 0]]),
    ("Lst", lstStep),
    ("Blk", alg ["x"] [] [] [.algorithmExpr (alg [] [] [] [add (.param "x") (.num 1)])]),
    ("Spr", alg ["x"] [] [] [.sequenceSpread (.capture [.param "x", .num 1])]),
-   -- Internal joins are covered by the invariant, but the parser never produces one.
-   ("Join", alg ["x"] [] [] [.sequenceConstruct (.param "x") (.num 1)]),
+   ("Cap", alg ["x"] [] [] [.capture [.param "x", .num 1]]),
    ("K", alg [] [] [] [.num 5]),
    ("Name", alg ["x"] [] [] [.resolve "K"]),
    ("Use", alg ["x"] [] [] [mul (callN "Inc" [.param "x"]) (.num 2)]),
@@ -225,7 +224,7 @@ def valueIs (r : EvalOutcome Result) (v : Result) : Bool := obs r == reprStr v
 #guard sameAsCall (callN "Name" [.num 1])
 #guard sameAsCall (callN "Blk" [.num 3])
 #guard sameAsCall (callN "Spr" [.num 3])
-#guard sameAsCall (callN "Join" [.num 3])
+#guard sameAsCall (callN "Cap" [.num 3])
 -- Clause families over arithmetic, both clauses.
 #guard sameAsCall (callN "Fam" [.num 0])
 #guard sameAsCall (callN "Fam" [.num 3])
@@ -240,7 +239,7 @@ def valueIs (r : EvalOutcome Result) (v : Result) : Bool := obs r == reprStr v
 #guard sameAsCall (callN "order" [.listLiteral [.num 3, .num 1, .num 2]])
 #guard sameAsCall (callN "range" [.num 1, .num 3])
 #guard sameAsCall (callN "if" [.boolLiteral true, .num 1, .num 2])
-#guard sameAsCall (callN "first" [.listLiteral [.emptySequence 0]])
+#guard sameAsCall (callN "first" [.listLiteral [.emptySequence]])
 #guard sameAsCall (callN "if" [.boolLiteral false, .binary .div (.num 1) (.num 0), .num 2])
 #guard sameAsCall (callN "if" [.boolLiteral true, .num 1, .binary .div (.num 1) (.num 0)])
 #guard sameAsCall (callN "last" [.listLiteral [.num 3, .num 4]])
@@ -268,7 +267,7 @@ def valueIs (r : EvalOutcome Result) (v : Result) : Bool := obs r == reprStr v
 #guard valueIs (run [loopRepeat (callN "count" [.listLiteral [.num 1, .num 2]]) (.num 1)]) (.atom 2)
 #guard valueIs (run [loopRepeat (callN "ACount" [.listLiteral [.num 1, .num 2]]) (.num 1)]) (.atom 2)
 #guard valueIs (run [loopRepeat (callN "range" [.num 1, .num 3]) (.num 1)]) (.listValue [.atom 1, .atom 2, .atom 3])
-#guard valueIs (run [loopRepeat (callN "count" [.listLiteral [.capture [.num 1, .num 2], .emptySequence 0]]) (.num 1)]) (.atom 2)
+#guard valueIs (run [loopRepeat (callN "count" [.listLiteral [.capture [.num 1, .num 2], .emptySequence]]) (.num 1)]) (.atom 2)
 #guard valueIs (run [loopRepeat (callN "if" [.boolLiteral false, .binary .div (.num 1) (.num 0), .num 2]) (.num 1)]) (.atom 2)
 -- Several rounds over the new shapes compose over the real cells.
 #guard valueIs (run [loopRepeat (callN "Fam" [.num 3]) (.num 2)]) (.atom 12)

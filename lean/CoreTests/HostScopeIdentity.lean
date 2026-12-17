@@ -134,7 +134,7 @@ def blockLevel (parent : ScopeCtx) : ScopeCtx := .mk (some parent) [] [] [] [] [
 #guard hostMarks 0 (blockLevel (hostAt 4)).hostChain == [(1, 4)]
 #guard hostMarks 0 (blockLevel (hostAt 4 [] (some (hostAt 6)))).hostChain == [(1, 4), (2, 6)]
 #guard hostMarks 0 (blockLevel (.mk none [] [] [] [] [] none none)).hostChain == []
-#guard (zeroArgPropertyCacheKey .lexical (dynBlock.withParent (some (hostAt 4))) pDyn { callStack := [] } []).hostOwners
+#guard (zeroArgPropertyCacheKey (dynBlock.withParent (some (hostAt 4))) pDyn { callStack := [] } []).hostOwners
   == [(1, 4)]
 
 --------------------------------------------------------------------------------
@@ -311,7 +311,7 @@ def owner (declaration : Nat) : Algorithm :=
 
 #guard cellKey (owner 42).asScopeCtx != cellKey (owner 43).asScopeCtx
 #guard aliasCellKey (aliasUnder (owner 42).asScopeCtx) != aliasCellKey (aliasUnder (owner 43).asScopeCtx)
-#guard (zeroArgPropertyCacheKey .lexical (owner 42) pShared { callStack := [] } []).componentOwners == [(0, 85)]
+#guard (zeroArgPropertyCacheKey (owner 42) pShared { callStack := [] } []).componentOwners == [(0, 85)]
 #guard PropertyIdentity.componentToken? false (some (.shared 42)) == none
 #guard PropertyIdentity.componentToken? true (some (.shared 42)) != PropertyIdentity.componentToken? true (some (.module 42))
 #guard PropertyIdentity.componentToken? true (some (.shared 42)) != PropertyIdentity.componentToken? true (some (.shared 43))

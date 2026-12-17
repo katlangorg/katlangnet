@@ -488,7 +488,7 @@ public static partial class Evaluator
         {
             var top = frames.Count - 1;
             var frame = frames[top];
-            work?.Step(); // One child edge or one completed frame, including the drain of a deep join spine.
+            work?.Step(); // One child edge or one completed frame, including the drain of a deep spread chain.
             if (AstStructuralPreflight.TryGetChild(frame.Node, frame.Next, out var child))
             {
                 var index = frame.Next;

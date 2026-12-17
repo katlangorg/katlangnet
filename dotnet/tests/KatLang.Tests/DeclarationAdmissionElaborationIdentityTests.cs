@@ -54,8 +54,10 @@ public sealed partial class DeclarationAdmissionTests
             Row("string 1", () => new Expr.StringLiteral("1")),
             Row("bool true", () => new Expr.BoolLiteral(true)),
             Row("bool false", () => new Expr.BoolLiteral(false)),
-            Row("empty 0", () => new Expr.EmptySequence(0)),
-            Row("empty 1", () => new Expr.EmptySequence(1)),
+            Row("empty", () => new Expr.EmptySequence()),
+            Row("empty", () => new Expr.EmptySequence { Span = FormSpan }),
+            Row("empty capture", () => new Expr.Capture([])),
+            Row("empty list", () => new Expr.ListLiteral([])),
             Row("resolve a", A),
             Row("resolve a", () => new Expr.Resolve("a") { Span = FormSpan }),
             Row("resolve b", B),
@@ -100,8 +102,6 @@ public sealed partial class DeclarationAdmissionTests
             Row("a[1]", () => new Expr.Index(A(), [N(1)])),
             Row("a[0, 1]", () => new Expr.Index(A(), [N(0), N(1)])),
             Row("a[]", () => new Expr.Index(A(), [])),
-            Row("join a b", () => new Expr.SequenceConstruct(A(), B())),
-            Row("join b a", () => new Expr.SequenceConstruct(B(), A())),
             Row("a.m", () => Dot(A(), "m")),
             // The unelaborated default fallback is the name itself, wherever its member is spanned.
             Row("a.m", () => new Expr.DotCall(A(), "m") { LexicalFallback = R("m") }),
@@ -313,7 +313,7 @@ public sealed partial class DeclarationAdmissionTests
         Expr Part()
             => made.Count > 0 && random.Next(4) == 0 ? made[random.Next(made.Count)] : GeneratedRow(random, depth - 1, made);
         string Name() => random.Next(2) == 0 ? "a" : "b";
-        var choice = depth <= 0 ? random.Next(7) : random.Next(18);
+        var choice = depth <= 0 ? random.Next(7) : random.Next(17);
         Expr node = choice switch
         {
             0 => N(random.Next(2)),
@@ -322,7 +322,7 @@ public sealed partial class DeclarationAdmissionTests
             3 => new Expr.BoolLiteral(random.Next(2) == 0),
             4 => R(Name()),
             5 => new Expr.Param(Name()),
-            6 => new Expr.EmptySequence(random.Next(2)),
+            6 => new Expr.EmptySequence(),
             7 => new Expr.Unary(random.Next(2) == 0 ? UnaryOp.Minus : UnaryOp.Not, Part()),
             8 => new Expr.Binary(random.Next(2) == 0 ? BinaryOp.Add : BinaryOp.Mul, Part(), Part()),
             9 => new Expr.Comparison(Part(), [new ComparisonLink(random.Next(2) == 0 ? ComparisonOp.Lt : ComparisonOp.Eq, Part())]),
@@ -334,7 +334,6 @@ public sealed partial class DeclarationAdmissionTests
                 ? new Expr.DotCall(Part(), Name())
                 : new Expr.DotCall(Part(), Name(), [.. Enumerable.Range(0, random.Next(2)).Select(_ => Part())]),
             15 => new Expr.Call(R(Name()), [.. Enumerable.Range(0, random.Next(3)).Select(_ => Part())]),
-            16 => new Expr.SequenceConstruct(Part(), Part()),
             _ => new Expr.AlgorithmExpr(random.Next(2) == 0 ? BlockA : BlockB),
         };
         made.Add(node);

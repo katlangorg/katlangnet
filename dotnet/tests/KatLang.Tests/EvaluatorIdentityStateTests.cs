@@ -408,7 +408,7 @@ public class EvaluatorIdentityStateTests
         Assert.Equal([parent, member], children);
 
         var wired = owner with { Parent = selfOwned };
-        Assert.Null(AstStructuralPreflight.Check(wired, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+        Assert.Null(AstStructuralPreflight.Check(wired, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
         Assert.False(Evaluator.Run(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("W", wired)],
             [new Expr.Call(new Expr.Resolve("W"), [new Expr.Num(4)])]))).IsError);
     }

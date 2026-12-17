@@ -321,8 +321,8 @@ def sequenceValueEqualityIsOrderSensitive : Bool :=
 -- A = (); B = (); A == B → 1.
 def emptyPropertyToPropertyEquality : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [
-      ("A", alg [] [] [] [.emptySequence 0]),
-      ("B", alg [] [] [] [.emptySequence 0])
+      ("A", alg [] [] [] [.emptySequence]),
+      ("B", alg [] [] [] [.emptySequence])
     ] [
       .compare .eq (.resolve "A") (.resolve "B")
     ])) with
@@ -487,10 +487,10 @@ def testQ45_FormationPrecedesTheReceiver : Bool :=
 -- items — a spread that supplies none, or an empty written list — is the intrinsic
 -- itself, which demands its receiver after formation.
 def testQ45_ZeroItemSupplyDemandsTheReceiver : Bool :=
-  (match runResult (q45StringCall (.num 42) [.sequenceSpread (.emptySequence 0)]) with
+  (match runResult (q45StringCall (.num 42) [.sequenceSpread .emptySequence]) with
    | EvalOutcome.ok (Result.str "42") => true
    | _ => false) &&
-  (match runResult (q45StringCall q45Fails [.sequenceSpread (.emptySequence 0)]) with
+  (match runResult (q45StringCall q45Fails [.sequenceSpread .emptySequence]) with
    | EvalOutcome.error err => innermostIsDivByZero err
    | _ => false) &&
   (match runResult (q45StringCall (.algorithmExpr (alg [] [] [] [q45Fails])) []) with

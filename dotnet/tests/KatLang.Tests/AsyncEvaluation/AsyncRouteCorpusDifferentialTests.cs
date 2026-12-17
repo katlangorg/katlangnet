@@ -12,8 +12,8 @@ namespace KatLang.Tests.AsyncEvaluation;
 ///
 /// <para><b>Routes.</b> A SOURCE program runs through <see cref="KatLangEngine.Run(string, RunOptions?)"/> with a
 /// synchronous operation and through <see cref="KatLangEngine.RunAsync"/> with an asynchronous operation of the same
-/// name and arity, so both runs see the same ambient prelude. A HOST-BUILT tree (the host-parent corpus and the
-/// explorer's internal-node cases; no source form exists) runs through the low-level
+/// name and arity, so both runs see the same ambient prelude. A HOST-BUILT tree (the host-parent
+/// corpus; no source form exists) runs through the low-level
 /// <c>Evaluator.Run</c>/<c>Evaluator.RunAsync(Expr, HostOperations, …)</c> pair the same way. The explorer,
 /// language-spec and host-parent programs configure a probe operation (<see cref="ProbeName"/>) that they never
 /// demand: it only selects the twin route (a demanded probe genuinely suspends; see
@@ -32,7 +32,7 @@ namespace KatLang.Tests.AsyncEvaluation;
 /// <para><b>Coverage before this suite.</b> <see cref="AsyncTwinDifferentialTests"/> ran the language-spec and
 /// explorer SOURCE programs through the twin family by an async-capable property cache
 /// (<c>Evaluator.RunCountedObservedAsync</c>), never through <see cref="KatLangEngine.RunAsync"/> or a host
-/// operation, and not the explorer's internal-node cases; the host-parent harness ran its trees through a
+/// operation; the host-parent harness ran its trees through a
 /// suspending async cache; SEM-2B ran its <c>async-twin</c> profile on every valid BASE program and its
 /// <c>engine-run-async</c> profile only on a subset (waiting cases, every fourth case, invalid cases), and its
 /// transformation members only synchronously.</para>
@@ -56,9 +56,6 @@ public class AsyncRouteCorpusDifferentialTests
     private static readonly IReadOnlyDictionary<string, ExplorerCase> ExplorerById =
         SemanticExplorerCorpus.AllCases().ToDictionary(static c => c.Id, StringComparer.Ordinal);
 
-    private static readonly IReadOnlyDictionary<string, InternalNodeCase> InternalNodeById =
-        SemanticExplorerCorpus.InternalNodeCases().ToDictionary(static c => c.Id, StringComparer.Ordinal);
-
     private static readonly IReadOnlyDictionary<string, SemanticMember> GeneratedById =
         SemanticCorpus.All()
             .SelectMany(static c => c.Members.Select(m => (Id: c.CaseId + "/" + m.Role, Member: m)))
@@ -70,8 +67,6 @@ public class AsyncRouteCorpusDifferentialTests
     public static TheoryData<string> SpecCaseIds() => Ids(SpecById.Keys);
 
     public static TheoryData<string> ExplorerCaseIds() => Ids(ExplorerById.Keys);
-
-    public static TheoryData<string> InternalNodeCaseIds() => Ids(InternalNodeById.Keys);
 
     public static TheoryData<string> GeneratedProgramIds() => Ids(GeneratedById.Keys);
 
@@ -86,15 +81,6 @@ public class AsyncRouteCorpusDifferentialTests
     [MemberData(nameof(ExplorerCaseIds))]
     public async Task ExplorerCase_RunAsync_MatchesRun(string caseId)
         => await AssertSourceRoutesAgree("explorer:" + caseId, ExplorerById[caseId].Source);
-
-    [Theory]
-    [MemberData(nameof(InternalNodeCaseIds))]
-    public async Task ExplorerInternalNodeCase_EvaluatorRunAsync_MatchesRun(string caseId)
-    {
-        var root = new Expr.AlgorithmExpr(new Algorithm.User(
-            Parent: null, ParameterPatterns: [], Opens: [], Properties: [], Output: [InternalNodeById[caseId].RootOutput()]));
-        await AssertTreeRoutesAgree("explorer-internal:" + caseId, root);
-    }
 
     [Theory]
     [MemberData(nameof(HostParentCaseIds))]
@@ -152,10 +138,9 @@ public class AsyncRouteCorpusDifferentialTests
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(LanguageSpecCorpus.AllCases().Count, SpecById.Count);
         Assert.Equal(SemanticExplorerCorpus.AllCases().Count, ExplorerById.Count);
-        Assert.Equal(SemanticExplorerCorpus.InternalNodeCases().Count, InternalNodeById.Count);
         Assert.Equal(SemanticCorpus.All().Sum(static c => c.Members.Length), GeneratedById.Count);
         Assert.Equal(HostParentDifferentialCorpus.AllCases().Count, HostParentById.Count);
-        Assert.All(new[] { SpecById.Count, ExplorerById.Count, InternalNodeById.Count, GeneratedById.Count, HostParentById.Count },
+        Assert.All(new[] { SpecById.Count, ExplorerById.Count, GeneratedById.Count, HostParentById.Count },
             static count => Assert.True(count > 0));
     }
 
@@ -316,7 +301,6 @@ public class AsyncRouteCorpusDifferentialTests
     private static IEnumerable<string> AllProgramIds()
         => SpecById.Keys.Select(static k => "spec:" + k)
             .Concat(ExplorerById.Keys.Select(static k => "explorer:" + k))
-            .Concat(InternalNodeById.Keys.Select(static k => "explorer-internal:" + k))
             .Concat(GeneratedById.Keys.Select(static k => "generated:" + k))
             .Concat(HostParentById.Keys.Select(static k => "host-parent:" + k));
 

@@ -997,7 +997,7 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .evalAlgOutputCountedCore _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalZeroArgumentDemandOutputCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalArgumentValueCounted arg => fun h => RAV h arg
-  | .evalZeroArgPropertyAccessCounted _ _ _ _ ctx env _ => fun h => ValidCtx h ctx ∧ VEV h env
+  | .evalZeroArgPropertyAccessCounted _ _ _ ctx env _ => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalConditionalCallbackCallCounted _ args ctx env _ => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
   | .evalUserCallbackCallCounted _ args ctx env => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
   | .evalResolvedCallbackCallCounted _ args ctx env _ => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
@@ -1029,7 +1029,6 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .evalSequenceSpreadCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalSupplySpread _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalListLiteralCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
-  | .evalSequenceConstructCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalUnaryCounted _ _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalBinaryCounted _ _ _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalComparisonCounted _ _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
@@ -1113,7 +1112,6 @@ def CallPost : (c : EvalCall) → c.Ret → Array NeedCell → Prop
   | .evalSequenceSpreadCounted .., r, h => CRV h r
   | .evalSupplySpread .., x, h => SupplyV h x
   | .evalListLiteralCounted .., r, h => CRV h r
-  | .evalSequenceConstructCounted .., r, h => CRV h r
   | .evalUnaryCounted .., r, h => CRV h r
   | .evalBinaryCounted .., r, h => CRV h r
   | .evalComparisonCounted .., r, h => CRV h r

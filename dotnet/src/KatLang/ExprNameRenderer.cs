@@ -19,9 +19,9 @@ internal enum ExprNameMode
     /// Operand-shape spelling (Lean: <c>exprDiagnosticName</c>): a binary node, a
     /// comparison chain, and a prefix operator render bare at the top with their
     /// operands parenthesized by the precedence-tier rule (<c>(a + b) * c</c>,
-    /// <c>a &lt; b &lt;= c</c>, <c>(a &lt; b) == c</c>, <c>-(a + b)</c>), a zero-shape
-    /// block renders as <c>(out1, out2, ...)</c>, and the internal sequence join as one
-    /// sequence value; everything else falls back to <see cref="Open"/>.
+    /// <c>a &lt; b &lt;= c</c>, <c>(a &lt; b) == c</c>, <c>-(a + b)</c>), and a zero-shape
+    /// block renders as <c>(out1, out2, ...)</c>; everything else falls back to
+    /// <see cref="Open"/>.
     /// </summary>
     DiagnosticName,
 
@@ -56,9 +56,8 @@ internal enum ExprNameMode
 ///
 /// <para><b>Why this exists.</b> The former per-mode recursive renderers consumed
 /// CLR stack proportional to the expression tree's depth. The evaluator's structural
-/// preflight deliberately accepts arbitrarily long chains of the internal
-/// sequence-join kinds (<see cref="Expr.SequenceConstruct"/>,
-/// <see cref="Expr.SequenceSpread"/>) because every evaluation-path consumer walks
+/// preflight deliberately accepts arbitrarily long host-built chains of
+/// <see cref="Expr.SequenceSpread"/> because every evaluation-path consumer walks
 /// them iteratively — so a diagnostic renderer reached through a binary
 /// operand-shape error, a call/dot-call context, an open-form error, or an optimizer
 /// reason string had to stop being the one recursive consumer behind that gate.
@@ -252,7 +251,7 @@ internal static class ExprNameRenderer
     /// take their operator's tier (a literal whose text begins with a minus —
     /// including -0 and -Infinity, never NaN — reads back as a prefix minus);
     /// postfix forms and the self-delimiting spellings (leaves, captures, lists,
-    /// blocks, the parenthesized internal join) never rebind. Lean: <c>bindingTier</c>.
+    /// blocks) never rebind. Lean: <c>bindingTier</c>.
     /// </summary>
     private static int BindingTier(Expr expr) => expr switch
     {
@@ -559,26 +558,6 @@ internal static class ExprNameRenderer
     }
 
     /// <summary>
-    /// Appends a repeated character within the length bound without materializing
-    /// the full run (the count is host-controlled via <see cref="Expr.EmptySequence"/>
-    /// and may be enormous or negative; negative counts append nothing).
-    /// </summary>
-    private static bool AppendRepeated(System.Text.StringBuilder builder, char ch, long count)
-    {
-        var room = MaxRenderedNameLength - builder.Length;
-        if (count <= room)
-        {
-            for (var i = 0L; i < count; i++)
-                builder.Append(ch);
-            return true;
-        }
-
-        for (var i = 0; i < room; i++)
-            builder.Append(ch);
-        return false;
-    }
-
-    /// <summary>
     /// Renders one node in one mode: either appends its leaf text directly or pushes
     /// its child pieces (in reverse, so they pop in reading order). Returns false
     /// only when the output bound was reached.
@@ -653,16 +632,6 @@ internal static class ExprNameRenderer
                     // list (`Rows[i + 1]`), exactly as Lean's exprDiagnosticName.
                     case Expr.Index(var target, var selectors):
                         PushSelection(pending, target, selectors, ExprNameMode.DiagnosticName);
-                        return true;
-
-                    // The internal SequenceConstruct join renders as one sequence
-                    // value; ';' is not surface syntax.
-                    case Expr.SequenceConstruct(var left, var right):
-                        pending.Push(new Piece(")"));
-                        pending.Push(new Piece(right, ExprNameMode.DiagnosticName));
-                        pending.Push(new Piece(", "));
-                        pending.Push(new Piece(left, ExprNameMode.DiagnosticName));
-                        pending.Push(new Piece("("));
                         return true;
                 }
 
@@ -811,16 +780,6 @@ internal static class ExprNameRenderer
                 return true;
             }
 
-            // SequenceConstruct is an internal value node; ';' is not surface
-            // syntax, so render it as one sequence value, never with ';'.
-            case Expr.SequenceConstruct(var left, var right):
-                pending.Push(new Piece(")"));
-                pending.Push(new Piece(right, ExprNameMode.Open));
-                pending.Push(new Piece(", "));
-                pending.Push(new Piece(left, ExprNameMode.Open));
-                pending.Push(new Piece("("));
-                return true;
-
             // A spread expression renders in the canonical postfix-marker form.
             case Expr.SequenceSpread(var operand):
                 pending.Push(new Piece("*"));
@@ -836,11 +795,8 @@ internal static class ExprNameRenderer
                 return true;
             }
 
-            // Empty sequence core nodes render by depth for diagnostics; evaluation
-            // normalizes repeated ordinary parentheses back to `()`.
-            case Expr.EmptySequence(var depth):
-                return AppendRepeated(builder, '(', (long)depth + 1)
-                    && AppendRepeated(builder, ')', (long)depth + 1);
+            case Expr.EmptySequence:
+                return Append(builder, "()");
 
             default:
                 return Append(builder, $"({Evaluator.ExprKind(node)})");

@@ -5,7 +5,7 @@ up to its closing `]`, in its own order). A generated scratch module evaluates, 
 - `paramsBound` and `exposureFull` (the static source domain; `SourceDomain` is both);
 - on the source lists, `exposureAgrees` with the C# signature-only prelude (`csharpPrelude`) and the three controls
   of `ExposureJudgmentCorpus.controlsHold`, as `ExposureJudgmentCorpus.lean` compares them;
-- on the host-built lists (explorer-internal, host-parent), `exposureAgrees` without an extra prelude, as
+- on the host-parent list, `exposureAgrees` without an extra prelude, as
   `HostParentDifferential.lean` guards it, and with `csharpPrelude`. The judgment does not concern these trees.
 It prints the totals of every list, the host-parent list by family (`hp_19f` is HP-19), and the exceptions by name.
 Nothing is pinned: the tracked guards stay in the corpus modules.
@@ -24,7 +24,8 @@ import sys
 
 CORPUS = Path("lean/KatLangArityLaws/MayCaptureCallsCorpus.lean")
 TARGET = "KatLangArityLaws.ExposureJudgmentCorpus"
-HOST_LISTS = ("explorerInternalPrograms", "hostParentPrograms")
+# The ledger's --root replay at 2394af51 also has a host-built explorer list.
+HOST_LISTS = ("hostParentPrograms", "explorerInternalPrograms")
 LIST_HEAD = re.compile(r"^def (\w+Programs)\s*:\s*List Expr\b", re.M)
 LIST_DEFINITION = re.compile(r"^def (\w+Programs) : List Expr := \[\n((?:  [^\n]*\n)*)\]$", re.M)
 LOCAL_ONLY = re.compile(r"^def (\w+Programs)WithLocalOnlyMember : Nat := (\d+)$", re.M)

@@ -36,9 +36,8 @@ public enum GKind
     Grace,
     Block,
 
-    // Iterative join-machine kinds (internal sequence-join nodes; the parser never emits
-    // SequenceConstruct, so host construction is the only way to exercise these shapes).
-    Construct,
+    // Chained spreads are walked by one loop; the operand below the chain re-enters
+    // recursive evaluation.
     Spread,
 }
 
@@ -184,8 +183,8 @@ public static class AstGraphFuzzer
 
     /// <summary>
     /// Generates one deterministic graph case. Every fourth case is drawn from a targeted
-    /// adversarial family instead of the free random walk, so rare compositions (join
-    /// alternations, spread/capture interactions, diamonds, repeated argument edges) are
+    /// adversarial family instead of the free random walk, so rare compositions (nested
+    /// spread groups, spread/capture interactions, diamonds, repeated argument edges) are
     /// GUARANTEED present in every corpus rather than merely probable.
     /// </summary>
     public static GraphCase Generate(ulong seed, int caseIndex, GeneratorSettings? settings = null)
@@ -306,8 +305,7 @@ public static class AstGraphFuzzer
             5 => GKind.Capture,
             6 or 7 => GKind.Call,
             8 => GKind.DotCall,
-            9 => GKind.Construct,
-            10 => GKind.Spread,
+            9 or 10 => GKind.Spread,
             _ => rng.Chance(25) ? GKind.Grace : GKind.Block,
         };
 
@@ -330,7 +328,7 @@ public static class AstGraphFuzzer
         var arity = kind switch
         {
             GKind.Unary or GKind.Spread or GKind.Grace or GKind.Block => 1,
-            GKind.Binary or GKind.Index or GKind.Construct => 2,
+            GKind.Binary or GKind.Index => 2,
             // A chain of one or two links, so multi-link chains (three operands) are generated.
             GKind.Comparison => 2 + rng.Next(2),
             GKind.DotCall => 1 + rng.Next(settings.MaxFanOut),
@@ -385,7 +383,7 @@ public static class AstGraphFuzzer
     /// <summary>
     /// Targeted adversarial families. Each is a deliberately composed topology the free walk
     /// would only produce occasionally: diamonds, deep shared descendants under distinct parent
-    /// kinds and argument positions, join/spine machine alternations, and spread/capture/list
+    /// kinds and argument positions, spread/spine machine alternations, and spread/capture/list
     /// interactions.
     /// </summary>
     private static GraphCase GenerateFamilyCase(ulong seed, int caseIndex, ref Rng rng)
@@ -424,12 +422,12 @@ public static class AstGraphFuzzer
 
             case 2:
             {
-                // Join alternation: spread over construct over spread — the re-entry edges the
-                // cost model charges — terminating in a shared leaf.
+                // Spread over capture over spread — the re-entry edges the cost model
+                // charges — terminating in a shared leaf.
                 var leaf = Add(GKind.Num, 3);
                 var innerSpread = Add(GKind.Spread, 0, leaf);
-                var construct = Add(GKind.Construct, 0, innerSpread, leaf);
-                var outerSpread = Add(GKind.Spread, 0, construct);
+                var group = Add(GKind.Capture, 0, innerSpread, leaf);
+                var outerSpread = Add(GKind.Spread, 0, group);
                 Add(GKind.Capture, 0, outerSpread, leaf);
                 break;
             }
@@ -446,12 +444,12 @@ public static class AstGraphFuzzer
 
             case 4:
             {
-                // Join spine handing off to a recursive composite (construct -> call) with the
-                // callee shared into an ordinary value position too.
+                // Spread handing off to a recursive composite (spread -> call) with the
+                // call shared into an ordinary value position too.
                 var callee = Add(GKind.Resolve, 3);
                 var call = Add(GKind.Call, 0, callee, Add(GKind.Num, 1));
-                var construct = Add(GKind.Construct, 0, call, Add(GKind.Num, 2));
-                Add(GKind.Capture, 0, construct, call);
+                var spread = Add(GKind.Spread, 0, call);
+                Add(GKind.Capture, 0, spread, Add(GKind.Num, 2), call);
                 break;
             }
 
@@ -478,14 +476,14 @@ public static class AstGraphFuzzer
 
             case 7:
             {
-                // Spread-over-construct alternations, several per case: the recursive join
+                // Nested spread groups, several per case: the recursive spread-over-capture
                 // shape is guaranteed here rather than left to the free generator's draw.
                 var a = Add(GKind.Num, 1);
-                var pair = Add(GKind.Construct, 0, a, Add(GKind.Num, 2));
+                var pair = Add(GKind.Capture, 0, a, Add(GKind.Num, 2));
                 var spreadPair = Add(GKind.Spread, 0, pair);
-                var outer = Add(GKind.Construct, 0, spreadPair, pair);
+                var outer = Add(GKind.Capture, 0, spreadPair, pair);
                 var spreadOuter = Add(GKind.Spread, 0, outer);
-                var triple = Add(GKind.Construct, 0, spreadOuter, spreadPair, a);
+                var triple = Add(GKind.Capture, 0, spreadOuter, spreadPair, a);
                 Add(GKind.Capture, 0, Add(GKind.Spread, 0, triple), spreadOuter);
                 break;
             }
@@ -600,7 +598,7 @@ public static class AstGraphFuzzer
             GKind.Num => new Expr.Num(Numbers[node.Aux]),
             GKind.Str => new Expr.StringLiteral(Strings[node.Aux]),
             GKind.Bool => new Expr.BoolLiteral(node.Aux % 2 == 1),
-            GKind.Empty => new Expr.EmptySequence(0),
+            GKind.Empty => new Expr.EmptySequence(),
             GKind.Resolve => new Expr.Resolve(ResolveNames[node.Aux]),
             GKind.NativeCall => new Expr.NativeCall(NativeNames[node.Aux], ["x"]),
             GKind.Unary => new Expr.Unary(UnaryOps[node.Aux], Child(0)),
@@ -620,7 +618,6 @@ public static class AstGraphFuzzer
                 node.Children.Length > 1 ? new OutputBundle(ChildrenFrom(1)) : null),
             GKind.Grace => new Expr.Grace(Child(0), node.Aux),
             GKind.Block => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [Child(0)])),
-            GKind.Construct => new Expr.SequenceConstruct(Child(0), Child(1)),
             GKind.Spread => new Expr.SequenceSpread(Child(0)),
             _ => throw new InvalidOperationException($"Unhandled fuzz kind {node.Kind}"),
         };
@@ -819,8 +816,8 @@ public static class AstGraphFuzzer
         public int RepeatedEdges;
         public int DiamondJoins;
         public int SharedUnderDistinctParentKinds;
-        public int SpreadOverConstructEdges;
-        public int JoinToRecursiveHandoffs;
+        public int SpreadOverCaptureEdges;
+        public int SpreadToRecursiveHandoffs;
         public int SpineToNonSpineHandoffs;
         public int CaptureBoundaryNodes;
         public int SharedInCallArguments;
@@ -847,13 +844,13 @@ public static class AstGraphFuzzer
                     (parents.TryGetValue(child, out var list) ? list : parents[child] = []).Add(id);
 
                     var childKind = nodes[child].Kind;
-                    if (node.Kind == GKind.Spread && childKind == GKind.Construct)
-                        SpreadOverConstructEdges++;
-                    if (node.Kind is GKind.Spread or GKind.Construct
-                        && childKind is not (GKind.Spread or GKind.Construct)
+                    if (node.Kind == GKind.Spread && childKind == GKind.Capture)
+                        SpreadOverCaptureEdges++;
+                    if (node.Kind is GKind.Spread
+                        && childKind is not GKind.Spread
                         && !nodes[child].Children.IsEmpty)
                     {
-                        JoinToRecursiveHandoffs++;
+                        SpreadToRecursiveHandoffs++;
                     }
 
                     if (node.Kind is GKind.Unary or GKind.Binary or GKind.Comparison or GKind.Index or GKind.List

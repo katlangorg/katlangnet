@@ -468,7 +468,7 @@ def CallPreB (n : Nat) : EvalCall → Prop
   | .evalAlgOutputCountedCore a ctx _ => bnd n a ∧ bnd n ctx
   | .evalZeroArgumentDemandOutputCounted a ctx _ => bnd n a ∧ bnd n ctx
   | .evalArgumentValueCounted arg => bnd n arg
-  | .evalZeroArgPropertyAccessCounted _ owner binding resolvedAlgorithm ctx _ _ =>
+  | .evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx _ _ =>
       bnd n owner ∧ bnd n binding ∧ bnd n resolvedAlgorithm ∧ bnd n ctx
   | .evalConditionalCallbackCallCounted callee _ ctx _ _ => bnd n callee ∧ bnd n ctx
   | .evalUserCallbackCallCounted callee _ ctx _ => bnd n callee ∧ bnd n ctx
@@ -503,7 +503,6 @@ def CallPreB (n : Nat) : EvalCall → Prop
   | .evalSequenceSpreadCounted e ctx _ => bnd n e ∧ bnd n ctx
   | .evalSupplySpread e ctx _ => bnd n e ∧ bnd n ctx
   | .evalListLiteralCounted elements ctx _ => bnd n elements ∧ bnd n ctx
-  | .evalSequenceConstructCounted e ctx _ => bnd n e ∧ bnd n ctx
   | .evalUnaryCounted _ operand ctx _ => bnd n operand ∧ bnd n ctx
   | .evalBinaryCounted _ a b ctx _ => bnd n a ∧ bnd n b ∧ bnd n ctx
   | .evalComparisonCounted first links ctx _ => bnd n first ∧ bnd n links ∧ bnd n ctx
@@ -588,7 +587,6 @@ def CallPostB (n : Nat) : (c : EvalCall) → c.Ret → Prop
   | .evalSequenceSpreadCounted .., r => bnd n r
   | .evalSupplySpread .., r => bnd n r
   | .evalListLiteralCounted .., r => bnd n r
-  | .evalSequenceConstructCounted .., r => bnd n r
   | .evalUnaryCounted .., r => bnd n r
   | .evalBinaryCounted .., r => bnd n r
   | .evalComparisonCounted .., r => bnd n r

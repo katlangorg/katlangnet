@@ -45,7 +45,7 @@ public class ElaboratedTreeDepthGateTests
         => "A(x) = x\n" + (inner == "1" ? "" : "y = 5\n")
             + (inProperty ? "K = " + NestedCalls(calls, star: true, inner) + "*\nK\n" : NestedCalls(calls, star: true, inner) + "*\n");
 
-    /// <summary>A written spread chain the evaluator walks for free (a zero-weight join spine over a leaf).</summary>
+    /// <summary>A written spread chain the evaluator walks for free (zero-weight links over a leaf).</summary>
     private static readonly string SpreadChain = "y" + new string('*', 250);
 
     /// <summary><c>(a0, (a1, … (a{levels-1}, a{levels})…))</c>, a structural parameter pattern of <paramref name="levels"/> levels.</summary>

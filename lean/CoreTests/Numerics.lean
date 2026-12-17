@@ -134,7 +134,7 @@ def fractionalReciprocalExponentIsExplicitError : Bool :=
 -- rule; empty NEUTRALITY belongs to the arity algebra's supply operations
 -- (capture/collect/spread), which are unchanged and pinned below.
 
-def emptyOperandExpr : KatLang.Expr := .emptySequence 0
+def emptyOperandExpr : KatLang.Expr := .emptySequence
 
 def emptyOperandMessage (op : KatLang.BinaryOp) (side : String) : String :=
   match op with
@@ -237,8 +237,8 @@ def evaluatesTo (e : KatLang.Expr) (expected : Result) : Bool :=
 def emptyStructuralEqualityUnaffected : Bool :=
   evaluatesTo (.compare .eq emptyOperandExpr emptyOperandExpr) (.bool true) &&
   evaluatesTo (.compare .ne emptyOperandExpr emptyOperandExpr) (.bool false) &&
-  evaluatesTo (.compare .eq emptyOperandExpr (.emptySequence 1)) (.bool true) &&
-  evaluatesTo (.compare .ne emptyOperandExpr (.emptySequence 1)) (.bool false) &&
+  evaluatesTo (.compare .eq emptyOperandExpr (.capture [.emptySequence])) (.bool true) &&
+  evaluatesTo (.compare .ne emptyOperandExpr (.capture [.emptySequence])) (.bool false) &&
   evaluatesTo (.compare .eq emptyOperandExpr (.num 0)) (.bool false) &&
   evaluatesTo (.compare .ne emptyOperandExpr (.capture [.num 1, .num 2])) (.bool true) &&
   evaluatesTo (.compare .eq emptyOperandExpr (.stringLiteral "text")) (.bool false) &&
@@ -507,7 +507,7 @@ def unaryNonScalarOperandsRejected : Bool :=
          innermostIsTypeMismatch
            s!"operator `-` expects a numeric scalar operand, but the operand was {description}" err
      | _ => false)) &&
-  (match runResult (.unary .minus (.emptySequence 2)) with
+  (match runResult (.unary .minus (.capture [.emptySequence])) with
    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
    | _ => false) &&
   (match runResult (.unary .minus (.stringLiteral "text")) with

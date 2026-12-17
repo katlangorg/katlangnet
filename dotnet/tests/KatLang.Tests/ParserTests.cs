@@ -82,8 +82,7 @@ public class ParserTests
         var result = Parser.ParseSyntax("()");
 
         Assert.False(result.HasErrors);
-        var empty = Assert.IsType<Expr.EmptySequence>(Assert.Single(result.Root.Output));
-        Assert.Equal(0, empty.Depth);
+        Assert.IsType<Expr.EmptySequence>(Assert.Single(result.Root.Output));
     }
 
     [Fact]
@@ -91,13 +90,11 @@ public class ParserTests
     {
         var nested = Parser.ParseSyntax("(())");
         Assert.False(nested.HasErrors);
-        var nestedEmpty = Assert.IsType<Expr.EmptySequence>(Assert.Single(nested.Root.Output));
-        Assert.Equal(0, nestedEmpty.Depth);
+        Assert.IsType<Expr.EmptySequence>(Assert.Single(nested.Root.Output));
 
         var deeper = Parser.ParseSyntax("((()))");
         Assert.False(deeper.HasErrors);
-        var deeperEmpty = Assert.IsType<Expr.EmptySequence>(Assert.Single(deeper.Root.Output));
-        Assert.Equal(0, deeperEmpty.Depth);
+        Assert.IsType<Expr.EmptySequence>(Assert.Single(deeper.Root.Output));
     }
 
     [Fact]
@@ -2269,7 +2266,7 @@ public class ParserTests
         Assert.Equal(2, recoveredCall.Args.Count);
         var commaCall = Assert.IsType<Expr.Call>(Assert.Single(commaSeparated.Root.Output));
         Assert.Equal(2, commaCall.Args.Count);
-        Assert.DoesNotContain(commaCall.Args, static expr => expr is Expr.SequenceConstruct);
+        Assert.All(commaCall.Args, static expr => Assert.IsType<Expr.Num>(expr));
     }
 
     [Theory]
@@ -3649,8 +3646,8 @@ public class ParserTests
     public void Parse_Open_CommaList_ParsesIndividualTargets(string source, int expectedTargets)
     {
         // `open` is a declaration with one comma-separated target list; the
-        // targets are individual Lean-compatible forms — no SequenceConstruct and
-        // no SequenceSpread node ever lands in the opens list.
+        // targets are individual Lean-compatible forms — no SequenceSpread node ever
+        // lands in the opens list.
         var result = Parser.ParseSyntax(source);
 
         Assert.False(result.HasErrors);

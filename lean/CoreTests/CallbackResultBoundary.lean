@@ -34,7 +34,7 @@ private def callees : List (String × Algorithm) := [
   ("G", alg ["x"] [] [] [.call (resolve "D") [.param "x"]]),
   ("H", alg ["x"] [] [] [.capture [.param "x", .param "x"]]),
   ("S", alg ["x"] [] [] [sequenceSpread (.call (resolve "D") [.param "x"])]),
-  ("E", alg ["x"] [] [] [.emptySequence 0]),
+  ("E", alg ["x"] [] [] [.emptySequence]),
   ("Z", alg ["x"] [] [] [sequenceSpread (.listLiteral [])]),
   ("W", alg ["x"] [] [] [.listLiteral [.param "x"]]),
   ("Id", alg ["x"] [] [] [.param "x"]),
@@ -42,7 +42,7 @@ private def callees : List (String × Algorithm) := [
     ⟨ .litInt 0, alg [] [] [] [.num 1, .num 2] ⟩,
     ⟨ .bind "n", alg [] [] [] [.param "n", .param "n"] ⟩ ]),
   ("Fe", .conditional none [] [
-    ⟨ .litInt 0, alg [] [] [] [.emptySequence 0] ⟩,
+    ⟨ .litInt 0, alg [] [] [] [.emptySequence] ⟩,
     ⟨ .bind "n", alg [] [] [] [.param "n"] ⟩ ]),
   ("A", .alias none [] [] (resolve "D"))
 ]
@@ -56,7 +56,7 @@ private def reducers : List (String × Algorithm) := [
   ("Cap", alg ["x", "acc"] [] [] [.capture [.param "acc", .param "x"]]),
   ("Flat", alg ["x", "acc"] [] [] [sequenceSpread (.param "acc"), .param "x"]),
   ("Keep", alg ["x", "acc"] [] [] [.param "acc"]),
-  ("Empty", alg ["x", "acc"] [] [] [.emptySequence 0]),
+  ("Empty", alg ["x", "acc"] [] [] [.emptySequence]),
   ("Lst", alg ["x", "acc"] [] [] [.listLiteral [.param "acc", .param "x"]]),
   ("R", .conditional none [] [
     ⟨ .sequenceValue [.bind "e", .litInt 0], alg [] [] [] [.param "e", .num 0] ⟩,
@@ -92,9 +92,9 @@ private def reduceCall (items : List KatLang.Expr) (r : String) (initial : KatLa
 
 private def elementLists : List (List KatLang.Expr) := [
   [.num 1, .num 2],
-  [.emptySequence 0, .num 1],
+  [.emptySequence, .num 1],
   [.listLiteral [], .capture [.num 1, .num 2]],
-  [.listLiteral [.num 1, .num 2], .capture [.emptySequence 0, .num 3]]
+  [.listLiteral [.num 1, .num 2], .capture [.emptySequence, .num 3]]
 ]
 
 -- 1. Wrapper invariance: two rows, an inner call, a capture, a spread wrapper and an
@@ -114,17 +114,17 @@ def mapIsTheListOfOrdinaryCalls : Bool :=
 -- 3. Pure, deterministic, total computations: reduce and nested calls have the same result value.
 def reduceIsTheNestedOrdinaryCalls : Bool :=
   reducers.all fun (r, _) =>
-    [.num 0, .emptySequence 0, .listLiteral [], .capture [.num 1, .num 2]].all fun initial =>
-      [(KatLang.Expr.num 1, KatLang.Expr.num 2), (.emptySequence 0, .num 3)].all fun (a, b) =>
+    [.num 0, .emptySequence, .listLiteral [], .capture [.num 1, .num 2]].all fun initial =>
+      [(KatLang.Expr.num 1, KatLang.Expr.num 2), (.emptySequence, .num 3)].all fun (a, b) =>
         sameOutcome (run (.listLiteral [reduceCall [a, b] r initial]))
           (run (.listLiteral [.call (resolve r) [b, .call (resolve r) [a, initial]]]))
 
 #guard reduceIsTheNestedOrdinaryCalls
 
 -- 4. The identity map reproduces every list, `()` and `[]` elements included.
-#guard okIs (mapCall [.emptySequence 0, .num 1, .listLiteral [], .num 2] "Id")
+#guard okIs (mapCall [.emptySequence, .num 1, .listLiteral [], .num 2] "Id")
   (.listValue [.sequenceValue [], .atom 1, .listValue [], .atom 2])
-#guard okIs (mapCall [.capture [.num 1, .emptySequence 0], .listLiteral [.emptySequence 0]] "Id")
+#guard okIs (mapCall [.capture [.num 1, .emptySequence], .listLiteral [.emptySequence]] "Id")
   (.listValue [.sequenceValue [.atom 1, .sequenceValue []], .listValue [.sequenceValue []]])
 
 -- 5. Several rows are ONE element (nothing is spread); `()` is one element too.
@@ -134,10 +134,10 @@ def reduceIsTheNestedOrdinaryCalls : Bool :=
 
 -- 6. Every value is a legitimate accumulator: `()` may start a fold, be produced by a
 --    step and end it; several rows are one accumulator, so `x, acc` nests.
-#guard okIs (reduceCall [.num 1] "Keep" (.emptySequence 0)) (.sequenceValue [])
+#guard okIs (reduceCall [.num 1] "Keep" .emptySequence) (.sequenceValue [])
 #guard okIs (reduceCall [.num 1, .num 2] "Empty" (.num 0)) (.sequenceValue [])
 #guard okIs (reduceCall [.num 1, .num 2] "Pair2" (.num 0)) (.sequenceValue [.atom 2, pair 1 0])
-#guard okIs (reduceCall [.num 1, .num 2, .num 3] "Flat" (.emptySequence 0))
+#guard okIs (reduceCall [.num 1, .num 2, .num 3] "Flat" .emptySequence)
   (.sequenceValue [.atom 1, .atom 2, .atom 3])
 
 -- 7. A reduce RESULT crosses the value boundary: evaluated as the top-level expression
@@ -147,13 +147,13 @@ private def countedReduce (items : List KatLang.Expr) (step : Algorithm) (initia
     EvalOutcome KatLang.CountedResult :=
   runRawCountedProgram (.call (resolve "reduce") [.listLiteral items, .algorithmExpr step, initial])
 
-#guard match countedReduce [.num 1] (alg ["x", "acc"] [] [] [.param "acc"]) (.emptySequence 0) with
+#guard match countedReduce [.num 1] (alg ["x", "acc"] [] [] [.param "acc"]) .emptySequence with
   | .ok (value, count) => value == .sequenceValue [] && count == 0
   | _ => false
-#guard match countedReduce [.num 1, .num 2] (alg ["x", "acc"] [] [] [.emptySequence 0]) (.num 0) with
+#guard match countedReduce [.num 1, .num 2] (alg ["x", "acc"] [] [] [.emptySequence]) (.num 0) with
   | .ok (value, count) => value == .sequenceValue [] && count == 0
   | _ => false
-#guard match countedReduce [] (alg ["x", "acc"] [] [] [.param "acc"]) (.emptySequence 0) with
+#guard match countedReduce [] (alg ["x", "acc"] [] [] [.param "acc"]) .emptySequence with
   | .ok (value, count) => value == .sequenceValue [] && count == 0
   | _ => false
 #guard match countedReduce [.num 1, .num 2] (alg ["x", "acc"] [] [] [.param "x", .param "acc"]) (.num 0) with

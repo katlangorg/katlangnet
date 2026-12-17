@@ -204,9 +204,9 @@ internal interface IPlannedLoopPublicationObserver
 /// run identity keeps entries from crossing runs even on a host-shared cache instance. WHICH
 /// completion creates the entry is <see cref="ZeroArgPropertyPublications"/>'s law (Q-37, extended
 /// to invocations by CACHE-PUB-1): the outermost successful qualifying evaluation of the key.
-/// HOW the property is consumed is no key component: lexical and structural spellings of one
-/// binding have one key (Lean's key record still carries the constant <c>accessKind := .lexical</c>;
-/// the access kind stays on <see cref="ZeroArgPropertyExecution"/> for statistics only).
+/// HOW the property is consumed is no key component, here or in Lean: lexical and structural
+/// spellings of one binding have one key (the access kind stays on
+/// <see cref="ZeroArgPropertyExecution"/> for statistics only).
 /// </summary>
 internal readonly record struct ZeroArgPropertyCacheKey(
     object OwnerIdentity,

@@ -725,7 +725,6 @@ internal static class PropertyExposureResolver
                     && comparison.Links.All(link => IsRewriteInvariant(link.Operand)),
                 Expr.Index index => IsRewriteInvariant(index.Target) && IsRewriteInvariant(index.Selectors),
                 Expr.SequenceSpread spread => IsRewriteInvariant(spread.Operand),
-                Expr.SequenceConstruct construct => IsRewriteInvariant(construct.Left) && IsRewriteInvariant(construct.Right),
                 Expr.ListLiteral list => IsRewriteInvariant(list.Items),
                 Expr.Capture capture => IsRewriteInvariant(capture.Body),
                 Expr.Call call => IsRewriteInvariant(call.Function) && IsRewriteInvariant(call.Args),
@@ -6309,12 +6308,6 @@ internal static class PropertyExposureResolver
             },
 
             Expr.SequenceSpread spread => spread with { Operand = RewriteExpr(spread.Operand, memos) },
-
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = RewriteExpr(construct.Left, memos),
-                Right = RewriteExpr(construct.Right, memos),
-            },
 
             Expr.ListLiteral list => list with { Items = RewriteExprList(list.Items, memos) },
 

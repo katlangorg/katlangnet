@@ -139,11 +139,10 @@ is proved here (`lone_collector_collects_every_supplied_cell`).
 def captureForArityLaw (xs : List Result) : Result :=
   Result.normalize (Result.sequenceValue xs)
 
-/-- Every depth of written empty-sequence grouping builds the one canonical `()` (the total
-helper the evaluator's `.emptySequence` arm calls: `EvaluatorInstallation.emptySequence_arm`,
+/-- The empty sequence expression builds the one canonical `()` (the helper the evaluator's `.emptySequence` arm calls: `EvaluatorInstallation.emptySequence_arm`,
 and from every state at production `emptySequence_production`). -/
-theorem build_empty_sequence_value_is_empty_sequence (depth : Nat) :
-    buildEmptySequenceValue depth = Result.sequenceValue [] := rfl
+theorem build_empty_sequence_value_is_empty_sequence :
+    buildEmptySequenceValue = Result.sequenceValue [] := rfl
 
 theorem normalize_empty_sequenceValue :
     Result.normalize (Result.sequenceValue []) = Result.sequenceValue [] := by
@@ -893,7 +892,7 @@ sequence or a capture — never a list and never a bare item: reconstruction kee
 structural kind. -/
 theorem source_argument_sequence_pattern_rebuilds_a_sequence (items : List ParameterPattern)
     (valid : ParameterPattern.isSingletonSequenceItems items = false) :
-    ParameterPattern.sourceArgument (.sequenceValue items) = .emptySequence 0
+    ParameterPattern.sourceArgument (.sequenceValue items) = .emptySequence
       ∨ ∃ exprs, ParameterPattern.sourceArgument (.sequenceValue items) = .capture exprs := by
   match items, valid with
   | [], _ => exact Or.inl rfl
@@ -1293,10 +1292,10 @@ never the callable it resolves to — so two differently named bindings get diff
 M4★, an alias's bare read is keyed by its TARGET's binding — the terminal binding of its VALUE chase —
 so an alias owns no entry of its own; that routing is evaluator behaviour, `WholeAlgorithmTransport.lean`
 and guard-checked.) -/
-theorem zero_arg_cache_key_carries_the_binding_name (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem zero_arg_cache_key_carries_the_binding_name (owner : Algorithm)
     (alias target : PropDef) (ctx : EvalCtx) (env : ValEnv) (distinct : alias.name ≠ target.name) :
-    (zeroArgPropertyCacheKey k owner alias ctx env).propertyName = alias.name
-      ∧ zeroArgPropertyCacheKey k owner alias ctx env ≠ zeroArgPropertyCacheKey k owner target ctx env :=
+    (zeroArgPropertyCacheKey owner alias ctx env).propertyName = alias.name
+      ∧ zeroArgPropertyCacheKey owner alias ctx env ≠ zeroArgPropertyCacheKey owner target ctx env :=
   ⟨rfl, fun same => distinct (congrArg ZeroArgPropertyCacheKey.propertyName same)⟩
 
 /-- `F(x) = x`, `A = F`, `B = A`, `C = B` and the family `Fam(0) = 0` / `Fam(n) = n` with its alias
@@ -2886,8 +2885,7 @@ evaluator calls:
   container can expose one at a later opening — and supply formation's `evalSupplySpread` opens
   through `openSupplySpread`, which yields these items or transports a view's ORIGINAL cells,
   `openSupplySpread_eq_items`);
-* `countedTopLevelValues` — how a spread ROW of a capture (and a spread leaf of the internal
-  `sequenceConstruct` join) recovers its slots.
+* `countedTopLevelValues` — how a spread ROW of a capture recovers its slots.
 
 Results:
 
@@ -2942,7 +2940,7 @@ NOT PROVED: an expression-level equation. The equation
 `eval (E**) = eval ((E*)*)` is at most a VALUE-AND-ERROR equivalence: RESOURCE equivalence is
 FALSE under the C# policy, which Lean does not model — `[1, 2]**` materializes 6 items and
 `([1, 2]*)*` 8, so under `MaxMaterializedItems = 6` the stacked spelling succeeds and the grouped
-one fails (`SequenceConstructSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
+one fails (`CaptureSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
 The qualified value/error theorem is a refinement of whole evaluations — statable since R7's total
 core, proved by no theorem — and remains open (Q-66 item 4).
 -/

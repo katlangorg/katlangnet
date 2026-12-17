@@ -525,17 +525,17 @@ public sealed class DuplicateNameAdmissionTests
         // The admission walk proves the rule for a program that holds it, so validation makes no scan of its own.
         var admitted = Program([Mid(Const("D", 1), Const("E", 2))], N(5));
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(admitted, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts, propertyBindings: new PropertyBindingIndexCache()));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts, propertyBindings: new PropertyBindingIndexCache()));
         Assert.True(facts.DeclaresEachNameOnce);
         Assert.False(facts.RepeatedNamesDecided);
         // A walk that met a duplicate asked every level all the same, and says so: the ordered scan reads its verdicts.
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(Refused["A-U1"].Build(), EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var refusedFacts, propertyBindings: new PropertyBindingIndexCache()));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var refusedFacts, propertyBindings: new PropertyBindingIndexCache()));
         Assert.False(refusedFacts.DeclaresEachNameOnce);
         Assert.True(refusedFacts.RepeatedNamesDecided);
         // Without the run's verdict table the walk asks nothing and proves nothing: validation asks the levels.
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(admitted, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var unasked));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var unasked));
         Assert.False(unasked.DeclaresEachNameOnce);
         Assert.False(unasked.RepeatedNamesDecided);
         Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(admitted));
@@ -596,7 +596,7 @@ public sealed class DuplicateNameAdmissionTests
             var program = Program([Prop("Mid", With(counted, N(0)))], N(5));
             var bindings = new PropertyBindingIndexCache();
             Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, EvaluationLimits.MaxSupportedAstDepth,
-                AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts, propertyBindings: bindings));
+                AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts, propertyBindings: bindings));
             Assert.True(facts.RepeatedNamesDecided);
             Assert.Equal(1, bindings.DuplicateVerdictCount);
             Assert.Same(members[^1], bindings.DecidedFirstDuplicate(counted));
@@ -635,10 +635,10 @@ public sealed class DuplicateNameAdmissionTests
         // is judged first, visits it; the ordered scan stops at the level with the stored verdict.
         var (edges, edgesProgram) = Refusing();
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(edgesProgram, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out _));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out _));
         var (walk, walkProgram) = Refusing();
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(walkProgram, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out _, propertyBindings: new PropertyBindingIndexCache()));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out _, propertyBindings: new PropertyBindingIndexCache()));
         Assert.Equal(edges.Reads + scan.Reads, walk.Reads);
         var (bodies, bodiesProgram) = Refusing();
         Assert.Null(WrittenDeclarations.FindConflict(bodiesProgram));
@@ -1271,7 +1271,7 @@ public sealed class DuplicateNameAdmissionTests
             using var live = new CancellationTokenSource();
             var traversal = new FrontEndTraversalObservations();
             Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, EvaluationLimits.MaxSupportedAstDepth,
-                AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts, observations: traversal, propertyBindings: bindings,
+                AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts, observations: traversal, propertyBindings: bindings,
                 cancellationToken: live.Token));
             Assert.Equal(bindings is not null, facts.DeclaresEachNameOnce);
             edges = traversal.StructuralPreflightEdges;

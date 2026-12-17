@@ -29,7 +29,7 @@ public sealed class EvaluatorRouteAndAdmissionCancellationTests
 {
     private const int Block = AstStructuralPreflight.CancellationCheckpointEdges;
     private const int Limit = EvaluationLimits.MaxSupportedAstDepth;
-    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeJoinSpines;
+    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeSpreadChains;
     private const string Url = "https://katlang.org/cancellation/wide.kat";
 
     private const string SynchronousDeferredRegionMessage =
@@ -158,7 +158,7 @@ public sealed class EvaluatorRouteAndAdmissionCancellationTests
         => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [new Expr.Comparison(new Expr.Num(0),
             [.. Enumerable.Range(0, width).Select(i => new ComparisonLink(ComparisonOp.Lt, new Expr.Num(i + 1)))])]));
 
-    /// <summary>A zero-weight spread chain: one row, one leaf, <paramref name="width"/> join nodes unwound by one loop.</summary>
+    /// <summary>A zero-weight spread chain: one row, one leaf, <paramref name="width"/> spreads unwound by one loop.</summary>
     private static Expr SpreadChain(int width)
     {
         Expr chain = new Expr.Num(1);

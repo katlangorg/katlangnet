@@ -61,7 +61,8 @@ public partial class HostScopePropertyCacheTests
     private static Expr Add(Expr a, Expr b) => new Expr.Binary(BinaryOp.Add, a, b);
     private static Expr Call(string name, params Expr[] args) => new Expr.Call(R(name), new OutputBundle(args));
     private static Expr Tick() => Call("tock");
-    private static Expr Seq(params Expr[] items) => items.Skip(1).Aggregate(items[0], (left, right) => new Expr.SequenceConstruct(left, right));
+    /// <summary>One written group <c>(a, b, …)</c>: its items are read left to right and captured as one value.</summary>
+    private static Expr Seq(params Expr[] items) => new Expr.Capture(new OutputBundle(items));
     private static Algorithm.User Body(params Expr[] rows) => new(null, [], [], [], new OutputBundle(rows));
     private static Algorithm.User Fn(string param, params Expr[] rows)
         => new(null, [new CaptureParameterPattern(param)], [], [], new OutputBundle(rows));

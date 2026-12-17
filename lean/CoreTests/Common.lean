@@ -7,13 +7,6 @@ import KatLang
 namespace KatLangTests
 open KatLang (alg algWithParameters algWithParameterPatterns algPrivate privateProp publicProp privateLocalProp publicLocalProp runFlat runResult Algorithm Error Result PropExposure EvalOutcome)
 
-def sequenceConstruct (left right : KatLang.Expr) : KatLang.Expr :=
-  .sequenceConstruct left right
-
-def sequenceItems : List KatLang.Expr -> KatLang.Expr
-  | [] => KatLang.emptyResultExpr
-  | first :: rest => rest.foldl (fun acc item => .sequenceConstruct acc item) first
-
 def hasContext (target : String) : Error -> Bool
   | .withContext msg inner => msg = target || hasContext target inner
   | _ => false
@@ -124,13 +117,8 @@ def innermostIsBadOpenForm (msg : String) : Error -> Bool
 def incAlg : Algorithm :=
   alg ["x"] [] [] [.binary .add (.param "x") (.num 1)]
 
--- Spread. Surface spreading is the named `spread` intrinsic (`expr*`
--- and `expr*` are equivalent spellings); both lower to the unary node
--- `sequenceSpread expr`, which never takes a right operand. This helper
--- builds that node. The C# surface parser parses source `A* B` as the
--- expression-list slots `A*`, `B`. The `sequenceConstruct` form here is
--- only an internal/test semantic value and is NOT produced from any surface
--- spread spelling.
+-- Spread: source `expr*` parses to this unary node, which never takes a right
+-- operand. Source `A* B` is the expression-list slots `A*`, `B`.
 def sequenceSpread (expr : KatLang.Expr) : KatLang.Expr :=
   .sequenceSpread expr
 
@@ -161,6 +149,12 @@ def expectInnermostArityMismatch (expected actual : Nat) (result : KatLang.EvalO
 def evaluatesToBool (e : KatLang.Expr) (expected : Bool) : Bool :=
   match runResult e with
   | .ok (.bool value) => value == expected
+  | _ => false
+
+/-- `runResult e` produced exactly the structured value `expected`. -/
+def evaluatesToResult (e : KatLang.Expr) (expected : Result) : Bool :=
+  match runResult e with
+  | .ok value => value == expected
   | _ => false
 
 /-- `runResult e` produced exactly the Boolean values `expected`: a lone

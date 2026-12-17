@@ -3769,7 +3769,6 @@ internal static class PropertyDependencyGraphBuilder
             Expr.Index(var target, var selectors) => Seed(target).Absorb(CollectSummarySeed(
                 selectors, localPropertySummaries, ownedHere, memos, inTransparentContext)),
             Expr.SequenceSpread(var operand) => Seed(operand),
-            Expr.SequenceConstruct(var left, var right) => Seed(left).Absorb(Seed(right)),
             Expr.ListLiteral(var listItems) => CollectSummarySeed(
                 listItems, localPropertySummaries, ownedHere, memos, inTransparentContext),
 

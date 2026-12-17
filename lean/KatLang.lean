@@ -1481,28 +1481,10 @@ mutual
     --   positional view is the ONE immediate view `count`/`first`/`last` read
     --   (`Result.projectionItems`). No callable identity. C#: `Expr.Index`.
     | index   : Expr -> List Expr -> Expr
-    -- * sequenceConstruct: INTERNAL sequence-join node retained for semantic
-    --   AST compatibility (surface spreading is the attached postfix spread marker `expr*`,
-    --   `sequenceSpread`, and never builds this node).
-    --   It is NOT the representation of written sequence-value syntax: the
-    --   C# surface parser and production transformations have zero origin
-    --   sites for it — surviving parenthesized lists parse to `capture`
-    --   nodes and `()` to emptySequence; visitors only rebuild an existing node.
-    --   The exported `sequenceConstruct` helper (and the public C# AST API)
-    --   is the intentional external origin mechanism. Its value evaluation
-    --   DROPS `()` leaves (join semantics), which written parentheses never
-    --   do, so routing surface syntax through it would silently violate the
-    --   visible-empty rule. A spread leaf contributes exactly its spread items,
-    --   read back like a spread output row — one boundary per written star,
-    --   never reopened — so the join agrees with the written capture except for
-    --   the dropped non-spread `()` leaves. Guarded by
-    --   SequenceConstructContainmentTests (C#) and the internal-node cases in
-    --   SemanticExplorerCases.lean.
-    | sequenceConstruct : Expr -> Expr -> Expr
-    -- * emptySequence: the empty sequence value `()`. Repeated ordinary
-    --   parentheses around the empty sequence are useful-structure normalized
-    --   back to `()` rather than exposing higher-order empty sequence values.
-    | emptySequence : Nat -> Expr
+    -- * emptySequence: the empty sequence value `()`. It has ONE form: grouping
+    --   parentheses around it are erased like any other redundant group, so `()`,
+    --   `(())` and `((()))` are this one node.
+    | emptySequence : Expr
     -- * spread: UNARY representation over its single operand. The surface
     --   spelling is the attached postfix spread marker — `A*` lowers to this
     --   one node — so `sequenceSpread expr` spreads the top-level output
@@ -1781,7 +1763,7 @@ theorem PropDef.sizeOf_alg_lt (property : PropDef) :
 macro "repr_decreasing" : tactic => `(tactic| (
   all_goals first
     | (simp only [Expr.unary.sizeOf_spec, Expr.binary.sizeOf_spec, Expr.comparison.sizeOf_spec,
-        Expr.index.sizeOf_spec, Expr.sequenceConstruct.sizeOf_spec, Expr.sequenceSpread.sizeOf_spec,
+        Expr.index.sizeOf_spec, Expr.sequenceSpread.sizeOf_spec,
         Expr.call.sizeOf_spec, Expr.dotMember.sizeOf_spec, Expr.algorithmExpr.sizeOf_spec,
         Option.some.sizeOf_spec]; omega)
     | (have := ComparisonLink.sizeOf_operand_lt ‹_›; omega)
@@ -1814,9 +1796,7 @@ mutual
         [reprExprPrec first max_prec, reprFormatList (links.map (fun l => reprComparisonLinkPrec l 0))] prec
     | .index a bs, prec => reprCtorFormat "KatLang.Expr.index"
         [reprExprPrec a max_prec, reprFormatList (bs.map (fun b => reprExprPrec b 0))] prec
-    | .sequenceConstruct a b, prec => reprCtorFormat "KatLang.Expr.sequenceConstruct"
-        [reprExprPrec a max_prec, reprExprPrec b max_prec] prec
-    | .emptySequence a, prec => reprCtorFormat "KatLang.Expr.emptySequence" [reprArg a] prec
+    | .emptySequence, prec => reprCtorFormat "KatLang.Expr.emptySequence" [] prec
     | .sequenceSpread a, prec => reprCtorFormat "KatLang.Expr.sequenceSpread" [reprExprPrec a max_prec] prec
     | .listLiteral items, prec => reprCtorFormat "KatLang.Expr.listLiteral"
         [reprFormatList (items.map (fun x => reprExprPrec x 0))] prec
@@ -2406,11 +2386,6 @@ abbrev ValEnv := Assoc Ident Result
    counterparts, after a dependency analysis showed that no production binding site
    still wrote either. -/
 
-inductive ZeroArgPropertyAccessKind where
-  | lexical
-  | structural
-  deriving Repr, BEq
-
 /-- Key of the per-run zero-parameter property cache — and with it the cache's
     semantic LAW (C#: `ZeroArgPropertyCacheKey`).
 
@@ -2471,7 +2446,6 @@ inductive ZeroArgPropertyAccessKind where
     a property-style read or an explicit zero-supply invocation; a re-entrant
     request of a key whose owner is still active evaluates but never publishes. -/
 structure ZeroArgPropertyCacheKey where
-  accessKind : ZeroArgPropertyAccessKind
   owner      : String
   /-- The owner chain's host marks (`hostMarks 0 owner.asScopeCtx.hostChain`): C#'s
       by-reference identity of every ownerless host level on the chain (HOST-LEAN-O6). -/
@@ -3797,8 +3771,7 @@ def Expr.kind : Expr -> String
   | .binary _ _ _ => "binary"
   | .comparison _ _ => "comparison"
   | .index _ _    => "index"
-  | .sequenceConstruct _ _ => "sequenceConstruct"
-  | .emptySequence _ => "emptySequence"
+  | .emptySequence => "emptySequence"
   | .sequenceSpread _    => "spread"
   | .listLiteral _ => "listLiteral"
   | .resolve _    => "resolve"
@@ -3807,17 +3780,12 @@ def Expr.kind : Expr -> String
   | .call _ _     => "call"
   | .dotMember _ _ _ _ => "dotCall"
 
-/-- Render an empty-sequence core node by depth for diagnostics. Evaluation
-  normalizes repeated ordinary parentheses back to `()`. -/
-def emptySequenceText (depth : Nat) : String :=
-  String.ofList (List.replicate (depth + 1) '(' ++ List.replicate (depth + 1) ')')
-
 /-- Extract a descriptive name from an open expression for error messages.
   This MINIMAL renderer models only reference forms — a name, a parameter, and the
   structural forms below; every other kind (`.num`, `.binary`, ...) renders as the
   `(kind)` fallback, so C#'s merged `OpenExprName` prints more detail for them. That
-  gap is pre-existing and uniform across `.dotCall`, `.sequenceConstruct`,
-  `.sequenceSpread`, and `.index` alike — it is a property of this renderer's
+  gap is pre-existing and uniform across `.dotCall`, `.sequenceSpread`, and
+  `.index` alike — it is a property of this renderer's
   coverage, not of selection.
   A PARAMETER is a reference: it renders as the name written, like a property name
   (C# `ExprNameRenderer` renders `Expr.Param` the same way). Every call frame, branch
@@ -3845,13 +3813,9 @@ def openExprName (e : Expr) : String :=
         ++ "[" ++ String.intercalate ", " (selectors.map openExprName) ++ "]"
   | .algorithmExpr _ => "(inline library)"
   | .capture _ => "(inline library)"
-  -- SequenceConstruct is an internal value node; ';' is not surface syntax,
-  -- so render it as one sequence value, never with ';'.
-  | .sequenceConstruct a b => "(" ++ openExprName a ++ ", " ++ openExprName b ++ ")"
   -- A spread expression renders in the canonical postfix-marker form.
   | .sequenceSpread a => openExprName a ++ "*"
-  -- Empty sequence core nodes render by depth for diagnostics.
-  | .emptySequence depth => emptySequenceText depth
+  | .emptySequence => "()"
   | _ => s!"({Expr.kind e})"            -- * informative fallback using constructor kind
 
 /-- A STATIC PATH (FWD-02): a name, or an argumentless dot edge whose receiver is itself
@@ -4021,7 +3985,6 @@ mutual
     | .binary _ left right => left.aliasCount + right.aliasCount
     | .comparison first links => first.aliasCount + (links.map (fun link => link.operand.aliasCount)).sum
     | .index target selectors => target.aliasCount + (selectors.map Expr.aliasCount).sum
-    | .sequenceConstruct left right => left.aliasCount + right.aliasCount
     | .sequenceSpread operand => operand.aliasCount
     | .listLiteral items => (items.map Expr.aliasCount).sum
     | .capture rows => (rows.map Expr.aliasCount).sum
@@ -4225,10 +4188,7 @@ mutual
     | .index target selectors => do
         validateExprTree target chain aliases
         selectors.attach.forM (fun ⟨selector, _⟩ => validateExprTree selector chain aliases)
-    | .sequenceConstruct left right => do
-      validateExprTree left chain aliases
-      validateExprTree right chain aliases
-    | .emptySequence _ => pure ()
+    | .emptySequence => pure ()
     | .sequenceSpread operand => do
         validateExprTree operand chain aliases
     | .listLiteral items =>
@@ -4295,7 +4255,6 @@ mutual
     | .index target selectors => do
         scanHostProvenanceExpr target
         selectors.attach.forM (fun ⟨selector, _⟩ => scanHostProvenanceExpr selector)
-    | .sequenceConstruct left right => do scanHostProvenanceExpr left; scanHostProvenanceExpr right
     | .sequenceSpread operand => scanHostProvenanceExpr operand
     | .listLiteral items => items.attach.forM (fun ⟨item, _⟩ => scanHostProvenanceExpr item)
     | .capture rows => rows.attach.forM (fun ⟨row, _⟩ => scanHostProvenanceExpr row)
@@ -4470,7 +4429,6 @@ mutual
         first.heldInternalOperations.union (.unionAll (links.map (fun link => link.operand.heldInternalOperations)))
     | .index target selectors =>
         target.heldInternalOperations.union (.unionAll (selectors.map Expr.heldInternalOperations))
-    | .sequenceConstruct left right => left.heldInternalOperations.union right.heldInternalOperations
     | .sequenceSpread operand => operand.heldInternalOperations
     | .listLiteral items => .unionAll (items.map Expr.heldInternalOperations)
     | .capture rows => .unionAll (rows.map Expr.heldInternalOperations)
@@ -4479,7 +4437,7 @@ mutual
         (target.heldInternalOperations.union fallback.heldInternalOperations).union (match args? with
           | none => {}
           | some args => .unionAll (args.map Expr.heldInternalOperations))
-    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => {}
+    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence | .resolve _ => {}
   termination_by e => sizeOf e
   decreasing_by validation_decreasing
 end
@@ -4550,7 +4508,6 @@ mutual
         first.holdsActivatedHostLevel || (links.map (fun link => link.operand.holdsActivatedHostLevel)).any id
     | .index target selectors =>
         target.holdsActivatedHostLevel || (selectors.map Expr.holdsActivatedHostLevel).any id
-    | .sequenceConstruct left right => left.holdsActivatedHostLevel || right.holdsActivatedHostLevel
     | .sequenceSpread operand => operand.holdsActivatedHostLevel
     | .listLiteral items => (items.map Expr.holdsActivatedHostLevel).any id
     | .capture rows => (rows.map Expr.holdsActivatedHostLevel).any id
@@ -4559,7 +4516,7 @@ mutual
         target.holdsActivatedHostLevel || fallback.holdsActivatedHostLevel || (match args? with
           | none => false
           | some args => (args.map Expr.holdsActivatedHostLevel).any id)
-    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
+    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence | .resolve _ => false
   termination_by e => sizeOf e
   decreasing_by validation_decreasing
 end
@@ -4706,14 +4663,13 @@ mutual
     | .num n => .num n
     | .stringLiteral text => .stringLiteral text
     | .boolLiteral b => .boolLiteral b
-    | .emptySequence depth => .emptySequence depth
+    | .emptySequence => .emptySequence
     | .unary op e => .unary op (cacheExprShape e)
     | .binary op a b => .binary op (cacheExprShape a) (cacheExprShape b)
     | .comparison first links =>
         .comparison (cacheExprShape first)
           (links.map (fun link => { link with operand := cacheExprShape link.operand }))
     | .index a bs => .index (cacheExprShape a) (bs.map cacheExprShape)
-    | .sequenceConstruct a b => .sequenceConstruct (cacheExprShape a) (cacheExprShape b)
     | .sequenceSpread e => .sequenceSpread (cacheExprShape e)
     | .listLiteral es => .listLiteral (es.map cacheExprShape)
     | .capture es => .capture (es.map cacheExprShape)
@@ -5548,7 +5504,7 @@ def withMissingOutputNesting (nested : Bool) (m : EvalM A) : EvalM A := do
 
 /-- The empty sequence value expression `()`. -/
 def emptyResultExpr : Expr :=
-  .emptySequence 0
+  .emptySequence
 
 /-- Recover the top-level values emitted at one algorithm boundary from a
     counted result.
@@ -5720,10 +5676,8 @@ def collectSegment (items : List Result) : Result :=
 def reCountValueBoundary (r : CountedResult) : CountedResult :=
   (r.fst, Result.valueCount r.fst)
 
-/-- Build the canonical empty sequence value for an `emptySequence` node.
-    Repeated ordinary parentheses around `()` do not create higher-order empty
-    sequence values. -/
-def buildEmptySequenceValue (_ : Nat) : Result :=
+/-- The value of the empty sequence expression `()`: the canonical empty sequence. -/
+def buildEmptySequenceValue : Result :=
   Result.sequenceValue []
 
 /-- The refusal of a bare VALUE demand of a ZERO-arity builtin (`tick`): its only valid use as a
@@ -5770,23 +5724,6 @@ def runTick : EvalM CountedResult := do
     throw (Error.illegalInEval tickExhaustedMessage)
   modify fun s => { s with tickCounter := s.tickCounter + 1 }
   pure (Result.atom (Int.ofNat (state.tickCounter + 1)), 1)
-
-/-- Flatten a `sequenceConstruct` subtree into its ordered leaves without changing
-    sequence-value/block values inside those leaves. TOTAL (E-6 Tier 3, November 2026; formerly
-    `partial`): well-founded on the pending work weighted by size — splitting a node
-    `left ; right` into its two halves lowers `Σ (2 · sizeOf e + 1)` by one, emitting a leaf
-    by its weight. The body is the former one. -/
-def sequenceConstructLeavesLoop : List Expr -> List Expr -> List Expr
-  | [], acc => acc.reverse
-  | current :: rest, acc =>
-      match current with
-      | .sequenceConstruct left right => sequenceConstructLeavesLoop (left :: right :: rest) acc
-      | leaf => sequenceConstructLeavesLoop rest (leaf :: acc)
-termination_by pending _ => (pending.map (fun e => 2 * sizeOf e + 1)).sum
-decreasing_by all_goals (simp only [List.map_cons, List.sum_cons, Expr.sequenceConstruct.sizeOf_spec]; omega)
-
-def sequenceConstructLeaves (expr : Expr) : List Expr :=
-  sequenceConstructLeavesLoop [expr] []
 
 /-- Peel directly-nested unary sequence spreads down to the innermost operand.
     (Evaluation peels with `peelSequenceSpreadLayers`, which also counts the
@@ -5879,7 +5816,7 @@ def openSupplySpread : Nat -> Result -> Except Error SpreadOpening
 /-- The counted result of a spread expression over its final item supply: the supply's
     ordinary capture, emitting the supply's item count (the expression-level face of
     `spread : Value -> Supply`; consumers that read the expression as one value re-count at
-    their value boundary, and a spread ROW — or a spread leaf of the internal join — recovers the
+    their value boundary, and a spread ROW recovers the
     supply's NORMALIZED items, the items themselves on a canonical supply, through
     `countedTopLevelValues`, `countedTopLevelValues_spreadSupplyResult`).
     `evalSequenceSpreadCounted` returns it. C#: the final layer of
@@ -6175,8 +6112,7 @@ def binaryOperatorTier : BinaryOp -> Nat
 /-- How tightly an expression binds when rendered bare. Prefix forms take their
   operator's tier (a negative literal renders with a leading minus, so it reads
   back as a prefix minus); postfix forms and the self-delimiting spellings
-  (leaves, captures, lists, blocks, the parenthesized internal join) never
-  rebind. C#: `ExprNameRenderer.BindingTier`. -/
+  (leaves, captures, lists, blocks) never rebind. C#: `ExprNameRenderer.BindingTier`. -/
 def bindingTier : Expr -> Nat
   | .binary op _ _ => binaryOperatorTier op
   | .comparison _ [] => atomTier
@@ -6292,10 +6228,7 @@ def exprDiagnosticName : Expr -> String
       let targetName := exprDiagnosticName target
       (if indexTargetNeedsParens target then "(" ++ targetName ++ ")" else targetName)
         ++ "[" ++ String.intercalate ", " (selectors.map exprDiagnosticName) ++ "]"
-  -- Internal SequenceConstruct renders as one sequence value; ';' is not surface syntax.
-  | .sequenceConstruct left right => "(" ++ exprDiagnosticName left ++ ", " ++ exprDiagnosticName right ++ ")"
-  -- Empty sequence value `()` and its nested forms.
-  | .emptySequence depth => emptySequenceText depth
+  | .emptySequence => "()"
   -- Postfix spread binds to the completed operand. Unary and binary operands
   -- need parentheses so the diagnostic text reads back with the same AST.
   | .sequenceSpread operand =>
@@ -6317,7 +6250,7 @@ termination_by e => 2 * sizeOf e
 decreasing_by
   all_goals first
     | (simp only [Expr.unary.sizeOf_spec, Expr.binary.sizeOf_spec, Expr.comparison.sizeOf_spec,
-        Expr.index.sizeOf_spec, Expr.sequenceConstruct.sizeOf_spec, Expr.sequenceSpread.sizeOf_spec,
+        Expr.index.sizeOf_spec, Expr.sequenceSpread.sizeOf_spec,
         Expr.call.sizeOf_spec, Expr.dotMember.sizeOf_spec]; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ _›; have := ComparisonLink.sizeOf_operand_lt ‹_›
        simp only [Expr.comparison.sizeOf_spec]; omega)
@@ -7065,13 +6998,12 @@ def propertyKeyOwner (owner : ScopeCtx) : String :=
     A local-only binding uses its declaring owner's retained binding
     context, falling back to the access environments only for unactivated host scopes
     (`propertyKeyBindingContext`, shared with `aliasBindingCellKey`). -/
-def zeroArgPropertyCacheKey (_accessKind : ZeroArgPropertyAccessKind)
+def zeroArgPropertyCacheKey
     (owner : Algorithm) (binding : PropDef) (ctx : EvalCtx) (env : ValEnv)
     (ownerBindingContext : Option Nat := none) (ownerInvocation : Option Nat := none)
     : ZeroArgPropertyCacheKey :=
   let bindingContextFree := binding.exposure.isExported
   {
-    accessKind := .lexical,
     owner := propertyKeyOwner owner.asScopeCtx,
     hostOwners := hostMarks 0 owner.asScopeCtx.hostChain,
     componentOwners := hostMarks 0 owner.asScopeCtx.componentChain,
@@ -10273,8 +10205,7 @@ is therefore exactly the outcome of the total core at some fuel; a divergent pro
 diverges (the search never ends at run time; the kernel-level fallback of `evalUnbounded` is
 never reached by compiled code). Between a public run and the evaluator bodies, identification,
 root wiring (FG-I1) and the pre-evaluation validation (E-6 Tier 2) are total, and since E-6 Tier 3
-(November 2026) so are the leaves the bodies reach (`sequenceConstructLeavesLoop`,
-`exprDiagnosticName`, the `cache*Shape` normalizers, the lexical lookups, …) and the `Repr`
+(November 2026) so are the leaves the bodies reach (`exprDiagnosticName`, the `cache*Shape` normalizers, the lexical lookups, …) and the `Repr`
 printers the validation and the bodies reach through `reprStr` (§ Total `Repr` printers): no
 `partial` definition remains in this file. What stays kernel-opaque on that path is core only —
 `Std.Format.pretty`'s layout loop (inside `reprStr`) and the string primitives. -/
@@ -10433,7 +10364,7 @@ inductive EvalCall : Type where
   | evalAlgOutputCountedCore (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
   | evalZeroArgumentDemandOutputCounted (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
   | evalArgumentValueCounted (arg : ResolvedArgumentAlgorithm)
-  | evalZeroArgPropertyAccessCounted (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
+  | evalZeroArgPropertyAccessCounted (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
   | evalConditionalCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
   | evalUserCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv)
   | evalResolvedCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
@@ -10464,7 +10395,6 @@ inductive EvalCall : Type where
   | evalSequenceSpreadCounted (e : Expr) (ctx : EvalCtx) (env : ValEnv)
   | evalSupplySpread (e : Expr) (ctx : EvalCtx) (env : ValEnv)
   | evalListLiteralCounted (elements : List Expr) (ctx : EvalCtx) (env : ValEnv)
-  | evalSequenceConstructCounted (e : Expr) (ctx : EvalCtx) (env : ValEnv)
   | evalUnaryCounted (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv)
   | evalBinaryCounted (op : BinaryOp) (a b : Expr) (ctx : EvalCtx) (env : ValEnv)
   | evalComparisonCounted (first : Expr) (links : List ComparisonLink) (ctx : EvalCtx) (env : ValEnv)
@@ -10547,7 +10477,6 @@ inductive EvalCall : Type where
   | .evalSequenceSpreadCounted .. => CountedResult
   | .evalSupplySpread .. => SpreadSupply
   | .evalListLiteralCounted .. => CountedResult
-  | .evalSequenceConstructCounted .. => CountedResult
   | .evalUnaryCounted .. => CountedResult
   | .evalBinaryCounted .. => CountedResult
   | .evalComparisonCounted .. => CountedResult
@@ -10644,8 +10573,8 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   rec (.evalZeroArgumentDemandOutputCounted a ctx env)
 @[inline] def EvalRec.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) : EvalM CountedResult :=
   rec (.evalArgumentValueCounted arg)
-@[inline] def EvalRec.evalZeroArgPropertyAccessCounted (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest := .read) : EvalM CountedResult :=
-  rec (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)
+@[inline] def EvalRec.evalZeroArgPropertyAccessCounted (rec : EvalRec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest := .read) : EvalM CountedResult :=
+  rec (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)
 @[inline] def EvalRec.evalConditionalCallbackCallCounted (rec : EvalRec) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String := "conditional") : EvalM CountedResult :=
   rec (.evalConditionalCallbackCallCounted callee args ctx env calleeName)
 @[inline] def EvalRec.evalUserCallbackCallCounted (rec : EvalRec) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
@@ -10706,8 +10635,6 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   rec (.evalSupplySpread e ctx env)
 @[inline] def EvalRec.evalListLiteralCounted (rec : EvalRec) (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   rec (.evalListLiteralCounted elements ctx env)
-@[inline] def EvalRec.evalSequenceConstructCounted (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
-  rec (.evalSequenceConstructCounted e ctx env)
 @[inline] def EvalRec.evalUnaryCounted (rec : EvalRec) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   rec (.evalUnaryCounted op operand ctx env)
 @[inline] def EvalRec.evalBinaryCounted (rec : EvalRec) (op : BinaryOp) (a b : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
@@ -10810,8 +10737,8 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
   pure out.fst
 
 /-- Value projection of `evalZeroArgPropertyAccessCounted` at its default `.read` request. -/
-@[inline] def EvalRec.evalZeroArgPropertyAccess (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
-  let out <- rec.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env
+@[inline] def EvalRec.evalZeroArgPropertyAccess (rec : EvalRec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
+  let out <- rec.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env
   pure out.fst
 
 /-- Non-counted wrapper for callback calls (the value projection of
@@ -11137,8 +11064,8 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
   NeedChannels.shell rec.evalSuppliedAt rec.planRoute rec.demandNeedRecursive rec.projectNeedWrittenAt
 
 /-! Monotonicity of the accessors. Importing `KatLang` gives proofs a named theorem
-    `EvalRec.<f>_mono` and its `@[partial_fixpoint_monotone]` registration for each of the 81
-    call accessors (one per `EvalCall` constructor) and 22 derived answers. All 103 names and
+    `EvalRec.<f>_mono` and its `@[partial_fixpoint_monotone]` registration for each of the 80
+    call accessors (one per `EvalCall` constructor) and 22 derived answers. All 102 names and
     registrations are part of the public proof interface (ledger E-38).
 
     Suppose `recOf : γ → EvalRec` is a family over a partial order and `hrec : monotone recOf`.
@@ -11335,8 +11262,8 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).evalArgumentValueCounted arg) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.evalZeroArgPropertyAccessCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request) :=
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    Lean.Order.monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.evalConditionalCallbackCallCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
@@ -11458,10 +11385,6 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) :
     Lean.Order.monotone (fun ρ => (recOf ρ).evalListLiteralCounted elements ctx env) :=
   fun _ _ h => hrec _ _ h _
-@[partial_fixpoint_monotone] theorem EvalRec.evalSequenceConstructCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).evalSequenceConstructCounted e ctx env) :=
-  fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.evalUnaryCounted_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     Lean.Order.monotone (fun ρ => (recOf ρ).evalUnaryCounted op operand ctx env) :=
@@ -11523,9 +11446,9 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).evalArgumentValue arg) :=
   fun _ _ h => Lean.Order.MonoBind.bind_mono_left (EvalRec.evalArgumentValueCounted_mono recOf hrec arg _ _ h)
 @[partial_fixpoint_monotone] theorem EvalRec.evalZeroArgPropertyAccess_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Lean.Order.monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccess accessKind owner binding resolvedAlgorithm ctx env) :=
-  fun _ _ h => Lean.Order.MonoBind.bind_mono_left (EvalRec.evalZeroArgPropertyAccessCounted_mono recOf hrec accessKind owner binding resolvedAlgorithm ctx env .read _ _ h)
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    Lean.Order.monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccess owner binding resolvedAlgorithm ctx env) :=
+  fun _ _ h => Lean.Order.MonoBind.bind_mono_left (EvalRec.evalZeroArgPropertyAccessCounted_mono recOf hrec owner binding resolvedAlgorithm ctx env .read _ _ h)
 @[partial_fixpoint_monotone] theorem EvalRec.evalResolvedCallbackCall_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
     Lean.Order.monotone (fun ρ => (recOf ρ).evalResolvedCallbackCall callee args ctx env calleeName) :=
@@ -11756,8 +11679,6 @@ def EvalBody.needPlanNormalizeCallee (rec : EvalRec) (callee : Algorithm) (ctx :
 
 def EvalBody.resolveAlg (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : EvalM Algorithm :=
   match e with
-  | .sequenceConstruct _ _ =>
-    .error (Error.notAnAlgorithm "sequence construct expression")
   | .sequenceSpread _ =>
     .error (Error.notAnAlgorithm "spread expression")
   -- An inline block whose one row names a parameterized callable is a callable alias
@@ -11802,7 +11723,7 @@ def EvalBody.resolveAlg (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : EvalM Algor
       | some algorithm => pure algorithm
       | none => .error (Error.notAnAlgorithm s!"param({x})")
   | .num n   => .error (Error.notAnAlgorithm s!"num({n})")
-  | .emptySequence _ => .error (Error.notAnAlgorithm "empty sequence value")
+  | .emptySequence => .error (Error.notAnAlgorithm "empty sequence value")
   | .listLiteral _ => .error (Error.notAnAlgorithm "list literal")
   | .unary _ _ => .error (Error.notAnAlgorithm "unary expression")
   | .binary _ _ _ => .error (Error.notAnAlgorithm "binary expression")
@@ -12266,7 +12187,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       if cells.isEmpty then
         if let some (owner, binding) <- EvalBody.originBinding? rec origin ctx then
           return reCountValueBoundary
-            (<- rec.evalZeroArgPropertyAccessCounted .lexical owner binding callee ctx env (.invoke calleeName))
+            (<- rec.evalZeroArgPropertyAccessCounted owner binding callee ctx env (.invoke calleeName))
       match callee with
       | .conditional _ _ _ _ =>
         match flatBinderUserEquivalent? callee with
@@ -12444,10 +12365,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       items, possibly none. The supply depends on the rows alone: there is no
       pattern-derived flag (the former LOOP-04 packing of a pattern-bound step's
       spread row was retired by Q-24), so `(a, b)` is one item and `(a, b)*` two
-      in every step. The internal `sequenceConstruct` join (never
-      parser-produced) is a non-spread row like any other: it supplies exactly ONE slot (it
-      emits at most one value, `Result.valueCount` of its constructed sequence; a constructed
-      `()` is kept as its one slot by the `out.snd = 0` arm). A builtin body has no written rows:
+      in every step. A builtin body has no written rows:
       it is the bare builtin refusal (`bareBuiltinError`), exactly as the ordinary family call
       reads it with nothing supplied; a builtin loop step never reaches this arm
       (`runNeedStepSlots` invokes it over the state supply), only a host-built clause body that IS
@@ -12546,7 +12464,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       match t with
       | .runtime alias _ => rec.aliasValue alias ctx env
       | .binding owner binding alg _ =>
-          withMissingOutputCtx (CtxMsg.property binding.name) (rec.evalZeroArgPropertyAccessCounted .lexical owner binding alg ctx env)
+          withMissingOutputCtx (CtxMsg.property binding.name) (rec.evalZeroArgPropertyAccessCounted owner binding alg ctx env)
       | .plain alg _ => rec.evalZeroArgumentDemandOutputCounted alg ctx env
 
   /-- Evaluate a callable that the ONE zero-argument value-demand law
@@ -12688,10 +12606,10 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       one (`EvalCtx.enterExportedCalculation`; `evalZeroArgPropertyAccessCounted`, which is the one
       caller).
       C#: `ZeroArgPropertyPublications` (`EvaluateMiss` / `Invoke`). -/
-  def EvalBody.zeroArgPropertyPublication (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
+  def EvalBody.zeroArgPropertyPublication (rec : EvalRec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
     if isCacheableZeroArgPropertyAlgorithm resolvedAlgorithm then
       let state <- get
-      let key := zeroArgPropertyCacheKey accessKind owner binding ctx env
+      let key := zeroArgPropertyCacheKey owner binding ctx env
         (propertyOwnerBindingContext resolvedAlgorithm.parent state)
         (propertyOwnerInvocation resolvedAlgorithm.parent state)
       match ZeroArgPropertyCache.lookup state.zeroArgPropertyCache key with
@@ -12739,12 +12657,12 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       read is refused here: there is no detached evaluation and no reuse judgment of a retained
       cell. C#: `Evaluator.GetOrEvaluateZeroArgPropertyResultCore` and the zero-supply invocation
       builders (`EnterExportedCalculation`). -/
-  def EvalBody.evalZeroArgPropertyAccessCounted (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
+  def EvalBody.evalZeroArgPropertyAccessCounted (rec : EvalRec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) : EvalM CountedResult := do
     if binding.exposure.isExported then
       let entered <- ctx.enterExportedCalculation
-      EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm entered [] request
+      EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm entered [] request
     else
-      EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request
+      EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request
 
   /-- A clause-family callback invocation: the ordinary family dispatch over Ready
       cells, whose result is the ordinary call result (HO-03, PAT-11). -/
@@ -13672,7 +13590,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                   let counted <- EvalBody.terminalAccess rec (<- rec.resolveAliasValueTarget resolved.alg ctx) ctx env
                   pure counted.fst
               | _ =>
-                  let counted <- rec.evalZeroArgPropertyAccessCounted .lexical resolved.owner resolved.binding resolved.alg ctx env
+                  let counted <- rec.evalZeroArgPropertyAccessCounted resolved.owner resolved.binding resolved.alg ctx env
                   pure counted.fst
           | [] => rec.evalZeroArgumentDemandOutput targetAlg ctx env
       | .param _ => rec.eval target ctx env
@@ -13692,7 +13610,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                       pure counted.fst
                   | _ =>
                       let accessed := (flatBinderUserEquivalent? targetAlg).getD targetAlg
-                      let counted <- rec.evalZeroArgPropertyAccessCounted .structural container p accessed ctx env
+                      let counted <- rec.evalZeroArgPropertyAccessCounted container p accessed ctx env
                       pure counted.fst
               | none => rec.evalZeroArgumentDemandOutput targetAlg ctx env
           | .error _ => rec.evalZeroArgumentDemandOutput targetAlg ctx env
@@ -13770,14 +13688,14 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
               | some simple =>
                   if acceptsZeroArgumentValueDemand simple then
                     reCountValueBoundary <$> withMissingOutputNesting terminal.nested
-                      (rec.evalZeroArgPropertyAccessCounted .structural (terminal.ownerOr targetAlg) (terminal.bindingOr p) simple ctx env)
+                      (rec.evalZeroArgPropertyAccessCounted (terminal.ownerOr targetAlg) (terminal.bindingOr p) simple ctx env)
                   else
                     .error (Error.arityMismatch
                       (ParameterPattern.minimumSuppliedSlots (Algorithm.parameterPatterns simple)) 0)
               | none =>
                   if acceptsZeroArgumentValueDemand wired then
                     reCountValueBoundary <$> withMissingOutputNesting terminal.nested
-                      (rec.evalZeroArgPropertyAccessCounted .structural (terminal.ownerOr targetAlg) (terminal.bindingOr p) wired ctx env)
+                      (rec.evalZeroArgPropertyAccessCounted (terminal.ownerOr targetAlg) (terminal.bindingOr p) wired ctx env)
                   else
                     match wired with
                     | .conditional _ _ _ _ => .error (Error.noMatchingBranch name)
@@ -13933,7 +13851,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       (`evalSequenceSpreadCounted` is its one caller): a consumer holding a whole
       spread EXPRESSION reads its items through `evalCounted` +
       `countedTopLevelValues` (the output-row loop, written-slot reification, supply
-      formation, the internal join), since handing it the spread node itself would
+      formation), since handing it the spread node itself would
       spread the spread's captured value again — one boundary too many.
       C#: `EvalSequenceSpreadOperandValue`. -/
   def EvalBody.evalSequenceSpreadOperandValue (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
@@ -14057,7 +13975,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
           match e with
           -- An explicit spread is formed during construction (its operand's level is read
           -- now), and a written constant is its value: neither has a computation to defer.
-          | .sequenceSpread _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ => do
+          | .sequenceSpread _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence => do
               let values <- rec.evalExplicitSequenceValueExprSlots e ctx env
               collect rest (values.reverse ++ acc)
           -- Every other written element is ONE DEFERRED position: the need cell of its supplied
@@ -14068,42 +13986,6 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
               collect rest (Result.deferred cell :: acc)
     let items <- collect elements []
     pure (Result.listValue items, 1)
-
-  /-- Evaluate the INTERNAL `sequenceConstruct` join node as one sequence
-      value. Join semantics, not written-parentheses semantics: a non-spread
-      leaf whose value is `()` contributes NO item (an empty join
-      contribution), an explicit spread leaf contributes exactly the items the
-      spread expression supplies — read back like a spread output row
-      (`evalCounted` + `countedTopLevelValues`), one boundary per written star,
-      never reopened, a spread-produced `()` item included — and the result is
-      normalized. (Until October 2026 the leaf itself was handed to
-      `evalSequenceSpreadOperandItems` (since S2 `evalSequenceSpreadOperandValue`), which re-spread the spread's captured value:
-      a k-star leaf acted as k+1 layers whenever it supplied one structured item.)
-      Written parentheses parse to `capture` nodes and always keep a
-      non-spread `()` item visible — surface syntax must never route through
-      this node (see the constructor note on `Expr.sequenceConstruct`).
-      C#: `EvalSequenceConstructCounted`; plain `eval` is this function's
-      value projection on both sides. -/
-  def EvalBody.evalSequenceConstructCounted (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
-    let rec loop : List Expr -> List Result -> EvalM CountedResult
-      | [], items =>
-          let value := Result.normalize (Result.sequenceValue items.reverse)
-          pure (value, Result.valueCount value)
-      | leaf :: rest, items => do
-          match leaf with
-          | .sequenceSpread _ => do
-              -- A spread leaf supplies exactly the spread EXPRESSION's items, read back
-              -- like a spread output row (`countedTopLevelValues`): one boundary per
-              -- written star, never reopened (`countedTopLevelValues_spreadSupplyResult`).
-              let out <- rec.evalCounted leaf ctx env
-              loop rest ((countedTopLevelValues out).reverse ++ items)
-          | _ => do
-              let value <- rec.eval leaf ctx env
-              if Result.valueCount value = 0 then
-                loop rest items
-              else
-                loop rest (value :: items)
-    loop (sequenceConstructLeaves e) []
 
   /-- Evaluate a unary operator expression as one counted value. The operand is
       read at its value boundary. `not` is the Boolean negation and REQUIRES a
@@ -14271,8 +14153,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       of the result value (one value for a non-empty result), so a
       multi-output body/collection or a selected sequence/list is observed as
       one value and only a caller-site spread `value*` re-spreads it.
-      Block expressions count as one sequence value when non-empty. `sequenceConstruct`
-      emits one constructed sequence value. `sequenceSpread`
+      Block expressions count as one sequence value when non-empty. `sequenceSpread`
       emits the immediate spread items of its operand. All other value expressions emit either zero values (empty
       result) or one value.
 
@@ -14291,10 +14172,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         match env.lookup x with
         | some v => pure (v, Result.valueCount v)
         | none => .error (Error.unknownName x)
-    | .sequenceConstruct _ _ =>
-      withNestedMissingOutput (rec.evalSequenceConstructCounted e ctx env)
-    | .emptySequence depth =>
-        let value := buildEmptySequenceValue depth
+    | .emptySequence =>
+        let value := buildEmptySequenceValue
         pure (value, Result.valueCount value)
     | .sequenceSpread _ =>
         rec.evalSequenceSpreadCounted e ctx env
@@ -14464,7 +14343,7 @@ def evalStep (rec : EvalRec) : EvalRec := fun c =>
   | .evalAlgOutputCountedCore a ctx env => EvalBody.evalAlgOutputCountedCore rec a ctx env
   | .evalZeroArgumentDemandOutputCounted a ctx env => EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env
   | .evalArgumentValueCounted arg => EvalBody.evalArgumentValueCounted rec arg
-  | .evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request
+  | .evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request
   | .evalConditionalCallbackCallCounted callee args ctx env calleeName => EvalBody.evalConditionalCallbackCallCounted rec callee args ctx env calleeName
   | .evalUserCallbackCallCounted callee args ctx env => EvalBody.evalUserCallbackCallCounted rec callee args ctx env
   | .evalResolvedCallbackCallCounted callee args ctx env calleeName => EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName
@@ -14495,7 +14374,6 @@ def evalStep (rec : EvalRec) : EvalRec := fun c =>
   | .evalSequenceSpreadCounted e ctx env => EvalBody.evalSequenceSpreadCounted rec e ctx env
   | .evalSupplySpread e ctx env => EvalBody.evalSupplySpread rec e ctx env
   | .evalListLiteralCounted elements ctx env => EvalBody.evalListLiteralCounted rec elements ctx env
-  | .evalSequenceConstructCounted e ctx env => EvalBody.evalSequenceConstructCounted rec e ctx env
   | .evalUnaryCounted op operand ctx env => EvalBody.evalUnaryCounted rec op operand ctx env
   | .evalBinaryCounted op a b ctx env => EvalBody.evalBinaryCounted rec op a b ctx env
   | .evalComparisonCounted first links ctx env => EvalBody.evalComparisonCounted rec first links ctx env
@@ -14667,8 +14545,8 @@ def evalZeroArgumentDemandOutputCounted (a : Algorithm) (ctx : EvalCtx) (env : V
 def evalArgumentValueCounted (arg : ResolvedArgumentAlgorithm) : EvalM CountedResult :=
   evalUnbounded (.evalArgumentValueCounted arg)
 
-def evalZeroArgPropertyAccessCounted (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest := .read) : EvalM CountedResult :=
-  evalUnbounded (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)
+def evalZeroArgPropertyAccessCounted (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest := .read) : EvalM CountedResult :=
+  evalUnbounded (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)
 
 def evalConditionalCallbackCallCounted (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String := "conditional") : EvalM CountedResult :=
   evalUnbounded (.evalConditionalCallbackCallCounted callee args ctx env calleeName)
@@ -14760,9 +14638,6 @@ def evalSupplySpread (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM SpreadSup
 def evalListLiteralCounted (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   evalUnbounded (.evalListLiteralCounted elements ctx env)
 
-def evalSequenceConstructCounted (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
-  evalUnbounded (.evalSequenceConstructCounted e ctx env)
-
 def evalUnaryCounted (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   evalUnbounded (.evalUnaryCounted op operand ctx env)
 
@@ -14819,8 +14694,8 @@ def evalArgumentValue (arg : ResolvedArgumentAlgorithm) : EvalM Result := do
   let out <- evalArgumentValueCounted arg
   pure out.fst
 
-def evalZeroArgPropertyAccess (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
-  let out <- evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env
+def evalZeroArgPropertyAccess (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
+  let out <- evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env
   pure out.fst
 
 def evalResolvedCallbackCall (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String := "conditional") : EvalM Result := do
@@ -15514,7 +15389,7 @@ def Algorithm.declaresParameterizedStructure : Algorithm -> Bool
     the slots — a lone spread slot `(xs*)` included, which a group keeps.
     C#: `ImplicitArgumentResolver.BuildSequenceArgument`. -/
 def sequenceArgument : List Expr -> Expr
-  | [] => .emptySequence 0
+  | [] => .emptySequence
   | [only] =>
       match only with
       | .sequenceSpread operand => .capture [.sequenceSpread operand]
@@ -16099,7 +15974,6 @@ def Expr.writtenTargetView : Expr → Expr
       .comparison first.writtenTargetView
         (links.map (fun link => { link with operand := link.operand.writtenTargetView }))
   | .index target selectors => .index target.writtenTargetView (selectors.map Expr.writtenTargetView)
-  | .sequenceConstruct left right => .sequenceConstruct left.writtenTargetView right.writtenTargetView
   | .sequenceSpread operand => .sequenceSpread operand.writtenTargetView
   | .listLiteral items => .listLiteral (items.map Expr.writtenTargetView)
   | .capture rows => .capture (rows.map Expr.writtenTargetView)
@@ -16176,7 +16050,7 @@ def Expr.writtenBlocks (e : Expr) : List Algorithm :=
   match e with
   | .algorithmExpr a => [a]
   | .unary _ operand | .sequenceSpread operand => operand.writtenBlocks
-  | .binary _ left right | .sequenceConstruct left right => left.writtenBlocks ++ right.writtenBlocks
+  | .binary _ left right => left.writtenBlocks ++ right.writtenBlocks
   | .comparison first links =>
       first.writtenBlocks ++ links.attach.flatMap (fun ⟨link, _⟩ => link.operand.writtenBlocks)
   | .index target selectors =>
@@ -16261,7 +16135,7 @@ mutual
     match e with
     | .algorithmExpr a => declarationOccurrencesAlgorithm a
     | .unary _ operand | .sequenceSpread operand => declarationOccurrencesExpr operand
-    | .binary _ left right | .sequenceConstruct left right =>
+    | .binary _ left right =>
         declarationOccurrencesExpr left ++ declarationOccurrencesExpr right
     | .comparison first links => declarationOccurrencesExpr first ++
         links.attach.flatMap (fun ⟨link, _⟩ => declarationOccurrencesExpr link.operand)
@@ -16671,7 +16545,7 @@ mutual
     | .stringLiteral s => pure (.stringLiteral s)
     | .boolLiteral b => pure (.boolLiteral b)
     | .resolve n => pure (.resolve n)
-    | .emptySequence n => pure (.emptySequence n)
+    | .emptySequence => pure .emptySequence
     | .unary op e => return .unary op (<- identifyPropertyExpr e)
     | .binary op a b => return .binary op (<- identifyPropertyExpr a) (<- identifyPropertyExpr b)
     | .comparison first links =>
@@ -16679,7 +16553,6 @@ mutual
           (<- links.mapM (fun link => do
             return { link with operand := (<- identifyPropertyExpr link.operand) }))
     | .index a bs => return .index (<- identifyPropertyExpr a) (<- bs.mapM identifyPropertyExpr)
-    | .sequenceConstruct a b => return .sequenceConstruct (<- identifyPropertyExpr a) (<- identifyPropertyExpr b)
     | .sequenceSpread e => return .sequenceSpread (<- identifyPropertyExpr e)
     | .listLiteral es => return .listLiteral (<- es.mapM identifyPropertyExpr)
     | .capture es => return .capture (<- es.mapM identifyPropertyExpr)
@@ -16868,7 +16741,6 @@ def algorithmExpr (a : Algorithm) : Expr := .algorithmExpr a
 def capture (rows : OutputBundle) : Expr := .capture rows
 def call (f : Expr) (args : List Expr) : Expr := .call f args
 def dotCall (o : Expr) (n : Ident) : Expr := .dotCall o n none
-def sequenceConstruct (a b : Expr) : Expr := .sequenceConstruct a b
 def sequenceSpread (a : Expr) : Expr := .sequenceSpread a
 def listLiteral (items : List Expr) : Expr := .listLiteral items
 
@@ -16950,7 +16822,6 @@ def postElabInvariant : Expr -> Bool
   | .binary _ a b    => postElabInvariant a && postElabInvariant b
   | .comparison first links => postElabInvariant first && links.all (fun link => postElabInvariant link.operand)
   | .index a bs      => postElabInvariant a && bs.all postElabInvariant
-  | .sequenceConstruct a b  => postElabInvariant a && postElabInvariant b
   | .sequenceSpread a       => postElabInvariant a
   | .listLiteral items      => items.all postElabInvariant
   | .call (.resolve "load") _ => false  -- unresolved load call
@@ -17580,12 +17451,11 @@ mutual
     | .num _ => 0
     | .stringLiteral _ => 0
     | .boolLiteral _ => 0
-    | .emptySequence _ => 0
+    | .emptySequence => 0
     | .unary _ e => weightExpr e
     | .binary _ a b => weightExpr a + weightExpr b
     | .comparison first links => weightExpr first + weightLinks links
     | .index a selectors => weightExpr a + weightExprs selectors
-    | .sequenceConstruct a b => weightExpr a + weightExpr b
     | .sequenceSpread e => weightExpr e
     | .listLiteral items => weightExprs items
     | .capture rows => weightExprs rows
@@ -17730,12 +17600,11 @@ mutual
     | .num _ => ([], true)
     | .stringLiteral _ => ([], true)
     | .boolLiteral _ => ([], true)
-    | .emptySequence _ => ([], true)
+    | .emptySequence => ([], true)
     | .unary _ e => collectExpr mode outer inner e
     | .binary _ a b => Reqs.cat (collectExpr mode outer inner a) (collectExpr mode outer inner b)
     | .comparison first links => Reqs.cat (collectExpr mode outer inner first) (collectLinks mode outer inner links)
     | .index a selectors => Reqs.cat (collectExpr mode outer inner a) (collectExprs mode outer inner selectors)
-    | .sequenceConstruct a b => Reqs.cat (collectExpr mode outer inner a) (collectExpr mode outer inner b)
     | .sequenceSpread e => collectExpr mode outer inner e
     | .listLiteral items => collectExprs mode outer inner items
     | .capture rows => collectExprs mode outer inner rows
@@ -17851,12 +17720,11 @@ mutual
     | .num _ => true
     | .stringLiteral _ => true
     | .boolLiteral _ => true
-    | .emptySequence _ => true
+    | .emptySequence => true
     | .unary _ e => chkExpr check stack e
     | .binary _ a b => chkExpr check stack a && chkExpr check stack b
     | .comparison first links => chkExpr check stack first && chkLinks check stack links
     | .index a selectors => chkExpr check stack a && chkExprs check stack selectors
-    | .sequenceConstruct a b => chkExpr check stack a && chkExpr check stack b
     | .sequenceSpread e => chkExpr check stack e
     | .listLiteral items => chkExprs check stack items
     | .capture rows => chkExprs check stack rows
@@ -18017,7 +17885,7 @@ mutual
     | .num n => (.num n, true)
     | .stringLiteral s => (.stringLiteral s, true)
     | .boolLiteral b => (.boolLiteral b, true)
-    | .emptySequence n => (.emptySequence n, true)
+    | .emptySequence => (.emptySequence, true)
     | .resolve n => (.resolve n, true)
     | .unary op e => let r := mapExpr f stack e; (.unary op r.1, r.2)
     | .binary op a b =>
@@ -18032,10 +17900,6 @@ mutual
         let ra := mapExpr f stack a
         let rs := mapExprs f stack selectors
         (.index ra.1 rs.1, ra.2 && rs.2)
-    | .sequenceConstruct a b =>
-        let ra := mapExpr f stack a
-        let rb := mapExpr f stack b
-        (.sequenceConstruct ra.1 rb.1, ra.2 && rb.2)
     | .sequenceSpread e => let r := mapExpr f stack e; (.sequenceSpread r.1, r.2)
     | .listLiteral items => let r := mapExprs f stack items; (.listLiteral r.1, r.2)
     | .capture rows => let r := mapExprs f stack rows; (.capture r.1, r.2)
@@ -18123,13 +17987,12 @@ mutual
     | .num _ => true
     | .stringLiteral _ => true
     | .boolLiteral _ => true
-    | .emptySequence _ => true
+    | .emptySequence => true
     | .resolve _ => true
     | .unary _ e => unwiredExpr e
     | .binary _ a b => unwiredExpr a && unwiredExpr b
     | .comparison first links => unwiredExpr first && unwiredLinks links
     | .index a selectors => unwiredExpr a && unwiredExprs selectors
-    | .sequenceConstruct a b => unwiredExpr a && unwiredExpr b
     | .sequenceSpread e => unwiredExpr e
     | .listLiteral items => unwiredExprs items
     | .capture rows => unwiredExprs rows
@@ -18166,13 +18029,12 @@ mutual
     | .num _ => (0, 0)
     | .stringLiteral _ => (0, 0)
     | .boolLiteral _ => (0, 0)
-    | .emptySequence _ => (0, 0)
+    | .emptySequence => (0, 0)
     | .resolve _ => (0, 0)
     | .unary _ e => sizeExpr e
     | .binary _ a b => let x := sizeExpr a; let y := sizeExpr b; (x.1 + y.1, x.2 + y.2)
     | .comparison first links => let x := sizeExpr first; let y := sizeLinks links; (x.1 + y.1, x.2 + y.2)
     | .index a selectors => let x := sizeExpr a; let y := sizeExprs selectors; (x.1 + y.1, x.2 + y.2)
-    | .sequenceConstruct a b => let x := sizeExpr a; let y := sizeExpr b; (x.1 + y.1, x.2 + y.2)
     | .sequenceSpread e => sizeExpr e
     | .listLiteral items => sizeExprs items
     | .capture rows => sizeExprs rows
@@ -18249,13 +18111,12 @@ mutual
     | .num _ => []
     | .stringLiteral _ => []
     | .boolLiteral _ => []
-    | .emptySequence _ => []
+    | .emptySequence => []
     | .resolve _ => []
     | .unary _ e => exposuresExpr path e
     | .binary _ a b => exposuresExpr path a ++ exposuresExpr path b
     | .comparison first links => exposuresExpr path first ++ exposuresLinks path links
     | .index a selectors => exposuresExpr path a ++ exposuresExprs path selectors
-    | .sequenceConstruct a b => exposuresExpr path a ++ exposuresExpr path b
     | .sequenceSpread e => exposuresExpr path e
     | .listLiteral items => exposuresExprs path items
     | .capture rows => exposuresExprs path rows
@@ -18406,12 +18267,12 @@ private def exposureNode : Expr → ExposureNode
 
 private def exposureChildren : Expr → List Expr
   | .unary _ e | .sequenceSpread e => [e]
-  | .binary _ a b | .sequenceConstruct a b => [a, b]
+  | .binary _ a b => [a, b]
   | .comparison first links => first :: links.map (·.operand)
   | .index head rest | .call head rest => head :: rest
   | .listLiteral xs | .capture xs => xs
   | .dotMember target _ fallback args => target :: fallback :: args.getD []
-  | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ | .param _ | .algorithmExpr _ => []
+  | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence | .resolve _ | .param _ | .algorithmExpr _ => []
 
 /-- Locate a branch using the SAME lexical levels as the derivation. All the enclosing properties
     at this point hold independently derived requirements from the previous publication. -/
@@ -18662,12 +18523,11 @@ mutual
     | .num _ => []
     | .stringLiteral _ => []
     | .boolLiteral _ => []
-    | .emptySequence _ => []
+    | .emptySequence => []
     | .unary _ e => readsExpr S e
     | .binary _ a b => readsExpr S a ++ readsExpr S b
     | .comparison first links => readsExpr S first ++ readsLinks S links
     | .index a selectors => readsExpr S a ++ readsExprs S selectors
-    | .sequenceConstruct a b => readsExpr S a ++ readsExpr S b
     | .sequenceSpread e => readsExpr S e
     | .listLiteral items => readsExprs S items
     | .capture rows => readsExprs S rows

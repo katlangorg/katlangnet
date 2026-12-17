@@ -52,7 +52,7 @@ def decls : List (Ident × Algorithm) :=
    ("N", alg [] [] [] [.num 5]),
    ("Start", alg [] [] [] [callN "Step" [.num 0]]),
    ("C", algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.sequenceSpread (.param "xs")]),
-   ("E", alg [] [] [] [.emptySequence 0]),
+   ("E", alg [] [] [] [.emptySequence]),
    ("P", alg [] [] [] [.num 0, .num 1])]
 
 def program (extra : List (Ident × Algorithm)) (rows : List Expr) : Expr :=

@@ -82,9 +82,9 @@ def lcForms (a b : KatLang.Expr) : List (List KatLang.Expr × Result) := [
   ([sequenceSpread (.capture [a, b])], .sequenceValue [.atom 1, .atom 2, .atom 0]),
   ([.listLiteral [a, b]], .sequenceValue [.listValue [.atom 1, .atom 2], .atom 0]),
   ([sequenceSpread (.listLiteral [a, b])], .sequenceValue [.atom 1, .atom 2, .atom 0]),
-  ([.emptySequence 0], .sequenceValue [.sequenceValue [], .atom 0]),
-  ([sequenceSpread (.emptySequence 0)], .atom 0),
-  ([.capture [sequenceSpread (.emptySequence 0)]], .sequenceValue [.sequenceValue [], .atom 0]),
+  ([.emptySequence], .sequenceValue [.sequenceValue [], .atom 0]),
+  ([sequenceSpread .emptySequence], .atom 0),
+  ([.capture [sequenceSpread .emptySequence]], .sequenceValue [.sequenceValue [], .atom 0]),
   ([sequenceSpread (.capture [a, .capture [a, b]])],
     .sequenceValue [.atom 1, .sequenceValue [.atom 1, .atom 2], .atom 0]),
   ([.call (resolve "repeat") [.call (resolve "Fib") [a, b], .num 1]],
@@ -235,7 +235,7 @@ def loopResultIsAValueBoundary : Bool :=
     [.binary .sub (.param "n") (.num 1), .binary .add (.param "acc") (.param "n"),
      .compare .gt (.param "n") (.num 1)]
   let drop := algWithParameters [{ name := "xs", kind := .collecting }] [] []
-    [sequenceSpread (.emptySequence 0)]
+    [sequenceSpread .emptySequence]
   let props := [("Fib", lcFibAlg), ("Inc", lcIncAlg), ("Cd", countdown), ("Drop", drop)]
   let fib := KatLang.Expr.call (resolve "repeat") [.call (resolve "Fib") [.num 0, .num 1], .num 10]
   let pair5589 : Result := .sequenceValue [.atom 55, .atom 89]

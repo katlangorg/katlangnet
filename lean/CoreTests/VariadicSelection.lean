@@ -44,7 +44,7 @@ def kindAlg : Algorithm := alg [] [] [] [.binary .add (.call (resolve "Id") [.bo
 
 /-- `Nested = [(10, 20), [30, 40], (), []]`. -/
 def nestedAlg : Algorithm :=
-  alg [] [] [] [.listLiteral [.capture [num 10, num 20], list [30, 40], .emptySequence 0, .listLiteral []]]
+  alg [] [] [] [.listLiteral [.capture [num 10, num 20], list [30, 40], .emptySequence, .listLiteral []]]
 
 /-- `Pairs = [(10, 20), 30]`. -/
 def pairsAlg : Algorithm := alg [] [] [] [.listLiteral [.capture [num 10, num 20], num 30]]
@@ -113,7 +113,7 @@ def listv (items : List Int) : Result := .listValue (atoms items)
 -- of how many selectors produced it.
 def emitted (e : Expr) : Option Nat := ((runRawCountedProgram e).toOption).map Prod.snd
 def nestedLiteral : Expr :=
-  .listLiteral [.capture [num 10, num 20], list [30, 40], .emptySequence 0, .listLiteral []]
+  .listLiteral [.capture [num 10, num 20], list [30, 40], .emptySequence, .listLiteral []]
 #guard emitted (sel (list [10, 20, 30]) []) == some 0
 #guard emitted (sel (list [10, 20, 30]) [num 0]) == some 1
 #guard emitted (sel (list [10, 20, 30]) [num 0, num 1]) == some 1
@@ -140,11 +140,11 @@ def indexes (items : List Int) : Expr := list items
 #guard value [sel data [.sequenceSpread (indexes [2, 0, 2])]] == some (seqv (atoms [30, 10, 30]))
 #guard value [sel data [.sequenceSpread (indexes [0, 1])]] == some (seqv (atoms [10, 20]))
 #guard value [sel data [.sequenceSpread (.listLiteral [])]] == some (seqv [])
-#guard value [sel data [.sequenceSpread (.emptySequence 0)]] == some (seqv [])
+#guard value [sel data [.sequenceSpread .emptySequence]] == some (seqv [])
 -- A collection-valued selector is ONE supplied value of the wrong kind.
 #guard fails innermostIsAnyTypeMismatch [sel data [.capture [num 0, num 1]]]
 #guard fails innermostIsAnyTypeMismatch [sel data [indexes [0, 1]]]
-#guard fails innermostIsAnyTypeMismatch [sel data [.emptySequence 0]]
+#guard fails innermostIsAnyTypeMismatch [sel data [.emptySequence]]
 -- Spread slots mix with ordinary slots in written order.
 #guard value [sel data [num 1, .sequenceSpread (indexes [2, 0]), num 1]] == some (seqv (atoms [20, 30, 10, 20]))
 #guard value [sel data [.sequenceSpread (indexes [2]), .sequenceSpread (indexes [0, 1])]] == some (seqv (atoms [30, 10, 20]))
@@ -239,7 +239,7 @@ def indexes (items : List Int) : Expr := list items
 #guard value [.call (resolve "count") [.listLiteral []]] == some (.atom 0)
 #guard fails innermostIsBadIndex [.call (resolve "first") [.listLiteral []]]
 #guard fails innermostIsBadIndex [sel (.listLiteral []) [num 0]]
-#guard fails innermostIsBadIndex [sel (.emptySequence 0) [num 0]]
+#guard fails innermostIsBadIndex [sel .emptySequence [num 0]]
 -- Selector validity is the retired colon form's: negative and past-the-end are `badIndex`,
 -- a Boolean selector is a kind failure (no conversion).
 #guard fails innermostIsBadIndex [sel data [.unary .minus (num 1)]]
@@ -250,8 +250,8 @@ def indexes (items : List Int) : Expr := list items
 
 def receivers : List Expr :=
   [ num 42, .boolLiteral false, .stringLiteral "abc", .stringLiteral "", list [10, 20, 30], list [7]
-  , .listLiteral [], .emptySequence 0, .capture [num 1, .capture [num 2, num 3]]
-  , .listLiteral [.emptySequence 0, .listLiteral []], .listLiteral [.stringLiteral "abc", .stringLiteral "def"] ]
+  , .listLiteral [], .emptySequence, .capture [num 1, .capture [num 2, num 3]]
+  , .listLiteral [.emptySequence, .listLiteral []], .listLiteral [.stringLiteral "abc", .stringLiteral "def"] ]
 
 def sameOutcome (a b : EvalOutcome Result) : Bool :=
   match a, b with

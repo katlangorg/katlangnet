@@ -1467,10 +1467,6 @@ internal sealed partial class ModuleLoader
                 case Expr.SequenceSpread spread:
                     children.Add((spread.Operand, at));
                     break;
-                case Expr.SequenceConstruct construct:
-                    children.Add((construct.Left, at));
-                    children.Add((construct.Right, at));
-                    break;
                 case Expr.ListLiteral list:
                     foreach (var item in list.Items) children.Add((item, at));
                     break;
@@ -1807,8 +1803,8 @@ internal sealed partial class ModuleLoader
             Expr.AlgorithmExpr block => block with { Algorithm = ProcessAlgorithm(block.Algorithm, context, depth + 1) },
 
             // Capture rows inherit the surrounding load context, exactly like
-            // list-literal elements and internal sequence joins: `X = (load('url'), 1)`
-            // elaborates where `X = [load('url')]` does.
+            // list-literal elements: `X = (load('url'), 1)` elaborates where
+            // `X = [load('url')]` does.
             Expr.Capture capture => capture with
             {
                 Body = new OutputBundle(capture.Body.Select(row => ProcessExpr(row, context, depth + 1)).ToList()),
@@ -1830,16 +1826,9 @@ internal sealed partial class ModuleLoader
             // `with` keeps the stored spread-marker span intact alongside the node span.
             Expr.SequenceSpread spread => spread with { Operand = ProcessExpr(spread.Operand, context, depth + 1) },
 
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = ProcessExpr(construct.Left, context, depth + 1),
-                Right = ProcessExpr(construct.Right, context, depth + 1),
-            },
-
             // List-literal elements inherit the surrounding load context,
-            // exactly like capture rows (Expr.Capture) and internal sequence
-            // joins: `X = [load('url')]` elaborates where
-            // `X = (load('url'), 1)` does.
+            // exactly like capture rows (Expr.Capture): `X = [load('url')]`
+            // elaborates where `X = (load('url'), 1)` does.
             Expr.ListLiteral list => list with
             {
                 Items = list.Items.Select(item => ProcessExpr(item, context, depth + 1)).ToList(),
@@ -1976,14 +1965,6 @@ internal sealed partial class ModuleLoader
                 result = spread with
                 {
                     Operand = await RouteExprAsync(spread.Operand, context, depth + 1).ConfigureAwait(false),
-                };
-                break;
-
-            case Expr.SequenceConstruct construct:
-                result = construct with
-                {
-                    Left = await RouteExprAsync(construct.Left, context, depth + 1).ConfigureAwait(false),
-                    Right = await RouteExprAsync(construct.Right, context, depth + 1).ConfigureAwait(false),
                 };
                 break;
 

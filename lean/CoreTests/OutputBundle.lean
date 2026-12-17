@@ -43,7 +43,7 @@ def emptyCaptureIsEmptySequence : Bool :=
 /-- Declaration-free content evaluates identically through both constructors —
     the shared output-row loop is the single implementation. -/
 def captureAndZeroDeclBlockCoincide : Bool :=
-  let rows : List KatLang.Expr := [.num 1, .capture [.num 2, .num 3], .emptySequence 0]
+  let rows : List KatLang.Expr := [.num 1, .capture [.num 2, .num 3], .emptySequence]
   match runResult (.algorithmExpr (alg [] [] [] [.capture rows])),
         runResult (.algorithmExpr (alg [] [] [] [.algorithmExpr (alg [] [] [] rows)])) with
   | .ok a, .ok b => a == b

@@ -707,7 +707,7 @@ public class LoopStrategyPreparationTests
             Output:
             [
                 new Expr.NativeCall(operation.NativeName, []),
-                new Expr.SequenceSpread(new Expr.EmptySequence(0)),
+                new Expr.SequenceSpread(new Expr.EmptySequence()),
             ]);
         var expression = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("S", step)], [new Expr.Call(new Expr.Resolve("repeat"), [new Expr.Call(new Expr.Resolve("S"), [new Expr.Num(0), new Expr.Num(0)]), new Expr.Num(1)])]));
         var observations = new EvaluationObservations();

@@ -34,7 +34,7 @@ def atomsStringIsEmptyList : Bool :=
 #guard atomsStringIsEmptyList
 
 def atomsEmptySequenceIsEmptyList : Bool :=
-  match runCountedProgram (atomsCallOn [.emptySequence 0]) with
+  match runCountedProgram (atomsCallOn [.emptySequence]) with
   | .ok (Result.listValue [], 1) => true
   | _ => false
 
@@ -140,7 +140,7 @@ def ifConditionRejected (cond : KatLang.Expr) (description : String) : Bool :=
   "a sequence value with 2 sequence elements: (1, [2])"
 #guard ifConditionRejected (.capture [.boolLiteral true, .boolLiteral false])
   "a sequence value with 2 sequence elements: (true, false)"
-#guard ifConditionRejected (.emptySequence 0) "a sequence value with 0 sequence elements: ()"
+#guard ifConditionRejected .emptySequence "a sequence value with 0 sequence elements: ()"
 -- if(atoms((1, 2)), 10, 20) is invalid: the atoms result is a list like any other.
 #guard ifConditionRejected (.call (.resolve "atoms") [.capture [.num 1, .num 2]])
   "a list value with 2 elements: [1, 2]"
@@ -192,7 +192,7 @@ def listExactnessPreserved : Bool :=
 def listEqualityIsKindExact : Bool :=
   evaluatesToBools (.algorithmExpr (alg [] [] [] [
     .compare .eq (.listLiteral [.num 1, .num 2]) (.listLiteral [.num 1, .num 2]),
-    .compare .eq (.listLiteral []) (.emptySequence 0),
+    .compare .eq (.listLiteral []) .emptySequence,
     .compare .eq (.listLiteral [.num 7]) (.num 7),
     .compare .eq (.listLiteral [.num 1, .num 2]) (.capture [.num 1, .num 2])]))
     [true, false, false, false]
@@ -213,7 +213,7 @@ def listEqualityIsKindExact : Bool :=
 
 -- A non-spread `()` element stays one visible list element.
 def listKeepsVisibleEmptyElement : Bool :=
-  match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [.num 1, .emptySequence 0, .num 2]])) with
+  match runResult (.algorithmExpr (alg [] [] [] [.listLiteral [.num 1, .emptySequence, .num 2]])) with
   | EvalOutcome.ok (Result.listValue [Result.atom 1, Result.sequenceValue [], Result.atom 2]) => true
   | _ => false
 
@@ -486,7 +486,7 @@ def listIndexingSequenceElementIsOneValue : Bool :=
          .capture [.num 3, .num 4]]) [.num 0])])) with
    | .ok (Result.sequenceValue [Result.atom 1, Result.atom 2], 2) => true | _ => false) &&
   (match runCountedProgram (.algorithmExpr (alg [] [] []
-      [.index (.listLiteral [.emptySequence 0]) [.num 0]])) with
+      [.index (.listLiteral [.emptySequence]) [.num 0]])) with
    | .ok (Result.sequenceValue [], 1) => true | _ => false)
 
 #guard listIndexingSequenceElementIsOneValue

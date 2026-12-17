@@ -864,12 +864,6 @@ theorem pres_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List 
   | nil => unfold EvalBody.evalListLiteralCounted.collect; pres_tac_mid
   | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; pres_tac_mid
 
-theorem pres_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List Expr) (items : List Result) :
-    Preserves R (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) := by
-  induction leaves generalizing items with
-  | nil => unfold EvalBody.evalSequenceConstructCounted.loop; pres_tac_mid
-  | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; pres_tac_mid
-
 theorem pres_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Preserves R (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -976,7 +970,6 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply pres_outputRowsCollect rec hrec)
   | (with_reducible apply pres_explicitRowsCollect rec hrec)
   | (with_reducible apply pres_listLiteralCollect rec hrec)
-  | (with_reducible apply pres_sequenceConstructLoop rec hrec)
   | (with_reducible apply pres_prepareControls rec hrec)
   | (with_reducible apply pres_reduceChain)
   | (with_reducible apply pres_filterLoop rec hrec)
@@ -1352,10 +1345,6 @@ theorem EvalBody.evalListLiteralCounted_pres (rec : EvalRec) (hrec : ∀ c, Pres
     Preserves R (EvalBody.evalListLiteralCounted rec elements ctx env) := by
   unfold EvalBody.evalListLiteralCounted; pres_tac
 
-theorem EvalBody.evalSequenceConstructCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Preserves R (EvalBody.evalSequenceConstructCounted rec e ctx env) := by
-  unfold EvalBody.evalSequenceConstructCounted; pres_tac
-
 theorem EvalBody.evalUnaryCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     Preserves R (EvalBody.evalUnaryCounted rec op operand ctx env) := by
   unfold EvalBody.evalUnaryCounted; pres_tac
@@ -1379,8 +1368,8 @@ theorem EvalBody.evalCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (re
 /-- The per-body step of every write-framed whole-run invariant, given its step for the one
     body that writes the property cache and its owner set. -/
 theorem evalStep_preserves
-    (hprop : ∀ rec : EvalRec, (∀ c, Preserves R (rec c)) → ∀ accessKind owner binding resolvedAlgorithm ctx env request,
-      Preserves R (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request))
+    (hprop : ∀ rec : EvalRec, (∀ c, Preserves R (rec c)) → ∀ owner binding resolvedAlgorithm ctx env request,
+      Preserves R (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request))
     (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) : ∀ c, Preserves R (evalStep rec c) := by
   intro c
   cases c with
@@ -1428,7 +1417,7 @@ theorem evalStep_preserves
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_pres rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_pres rec hrec a ctx env
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_pres rec hrec arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact hprop rec hrec accessKind owner binding resolvedAlgorithm ctx env request
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact hprop rec hrec owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_pres rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_pres rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_pres rec hrec callee args ctx env calleeName
@@ -1459,7 +1448,6 @@ theorem evalStep_preserves
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_pres rec hrec e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_pres rec hrec e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_pres rec hrec elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_pres rec hrec e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_pres rec hrec op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_pres rec hrec op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_pres rec hrec first links ctx env
@@ -1519,7 +1507,7 @@ theorem evalStep_preserves_other (rec : EvalRec) (hrec : ∀ c, Preserves R (rec
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_pres rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_pres rec hrec a ctx env
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_pres rec hrec arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => cases hc
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => cases hc
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_pres rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_pres rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_pres rec hrec callee args ctx env calleeName
@@ -1550,7 +1538,6 @@ theorem evalStep_preserves_other (rec : EvalRec) (hrec : ∀ c, Preserves R (rec
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_pres rec hrec e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_pres rec hrec e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_pres rec hrec elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_pres rec hrec e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_pres rec hrec op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_pres rec hrec op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_pres rec hrec first links ctx env
@@ -1608,9 +1595,9 @@ theorem evalAttempt_cases {α : Type} (m : EvalM α) (t : EvalState) :
   | incomplete => exact .inl ⟨evalAttempt_runState_of_incomplete m t t' hm, rfl⟩
 
 theorem cache_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKept (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Preserves CacheKept (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+    Preserves CacheKept (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   -- Both requests' calculations keep every entry (`zeroArgPropertyCalculation_pres`): a read
   -- returns an established entry, an invocation executes freshly beside it, and the owner's
   -- publication never replaces one (`lookup_insert_keep`).
@@ -1627,8 +1614,8 @@ theorem cache_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKep
       · exact hcalc s
       · simp only [EvalM.bind_runState, set_runState]
         obtain ⟨o, t2, hm, hc⟩ := evalAttempt_cases (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)
-          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
-        have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+        have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         rw [hm] at hk
         rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [hrun]; exact fun k v h => hk k v h
@@ -1648,11 +1635,11 @@ theorem cache_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKep
     context; owner decision 2026-12-12, option B with B1 (ii)), or the accessing context for a local-only one —
     so it keeps every write-framed relation the publication law keeps in EVERY context. -/
 theorem access_pres_of_publication {R : EvalState → EvalState → Prop} [StateRel R] [WriteFrame R] (rec : EvalRec)
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
     (h : ∀ ctx' env', Preserves R
-      (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx' env' request)) :
-    Preserves R (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx' env' request)) :
+    Preserves R (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
@@ -1663,11 +1650,11 @@ theorem access_pres_of_publication {R : EvalState → EvalState → Prop} [State
   · exact h ctx env s
 
 theorem cache_property_step (rec : EvalRec) (hrec : ∀ c, Preserves CacheKept (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Preserves CacheKept (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) :=
-  access_pres_of_publication rec accessKind owner binding resolvedAlgorithm ctx env request
-    (fun ctx' env' => cache_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx' env' request)
+    Preserves CacheKept (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) :=
+  access_pres_of_publication rec owner binding resolvedAlgorithm ctx env request
+    (fun ctx' env' => cache_publication_step rec hrec owner binding resolvedAlgorithm ctx' env' request)
 
 /-- **Q-37, whole run (core):** every completed run of the total core, at every fuel and from
     every state, keeps every property-cache entry it found, with its value — success and ordinary
@@ -1724,11 +1711,11 @@ instance : FieldFrame ActiveKept := ⟨fun _ _ _ ha => ha⟩
 
 
 theorem active_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState)
-    (hne : ((EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).1
+    (hne : ((EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request).runState s).1
       ≠ .incomplete) :
-    ActiveKept s ((EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).2 := by
+    ActiveKept s ((EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request).runState s).2 := by
   -- Both requests share the one owner discipline: their calculation (a read's demand or an
   -- invocation's fresh call) keeps the owner set, and an owner restores the set it found.
   have hcalc := EvalBody.zeroArgPropertyCalculation_pres (R := ActiveKept) rec hrec request resolvedAlgorithm ctx env
@@ -1745,8 +1732,8 @@ theorem active_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveK
       · simp only [EvalM.bind_runState, set_runState]
         generalize hz : (evalAttempt (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)).runState _ = r
         obtain ⟨o, t2, hm, hc⟩ := evalAttempt_cases (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)
-          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
-        have ha := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+        have ha := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         rw [hm] at ha
         rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
         · rw [hrun] at hz; subst hz
@@ -1766,11 +1753,11 @@ theorem active_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveK
     entry of its calculation, whose minted binding context the owner set does not read (owner decision
     2026-12-12, option B with B1 (ii)); a local-only read's note keeps it, and the note's refusal writes nothing. -/
 theorem active_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState)
-    (hne : ((EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).1
+    (hne : ((EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request).runState s).1
       ≠ .incomplete) :
-    ActiveKept s ((EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request).runState s).2 := by
+    ActiveKept s ((EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request).runState s).2 := by
   revert hne
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
@@ -1780,9 +1767,9 @@ theorem active_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept
           { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
     simp only [EvalM.bind_runState, hentry]
     intro hne
-    exact active_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ [] request _ hne
+    exact active_publication_step rec hrec owner binding resolvedAlgorithm _ [] request _ hne
   · -- A local-only binding is published in the accessing context.
-    exact active_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request s
+    exact active_publication_step rec hrec owner binding resolvedAlgorithm ctx env request s
 
 theorem active_body_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (rec c)) (c : EvalCall)
     (s : EvalState) (hne : ((evalStep rec c).runState s).1 ≠ .incomplete) :
@@ -1790,7 +1777,7 @@ theorem active_body_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveKept (re
   cases h : isPropertyAccessCall c
   · exact evalStep_preserves_other rec hrec c h s
   · cases c <;> first
-      | (exact active_property_step rec hrec _ _ _ _ _ _ _ s hne)
+      | (exact active_property_step rec hrec _ _ _ _ _ _ s hne)
       | (simp [isPropertyAccessCall] at h)
 
 /-- **Q-37 owner discipline, whole run (core):** every completed run of the total core — success or

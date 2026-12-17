@@ -105,7 +105,7 @@ public class AstGraphFuzzTests
     private static string PreflightVerdict(Expr program)
     {
         var rejection = AstStructuralPreflight.Check(
-            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines);
+            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains);
         return rejection is null ? "accepted" : rejection.Kind.ToString();
     }
 
@@ -314,11 +314,11 @@ public class AstGraphFuzzTests
             coverage.SharedUnderDistinctParentKinds >= 20,
             $"shared under distinct parent kinds: {coverage.SharedUnderDistinctParentKinds}");
         Assert.True(
-            coverage.SpreadOverConstructEdges >= 5,
-            $"spread-over-construct alternations: {coverage.SpreadOverConstructEdges}");
+            coverage.SpreadOverCaptureEdges >= 5,
+            $"spread-over-capture edges: {coverage.SpreadOverCaptureEdges}");
         Assert.True(
-            coverage.JoinToRecursiveHandoffs >= 10,
-            $"join-to-recursive hand-offs: {coverage.JoinToRecursiveHandoffs}");
+            coverage.SpreadToRecursiveHandoffs >= 10,
+            $"spread-to-recursive hand-offs: {coverage.SpreadToRecursiveHandoffs}");
         Assert.True(
             coverage.SpineToNonSpineHandoffs >= 25,
             $"spine-to-non-spine hand-offs: {coverage.SpineToNonSpineHandoffs}");
@@ -580,7 +580,7 @@ public class AstGraphFuzzTests
         {
             var program = AstGraphFuzzer.WrapInProgram(AstGraphFuzzer.MaterializeShared(candidate));
             return AstStructuralPreflight.Check(
-                program, maxDepth: 20, AstConsumerProfile.EvaluatorIterativeJoinSpines) is not null;
+                program, maxDepth: 20, AstConsumerProfile.EvaluatorIterativeSpreadChains) is not null;
         }
 
         // Deterministically find the first CI-corpus case that fails the synthetic predicate.

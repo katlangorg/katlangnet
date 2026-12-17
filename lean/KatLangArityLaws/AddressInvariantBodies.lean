@@ -17,7 +17,7 @@ contracts of the recursive answer discharged here once (`spreadSpec_rec`, `route
 `channelsSpec_rec`, …) and the bodies with state-reading/writing control proved with the same
 combinators by hand where noted.
 
-The pure helpers the bodies reach (`peelSequenceSpreadLayers`, `sequenceConstructLeavesLoop`,
+The pure helpers the bodies reach (`peelSequenceSpreadLayers`,
 `requiredParameterOwner?` through `capturedParameterActivation?`, `scopeChainContains`, `reprStr`
 keys, `activeDeclaration?` — total since E-6 Tier 3, formerly opaque `partial` helpers) return
 address-free data; every proof here holds for ARBITRARY values of them (no equation about them is
@@ -312,14 +312,6 @@ theorem listLiteralCollect_spec (ctx : EvalCtx) (env : ValEnv) : ∀ (elements :
   | nil => intro P hP acc hreq; unfold EvalBody.evalListLiteralCounted.collect; ht_tac
   | cons e rest ih => intro P hP acc hreq; unfold EvalBody.evalListLiteralCounted.collect; ht_tac
 
-theorem sequenceConstructLoop_spec (ctx : EvalCtx) (env : ValEnv) : ∀ (leaves : List Expr) {P : Array NeedCell → Prop}
-    (_hP : HMono P) (items : List Result) (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h items),
-    SoundI P (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) (fun r h => CRV h r) := by
-  intro leaves
-  induction leaves with
-  | nil => intro P hP items hreq; unfold EvalBody.evalSequenceConstructCounted.loop; ht_tac
-  | cons e rest ih => intro P hP items hreq; unfold EvalBody.evalSequenceConstructCounted.loop; ht_tac
-
 theorem prepareControls_spec (b : Builtin) (ctx : EvalCtx) :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {P : Array NeedCell → Prop} (_hP : HMono P)
       (items : List CallableCallItem) (_hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items),
@@ -390,11 +382,6 @@ theorem listLiteralCollect_app {rec : EvalRec} (hrec : RecSound rec) {ctx : Eval
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h acc) :
     SoundI P (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) (fun xs h => RLV h xs) :=
   fun hP => listLiteralCollect_spec hrec ctx env elements hP acc hreq hP
-theorem sequenceConstructLoop_app {rec : EvalRec} (hrec : RecSound rec) {ctx : EvalCtx} {env : ValEnv}
-    {leaves : List Expr} {P : Array NeedCell → Prop} {items : List Result}
-    (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h items) :
-    SoundI P (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) (fun r h => CRV h r) :=
-  fun hP => sequenceConstructLoop_spec hrec ctx env leaves hP items hreq hP
 theorem prepareControls_app {rec : EvalRec} (hrec : RecSound rec) {b : Builtin} {ctx : EvalCtx}
     {descriptors : List SequenceBuiltinSuffixArgDescriptor} {P : Array NeedCell → Prop} {items : List CallableCallItem}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items) :
@@ -424,7 +411,7 @@ theorem repeatLoop_app {rec : EvalRec} (hrec : RecSound rec) {ctx : EvalCtx} {en
   fun hP => repeatLoop_spec hrec ctx env step stepName remaining hP cells hreq hP
 
 attribute [ht_spec] outputRowsCollect_app explicitRowsCollect_app listLiteralCollect_app
-  sequenceConstructLoop_app prepareControls_app reduceChain_app filterLoop_app mapLoop_app repeatLoop_app
+  prepareControls_app reduceChain_app filterLoop_app mapLoop_app repeatLoop_app
 
 /-- The bare read at a VALUE terminal (OD-E, M4★): one evaluator call per terminal kind, each with the
     terminal's own context and environment. -/
@@ -1009,10 +996,6 @@ theorem EvalBody.evalListLiteralCounted_sound (rec : EvalRec) (hrec : RecSound r
     SoundI (CallPre (.evalListLiteralCounted elements ctx env)) (EvalBody.evalListLiteralCounted rec elements ctx env) (CallPost (.evalListLiteralCounted elements ctx env)) := by
   unfold EvalBody.evalListLiteralCounted; ht_tac
 
-theorem EvalBody.evalSequenceConstructCounted_sound (rec : EvalRec) (hrec : RecSound rec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    SoundI (CallPre (.evalSequenceConstructCounted e ctx env)) (EvalBody.evalSequenceConstructCounted rec e ctx env) (CallPost (.evalSequenceConstructCounted e ctx env)) := by
-  unfold EvalBody.evalSequenceConstructCounted; ht_tac
-
 theorem EvalBody.evalUnaryCounted_sound (rec : EvalRec) (hrec : RecSound rec) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     SoundI (CallPre (.evalUnaryCounted op operand ctx env)) (EvalBody.evalUnaryCounted rec op operand ctx env) (CallPost (.evalUnaryCounted op operand ctx env)) := by
   unfold EvalBody.evalUnaryCounted; ht_tac
@@ -1039,9 +1022,9 @@ theorem EvalBody.evalCounted_sound (rec : EvalRec) (hrec : RecSound rec) (e : Ex
     publication; marking a key active changes no address. The law keeps the call contract over ANY
     precondition that validates the context and values it runs in (EXPORTED-DETACHED: the access
     runs it in the accessing context or in the detached one). -/
-theorem EvalBody.zeroArgPropertyPublication_sound (rec : EvalRec) (hrec : RecSound rec) {P : Array NeedCell → Prop} (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
+theorem EvalBody.zeroArgPropertyPublication_sound (rec : EvalRec) (hrec : RecSound rec) {P : Array NeedCell → Prop} (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env) :
-    SoundI P (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) (fun r h => CRV h r) := by
+    SoundI P (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) (fun r h => CRV h r) := by
   have hcalc : SoundI P
       (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) (fun r h => CRV h r) :=
     zeroArgPropertyCalc_spec hrec hreq
@@ -1050,7 +1033,7 @@ theorem EvalBody.zeroArgPropertyPublication_sound (rec : EvalRec) (hrec : RecSou
   · intro hp s vs ps
     rw [EvalM.bind_runState, get_run]
     dsimp only
-    generalize zeroArgPropertyCacheKey accessKind owner binding ctx env
+    generalize zeroArgPropertyCacheKey owner binding ctx env
       (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s) = key
     cases hl : s.zeroArgPropertyCache.lookup key with
     | some cached =>
@@ -1098,8 +1081,8 @@ theorem EvalBody.zeroArgPropertyPublication_sound (rec : EvalRec) (hrec : RecSou
 /-- The access keeps the call contract: an exported binding runs the publication law in the exported
     calculation it enters (owner decision of 2026-12-12), whose need tier and values are empty; every other
     request runs the law in its own context. -/
-theorem EvalBody.evalZeroArgPropertyAccessCounted_sound (rec : EvalRec) (hrec : RecSound rec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    SoundI (CallPre (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)) (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) (CallPost (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)) := by
+theorem EvalBody.evalZeroArgPropertyAccessCounted_sound (rec : EvalRec) (hrec : RecSound rec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    SoundI (CallPre (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)) (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) (CallPost (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)) := by
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
   · -- Exported: the publication law in the entered exported calculation, whose need tier and values are
@@ -1107,10 +1090,10 @@ theorem EvalBody.evalZeroArgPropertyAccessCounted_sound (rec : EvalRec) (hrec : 
     unfold EvalCtx.enterExportedCalculation
     exact SoundI.bind (bindParameters_spec (fun _ _ => fun _ hm => (by cases hm)))
       (fun _ _ _ g v => ValidCtx.mono g v)
-      (fun entered => EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding
+      (fun entered => EvalBody.zeroArgPropertyPublication_sound rec hrec owner binding
         resolvedAlgorithm entered [] request (fun _ ph => ⟨ph.2, fun _ hm => (by cases hm)⟩))
   · -- A local-only request runs the publication law in the accessing context.
-    exact EvalBody.zeroArgPropertyPublication_sound rec hrec accessKind owner binding resolvedAlgorithm
+    exact EvalBody.zeroArgPropertyPublication_sound rec hrec owner binding resolvedAlgorithm
       ctx env request (fun _ ph => ph)
 
 /-- **THE PER-BODY OBLIGATION** (M3): every evaluator body keeps the call contract whenever its
@@ -1162,7 +1145,7 @@ theorem evalStep_sound : BodySound := by
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_sound rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_sound rec hrec a ctx env
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_sound rec hrec arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_sound rec hrec accessKind owner binding resolvedAlgorithm ctx env request
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_sound rec hrec owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_sound rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_sound rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_sound rec hrec callee args ctx env calleeName
@@ -1193,7 +1176,6 @@ theorem evalStep_sound : BodySound := by
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_sound rec hrec e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_sound rec hrec e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_sound rec hrec elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_sound rec hrec e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_sound rec hrec op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_sound rec hrec op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_sound rec hrec first links ctx env

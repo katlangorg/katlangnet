@@ -229,10 +229,6 @@ public abstract class AstWalker
                 VisitExpr(target);
                 VisitIndexSelectors(expr);
                 break;
-            case Expr.SequenceConstruct(var left, var right):
-                VisitExpr(left);
-                VisitExpr(right);
-                break;
             case Expr.SequenceSpread(var operand):
                 VisitExpr(operand);
                 break;

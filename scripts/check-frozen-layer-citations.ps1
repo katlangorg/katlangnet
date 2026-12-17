@@ -121,7 +121,7 @@ KatLang.StageControlCheck.Witness.bound def 5487b7448d217c90 e1aa65e91b11af7a
 KatLang.StageControlCheck.Witness.current_fails theorem f8f48170e91c76fd
 KatLang.StageControlCheck.Witness.mapMetadata def 11c4144a975d1a2b 81abbe4cb435268c
 KatLang.StageControlCheck.Witness.noSlot def 11c4144a975d1a2b 3051a7f94565a24f
-KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 0be7b2c758873556
+KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 c79c626ba37fcb19
 '@
 }
 

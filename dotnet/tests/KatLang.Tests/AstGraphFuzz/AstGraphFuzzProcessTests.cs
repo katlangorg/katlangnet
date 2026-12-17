@@ -121,23 +121,23 @@ public class AstGraphFuzzProcessTests
                 var spineMax = BoundaryFamilies.MaxAccepted(BoundaryFamilies.SpineReentryChain, hi: 60);
                 AssertOk(Evaluator.Run(BoundaryFamilies.SpineReentryChain(spineMax)));
 
-                Console.WriteLine("fuzz-boundary join-alternation");
-                var alternationMax = BoundaryFamilies.MaxAccepted(BoundaryFamilies.JoinAlternationChain, hi: 80);
-                AssertOk(Evaluator.Run(BoundaryFamilies.JoinAlternationChain(alternationMax)));
+                Console.WriteLine("fuzz-boundary spread-groups");
+                var groupMax = BoundaryFamilies.MaxAccepted(BoundaryFamilies.SpreadGroupChain, hi: 80);
+                AssertOk(Evaluator.Run(BoundaryFamilies.SpreadGroupChain(groupMax)));
 
-                Console.WriteLine("fuzz-boundary join-handoff");
+                Console.WriteLine("fuzz-boundary spread-handoff");
                 var handoffMax = BoundaryFamilies.MaxAccepted(
-                    static n => AstGraphFuzzer.WrapInProgram(BoundaryFamilies.JoinHandoffChain(n)),
+                    static n => AstGraphFuzzer.WrapInProgram(BoundaryFamilies.SpreadHandoffChain(n)),
                     hi: 80);
                 AssertOk(Evaluator.Run(
-                    AstGraphFuzzer.WrapInProgram(BoundaryFamilies.JoinHandoffChain(handoffMax))));
+                    AstGraphFuzzer.WrapInProgram(BoundaryFamilies.SpreadHandoffChain(handoffMax))));
 
                 Console.WriteLine("fuzz-boundary unary-exact-limit");
                 AssertOk(Evaluator.Run(
                     BoundaryFamilies.UnaryChain(EvaluationLimits.MaxSupportedAstDepth - 1)));
 
-                Console.WriteLine("fuzz-boundary pure-join-spine");
-                AssertOk(Evaluator.Run(BoundaryFamilies.PureJoinSpine(4_000)));
+                Console.WriteLine("fuzz-boundary pure-spread-chain");
+                AssertOk(Evaluator.Run(BoundaryFamilies.PureSpreadChain(4_000)));
 
                 Console.WriteLine("fuzz-boundary shared-wide-root");
                 AssertOk(Evaluator.Run(BoundaryFamilies.SharedWideRoot(64)));

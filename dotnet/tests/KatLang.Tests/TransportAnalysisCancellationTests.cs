@@ -30,7 +30,7 @@ public sealed class TransportAnalysisCancellationTests
     private const int Block = AstStructuralPreflight.CancellationCheckpointEdges;
     private const FrontEndCancellationCheckpoint Kind = FrontEndCancellationCheckpoint.EvaluatorTransportAnalysis;
     private const int Limit = EvaluationLimits.MaxSupportedAstDepth;
-    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeJoinSpines;
+    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeSpreadChains;
 
     // `Unused` keeps the run loop-only (per-site); `Id(Inc(1))` forms a call-shaped argument for a callee whose
     // parameter is transport-free, so its slot is classified, first by Id's body and then by the inherited-read walk.

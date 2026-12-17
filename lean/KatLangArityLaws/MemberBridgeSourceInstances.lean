@@ -115,7 +115,7 @@ def decls : List (Ident × Algorithm) :=
    ("RTA", .alias none [] [] (dot (.resolve "RC") "Algorithm" none)),
    ("RTC", .alias none [] [] (dot (capture (callN "FM" [.num 0])) "Algorithm" none)),
    ("PV", alg ["b"] [] [] [capture (dot (.param "b") "V" (some []))]),
-   ("PS", alg ["b"] [] [] [capture (dot (.param "b") "V" (some [spreadOf (.emptySequence 0)]))]),
+   ("PS", alg ["b"] [] [] [capture (dot (.param "b") "V" (some [spreadOf .emptySequence]))]),
    ("PK", alg ["b"] [] [] [capture (dot (dot (.param "b") "Sub" none) "K" (some []))]),
    ("PF", alg ["b"] [] [] [capture (dot (.param "b") "G" (some [spreadOf (.binary .div (.num 1) (.num 0))]))]),
    ("OLib", alg [] [] [publicProp "OBox" boxBlock] [])]
@@ -325,7 +325,7 @@ namespace RefSpreadNone
 /-- The spread operand `()` is evaluated by the supply formation and supplies nothing. -/
 def target : Expr := .resolve "AB"
 def N : Ident := "V"
-def args : OutputBundle := [.sequenceSpread (.emptySequence 0)]
+def args : OutputBundle := [.sequenceSpread .emptySequence]
 def path : Expr := .dotMember target N (.resolve N) none
 /-- The plan's written source `AB.V(()*)`. -/
 def src : Expr := .dotMember target N (.resolve N) (some args)

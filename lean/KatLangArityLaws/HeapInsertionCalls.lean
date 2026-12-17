@@ -152,7 +152,7 @@ def shiftCall (σ : Site) : EvalCall → EvalCall
   | .evalAlgOutputCountedCore a ctx env => .evalAlgOutputCountedCore a (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalZeroArgumentDemandOutputCounted a ctx env => .evalZeroArgumentDemandOutputCounted a (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalArgumentValueCounted arg => .evalArgumentValueCounted (shiftArgument σ arg)
-  | .evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => .evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm (shiftCtx σ ctx) (shiftValEnv σ env) request
+  | .evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => .evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm (shiftCtx σ ctx) (shiftValEnv σ env) request
   | .evalConditionalCallbackCallCounted callee args ctx env calleeName => .evalConditionalCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env) calleeName
   | .evalUserCallbackCallCounted callee args ctx env => .evalUserCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalResolvedCallbackCallCounted callee args ctx env calleeName => .evalResolvedCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env) calleeName
@@ -183,7 +183,6 @@ def shiftCall (σ : Site) : EvalCall → EvalCall
   | .evalSequenceSpreadCounted e ctx env => .evalSequenceSpreadCounted e (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalSupplySpread e ctx env => .evalSupplySpread e (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalListLiteralCounted elements ctx env => .evalListLiteralCounted elements (shiftCtx σ ctx) (shiftValEnv σ env)
-  | .evalSequenceConstructCounted e ctx env => .evalSequenceConstructCounted e (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalUnaryCounted op operand ctx env => .evalUnaryCounted op operand (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalBinaryCounted op a b ctx env => .evalBinaryCounted op a b (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalComparisonCounted first links ctx env => .evalComparisonCounted first links (shiftCtx σ ctx) (shiftValEnv σ env)
@@ -267,7 +266,6 @@ def shiftRet (σ : Site) : (c : EvalCall) → c.Ret → (shiftCall σ c).Ret
   | .evalSequenceSpreadCounted .., r => shiftCounted σ r
   | .evalSupplySpread .., r => shiftSupply σ r
   | .evalListLiteralCounted .., r => shiftCounted σ r
-  | .evalSequenceConstructCounted .., r => shiftCounted σ r
   | .evalUnaryCounted .., r => shiftCounted σ r
   | .evalBinaryCounted .., r => shiftCounted σ r
   | .evalComparisonCounted .., r => shiftCounted σ r

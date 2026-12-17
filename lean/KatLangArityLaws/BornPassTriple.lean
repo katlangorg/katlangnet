@@ -590,8 +590,6 @@ variable {n : Nat}
   ⟨fun h => ⟨h.1, bLinks_iff.1 h.2⟩, fun h => ⟨h.1, bLinks_iff.2 h.2⟩⟩
 @[bp_simp] theorem bnd_expr_index (a : Expr) (bs : List Expr) : bnd n (Expr.index a bs) ↔ bnd n a ∧ bnd n bs :=
   ⟨fun h => ⟨h.1, bExprs_iff.1 h.2⟩, fun h => ⟨h.1, bExprs_iff.2 h.2⟩⟩
-@[bp_simp] theorem bnd_expr_sequenceConstruct (a b : Expr) :
-    bnd n (Expr.sequenceConstruct a b) ↔ bnd n a ∧ bnd n b := Iff.rfl
 @[bp_simp] theorem bnd_expr_sequenceSpread (a : Expr) : bnd n (Expr.sequenceSpread a) ↔ bnd n a := Iff.rfl
 @[bp_simp] theorem bnd_expr_listLiteral (xs : List Expr) : bnd n (Expr.listLiteral xs) ↔ bnd n xs := bExprs_iff
 @[bp_simp] theorem bnd_expr_algorithmExpr (a : Algorithm) : bnd n (Expr.algorithmExpr a) ↔ bnd n a := Iff.rfl

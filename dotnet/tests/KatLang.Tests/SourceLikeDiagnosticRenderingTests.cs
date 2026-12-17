@@ -242,7 +242,7 @@ public class SourceLikeDiagnosticRenderingTests(ITestOutputHelper output)
         Expr.Num n => $"num({n.Value.ToString(CultureInfo.InvariantCulture)})",
         Expr.BoolLiteral b => $"bool({b.Value})",
         Expr.StringLiteral s => $"string({s.Value})",
-        Expr.EmptySequence e => $"empty({e.Depth})",
+        Expr.EmptySequence => "empty",
         Expr.Unary u => $"{u.Op}({Shape(u.Operand)})",
         Expr.Binary b => $"{b.Op}({Shape(b.Left)},{Shape(b.Right)})",
         Expr.Comparison c => $"chain({Shape(c.First)};{string.Join(';', c.Links.Select(l => $"{l.Op}:{Shape(l.Operand)}"))})",

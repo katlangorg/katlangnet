@@ -106,7 +106,7 @@ theorem canon_collectSegment {xs : List Result} (h : canon xs) : canon (collectS
 theorem canon_reCountValueBoundary {p : CountedResult} (h : canon p) : canon (reCountValueBoundary p) :=
   ⟨h.1, trivial⟩
 
-theorem canon_buildEmptySequenceValue (d : Nat) : canon (buildEmptySequenceValue d) := canon_emptySequence
+theorem canon_buildEmptySequenceValue : canon buildEmptySequenceValue := canon_emptySequence
 
 theorem canon_spreadSupplyResult (xs : List Result) : canon (spreadSupplyResult xs) :=
   ⟨canon_normalize _, trivial⟩

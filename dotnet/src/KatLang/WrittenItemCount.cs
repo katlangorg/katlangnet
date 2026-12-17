@@ -58,7 +58,7 @@ internal static class WrittenItemCount
             => Captured(block.Output),
         Expr.AlgorithmExpr or Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index
             or Expr.Resolve or Expr.Param or Expr.Grace or Expr.Call or Expr.DotCall or Expr.NativeCall
-            or Expr.SequenceSpread or Expr.SequenceConstruct => null,
+            or Expr.SequenceSpread => null,
     };
 
     /// <summary>
@@ -133,6 +133,6 @@ internal static class WrittenItemCount
         Expr.Num or Expr.StringLiteral or Expr.BoolLiteral or Expr.EmptySequence or Expr.Capture or Expr.ListLiteral
             or Expr.AlgorithmExpr or Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index => true,
         Expr.Resolve or Expr.Param or Expr.Grace or Expr.Call or Expr.DotCall or Expr.NativeCall
-            or Expr.SequenceSpread or Expr.SequenceConstruct => false,
+            or Expr.SequenceSpread => false,
     };
 }

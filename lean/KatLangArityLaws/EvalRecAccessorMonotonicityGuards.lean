@@ -6,7 +6,7 @@ open Lean.Order
 # The accessor monotonicity rules, as an importer of `KatLang` uses them (ledger E-38)
 
 `lean/KatLang.lean` § Monotonicity of the accessors registers one `@[partial_fixpoint_monotone]`
-rule per public accessor of an evaluator answer: `EvalRec.<f>_mono` for each of the 81 call
+rule per public accessor of an evaluator answer: `EvalRec.<f>_mono` for each of the 80 call
 accessors and each of the 22 derived answers. The names and the registrations are a proof
 interface of the model. This module checks the rules available with `import KatLang` alone.
 
@@ -50,7 +50,7 @@ local macro "monotonicity_crosses " f:ident : tactic => do
     first | fail_if_success (fail_if_success (unfold $f:ident)) | fail $label:str
     first | (monotonicity <;> assumption) | fail $missing:str))
 
-/-! ## The 81 call accessors, in the order of the `EvalCall` constructors -/
+/-! ## The 80 call accessors, in the order of the `EvalCall` constructors -/
 
 theorem whileLoop {γ : Type} [PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : monotone recOf) (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (stepName : String) (cells : List NeedSupply.Sourced) :
@@ -317,8 +317,8 @@ theorem evalArgumentValueCounted {γ : Type} [PartialOrder γ]
 theorem evalArgumentValueCounted_rule : type_of% @evalArgumentValueCounted := @EvalRec.evalArgumentValueCounted_mono
 
 theorem evalZeroArgPropertyAccessCounted {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request) := by
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request) := by
   monotonicity_crosses EvalRec.evalZeroArgPropertyAccessCounted
 theorem evalZeroArgPropertyAccessCounted_rule : type_of% @evalZeroArgPropertyAccessCounted := @EvalRec.evalZeroArgPropertyAccessCounted_mono
 
@@ -502,12 +502,6 @@ theorem evalListLiteralCounted {γ : Type} [PartialOrder γ]
   monotonicity_crosses EvalRec.evalListLiteralCounted
 theorem evalListLiteralCounted_rule : type_of% @evalListLiteralCounted := @EvalRec.evalListLiteralCounted_mono
 
-theorem evalSequenceConstructCounted {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).evalSequenceConstructCounted e ctx env) := by
-  monotonicity_crosses EvalRec.evalSequenceConstructCounted
-theorem evalSequenceConstructCounted_rule : type_of% @evalSequenceConstructCounted := @EvalRec.evalSequenceConstructCounted_mono
-
 theorem evalUnaryCounted {γ : Type} [PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : monotone recOf) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     monotone (fun ρ => (recOf ρ).evalUnaryCounted op operand ctx env) := by
@@ -601,8 +595,8 @@ theorem evalArgumentValue {γ : Type} [PartialOrder γ]
 theorem evalArgumentValue_rule : type_of% @evalArgumentValue := @EvalRec.evalArgumentValue_mono
 
 theorem evalZeroArgPropertyAccess {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccess accessKind owner binding resolvedAlgorithm ctx env) := by
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    monotone (fun ρ => (recOf ρ).evalZeroArgPropertyAccess owner binding resolvedAlgorithm ctx env) := by
   monotonicity_crosses EvalRec.evalZeroArgPropertyAccess
 theorem evalZeroArgPropertyAccess_rule : type_of% @evalZeroArgPropertyAccess := @EvalRec.evalZeroArgPropertyAccess_mono
 

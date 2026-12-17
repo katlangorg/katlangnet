@@ -196,8 +196,8 @@ private def lsFails (rows : List KatLang.Expr) (check : Error -> Bool) : Bool :=
 private def lsEmptyFlagRequired : Error -> Bool :=
   innermostIsBooleanRequired "while continuation flag (the step's last output)"
     "a sequence value with 0 sequence elements: ()"
-#guard lsFails [lsWhile (resolve "first") [.listLiteral [.emptySequence 0]]] lsEmptyFlagRequired
-#guard lsFails [lsWhile (resolve "Fi") [.listLiteral [.emptySequence 0]]] lsEmptyFlagRequired
+#guard lsFails [lsWhile (resolve "first") [.listLiteral [.emptySequence]]] lsEmptyFlagRequired
+#guard lsFails [lsWhile (resolve "Fi") [.listLiteral [.emptySequence]]] lsEmptyFlagRequired
 
 -- `if` keeps its lazy roles as a step: the unselected branch is never demanded.
 #guard lsOk [lsRepeat (resolve "if") 1 [.boolLiteral false, .binary .div (.num 1) (.num 0), .num 2]] (.atom 2)
@@ -231,7 +231,7 @@ def lsOneIterationEqualsTheCall : Bool :=
     ("Step", [.num 3]), ("Step", [.num 0]), ("Countdown", [.num 2]), ("Gcd", [.num 48, .num 18]),
     ("F", [.num 1]), ("F", [.num 5]), ("E", [.num 2, .num 2]), ("E", [.num 0, .num 2]),
     ("Sw", [.capture [.num 1, .num 2]]), ("Sw", [.num 7]), ("Two", [.num 4]), ("Ord", [.num 0]),
-    ("count", [.listLiteral [.num 1, .num 2]]), ("first", [.listLiteral [.emptySequence 0]]),
+    ("count", [.listLiteral [.num 1, .num 2]]), ("first", [.listLiteral [.emptySequence]]),
     ("take", [.listLiteral [.num 1, .num 2, .num 3], .num 2]), ("take", [.num 1]),
     ("if", [.boolLiteral true, .num 1, .num 2]), ("if", [.num 5, .num 1, .num 2]),
     ("A", [.num 3]), ("Cnt", [.listLiteral [.num 4]]), ("C", [.listLiteral [.num 1]]),

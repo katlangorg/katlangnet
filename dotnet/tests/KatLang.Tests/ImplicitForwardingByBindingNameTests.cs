@@ -965,7 +965,6 @@ public class ImplicitForwardingByBindingNameTests
                 Expr.Unary unary => [unary.Operand],
                 Expr.Index index => [index.Target, .. index.Selectors],
                 Expr.SequenceSpread spread => [spread.Operand],
-                Expr.SequenceConstruct construct => [construct.Left, construct.Right],
                 Expr.ListLiteral list => list.Items,
                 Expr.Capture capture => capture.Body,
                 Expr.Grace grace => [grace.Inner],

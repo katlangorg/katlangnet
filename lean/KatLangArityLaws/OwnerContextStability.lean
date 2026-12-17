@@ -111,10 +111,10 @@ instance : WriteFrame ActivationPrefix :=
 /-- The property access writes only the cache and the owner set: its own writes keep the array,
     its calculation extends it. -/
 theorem activation_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActivationPrefix (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     Preserves ActivationPrefix
-      (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc := EvalBody.zeroArgPropertyCalculation_pres (R := ActivationPrefix) rec hrec request resolvedAlgorithm ctx env
   intro s
   unfold EvalBody.zeroArgPropertyPublication
@@ -128,11 +128,11 @@ theorem activation_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Act
       · exact hcalc s
       · simp only [EvalM.bind_runState, set_runState]
         obtain ⟨o, t2, hm, hc⟩ := evalAttempt_cases (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env)
-          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
-        have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+          { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
+        have hk := hcalc { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties }
         rw [hm] at hk
         have hstart : ActivationPrefix s
-            { s with activeZeroArgProperties := (zeroArgPropertyCacheKey accessKind owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties } :=
+            { s with activeZeroArgProperties := (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s)) :: s.activeZeroArgProperties } :=
           ActivationPrefix.of_eq rfl
         have hk' := hstart.trans hk
         rcases hc with ⟨hrun, _⟩ | ⟨c, hrun, _⟩
@@ -152,10 +152,10 @@ theorem activation_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Act
     calculation it enters for an exported binding (owner decision of 2026-12-12), whose entry keeps the
     activation array, and the accessing context otherwise. -/
 theorem activation_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActivationPrefix (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     Preserves ActivationPrefix
-      (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
@@ -164,9 +164,9 @@ theorem activation_property_step (rec : EvalRec) (hrec : ∀ c, Preserves Activa
           { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
     simp only [EvalM.bind_runState, hentry]
     exact (ActivationPrefix.of_eq rfl).trans
-      (activation_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
+      (activation_publication_step rec hrec owner binding resolvedAlgorithm _ _ request _)
   · -- A local-only request runs the publication law in the accessing context.
-    exact activation_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request s
+    exact activation_publication_step rec hrec owner binding resolvedAlgorithm ctx env request s
 
 /-- **Whole run (core):** every completed run of the total core, at every fuel, from every state —
     success and ordinary failure alike — keeps the activation array as a prefix. An INCOMPLETE core
@@ -538,16 +538,16 @@ theorem core_retained (n : Nat) (c : EvalCall) (s : EvalState) (hc : Completes (
 /-- The step shared by every reuse theorem below: `local_publication_reused` with its `hstable`
     premise DERIVED from the chain retained at the earlier state. The binding is LOCAL-only
     (`hlocal`): its key ignores the owning invocation, so the entry may be stated at any `oi`. -/
-theorem local_entry_read (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem local_entry_read (owner : Algorithm) (binding : PropDef)
     (resolved : Algorithm) (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) {n : Nat} {s t : EvalState} {v : CountedResult}
     (hret : RetainedAt resolved.parent s n)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (hkept : Retained s t) (ctx : EvalCtx) (env : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState t = (.ok v, t) :=
-  local_publication_reused k k' owner binding resolved hcache hlocal ctx₀ env₀ n none s t v hentry hkept.2 ctx env
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState t = (.ok v, t) :=
+  local_publication_reused owner binding resolved hcache hlocal ctx₀ env₀ n none s t v hentry hkept.2 ctx env
     (hret.mono hkept.1).context
 
 /-- **THE PRODUCTION THEOREM (FG-K2).** Let the fixed declaring chain of `resolved` have a valid
@@ -558,7 +558,7 @@ theorem local_entry_read (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) 
     the state unchanged. Cache survival and the former `hstable` premise are both derived from the
     operation. Reads only: an explicit invocation stays fresh. An EXPORTED binding's key is its
     owning invocation's (`InnerPropertyLifetime.exported_entry_reused_after_production`). -/
-theorem local_publication_reused_after_production (c : EvalCall) (k k' : ZeroArgPropertyAccessKind)
+theorem local_publication_reused_after_production (c : EvalCall)
     (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
@@ -566,51 +566,51 @@ theorem local_publication_reused_after_production (c : EvalCall) (k k' : ZeroArg
     (hvalid : OwnerSearchValid resolved.parent s)
     (howner : propertyOwnerBindingContext resolved.parent s = some n)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (ctx : EvalCtx) (env : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState
         ((evalUnbounded c).runState s).2 =
       (.ok v, ((evalUnbounded c).runState s).2) :=
-  local_entry_read k k' owner binding resolved hcache hlocal ctx₀ env₀ ⟨hvalid, howner⟩ hentry
+  local_entry_read owner binding resolved hcache hlocal ctx₀ env₀ ⟨hvalid, howner⟩ hentry
     (production_retained c s) ctx env
 
 /-- The same over a completed run of the total core (an incomplete core run forgets its state). -/
-theorem local_publication_reused_after_core (m : Nat) (c : EvalCall) (k k' : ZeroArgPropertyAccessKind)
+theorem local_publication_reused_after_core (m : Nat) (c : EvalCall)
     (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (n : Nat) (s : EvalState) (v : CountedResult)
     (hc : Completes (evalFuel m c) s) (hret : RetainedAt resolved.parent s n)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (ctx : EvalCtx) (env : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState
         ((evalFuel m c).runState s).2 =
       (.ok v, ((evalFuel m c).runState s).2) :=
-  local_entry_read k k' owner binding resolved hcache hlocal ctx₀ env₀ hret hentry
+  local_entry_read owner binding resolved hcache hlocal ctx₀ env₀ hret hentry
     (core_retained m c s hc) ctx env
 
 /-- An operation that FAILS ordinarily still kept the records and the entries: a post-state query.
     It does not say the containing language run continues past the failure. -/
 theorem failed_operation_keeps_local_entry (c : EvalCall) (e : Error) (t : EvalState)
-    (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
+    (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (n : Nat) (s : EvalState) (v : CountedResult)
     (hrun : (evalUnbounded c).runState s = (.error e, t))
     (hret : RetainedAt resolved.parent s n)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (ctx : EvalCtx) (env : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState t = (.ok v, t) := by
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState t = (.ok v, t) := by
   have h := production_retained c s
   rw [hrun] at h
-  exact local_entry_read k k' owner binding resolved hcache hlocal ctx₀ env₀ hret hentry h ctx env
+  exact local_entry_read owner binding resolved hcache hlocal ctx₀ env₀ hret hentry h ctx env
 
 /-- **The host fallback keeps its input conditions.** With no retained context (`none` on a valid
     chain, which stays `none`), a surviving entry is reused only by a read with the SAME environment
     and an equal binding context: nothing here makes such a key consumer-independent. -/
-theorem fallback_publication_reused_after_production (c : EvalCall) (k k' : ZeroArgPropertyAccessKind)
+theorem fallback_publication_reused_after_production (c : EvalCall)
     (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
@@ -618,16 +618,16 @@ theorem fallback_publication_reused_after_production (c : EvalCall) (k k' : Zero
     (hvalid : OwnerSearchValid resolved.parent s)
     (hnone : propertyOwnerBindingContext resolved.parent s = none)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env none) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env none) = some v)
     (hctx : ctx.bindingContext = ctx₀.bindingContext) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState
         ((evalUnbounded c).runState s).2 =
       (.ok v, ((evalUnbounded c).runState s).2) := by
   have hr := production_retained c s
-  refine (property_cache_hit_production k' owner binding resolved ctx env _ v hcache ?_).trans (by rw [hitState_local hlocal])
+  refine (property_cache_hit_production owner binding resolved ctx env _ v hcache ?_).trans (by rw [hitState_local hlocal])
   rw [owner_context_stable hr.1 hvalid, hnone,
-    cacheKey_local_invocation_free k' owner binding hlocal ctx env none _ none,
-    cacheKey_same_inputs k' k owner binding ctx ctx₀ env hctx none]
+    cacheKey_local_invocation_free owner binding hlocal ctx env none _ none,
+    cacheKey_same_inputs owner binding ctx ctx₀ env hctx none]
   exact hr.2 _ v hentry
 
 /-! ## 5. Lexical and structural reads -/
@@ -643,10 +643,10 @@ structure SameKeyFields (owner : Algorithm) (binding : PropDef) (owner' : Algori
   exported : binding.exposure.isExported = binding'.exposure.isExported
 
 theorem cacheKey_of_same_fields {owner owner' : Algorithm} {binding binding' : PropDef}
-    (h : SameKeyFields owner binding owner' binding') (k k' : ZeroArgPropertyAccessKind)
+    (h : SameKeyFields owner binding owner' binding')
     (ctx ctx' : EvalCtx) (env env' : ValEnv) (n : Nat) :
-    zeroArgPropertyCacheKey k' owner' binding' ctx' env' (some n) =
-      zeroArgPropertyCacheKey k owner binding ctx env (some n) := by
+    zeroArgPropertyCacheKey owner' binding' ctx' env' (some n) =
+      zeroArgPropertyCacheKey owner binding ctx env (some n) := by
   have ho : propertyKeyOwner owner'.asScopeCtx = propertyKeyOwner owner.asScopeCtx := h.ownerShape.symm
   simp [zeroArgPropertyCacheKey, propertyKeyBindingContext, ho, h.hostOwners, h.componentOwners, h.propertyName, h.propertyAlgorithm, h.exported]
 
@@ -656,7 +656,7 @@ theorem cacheKey_of_same_fields {owner owner' : Algorithm} {binding binding' : P
     (`lexical_and_structural_levels_agree`). When the two spellings also have the same key fields,
     an entry published lexically is read through BOTH spellings, after any production operation.
     Other routes to a property are not claimed. -/
-theorem structural_read_reuses_lexical_entry (c : EvalCall) (k k' : ZeroArgPropertyAccessKind)
+theorem structural_read_reuses_lexical_entry (c : EvalCall)
     (owner owner' : Algorithm) (binding binding' : PropDef) (resolved resolved' : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hcache' : isCacheableZeroArgPropertyAlgorithm resolved' = true)
@@ -671,12 +671,12 @@ theorem structural_read_reuses_lexical_entry (c : EvalCall) (k k' : ZeroArgPrope
     (hrecord : s.lexicalActivations[id]? = some act) (hparent : RetainedAt parent s n)
     (hrecorded : act.bindingContext = n)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (ctx : EvalCtx) (env : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState
         ((evalUnbounded c).runState s).2 =
       (.ok v, ((evalUnbounded c).runState s).2) ∧
-    (evalZeroArgPropertyAccessCounted k' owner' binding' resolved' ctx env).runState
+    (evalZeroArgPropertyAccessCounted owner' binding' resolved' ctx env).runState
         ((evalUnbounded c).runState s).2 =
       (.ok v, ((evalUnbounded c).runState s).2) := by
   have hagree := lexical_and_structural_levels_agree parent params params' opens opens' props props'
@@ -689,10 +689,10 @@ theorem structural_read_reuses_lexical_entry (c : EvalCall) (k k' : ZeroArgPrope
   have hret₀ : RetainedAt resolved.parent s n := by
     rw [hlex, ← hrecorded]
     exact RetainedAt.activated_level parent params opens props output branches id decl s act hrecord
-  refine ⟨local_entry_read k k' owner binding resolved hcache hlocal ctx₀ env₀ hret₀ hentry (production_retained c s) ctx env,
-    local_entry_read k k' owner' binding' resolved' hcache' (hfields.exported ▸ hlocal) ctx₀ env₀ hret ?_
+  refine ⟨local_entry_read owner binding resolved hcache hlocal ctx₀ env₀ hret₀ hentry (production_retained c s) ctx env,
+    local_entry_read owner' binding' resolved' hcache' (hfields.exported ▸ hlocal) ctx₀ env₀ hret ?_
       (production_retained c s) ctx env⟩
-  rw [cacheKey_of_same_fields hfields k k ctx₀ ctx₀ env₀ env₀ n]
+  rw [cacheKey_of_same_fields hfields ctx₀ ctx₀ env₀ env₀ n]
   exact hentry
 
 /-! ## 6. The rows of one entered body -/
@@ -757,18 +757,18 @@ theorem conditionFirst_retained (rowCtx : EvalCtx) (rowEnv : ValEnv) (rows : Lis
     entry, a read-owned entry or a family activation (§3) — and an entry present when discovery
     ends: every read during or after any left-to-right formation of the earlier rows, whatever
     those rows evaluate, returns the entry, in any consumer context. -/
-theorem transitions_read_discovery_entry (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem transitions_read_discovery_entry (owner : Algorithm)
     (binding : PropDef) (resolved : Algorithm) (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (n : Nat) (v : CountedResult)
     (hret : RetainedAt resolved.parent (enteredState a ctx env s) n)
     (hpub : ZeroArgPropertyCache.lookup (discovered a ctx env s).zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (earlier : List Expr) (readCtx : EvalCtx) (readEnv : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved readCtx readEnv).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved readCtx readEnv).runState
         ((OutputRows.formLeftToRight (bodyRows a ctx env s) earlier).runState (discovered a ctx env s)).2 =
       (.ok v, ((OutputRows.formLeftToRight (bodyRows a ctx env s) earlier).runState (discovered a ctx env s)).2) :=
-  local_entry_read k k' owner binding resolved hcache hlocal ctx₀ env₀
+  local_entry_read owner binding resolved hcache hlocal ctx₀ env₀
     (hret.mono (discover_retained _ env a.output.reverse _).1) hpub (rows_retained _ env earlier _)
     readCtx readEnv
 
@@ -776,18 +776,18 @@ theorem transitions_read_discovery_entry (k k' : ZeroArgPropertyAccessKind) (own
     recording entry installs (an actual call's entry always records, `entryRecords_of_invocation`)
     keeps the entry context, so `RetainedAt` comes from the entry. -/
 theorem entered_body_shares_local_entry (hrec : entryRecords a ctx = true)
-    (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
+    (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (hparent : resolved.parent = some (enteredScope a s))
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (v : CountedResult)
     (hpub : ZeroArgPropertyCache.lookup (discovered a ctx env s).zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some ctx.bindingContext)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some ctx.bindingContext)) = some v)
     (earlier : List Expr) (readCtx : EvalCtx) (readEnv : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved readCtx readEnv).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved readCtx readEnv).runState
         ((OutputRows.formLeftToRight (bodyRows a ctx env s) earlier).runState (discovered a ctx env s)).2 =
       (.ok v, ((OutputRows.formLeftToRight (bodyRows a ctx env s) earlier).runState (discovered a ctx env s)).2) :=
-  transitions_read_discovery_entry a ctx env s k k' owner binding resolved hcache hlocal ctx₀ env₀ _ v
+  transitions_read_discovery_entry a ctx env s owner binding resolved hcache hlocal ctx₀ env₀ _ v
     (hparent ▸ entered_scope_retained a ctx env s hrec) hpub earlier readCtx readEnv
 
 /-- **The production round's exit reads discovery's entry**: for a checked, non-builtin step whose
@@ -796,19 +796,19 @@ theorem entered_body_shares_local_entry (hrec : entryRecords a ctx = true)
 theorem round_exit_reads_discovery_entry (ha : NotBuiltin a) (hp : Passes a)
     (hc : ((WhileRound.conditionFirst (bodyRows a ctx env s) a.output).runState
       (enteredState a ctx env s)).1 ≠ .incomplete)
-    (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
+    (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (n : Nat) (v : CountedResult)
     (hret : RetainedAt resolved.parent (enteredState a ctx env s) n)
     (hpub : ZeroArgPropertyCache.lookup (discovered a ctx env s).zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (readCtx : EvalCtx) (readEnv : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved readCtx readEnv).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved readCtx readEnv).runState
         ((whileVerdictSlots a ctx env).runState s).2 =
       (.ok v, ((whileVerdictSlots a ctx env).runState s).2) := by
   rw [whileVerdictSlots_entered a ha hp ctx env s hc]
-  exact local_entry_read k k' owner binding resolved hcache hlocal ctx₀ env₀
+  exact local_entry_read owner binding resolved hcache hlocal ctx₀ env₀
     (hret.mono (discover_retained _ env a.output.reverse _).1) hpub
     (after_discovery_retained _ (fun e => production_retained (.formOutputRow _ env e)) a.output _)
     readCtx readEnv
@@ -822,25 +822,25 @@ theorem false_continuation_keeps_local_entry (ha : NotBuiltin a) (hp : Passes a)
     (htrail : EmptySuffix (bodyRows a ctx env s) trail (enteredState a ctx env s) s₁)
     (hr : (bodyRows a ctx env s r).runState s₁ = (.ok (x :: xs), s₂))
     (hlast : (x :: xs).getLast? = some f) (hf : Result.asBool? f = some false)
-    (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
+    (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (n : Nat) (v : CountedResult)
     (hret : RetainedAt resolved.parent (enteredState a ctx env s) n)
     (hpub : ZeroArgPropertyCache.lookup s₂.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n)) = some v)
     (readCtx : EvalCtx) (readEnv : ValEnv) :
     (whileVerdictSlots a ctx env).runState s = (.ok none, s₂) ∧
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved readCtx readEnv).runState s₂ = (.ok v, s₂) := by
+    (evalZeroArgPropertyAccessCounted owner binding resolved readCtx readEnv).runState s₂ = (.ok v, s₂) := by
   refine ⟨production_cf1_false_skips_earlier_rows a ha hp ctx env s pre r trail hrows s₁ s₂ x xs f htrail hr hlast hf, ?_⟩
   have h := cf1_false_skips_earlier_rows _ pre r trail _ s₁ s₂ x xs f htrail hr hlast hf
   rw [← hrows] at h
   have hk := conditionFirst_retained (enteredCtx a ctx s) env a.output (enteredState a ctx env s)
   rw [show (WhileRound.conditionFirst (formOutputRow (enteredCtx a ctx s) env) a.output).runState
     (enteredState a ctx env s) = (.ok none, s₂) from h] at hk
-  exact (property_cache_hit_production k' owner binding resolved readCtx readEnv s₂ v hcache (by
-    rw [(hret.mono hk.1).context, cacheKey_local_invocation_free k' owner binding hlocal readCtx readEnv (some n) _ none,
-      cacheKey_retained_owner_context k' k owner binding readCtx ctx₀ readEnv env₀ n none]
+  exact (property_cache_hit_production owner binding resolved readCtx readEnv s₂ v hcache (by
+    rw [(hret.mono hk.1).context, cacheKey_local_invocation_free owner binding hlocal readCtx readEnv (some n) _ none,
+      cacheKey_retained_owner_context owner binding readCtx ctx₀ readEnv env₀ n none]
     exact hpub)).trans (by rw [hitState_local hlocal])
 
 end Rows
@@ -859,18 +859,18 @@ theorem dispatched_body_shares_local_entry (c : NeedChannels) (callee : Algorith
     (hwired : WiresDirectly branch.body)
     (body : Algorithm) (next : EvalCtx) (values : ValEnv) (t : EvalState)
     (hrun : runEval (selectNeedFamilyBranch c callee cells ctx env name) s = (.ok (body, next, values), t))
-    (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
+    (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (hparent : resolved.parent = some (enteredSite body next t))
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (v : CountedResult)
     (hpub : ZeroArgPropertyCache.lookup (discovered body next values t).zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some s''.nextBindingContext)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some s''.nextBindingContext)) = some v)
     (earlier : List Expr) (readCtx : EvalCtx) (readEnv : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved readCtx readEnv).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved readCtx readEnv).runState
         ((OutputRows.formLeftToRight (bodyRows body next values t) earlier).runState (discovered body next values t)).2 =
       (.ok v, ((OutputRows.formLeftToRight (bodyRows body next values t) earlier).runState (discovered body next values t)).2) :=
-  transitions_read_discovery_entry body next values t k k' owner binding resolved hcache hlocal ctx₀ env₀ _ v
+  transitions_read_discovery_entry body next values t owner binding resolved hcache hlocal ctx₀ env₀ _ v
     (hparent ▸ dispatched_body_retained c callee cells ctx env name before after branch s s' s'' bindings
       hdup hbranches hrej hmatch hwired body next values t hrun) hpub earlier readCtx readEnv
 

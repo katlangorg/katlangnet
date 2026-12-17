@@ -129,7 +129,7 @@ public class DeferredBodyEvaluatorAdmissionTests
         var composed = new Expr.AlgorithmExpr(Composed(root));
         // The reference is only meaningful if it replaced every materialized placeholder.
         Assert.DoesNotContain(Regions(composed), region => region.IsMaterialized);
-        return AstStructuralPreflight.Check(composed, limit, AstConsumerProfile.EvaluatorIterativeJoinSpines) is null;
+        return AstStructuralPreflight.Check(composed, limit, AstConsumerProfile.EvaluatorIterativeSpreadChains) is null;
     }
 
     /// <summary>Every region reachable through the structural children, and through every materialized body.</summary>
@@ -305,7 +305,7 @@ public class DeferredBodyEvaluatorAdmissionTests
             var result = await RunDirect(provenance.Root, modules);
             Assert.True(region.TryGetMaterialized(out var body));
             // The body ALONE is always within the ceiling at the root position.
-            Assert.Null(AstStructuralPreflight.Check(body, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            Assert.Null(AstStructuralPreflight.Check(body, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
             var admitted = ComposedAdmitted(provenance.Root, EvaluationLimits.MaxSupportedAstDepth);
             if (admitted) AssertAdmittedOutcome(result, 1);
             else AssertDepthRejected(result, EvaluationLimits.MaxSupportedAstDepth);
@@ -456,7 +456,7 @@ public class DeferredBodyEvaluatorAdmissionTests
         Assert.NotNull(body.DeferredRegion);
         family = family with { Branches = [family.Branches[0], family.Branches[1] with { Body = body with { Parent = null } }] };
         var root = WithDeepOccurrence(exposed with { Properties = [new Property("F", family)] }, 25);
-        Assert.Null(AstStructuralPreflight.Check(new Expr.AlgorithmExpr(root), Limit, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+        Assert.Null(AstStructuralPreflight.Check(new Expr.AlgorithmExpr(root), Limit, AstConsumerProfile.EvaluatorIterativeSpreadChains));
 
         AssertValue(await RunDirect(root, modules, new EvaluationLimits { MaxAstDepth = Limit }), 1);
         Assert.True(ComposedAdmitted(root, Limit));
@@ -495,7 +495,7 @@ public class DeferredBodyEvaluatorAdmissionTests
         {
             Properties = regions.Select((region, i) => new Property($"F{i}", raw with { DeferredRegion = region })).ToArray(),
         });
-        Assert.Null(AstStructuralPreflight.Check(root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+        Assert.Null(AstStructuralPreflight.Check(root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
         var admission = new DeferredBodyAdmission(root, EvaluationLimits.MaxSupportedAstDepth);
         // Each body is a declaration of its own, constructed anew: a record copy of `raw` would keep the root's
         // declaration identity with other declarations, which THE ONE DECLARATION RULE refuses where the body joins.
@@ -519,7 +519,7 @@ public class DeferredBodyEvaluatorAdmissionTests
         var body = new Algorithm.User(null, [], [], [], [first, second]);
 
         var expected = Assert.IsType<AstStructuralRejection>(AstStructuralPreflight.Check(
-            body, 40, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            body, 40, AstConsumerProfile.EvaluatorIterativeSpreadChains));
         Assert.NotNull(expected.Span);
         Assert.Equal(expected, AstStructuralPreflight.CheckDeferredBody(body, 40, memo, out _));
     }

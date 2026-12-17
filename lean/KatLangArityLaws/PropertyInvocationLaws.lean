@@ -49,9 +49,9 @@ injectivity, or any C# behaviour.
 namespace KatLang.PropertyInvocationLaws
 
 /-- The key a request computes in state `s`. -/
-abbrev keyAt (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+abbrev keyAt (owner : Algorithm) (binding : PropDef)
     (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) : ZeroArgPropertyCacheKey :=
-  zeroArgPropertyCacheKey k owner binding ctx env (propertyOwnerBindingContext a.parent s)
+  zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext a.parent s)
     (propertyOwnerInvocation a.parent s)
 
 /-- The state an owning request runs its calculation in: its key marked active. -/
@@ -59,15 +59,15 @@ abbrev markedAt (key : ZeroArgPropertyCacheKey) (s : EvalState) : EvalState :=
   { s with activeZeroArgProperties := key :: s.activeZeroArgProperties }
 
 section Steps
-variable (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+variable (rec : EvalRec) (owner : Algorithm) (binding : PropDef)
   (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
 
 /-- **Bare reads reuse the established value**: a cacheable read whose key holds `v` returns `v`
     and leaves the state unchanged — no calculation, no owner mark, no publication. -/
 theorem read_with_entry_is_hit (v : CountedResult)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = some v) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env .read).runState s = (.ok v, s) := by
+    (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = some v) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env .read).runState s = (.ok v, s) := by
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hhit]; rfl
 
@@ -76,8 +76,8 @@ theorem read_with_entry_is_hit (v : CountedResult)
     marks no owner and publishes nothing (the entry it found survives by `cache_entries_survive`). -/
 theorem invocation_with_entry_is_fresh (calleeName : String) (v : CountedResult)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = some v) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env (.invoke calleeName)).runState s =
+    (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = some v) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env (.invoke calleeName)).runState s =
       (EvalBody.zeroArgPropertyCalculation rec (.invoke calleeName) a ctx env).runState s := by
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hhit]
@@ -88,9 +88,9 @@ theorem invocation_with_entry_is_fresh (calleeName : String) (v : CountedResult)
     (`CacheReentrancy.reentrant_request_stays_absent`). -/
 theorem reentrant_request_is_its_calculation (request : ZeroArgPropertyRequest)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hact : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = true) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hact : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = true) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request).runState s =
       (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState s := by
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hmiss]
@@ -103,15 +103,15 @@ theorem reentrant_request_is_its_calculation (request : ZeroArgPropertyRequest)
     never replaces an existing entry, `lookup_insert_keep`). -/
 theorem owner_success_publishes (request : ZeroArgPropertyRequest) (counted : CountedResult) (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
     (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
-      (markedAt (keyAt k owner binding a ctx env s) s) = (.ok counted, t)) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
+      (markedAt (keyAt owner binding a ctx env s) s) = (.ok counted, t)) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request).runState s =
       (.ok counted, { t with
         activeZeroArgProperties := s.activeZeroArgProperties,
         zeroArgPropertyCache :=
-          ZeroArgPropertyCache.insert t.zeroArgPropertyCache (keyAt k owner binding a ctx env s) counted }) := by
+          ZeroArgPropertyCache.insert t.zeroArgPropertyCache (keyAt owner binding a ctx env s) counted }) := by
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hmiss]
   simp only [hnot, Bool.false_eq_true, ite_false, EvalM.bind_runState, set_runState]
@@ -124,11 +124,11 @@ theorem owner_success_publishes (request : ZeroArgPropertyRequest) (counted : Co
     OTHER keys' owners published meanwhile stay (there is no rollback). -/
 theorem owner_failure_publishes_nothing (request : ZeroArgPropertyRequest) (e : Error) (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
     (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
-      (markedAt (keyAt k owner binding a ctx env s) s) = (.error e, t)) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
+      (markedAt (keyAt owner binding a ctx env s) s) = (.error e, t)) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request).runState s =
       (.error e, { t with activeZeroArgProperties := s.activeZeroArgProperties }) := by
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hmiss]
@@ -141,11 +141,11 @@ theorem owner_failure_publishes_nothing (request : ZeroArgPropertyRequest) (e : 
     probe captures no outcome, so neither the owner set's restoration nor a cache insertion runs. -/
 theorem owner_incomplete_publishes_nothing (request : ZeroArgPropertyRequest) (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
     (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
-      (markedAt (keyAt k owner binding a ctx env s) s) = (.incomplete, t)) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
+      (markedAt (keyAt owner binding a ctx env s) s) = (.incomplete, t)) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request).runState s =
       (.incomplete, t) := by
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
   rw [hmiss]
@@ -206,7 +206,7 @@ theorem zero_supply_bound_invocation_requests_the_cache (rec : EvalRec) (origin 
     (horigin : (EvalBody.originBinding? rec origin ctx).runState s = (.ok (some (owner, binding)), s')) :
     (EvalBody.evalSuppliedCallCounted rec origin callee [] ctx env calleeName).runState s =
       ((do
-        let counted ← rec.evalZeroArgPropertyAccessCounted .lexical owner binding callee ctx env (.invoke calleeName)
+        let counted ← rec.evalZeroArgPropertyAccessCounted owner binding callee ctx env (.invoke calleeName)
         pure (reCountValueBoundary counted)) : EvalM CountedResult).runState s' := by
   cases callee with
   | builtin b => exact absurd rfl (hb b)

@@ -163,7 +163,7 @@ public class NestedMaterializationReservationTests(ITestOutputHelper output)
     [InlineData("singleton-nested", "L[S[1, 2]]", 3)]
     [InlineData("empty-slots", "L[S[S[], S[]]]", 3)]
     [InlineData("singleton-list", "L[L[1, 2]]", 3)]
-    [InlineData("join", "S[S[1, 2], 3]", 5)]
+    [InlineData("spread-slot", "S[S[1, 2], 3]", 5)]
     public async Task HostBuiltBoundaries_UseActualSlotsAndKeepNestedValues(string kind, string shape, long items)
     {
         var pair = new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]);
@@ -172,9 +172,9 @@ public class NestedMaterializationReservationTests(ITestOutputHelper output)
             "empty" => new Expr.ListLiteral([new Expr.Capture([])]),
             "singleton" => new Expr.ListLiteral([new Expr.Capture([new Expr.Num(7)])]),
             "singleton-nested" => new Expr.ListLiteral([new Expr.Capture([pair])]),
-            "empty-slots" => new Expr.ListLiteral([new Expr.Capture([new Expr.EmptySequence(0), new Expr.EmptySequence(0)])]),
+            "empty-slots" => new Expr.ListLiteral([new Expr.Capture([new Expr.EmptySequence(), new Expr.EmptySequence()])]),
             "singleton-list" => new Expr.ListLiteral([new Expr.Capture([new Expr.ListLiteral([new Expr.Num(1), new Expr.Num(2)])])]),
-            "join" => new Expr.SequenceConstruct(new Expr.SequenceSpread(new Expr.ListLiteral([pair])), new Expr.Num(3)),
+            "spread-slot" => new Expr.Capture([new Expr.SequenceSpread(new Expr.ListLiteral([pair])), new Expr.Num(3)]),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var ast = Root(row);

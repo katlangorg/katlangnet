@@ -36,22 +36,24 @@ public class FrontEndSpanPreservationTests
     }
 
     [Fact]
-    public void ParameterDetection_PreservesHostSequenceConstructSpan()
+    public void ParameterDetection_PreservesHostCaptureSpan()
     {
-        var joinSpan = new SourceSpan(4, 2, 4, 13);
-        var join = new Expr.SequenceConstruct(
+        var captureSpan = new SourceSpan(4, 2, 4, 13);
+        var capture = new Expr.Capture(
+        [
             new Expr.Resolve("x") { Span = new SourceSpan(4, 2, 4, 3) },
-            new Expr.Num(1) { Span = new SourceSpan(4, 12, 4, 13) })
+            new Expr.Num(1) { Span = new SourceSpan(4, 12, 4, 13) },
+        ])
         {
-            Span = joinSpan,
+            Span = captureSpan,
         };
-        var root = User(output: OutputBundle.From([join]));
+        var root = User(output: OutputBundle.From([capture]));
 
         var detectedInput = ParameterDetector.Detect(root);
         var (detected, diagnostics) = detectedInput;
 
         Assert.Empty(diagnostics);
-        Assert.Equal(joinSpan, Assert.IsType<Expr.SequenceConstruct>(Assert.Single(detected.Output)).Span);
+        Assert.Equal(captureSpan, Assert.IsType<Expr.Capture>(Assert.Single(detected.Output)).Span);
     }
 
     [Fact]
@@ -221,11 +223,6 @@ public class FrontEndSpanPreservationTests
                 foreach (var nested in CompositeNodes(target)) yield return nested;
                 foreach (var selector in selectors)
                     foreach (var nested in CompositeNodes(selector)) yield return nested;
-                break;
-            case Expr.SequenceConstruct(var left, var right):
-                yield return expr;
-                foreach (var nested in CompositeNodes(left)) yield return nested;
-                foreach (var nested in CompositeNodes(right)) yield return nested;
                 break;
             case Expr.SequenceSpread(var operand):
                 yield return expr;

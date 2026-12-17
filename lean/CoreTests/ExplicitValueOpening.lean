@@ -84,7 +84,7 @@ def collProps : List (Prod String Algorithm) :=
     ("Make", alg [] [] [] [.capture [.num 1, .num 2]]),         -- Make = (1, 2)
     ("B", alg [] [] [] [.capture [.capture [.num 1, .num 2], .num 3]]),  -- B = ((1, 2), 3)
     ("C", alg [] [] [] [.capture [.num 3, .capture [.num 1, .num 2]]]),  -- C = (3, (1, 2))
-    ("E", alg [] [] [] [.emptySequence 0]),                     -- E = ()
+    ("E", alg [] [] [] [.emptySequence]),                     -- E = ()
     ("L", alg [] [] [] [.listLiteral [.num 1, .num 2]]) ]       -- L = [1, 2]
 
 def runColl (out : KatLang.Expr) : EvalOutcome Result :=
@@ -112,21 +112,21 @@ def requiredTable : List (List KatLang.Expr × Result) :=
   [ ([], .listValue []),
     ([.num 1], .listValue [.atom 1]),
     ([.num 1, .num 2], list12),
-    ([.emptySequence 0], .listValue [.sequenceValue []]),
+    ([.emptySequence], .listValue [.sequenceValue []]),
     ([pair12], .listValue [seq12]),
-    ([.capture [.emptySequence 0, .num 3]], .listValue [.sequenceValue [.sequenceValue [], .atom 3]]),
+    ([.capture [.emptySequence, .num 3]], .listValue [.sequenceValue [.sequenceValue [], .atom 3]]),
     ([.capture [pair12, .num 3]], .listValue [.sequenceValue [seq12, .atom 3]]),
-    ([.emptySequence 0, .num 3], .listValue [.sequenceValue [], .atom 3]),
+    ([.emptySequence, .num 3], .listValue [.sequenceValue [], .atom 3]),
     ([pair12, .num 3], .listValue [seq12, .atom 3]),
     ([.listLiteral []], .listValue [.listValue []]),
     ([.listLiteral [.num 1, .num 2]], .listValue [list12]),
     ([.listLiteral [.listLiteral [.num 1, .num 2], .num 3]], .listValue [.listValue [list12, .atom 3]]),
     ([sequenceSpread pair12], list12),
     ([sequenceSpread (.listLiteral [.num 1, .num 2])], list12),
-    ([sequenceSpread (.emptySequence 0)], .listValue []),
+    ([sequenceSpread .emptySequence], .listValue []),
     ([sequenceSpread (.listLiteral [])], .listValue []),
     ([sequenceSpread (.listLiteral [pair12])], .listValue [seq12]),
-    ([sequenceSpread (.listLiteral [.emptySequence 0])], .listValue [.sequenceValue []]),
+    ([sequenceSpread (.listLiteral [.emptySequence])], .listValue [.sequenceValue []]),
     ([sequenceSpread (.listLiteral [.listLiteral [.num 1, .num 2]])], .listValue [list12]),
     ([sequenceSpread pair12, .num 3], .listValue [.atom 1, .atom 2, .atom 3]) ]
 
@@ -179,7 +179,7 @@ def everyOriginOfAValueIsOneArgument : Bool :=
 -- supplies nothing. A selected `()` behaves like the literal.
 def emptyValuesAreOneArgument : Bool :=
   collIs (.listValue []) (.call (resolve "Coll") []) &&
-  collIs (.listValue [.sequenceValue []]) (.call (resolve "Coll") [.emptySequence 0]) &&
+  collIs (.listValue [.sequenceValue []]) (.call (resolve "Coll") [.emptySequence]) &&
   collIs (.listValue [.sequenceValue []]) (.call (resolve "Coll") [resolve "E"]) &&
   collIs (.listValue [.sequenceValue []]) (.dotCall (resolve "E") "Coll" none) &&
   collIs (.listValue [.listValue []]) (.call (resolve "Coll") [.listLiteral []]) &&
@@ -189,7 +189,7 @@ def emptyValuesAreOneArgument : Bool :=
   collIs (.listValue []) (.call (resolve "Coll") [sequenceSpread (.listLiteral [])]) &&
   collIs (.listValue [.atom 3]) (.call (resolve "Coll") [sequenceSpread (resolve "E"), .num 3]) &&
   collIs (.listValue [.sequenceValue []])
-    (.call (resolve "Coll") [.index (.capture [.emptySequence 0, .num 1]) [.num 0]])
+    (.call (resolve "Coll") [.index (.capture [.emptySequence, .num 1]) [.num 0]])
 
 #guard emptyValuesAreOneArgument
 
@@ -219,7 +219,7 @@ def sequencesAndListsAreBothOneArgument : Bool :=
 def spreadItemsAreNeverReopened : Bool :=
   collIs (.listValue [seq12]) (.call (resolve "Coll") [pair12]) &&
   collIs (.listValue [seq12]) (.call (resolve "Coll") [sequenceSpread (.listLiteral [pair12])]) &&
-  collIs (.listValue [.sequenceValue []]) (.call (resolve "Coll") [sequenceSpread (.listLiteral [.emptySequence 0])]) &&
+  collIs (.listValue [.sequenceValue []]) (.call (resolve "Coll") [sequenceSpread (.listLiteral [.emptySequence])]) &&
   collIs (.listValue [seq12, .atom 3]) (.call (resolve "Coll") [sequenceSpread (.listLiteral [pair12]), .num 3]) &&
   collIs (.listValue [seq12]) (.call (resolve "Coll") [.capture [sequenceSpread (.listLiteral [pair12])]]) &&
   collIs (.listValue [seq12]) (.dotCall (.capture [sequenceSpread (.listLiteral [pair12])]) "Coll" none) &&
@@ -251,7 +251,7 @@ def fixedParametersBindTheirValuesUnchanged : Bool :=
   collIs seq12 (.call (resolve "Id") [pair12]) &&
   collIs seq12 (.dotCall pair12 "Id" none) &&
   collIs (.listValue [.atom 1]) (.call (resolve "Id") [.listLiteral [.num 1]]) &&
-  collIs (.sequenceValue []) (.call (resolve "Id") [.emptySequence 0]) &&
+  collIs (.sequenceValue []) (.call (resolve "Id") [.emptySequence]) &&
   collFails (innermostIsArityMismatch 2 1) (.call (resolve "Add") [pair12]) &&
   collFails (innermostIsArityMismatch 2 1) (.call (resolve "Add") [.listLiteral [.num 1, .num 2]]) &&
   collFails (innermostIsArityMismatch 2 1) (.dotCall pair12 "Add" none) &&
@@ -272,7 +272,7 @@ def mixedSignaturesCollectTheirSegmentExactly : Bool :=
     (.call (resolve "F") [sequenceSpread (.listLiteral [pair12]), .num 3]) &&
   collIs (.sequenceValue [.listValue [], seq12]) (.call (resolve "F") [pair12]) &&
   collIs (.sequenceValue [.listValue [.atom 1], .atom 2]) (.call (resolve "F") [sequenceSpread pair12]) &&
-  collIs (.sequenceValue [.listValue [.sequenceValue []], .atom 3]) (.call (resolve "F") [.emptySequence 0, .num 3]) &&
+  collIs (.sequenceValue [.listValue [.sequenceValue []], .atom 3]) (.call (resolve "F") [.emptySequence, .num 3]) &&
   collIs (.sequenceValue [.listValue [list12], .atom 3]) (.call (resolve "F") [.listLiteral [.num 1, .num 2], .num 3]) &&
   collIs (.sequenceValue [list12, .atom 3]) (.call (resolve "F") [sequenceSpread pair12, .num 3]) &&
   -- G(x, *rest)
@@ -281,7 +281,7 @@ def mixedSignaturesCollectTheirSegmentExactly : Bool :=
   collIs (.sequenceValue [.atom 1, .listValue [.sequenceValue [.atom 2, .atom 3], .atom 4]])
     (.call (resolve "G") [.num 1, .capture [.num 2, .num 3], .num 4]) &&
   collIs (.sequenceValue [seq12, .listValue []]) (.call (resolve "G") [pair12]) &&
-  collIs (.sequenceValue [.atom 1, .listValue [.sequenceValue []]]) (.call (resolve "G") [.num 1, .emptySequence 0]) &&
+  collIs (.sequenceValue [.atom 1, .listValue [.sequenceValue []]]) (.call (resolve "G") [.num 1, .emptySequence]) &&
   collIs (.sequenceValue [.atom 1, .listValue [.listValue [.atom 2, .atom 3]]])
     (.call (resolve "G") [.num 1, .listLiteral [.num 2, .num 3]]) &&
   collIs (.sequenceValue [.atom 1, .listValue [.sequenceValue [.atom 2, .atom 3]]])
@@ -294,7 +294,7 @@ def mixedSignaturesCollectTheirSegmentExactly : Bool :=
     (.call (resolve "H") [.num 0, pair12, .num 3, .num 4]) &&
   collIs (.sequenceValue [.atom 0, .listValue [], .atom 3]) (.call (resolve "H") [.num 0, .num 3]) &&
   collIs (.sequenceValue [.atom 0, .listValue [.sequenceValue []], .atom 3])
-    (.call (resolve "H") [.num 0, .emptySequence 0, .num 3]) &&
+    (.call (resolve "H") [.num 0, .emptySequence, .num 3]) &&
   collIs (.sequenceValue [.atom 0, .listValue [list12], .atom 3])
     (.call (resolve "H") [.num 0, .listLiteral [.num 1, .num 2], .num 3]) &&
   collIs (.sequenceValue [.atom 0, list12, .atom 3])
@@ -316,7 +316,7 @@ def arityCountsSuppliedItems : Bool :=
   collFails (innermostIsArityMismatch 1 0) (.call (resolve "G") []) &&
   collFails (innermostIsArityMismatch 2 0) (.call (resolve "H") []) &&
   collFails (innermostIsArityMismatch 2 1) (.call (resolve "H") [pair12]) &&
-  collFails (innermostIsArityMismatch 2 1) (.call (resolve "H") [.emptySequence 0]) &&
+  collFails (innermostIsArityMismatch 2 1) (.call (resolve "H") [.emptySequence]) &&
   collFails (innermostIsArityMismatch 2 1) (.call (resolve "H") [.listLiteral [.num 1, .num 2, .num 3, .num 4]]) &&
   collFails (innermostIsArityMismatch 2 1) (.dotCall pair12 "H" none)
 
@@ -413,7 +413,7 @@ def callbacksPassEachElementAsOneArgument : Bool :=
   is (.listValue [.listValue [seq12], .listValue [.sequenceValue [.atom 3, .atom 4]]])
     (.call (resolve "map") [.capture [pair12, .capture [.num 3, .num 4]], resolve "Coll"]) &&
   is (.listValue [.listValue [.sequenceValue []], .listValue [.sequenceValue [.atom 3, .atom 4]]])
-    (.call (resolve "map") [.capture [.emptySequence 0, .capture [.num 3, .num 4]], resolve "Coll"]) &&
+    (.call (resolve "map") [.capture [.emptySequence, .capture [.num 3, .num 4]], resolve "Coll"]) &&
   is (.listValue [.listValue [list12], .listValue [.listValue [.atom 3]]])
     (.call (resolve "map") [.capture [.listLiteral [.num 1, .num 2], .listLiteral [.num 3]], resolve "Coll"]) &&
   is (.listValue [.listValue [.atom 7], .listValue [.atom 8]])
@@ -455,7 +455,7 @@ def callbackBindingMatchesTheDirectCall : Bool :=
   let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let elements : List KatLang.Expr :=
-    [ .num 1, .emptySequence 0, .listLiteral [], pair12, .listLiteral [.num 1, .num 2],
+    [ .num 1, .emptySequence, .listLiteral [], pair12, .listLiteral [.num 1, .num 2],
       .capture [pair12, .num 3], .listLiteral [.listLiteral [.num 1, .num 2], .num 3] ]
   let callees := ["Coll", "Rest", "Id", "Add", "AddPair", "Parts", "Cnt", "CntValue"]
   elements.all fun element => callees.all fun callee =>
@@ -507,7 +507,7 @@ def reducerAccumulatorIsOneArgument : Bool :=
   (match run "Acc" (.listLiteral [.num 9]) (.listLiteral [pair12]) with
    | EvalOutcome.ok value => value == .listValue [.listValue [seq12]]
    | _ => false) &&
-  (match run "Acc" (.listLiteral [.num 9]) (.emptySequence 0) with
+  (match run "Acc" (.listLiteral [.num 9]) .emptySequence with
    | EvalOutcome.ok value => value == .listValue [.sequenceValue []]
    | _ => false) &&
   (match run "Acc" (.listLiteral [.num 9]) (.listLiteral []) with
@@ -600,7 +600,7 @@ def collectionBuiltinsKeepTheirFixedCollectionParameter : Bool :=
       .call (resolve "count") [resolve "L"], .dotCall (resolve "L") "count" none,
       .call (resolve "sum") [resolve "A"], .dotCall (resolve "A") "sum" none,
       .call (resolve "count") [resolve "N"], .dotCall (resolve "N") "count" none,
-      .call (resolve "count") [.emptySequence 0], .dotCall (.emptySequence 0) "count" none,
+      .call (resolve "count") [.emptySequence], .dotCall .emptySequence "count" none,
       .call (resolve "count") [.listLiteral []]
     ])) with
    | EvalOutcome.ok [2, 2, 2, 2, 3, 3, 2, 2, 0, 0, 0] => true
@@ -628,7 +628,7 @@ def reducerElementSideCollectorReceivesOneArgument : Bool :=
   let reducer := algWithParameters
     [{ name := "items", kind := .collecting }, { name := "acc" }] [] [] [.param "items"]
   let cases : List (KatLang.Expr × Result) :=
-    [(pair12, .listValue [seq12]), (.emptySequence 0, .listValue [.sequenceValue []]),
+    [(pair12, .listValue [seq12]), (.emptySequence, .listValue [.sequenceValue []]),
      (.listLiteral [], .listValue [.listValue []]),
      (.listLiteral [.num 1, .num 2], .listValue [list12]),
      (.capture [pair12, .num 3], .listValue [.sequenceValue [seq12, .atom 3]])]
@@ -645,7 +645,7 @@ def reducerElementSideCollectorReceivesOneArgument : Bool :=
 -- property enters the next call as ONE argument like any other value.
 def valuesStayValuesThroughReturnsAndStorage : Bool :=
   let cases : List (KatLang.Expr × Result) :=
-    [(pair12, seq12), (.emptySequence 0, .sequenceValue []),
+    [(pair12, seq12), (.emptySequence, .sequenceValue []),
      (.listLiteral [], .listValue []),
      (.listLiteral [.num 1, .num 2], list12),
      (.capture [pair12, .num 3], .sequenceValue [seq12, .atom 3])]
@@ -669,11 +669,11 @@ def valuesStayValuesThroughReturnsAndStorage : Bool :=
 -- items — spread(collect(S)) = S — for every supply shape.
 def forwardingReconstructsTheCollectedSupply : Bool :=
   let supplies : List (List KatLang.Expr) :=
-    [ [], [.num 1], [.emptySequence 0], [.listLiteral []], [pair12],
+    [ [], [.num 1], [.emptySequence], [.listLiteral []], [pair12],
       [.listLiteral [.num 1, .num 2]], [sequenceSpread (.listLiteral [pair12])],
-      [sequenceSpread (.listLiteral [.emptySequence 0])],
+      [sequenceSpread (.listLiteral [.emptySequence])],
       [.listLiteral [.listLiteral [.num 1, .num 2]], .capture [pair12, .num 3]],
-      [.num 1, pair12, .listLiteral [], .emptySequence 0] ]
+      [.num 1, pair12, .listLiteral [], .emptySequence] ]
   supplies.all fun args =>
     match runColl (.call (resolve "Forward") args), runColl (.call (resolve "Coll") args) with
     | EvalOutcome.ok forwarded, EvalOutcome.ok direct => forwarded == direct
@@ -743,12 +743,12 @@ def structuralPatternsOpenOnlyTheirOwnKind : Bool :=
   wrongKind (.call (resolve "Pair") [list12Expr]) &&
   is (.listValue [seq12, .atom 3]) (.call (resolve "Pair") [nestedSeq]) &&
   wrongKind (.call (resolve "Pair") [nestedList]) &&
-  fails 2 0 (.call (resolve "Pair") [.emptySequence 0]) &&
+  fails 2 0 (.call (resolve "Pair") [.emptySequence]) &&
   wrongKind (.call (resolve "Pair") [.listLiteral []]) &&
   wrongKind (.call (resolve "Pair") [.num 7]) &&
   is list12 (.call (resolve "Parts") [pair12]) &&
   wrongKind (.call (resolve "Parts") [list12Expr]) &&
-  is (.listValue []) (.call (resolve "Parts") [.emptySequence 0]) &&
+  is (.listValue []) (.call (resolve "Parts") [.emptySequence]) &&
   wrongKind (.call (resolve "Parts") [.listLiteral []]) &&
   is (.listValue [seq12, .atom 3]) (.call (resolve "Parts") [nestedSeq]) &&
   wrongKind (.call (resolve "Parts") [.num 7]) &&
@@ -756,19 +756,19 @@ def structuralPatternsOpenOnlyTheirOwnKind : Bool :=
   wrongKind (.call (resolve "HeadTail") [list12Expr]) &&
   is (.listValue [seq12, .listValue [.atom 3]]) (.call (resolve "HeadTail") [nestedSeq]) &&
   wrongKind (.call (resolve "HeadTail") [.num 7]) &&
-  fails 1 0 (.call (resolve "HeadTail") [.emptySequence 0]) &&
+  fails 1 0 (.call (resolve "HeadTail") [.emptySequence]) &&
   -- List patterns: lists only, every cardinality.
   is (.listValue [.atom 1, .atom 2]) (.call (resolve "PairL") [list12Expr]) &&
   wrongKind (.call (resolve "PairL") [pair12]) &&
   is (.listValue [list12, .atom 3]) (.call (resolve "PairL") [nestedList]) &&
   fails 2 0 (.call (resolve "PairL") [.listLiteral []]) &&
   fails 2 1 (.call (resolve "PairL") [.listLiteral [.num 7]]) &&
-  wrongKind (.call (resolve "PairL") [.emptySequence 0]) &&
+  wrongKind (.call (resolve "PairL") [.emptySequence]) &&
   wrongKind (.call (resolve "PairL") [.num 7]) &&
   is list12 (.call (resolve "PartsL") [list12Expr]) &&
   is (.listValue [.atom 7]) (.call (resolve "PartsL") [.listLiteral [.num 7]]) &&
   is (.listValue []) (.call (resolve "PartsL") [.listLiteral []]) &&
-  wrongKind (.call (resolve "PartsL") [.emptySequence 0]) &&
+  wrongKind (.call (resolve "PartsL") [.emptySequence]) &&
   wrongKind (.call (resolve "PartsL") [pair12]) &&
   is (.listValue [list12, .atom 3]) (.call (resolve "PartsL") [nestedList]) &&
   is (.listValue [.atom 7, .listValue []]) (.call (resolve "HeadTailL") [.listLiteral [.num 7]]) &&
@@ -776,7 +776,7 @@ def structuralPatternsOpenOnlyTheirOwnKind : Bool :=
   fails 1 0 (.call (resolve "HeadTailL") [.listLiteral []]) &&
   wrongKind (.call (resolve "HeadTailL") [.num 7]) &&
   -- The callback spelling binds exactly like the direct call.
-  ([pair12, list12Expr, .emptySequence 0, .listLiteral [], .listLiteral [.num 7], nestedSeq, nestedList, .num 7]).all fun value =>
+  ([pair12, list12Expr, .emptySequence, .listLiteral [], .listLiteral [.num 7], nestedSeq, nestedList, .num 7]).all fun value =>
     ["Pair", "Parts", "HeadTail", "PairL", "PartsL", "HeadTailL"].all fun callee =>
       match run (.call (resolve callee) [value]),
             run (.call (resolve "map") [.listLiteral [value], resolve callee]) with
@@ -861,10 +861,10 @@ def reduceStepIsTheOrdinaryTwoArgumentCall : Bool :=
       ("ItemPat", algWithParameterPatterns [.sequenceValue [fix "p", coll "q"], fix "acc"] [] []
         [.listLiteral [.param "p", .param "q", .param "acc"]]) ]
   let items : List KatLang.Expr :=
-    [ .num 7, pair12, .listLiteral [.num 1, .num 2], .emptySequence 0, .listLiteral [],
+    [ .num 7, pair12, .listLiteral [.num 1, .num 2], .emptySequence, .listLiteral [],
       .capture [pair12, .num 3], .listLiteral [.listLiteral [.num 1, .num 2], .num 3] ]
   let accumulators : List KatLang.Expr :=
-    [ .num 0, pair12, .listLiteral [.num 1, .num 2], .emptySequence 0, .listLiteral [] ]
+    [ .num 0, pair12, .listLiteral [.num 1, .num 2], .emptySequence, .listLiteral [] ]
   let run (out : KatLang.Expr) : EvalOutcome Result :=
     runResult (.algorithmExpr (algPrivate [] [] reducers [out]))
   reducers.all fun (name, _) => items.all fun item => accumulators.all fun acc =>
@@ -900,7 +900,7 @@ def loopStateMatrix : Bool :=
   is (.atom 7) (.call (resolve "repeat") [.call (resolve "Id") [.num 7], .num 1]) &&
   is seq12 (.call (resolve "repeat") [.call (resolve "Id") [pair12], .num 1]) &&
   is list12 (.call (resolve "repeat") [.call (resolve "Id") [.listLiteral [.num 1, .num 2]], .num 1]) &&
-  is (.sequenceValue []) (.call (resolve "repeat") [.call (resolve "Id") [.emptySequence 0], .num 1]) &&
+  is (.sequenceValue []) (.call (resolve "repeat") [.call (resolve "Id") [.emptySequence], .num 1]) &&
   is (.sequenceValue [.atom 2, .atom 1]) (.call (resolve "repeat") [.call (resolve "Swap") [pair12], .num 1]) &&
   (match run (.call (resolve "repeat") [.call (resolve "Swap") [.listLiteral [.num 1, .num 2]], .num 1]) with
    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
@@ -984,10 +984,10 @@ def callbackShapeMatrixAgreesWithTheDirectCall : Bool := Id.run do
     [listPair], [listPair, y], [.listValue [x]], [.listValue [rest]],
     [.listValue [x, rest]], [.listValue []], [.sequenceValue []],
     [.sequenceValue [listPair, y]], [.listValue [pair, y]]]
-  let elements : List KatLang.Expr := [.num 1, .emptySequence 0, .listLiteral [], pair12,
+  let elements : List KatLang.Expr := [.num 1, .emptySequence, .listLiteral [], pair12,
     .listLiteral [.num 1, .num 2], .capture [pair12, .num 3],
     .listLiteral [.listLiteral [.num 1, .num 2], .num 3], .listLiteral [pair12],
-    .listLiteral [.emptySequence 0]]
+    .listLiteral [.emptySequence]]
   let observe (head : List KatLang.ParameterPattern) : List KatLang.Expr :=
     let names := ["x", "y", "rest"].filter (fun n =>
       head.any (fun p => KatLang.ParameterPattern.nameOccurrences n p > 0))

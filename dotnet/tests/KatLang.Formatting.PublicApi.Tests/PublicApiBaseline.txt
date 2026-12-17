@@ -1257,11 +1257,9 @@ public sealed record KatLang.Expr.DotCall : KatLang.Expr, System.IEquatable<KatL
   operator public static bool op_Inequality(KatLang.Expr.DotCall? left, KatLang.Expr.DotCall? right)
 
 public sealed record KatLang.Expr.EmptySequence : KatLang.Expr, System.IEquatable<KatLang.Expr.EmptySequence>
-  ctor     public EmptySequence(int Depth)
-  property public int Depth { get; init; }
+  ctor     public EmptySequence()
   property protected override System.Type EqualityContract { get; }
   method   public virtual KatLang.Expr.EmptySequence <Clone>$()
-  method   public void Deconstruct(out int Depth)
   method   public bool Equals(KatLang.Expr.EmptySequence? other)
   method   public override bool Equals(object? obj)
   method   public sealed override bool Equals(KatLang.Expr? other)
@@ -1378,22 +1376,6 @@ public sealed record KatLang.Expr.Resolve : KatLang.Expr, System.IEquatable<KatL
   method   public override string ToString()
   operator public static bool op_Equality(KatLang.Expr.Resolve? left, KatLang.Expr.Resolve? right)
   operator public static bool op_Inequality(KatLang.Expr.Resolve? left, KatLang.Expr.Resolve? right)
-
-public sealed record KatLang.Expr.SequenceConstruct : KatLang.Expr, System.IEquatable<KatLang.Expr.SequenceConstruct>
-  ctor     public SequenceConstruct(KatLang.Expr Left, KatLang.Expr Right)
-  property protected override System.Type EqualityContract { get; }
-  property public KatLang.Expr Left { get; init; }
-  property public KatLang.Expr Right { get; init; }
-  method   public virtual KatLang.Expr.SequenceConstruct <Clone>$()
-  method   public void Deconstruct(out KatLang.Expr Left, out KatLang.Expr Right)
-  method   public bool Equals(KatLang.Expr.SequenceConstruct? other)
-  method   public override bool Equals(object? obj)
-  method   public sealed override bool Equals(KatLang.Expr? other)
-  method   public override int GetHashCode()
-  method   protected override bool PrintMembers(System.Text.StringBuilder builder)
-  method   public override string ToString()
-  operator public static bool op_Equality(KatLang.Expr.SequenceConstruct? left, KatLang.Expr.SequenceConstruct? right)
-  operator public static bool op_Inequality(KatLang.Expr.SequenceConstruct? left, KatLang.Expr.SequenceConstruct? right)
 
 public sealed record KatLang.Expr.SequenceSpread : KatLang.Expr, System.IEquatable<KatLang.Expr.SequenceSpread>
   ctor     public SequenceSpread(KatLang.Expr Operand)

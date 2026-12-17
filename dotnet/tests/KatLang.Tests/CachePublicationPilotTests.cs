@@ -58,8 +58,7 @@ public class CachePublicationPilotTests
         Explorer => new(
             SemanticExplorerLeanArtifactTests.CachePilotCases(),
             SemanticExplorerLeanArtifactTests.GenerateArtifact,
-            [.. SemanticExplorerCorpus.AllCases().Where(c => c.LeanProgram is not null).Select(c => c.Id),
-             .. SemanticExplorerCorpus.InternalNodeCases().Select(c => $"internal__{c.Id}")],
+            SemanticExplorerCorpus.AllCases().Where(c => c.LeanProgram is not null).Select(c => c.Id).ToList(),
             0,
             id => (SourceProvenance.ParseValid(SemanticExplorerCorpus.AllCases().Single(c => c.Id == id).Source).Root, []),
             "Semantic-explorer differential",

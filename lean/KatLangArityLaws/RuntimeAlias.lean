@@ -125,9 +125,9 @@ theorem aliasBindingCell_nonparameter (wired : Algorithm) (target : Expr) (ctx :
 
 /-- The structural owner used by the cell key is the property cache's own owner component,
     including its declaration even for distinct owners that share their property list. -/
-theorem propertyKeyOwner_is_the_property_cache_owner (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem propertyKeyOwner_is_the_property_cache_owner (owner : Algorithm)
     (property : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat) :
-    (zeroArgPropertyCacheKey k owner property ctx env obc).owner = propertyKeyOwner owner.asScopeCtx := rfl
+    (zeroArgPropertyCacheKey owner property ctx env obc).owner = propertyKeyOwner owner.asScopeCtx := rfl
 
 /-- The fields of a use's key: the marks of its declaring chain, and the scope's printed remainder that
     the printed binding context closes. (This law and the three after it came from the retired comparison
@@ -189,10 +189,10 @@ theorem aliasBindingCellKey_stable (wired : Algorithm) (ctx : EvalCtx) {s t : Ev
     chain's owner context and owning invocation: the two lifetimes come from one function and
     cannot drift. -/
 theorem aliasCellBindingContext_is_the_property_key_component (wired : Algorithm) (property : PropDef)
-    (hown : aliasOwnProperty? wired = some property) (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+    (hown : aliasOwnProperty? wired = some property) (owner : Algorithm)
     (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     aliasCellBindingContext wired ctx s =
-      (zeroArgPropertyCacheKey k owner property ctx env (propertyOwnerBindingContext wired.parent s)
+      (zeroArgPropertyCacheKey owner property ctx env (propertyOwnerBindingContext wired.parent s)
         (propertyOwnerInvocation wired.parent s)).bindingContext := by
   unfold aliasCellBindingContext aliasCellIsExported
   rw [hown]

@@ -577,7 +577,7 @@ def collectingParameterForwardingDirectCall : Bool :=
     ("CountItem", collectingParameterForwardingCountItemAlg),
     ("Use", collectingParameterForwardingDirectUseAlg)
   ] [
-    .call (resolve "Use") [sequenceSpread (sequenceItems [.num 1, .num 1, .num 2, .num 4, .num 4])]
+    .call (resolve "Use") [sequenceSpread (.capture [.num 1, .num 1, .num 2, .num 4, .num 4])]
   ])) with
   | EvalOutcome.ok [2] => true
   | _ => false
@@ -594,7 +594,7 @@ def collectingParameterForwardingCallbackBody : Bool :=
     ("CountItem", collectingParameterForwardingCountItemAlg),
     ("Mode", collectingParameterForwardingFreqsAlg)
   ] [
-    .call (resolve "Mode") [sequenceSpread (sequenceItems [.num 1, .num 1, .num 2, .num 4, .num 4])]
+    .call (resolve "Mode") [sequenceSpread (.capture [.num 1, .num 1, .num 2, .num 4, .num 4])]
   ])) with
   | EvalOutcome.ok [2, 1, 2] => true
   | _ => false
@@ -626,7 +626,7 @@ def collectingParameterForwardingFullMode : Bool :=
     ("CountItem", collectingParameterForwardingCountItemAlg),
     ("Mode", collectingParameterForwardingModeAlg)
   ] [
-    .call (resolve "Mode") [sequenceSpread (sequenceItems [.num 1, .num 1, .num 2, .num 4, .num 4])]
+    .call (resolve "Mode") [sequenceSpread (.capture [.num 1, .num 1, .num 2, .num 4, .num 4])]
   ])) with
   | EvalOutcome.ok [1, 4] => true
   | _ => false
@@ -649,7 +649,7 @@ def collectingParameterForwardingNonVariadicCalleeConsumesCollectedList : Bool :
     ("Collect", collectingParameterForwardingNonVariadicCollectAlg),
     ("Use", collectingParameterForwardingNonVariadicUseAlg)
   ] [
-    .call (resolve "Use") [sequenceSpread (sequenceItems [.num 10, .num 20, .num 30])]
+    .call (resolve "Use") [sequenceSpread (.capture [.num 10, .num 20, .num 30])]
   ])) with
   | EvalOutcome.ok [3] => true
   | _ => false
@@ -688,7 +688,7 @@ def collectingParameterForwardingSequenceValueVariadicPatternPreservesBehavior :
     ("CountList", countList), ("UseList", useList), ("UseSpread", useSpread) ]
   let run (callee : String) :=
     runFlat (.algorithmExpr (algPrivate [] [] props [
-      .call (resolve callee) [sequenceSpread (sequenceItems [.num 10, .num 20, .num 30])]
+      .call (resolve callee) [sequenceSpread (.capture [.num 10, .num 20, .num 30])]
     ]))
   (match run "UseList" with
    | EvalOutcome.ok [3] => true
@@ -858,11 +858,10 @@ def flatFixedIssue101ExplicitOuterBodyGroupingEquivalent : Bool :=
 
 #guard flatFixedIssue101ExplicitOuterBodyGroupingEquivalent
 
--- Internal value shaped like sequence-value source `(1, (2, 3)*)`: a leading `1`
--- combined with a spread of the sequence value (2, 3), whose items 2 and
--- 3 are flattened by the spread.
+-- Source `(1, (2, 3)*)`: a leading `1` beside a spread of the sequence value (2, 3),
+-- which supplies the items 2 and 3.
 def flatFixedIssue101SequenceSpreadFlattensNestedBlock : Bool :=
-  match runFlat (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.sequenceConstruct (.num 1) (sequenceSpread (.capture [.num 2, .num 3]))])] [
+  match runFlat (.algorithmExpr (algPrivate [] [] [("A", alg [] [] [] [.capture [.num 1, sequenceSpread (.capture [.num 2, .num 3])]])] [
     resolve "A"
   ])) with
   | EvalOutcome.ok [1, 2, 3] => true
@@ -1541,7 +1540,7 @@ def secondCollectingCaptureIsIllegalBeforeEvaluation : Bool :=
   let illegal : EvalOutcome Result -> Bool
     | .error (.illegalInEval message) => message == KatLang.multipleCollectingBindingsPerLevelMessage
     | _ => false
-  illegal (viaMap (.emptySequence 0)) && illegal (viaMap (.capture [.num 7, .num 8])) && illegal (viaMap (.num 7))
+  illegal (viaMap .emptySequence) && illegal (viaMap (.capture [.num 7, .num 8])) && illegal (viaMap (.num 7))
 
 #guard secondCollectingCaptureIsIllegalBeforeEvaluation
 
@@ -1672,7 +1671,7 @@ def repeatedSequenceValueConditionalFallbackWorks : Bool :=
 def repeatedSequenceValueBinderCallbackEqualItemsMap : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Same", repeatedSequenceValueClauseAlg)] [
     .call (resolve "map") [
-      sequenceItems [
+      .capture [
         .capture [.num 1, .num 1],
         .capture [.num 2, .num 2]
       ],
@@ -1689,7 +1688,7 @@ def repeatedSequenceValueBinderCallbackEqualItemsMap : Bool :=
 def repeatedSequenceValueBinderCallbackUnequalItemMapFails : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Same", repeatedSequenceValueClauseAlg)] [
     .call (resolve "map") [
-      sequenceItems [
+      .capture [
         .capture [.num 1, .num 2],
         .capture [.num 3, .num 3]
       ],
@@ -1728,7 +1727,7 @@ def repeatedSequenceValueConditionalCallbackAlg : Algorithm :=
 def repeatedSequenceValueConditionalCallbackFallthroughMap : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Equal", repeatedSequenceValueConditionalCallbackAlg)] [
     .call (resolve "map") [
-      sequenceItems [
+      .capture [
         .capture [.num 1, .num 1],
         .capture [.num 1, .num 2]
       ],
@@ -1762,7 +1761,7 @@ def callbackParamCollisionProgram : KatLang.Expr :=
   ] [
     .call (resolve "Wrap") [
       .dotCall
-        (.dotCall (sequenceItems [.num 1, .num 2]) "map" (some [resolve "Pick"]))
+        (.dotCall (.capture [.num 1, .num 2]) "map" (some [resolve "Pick"]))
         "sum" none
     ]
   ])
@@ -1831,7 +1830,7 @@ def test19d : Bool :=
     ("OccurrenceCount", occurrenceCountAlg19d)
   ] [
     .call (.resolve "OccurrenceCount") [
-      sequenceItems [
+      .capture [
         .capture [.num 1, .num 2],
         .capture [.num 1, .num 3]
       ],
@@ -1846,7 +1845,7 @@ def test19d : Bool :=
   ("OccurrenceCount", occurrenceCountAlg19d)
 ] [
   .call (.resolve "OccurrenceCount") [
-    sequenceItems [
+    .capture [
       .capture [.num 1, .num 2],
       .capture [.num 1, .num 3]
     ],
@@ -1865,7 +1864,7 @@ def occurrenceCountAlg19e : Algorithm :=
   alg ["target"] [] [] [
     .dotCall
       (.call (.resolve "filter") [
-        sequenceItems [
+        .capture [
           .capture [.num 1, .num 10],
           .capture [.num 2, .num 20],
           .capture [.num 2, .num 30]

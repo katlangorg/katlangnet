@@ -209,7 +209,7 @@ def program (rows : List Expr) : Expr :=
   let fx := call "F" [.binary .add (.param "x") (.num 0)]
   .algorithmExpr (Algorithm.mk none [] [] [
     privateProp "F" (alg ["y"] [] [] [sub1 (.param "y")]),
-    privateProp "Tail" (alg ["n"] [] [] [.emptySequence 0]),
+    privateProp "Tail" (alg ["n"] [] [] [.emptySequence]),
     privateProp "Cnt" countStep,
     privateProp "Sq" (alg ["x"] [] [localQ fx]
       [.binary .add (.resolve "Q") (.num 0), gt (.resolve "Q") 1]),

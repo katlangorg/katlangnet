@@ -247,7 +247,7 @@ def zeroArgOuterFreshCallKeepsNestedPropertyStyleCache : Bool :=
   | EvalOutcome.ok (Result.sequenceValue [Result.atom 3, Result.atom 3], state) =>
       match state.zeroArgPropertyCache with
       | [(keyA, (Result.atom 3, 1)), (keyB, (Result.sequenceValue [Result.atom 3, Result.atom 3], 2))] =>
-          keyA.propertyName == "A" && keyA.accessKind == .lexical && keyB.propertyName == "B"
+          keyA.propertyName == "A" && keyB.propertyName == "B"
       | _ => false
   | _ => false
 
@@ -265,14 +265,14 @@ def zeroArgStructuralPropertyAccessUsesCache : Bool :=
   | EvalOutcome.ok (Result.sequenceValue [Result.atom 4, Result.atom 4], state) =>
       match state.zeroArgPropertyCache with
       | [(key, (Result.atom 4, 1))] =>
-          key.propertyName == "A" && key.accessKind == .lexical
+          key.propertyName == "A"
       | _ => false
   | _ => false
 
 #guard zeroArgStructuralPropertyAccessUsesCache
 
 def zeroArgBuiltinPropertyCacheRoot : Algorithm :=
-  algPrivate [] [] [("E", alg [] [] [] [.emptySequence 0])] [
+  algPrivate [] [] [("E", alg [] [] [] [.emptySequence])] [
     .resolve "E",
     .resolve "E"
   ]
@@ -282,7 +282,7 @@ def zeroArgBuiltinPropertyAccessUsesCache : Bool :=
   | EvalOutcome.ok (_, state) =>
       match state.zeroArgPropertyCache with
       | [(key, (Result.sequenceValue [], _))] =>
-          key.propertyName == "E" && key.accessKind == .lexical
+          key.propertyName == "E"
       | _ => false
   | _ => false
 
@@ -345,7 +345,7 @@ def zeroArgExportedPropertyIsEvaluatedOncePerRunAcrossCalls : Bool :=
   | EvalOutcome.ok (Result.sequenceValue [Result.atom 4, Result.atom 5], state) =>
       match state.zeroArgPropertyCache with
       | [(key, (Result.atom 3, 1))] =>
-          key.propertyName == "Big" && key.accessKind == .lexical
+          key.propertyName == "Big"
             && key.valEnv == none && key.bindingContext == none
       | _ => false
   | _ => false
@@ -428,7 +428,7 @@ def zeroArgLocalOnlyAlgorithmArgumentReads : Bool :=
 -- that already exists; this guard pins the insertion primitive itself.
 def zeroArgInsertNeverReplaces : Bool :=
   let binding := privateProp "A" (alg [] [] [] [.num 7])
-  let key := KatLang.zeroArgPropertyCacheKey .lexical
+  let key := KatLang.zeroArgPropertyCacheKey
     (alg [] [] [binding] []) binding KatLang.EvalCtx.empty []
   let cache := KatLang.ZeroArgPropertyCache.insert [] key (Result.atom 7, 1)
   let cache := KatLang.ZeroArgPropertyCache.insert cache key (Result.atom 8, 1)

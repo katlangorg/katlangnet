@@ -998,46 +998,46 @@ production property access (`evalZeroArgPropertyAccessCounted`) and its key. -/
 
 /-- An EXPORTED binding's key is scoped by its OWNING INVOCATION `oi` (the inner-property lifetime
     rule; `none` is the run-scoped binding of a declaring chain no actual call entered): it ignores
-    the access kind, context, environment and retained owner context. -/
-theorem cacheKey_exported_context_free (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+    the context, environment and retained owner context. -/
+theorem cacheKey_exported_context_free (owner : Algorithm)
     (binding : PropDef) (hexp : binding.exposure.isExported = true) (ctx ctx' : EvalCtx)
     (env env' : ValEnv) (oc oc' : Option Nat) (oi : Option Nat) :
-    zeroArgPropertyCacheKey k owner binding ctx env oc oi =
-      zeroArgPropertyCacheKey k' owner binding ctx' env' oc' oi := by
+    zeroArgPropertyCacheKey owner binding ctx env oc oi =
+      zeroArgPropertyCacheKey owner binding ctx' env' oc' oi := by
   simp [zeroArgPropertyCacheKey, propertyKeyBindingContext, hexp]
 
 /-- With a retained declaring-owner context `n` and one owning invocation `oi`, a key ignores the
-    access kind, context and environment: a LOCAL-only binding keys on `n`, an exported one on `oi`. -/
-theorem cacheKey_retained_owner_context (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+    context and environment: a LOCAL-only binding keys on `n`, an exported one on `oi`. -/
+theorem cacheKey_retained_owner_context (owner : Algorithm)
     (binding : PropDef) (ctx ctx' : EvalCtx) (env env' : ValEnv) (n : Nat) (oi : Option Nat) :
-    zeroArgPropertyCacheKey k owner binding ctx env (some n) oi =
-      zeroArgPropertyCacheKey k' owner binding ctx' env' (some n) oi := by
+    zeroArgPropertyCacheKey owner binding ctx env (some n) oi =
+      zeroArgPropertyCacheKey owner binding ctx' env' (some n) oi := by
   simp [zeroArgPropertyCacheKey, propertyKeyBindingContext]
 
 /-- A LOCAL-only binding's key ignores the owning invocation: it keys on its declaring binding
     context (which already separates two calls of its owner). -/
-theorem cacheKey_local_invocation_free (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem cacheKey_local_invocation_free (owner : Algorithm)
     (binding : PropDef) (hlocal : binding.exposure.isExported = false) (ctx : EvalCtx) (env : ValEnv)
     (oc oi oi' : Option Nat) :
-    zeroArgPropertyCacheKey k owner binding ctx env oc oi = zeroArgPropertyCacheKey k owner binding ctx env oc oi' := by
+    zeroArgPropertyCacheKey owner binding ctx env oc oi = zeroArgPropertyCacheKey owner binding ctx env oc oi' := by
   simp [zeroArgPropertyCacheKey, propertyKeyBindingContext, hlocal]
 
 /-- Without a retained owner context, equal explicit inputs — the binding context, the value
     environment and the owning invocation — give the same key (the relevant equality direction; no
     injectivity is claimed). -/
-theorem cacheKey_same_inputs (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem cacheKey_same_inputs (owner : Algorithm) (binding : PropDef)
     (ctx ctx' : EvalCtx) (env : ValEnv) (hb : ctx.bindingContext = ctx'.bindingContext) (oi : Option Nat) :
-    zeroArgPropertyCacheKey k owner binding ctx env none oi =
-      zeroArgPropertyCacheKey k' owner binding ctx' env none oi := by
+    zeroArgPropertyCacheKey owner binding ctx env none oi =
+      zeroArgPropertyCacheKey owner binding ctx' env none oi := by
   simp [zeroArgPropertyCacheKey, propertyKeyBindingContext, hb]
 
 /-- A cacheable READ of the publication law whose key holds `v` returns `v` and changes nothing. -/
-theorem publication_read_hit (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem publication_read_hit (rec : EvalRec) (owner : Algorithm)
     (binding : PropDef) (resolved : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (v : CountedResult) (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx env (propertyOwnerBindingContext resolved.parent s) (propertyOwnerInvocation resolved.parent s)) = some v) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding resolved ctx env .read).runState s = (.ok v, s) := by
+      (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolved.parent s) (propertyOwnerInvocation resolved.parent s)) = some v) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding resolved ctx env .read).runState s = (.ok v, s) := by
   simp only [EvalBody.zeroArgPropertyPublication, hcache, ite_true, EvalM.bind_runState]
   show (match ZeroArgPropertyCache.lookup s.zeroArgPropertyCache _ with
     | some cached => (pure cached : EvalM CountedResult)
@@ -1063,15 +1063,15 @@ theorem hitState_exported {binding : PropDef} (h : binding.exposure.isExported =
     key (at the read's state) holds `v` returns `v` — no evaluation, no owner mark, no publication.
     A LOCAL-only read leaves the state unchanged. An EXPORTED read's key is the reader's, and its entry
     mints a binding context first (`hitState`; owner decision 2026-12-12, option B with B1 (ii)). -/
-theorem property_cache_hit_production (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem property_cache_hit_production (owner : Algorithm)
     (binding : PropDef) (resolved : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (v : CountedResult) (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx env (propertyOwnerBindingContext resolved.parent s) (propertyOwnerInvocation resolved.parent s)) = some v) :
-    (evalZeroArgPropertyAccessCounted k owner binding resolved ctx env).runState s = (.ok v, hitState binding s) := by
-  refine production_of_answer_free (.evalZeroArgPropertyAccessCounted k owner binding resolved ctx env .read) s _
+      (zeroArgPropertyCacheKey owner binding ctx env (propertyOwnerBindingContext resolved.parent s) (propertyOwnerInvocation resolved.parent s)) = some v) :
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState s = (.ok v, hitState binding s) := by
+  refine production_of_answer_free (.evalZeroArgPropertyAccessCounted owner binding resolved ctx env .read) s _
     (fun rec => ?_) nofun
-  show (EvalBody.evalZeroArgPropertyAccessCounted rec k owner binding resolved ctx env .read).runState s = _
+  show (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolved ctx env .read).runState s = _
   cases hexp : binding.exposure.isExported with
   | true =>
     -- The request enters its calculation, which mints the next binding context; the entry's key is the reader's.
@@ -1082,14 +1082,14 @@ theorem property_cache_hit_production (k : ZeroArgPropertyAccessKind) (owner : A
     have hoi : propertyOwnerInvocation resolved.parent { s with nextBindingContext := s.nextBindingContext + 1 } =
         propertyOwnerInvocation resolved.parent s := rfl
     simp only [EvalBody.evalZeroArgPropertyAccessCounted, hexp, ite_true, EvalM.bind_runState, hentry]
-    refine publication_read_hit rec k owner binding resolved _ _ _ v hcache ?_
-    rw [cacheKey_exported_context_free k k owner binding hexp _ ctx _ env _
+    refine publication_read_hit rec owner binding resolved _ _ _ v hcache ?_
+    rw [cacheKey_exported_context_free owner binding hexp _ ctx _ env _
       (propertyOwnerBindingContext resolved.parent s) _, hoi]
     exact hhit
   | false =>
-    rw [hitState_local hexp, KatLang.DetachedEvaluation.local_only_access_is_attached rec k owner binding
+    rw [hitState_local hexp, KatLang.DetachedEvaluation.local_only_access_is_attached rec owner binding
       resolved ctx env .read hexp]
-    exact publication_read_hit rec k owner binding resolved ctx env s v hcache hhit
+    exact publication_read_hit rec owner binding resolved ctx env s v hcache hhit
 
 /-- Q-37: an entry published before a production computation survives it with its value — e.g.
     an entry published during discovery survives the round's transitions. -/
@@ -1112,18 +1112,18 @@ theorem transitions_keep_cache (ctx : EvalCtx) (env : ValEnv) (rows : List Expr)
     returns the published value at `t` without evaluating; its entry mints one binding context (`hitState`, owner
     decision 2026-12-12). A read whose chain has ANOTHER owning
     invocation is a different key (`InnerPropertyLifetime.exported_keys_of_distinct_invocations_differ`). -/
-theorem exported_publication_reused (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem exported_publication_reused (owner : Algorithm)
     (binding : PropDef) (hexp : binding.exposure.isExported = true) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (oc oi : Option Nat) (s₂ t : EvalState) (v : CountedResult)
-    (hpub : ZeroArgPropertyCache.lookup s₂.zeroArgPropertyCache (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ oc oi) = some v)
+    (hpub : ZeroArgPropertyCache.lookup s₂.zeroArgPropertyCache (zeroArgPropertyCacheKey owner binding ctx₀ env₀ oc oi) = some v)
     (hkept : KatLang.EvaluatorCacheLaws.CacheKept s₂ t) (ctx : EvalCtx) (env : ValEnv)
     (hstable : propertyOwnerInvocation resolved.parent t = oi) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState t =
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState t =
       (.ok v, { t with nextBindingContext := t.nextBindingContext + 1 }) := by
   rw [← hitState_exported hexp t]
-  refine property_cache_hit_production k' owner binding resolved ctx env t v hcache ?_
-  rw [hstable, cacheKey_exported_context_free k' k owner binding hexp ctx ctx₀ env env₀ _ oc oi]
+  refine property_cache_hit_production owner binding resolved ctx env t v hcache ?_
+  rw [hstable, cacheKey_exported_context_free owner binding hexp ctx ctx₀ env env₀ _ oc oi]
   exact hkept _ v hpub
 
 /-- The LOCAL-only counterpart, low level: the read's declaring-owner context must still be the
@@ -1131,18 +1131,18 @@ theorem exported_publication_reused (k k' : ZeroArgPropertyAccessKind) (owner : 
     intervening operations by `OwnerContextStability.local_publication_reused_after_production`.
     A local-only key ignores the owning invocation (`cacheKey_local_invocation_free`), so `oi` is
     whatever the publication recorded. -/
-theorem local_publication_reused (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem local_publication_reused (owner : Algorithm)
     (binding : PropDef) (resolved : Algorithm) (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hlocal : binding.exposure.isExported = false)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (n : Nat) (oi : Option Nat) (s₂ t : EvalState) (v : CountedResult)
-    (hpub : ZeroArgPropertyCache.lookup s₂.zeroArgPropertyCache (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ (some n) oi) = some v)
+    (hpub : ZeroArgPropertyCache.lookup s₂.zeroArgPropertyCache (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some n) oi) = some v)
     (hkept : KatLang.EvaluatorCacheLaws.CacheKept s₂ t) (ctx : EvalCtx) (env : ValEnv)
     (hstable : propertyOwnerBindingContext resolved.parent t = some n) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState t = (.ok v, t) := by
-  refine (property_cache_hit_production k' owner binding resolved ctx env t v hcache ?_).trans
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState t = (.ok v, t) := by
+  refine (property_cache_hit_production owner binding resolved ctx env t v hcache ?_).trans
     (by rw [hitState_local hlocal])
-  rw [hstable, cacheKey_local_invocation_free k' owner binding hlocal ctx env (some n) _ oi,
-    cacheKey_retained_owner_context k' k owner binding ctx ctx₀ env env₀ n oi]
+  rw [hstable, cacheKey_local_invocation_free owner binding hlocal ctx env (some n) _ oi,
+    cacheKey_retained_owner_context owner binding ctx ctx₀ env env₀ n oi]
   exact hkept _ v hpub
 
 end KatLang.WhileRoundProduction

@@ -187,6 +187,29 @@ Independently of these limits, a run that would exhaust the host stack stops wit
 
 Every diagnostic has a `Severity`, and only an error blocks: `ParseResult.HasErrors` is true exactly when the list holds an error, and the engine runs a program whose only diagnostics are warnings. [Warnings](#warnings) describes the warnings KatLang reports and where a host reads them.
 
+**Migrating host-built sequence nodes.** Removing `Expr.SequenceConstruct` and the depth of `Expr.EmptySequence` breaks source and binary compatibility for hosts that use those APIs. Update those uses and recompile the host. KatLang source is unaffected. Choose the replacement that gives the intended result shape.
+
+| Earlier code | Now |
+|---|---|
+| Nested `SequenceConstruct` nodes used as one value: `new Expr.SequenceConstruct(new Expr.SequenceConstruct(a, b), c)` | One flat group, `new Expr.Capture([a, b, c])`, which is written `(a, b, c)`. Put the operands side by side: a `Capture` inside a `Capture` is a nested sequence, `((a, b), c)`. |
+| `SequenceConstruct` used to give several outputs | Separate rows of the algorithm, `[a, b, c]` as its `Output`. The run then emits three outputs instead of one. |
+| An operand whose items should join the result | `new Expr.SequenceSpread(a)` as a row of the group, which is written `(a*, b)`. |
+| `new Expr.EmptySequence(depth)` | `new Expr.EmptySequence()`. `()`, `(())` and `((()))` are the same node; the `Span` of a parsed one covers the parentheses as written. |
+| `case Expr.EmptySequence(var depth)` | `case Expr.EmptySequence`. Its text in diagnostics is always `()`. |
+| `case Expr.SequenceConstruct(var left, var right)` | Remove the arm. |
+
+Mind one difference in value. `SequenceConstruct` left out an operand whose value was `()`, and a group keeps it:
+
+```c#
+var one = new Expr.Num(1);
+
+// Before: new Expr.SequenceConstruct(new Expr.EmptySequence(0), one) gave 1.
+var kept = new Expr.Capture([new Expr.EmptySequence(), one]);                            // ((), 1): two items
+var opened = new Expr.Capture([new Expr.SequenceSpread(new Expr.EmptySequence()), one]); // (()*, 1): 1
+```
+
+Leave the operand out, or spread it, when you want the earlier value. A spread opens whatever sequence or list it finds, so it is no substitute for an operand that is only sometimes `()` and otherwise must stay one item: `([(1, 2)], ...)` and `([(1, 2)]*, ...)` differ. No node drops an item because of its value.
+
 `RunResult` and `ParseResult` are library-produced snapshots with readable payloads and deconstruction, not publicly constructible result containers. Use `Result` variant constructors to return values from host operations. The advanced AST is an elaborated semantic representation, not a deeply immutable syntax DTO: `ScopeCtx` describes lexical parent declarations, while runtime activation state stays internal. Host-built AST collections must not be mutated during evaluation or analysis. A record copy (`with`) of an algorithm keeps its declaration identity, and one declaration identity is one written declaration (owner decision of 2026-12-10, option B-2): every occurrence of a declaration in a submitted program must be the same written declaration, wherever it is declared. For a callable alias (`Algorithm.Alias`) that is its written target, its kind (`IsReference`), its own `Opens` and its own `Properties`; for a standalone algorithm (`Algorithm.User`, `Algorithm.Conditional`) its kind, its parameter patterns and output rows or its branches, its own `Opens` and its own `Properties`. A declaration in `Properties` is its name, visibility, exposure (with the names and owner depths a captured member requires) and declared algorithm; a block written in a row, a target or an `open` target, a branch body and a declared algorithm are compared by their declaration and by the `ScopeCtx` object a host pre-wired them under (their `Parent`, or none), and that declaration is held to the rule in its own right. Numeric literals compare by all 128 stored `Decimal128` bits: in this admission check `1` and `1.0`, `1000` and `1e3`, and `0` and `-0` are different written numbers, while ordinary `==` compares numeric values, so `1 == 1.0` evaluates to `true`. An occurrence's own parent and its arguments are wiring, not part of the declaration: one algorithm can run under different parents or with different arguments and return different results. Source positions, and the storage of a list or of a property record, are no part of it either: a copy may build an equal ordered list again, and it is then the same declaration for admission, for `open` providers (opening the original and such a copy reaches one provider) and for cached properties (a member read through both is evaluated once). A copy that changes anything written produces `IllegalInEval` before evaluation, naming the first differing part and the correction: construct the changed alias or algorithm with `new`, which gives it its own declaration. A host that copied an algorithm with `with`, changed its own `Opens` or `Properties` and kept both copies formerly ran them as two views of one declaration and is now refused; a changed alias copy is refused in another declaring scope as well as in the same one. Prebuilt-AST evaluation applies the same check to trees obtained from `Parser.Parse`, including host edits in place, and a source run through `KatLangEngine` applies it to the compiled program it evaluates: compiled programs hold the rule too, with no exemption, because the front end gives each elaboration that changes the written body its own declaration identity, linked to the written declaration that the editor, diagnostics and spans report. All four evaluator families support host operations; the `RunFlat` families apply a bounded numeric projection and intentionally discard strings, Booleans, and structure.
 
 ## Warnings

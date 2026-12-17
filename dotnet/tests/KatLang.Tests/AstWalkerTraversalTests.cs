@@ -57,8 +57,7 @@ public class AstWalkerTraversalTests
             // A chain visits its first operand and then every link operand in chain order.
             { nameof(Expr.Comparison), new Expr.Comparison(leaf, [new ComparisonLink(ComparisonOp.Lt, second), new ComparisonLink(ComparisonOp.Eq, third)]), [leaf, second, third] },
             { nameof(Expr.Index), new Expr.Index(leaf, [second]), [leaf, second] },
-            { nameof(Expr.SequenceConstruct), new Expr.SequenceConstruct(leaf, second), [leaf, second] },
-            { nameof(Expr.EmptySequence), new Expr.EmptySequence(0), [] },
+            { nameof(Expr.EmptySequence), new Expr.EmptySequence(), [] },
             { nameof(Expr.SequenceSpread), new Expr.SequenceSpread(leaf), [leaf] },
             { nameof(Expr.ListLiteral), new Expr.ListLiteral([leaf, second]), [leaf, second] },
             { nameof(Expr.Resolve), new Expr.Resolve("R"), [] },

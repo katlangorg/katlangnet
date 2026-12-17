@@ -13,26 +13,24 @@ public class HostParentEncoderSafetyTests
         var host = new ScopeCtx(null, [], [new Property("P", new Algorithm.User(null, [], [], [], [diamond]))]);
         var program = new Algorithm.User(host, [], [], [], [new Expr.Num(1)]);
         Assert.Null(AstStructuralPreflight.Check(program, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains));
         var encoded = LeanAstEncoder.EncodeAlgorithm(program);
         Assert.True(encoded.Length < 20_000, $"{depth} shared links produced {encoded.Length} characters.");
         Assert.Contains("let ", encoded, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EvaluatorAcceptedJoinSpineInsideHostParent_IsEncodedIteratively(bool spread)
+    [Fact]
+    public void EvaluatorAcceptedSpreadChainInsideHostParent_IsEncodedIteratively()
     {
-        Expr spine = new Expr.Num(1);
+        Expr chain = new Expr.Num(1);
         for (var i = 0; i < 20_000; i++)
-            spine = spread ? new Expr.SequenceSpread(spine) : new Expr.SequenceConstruct(spine, new Expr.Num(1));
-        var host = new ScopeCtx(null, [], [new Property("P", new Algorithm.User(null, [], [], [], [spine]))]);
+            chain = new Expr.SequenceSpread(chain);
+        var host = new ScopeCtx(null, [], [new Property("P", new Algorithm.User(null, [], [], [], [chain]))]);
         var program = new Algorithm.User(host, [], [], [], [new Expr.Num(1)]);
         Assert.Null(AstStructuralPreflight.Check(program, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains));
         var encoded = LeanAstEncoder.EncodeAlgorithm(program);
-        Assert.Contains(spread ? ".sequenceSpread " : ".sequenceConstruct ", encoded, StringComparison.Ordinal);
+        Assert.Contains(".sequenceSpread ", encoded, StringComparison.Ordinal);
         Assert.True(encoded.Length < 4_000_000);
     }
 
@@ -52,7 +50,7 @@ public class HostParentEncoderSafetyTests
             ? new OutputBundle([new Expr.AlgorithmExpr(alias), new Expr.AlgorithmExpr(alias)])
             : new OutputBundle([new Expr.Num(1)]));
         Assert.Null(AstStructuralPreflight.Check(program, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains));
         var encoded = LeanAstEncoder.EncodeAlgorithm(program);
         Assert.True(encoded.Length < 20_000, $"16 shared parent links produced {encoded.Length} characters.");
         Assert.Contains("let ", encoded, StringComparison.Ordinal);

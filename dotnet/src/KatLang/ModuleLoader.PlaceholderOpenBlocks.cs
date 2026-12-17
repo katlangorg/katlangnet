@@ -126,7 +126,6 @@ internal sealed partial class ModuleLoader
             Expr.Comparison comparison => comparison with { First = View(comparison.First), Links = AstHelpers.RewriteComparisonLinks(comparison.Links, View) },
             Expr.Index index => index with { Target = View(index.Target), Selectors = View(index.Selectors) },
             Expr.SequenceSpread spread => spread with { Operand = View(spread.Operand) },
-            Expr.SequenceConstruct join => join with { Left = View(join.Left), Right = View(join.Right) },
             Expr.ListLiteral list => list with { Items = View(list.Items) },
             Expr.Capture capture => capture with { Body = View(capture.Body) },
             Expr.Call call => call with { Function = View(call.Function), Args = View(call.Args) },

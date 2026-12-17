@@ -318,62 +318,62 @@ theorem family_activation_owns_its_scope (callee : Algorithm) (ctx : EvalCtx) (e
 /-! ## 3. The key -/
 
 /-- An exported binding's key carries exactly the owning invocation. -/
-theorem exported_key_bindingContext (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem exported_key_bindingContext (owner : Algorithm) (binding : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (ownerContext ownerInvocation : Option Nat)
     (h : binding.exposure.isExported = true) :
-    (zeroArgPropertyCacheKey k owner binding ctx env ownerContext ownerInvocation).bindingContext =
+    (zeroArgPropertyCacheKey owner binding ctx env ownerContext ownerInvocation).bindingContext =
       ownerInvocation := by
   simp only [zeroArgPropertyCacheKey, propertyKeyBindingContext, h, ite_true]
 
 /-- An exported binding's key carries no value environment. -/
-theorem exported_key_has_no_valEnv (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem exported_key_has_no_valEnv (owner : Algorithm) (binding : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (ownerContext ownerInvocation : Option Nat)
     (h : binding.exposure.isExported = true) :
-    (zeroArgPropertyCacheKey k owner binding ctx env ownerContext ownerInvocation).valEnv = none := by
+    (zeroArgPropertyCacheKey owner binding ctx env ownerContext ownerInvocation).valEnv = none := by
   simp only [zeroArgPropertyCacheKey, h, Bool.true_or, ite_true]
 
 /-- **No consumer gives a binding another lifetime.** The key of an exported binding is decided by
     its owner, the binding and the owning invocation alone: the reader's context, its value
-    environment, its access kind and the declaring binding context take no part. A callback, a
+    environment and the declaring binding context take no part. A callback, a
     helper, an open or a referring caller that resolves the same binding under the same owning
     invocation computes the SAME key. -/
-theorem exported_key_ignores_the_reader (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem exported_key_ignores_the_reader (owner : Algorithm)
     (binding : PropDef) (ctx ctx' : EvalCtx) (env env' : ValEnv) (ownerContext ownerContext' : Option Nat)
     (ownerInvocation : Option Nat) (h : binding.exposure.isExported = true) :
-    zeroArgPropertyCacheKey k owner binding ctx env ownerContext ownerInvocation =
-      zeroArgPropertyCacheKey k' owner binding ctx' env' ownerContext' ownerInvocation := by
+    zeroArgPropertyCacheKey owner binding ctx env ownerContext ownerInvocation =
+      zeroArgPropertyCacheKey owner binding ctx' env' ownerContext' ownerInvocation := by
   simp only [zeroArgPropertyCacheKey, propertyKeyBindingContext, h, Bool.true_or, ite_true]
 
 /-- **Every call has fresh bindings.** Two different owning invocations give two different keys of
     the same exported binding, so neither call can read or replace the other's entry. -/
-theorem exported_keys_of_distinct_invocations_differ (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem exported_keys_of_distinct_invocations_differ (owner : Algorithm)
     (binding : PropDef) (ctx ctx' : EvalCtx) (env env' : ValEnv) (ownerContext ownerContext' : Option Nat)
     (invocation invocation' : Option Nat) (h : binding.exposure.isExported = true)
     (hne : invocation ≠ invocation') :
-    zeroArgPropertyCacheKey k owner binding ctx env ownerContext invocation ≠
-      zeroArgPropertyCacheKey k owner binding ctx' env' ownerContext' invocation' := by
+    zeroArgPropertyCacheKey owner binding ctx env ownerContext invocation ≠
+      zeroArgPropertyCacheKey owner binding ctx' env' ownerContext' invocation' := by
   intro heq
   have hb := congrArg ZeroArgPropertyCacheKey.bindingContext heq
-  rw [exported_key_bindingContext k owner binding ctx env ownerContext invocation h,
-    exported_key_bindingContext k owner binding ctx' env' ownerContext' invocation' h] at hb
+  rw [exported_key_bindingContext owner binding ctx env ownerContext invocation h,
+    exported_key_bindingContext owner binding ctx' env' ownerContext' invocation' h] at hb
   exact hne hb
 
 /-- The key a call owns is never the run-scoped key of the same binding: the outside entry is
     independent of every activation of the owner. -/
-theorem call_key_is_not_the_run_scoped_key (k : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem call_key_is_not_the_run_scoped_key (owner : Algorithm)
     (binding : PropDef) (ctx ctx' : EvalCtx) (env env' : ValEnv) (ownerContext ownerContext' : Option Nat)
     (call : Nat) (h : binding.exposure.isExported = true) :
-    zeroArgPropertyCacheKey k owner binding ctx env ownerContext (some call) ≠
-      zeroArgPropertyCacheKey k owner binding ctx' env' ownerContext' none :=
-  exported_keys_of_distinct_invocations_differ k owner binding ctx ctx' env env' ownerContext ownerContext'
+    zeroArgPropertyCacheKey owner binding ctx env ownerContext (some call) ≠
+      zeroArgPropertyCacheKey owner binding ctx' env' ownerContext' none :=
+  exported_keys_of_distinct_invocations_differ owner binding ctx ctx' env env' ownerContext ownerContext'
     (some call) none h (by intro e; cases e)
 
 /-- A local-only binding's key is the former one: the owning invocation takes no part in it. -/
-theorem local_only_key_unchanged (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem local_only_key_unchanged (owner : Algorithm) (binding : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (ownerContext : Option Nat) (invocation invocation' : Option Nat)
     (h : binding.exposure.isExported = false) :
-    zeroArgPropertyCacheKey k owner binding ctx env ownerContext invocation =
-      zeroArgPropertyCacheKey k owner binding ctx env ownerContext invocation' := by
+    zeroArgPropertyCacheKey owner binding ctx env ownerContext invocation =
+      zeroArgPropertyCacheKey owner binding ctx env ownerContext invocation' := by
   simp only [zeroArgPropertyCacheKey, propertyKeyBindingContext, h, Bool.false_eq_true, ite_false]
 
 /-- **One invocation, one entry (the production theorem).** Let the declaring chain of `resolved`
@@ -384,33 +384,33 @@ theorem local_only_key_unchanged (k : ZeroArgPropertyAccessKind) (owner : Algori
     ANY consumer context and environment, returns `v` and changes the state only by the binding context
     its entry mints (owner decision 2026-12-12, option B with B1 (ii)): no callback, helper, open or
     referring caller evaluates it again. Reads only: an explicit invocation stays fresh. -/
-theorem exported_entry_reused_after_production (c : EvalCall) (k k' : ZeroArgPropertyAccessKind)
+theorem exported_entry_reused_after_production (c : EvalCall)
     (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
     (hexp : binding.exposure.isExported = true)
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (oc : Option Nat) (s : EvalState) (v : CountedResult)
     (hvalid : InvocationSearchValid resolved.parent s)
     (hentry : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache
-      (zeroArgPropertyCacheKey k owner binding ctx₀ env₀ oc (propertyOwnerInvocation resolved.parent s)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ oc (propertyOwnerInvocation resolved.parent s)) = some v)
     (ctx : EvalCtx) (env : ValEnv) :
-    (evalZeroArgPropertyAccessCounted k' owner binding resolved ctx env).runState
+    (evalZeroArgPropertyAccessCounted owner binding resolved ctx env).runState
         ((evalUnbounded c).runState s).2 =
       (.ok v, { ((evalUnbounded c).runState s).2 with
         nextBindingContext := ((evalUnbounded c).runState s).2.nextBindingContext + 1 }) :=
-  exported_publication_reused k k' owner binding hexp resolved hcache ctx₀ env₀ oc _ s _ v hentry
+  exported_publication_reused owner binding hexp resolved hcache ctx₀ env₀ oc _ s _ v hentry
     (production_retained c s).2 ctx env (ownerInvocation_stable (production_retained c s).1 hvalid)
 
 /-- **Another call never reads it.** An entry published for one owning invocation is not the key a
     read through a chain owned by ANOTHER invocation looks up — in particular a later call of the
     same owner, and the run-scoped read from outside every call. -/
-theorem other_invocation_reads_another_key (k k' : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem other_invocation_reads_another_key (owner : Algorithm)
     (binding : PropDef) (hexp : binding.exposure.isExported = true)
     (ctx ctx' : EvalCtx) (env env' : ValEnv) (oc oc' : Option Nat) (invocation invocation' : Option Nat)
     (hne : invocation ≠ invocation') :
-    zeroArgPropertyCacheKey k owner binding ctx env oc invocation ≠
-      zeroArgPropertyCacheKey k' owner binding ctx' env' oc' invocation' := by
-  rw [exported_key_ignores_the_reader k' k owner binding ctx' ctx env' env oc' oc invocation' hexp]
-  exact exported_keys_of_distinct_invocations_differ k owner binding ctx ctx env env oc oc
+    zeroArgPropertyCacheKey owner binding ctx env oc invocation ≠
+      zeroArgPropertyCacheKey owner binding ctx' env' oc' invocation' := by
+  rw [exported_key_ignores_the_reader owner binding ctx' ctx env' env oc' oc invocation' hexp]
+  exact exported_keys_of_distinct_invocations_differ owner binding ctx ctx env env oc oc
     invocation invocation' hexp hne
 
 /-! ## 4. Alias cells -/

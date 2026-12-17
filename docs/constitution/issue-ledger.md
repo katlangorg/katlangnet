@@ -3011,7 +3011,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
     - Dot-call passes its receiver as one ordinary leading argument, with no hidden receiver spread.
     - A property with several outputs is one sequence value (generalized by #132).
     - `sum(1, 2, 3)` is invalid (re-established by #135 with a fixed-parameter mechanism).
-    - `SequenceConstruct` survives only as an internal, never-parser-produced node.
+    - `SequenceConstruct` survives only as an internal, never-parser-produced node. *(2026-12-17: removed, [Q-53](open-questions.md#q-53).)*
   - **Did not survive:**
     - `;` as a sequence constructor. This was the body's proposal and was abandoned in the issue itself. The git log shows no commit that implemented it; whether it ever existed uncommitted is UNCERTAIN and not needed for current law.
     - Comment 1's rule that comma binds tighter than `;`/newline (the row-table syntax).
@@ -3034,7 +3034,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
     - `docs/design/language-rules/sequences-lists-and-calls.md` § Collecting parameters, § The dot-call receiver, § Collection builtins, § Value boundaries.
   - AST (C# and Lean):
     - `lean/KatLang.lean:852-865`: `sequenceConstruct` documented as an internal node the C# surface parser never produces.
-    - `src/KatLang/Ast.cs:701`: `Expr.SequenceConstruct`.
+    - `src/KatLang/Ast.cs:701`: `Expr.SequenceConstruct`. *(2026-12-17: both nodes and their containment tests are removed, [Q-53](open-questions.md#q-53).)*
   - Lean laws:
     - `lean/KatLang.lean:2889`: `collectSegment`.
     - `lean/KatLangArityLaws.lean:485`: `dot_receiver_is_ordinary_leading_argument`.
@@ -3534,6 +3534,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
   under the arity code.
 - The Lean AST still carries `Expr.emptySequence (depth : Nat)`, and C# carries `Expr.EmptySequence(int depth)`. The depth
   is ignored by `buildEmptySequenceValue` / `BuildEmptySequenceValue`, a residue of #128's nested-empty model.
+  *(2026-12-17: the depth is removed from both, [Q-53](open-questions.md#q-53).)*
 
 ### #134 — Add exact immutable list values with [] syntax
 - **Dates:** created 2026-07-16 · closed 2026-07-17 (fix commit d202b74, 2026-07-16)

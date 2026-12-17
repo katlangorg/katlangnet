@@ -29,7 +29,7 @@ internal sealed class FrontEndInvariantException(string message) : Exception(mes
 ///   1. raw parse (reference)      — <c>Parser.ParseSyntax</c>
 ///   2. raw invariants             — existing raw-parser invariants + raw AST spans
 ///   3. frontend process           — <c>FrontEndPipeline.Process</c> (no downloader)
-///   4. frontend traversal         — total, cycle-safe walk + spans + no SequenceConstruct
+///   4. frontend traversal         — total, cycle-safe walk + spans
 ///                                   + DotCall phase contract + capture owner depths
 ///   5. diagnostic-prefix          — raw diagnostics are an unchanged prefix of frontend's
 ///   6. determinism                — same source ⇒ identical structural fingerprint
@@ -284,17 +284,13 @@ internal static class FrontEndInvariants
 
     /// <summary>
     /// Total, cycle-safe walk of an AST that validates every non-null source-backed span
-    /// (expression, member, and declaration spans) and forbids
-    /// <see cref="Expr.SequenceConstruct"/>. Reuses <see cref="AstWalker"/>, which visits
+    /// (expression, member, and declaration spans). Reuses <see cref="AstWalker"/>, which visits
     /// children only and never follows the parent/back-reference field.
     /// </summary>
     private sealed class AstSpanWalker(int[] lineWidths, string which) : AstWalker
     {
         public override void VisitExpr(Expr expr)
         {
-            if (expr is Expr.SequenceConstruct)
-                throw new FrontEndInvariantException(
-                    $"{which} AST contains Expr.SequenceConstruct — an internal-only node with no legal origin.");
             Check(expr.Span, "expression");
             base.VisitExpr(expr);
         }

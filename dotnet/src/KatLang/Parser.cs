@@ -1227,7 +1227,7 @@ public sealed class Parser
     private static Expr.Resolve ResolveAt(Token token) => new(token.StringValue!) { Span = token.Span };
 
     [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
-    private Expr.EmptySequence EmptySequenceFrom(Token start) => new(0) { Span = MakeSpan(start) };
+    private Expr.EmptySequence EmptySequenceFrom(Token start) => new() { Span = MakeSpan(start) };
 
     [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
     private Expr.AlgorithmExpr AlgorithmExprFrom(Algorithm algorithm, Token start) => new(algorithm) { Span = MakeSpan(start) };

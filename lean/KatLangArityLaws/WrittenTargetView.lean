@@ -74,12 +74,12 @@ theorem writtenTargetView_builtin (x : Builtin) :
   simp [Expr.writtenTargetView]
 
 /-- Leaves are their own views: names (`resolve` and `param` stay distinct constructors), literals
-    and empty sequences (with their depth). -/
-theorem writtenTargetView_leaves (n : Ident) (i : Int) (s : String) (v : Bool) (d : Nat) :
+    and the empty sequence. -/
+theorem writtenTargetView_leaves (n : Ident) (i : Int) (s : String) (v : Bool) :
     (Expr.resolve n).writtenTargetView = .resolve n ∧ (Expr.param n).writtenTargetView = .param n ∧
       (Expr.num i).writtenTargetView = .num i ∧ (Expr.stringLiteral s).writtenTargetView = .stringLiteral s ∧
       (Expr.boolLiteral v).writtenTargetView = .boolLiteral v ∧
-      (Expr.emptySequence d).writtenTargetView = .emptySequence d := by
+      Expr.emptySequence.writtenTargetView = .emptySequence := by
   simp [Expr.writtenTargetView]
 
 /-- Two blocks of one declaration are one written target, whatever their bodies, kinds or parents
@@ -101,14 +101,15 @@ theorem writtenTargetView_dotMember (t f : Expr) (name : Ident) (args? : Option 
 Per supported constructor, a pair of targets that differ in exactly that constructor's own field: the
 targets disagree. The view erases block bodies. -/
 
--- Leaves: names (resolve vs param), literal values and kinds, empty-sequence depth.
+-- Leaves: names (resolve vs param), literal values and kinds, the empty sequence and the empty list.
 #guard aliasTargetsAgree (resolve "C") (resolve "D") == false
 #guard aliasTargetsAgree (resolve "C") (.param "C") == false
 #guard aliasTargetsAgree (num 1) (num 2) == false
 #guard aliasTargetsAgree (num 1) (.stringLiteral "1") == false
 #guard aliasTargetsAgree (.stringLiteral "a") (.stringLiteral "b") == false
 #guard aliasTargetsAgree (.boolLiteral true) (.boolLiteral false) == false
-#guard aliasTargetsAgree (.emptySequence 0) (.emptySequence 1) == false
+#guard aliasTargetsAgree .emptySequence (.listLiteral []) == false
+#guard aliasTargetsAgree .emptySequence (.capture []) == false
 -- Operators: the operator and every operand.
 #guard aliasTargetsAgree (.unary .minus (num 1)) (.unary .not (num 1)) == false
 #guard aliasTargetsAgree (.unary .minus (num 1)) (.unary .minus (num 2)) == false
@@ -117,10 +118,10 @@ targets disagree. The view erases block bodies. -/
 #guard aliasTargetsAgree (.comparison (num 1) [⟨.lt, num 2⟩]) (.comparison (num 1) [⟨.le, num 2⟩]) == false
 #guard aliasTargetsAgree (.comparison (num 1) [⟨.lt, num 2⟩]) (.comparison (num 1) [⟨.lt, num 3⟩]) == false
 #guard aliasTargetsAgree (.comparison (num 1) [⟨.lt, num 2⟩]) (.comparison (num 1) [⟨.lt, num 2⟩, ⟨.lt, num 3⟩]) == false
--- Selection, joins, spreads, lists, captures and calls: every child and the list lengths.
+-- Selection, spreads, lists, captures and calls: every child and the list lengths.
 #guard aliasTargetsAgree (.index (resolve "X") [num 0]) (.index (resolve "X") [num 1]) == false
 #guard aliasTargetsAgree (.index (resolve "X") [num 0]) (.index (resolve "X") [num 0, num 1]) == false
-#guard aliasTargetsAgree (.sequenceConstruct (num 1) (num 2)) (.sequenceConstruct (num 2) (num 1)) == false
+#guard aliasTargetsAgree (.capture [num 1, num 2]) (.capture [num 2, num 1]) == false
 #guard aliasTargetsAgree (.sequenceSpread (resolve "X")) (resolve "X") == false
 #guard aliasTargetsAgree (.listLiteral [num 1, num 2]) (.capture [num 1, num 2]) == false
 #guard aliasTargetsAgree (.listLiteral [num 1, num 2]) (.listLiteral [num 2, num 1]) == false

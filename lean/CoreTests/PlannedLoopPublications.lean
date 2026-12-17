@@ -246,7 +246,7 @@ def cacheTotal (c : ProgramCase) : Option Nat :=
 -- cache (`some 0`) and a completed run with entries are three different observations, and
 -- a failed run keeps the entries of its state exactly as a successful one does.
 def observedEntryProbe : ZeroArgPropertyCacheKey :=
-  { accessKind := .lexical, owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
+  { owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
     propertyAlgorithm := "", valEnv := none, bindingContext := none }
 #guard (publicationsOf .incomplete EvalState.empty).isNone
 #guard (publicationsOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone
@@ -372,7 +372,7 @@ def plpFailureAfterTheLoop : Expr :=
 
 -- handover-continues-generically: Step(a, n) = { \n     T = n + 1 \n     a, T \n } \n Step((), 0).repeat(3)
 def plpHandoverContinuesGenerically : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["a", "n"] [] [{ (privateLocalProp "T" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.binary .add (.param "n") (.num 1))])) with requiredOwnerDepths := some [("n", some 0)] }] [.param "a", .resolve "T"])] [(.dotCall (.call (.resolve "Step") [(.emptySequence 0), .num 0]) "repeat" (some [.num 3]))])
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["a", "n"] [] [{ (privateLocalProp "T" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.binary .add (.param "n") (.num 1))])) with requiredOwnerDepths := some [("n", some 0)] }] [.param "a", .resolve "T"])] [(.dotCall (.call (.resolve "Step") [.emptySequence, .num 0]) "repeat" (some [.num 3]))])
 #guard obs plpHandoverContinuesGenerically == "ok raw=S[S[], 3] n=1"
 #guard cacheEntries plpHandoverContinuesGenerically "T" == some 3
 #guard cacheTotal plpHandoverContinuesGenerically == some 3

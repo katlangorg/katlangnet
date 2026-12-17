@@ -40,7 +40,7 @@ dotnet/fuzz/
   KatLang.ParserFuzz/
     KatLang.ParserFuzz.csproj   # standalone harness; NOT in dotnet/KatLang.slnx
     Program.cs                  # libFuzzer entry point + byte->source decoding
-    FuzzInvariants.cs           # the three post-parse invariants
+    FuzzInvariants.cs           # the two post-parse invariants
     Replay.cs                   # deterministic replay mode (no fuzzing loop)
     Testcases/                  # tracked seed corpus (many tiny inputs)
     Metamorphic/                # operational-metamorphic target (case model, relations,
@@ -99,9 +99,6 @@ the harness never asserts that malformed input is rejected.
 2. **AST traversal is total and terminates.** The full raw AST (every algorithm,
    property, branch, pattern, expression, and nested block) is walked via the shared
    `AstWalker`, without assuming the program is semantically valid.
-3. **No forbidden internal node.** The surface parser must never produce
-   `Expr.SequenceConstruct` — an internal-only sequence-join node with zero legal
-   surface origin sites (see `AGENTS.md` and `Ast.cs`).
 
 ### Capture owner depths (frontend target)
 

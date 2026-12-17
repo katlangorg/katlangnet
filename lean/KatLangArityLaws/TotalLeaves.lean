@@ -11,15 +11,16 @@ inductives, which were the last KatLang constants kernel-opaque on `runResultM`'
 
 * well-founded or structural now: `lookupInParentsDirect`, `lookupLexicalDirect` (never recursive),
   `requiredParameterOwner?`, the `cache*Shape` group, `scopeChainContains`,
-  `sequenceConstructLeavesLoop`, `peelSequenceSpread`, `peelSequenceSpreadLayers`,
+  `peelSequenceSpread`, `peelSequenceSpreadLayers`,
   `exprDiagnosticName` (with its two `where` helpers),
   `postElabInvariant` / `postElabInvariantAlg`;
 * written total printers, the derived ones term for term: `Pattern`, `ParameterPattern`, `Result`
   and the types of the AST block (`lean/KatLang.lean` § Total `Repr` printers).
 
-(Two of the definitions this task made total, the interpolation hole test
-`holeMayRenderLeadingBrace` and the printer of `InterpolationLink`, left the model with string
-interpolation: STR-03, November 2026. `lookupInParentsDirect` is no longer recursive itself since
+(Three of the definitions this task made total have left the model since: the interpolation hole
+test `holeMayRenderLeadingBrace` and the printer of `InterpolationLink` with string interpolation
+(STR-03, November 2026), and the leaf flattening of the internal sequence join with that node
+(Q-53, December 2026). `lookupInParentsDirect` is no longer recursive itself since
 December 2026: it is derived from the one structural parent declaration search `parentProperty?`,
 whose recursion is structural, and its former body below is an equation of that definition;
 `ParentPropertyLookup.lean` proves it equal to its former definition on every input.)
@@ -122,16 +123,6 @@ theorem scopeChainContains_equation (level : Option ScopeCtx) (owner : ScopeCtx)
             compatibleActivations (some owner) (some scope)) ||
           scopeChainContains scope.parent owner := by
   rw [scopeChainContains.eq_def]; rfl
-
-/-- The former body of `sequenceConstructLeavesLoop` (unchanged: its equation lemma). -/
-theorem sequenceConstructLeavesLoop_equation (pending acc : List Expr) :
-    sequenceConstructLeavesLoop pending acc = match pending, acc with
-      | [], acc => acc.reverse
-      | current :: rest, acc =>
-          match current with
-          | .sequenceConstruct left right => sequenceConstructLeavesLoop (left :: right :: rest) acc
-          | leaf => sequenceConstructLeavesLoop rest (leaf :: acc) := by
-  rw [sequenceConstructLeavesLoop.eq_def]; rfl
 
 /-! ## 2. Kernel computation
 

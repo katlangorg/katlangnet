@@ -255,11 +255,6 @@ internal sealed partial class ModuleLoader
                 ? index
                 : index with { Target = target, Selectors = selectors, Span = null },
 
-            Expr.SequenceConstruct join => (Rewrite(join.Left), Rewrite(join.Right)) is var (left, right)
-                && ReferenceEquals(left, join.Left) && ReferenceEquals(right, join.Right) && join.Span is null
-                ? join
-                : join with { Left = left, Right = right, Span = null },
-
             Expr.SequenceSpread spread => Rewrite(spread.Operand) is var operand
                 && ReferenceEquals(operand, spread.Operand) && spread.Span is null && spread.SpreadMarkerSpan is null
                 ? spread

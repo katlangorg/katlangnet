@@ -19,8 +19,6 @@ Partition (machine-checked by the `specCaseIds.length` guard below):
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
 - Lean-guarded cases: 793
 - probe observations (checked by surface runners): 1882
-- internal-node cases live in the semantic-explorer corpus, not here: see
-  lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
   (10 with entries, 3 with an empty cache; 2 of them fail);
   the other 780 programs have no cache observation, which is not an empty cache;
@@ -281,7 +279,7 @@ def cacheTotal (c : ProgramCase) : Option Nat :=
 -- cache (`some 0`) and a completed run with entries are three different observations, and
 -- a failed run keeps the entries of its state exactly as a successful one does.
 def observedEntryProbe : ZeroArgPropertyCacheKey :=
-  { accessKind := .lexical, owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
+  { owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
     propertyAlgorithm := "", valEnv := none, bindingContext := none }
 #guard (publicationsOf .incomplete EvalState.empty).isNone
 #guard (publicationsOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone
@@ -551,7 +549,7 @@ def case_boolean_loop_state_transition : Expr :=
 
 -- boolean-predicate-rejects-visible-empty [conditionals]: F(x) = true, () \n range(0, 2).filter(F).count
 def case_boolean_predicate_rejects_visible_empty : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.boolLiteral true, (.emptySequence 0)])] [(.dotCall (.dotCall (.call (.resolve "range") [.num 0, .num 2]) "filter" (some [.resolve "F"])) "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.boolLiteral true, .emptySequence])] [(.dotCall (.dotCall (.call (.resolve "range") [.num 0, .num 2]) "filter" (some [.resolve "F"])) "count" none)])
 #guard obs case_boolean_predicate_rejects_visible_empty == "err type"
 
 -- logical-and-or-short-circuit [conditionals]: Safe(n, d) = d != 0 and n / d > 1 \n Safe(10, 0) \n Safe(10, 2) \n false and 1 / 0 > 0 \n true or 1 / 0 > 0
@@ -621,17 +619,17 @@ def case_output_is_ordinary_property : Expr :=
 
 -- empty-literal [empty-and-singleton]: ()
 def case_empty_literal : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_empty_literal == "ok raw=S[] n=1"
 
 -- empty-wrapped [empty-and-singleton]: (())
 def case_empty_wrapped : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_empty_wrapped == "ok raw=S[] n=1"
 
 -- empty-wrapped-twice [empty-and-singleton]: ((()))
 def case_empty_wrapped_twice : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0)])
+  .algorithmExpr (alg [] [] [] [.emptySequence])
 #guard obs case_empty_wrapped_twice == "ok raw=S[] n=1"
 
 -- singleton-paren [empty-and-singleton]: (7)
@@ -646,12 +644,12 @@ def case_singleton_paren_deep : Expr :=
 
 -- empty-eq-family [empty-and-singleton]: () == ()      # true \n () == (())    # true \n () != (())    # false \n count(())     # 0 \n count((()))   # 0
 def case_empty_eq_family : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence 0) [{ op := .eq, operand := (.emptySequence 0) }]), (.comparison (.emptySequence 0) [{ op := .eq, operand := (.emptySequence 0) }]), (.comparison (.emptySequence 0) [{ op := .ne, operand := (.emptySequence 0) }]), (.call (.resolve "count") [(.emptySequence 0)]), (.call (.resolve "count") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }]), (.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }]), (.comparison (.emptySequence) [{ op := .ne, operand := (.emptySequence) }]), (.call (.resolve "count") [.emptySequence]), (.call (.resolve "count") [.emptySequence])])
 #guard obs case_empty_eq_family == "ok raw=S[true, true, false, 0, 0] n=5"
 
 -- empty-capture [empty-and-singleton]: A = () \n A
 def case_empty_capture : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.emptySequence 0)])] [.resolve "A"])
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.emptySequence])] [.resolve "A"])
 #guard obs case_empty_capture == "ok raw=S[] n=1"
 
 -- supply-three-rows [item-supply-vs-value]: 10, 20, 30
@@ -716,7 +714,7 @@ def case_loop_while_condition_first_skips_transition : Expr :=
 
 -- loop-while-condition-first-trailing-empty-spread [conditionals]: Tail(n) = () \n Step(n) = n + 1, n < 2, Tail(n)* \n Step(0).while
 def case_loop_while_condition_first_trailing_empty_spread : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Tail" (alg ["n"] [] [] [(.emptySequence 0)]), privateProp "Step" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.call (.resolve "Tail") [.param "n"]))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
+  .algorithmExpr (alg [] [] [privateProp "Tail" (alg ["n"] [] [] [.emptySequence]), privateProp "Step" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.call (.resolve "Tail") [.param "n"]))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
 #guard obs case_loop_while_condition_first_trailing_empty_spread == "ok raw=2 n=1"
 
 -- loop-while-condition-first-row-granular [conditionals]: Pack(x) = x - 1, x > 1 \n Step(x) = Pack(x)* \n Step(3).while
@@ -736,7 +734,7 @@ def case_loop_step_builtin_is_one_row_wrapper : Expr :=
 
 -- loop-step-builtin-empty-result-is-one-slot [empty-visible-vs-spread]: while(first([()]))
 def case_loop_step_builtin_empty_result_is_one_slot : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "first") [(.listLiteral [(.emptySequence 0)])])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "first") [(.listLiteral [.emptySequence])])])])
 #guard obs case_loop_step_builtin_empty_result_is_one_slot == "err type"
 
 -- loop-step-alias-follows-target [name-resolution]: Step(0) = 0 \n Step(n) = n - 1 \n A = Step \n C = count \n repeat(A(3), 2), repeat(C([1, 2]), 1)
@@ -1034,43 +1032,43 @@ def case_spread_fills_remaining_slots : Expr :=
 
 -- empty-count-one-arg [empty-visible-vs-spread]: count(())
 def case_empty_count_one_arg : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.emptySequence])])
 #guard obs case_empty_count_one_arg == "ok raw=0 n=1"
 
 -- empty-count-two-args [empty-visible-vs-spread]: count(((), ()))
 def case_empty_count_two_args : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_empty_count_two_args == "ok raw=2 n=1"
 
 -- fixed-empty-arg-visible [empty-visible-vs-spread]: F(a) = a \n F(())
 def case_fixed_empty_arg_visible : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [.emptySequence])])
 #guard obs case_fixed_empty_arg_visible == "ok raw=S[] n=1"
 
 -- fixed-empty-spread-zero-items [empty-visible-vs-spread]: F(a) = a \n F(()*)
 def case_fixed_empty_spread_zero_items : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence 0))])])
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])])
 #guard obs case_fixed_empty_spread_zero_items == "err arity"
 
 #guard errorObs case_fixed_empty_spread_zero_items == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- variadic-empty-arg-vs-spread [empty-visible-vs-spread]: F(*a) = a.count \n F((), ())
 def case_variadic_empty_arg_vs_spread : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.param "a") "count" none)])] [(.call (.resolve "F") [(.emptySequence 0), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.param "a") "count" none)])] [(.call (.resolve "F") [.emptySequence, .emptySequence])])
 #guard obs case_variadic_empty_arg_vs_spread == "ok raw=2 n=1"
 
 -- spread-empty-in-sequence [empty-visible-vs-spread]: (()*, 99)
 def case_spread_empty_in_sequence : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence 0)), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence)), .num 99])])
 #guard obs case_spread_empty_in_sequence == "ok raw=99 n=1"
 
 -- empty-visible-in-sequence [empty-visible-vs-spread]: ((), 99)
 def case_empty_visible_in_sequence : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.emptySequence 0), .num 99])])
+  .algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .num 99])])
 #guard obs case_empty_visible_in_sequence == "ok raw=S[S[], 99] n=1"
 
 -- empty-visible-at-root [empty-visible-vs-spread]: (), 99
 def case_empty_visible_at_root : Expr :=
-  .algorithmExpr (alg [] [] [] [(.emptySequence 0), .num 99])
+  .algorithmExpr (alg [] [] [] [.emptySequence, .num 99])
 #guard obs case_empty_visible_at_root == "ok raw=S[S[], 99] n=2"
 
 -- decon-pair [deconstruction]: x, y = 1, 2 \n x \n y
@@ -1197,7 +1195,7 @@ def case_callback_element_is_one_argument : Expr :=
 
 -- parentheses-group-syntax [item-supply-vs-value]: Collect(*items) = items \n S = 1, 2 \n L = [1, 2] \n E = () \n  \n Collect(S), Collect((S)), Collect(((S))) \n Collect(L), Collect((L)) \n Collect(E), Collect((E)) \n S.Collect, (S).Collect, ((S)).Collect \n E*.Collect, (E)*.Collect
 def case_parentheses_group_syntax : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [.num 1, .num 2]), privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2])]), privateProp "E" (alg [] [] [] [(.emptySequence 0)]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [.resolve "S"]), (.call (.resolve "Collect") [.resolve "S"]), (.call (.resolve "Collect") [.resolve "S"]), (.call (.resolve "Collect") [.resolve "L"]), (.call (.resolve "Collect") [.resolve "L"]), (.call (.resolve "Collect") [.resolve "E"]), (.call (.resolve "Collect") [.resolve "E"]), (.dotCall (.resolve "S") "Collect" none), (.dotCall (.resolve "S") "Collect" none), (.dotCall (.resolve "S") "Collect" none), (.call (.resolve "Collect") [(.sequenceSpread (.resolve "E"))]), (.call (.resolve "Collect") [(.sequenceSpread (.resolve "E"))])])
+  .algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [.num 1, .num 2]), privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2])]), privateProp "E" (alg [] [] [] [.emptySequence]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [.resolve "S"]), (.call (.resolve "Collect") [.resolve "S"]), (.call (.resolve "Collect") [.resolve "S"]), (.call (.resolve "Collect") [.resolve "L"]), (.call (.resolve "Collect") [.resolve "L"]), (.call (.resolve "Collect") [.resolve "E"]), (.call (.resolve "Collect") [.resolve "E"]), (.dotCall (.resolve "S") "Collect" none), (.dotCall (.resolve "S") "Collect" none), (.dotCall (.resolve "S") "Collect" none), (.call (.resolve "Collect") [(.sequenceSpread (.resolve "E"))]), (.call (.resolve "Collect") [(.sequenceSpread (.resolve "E"))])])
 #guard obs case_parentheses_group_syntax == "ok raw=S[L[S[1, 2]], L[S[1, 2]], L[S[1, 2]], L[L[1, 2]], L[L[1, 2]], L[S[]], L[S[]], L[S[1, 2]], L[S[1, 2]], L[S[1, 2]], L[], L[]] n=12"
 
 -- mixed-collecting-parameter [variadic-calls]: F(x, *y, z) = x + y.sum + z \n F(1, 2, 3, 4, 5)
@@ -1349,7 +1347,7 @@ def case_alias_structural_forwarding_and_written_call : Expr :=
 
 -- alias-preserves-the-callee-signature [name-resolution]: Single([x]) = x \n P(x, x) = x \n E((), []) = 1 \n A = Single \n B = A \n C = B \n AP = P \n AE = E \n  \n C([7]) \n C([[7]]) \n AP(5, 5) \n AE((), [])
 def case_alias_preserves_the_callee_signature : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "B" (.alias none [] [] (.resolve "A")), privateProp "C" (.alias none [] [] (.resolve "B")), privateProp "AP" (.alias none [] [] (.resolve "P")), privateProp "AE" (.alias none [] [] (.resolve "E")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "C") [(.listLiteral [.num 7])]), (.call (.resolve "C") [(.listLiteral [(.listLiteral [.num 7])])]), (.call (.resolve "AP") [.num 5, .num 5]), (.call (.resolve "AE") [(.emptySequence 0), (.listLiteral [])])])
+  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "B" (.alias none [] [] (.resolve "A")), privateProp "C" (.alias none [] [] (.resolve "B")), privateProp "AP" (.alias none [] [] (.resolve "P")), privateProp "AE" (.alias none [] [] (.resolve "E")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "C") [(.listLiteral [.num 7])]), (.call (.resolve "C") [(.listLiteral [(.listLiteral [.num 7])])]), (.call (.resolve "AP") [.num 5, .num 5]), (.call (.resolve "AE") [.emptySequence, (.listLiteral [])])])
 #guard obs case_alias_preserves_the_callee_signature == "ok raw=S[7, L[7], 5, 1] n=4"
 
 -- inline-alias-value-demand-is-the-target-contract [errors]: Inc(x) = x + 1 \n K(z) = count({ Inc }) \n K(1)
@@ -1474,7 +1472,7 @@ def case_conditional_sequence_pattern_matches_sequence_values_only : Expr :=
 
 -- empty-structural-patterns-are-distinct-heads [conditionals]: Kind(()) = 'empty sequence' \n Kind([]) = 'empty list' \n Kind(x) = 'other' \n  \n Kind(()) \n Kind([]) \n Kind(0)
 def case_empty_structural_patterns_are_distinct_heads : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Kind" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty sequence"])⟩, ⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "empty list"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩])] [(.call (.resolve "Kind") [(.emptySequence 0)]), (.call (.resolve "Kind") [(.listLiteral [])]), (.call (.resolve "Kind") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "Kind" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty sequence"])⟩, ⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "empty list"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩])] [(.call (.resolve "Kind") [.emptySequence]), (.call (.resolve "Kind") [(.listLiteral [])]), (.call (.resolve "Kind") [.num 0])])
 #guard obs case_empty_structural_patterns_are_distinct_heads == "ok raw=S['empty sequence', 'empty list', 'other'] n=3"
 
 -- conditional-clause-pair-is-one-output-row [conditionals]: Choose(true) = (1, 2) \n Choose(false) = 0 \n F(x) = Choose(x > 0) \n F(1)
@@ -1534,7 +1532,7 @@ def case_pair_of_pairs_preserved : Expr :=
 
 -- pair-then-empty-preserved [sequence-construction]: ((1, 2), ())
 def case_pair_then_empty_preserved : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])
 #guard obs case_pair_then_empty_preserved == "ok raw=S[S[1, 2], S[]] n=1"
 
 -- spread-splices-into-sequence [sequence-construction]: x = (1, 2) \n (x*, 99)
@@ -1544,7 +1542,7 @@ def case_spread_splices_into_sequence : Expr :=
 
 -- spread-empty-between-siblings [sequence-construction]: (1*, (), 2*)
 def case_spread_empty_between_siblings : Expr :=
-  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.num 1)), (.emptySequence 0), (.sequenceSpread (.num 2))])])
+  .algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.num 1)), .emptySequence, (.sequenceSpread (.num 2))])])
 #guard obs case_spread_empty_between_siblings == "ok raw=S[1, S[], 2] n=1"
 
 -- root-spread-beside-slot [sequence-construction]: A = (1, 2) \n A*, 99
@@ -1946,12 +1944,12 @@ def case_expanded_map_calls_may_skip_indexed_arguments : Expr :=
 #guard cacheTotal case_expanded_map_calls_may_skip_indexed_arguments == some 0
 -- map-identity-preserves-empty-elements [collection-builtins]: Id(x) = x \n map([(), 1, [], 2], Id)
 def case_map_identity_preserves_empty_elements : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Id" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "map") [(.listLiteral [(.emptySequence 0), .num 1, (.listLiteral []), .num 2]), .resolve "Id"])])
+  .algorithmExpr (alg [] [] [privateProp "Id" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "map") [(.listLiteral [.emptySequence, .num 1, (.listLiteral []), .num 2]), .resolve "Id"])])
 #guard obs case_map_identity_preserves_empty_elements == "ok raw=L[S[], 1, L[], 2] n=1"
 
 -- reduce-accumulator-may-be-empty [collection-builtins]: R(x, acc) = acc \n reduce([1], R, ())
 def case_reduce_accumulator_may_be_empty : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [.param "acc"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1]), .resolve "R", (.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [.param "acc"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1]), .resolve "R", .emptySequence])])
 #guard obs case_reduce_accumulator_may_be_empty == "ok raw=S[] n=1"
 
 -- callback-variadic-collects [collection-builtins]: Collect(*items) = items \n  \n [7].map(Collect) \n [(1, 2)].map(Collect) \n [[1, 2]].map(Collect)
@@ -2006,7 +2004,7 @@ def case_spread_one_level_family : Expr :=
 
 -- distinct-empties-collapse [collection-builtins]: distinct(((), ()))
 def case_distinct_empties_collapse : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [(.emptySequence 0), (.emptySequence 0)])])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_distinct_empties_collapse == "ok raw=L[S[]] n=1"
 
 -- order-sorts-atoms [collection-builtins]: order((3, 4, 2, 1, 3, 3))
@@ -2066,7 +2064,7 @@ def case_sum_of_range_collection : Expr :=
 
 -- count-family [collection-builtins]: count(()) \n count((())) \n  \n count(range(1, 5)) \n  \n count((10, 20, 30)) \n  \n count((3, 4, range(1, 5)*, 7)) \n  \n count((range(1, 5)*, 7)) \n  \n count(((1, 2), (3, 4))) \n  \n Data = (7, 6, 4, 2, 1), (1, 2, 3, 4, 5) \n (Data[0]).count
 def case_count_family : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [(.capture [.num 7, .num 6, .num 4, .num 2, .num 1]), (.capture [.num 1, .num 2, .num 3, .num 4, .num 5])])] [(.call (.resolve "count") [(.emptySequence 0)]), (.call (.resolve "count") [(.emptySequence 0)]), (.call (.resolve "count") [(.call (.resolve "range") [.num 1, .num 5])]), (.call (.resolve "count") [(.capture [.num 10, .num 20, .num 30])]), (.call (.resolve "count") [(.capture [.num 3, .num 4, (.sequenceSpread (.call (.resolve "range") [.num 1, .num 5])), .num 7])]), (.call (.resolve "count") [(.capture [(.sequenceSpread (.call (.resolve "range") [.num 1, .num 5])), .num 7])]), (.call (.resolve "count") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), (.dotCall (.index (.resolve "Data") [.num 0]) "count" none)])
+  .algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [(.capture [.num 7, .num 6, .num 4, .num 2, .num 1]), (.capture [.num 1, .num 2, .num 3, .num 4, .num 5])])] [(.call (.resolve "count") [.emptySequence]), (.call (.resolve "count") [.emptySequence]), (.call (.resolve "count") [(.call (.resolve "range") [.num 1, .num 5])]), (.call (.resolve "count") [(.capture [.num 10, .num 20, .num 30])]), (.call (.resolve "count") [(.capture [.num 3, .num 4, (.sequenceSpread (.call (.resolve "range") [.num 1, .num 5])), .num 7])]), (.call (.resolve "count") [(.capture [(.sequenceSpread (.call (.resolve "range") [.num 1, .num 5])), .num 7])]), (.call (.resolve "count") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), (.dotCall (.index (.resolve "Data") [.num 0]) "count" none)])
 #guard obs case_count_family == "ok raw=S[0, 0, 5, 3, 8, 6, 2, 5] n=8"
 
 -- count-scalar-and-string [collection-builtins]: count(5)
@@ -2096,7 +2094,7 @@ def case_reduce_accumulates_value : Expr :=
 
 -- reduce-empty-initial-is-one-value [collection-builtins]: R(x, acc) = acc + x \n Init = 1, 2 \n reduce((), R, Init)
 def case_reduce_empty_initial_is_one_value : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Init" (alg [] [] [] [.num 1, .num 2]), privateProp "R" (alg ["x", "acc"] [] [] [(.binary .add (.param "acc") (.param "x"))])] [(.call (.resolve "reduce") [(.emptySequence 0), .resolve "R", .resolve "Init"])])
+  .algorithmExpr (alg [] [] [privateProp "Init" (alg [] [] [] [.num 1, .num 2]), privateProp "R" (alg ["x", "acc"] [] [] [(.binary .add (.param "acc") (.param "x"))])] [(.call (.resolve "reduce") [.emptySequence, .resolve "R", .resolve "Init"])])
 #guard obs case_reduce_empty_initial_is_one_value == "ok raw=S[1, 2] n=1"
 
 -- eq-structural-nested [equality-and-indexing]: A = 1, (2, 3) \n B = 1, (2, 3) \n A == B
@@ -2126,7 +2124,7 @@ def case_index_nested_stays_intact : Expr :=
 
 -- index-empty-item-visible [equality-and-indexing]: x = ((), ()) \n x[0]
 def case_index_empty_item_visible : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.emptySequence 0), (.emptySequence 0)])])] [(.index (.resolve "x") [.num 0])])
+  .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])])] [(.index (.resolve "x") [.num 0])])
 #guard obs case_index_empty_item_visible == "ok raw=S[] n=1"
 
 -- index-out-of-range [equality-and-indexing]: x = (1, 2) \n x[9]
@@ -2143,7 +2141,7 @@ def case_variadic_selection_several_values : Expr :=
 
 -- variadic-selection-keeps-empty-values [equality-and-indexing]: X = ((), [], 1) \n X[0, 1]
 def case_variadic_selection_keeps_empty_values : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [(.emptySequence 0), (.listLiteral []), .num 1])])] [(.index (.resolve "X") [.num 0, .num 1])])
+  .algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, (.listLiteral []), .num 1])])] [(.index (.resolve "X") [.num 0, .num 1])])
 #guard obs case_variadic_selection_keeps_empty_values == "ok raw=S[S[], L[]] n=1"
 
 -- variadic-selection-spread-forms-before-selection [equality-and-indexing]: [10, 20][99, (1 / 0)*]
@@ -2303,7 +2301,7 @@ def case_scalar_op_rejects_sequence : Expr :=
 
 -- empty-sequence-is-not-an-operator-identity [errors]: 10 / ()
 def case_empty_sequence_is_not_an_operator_identity : Expr :=
-  .algorithmExpr (alg [] [] [] [(.binary .div (.num 10) (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.binary .div (.num 10) (.emptySequence))])
 #guard obs case_empty_sequence_is_not_an_operator_identity == "err type"
 
 -- order-rejects-non-numeric [errors]: order((1, 'hello'))
@@ -2328,17 +2326,17 @@ def case_zero_parameter_callable_in_invoking_slot_is_arity : Expr :=
 
 -- kind-errors-are-type-mismatch [errors]: -()
 def case_kind_errors_are_type_mismatch : Expr :=
-  .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence 0))])
+  .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence))])
 #guard obs case_kind_errors_are_type_mismatch == "err type"
 
 -- first-last-empty-is-bad-index [errors]: first(())
 def case_first_last_empty_is_bad_index : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [.emptySequence])])
 #guard obs case_first_last_empty_is_bad_index == "err index"
 
 -- aggregate-empty-is-domain-error [errors]: min(())
 def case_aggregate_empty_is_domain_error : Expr :=
-  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [.emptySequence])])
 #guard obs case_aggregate_empty_is_domain_error == "err illegalInEval"
 
 -- spread-arguments-fail-left-to-right [errors]: P = 1 / 0 \n Q = 'x' + 1 \n range(P*, Q*)
@@ -2373,7 +2371,7 @@ def case_list_exactness : Expr :=
 
 -- list-vs-sequence-kind [lists]: [] == () \n [1, 2] == (1, 2)
 def case_list_vs_sequence_kind : Expr :=
-  .algorithmExpr (alg [] [] [] [(.comparison (.listLiteral []) [{ op := .eq, operand := (.emptySequence 0) }]), (.comparison (.listLiteral [.num 1, .num 2]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])])
+  .algorithmExpr (alg [] [] [] [(.comparison (.listLiteral []) [{ op := .eq, operand := (.emptySequence) }]), (.comparison (.listLiteral [.num 1, .num 2]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])])
 #guard obs case_list_vs_sequence_kind == "ok raw=S[false, false] n=2"
 
 -- list-index-selects-element [lists]: [1, 2, 3][0]
@@ -2428,7 +2426,7 @@ def case_list_written_slot_reifies_selection : Expr :=
 
 -- list-empty-spread-neutral [lists]: [1, []*, 2] \n [1, ()*, 2]
 def case_list_empty_spread_neutral : Expr :=
-  .algorithmExpr (alg [] [] [] [(.listLiteral [.num 1, (.sequenceSpread (.listLiteral [])), .num 2]), (.listLiteral [.num 1, (.sequenceSpread (.emptySequence 0)), .num 2])])
+  .algorithmExpr (alg [] [] [] [(.listLiteral [.num 1, (.sequenceSpread (.listLiteral [])), .num 2]), (.listLiteral [.num 1, (.sequenceSpread (.emptySequence)), .num 2])])
 #guard obs case_list_empty_spread_neutral == "ok raw=S[L[1, 2], L[1, 2]] n=2"
 
 -- list-call-boundary [lists]: F(a, b, c) = a + b + c \n One(x) = 7 \n  \n A = [1, 2, 3] \n  \n One(A) \n F(A*)
@@ -2503,7 +2501,7 @@ def case_forwarding_never_supplies_a_property_an_open_or_a_builtin : Expr :=
 
 -- forwarding-reused-binding-kind-preserves-values [name-resolution]: Target(tag, *items) = items \n Collected(tag, *items) = { \n     G(q) = [Target][0] \n     G(99) \n } \n Fixed(tag, items) = { \n     G(q) = [Target][0] \n     G(99) \n } \n Head(x, *rest) = x + rest.count \n Partial(x) = { \n     H = [Head][0] \n     [H, H(10, 20)] \n } \n [Collected(0, (1, 2), [3], ()), Fixed(0, [(1, 2), [3], ()]), Partial(4)]
 def case_forwarding_reused_binding_kind_preserves_values : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Collected" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["items", "tag"]) (alg ["q"] [] [] [(.index (.listLiteral [(.call (.resolve "Target") [.param "tag", (.sequenceSpread (.param "items"))])]) [.num 0])])) with requiredOwnerDepths := some [("items", some 0), ("tag", some 0)] }] [(.call (.resolve "G") [.num 99])]), privateProp "Fixed" (alg ["tag", "items"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["items", "tag"]) (alg ["q"] [] [] [(.index (.listLiteral [(.call (.resolve "Target") [.param "tag", .param "items"])]) [.num 0])])) with requiredOwnerDepths := some [("items", some 0), ("tag", some 0)] }] [(.call (.resolve "G") [.num 99])]), privateProp "Head" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [(.binary .add (.param "x") (.dotCall (.param "rest") "count" none))]), privateProp "Partial" (alg ["x"] [] [{ (privateLocalProp "H" (.localCapturedAncestorParams ["x"]) (algWithParameters [{ name := "rest", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Head") [.param "x", (.sequenceSpread (.param "rest"))])]) [.num 0])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.listLiteral [.resolve "H", (.call (.resolve "H") [.num 10, .num 20])])])] [(.listLiteral [(.call (.resolve "Collected") [.num 0, (.capture [.num 1, .num 2]), (.listLiteral [.num 3]), (.emptySequence 0)]), (.call (.resolve "Fixed") [.num 0, (.listLiteral [(.capture [.num 1, .num 2]), (.listLiteral [.num 3]), (.emptySequence 0)])]), (.call (.resolve "Partial") [.num 4])])])
+  .algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Collected" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["items", "tag"]) (alg ["q"] [] [] [(.index (.listLiteral [(.call (.resolve "Target") [.param "tag", (.sequenceSpread (.param "items"))])]) [.num 0])])) with requiredOwnerDepths := some [("items", some 0), ("tag", some 0)] }] [(.call (.resolve "G") [.num 99])]), privateProp "Fixed" (alg ["tag", "items"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["items", "tag"]) (alg ["q"] [] [] [(.index (.listLiteral [(.call (.resolve "Target") [.param "tag", .param "items"])]) [.num 0])])) with requiredOwnerDepths := some [("items", some 0), ("tag", some 0)] }] [(.call (.resolve "G") [.num 99])]), privateProp "Head" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [(.binary .add (.param "x") (.dotCall (.param "rest") "count" none))]), privateProp "Partial" (alg ["x"] [] [{ (privateLocalProp "H" (.localCapturedAncestorParams ["x"]) (algWithParameters [{ name := "rest", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Head") [.param "x", (.sequenceSpread (.param "rest"))])]) [.num 0])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.listLiteral [.resolve "H", (.call (.resolve "H") [.num 10, .num 20])])])] [(.listLiteral [(.call (.resolve "Collected") [.num 0, (.capture [.num 1, .num 2]), (.listLiteral [.num 3]), .emptySequence]), (.call (.resolve "Fixed") [.num 0, (.listLiteral [(.capture [.num 1, .num 2]), (.listLiteral [.num 3]), .emptySequence])]), (.call (.resolve "Partial") [.num 4])])])
 #guard obs case_forwarding_reused_binding_kind_preserves_values == "ok raw=L[L[S[1, 2], L[3], S[]], L[L[S[1, 2], L[3], S[]]], L[4, 6]] n=1"
 
 -- ownership-captured-parameter-beats-outer-property [name-resolution]: v = 99 \n Outer(v) = { \n     Inner = v + 1 \n     Inner \n } \n Outer(7)
@@ -3547,7 +3545,7 @@ def case_hunt_loop_while_false_round_forms_no_earlier_rows : Expr :=
 
 -- hunt-loop-while-empty-trailing-spread-passed-over [conditionals]: Step(t, n) = tick(), n + 1, n < 2, ()* \n Step(0, 0).while, tick()
 def case_hunt_loop_while_empty_trailing_spread_passed_over : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["t", "n"] [] [] [(.call (.resolve "tick") []), (.binary .add (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.emptySequence 0))])] [(.dotCall (.call (.resolve "Step") [.num 0, .num 0]) "while" none), (.call (.resolve "tick") [])])
+  .algorithmExpr (alg [] [] [privateProp "Step" (alg ["t", "n"] [] [] [(.call (.resolve "tick") []), (.binary .add (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.emptySequence))])] [(.dotCall (.call (.resolve "Step") [.num 0, .num 0]) "while" none), (.call (.resolve "tick") [])])
 #guard obs case_hunt_loop_while_empty_trailing_spread_passed_over == "ok raw=S[S[2, 2], 3] n=2"
 
 -- hunt-loop-while-single-item-state-and-flag [conditionals]: Step(b) = not b \n Step(true).while
@@ -3903,7 +3901,7 @@ def case_hunt_output_spread_member_path_call : Expr :=
 
 -- hunt-output-spread-empty-rows-supply-nothing [item-supply-vs-value]: E* = () \n G(*xs) = xs.count \n G(E(), 5), G(E, 5)
 def case_hunt_output_spread_empty_rows_supply_nothing : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [(.emptySequence 0)]), privateProp "G" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "G") [(.sequenceSpread (.call (.resolve "E") [])), .num 5]), (.call (.resolve "G") [.resolve "E", .num 5])])
+  .algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [.emptySequence]), privateProp "G" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "G") [(.sequenceSpread (.call (.resolve "E") [])), .num 5]), (.call (.resolve "G") [.resolve "E", .num 5])])
 #guard obs case_hunt_output_spread_empty_rows_supply_nothing == "ok raw=S[1, 2] n=2"
 
 -- hunt-output-spread-nested-marked-calls [item-supply-vs-value]: A(x, y)* = x, y \n B(p, q, r)* = p, q + r \n G(a, b) = a * 10 + b \n G(B(A(1, 2), 3))
@@ -3998,7 +3996,7 @@ def case_hunt_family_repeated_name_identity_nonmatch : Expr :=
 
 -- hunt-family-empty-and-pair-sequence-patterns [conditionals]: F(()) = 'empty' \n F((a, b)) = 'pair' \n F((1, 2)), F(())
 def case_hunt_family_empty_and_pair_sequence_patterns : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [.stringLiteral "pair"])⟩])] [(.call (.resolve "F") [(.capture [.num 1, .num 2])]), (.call (.resolve "F") [(.emptySequence 0)])])
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [.stringLiteral "pair"])⟩])] [(.call (.resolve "F") [(.capture [.num 1, .num 2])]), (.call (.resolve "F") [.emptySequence])])
 #guard obs case_hunt_family_empty_and_pair_sequence_patterns == "ok raw=S['pair', 'empty'] n=2"
 
 -- hunt-comparison-chain-operands-once [equality-and-indexing]: A = (tick() < tick() < tick() < tick()) \n A, tick()
@@ -4130,7 +4128,7 @@ def case_empty_parameter_list_never_gains_a_lifted_parameter : Expr :=
 #guard errorObs case_empty_parameter_list_never_gains_a_lifted_parameter == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 -- empty-parameter-list-is-not-an-empty-pattern [empty-and-singleton]: S(()) = 'sequence' \n L([]) = 'list' \n Z() = 'none' \n S(()), L([]), Z()
 def case_empty_parameter_list_is_not_an_empty_pattern : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "S" (algWithParameterPatterns [.sequenceValue []] [] [] [.stringLiteral "sequence"]), privateProp "L" (algWithParameterPatterns [.listValue []] [] [] [.stringLiteral "list"]), privateProp "Z" (alg [] [] [] [.stringLiteral "none"])] [(.call (.resolve "S") [(.emptySequence 0)]), (.call (.resolve "L") [(.listLiteral [])]), (.call (.resolve "Z") [])])
+  .algorithmExpr (alg [] [] [privateProp "S" (algWithParameterPatterns [.sequenceValue []] [] [] [.stringLiteral "sequence"]), privateProp "L" (algWithParameterPatterns [.listValue []] [] [] [.stringLiteral "list"]), privateProp "Z" (alg [] [] [] [.stringLiteral "none"])] [(.call (.resolve "S") [.emptySequence]), (.call (.resolve "L") [(.listLiteral [])]), (.call (.resolve "Z") [])])
 #guard obs case_empty_parameter_list_is_not_an_empty_pattern == "ok raw=S['sequence', 'list', 'none'] n=3"
 
 -- empty-parameter-list-composes-with-public-and-output-spreading [access-boundaries]: open Lib \n Lib = { \n     public Pair()* = 1, 2 \n } \n Add(a, b) = a + b \n Add(Pair())
@@ -4271,7 +4269,7 @@ def case_root_input_nested_parameter_is_not_a_root_input : Expr :=
 #guard errorObs (withRootRows case_root_input_nested_parameter_is_not_a_root_input [[], [], [], ["x"]]) == .matched (some { kind := "div0", names := [], counts := [] })
 -- root-input-spread-rows-are-ordered-like-other-rows [empty-visible-vs-spread]: Pair = 1, 2 \n Empty = () \n Empty* \n Pair* \n x
 def case_root_input_spread_rows_are_ordered_like_other_rows : Expr :=
-  .algorithmExpr (alg ["x"] [] [privateProp "Pair" (alg [] [] [] [.num 1, .num 2]), privateProp "Empty" (alg [] [] [] [(.emptySequence 0)])] [(.sequenceSpread (.resolve "Empty")), (.sequenceSpread (.resolve "Pair")), .param "x"])
+  .algorithmExpr (alg ["x"] [] [privateProp "Pair" (alg [] [] [] [.num 1, .num 2]), privateProp "Empty" (alg [] [] [] [.emptySequence])] [(.sequenceSpread (.resolve "Empty")), (.sequenceSpread (.resolve "Pair")), .param "x"])
 #guard obs (withRootRows case_root_input_spread_rows_are_ordered_like_other_rows [[], [], ["x"]]) == "err unresolvedImplicitParams"
 
 #guard errorObs (withRootRows case_root_input_spread_rows_are_ordered_like_other_rows [[], [], ["x"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })

@@ -17,24 +17,22 @@ internal enum AstStructuralViolation
 internal sealed record AstStructuralRejection(AstStructuralViolation Kind, SourceSpan? Span);
 
 /// <summary>
-/// How the consumers behind a preflight gate traverse sequence-join spines, which
-/// decides whether those spines contribute structural depth.
+/// How the consumers behind a preflight gate traverse chains of spreads, which
+/// decides whether those chains contribute structural depth.
 /// </summary>
 internal enum AstConsumerProfile
 {
     /// <summary>
-    /// The evaluator entry points. Every consumer on this path walks chains of the
-    /// INTERNAL sequence-join nodes — <see cref="Expr.SequenceConstruct"/> and
-    /// <see cref="Expr.SequenceSpread"/> — with an explicit iterative stack (the
-    /// validation walker's flat-output traversal, and the evaluator's flat and counted
-    /// spread/join evaluation, pinned by
-    /// <c>Eval_SequenceSpread_LongChain_IsStackSafeForFlatAndCountedEvaluation</c>), so
-    /// those two node kinds add NO depth in the INTERIOR of a spine: an arbitrarily long
-    /// single-kind host-built join chain stays accepted, exactly as it evaluates
-    /// today. What is charged is each RE-ENTRY from the iterative join machinery into
-    /// generic recursive evaluation — the ALTERNATION link (a spread whose operand is a
-    /// construct) and the HAND-OFF from a spine to a non-join composite expression — at
-    /// EIGHT units each (see <c>TransitionWeight</c> and <c>JoinReentryWeight</c>).
+    /// The evaluator entry points. Every consumer on this path walks a chain of
+    /// <see cref="Expr.SequenceSpread"/> nodes iteratively (the validation walker's
+    /// spread-chain traversal, and the evaluator's plain and counted spread evaluation,
+    /// pinned by
+    /// <c>Eval_SequenceSpread_LongChain_IsStackSafeForFlatAndCountedEvaluation</c>), so a
+    /// spread adds NO depth in the INTERIOR of a chain: an arbitrarily long host-built
+    /// chain stays accepted, exactly as it evaluates today. What is charged is each
+    /// RE-ENTRY from the iterative chain walk into generic recursive evaluation — the
+    /// HAND-OFF from a chain to the composite expression it opens — at EIGHT units (see
+    /// <c>TransitionWeight</c> and <c>SpreadReentryWeight</c>).
     /// A <see cref="Expr.DotCall"/>
     /// link weighs THREE units, matching the several large resolution frames each
     /// link consumes at evaluation time. Every other node kind counts one level —
@@ -42,14 +40,13 @@ internal enum AstConsumerProfile
     /// itself handles iteratively, because the small-framed recursive consumers around
     /// evaluation (validation walk, optimizer analysis, pattern binding) still traverse them.
     /// </summary>
-    EvaluatorIterativeJoinSpines,
+    EvaluatorIterativeSpreadChains,
 
     /// <summary>
     /// Consumers that recurse through the base <see cref="AstWalker"/> dispatch or
     /// their own recursive visitors for EVERY node kind (parser front-end passes,
     /// semantic model building). All nodes count toward depth. Parser-produced trees
-    /// are unaffected by the difference: the parser has zero origin sites for
-    /// <see cref="Expr.SequenceConstruct"/> and caps written spread chains at
+    /// are unaffected by the difference: the parser caps written spread chains at
     /// <c>Parser.MaxExpressionChainDepth</c>.
     /// </summary>
     FullyRecursive,
@@ -77,14 +74,12 @@ internal enum AstConsumerProfile
 /// <see cref="Pattern"/>, <see cref="ParameterPattern"/>, and <see cref="ScopeCtx"/>
 /// instances. <see cref="Property"/> and <see cref="CondBranch"/> are membranes: the
 /// traversal passes through them to their contents without adding a level. On the
-/// evaluator gates (<see cref="AstConsumerProfile.EvaluatorIterativeJoinSpines"/>) the
-/// two internal sequence-join node kinds (<see cref="Expr.SequenceConstruct"/>,
-/// <see cref="Expr.SequenceSpread"/>) also contribute no depth in a spine's INTERIOR,
-/// because every consumer behind those gates walks single-kind spines with an
-/// explicit iterative stack — an arbitrarily long single-kind host-built join chain
-/// is a supported, pinned shape. Each RE-ENTRY into generic recursive evaluation is
-/// weighted instead: a spread-of-construct alternation link, and a hand-off from a
-/// spine to a non-join composite expression. Charging re-entries rather than spine
+/// evaluator gates (<see cref="AstConsumerProfile.EvaluatorIterativeSpreadChains"/>) a
+/// <see cref="Expr.SequenceSpread"/> also contributes no depth in a chain's INTERIOR,
+/// because every consumer behind those gates walks a chain of spreads iteratively — an
+/// arbitrarily long host-built chain is a supported, pinned shape. Each RE-ENTRY into
+/// generic recursive evaluation is weighted instead: the hand-off from a chain to the
+/// composite expression it opens. Charging re-entries rather than chain
 /// length is what makes an interleaved chain bounded while a pure one stays free. This is
 /// distinct from — and deliberately much larger than — the runtime limit on
 /// simultaneously active dynamic algorithm invocations
@@ -127,7 +122,7 @@ internal enum AstConsumerProfile
 ///
 /// <para><b>Costs.</b> The traversal uses no CLR recursion. Its explicit frame stack is
 /// bounded by the ACTUAL root-to-node path in the traversed input, not necessarily by
-/// the weighted depth limit: zero-weight internal sequence-join/spread spines may be
+/// the weighted depth limit: zero-weight spread chains may be
 /// arbitrarily longer than their weighted depth while remaining CLR-stack-safe. The
 /// reference-identity color/height table is linear in visited nodes. Under the supported
 /// assumption that caller-owned collections remain stable during a check, overall time
@@ -285,9 +280,9 @@ internal static class AstStructuralPreflight
     /// Checks one root node (an <see cref="Expr"/> or <see cref="Algorithm"/>).
     /// Returns <c>null</c> when the tree is structurally safe, otherwise the rejection.
     /// Depth is WEIGHTED by the consumer profile: under
-    /// <see cref="AstConsumerProfile.EvaluatorIterativeJoinSpines"/> the internal
-    /// sequence-join node kinds contribute no depth because every consumer behind that
-    /// gate walks their spines iteratively, and each dot-call link costs THREE units
+    /// <see cref="AstConsumerProfile.EvaluatorIterativeSpreadChains"/> a spread
+    /// contributes no depth because every consumer behind that
+    /// gate walks spread chains iteratively, and each dot-call link costs THREE units
     /// because its resolution machinery consumes several frames per link; every other
     /// node counts one level.
     /// </summary>
@@ -437,7 +432,7 @@ internal static class AstStructuralPreflight
         FrontEndTraversalObservations? observations = null,
         CancellationToken cancellationToken = default)
     {
-        var rejection = CheckCore(root, maxDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines,
+        var rejection = CheckCore(root, maxDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains,
             observations, detectCallCapture: false, deferredMemo: memo, out _, out _,
             checkpoint: FrontEndCancellationCheckpoint.EvaluatorDeferredAdmission, cancellationToken: cancellationToken);
         hasDeferredRegions = rejection is null && memo.Completed[root].HasDeferredRegion;
@@ -445,7 +440,7 @@ internal static class AstStructuralPreflight
         // replay the ordinary walk once: its first crossing/cycle and shared-grouping slot
         // determine the established error location independently of earlier admissions.
         return rejection is null ? null
-            : CheckCore(root, maxDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, observations, detectCallCapture: false,
+            : CheckCore(root, maxDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, observations, detectCallCapture: false,
                     deferredMemo: null, out _, out _, checkpoint: FrontEndCancellationCheckpoint.EvaluatorDeferredAdmission,
                     cancellationToken: cancellationToken)
                 ?? throw new InvalidOperationException("The deferred AST changed during structural admission.");
@@ -610,7 +605,7 @@ internal static class AstStructuralPreflight
 
         // Frames: the explicit DFS path. frames[i].Node is the i-th node on the current
         // root-to-node path, so the frame count is the PATH LENGTH IN NODES (bounded by
-        // the input size, since weight-0 join nodes stay on the path without consuming
+        // the input size, since weight-0 spreads stay on the path without consuming
         // depth budget), while pathWeight tracks the WEIGHTED depth that is judged
         // against the limit. The array starts small and doubles so ordinary shallow
         // programs do not pay for deep ones.
@@ -662,7 +657,7 @@ internal static class AstStructuralPreflight
 
             if (!TryGetChild(frame.Node, frame.NextChildIndex, out var child))
             {
-                // A zero-weight host join spine can unwind arbitrarily many frames without another edge.
+                // A zero-weight host-built spread chain can unwind arbitrarily many frames without another edge.
                 if (observesCancellation && frameCount % CancellationCheckpointEdges == 0)
                     cancellationToken.ThrowIfCancellationRequested();
                 // All children processed: this node's weighted height is now exact.
@@ -925,8 +920,8 @@ internal static class AstStructuralPreflight
 
     /// <summary>
     /// Base structural-depth cost of one node under the gate's consumer profile. On the
-    /// evaluator gates the internal sequence-join nodes are zero-weight because their
-    /// same-kind spines are iterative; <see cref="TransitionWeight"/> separately charges
+    /// evaluator gates a spread is zero-weight because spread chains are walked
+    /// iteratively; <see cref="TransitionWeight"/> separately charges
     /// the traversed edges that re-enter recursive evaluation. The machine-evaluated
     /// unary/binary/comparison-chain/index/list nodes still cost one unit each so that the small-framed
     /// recursive consumers around evaluation — validation walk, planner analysis, pattern
@@ -956,14 +951,14 @@ internal static class AstStructuralPreflight
             return 2;
 
         if (node is Expr.DotCall argsBearingDotCall && argsBearingDotCall.Args is not null)
-            return profile == AstConsumerProfile.EvaluatorIterativeJoinSpines ? 4 : 2;
+            return profile == AstConsumerProfile.EvaluatorIterativeSpreadChains ? 4 : 2;
 
-        if (profile != AstConsumerProfile.EvaluatorIterativeJoinSpines)
+        if (profile != AstConsumerProfile.EvaluatorIterativeSpreadChains)
             return 1;
 
         return node switch
         {
-            Expr.SequenceConstruct or Expr.SequenceSpread => 0,
+            Expr.SequenceSpread => 0,
             Expr.DotCall => 3,
             _ => 1,
         };
@@ -973,12 +968,12 @@ internal static class AstStructuralPreflight
     /// Additional cost of traversing one parent-to-child edge under the evaluator
     /// profile. Re-entry belongs to the edge the evaluator actually follows, not to every
     /// path through the parent node: attaching it to the node would make a long iterative
-    /// binary/list/join spine pay for shallow composite siblings that execute sequentially
+    /// binary/list spine pay for shallow composite siblings that execute sequentially
     /// and never remain on the CLR stack together.
     /// </summary>
     private static int TransitionWeight(object parent, object child, AstConsumerProfile profile)
     {
-        if (profile != AstConsumerProfile.EvaluatorIterativeJoinSpines
+        if (profile != AstConsumerProfile.EvaluatorIterativeSpreadChains
             || parent is not Expr parentExpr
             || child is not Expr childExpr)
         {
@@ -1001,18 +996,11 @@ internal static class AstStructuralPreflight
             return SpineReentryWeight - 1;
         }
 
-        // Spread -> construct is the recursively evaluated ALTERNATION link between the
-        // two iterative join helpers. A construct can then make a separate hand-off to a
-        // non-join composite below; those are distinct nested CLR transitions and each
-        // belongs to its own traversed edge.
-        if (parentExpr is Expr.SequenceSpread && childExpr is Expr.SequenceConstruct)
-            return JoinReentryWeight;
-
-        if (IsJoinNode(parentExpr)
-            && !IsJoinNode(childExpr)
+        if (parentExpr is Expr.SequenceSpread
+            && childExpr is not Expr.SequenceSpread
             && HasRecursiveChildren(childExpr))
         {
-            return JoinReentryWeight;
+            return SpreadReentryWeight;
         }
 
         return 0;
@@ -1025,52 +1013,38 @@ internal static class AstStructuralPreflight
     /// stack by ~80, while the corresponding PURE spine and PURE capture chains were safe
     /// at the same ceiling; charging the delegation point admits at most 27 alternations,
     /// a >=2.2x margin. Deliberately the same order as
-    /// <see cref="JoinReentryWeight"/>: both are one hand-off from an iterative machine
+    /// <see cref="SpreadReentryWeight"/>: both are one hand-off from an iterative machine
     /// into recursive evaluation.
     /// </summary>
     private const int SpineReentryWeight = 8;
 
     /// <summary>
-    /// Cost of ONE re-entry from the iterative join machinery into generic recursive
-    /// evaluation. Two re-entry shapes share this constant: the ALTERNATION link (a spread
-    /// directly over a construct) and the HAND-OFF from a join spine to a non-join
-    /// composite. Process-isolated probes measured both classes overflowing a 1 MiB Debug
-    /// stack between 80 and 100 re-entries, so 8 units — admitting at most 37 — keeps a
-    /// >=2.1x margin in Debug and more in Release. Since the October 2026 spread-leaf fix a
-    /// construct's spread leaf runs <c>EvalSequenceConstructCounted</c> -> <c>EvalCounted</c> ->
-    /// <c>EvalSequenceSpreadCounted</c> -> ..., one frame shorter than the measured
-    /// <c>EvalSequenceConstructCounted</c> -> <c>EvalSequenceSpreadOperandValue</c> -> <c>Eval</c>
-    /// hop; the hand-off chains (<c>EvalSequenceConstructCounted</c> -> <c>Eval</c> for a
-    /// construct leaf, <c>EvalSequenceSpreadCounted</c> -> <c>EvalSequenceSpreadOperandValue</c>
-    /// -> the operand's evaluator — <c>Eval</c>, or <c>EvalCaptureValue</c> /
+    /// Cost of ONE re-entry from the iterative spread-chain walk into generic recursive
+    /// evaluation: the HAND-OFF from a chain to the composite expression it opens
+    /// (<c>EvalSequenceSpreadCounted</c> -> <c>EvalSequenceSpreadOperandValue</c> -> the
+    /// operand's evaluator — <c>Eval</c>, or <c>EvalCaptureValue</c> /
     /// <c>EvalZeroArgumentDemandOutput</c> / <c>EvalAliasSpreadOperandValue</c> for a capture,
-    /// block or alias operand — for a spread operand) are unchanged.
-    /// </summary>
-    private const int JoinReentryWeight = 8;
-
-    /// <summary>
-    /// Classifies the two node kinds owned by the iterative join machinery.
+    /// block or alias operand). Process-isolated probes measured it overflowing a 1 MiB Debug
+    /// stack between 80 and 100 re-entries, so 8 units — admitting at most 37 — keeps a
+    /// >=2.1x margin in Debug and more in Release.
     ///
-    /// <para>Join spines are walked iteratively, so their LENGTH is genuinely free — an
-    /// arbitrarily long single-kind chain stays a supported, pinned shape. What is not
-    /// free is each hand-off: when a spine's leaf is a non-join composite expression, the
-    /// evaluator recurses into it, and that expression may contain another join spine
-    /// below, so a path can cross the boundary repeatedly. Charging the hand-off rather
-    /// than the spine length is what makes the cost proportional to the frames actually
-    /// consumed — measured identical for one join per level and for sixty-four.</para>
+    /// <para>A chain is walked iteratively, so its LENGTH is genuinely free — an arbitrarily
+    /// long one stays a supported, pinned shape. What is not free is each hand-off: the
+    /// evaluator recurses into the opened composite, and that expression may contain another
+    /// chain below, so a path can cross the boundary repeatedly. Charging the hand-off rather
+    /// than the length makes the cost proportional to the frames actually consumed — measured
+    /// identical for one spread per level and for sixty-four.</para>
     ///
-    /// <para>Leaves are excluded because they terminate the spine without recursing, which
-    /// is what keeps pure chains such as <c>SequenceConstruct(prev, Num)</c> free. The leaf
+    /// <para>A leaf operand is excluded because it ends the chain without recursing. The leaf
     /// test is <see cref="TryGetChild"/> itself rather than a duplicated node list, so it
     /// can never drift from the traversal (and inherits its compiler-checked exhaustiveness).</para>
     ///
-    /// <para>Before this charge, a host-built tree interleaving ONE zero-cost join with
+    /// <para>Before this charge, a host-built tree interleaving ONE zero-cost spread with
     /// each weight-1 or weight-2 layer measured exactly at the 300-unit ceiling and then
     /// terminated the process, while the corresponding pure chains were safe at the very
     /// same layer counts.</para>
     /// </summary>
-    private static bool IsJoinNode(Expr expr)
-        => expr is Expr.SequenceConstruct or Expr.SequenceSpread;
+    private const int SpreadReentryWeight = 8;
 
     private static bool HasRecursiveChildren(Expr expr)
         => TryGetChild(expr, 0, out _);
@@ -1377,7 +1351,6 @@ internal static class AstStructuralPreflight
             Expr.Binary binary => PickTwo(index, binary.Left, binary.Right, out child),
             Expr.Comparison comparison => PickComparisonChild(index, comparison, out child),
             Expr.Index indexExpr => PickIndexChild(index, indexExpr, out child),
-            Expr.SequenceConstruct sequenceConstruct => PickTwo(index, sequenceConstruct.Left, sequenceConstruct.Right, out child),
             Expr.SequenceSpread spread => PickOne(index, spread.Operand, out child),
             Expr.Grace grace => PickOne(index, grace.Inner, out child),
             Expr.AlgorithmExpr block => PickOne(index, block.Algorithm, out child),

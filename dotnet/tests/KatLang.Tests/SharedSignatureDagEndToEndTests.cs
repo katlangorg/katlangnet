@@ -469,7 +469,7 @@ public class SharedSignatureDagEndToEndTests(ITestOutputHelper output)
             "block" => new Expr.AlgorithmExpr(callee),
             // An empty collection: the fold demands its initial accumulator itself (a nonempty one would invoke
             // the reducer first, and only a step that reads its accumulator would demand the start).
-            "reduceInitial" => new Expr.Call(new Expr.Resolve("reduce"), [new Expr.EmptySequence(0), new Expr.Resolve("F"), new Expr.Resolve("F")]),
+            "reduceInitial" => new Expr.Call(new Expr.Resolve("reduce"), [new Expr.EmptySequence(), new Expr.Resolve("F"), new Expr.Resolve("F")]),
             "dotReceiver" => new Expr.DotCall(new Expr.Resolve("F"), "x"),
             _ => new Expr.Resolve("F"),
         };

@@ -175,7 +175,6 @@ public class LanguageSpecRunnerTests
     public void Schema_IdsDoNotCollideWithExplorerCorpus()
     {
         var explorerIds = SemanticExplorerCorpus.AllCases().Select(c => c.Id)
-            .Concat(SemanticExplorerCorpus.InternalNodeCases().Select(c => $"internal__{c.Id}"))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var specCase in Cases)
         {
@@ -751,7 +750,6 @@ public class LanguageSpecRunnerTests
             {
                 surfaceCases = SemanticExplorerCorpus.AllCases().Count,
                 leanRepresentable = SemanticExplorerCorpus.AllCases().Count(c => c.LeanProgram is not null),
-                internalNodeCases = SemanticExplorerCorpus.InternalNodeCases().Count,
             },
             cases = Cases.Select(c => new
             {

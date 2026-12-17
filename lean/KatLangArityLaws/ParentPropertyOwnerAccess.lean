@@ -25,7 +25,7 @@ WHAT MUST STAY FIXED. `EvalBody.zeroArgPropertyPublication` reads its owner only
 key's two other state-dependent inputs come from the RESOLVED algorithm `a` and the entry state `s`: the
 owner binding context `propertyOwnerBindingContext a.parent s` and the owning invocation
 `propertyOwnerInvocation a.parent s`, both read from the activation array alone (`keyAt_activations`).
-The pointwise theorems below fix the access kind, binding, resolved algorithm, context, environment and
+The pointwise theorems below fix the binding, resolved algorithm, context, environment and
 request, and assume key equality only at the binding context and owning invocation of the entry state
 (`PropertyInvocationLaws.keyAt … s`). Both inputs are observed: two binding contexts separate the keys
 of a local-only binding, and two owning invocations those of an exported one
@@ -91,14 +91,14 @@ structure OwnerKeyFields (owner owner' : Algorithm) : Prop where
 
 /-- Owners with the same key fields give the same key at every other input. -/
 theorem key_congr {owner owner' : Algorithm} (h : OwnerKeyFields owner owner')
-    (k : ZeroArgPropertyAccessKind) (b : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc oi : Option Nat) :
-    zeroArgPropertyCacheKey k owner b ctx env obc oi = zeroArgPropertyCacheKey k owner' b ctx env obc oi := by
+    (b : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc oi : Option Nat) :
+    zeroArgPropertyCacheKey owner b ctx env obc oi = zeroArgPropertyCacheKey owner' b ctx env obc oi := by
   simp only [zeroArgPropertyCacheKey, h.ownerText, h.hosts, h.components]
 
 /-- One pair of equal keys, whatever their other inputs, gives the owners' key fields. -/
-theorem ownerKeyFields_of_key {owner owner' : Algorithm} {k k' : ZeroArgPropertyAccessKind} {b b' : PropDef}
+theorem ownerKeyFields_of_key {owner owner' : Algorithm} {b b' : PropDef}
     {ctx ctx' : EvalCtx} {env env' : ValEnv} {obc obc' oi oi' : Option Nat}
-    (h : zeroArgPropertyCacheKey k owner b ctx env obc oi = zeroArgPropertyCacheKey k' owner' b' ctx' env' obc' oi') :
+    (h : zeroArgPropertyCacheKey owner b ctx env obc oi = zeroArgPropertyCacheKey owner' b' ctx' env' obc' oi') :
     OwnerKeyFields owner owner' :=
   ⟨congrArg ZeroArgPropertyCacheKey.owner h, congrArg ZeroArgPropertyCacheKey.hostOwners h,
     congrArg ZeroArgPropertyCacheKey.componentOwners h⟩
@@ -107,7 +107,7 @@ theorem ownerKeyFields_of_key {owner owner' : Algorithm} {k k' : ZeroArgProperty
 theorem ownerKeyFields_params (parent : Option ScopeCtx) (pp pp' : List ParameterPattern) (opens : List Expr)
     (props : List PropDef) (output : List Expr) (id : Option PropertyIdentity) :
     OwnerKeyFields (.mk parent pp opens props output id) (.mk parent pp' opens props output id) :=
-  ownerKeyFields_of_key (zeroArgPropertyCacheKey_params_irrelevant .lexical parent pp pp' opens props output id
+  ownerKeyFields_of_key (zeroArgPropertyCacheKey_params_irrelevant parent pp pp' opens props output id
     (privateProp "P" (alg [] [] [] [])) EvalCtx.empty [] none none)
 
 /-- The rebuilt owner and the scratch mutation's paramless owner have the same key fields. -/
@@ -115,18 +115,18 @@ theorem ownerKeyFields_paramless (parent : Option ScopeCtx) (params : List Ident
     (props : List PropDef) (output : List Expr) (id : Option PropertyIdentity) :
     OwnerKeyFields (.mk parent (Algorithm.normalParameters params) opens props output id)
       (.mk parent [] opens props output id) :=
-  ownerKeyFields_of_key (mutant_owner_same_key .lexical parent params opens props output id
+  ownerKeyFields_of_key (mutant_owner_same_key parent params opens props output id
     (privateProp "P" (alg [] [] [] [])) EvalCtx.empty [] none none)
 
 /-! ## 2. The publication law -/
 
 /-- Two owners whose keys agree at the entry state's owner binding context and owning invocation give
     the same publication run from that state: outcome, cache, owner set and every other field. -/
-theorem publication_runState_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (owner owner' : Algorithm)
+theorem publication_runState_congr (rec : EvalRec) (owner owner' : Algorithm)
     (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
-    (s : EvalState) (hkey : keyAt k owner binding a ctx env s = keyAt k owner' binding a ctx env s) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
-      (EvalBody.zeroArgPropertyPublication rec k owner' binding a ctx env request).runState s := by
+    (s : EvalState) (hkey : keyAt owner binding a ctx env s = keyAt owner' binding a ctx env s) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request).runState s =
+      (EvalBody.zeroArgPropertyPublication rec owner' binding a ctx env request).runState s := by
   simp only [keyAt] at hkey
   unfold EvalBody.zeroArgPropertyPublication
   split
@@ -146,17 +146,17 @@ theorem ownerBindingContext_activations : ∀ (chain : Option ScopeCtx) {s t : E
       simp only [propertyOwnerBindingContext, h, ih]
 
 /-- The key a request computes reads the activation array and nothing else of a state. -/
-theorem keyAt_activations (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem keyAt_activations (owner : Algorithm) (binding : PropDef)
     (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) {s t : EvalState}
     (h : s.lexicalActivations = t.lexicalActivations) :
-    keyAt k owner binding a ctx env s = keyAt k owner binding a ctx env t := by
+    keyAt owner binding a ctx env s = keyAt owner binding a ctx env t := by
   simp only [keyAt, propertyOwnerInvocation, ownerBindingContext_activations a.parent h, h]
 
 /-- An exported binding's key reads neither the access context nor the environment. -/
-theorem keyAt_exported (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+theorem keyAt_exported (owner : Algorithm) (binding : PropDef)
     (hexp : binding.exposure.isExported = true) (a : Algorithm) (ctx ctx' : EvalCtx) (env env' : ValEnv)
     (s : EvalState) :
-    keyAt k owner binding a ctx env s = keyAt k owner binding a ctx' env' s := by
+    keyAt owner binding a ctx env s = keyAt owner binding a ctx' env' s := by
   simp only [keyAt, zeroArgPropertyCacheKey, propertyKeyBindingContext, hexp, Bool.true_or, ite_true]
 
 theorem evalAttempt_runState_congr {α : Type} {m m' : EvalM α} {s : EvalState}
@@ -165,11 +165,11 @@ theorem evalAttempt_runState_congr {α : Type} {m m' : EvalM α} {s : EvalState}
 
 /-- **THE ACCESS.** Two owners whose keys agree at the entry state's owner binding context and owning
     invocation give the same access run from that state, for every request and exposure. -/
-theorem access_runState_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (owner owner' : Algorithm)
+theorem access_runState_congr (rec : EvalRec) (owner owner' : Algorithm)
     (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
-    (s : EvalState) (hkey : keyAt k owner binding a ctx env s = keyAt k owner' binding a ctx env s) :
-    (EvalBody.evalZeroArgPropertyAccessCounted rec k owner binding a ctx env request).runState s =
-      (EvalBody.evalZeroArgPropertyAccessCounted rec k owner' binding a ctx env request).runState s := by
+    (s : EvalState) (hkey : keyAt owner binding a ctx env s = keyAt owner' binding a ctx env s) :
+    (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding a ctx env request).runState s =
+      (EvalBody.evalZeroArgPropertyAccessCounted rec owner' binding a ctx env request).runState s := by
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
   · next hexp =>
@@ -182,75 +182,75 @@ theorem access_runState_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) (o
     apply publication_runState_congr
     have ht : ({ s with nextBindingContext := s.nextBindingContext + 1 } : EvalState).lexicalActivations =
         s.lexicalActivations := rfl
-    rw [keyAt_activations k owner binding a _ _ ht, keyAt_activations k owner' binding a _ _ ht,
-      keyAt_exported k owner binding hexp a _ ctx _ env, keyAt_exported k owner' binding hexp a _ ctx _ env]
+    rw [keyAt_activations owner binding a _ _ ht, keyAt_activations owner' binding a _ _ ht,
+      keyAt_exported owner binding hexp a _ ctx _ env, keyAt_exported owner' binding hexp a _ ctx _ env]
     exact hkey
-  · exact publication_runState_congr rec k owner owner' binding a ctx env request s hkey
+  · exact publication_runState_congr rec owner owner' binding a ctx env request s hkey
 
 /-! ## 4. Production -/
 
 /-- The same at the production evaluator, from every state, with no completion premise. -/
-theorem production_access_runState_congr (k : ZeroArgPropertyAccessKind) (owner owner' : Algorithm)
+theorem production_access_runState_congr (owner owner' : Algorithm)
     (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
-    (s : EvalState) (hkey : keyAt k owner binding a ctx env s = keyAt k owner' binding a ctx env s) :
-    (evalZeroArgPropertyAccessCounted k owner binding a ctx env request).runState s =
-      (evalZeroArgPropertyAccessCounted k owner' binding a ctx env request).runState s := by
-  have hstep := access_runState_congr evalUnbounded k owner owner' binding a ctx env request s hkey
-  show (evalUnbounded (.evalZeroArgPropertyAccessCounted k owner binding a ctx env request)).runState s =
-    (evalUnbounded (.evalZeroArgPropertyAccessCounted k owner' binding a ctx env request)).runState s
+    (s : EvalState) (hkey : keyAt owner binding a ctx env s = keyAt owner' binding a ctx env s) :
+    (evalZeroArgPropertyAccessCounted owner binding a ctx env request).runState s =
+      (evalZeroArgPropertyAccessCounted owner' binding a ctx env request).runState s := by
+  have hstep := access_runState_congr evalUnbounded owner owner' binding a ctx env request s hkey
+  show (evalUnbounded (.evalZeroArgPropertyAccessCounted owner binding a ctx env request)).runState s =
+    (evalUnbounded (.evalZeroArgPropertyAccessCounted owner' binding a ctx env request)).runState s
   rw [production_eq_step_or_entry, production_eq_step_or_entry]
   exact congrArg (fun r => if r.1.isIncomplete then (.incomplete, s) else r) hstep
 
 /-! ## 5. Owners with the same key fields -/
 
-theorem publication_owner_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) {owner owner' : Algorithm}
+theorem publication_owner_congr (rec : EvalRec) {owner owner' : Algorithm}
     (h : OwnerKeyFields owner owner') (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest) :
-    EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request =
-      EvalBody.zeroArgPropertyPublication rec k owner' binding a ctx env request :=
-  EvalM.ext fun s => publication_runState_congr rec k owner owner' binding a ctx env request s
-    (key_congr h _ _ _ _ _ _)
+    EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request =
+      EvalBody.zeroArgPropertyPublication rec owner' binding a ctx env request :=
+  EvalM.ext fun s => publication_runState_congr rec owner owner' binding a ctx env request s
+    (key_congr h _ _ _ _ _)
 
-theorem access_owner_congr (rec : EvalRec) (k : ZeroArgPropertyAccessKind) {owner owner' : Algorithm}
+theorem access_owner_congr (rec : EvalRec) {owner owner' : Algorithm}
     (h : OwnerKeyFields owner owner') (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest) :
-    EvalBody.evalZeroArgPropertyAccessCounted rec k owner binding a ctx env request =
-      EvalBody.evalZeroArgPropertyAccessCounted rec k owner' binding a ctx env request :=
-  EvalM.ext fun s => access_runState_congr rec k owner owner' binding a ctx env request s
-    (key_congr h _ _ _ _ _ _)
+    EvalBody.evalZeroArgPropertyAccessCounted rec owner binding a ctx env request =
+      EvalBody.evalZeroArgPropertyAccessCounted rec owner' binding a ctx env request :=
+  EvalM.ext fun s => access_runState_congr rec owner owner' binding a ctx env request s
+    (key_congr h _ _ _ _ _)
 
-theorem production_access_owner_congr (k : ZeroArgPropertyAccessKind) {owner owner' : Algorithm}
+theorem production_access_owner_congr {owner owner' : Algorithm}
     (h : OwnerKeyFields owner owner') (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest) :
-    evalZeroArgPropertyAccessCounted k owner binding a ctx env request =
-      evalZeroArgPropertyAccessCounted k owner' binding a ctx env request :=
-  EvalM.ext fun s => production_access_runState_congr k owner owner' binding a ctx env request s
-    (key_congr h _ _ _ _ _ _)
+    evalZeroArgPropertyAccessCounted owner binding a ctx env request =
+      evalZeroArgPropertyAccessCounted owner' binding a ctx env request :=
+  EvalM.ext fun s => production_access_runState_congr owner owner' binding a ctx env request s
+    (key_congr h _ _ _ _ _)
 
 /-- An evaluator answer whose property access is one computation for two owners with the same key
     fields. A body that calls the access through its answer `rec` (a terminal read, a structural read, an
     origin's invocation) inherits the equality only from such an answer. -/
 def RespectsOwnerKeys (rec : EvalRec) : Prop :=
-  ∀ (k : ZeroArgPropertyAccessKind) (owner owner' : Algorithm) (binding : PropDef) (a : Algorithm)
+  ∀ (owner owner' : Algorithm) (binding : PropDef) (a : Algorithm)
     (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest), OwnerKeyFields owner owner' →
-    rec.evalZeroArgPropertyAccessCounted k owner binding a ctx env request =
-      rec.evalZeroArgPropertyAccessCounted k owner' binding a ctx env request
+    rec.evalZeroArgPropertyAccessCounted owner binding a ctx env request =
+      rec.evalZeroArgPropertyAccessCounted owner' binding a ctx env request
 
 theorem respects_step (rec : EvalRec) : RespectsOwnerKeys (evalStep rec) :=
-  fun k _ _ binding a ctx env request h => access_owner_congr rec k h binding a ctx env request
+  fun _ _ binding a ctx env request h => access_owner_congr rec h binding a ctx env request
 
 theorem respects_fuel : ∀ n, RespectsOwnerKeys (evalFuel n)
-  | 0 => fun _ _ _ _ _ _ _ _ _ => rfl
-  | Nat.succ n => fun k owner owner' binding a ctx env request h => by
+  | 0 => fun _ _ _ _ _ _ _ _ => rfl
+  | Nat.succ n => fun owner owner' binding a ctx env request h => by
       show EvalM.normalizeIncomplete
-          (evalStep (evalFuel n) (.evalZeroArgPropertyAccessCounted k owner binding a ctx env request)) =
+          (evalStep (evalFuel n) (.evalZeroArgPropertyAccessCounted owner binding a ctx env request)) =
         EvalM.normalizeIncomplete
-          (evalStep (evalFuel n) (.evalZeroArgPropertyAccessCounted k owner' binding a ctx env request))
+          (evalStep (evalFuel n) (.evalZeroArgPropertyAccessCounted owner' binding a ctx env request))
       exact congrArg EvalM.normalizeIncomplete
-        (respects_step (evalFuel n) k owner owner' binding a ctx env request h)
+        (respects_step (evalFuel n) owner owner' binding a ctx env request h)
 
 theorem respects_production : RespectsOwnerKeys evalUnbounded :=
-  fun k _ _ binding a ctx env request h => production_access_owner_congr k h binding a ctx env request
+  fun _ _ binding a ctx env request h => production_access_owner_congr h binding a ctx env request
 
 /-! ## 6. The parent-chain selection -/
 
@@ -273,15 +273,15 @@ theorem lookup_owner_fields {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty
 theorem lookup_owner_access {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty}
     (h : lookupInParentsStructuralProperty sc name = some r) :
     ∃ level prop, parentProperty? sc name = some (level, prop) ∧
-      (∀ (rec : EvalRec) k ctx env request,
-        EvalBody.evalZeroArgPropertyAccessCounted rec k r.owner r.binding r.alg ctx env request =
-          EvalBody.evalZeroArgPropertyAccessCounted rec k (paramlessOwner level) r.binding r.alg ctx env request) ∧
-      (∀ k ctx env request,
-        evalZeroArgPropertyAccessCounted k r.owner r.binding r.alg ctx env request =
-          evalZeroArgPropertyAccessCounted k (paramlessOwner level) r.binding r.alg ctx env request) := by
+      (∀ (rec : EvalRec) ctx env request,
+        EvalBody.evalZeroArgPropertyAccessCounted rec r.owner r.binding r.alg ctx env request =
+          EvalBody.evalZeroArgPropertyAccessCounted rec (paramlessOwner level) r.binding r.alg ctx env request) ∧
+      (∀ ctx env request,
+        evalZeroArgPropertyAccessCounted r.owner r.binding r.alg ctx env request =
+          evalZeroArgPropertyAccessCounted (paramlessOwner level) r.binding r.alg ctx env request) := by
   obtain ⟨level, prop, hfound, _, _, hfields⟩ := lookup_owner_fields h
-  exact ⟨level, prop, hfound, fun rec k ctx env request => access_owner_congr rec k hfields _ _ ctx env request,
-    fun k ctx env request => production_access_owner_congr k hfields _ _ ctx env request⟩
+  exact ⟨level, prop, hfound, fun rec ctx env request => access_owner_congr rec hfields _ _ ctx env request,
+    fun ctx env request => production_access_owner_congr hfields _ _ ctx env request⟩
 
 /-! ## 7. A static alias's terminal owner -/
 
@@ -404,18 +404,18 @@ theorem terminalAccess_owner_congr (rec : EvalRec) (hrec : RespectsOwnerKeys rec
       EvalBody.terminalAccess rec (.binding owner' b a n) ctx env := by
   unfold EvalBody.terminalAccess
   simp only
-  rw [hrec .lexical owner owner' b a ctx env .read h]
+  rw [hrec owner owner' b a ctx env .read h]
   rfl
 
 /-- The structural read keyed by a terminal binding (`EvalBody.evalDotCallCounted`). -/
 theorem structural_terminal_read_owner_congr (rec : EvalRec) (hrec : RespectsOwnerKeys rec)
     {owner owner' : Algorithm} (h : OwnerKeyFields owner owner') (b : PropDef) (a : Algorithm) (n : Bool)
     (targetAlg : Algorithm) (p : PropDef) (accessed : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    rec.evalZeroArgPropertyAccessCounted .structural ((AliasTerminal.binding owner b a n).ownerOr targetAlg)
+    rec.evalZeroArgPropertyAccessCounted ((AliasTerminal.binding owner b a n).ownerOr targetAlg)
         ((AliasTerminal.binding owner b a n).bindingOr p) accessed ctx env =
-      rec.evalZeroArgPropertyAccessCounted .structural ((AliasTerminal.binding owner' b a n).ownerOr targetAlg)
+      rec.evalZeroArgPropertyAccessCounted ((AliasTerminal.binding owner' b a n).ownerOr targetAlg)
         ((AliasTerminal.binding owner' b a n).bindingOr p) accessed ctx env :=
-  hrec .structural owner owner' b accessed ctx env .read h
+  hrec owner owner' b accessed ctx env .read h
 
 /-- **THE STATIC ALIAS'S TERMINAL OWNER.** A step whose target is a bare name selected through the parent
     chain selects that selection, and each reader of the terminal owner it supplies (the bare read, the
@@ -431,14 +431,14 @@ theorem static_alias_terminal_owner (structureOf : Algorithm → EvalCtx → Eva
         (∀ a n ctx' env, EvalBody.terminalAccess rec (.binding r.owner r.binding a n) ctx' env =
           EvalBody.terminalAccess rec (.binding (paramlessOwner level) r.binding a n) ctx' env) ∧
         (∀ a n targetAlg p accessed ctx' env,
-          rec.evalZeroArgPropertyAccessCounted .structural ((AliasTerminal.binding r.owner r.binding a n).ownerOr targetAlg)
+          rec.evalZeroArgPropertyAccessCounted ((AliasTerminal.binding r.owner r.binding a n).ownerOr targetAlg)
               ((AliasTerminal.binding r.owner r.binding a n).bindingOr p) accessed ctx' env =
-            rec.evalZeroArgPropertyAccessCounted .structural
+            rec.evalZeroArgPropertyAccessCounted
               ((AliasTerminal.binding (paramlessOwner level) r.binding a n).ownerOr targetAlg)
               ((AliasTerminal.binding (paramlessOwner level) r.binding a n).bindingOr p) accessed ctx' env) ∧
         (∀ callee ctx' env calleeName,
-          rec.evalZeroArgPropertyAccessCounted .lexical r.owner r.binding callee ctx' env (.invoke calleeName) =
-            rec.evalZeroArgPropertyAccessCounted .lexical (paramlessOwner level) r.binding callee ctx' env
+          rec.evalZeroArgPropertyAccessCounted r.owner r.binding callee ctx' env (.invoke calleeName) =
+            rec.evalZeroArgPropertyAccessCounted (paramlessOwner level) r.binding callee ctx' env
               (.invoke calleeName)) := by
   refine ⟨static_name_step_selects_parent_owner structureOf ctx hown hparent hfound, ?_⟩
   obtain ⟨level, prop, hlevel, _, _, hfields⟩ := lookup_owner_fields hfound
@@ -446,7 +446,7 @@ theorem static_alias_terminal_owner (structureOf : Algorithm → EvalCtx → Eva
     ⟨fun a n ctx' env => terminalAccess_owner_congr rec hrec hfields r.binding a n ctx' env,
      fun a n targetAlg p accessed ctx' env =>
        structural_terminal_read_owner_congr rec hrec hfields r.binding a n targetAlg p accessed ctx' env,
-     fun callee ctx' env calleeName => hrec .lexical _ _ r.binding callee ctx' env (.invoke calleeName) hfields⟩⟩
+     fun callee ctx' env calleeName => hrec _ _ r.binding callee ctx' env (.invoke calleeName) hfields⟩⟩
 
 /-! ## 8. Controls -/
 
@@ -465,10 +465,10 @@ theorem parent_terminal_records_differ (parent : Option ScopeCtx) (p : Ident) (p
   terminal_records_differ (mutant_owner_differs parent p ps opens props output id) b a n
 
 /-- A local-only binding's key observes the owner binding context. -/
-theorem key_observes_owner_binding_context (k : ZeroArgPropertyAccessKind) (owner : Algorithm) {b : PropDef}
+theorem key_observes_owner_binding_context (owner : Algorithm) {b : PropDef}
     (hlocal : b.exposure.isExported = false) (ctx : EvalCtx) (env : ValEnv) {n m : Nat} (hnm : n ≠ m)
     (oi oi' : Option Nat) :
-    zeroArgPropertyCacheKey k owner b ctx env (some n) oi ≠ zeroArgPropertyCacheKey k owner b ctx env (some m) oi' := by
+    zeroArgPropertyCacheKey owner b ctx env (some n) oi ≠ zeroArgPropertyCacheKey owner b ctx env (some m) oi' := by
   intro h
   have hk := congrArg ZeroArgPropertyCacheKey.bindingContext h
   simp only [zeroArgPropertyCacheKey, propertyKeyBindingContext, hlocal] at hk
@@ -476,10 +476,10 @@ theorem key_observes_owner_binding_context (k : ZeroArgPropertyAccessKind) (owne
   exact hnm hk
 
 /-- An exported binding's key observes the owning invocation. -/
-theorem key_observes_owning_invocation (k : ZeroArgPropertyAccessKind) (owner : Algorithm) {b : PropDef}
+theorem key_observes_owning_invocation (owner : Algorithm) {b : PropDef}
     (hexp : b.exposure.isExported = true) (ctx : EvalCtx) (env : ValEnv) (obc obc' : Option Nat) {n m : Nat}
     (hnm : n ≠ m) :
-    zeroArgPropertyCacheKey k owner b ctx env obc (some n) ≠ zeroArgPropertyCacheKey k owner b ctx env obc' (some m) := by
+    zeroArgPropertyCacheKey owner b ctx env obc (some n) ≠ zeroArgPropertyCacheKey owner b ctx env obc' (some m) := by
   intro h
   have hk := congrArg ZeroArgPropertyCacheKey.bindingContext h
   simp only [zeroArgPropertyCacheKey, propertyKeyBindingContext, hexp] at hk
@@ -488,12 +488,12 @@ theorem key_observes_owning_invocation (k : ZeroArgPropertyAccessKind) (owner : 
 
 /-- The lookup wrapper of a host-identified level and the rebuilt owner have different keys: the wrapper
     puts the level's host mark one level deeper. -/
-theorem wrapper_key_separates_host (k : ZeroArgPropertyAccessKind) (parent : Option ScopeCtx) (ps : List Ident)
+theorem wrapper_key_separates_host (parent : Option ScopeCtx) (ps : List Ident)
     (opens : List Expr) (props : List PropDef) (output : List Expr) (branches : List CondBranch) (act : Option Nat)
     (n : Nat) (b : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc oi : Option Nat) :
-    zeroArgPropertyCacheKey k (Algorithm.forOpens (.mk parent ps opens props output branches act (some (.host n))))
+    zeroArgPropertyCacheKey (Algorithm.forOpens (.mk parent ps opens props output branches act (some (.host n))))
         b ctx env obc oi ≠
-      zeroArgPropertyCacheKey k (.mk parent (Algorithm.normalParameters ps) opens props output (some (.host n)))
+      zeroArgPropertyCacheKey (.mk parent (Algorithm.normalParameters ps) opens props output (some (.host n)))
         b ctx env obc oi := by
   intro h
   have hk := congrArg ZeroArgPropertyCacheKey.hostOwners h
@@ -531,16 +531,16 @@ def wrapper : PropDef → ResolvedProperty → Algorithm := fun p _ => Algorithm
 def readUnder (p : PropDef) (owner : PropDef → ResolvedProperty → Algorithm) :
     Option (String × List ZeroArgPropertyCacheKey) :=
   (selected? p).map fun r =>
-    let run := (evalZeroArgPropertyAccessCounted .lexical (owner p r) r.binding r.alg EvalCtx.empty []).runState {}
+    let run := (evalZeroArgPropertyAccessCounted (owner p r) r.binding r.alg EvalCtx.empty []).runState {}
     (reprStr run.1, run.2.zeroArgPropertyCache.map Prod.fst)
 
 /-- A read under `writer`, then a read under `reader` from its exit state: both printed outcomes and the
     number of entries the cache then holds. -/
 def readAfter (p : PropDef) (writer reader : PropDef → ResolvedProperty → Algorithm) : Option (String × Nat) :=
   (selected? p).map fun r =>
-    let first := (evalZeroArgPropertyAccessCounted .lexical (writer p r) r.binding r.alg EvalCtx.empty []).runState {}
+    let first := (evalZeroArgPropertyAccessCounted (writer p r) r.binding r.alg EvalCtx.empty []).runState {}
     let second :=
-      (evalZeroArgPropertyAccessCounted .lexical (reader p r) r.binding r.alg EvalCtx.empty []).runState first.2
+      (evalZeroArgPropertyAccessCounted (reader p r) r.binding r.alg EvalCtx.empty []).runState first.2
     (reprStr first.1 ++ " then " ++ reprStr second.1, second.2.zeroArgPropertyCache.length)
 
 /-- The declaring algorithm itself, its parameter written as a collector: the owner of a DIRECT read of
@@ -554,9 +554,9 @@ def directThenRead (p : PropDef) (reader : PropDef → ResolvedProperty → Algo
   match ((lookupLexicalPropertyRaw (declaringAlg p) "P" EvalCtx.empty).runState {}).1, selected? p with
   | .ok direct, some r =>
       let first :=
-        (evalZeroArgPropertyAccessCounted .lexical direct.owner direct.binding direct.alg EvalCtx.empty []).runState {}
+        (evalZeroArgPropertyAccessCounted direct.owner direct.binding direct.alg EvalCtx.empty []).runState {}
       let second :=
-        (evalZeroArgPropertyAccessCounted .lexical (reader p r) r.binding r.alg EvalCtx.empty []).runState first.2
+        (evalZeroArgPropertyAccessCounted (reader p r) r.binding r.alg EvalCtx.empty []).runState first.2
       some (reprStr second.1, second.2.zeroArgPropertyCache.length)
   | _, _ => none
 
@@ -587,7 +587,7 @@ def terminalThenRead (t : AliasTerminal) (owner : Algorithm) : Option (String ×
   match t with
   | .binding _ b a _ =>
       let first := (EvalBody.terminalAccess evalUnbounded t EvalCtx.empty []).runState {}
-      let second := (evalZeroArgPropertyAccessCounted .lexical owner b a EvalCtx.empty []).runState first.2
+      let second := (evalZeroArgPropertyAccessCounted owner b a EvalCtx.empty []).runState first.2
       some (reprStr second.1, second.2.zeroArgPropertyCache.length)
   | _ => none
 

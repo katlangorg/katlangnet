@@ -280,6 +280,51 @@ def shadowedBindingsStaySeparate : Bool :=
 
 #guard shadowedBindingsStaySeparate
 
+-- ONE DECLARATION HAS ONE KEY, WHATEVER ROUTE READS IT: `ZeroArgPropertyCacheKey` has no component
+-- for the route, so an opened name, a member path and a bare name that select one property read one
+-- entry, in either order (Q-53, owner decision of 2026-12-16). The rows use the run's `tick()`, so
+-- a second evaluation would show as a larger value. C# twin: `PropertyCacheSharedEntryTests`.
+
+/-- `tick()`. -/
+def routeTick : KatLang.Expr := .call (resolve "tick") []
+
+/-- `name = { public X = tick() }`. -/
+def routeLibrary (name : String) : KatLang.PropDef :=
+  privateProp name (alg [] [] [publicProp "X" (alg [] [] [] [routeTick])] [])
+
+/-- A successful run's value, its ticks, and the property names its entries were stored under. -/
+def routeRun (opens : List KatLang.Expr) (props : List KatLang.PropDef) (out : List KatLang.Expr) :
+    Option (Result × Nat × List String) :=
+  match runResultWithState (.algorithmExpr (alg [] opens props out)) with
+  | .ok (value, state) =>
+      some (value, state.tickCounter, state.zeroArgPropertyCache.map (fun e => e.fst.propertyName))
+  | _ => none
+
+def routeAtoms (values : List Int) : Result := Result.sequenceValue (values.map Result.atom)
+
+-- `open Lib`, `Lib = { public X = tick() }`: the opened name first, then the member path first. The
+-- closing `tick()` returns 2, so X's body ran once.
+#guard routeRun [resolve "Lib"] [routeLibrary "Lib"]
+    [resolve "X", .dotCall (resolve "Lib") "X" none, resolve "X", routeTick]
+  == some (routeAtoms [1, 1, 1, 2], 2, ["X"])
+#guard routeRun [resolve "Lib"] [routeLibrary "Lib"]
+    [.dotCall (resolve "Lib") "X" none, resolve "X", .dotCall (resolve "Lib") "X" none, routeTick]
+  == some (routeAtoms [1, 1, 1, 2], 2, ["X"])
+-- `A = tick()`, `A, A(), A`: the explicit call evaluates anew and replaces nothing.
+#guard routeRun [] [privateProp "A" (alg [] [] [] [routeTick])]
+    [resolve "A", .call (resolve "A") [], resolve "A"]
+  == some (routeAtoms [1, 2, 1], 2, ["A"])
+-- Control: two declarations with one name and equal bodies are two properties.
+#guard routeRun [] [routeLibrary "Lib", routeLibrary "Other"]
+    [.dotCall (resolve "Lib") "X" none, .dotCall (resolve "Other") "X" none,
+     .dotCall (resolve "Lib") "X" none, .dotCall (resolve "Other") "X" none]
+  == some (routeAtoms [1, 2, 1, 2], 2, ["X", "X"])
+-- Control: `F(y) = { P = tick(); P + P }`, `F(1), F(2)`: each call reads its own P.
+#guard routeRun [] [privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [routeTick])]
+      [.binary .add (resolve "P") (resolve "P")])]
+    [.call (resolve "F") [num 1], .call (resolve "F") [num 2]]
+  == some (routeAtoms [2, 4], 2, ["P", "P"])
+
 -- A LOCAL-ONLY property (its value reads its owner's parameter) keeps its
 -- per-activation entry, and within ONE activation a builtin slot shares it with
 -- the direct read:

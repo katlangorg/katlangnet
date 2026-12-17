@@ -99,7 +99,7 @@ def deconCollectingPreservesStructuredSingletons : Bool :=
    | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
   -- first, *rest = 1, ()  =>  rest = [()]
   (match runCollectDecon [collectFix "first", collectVar "rest"] "rest"
-      [.num 1, .emptySequence 0] with
+      [.num 1, .emptySequence] with
    | EvalOutcome.ok (Result.listValue [Result.sequenceValue []]) => true | _ => false)
 
 #guard deconCollectingPreservesStructuredSingletons
@@ -199,11 +199,11 @@ def variadicCaptureCollectsExactList : Bool :=
 -- (`Inspect(()*)` and `Inspect([]*)` both collect `[]`) — zero-item-spread
 -- neutrality at the collect boundary.
 def variadicCaptureEmptyStructureArguments : Bool :=
-  (match runCollectInspect [.emptySequence 0] with
+  (match runCollectInspect [.emptySequence] with
    | EvalOutcome.ok (Result.listValue [Result.sequenceValue []]) => true | _ => false) &&
-  (match runCollectInspect [.emptySequence 0, .num 3] with
+  (match runCollectInspect [.emptySequence, .num 3] with
    | EvalOutcome.ok (Result.listValue [Result.sequenceValue [], Result.atom 3]) => true | _ => false) &&
-  (match runCollectInspect [.sequenceSpread (.emptySequence 0)] with
+  (match runCollectInspect [.sequenceSpread .emptySequence] with
    | EvalOutcome.ok (Result.listValue []) => true | _ => false) &&
   (match runCollectInspect [.listLiteral []] with
    | EvalOutcome.ok (Result.listValue [Result.listValue []]) => true | _ => false) &&
@@ -454,7 +454,7 @@ def restOnlyMapCallbackPreservesElementKind : Bool :=
    | EvalOutcome.ok (Result.listValue [Result.listValue [Result.listValue []]]) => true
    | _ => false) &&
   (match runCallbackMap [("Collect", callbackCollectAlg)]
-      (.listLiteral [.emptySequence 1]) "Collect" with
+      (.listLiteral [.emptySequence]) "Collect" with
    | EvalOutcome.ok (Result.listValue [Result.listValue [Result.sequenceValue []]]) => true
    | _ => false)
 
@@ -547,7 +547,7 @@ def reducerElementSideVariadicCollects : Bool :=
   -- reduce((10, 20), R, ()) with R(*items, acc) = (acc*, items)
   -- => (10, [20]): each step appends the collected [element].
   (match runResult (.algorithmExpr (algPrivate [] [] [("R", track)]
-      [.call (resolve "reduce") [.capture [.num 10, .num 20], resolve "R", .emptySequence 1]])) with
+      [.call (resolve "reduce") [.capture [.num 10, .num 20], resolve "R", .emptySequence]])) with
    | EvalOutcome.ok (Result.sequenceValue [Result.atom 10, Result.listValue [Result.atom 20]]) => true
    | _ => false)
 

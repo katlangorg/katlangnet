@@ -208,7 +208,7 @@ public class ClauseFamilyOpenOwnershipTests
     [InlineData("M(-2, 2) = (open(o))\n")]                          // closed
     [InlineData("A(-2, 2) = (open(o\nB(-2, 2) = (open(o\n")]        // different names
     [InlineData("M(-2, 2) = (open(o\nZ = 1\nZ\n")]         // followed by valid declarations
-    public void MalformedRecovery_IsBoundedAndProducesNoSequenceConstruct(string source)
+    public void MalformedRecovery_IsBoundedAndPositioned(string source)
     {
         var result = Parser.Parse(source);
         Assert.True(TreeNodes(result.Root) < 5000);
@@ -217,23 +217,5 @@ public class ClauseFamilyOpenOwnershipTests
             Assert.NotNull(d.Span);
             Assert.True(Assert.NotNull(d.Span).Start.Line >= 1 && Assert.NotNull(d.Span).Start.Column >= 1);
         });
-        Assert.False(ContainsSequenceConstruct(result.Root));
-    }
-
-    private static bool ContainsSequenceConstruct(Algorithm root)
-    {
-        var d = new Detector();
-        d.VisitAlgorithm(root);
-        return d.Found;
-    }
-
-    private sealed class Detector : AstWalker
-    {
-        public bool Found { get; private set; }
-        public override void VisitExpr(Expr expr)
-        {
-            if (expr is Expr.SequenceConstruct) Found = true;
-            base.VisitExpr(expr);
-        }
     }
 }

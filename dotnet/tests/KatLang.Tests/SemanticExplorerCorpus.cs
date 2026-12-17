@@ -65,39 +65,6 @@ public sealed record ExplorerCase(
 }
 
 /// <summary>
-/// One direct internal-AST-node case: a program constructed without the
-/// parser (no KatLang source form exists for it). Used to pin the behavior of
-/// internal nodes such as <see cref="Expr.SequenceConstruct"/> on both sides
-/// of the Lean/C# differential, and to detect accidental exposure of internal
-/// node semantics to surface syntax via the declared surface counterpart.
-/// The Lean text for the case is derived from the SAME constructed AST the C#
-/// side observes (<see cref="LeanAstEncoder.EncodeExpr"/>), so the two sides
-/// cannot drift apart.
-/// </summary>
-public sealed record InternalNodeCase(
-    string Id,
-    string Description,
-    Func<Expr> RootOutput,
-    string SurfaceCounterpart,
-    InternalNodeRelation Relation);
-
-/// <summary>Declared relation between an internal-node case and its surface counterpart.</summary>
-public enum InternalNodeRelation
-{
-    /// <summary>The internal node intentionally observes the SAME value as the surface form.</summary>
-    IntentionallyEqual,
-
-    /// <summary>
-    /// The internal node intentionally observes a DIFFERENT value than the
-    /// surface form (e.g. `Expr.SequenceConstruct` drops `()` leaves, which
-    /// written parentheses never do). If the two ever become equal, either
-    /// surface syntax started routing through the internal node or the
-    /// internal semantics changed — both must be reviewed.
-    /// </summary>
-    IntentionallyDifferent,
-}
-
-/// <summary>
 /// Bounded small-state corpus: structurally rich values crossed with receiver
 /// templates covering every boundary operation (capture, calls, collecting and
 /// mixed collecting binding, deconstruction, spread, indexing, equality, count,
@@ -400,6 +367,15 @@ public static class SemanticExplorerCorpus
         Special("propBodyEmptySlot", "P = (), 99\nP"),
         Special("rootEmptySlots", "(), 99"),
         Special("seqOfSpreadEmpty", "((()*), 1)"),
+        // A spread item of a written group whose operand holds one structured item, or has no output.
+        Special("seqSpreadLoneList", "([[7]]*, 3)"),
+        Special("seqSpreadStackedLoneList", "([[[7]]]**, 3)"),
+        Special("seqSpreadMissingOutput", "({A = 1}*, 3)"),
+        // One property, read by its opened name and by its member path: one cache entry, whichever reads first.
+        // An explicit call between two reads evaluates anew and leaves the entry in place.
+        Special("sharedEntryOpenedNameFirst", "open Lib\nLib = { public X = tick() }\nX, Lib.X, X, tick()"),
+        Special("sharedEntryMemberPathFirst", "open Lib\nLib = { public X = tick() }\nLib.X, X, Lib.X, tick()"),
+        Special("sharedEntryExplicitCallBetweenReads", "A = tick()\nA, A(), A"),
         Special("indexPairInSeq", "x = ((1, 2), (3, 4))\n(x[0], 99)"),
         Special("indexEmptyItemRoot", "x = ((), ())\nx[0]"),
         Special("indexCapturedEq", "x = ((1, 2), (3, 4))\ny = x[0]\ny == (1, 2)"),
@@ -1181,105 +1157,6 @@ public static class SemanticExplorerCorpus
         Special("huntA14Open1O05CountShadow", "count = 5\ncount"),
         Special("huntA14Open1O06CountUserCallable", "count(x) = x * 2\ncount(3), 5.count"),
         Special("huntA14Open1O09OpenPrivateNotProvided", "open Box\nBox = { X = 5 }\nX"),
-    ];
-
-    // ----- Direct internal-node cases (Expr.SequenceConstruct) -----------------
-    //
-    // Expr.SequenceConstruct is an INTERNAL node: the parser never produces it
-    // (see SequenceConstructContainmentTests), and its value evaluation drops
-    // `()` leaves — unlike written parentheses, which always keep a non-spread
-    // `()` visible. These cases pin that internal behavior on both sides of
-    // the Lean/C# differential and declare, per case, whether it matches the
-    // equivalent surface program. A "differs" case becoming equal means the
-    // internal semantics leaked into surface syntax (or vice versa).
-
-    private static Expr ScNum(int n) => new Expr.Num(n);
-    private static Expr ScEmpty() => new Expr.EmptySequence(0);
-
-    // Written-group leaves are Capture nodes since the OutputBundle split
-    // (Lean-side: `.capture [...]`).
-    private static Expr ScBlock(params Expr[] outputs) => new Expr.Capture(new OutputBundle(outputs));
-
-    private static Expr Sc(params Expr[] leaves)
-        => leaves.Aggregate((left, right) => new Expr.SequenceConstruct(left, right));
-
-    private static Expr ScCall(string builtin, params Expr[] args) => new Expr.Call(
-        new Expr.Resolve(builtin),
-        args);
-
-    public static IReadOnlyList<InternalNodeCase> InternalNodeCases() =>
-    [
-        new("sc_e_1", "SequenceConstruct[(), 1] drops the () leaf and singleton-collapses",
-            () => Sc(ScEmpty(), ScNum(1)),
-            "((), 1)", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_1_e", "SequenceConstruct[1, ()] drops the () leaf and singleton-collapses",
-            () => Sc(ScNum(1), ScEmpty()),
-            "(1, ())", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_e_e", "SequenceConstruct[(), ()] drops both () leaves to the empty sequence",
-            () => Sc(ScEmpty(), ScEmpty()),
-            "((), ())", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_p12_e", "SequenceConstruct[(1,2), ()] drops () and collapses to the pair",
-            () => Sc(ScBlock(ScNum(1), ScNum(2)), ScEmpty()),
-            "((1, 2), ())", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_e_p12", "SequenceConstruct[(), (1,2)] drops () and collapses to the pair",
-            () => Sc(ScEmpty(), ScBlock(ScNum(1), ScNum(2))),
-            "((), (1, 2))", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_1_2", "SequenceConstruct[1, 2] matches written (1, 2)",
-            () => Sc(ScNum(1), ScNum(2)),
-            "(1, 2)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_p12_p34", "SequenceConstruct of two pairs preserves nested structure",
-            () => Sc(ScBlock(ScNum(1), ScNum(2)), ScBlock(ScNum(3), ScNum(4))),
-            "((1, 2), (3, 4))", InternalNodeRelation.IntentionallyEqual),
-        new("sc_spread_3", "SequenceConstruct[(1,2)*, 3] splices the spread leaf",
-            () => Sc(new Expr.SequenceSpread(ScBlock(ScNum(1), ScNum(2))), ScNum(3)),
-            "((1, 2)*, 3)", InternalNodeRelation.IntentionallyEqual),
-        // A spread leaf supplies exactly its spread items, one boundary per written
-        // star: a LONE structured item stays whole and a lone spread-produced `()`
-        // stays an item (the join drops only a NON-spread `()` leaf).
-        new("sc_spread_lone_list", "SequenceConstruct[[[7]]*, 3] keeps the lone list item whole",
-            () => Sc(new Expr.SequenceSpread(new Expr.ListLiteral([new Expr.ListLiteral([ScNum(7)])])), ScNum(3)),
-            "([[7]]*, 3)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_spread_lone_empty", "SequenceConstruct[[()]*, 3] keeps the spread-produced () item",
-            () => Sc(new Expr.SequenceSpread(new Expr.ListLiteral([ScEmpty()])), ScNum(3)),
-            "([()]*, 3)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_spread_lone_pair", "SequenceConstruct[[(1,2)]*, 3] keeps the lone pair item whole",
-            () => Sc(new Expr.SequenceSpread(new Expr.ListLiteral([new Expr.Capture([ScNum(1), ScNum(2)])])), ScNum(3)),
-            "([(1, 2)]*, 3)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_spread_stacked_lone", "SequenceConstruct[[[[7]]]**, 3] opens one boundary per written star",
-            () => Sc(new Expr.SequenceSpread(new Expr.SequenceSpread(
-                new Expr.ListLiteral([new Expr.ListLiteral([new Expr.ListLiteral([ScNum(7)])])]))), ScNum(3)),
-            "([[[7]]]**, 3)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_spread_missing_output", "SequenceConstruct[{A = 1}*, 3] fails like the spread anywhere else",
-            () => Sc(new Expr.SequenceSpread(new Expr.AlgorithmExpr(new Algorithm.User(
-                Parent: null, ParameterPatterns: [], Opens: [],
-                Properties: [new Property("A", new Algorithm.User(null, [], [], [], [ScNum(1)]))],
-                Output: []))), ScNum(3)),
-            "({A = 1}*, 3)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_count_arg", "count of the internal node observes the ()-dropped value",
-            () => ScCall("count", Sc(ScEmpty(), ScNum(1))),
-            "count(((), 1))", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_take_collection", "a SequenceConstruct collection argument binds like the grouped surface form",
-            () => ScCall("take", Sc(ScNum(1), ScNum(2), ScNum(5)), ScNum(2)),
-            "take((1, 2, 5), 2)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_take_collection_empty", "() leaf vanishes from a SequenceConstruct collection argument (written parens keep it)",
-            () => ScCall("take", Sc(ScEmpty(), ScNum(1), ScNum(2)), ScNum(2)),
-            "take(((), 1, 2), 2)", InternalNodeRelation.IntentionallyDifferent),
-        new("sc_take_block_leaf", "a nested pair inside a SequenceConstruct collection argument stays one item",
-            () => ScCall("take", Sc(ScNum(1), ScBlock(ScNum(2), ScNum(5))), ScNum(2)),
-            "take((1, (2, 5)), 2)", InternalNodeRelation.IntentionallyEqual),
-        new("sc_sum_arg", "sum of the internal node matches the grouped surface form",
-            () => ScCall("sum", Sc(ScNum(1), ScNum(2))),
-            "sum((1, 2))", InternalNodeRelation.IntentionallyEqual),
-        // Call-FUNCTION position: the internal node cannot resolve to an
-        // algorithm (structured payload "sequence construct expression",
-        // Lean-aligned — T4-3), while the surface control calls a zero-parameter
-        // property (whose body is the written pair) with one argument and therefore
-        // gets an ordinary arity error — the error KINDS intentionally differ.
-        new("sc_call_function", "SequenceConstruct in call-function position is notAnAlgorithm",
-            () => new Expr.Call(
-                Sc(ScNum(1), ScNum(2)),
-                [ScNum(3)]),
-            "X = (1, 2)\nX(3)", InternalNodeRelation.IntentionallyDifferent),
     ];
 
     /// <summary>

@@ -741,7 +741,7 @@ def countOfProperty : Stop
 
 /-- The property-style read of `X`, requested while cell zero is being evaluated and nothing is published. -/
 def readOfProperty : Stop
-  | .evalZeroArgPropertyAccessCounted _ _ binding _ _ _ request, s =>
+  | .evalZeroArgPropertyAccessCounted _ binding _ _ _ request, s =>
     binding.name == "X" && request.isRead && s.needs.size == 1 && s.zeroArgPropertyCache.isEmpty &&
       match s.needs[0]? with
       | some cell => (match cell.state with
@@ -782,20 +782,20 @@ theorem countOfProperty_spec {c : EvalCall} {s : EvalState} (h : countOfProperty
   exact ⟨md, args, ctx, ci, rfl, arity, items, need, written, size, cache⟩
 
 theorem readOfProperty_spec {c : EvalCall} {s : EvalState} (h : readOfProperty c s = true) :
-    ∃ kind owner binding alg ctx env request,
-      c = .evalZeroArgPropertyAccessCounted kind owner binding alg ctx env request ∧ binding.name = "X" ∧
+    ∃ owner binding alg ctx env request,
+      c = .evalZeroArgPropertyAccessCounted owner binding alg ctx env request ∧ binding.name = "X" ∧
       request.isRead = true ∧ s.needs.size = 1 ∧ s.zeroArgPropertyCache = [] ∧
       ∃ cell, s.needs[0]? = some cell ∧ cell.state = .evaluating := by
   unfold readOfProperty at h
   split at h <;> try contradiction
-  rename_i kind owner binding alg ctx env request
+  rename_i owner binding alg ctx env request
   simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨⟨name, read⟩, size⟩, cache⟩, evaluating⟩ := h
   split at evaluating <;> try contradiction
   rename_i cell found
   split at evaluating <;> try contradiction
   rename_i marked
-  exact ⟨kind, owner, binding, alg, ctx, env, request, rfl, name, read, size, cache, cell, found, marked⟩
+  exact ⟨owner, binding, alg, ctx, env, request, rfl, name, read, size, cache, cell, found, marked⟩
 
 theorem countAfterProperty_spec {c : EvalCall} {s : EvalState} (h : countAfterProperty c s = true) :
     ∃ md args ctx ci, c = .bindSequenceBuiltinArguments .countBuiltin md args ctx ∧ md.suffixArgs = [] ∧
@@ -819,7 +819,7 @@ theorem countAfterProperty_spec {c : EvalCall} {s : EvalState} (h : countAfterPr
 /-- A property read is covered and is no count binder. -/
 private theorem read_passes {c : EvalCall} {s : EvalState} (h : readOfProperty c s = true) :
     (firstUnchecked c s || countAfterProperty c s) = false := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := readOfProperty_spec h
+  obtain ⟨_, _, _, _, _, _, rfl, _⟩ := readOfProperty_spec h
   rfl
 
 /-- The first count binder is covered and is no property read. -/
@@ -956,8 +956,8 @@ theorem public_count_after_property (rows : RootRowInputs) :
         md.suffixArgs = [] ∧ collectSequenceCallableCallItems args = [ci] ∧ ci.need = 0 ∧
         ci.source? = some (.resolve "X") ∧ first.state.needs.size = 1 ∧ first.state.zeroArgPropertyCache = [] ∧
         bornContract.Pre first.call first.state) ∧
-      (∃ kind owner binding alg ctx env request,
-        read.call = .evalZeroArgPropertyAccessCounted kind owner binding alg ctx env request ∧
+      (∃ owner binding alg ctx env request,
+        read.call = .evalZeroArgPropertyAccessCounted owner binding alg ctx env request ∧
         binding.name = "X" ∧ request.isRead = true ∧ read.state.needs.size = 1 ∧
         read.state.zeroArgPropertyCache = [] ∧
         (∃ cell, read.state.needs[0]? = some cell ∧ cell.state = .evaluating) ∧
@@ -1044,9 +1044,9 @@ theorem public_count_after_property (rows : RootRowInputs) :
   · obtain ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache⟩ := countOfProperty_spec firstHit
     exact ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache,
       pre first (by rw [split₁]; exact List.mem_append_left _ firstBefore)⟩
-  · obtain ⟨kind, owner, binding, alg, ctx, env, request, call, name, isRead, size, cache, evaluating⟩ :=
+  · obtain ⟨owner, binding, alg, ctx, env, request, call, name, isRead, size, cache, evaluating⟩ :=
       readOfProperty_spec readFirst
-    exact ⟨kind, owner, binding, alg, ctx, env, request, call, name, isRead, size, cache, evaluating,
+    exact ⟨owner, binding, alg, ctx, env, request, call, name, isRead, size, cache, evaluating,
       pre read readEntry⟩
   · obtain ⟨md, args, ctx, ci, call, arity, items, need, source, size, cache⟩ :=
       countAfterProperty_spec secondHit

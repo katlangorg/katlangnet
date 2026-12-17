@@ -255,14 +255,14 @@ internal sealed class LeanAstEncoding
         var frames = new Stack<(object Node, int Next, int Size)>();
         frames.Push((root, 0, 1));
         var hasHost = false;
-        var joins = 0;
+        var spreads = 0;
         while (frames.TryPop(out var frame))
         {
             if (!AstStructuralPreflight.TryGetChild(frame.Node, frame.Next, out var child))
             {
                 sizes[frame.Node] = frame.Size;
                 hasHost |= frame.Node is ScopeCtx;
-                if (frame.Node is Expr.SequenceConstruct or Expr.SequenceSpread) joins++;
+                if (frame.Node is Expr.SequenceSpread) spreads++;
                 continue;
             }
             if (!sizes.TryGetValue(child, out var size))
@@ -272,8 +272,8 @@ internal sealed class LeanAstEncoding
             }
             else frames.Push((frame.Node, frame.Next + 1, Math.Min(InlineWorkLimit + 1, frame.Size + size)));
         }
-        // Join spines have zero evaluator depth and may be arbitrarily long, even without hosts.
-        return (hasHost && sizes[root] > InlineWorkLimit) || joins > EvaluationLimits.MaxSupportedAstDepth;
+        // Spread chains have zero evaluator depth inside and may be arbitrarily long, even without hosts.
+        return (hasHost && sizes[root] > InlineWorkLimit) || spreads > EvaluationLimits.MaxSupportedAstDepth;
     }
 
     public string Complete(string body) => _definitions.Count == 0 ? body : $"({string.Concat(_definitions)}{body})";
@@ -293,19 +293,17 @@ internal sealed class LeanAstEncoding
         return name;
     }
 
-    // AstWalker is recursive through internal join nodes. Match the evaluator's accepted domain
-    // with an explicit stack here too; every non-join subtree still uses the ordinary visitor.
-    private static void WalkJoinSpine(Expr root, HashSet<Expr> visited, Action<Expr> visitLeaf, Action<Expr> visitRepeated)
+    // AstWalker is recursive through spread nodes. Match the evaluator's accepted domain
+    // with a loop here too; the operand below the chain still uses the ordinary visitor.
+    private static void WalkSpreadChain(Expr.SequenceSpread root, HashSet<Expr> visited, Action<Expr> visitOperand, Action<Expr> visitRepeated)
     {
-        var pending = new Stack<Expr>();
-        pending.Push(root);
-        while (pending.TryPop(out var node))
+        Expr node = root;
+        while (node is Expr.SequenceSpread spread)
         {
-            if (node is not (Expr.SequenceConstruct or Expr.SequenceSpread)) { visitLeaf(node); continue; }
-            if (!visited.Add(node)) { visitRepeated(node); continue; }
-            if (node is Expr.SequenceConstruct join) { pending.Push(join.Right); pending.Push(join.Left); }
-            else pending.Push(((Expr.SequenceSpread)node).Operand);
+            if (!visited.Add(spread)) { visitRepeated(spread); return; }
+            node = spread.Operand;
         }
+        visitOperand(node);
     }
 
     /// <summary>
@@ -323,7 +321,7 @@ internal sealed class LeanAstEncoding
             LeanEncodingDomain.EvaluatorEvidence => AstStructuralPreflight.CheckDeferredBody(
                 root, maxDepth, new AstStructuralPreflight.DeferredAdmissionMemo(), out hasDeferredRegion),
             LeanEncodingDomain.SyntaxOnly => AstStructuralPreflight.Check(
-                root, maxDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines),
+                root, maxDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains),
             _ => throw new ArgumentOutOfRangeException(nameof(domain), domain, "Unknown Lean encoding domain."),
         };
         if (rejection is { } structuralError)
@@ -500,9 +498,9 @@ internal sealed class LeanAstEncoding
         public override void VisitExpr(Expr expression)
         {
             if (expression is Expr.AlgorithmExpr { Algorithm: Algorithm.Alias literal }) _literalAliases.Add(literal);
-            if (expression is Expr.SequenceConstruct or Expr.SequenceSpread)
+            if (expression is Expr.SequenceSpread chain)
             {
-                WalkJoinSpine(expression, _expressions, VisitExpr, _marker.VisitExpr);
+                WalkSpreadChain(chain, _expressions, VisitExpr, _marker.VisitExpr);
                 return;
             }
             if (_expressions.Add(expression)) base.VisitExpr(expression);
@@ -547,9 +545,9 @@ internal sealed class LeanAstEncoding
         }
         public override void VisitExpr(Expr expression)
         {
-            if (expression is Expr.SequenceConstruct or Expr.SequenceSpread)
+            if (expression is Expr.SequenceSpread chain)
             {
-                WalkJoinSpine(expression, _expressions, VisitExpr, static _ => { });
+                WalkSpreadChain(chain, _expressions, VisitExpr, static _ => { });
                 return;
             }
             if (_expressions.Add(expression)) base.VisitExpr(expression);
@@ -579,43 +577,35 @@ internal sealed class LeanAstEncoding
     /// position, which needs parentheses around multi-token terms.
     /// </summary>
     public string EncodeExpr(Expr expr)
-        => expr is Expr.SequenceConstruct or Expr.SequenceSpread
-            ? EncodeJoinSpine(expr)
+        => expr is Expr.SequenceSpread chain
+            ? EncodeSpreadChain(chain)
             : Term(expr, CurrentContext, "Expr", () => EncodeExprCore(expr));
 
-    private string EncodeJoinSpine(Expr root)
+    private string EncodeSpreadChain(Expr.SequenceSpread root)
     {
         var context = CurrentContext;
-        var encoded = new Dictionary<Expr, string>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<(Expr Node, bool Complete)>();
-        pending.Push((root, false));
-        while (pending.TryPop(out var frame))
+        var chain = new Stack<Expr.SequenceSpread>();
+        Expr node = root;
+        string? encoded = null;
+        while (encoded is null && node is Expr.SequenceSpread spread)
         {
-            if (encoded.ContainsKey(frame.Node)) continue;
-            if (_compact && _terms.TryGetValue(frame.Node, out var contexts) && contexts.TryGetValue(context, out var known))
+            if (_compact && _terms.TryGetValue(spread, out var contexts) && contexts.TryGetValue(context, out var known))
+                encoded = known;
+            else
             {
-                encoded[frame.Node] = known;
-                continue;
+                chain.Push(spread);
+                node = spread.Operand;
             }
-            if (frame.Node is not (Expr.SequenceConstruct or Expr.SequenceSpread))
-            {
-                encoded[frame.Node] = EncodeExpr(frame.Node);
-                continue;
-            }
-            if (!frame.Complete)
-            {
-                pending.Push((frame.Node, true));
-                if (frame.Node is Expr.SequenceConstruct join) { pending.Push((join.Right, false)); pending.Push((join.Left, false)); }
-                else pending.Push((((Expr.SequenceSpread)frame.Node).Operand, false));
-                continue;
-            }
-            static string Argument(string value) => value.StartsWith('(') ? value : $"({value})";
-            var body = frame.Node is Expr.SequenceConstruct construct
-                ? $"(.sequenceConstruct {Argument(encoded[construct.Left])} {Argument(encoded[construct.Right])})"
-                : $"(.sequenceSpread {Argument(encoded[((Expr.SequenceSpread)frame.Node).Operand])})";
-            encoded[frame.Node] = Term(frame.Node, context, "Expr", () => body);
         }
-        return encoded[root];
+
+        encoded ??= EncodeExpr(node);
+        while (chain.TryPop(out var link))
+        {
+            var body = $"(.sequenceSpread {(encoded.StartsWith('(') ? encoded : $"({encoded})")})";
+            encoded = Term(link, context, "Expr", () => body);
+        }
+
+        return encoded;
     }
 
     private string EncodeExprCore(Expr expr) => expr switch
@@ -627,7 +617,7 @@ internal sealed class LeanAstEncoding
         Expr.Num(var value) => $".num {EncodeLiteralNumber(value, _exposureLiterals)}",
         Expr.StringLiteral(var value) => $".stringLiteral {EncodeLiteralString(value, _exposureLiterals)}",
         Expr.BoolLiteral(var value) => $".boolLiteral {EncodeBool(value)}",
-        Expr.EmptySequence(var depth) => EncodeEmptySequence(depth),
+        Expr.EmptySequence => ".emptySequence",
         Expr.Resolve(var name) => $".resolve {Quote(name)}",
         Expr.Param(var name) => $".param {Quote(name)}",
         Expr.AlgorithmExpr(var algorithm) => $"(.algorithmExpr {EncodeAlgorithm(algorithm)})",
@@ -647,11 +637,6 @@ internal sealed class LeanAstEncoding
         Expr.Comparison(var first, var links) =>
             $"(.comparison {Arg(first)} [{EncodeList(links, EncodeComparisonLink)}])",
         Expr.Index(var target, var selectors) => $"(.index {Arg(target)} [{EncodeList(selectors, EncodeExpr)}])",
-        // INTERNAL node: the parser never produces it, but the internal-node
-        // differential cases hand-construct it, and their Lean text is derived
-        // from the same constructed AST the C# side observes.
-        Expr.SequenceConstruct(var left, var right) =>
-            $"(.sequenceConstruct {Arg(left)} {Arg(right)})",
         Expr.DotCall dotCall => EncodeDotCall(dotCall),
         Expr.Call(var callee, var args) => $"(.call {Arg(callee)} {EncodeBundle(args)})",
         // DELIBERATELY refused: elaboration consumes and strips Grace, and the Lean core
@@ -1147,7 +1132,6 @@ internal sealed class LeanAstEncoding
                 Expr.Binary binary => [binary.Left, binary.Right],
                 Expr.Comparison comparison => [comparison.First, .. comparison.Links.Select(static link => link.Operand)],
                 Expr.Index index => [index.Target, .. index.Selectors],
-                Expr.SequenceConstruct join => [join.Left, join.Right],
                 Expr.DotCall dot => [dot.Target, dot.EffectiveLexicalFallback, .. dot.Args ?? OutputBundle.Empty],
                 Expr.Call call => [call.Function, .. call.Args],
                 Expr.Grace grace => [grace.Inner],
@@ -1217,18 +1201,6 @@ internal sealed class LeanAstEncoding
         => exposureLiterals
             ? Quote(string.Concat(value.Select(ch => ((int)ch).ToString("X4", CultureInfo.InvariantCulture))))
             : Quote(value);
-
-    private static string EncodeEmptySequence(int depth)
-    {
-        if (depth < 0)
-        {
-            throw new NotSupportedException(
-                $"{nameof(LeanAstEncoder)} cannot encode EmptySequence depth {depth}; " +
-                "the Lean field is Nat, so a negative host-built value has no faithful constructor spelling.");
-        }
-
-        return $"(.emptySequence {depth})";
-    }
 
     /// <summary>
     /// Lean string-literal spelling for names and string values. Backslash and

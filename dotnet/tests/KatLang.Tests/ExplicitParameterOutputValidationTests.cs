@@ -245,7 +245,7 @@ public class ExplicitParameterOutputValidationTests
         Expr Program(params Expr[] outputRows) => new Expr.AlgorithmExpr(new Algorithm.User(
             null, [], [], [new Property("G", zeroCaptureWithOutput)], [.. outputRows]));
 
-        var matched = Evaluator.RunFlat(Program(CallG(new Expr.EmptySequence(0))));
+        var matched = Evaluator.RunFlat(Program(CallG(new Expr.EmptySequence())));
         Assert.False(matched.IsError);
         Assert.Equal([7m], matched.Value);
 

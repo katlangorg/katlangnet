@@ -585,8 +585,7 @@ public sealed class LoopConditionFirstTests
 
     /// <summary>
     /// Representative public non-spread expression kinds, host-built where the parser cannot write them
-    /// (<see cref="Expr.SequenceConstruct"/>, a capture of a lone spread, a value block). A row is a
-    /// value boundary (Q-26): its counted emission is <see cref="Result.ValueCount"/>, so a two-item
+    /// (a capture of a lone spread, a value block). A row is a value boundary (Q-26): its counted emission is <see cref="Result.ValueCount"/>, so a two-item
     /// value is ONE item — the flag is the whole sequence, a TypeMismatch on both strategies.
     /// </summary>
     public static TheoryData<string> HostBuiltContinuationRows() =>
@@ -597,14 +596,13 @@ public sealed class LoopConditionFirstTests
         Expr Five() => new Expr.Num(5);
         Expr True() => new Expr.BoolLiteral(true);
         Expr P() => new Expr.Resolve("P");
-        yield return ("sequence construct", new Expr.SequenceConstruct(Five(), True()));
-        yield return ("sequence construct with a spread leaf", new Expr.SequenceConstruct(new Expr.SequenceSpread(P()), True()));
         yield return ("property", P());
         yield return ("member", new Expr.DotCall(new Expr.Resolve("O"), "P"));
         yield return ("call", new Expr.Call(new Expr.Resolve("G"), new OutputBundle([new Expr.Param("x")])));
         yield return ("call of a spread argument", new Expr.Call(new Expr.Resolve("Id"), new OutputBundle([new Expr.SequenceSpread(P())])));
         yield return ("value block", new Expr.AlgorithmExpr(HostAlgorithm([], [], Five(), True())));
         yield return ("capture", new Expr.Capture(new OutputBundle([Five(), True()])));
+        yield return ("capture with a spread row", new Expr.Capture(new OutputBundle([new Expr.SequenceSpread(P()), True()])));
         yield return ("capture of a lone spread", new Expr.Capture(new OutputBundle([new Expr.SequenceSpread(P())])));
         yield return ("selection", new Expr.Index(P(), new OutputBundle([new Expr.Num(0), new Expr.Num(1)])));
         yield return ("if", new Expr.Call(new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.@if)), new OutputBundle([True(), P(), P()])));
@@ -638,10 +636,10 @@ public sealed class LoopConditionFirstTests
     [Fact]
     public void HostBuiltContinuationRow_ThatSuppliesOneBoolean_RunsPlannedWithoutHandover()
     {
-        // The reachable host-built shape: a join whose `()` leaf contributes nothing is the one
-        // Boolean item, read by the planned loop's ordinary one-item path in every round.
-        var row = new Expr.SequenceConstruct(new Expr.EmptySequence(0),
-            new Expr.Comparison(new Expr.Param("x"), [new ComparisonLink(ComparisonOp.Lt, new Expr.Num(3))]));
+        // `(()*, x < 3)`: the spread of `()` supplies nothing, so the group is the one Boolean item,
+        // read by the planned loop's ordinary one-item path in every round.
+        var row = new Expr.Capture([new Expr.SequenceSpread(new Expr.EmptySequence()),
+            new Expr.Comparison(new Expr.Param("x"), [new ComparisonLink(ComparisonOp.Lt, new Expr.Num(3))])]);
         var program = HostBuiltWhile(row);
         var generic = Evaluator.RunCountedObserved(program, enableOptimizations: false);
         var loops = new LoopOptimizationDiagnostics();

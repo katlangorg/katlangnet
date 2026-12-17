@@ -166,7 +166,7 @@ def sequenceBoundaryLawFilterCommaRangeSourcePreservesBoundary : Bool :=
 def sequenceBoundaryLawFilterSequenceSpreadRangeSourceExpands : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("IsEven", isEvenAlg63)] [
     .call (resolve "filter") [
-      sequenceItems [sequenceSpread (.call (resolve "range") [.num 3, .num 6]), .num 8],
+      .capture [sequenceSpread (.call (resolve "range") [.num 3, .num 6]), .num 8],
       .resolve "IsEven"
     ]
   ])) with
@@ -234,7 +234,7 @@ def sequenceBoundaryLawFilterSequenceSpreadNamedSourceExpands : Bool :=
     ("Data", alg [] [] [] [.num 3, .num 4, .num 5, .num 6])
   ] [
     .call (resolve "filter") [
-      sequenceItems [sequenceSpread (.resolve "Data"), .num 8],
+      .capture [sequenceSpread (.resolve "Data"), .num 8],
       .resolve "IsEven"
     ]
   ])) with
@@ -271,7 +271,7 @@ def keepPairPatternAlg68 : Algorithm :=
   ]
 
 def test68 : Bool :=
-  let pairs := sequenceItems [
+  let pairs := .capture [
     .capture [.num 1, .num 10],
     .capture [.num 2, .num 20],
     .capture [.num 3, .num 30],
@@ -469,7 +469,7 @@ def addItemCountAlg80c : Algorithm :=
 -- A literal `()` body: its ordinary call result `()` is an ordinary accumulator
 -- value (HO-03, Q-25), as `take(x, 0)`'s exact list `[]` is.
 def reduceEmptyAlg81 : Algorithm :=
-  alg ["x", "acc"] [] [] [.emptySequence 0]
+  alg ["x", "acc"] [] [] [.emptySequence]
 
 def reduceMultiAlg82 : Algorithm :=
   alg ["x", "acc"] [] [] [.param "acc", .param "x"]
@@ -623,7 +623,7 @@ def test80 : Bool :=
 -- Test 81: sequenceValue collection elements are passed to the step as whole values
 def test81 : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("TakeValue", reduceSequenceValueItemAlg79)] [
-    .call (resolve "reduce") [sequenceItems [
+    .call (resolve "reduce") [.capture [
       .capture [.num 1, .num 10],
       .capture [.num 2, .num 20],
       .capture [.num 3, .num 30]],
@@ -699,7 +699,7 @@ def test84a : Bool :=
 def test84b : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Add", addAlg76)] [
     .call (resolve "reduce") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .resolve "Add"
     ]
   ])) with
@@ -713,7 +713,7 @@ def test84b : Bool :=
 -- the fixed signature and reports the ordinary three-versus-two arity error.
 def test84c : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [
-    sequenceItems [.num 1, .num 2, .num 3]
+    .capture [.num 1, .num 2, .num 3]
   ])] [
     .dotCall (resolve "Values") "reduce" (some [.num 0])
   ])) with
@@ -777,7 +777,7 @@ def pairWithSquareAlg90 : Algorithm :=
 -- A literal `()` body: its ordinary call result `()` is ONE mapped element
 -- (HO-03, Q-25), as `take(x, 0)`'s exact list `[]` is.
 def mapEmptyAlg91 : Algorithm :=
-  alg ["x"] [] [] [.emptySequence 0]
+  alg ["x"] [] [] [.emptySequence]
 
 def mapMultiAlg92 : Algorithm :=
   alg ["x"] [] [] [
@@ -889,7 +889,7 @@ def takePairValuePatternAlg89 : Algorithm :=
   ]
 
 def test89 : Bool :=
-  let pairs := sequenceItems [
+  let pairs := .capture [
     .capture [.num 1, .num 10],
     .capture [.num 2, .num 20],
     .capture [.num 3, .num 30]]
@@ -1020,11 +1020,11 @@ def s3CallbackValues : List KatLang.Expr := [
   .num 7,
   .stringLiteral "s",
   .boolLiteral true,
-  .emptySequence 0,
+  .emptySequence,
   .capture [.num 1, .num 2],
   .capture [.num 1, .num 2, .num 3],
   .capture [.capture [.num 1, .num 2], .num 3],
-  .capture [.emptySequence 0, .num 1],
+  .capture [.emptySequence, .num 1],
   .capture [.num 7, .num 7],
   .listLiteral [],
   .listLiteral [.num 5],
@@ -1216,9 +1216,9 @@ def s3EmptyCollectionVersusEmptyItem : Bool :=
     runResult (.algorithmExpr (algPrivate [] [] [("P", callee)] [output]))
   (match run failing (.call (resolve "map") [.listLiteral [], .resolve "P"]) with
    | .ok (.listValue []) => true | _ => false) &&
-  (match run (s3PatternAlg collector ["xs"]) (.call (resolve "map") [.listLiteral [.emptySequence 0], .resolve "P"]) with
+  (match run (s3PatternAlg collector ["xs"]) (.call (resolve "map") [.listLiteral [.emptySequence], .resolve "P"]) with
    | .ok (.listValue [.listValue [.listValue []]]) => true | _ => false) &&
-  (match run (s3PatternAlg collector ["xs"]) (.call (resolve "P") [.emptySequence 0]) with
+  (match run (s3PatternAlg collector ["xs"]) (.call (resolve "P") [.emptySequence]) with
    | .ok (.listValue [.listValue []]) => true | _ => false)
 
 #guard s3EmptyCollectionVersusEmptyItem

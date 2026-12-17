@@ -2376,6 +2376,6 @@ public static partial class Evaluator
     /// </summary>
     internal static bool ProgramMayCaptureCalls(Expr expr)
         => AstStructuralPreflight.CheckAdmittedProgram(
-                expr, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts) is not null
+                expr, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts) is not null
             || facts.MayCaptureCalls;
 }

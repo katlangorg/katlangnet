@@ -733,16 +733,15 @@ public static class HostParentDifferentialCorpus
                 OpenedTwo(Scope(null, dynamic, unused), Call("G", N(1)),
                     Scope(null, dynamic, unused), Call("G", N(2))), "P", "Large");
             Expr spreadSpine = N(1);
-            Expr joinSpine = N(1);
             for (var i = 0; i <= EvaluationLimits.MaxSupportedAstDepth; i++)
-            {
                 spreadSpine = new Expr.SequenceSpread(spreadSpine);
-                joinSpine = new Expr.SequenceConstruct(joinSpine, new Expr.EmptySequence(0));
-            }
             Case("HP-10h", "an evaluator-accepted spread spine beyond recursive depth uses iterative compact printing",
                 OpenedThrough(Scope(null, Prop("P", Body(spreadSpine))), [R("P")]), "P");
-            Case("HP-10i", "an evaluator-accepted join spine preserves the non-spread empty-leaf rule",
-                OpenedThrough(Scope(null, Prop("P", Body(joinSpine))), [R("P")]), "P");
+            Case("HP-10i", "a host property's written group keeps a () item whole, and the spread ()* supplies no item",
+                OpenedThrough(Scope(null,
+                    Prop("P", Body(new Expr.Capture([new Expr.EmptySequence(), N(1)]))),
+                    Prop("Q", Body(new Expr.Capture([new Expr.SequenceSpread(new Expr.EmptySequence()), N(1)])))),
+                    [R("P"), R("Q")]), "P", "Q");
         }
 
         // HP-11: host-built static aliases and alias chains resolve in their DECLARING namespace.
@@ -2050,10 +2049,9 @@ public static class HostParentDifferentialCorpus
                 new Expr.Unary(UnaryOp.Minus, R("Y")) { Span = At(line) },
                 new Expr.Capture(new OutputBundle([N(1), Str("two")])),
                 Compare(R("X"), ComparisonOp.Le, R("Y")),
-                new Expr.EmptySequence(1),
+                new Expr.EmptySequence() { Span = At(line) },
                 new Expr.BoolLiteral(true),
                 Add(X("x"), N(1)),
-                new Expr.SequenceConstruct(R("X"), R("Y")),
                 Block(new Algorithm.Builtin(BuiltinId.tick)),
                 new Expr.SequenceSpread(R("X")) { SpreadMarkerSpan = At(line) });
 
@@ -2090,7 +2088,7 @@ public static class HostParentDifferentialCorpus
             Case("HP-36o", "name kinds: the name X and the parameter reference X (refused)", Pair(R("X"), X("X")), "A", "B");
             Case("HP-36p", "literal kinds: 1 and true (refused)", Pair(N(1), new Expr.BoolLiteral(true)), "A", "B");
             Case("HP-36q", "string values: \"a\" and \"b\" (refused)", Pair(Str("a"), Str("b")), "A", "B");
-            Case("HP-36r", "empty sequence depth: () and (()) (refused)", Pair(new Expr.EmptySequence(0), new Expr.EmptySequence(1)), "A", "B");
+            Case("HP-36r", "the empty sequence () and the empty list [] (refused)", Pair(new Expr.EmptySequence(), ListOf()), "A", "B");
             Case("HP-36s", "spread: X* and X (refused)", Pair(new Expr.SequenceSpread(R("X")), R("X")), "A", "B");
             // Zero ticks: the two targets are one written target, so admission goes on to the semantic validation walk,
             // which refuses E(x) with no output (explicitParamsRequireOutput) before anything evaluates. The tick builtin is
@@ -2108,6 +2106,8 @@ public static class HostParentDifferentialCorpus
                 Pair(MemberOr(1), MemberOr(1), Both()), "A", "B");
             Case("HP-36v", "a number in a static target: the literal fallbacks 1 and 2 are two targets (refused)",
                 Pair(MemberOr(1), MemberOr(2)), "A", "B");
+            Case("HP-36w", "control of HP-36r: () and (()) parse to empty sequences that differ only in their spans, one written target (E is reported)",
+                Pair(new Expr.EmptySequence() { Span = At(2) }, new Expr.EmptySequence() { Span = new(new SourcePosition(3, 1), new SourcePosition(3, 5)) }), "A", "B");
         }
 
         // HP-37 (FWD-03): ONE DECLARATION, ONE WRITTEN DECLARATION: AN ALIAS'S KIND, OPENS AND OWN DECLARATIONS. Two

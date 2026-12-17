@@ -84,7 +84,7 @@ public class SemanticExplorerTests
 
         // Redundant wrappers erased: (1), (()), ((1)), ([1]).
         Assert.Equal(".algorithmExpr (alg [] [] [] [.num 1])", cases["root__p1"].LeanProgram);
-        Assert.Equal(".algorithmExpr (alg [] [] [] [(.emptySequence 0)])", cases["root__ppe"].LeanProgram);
+        Assert.Equal(".algorithmExpr (alg [] [] [] [.emptySequence])", cases["root__ppe"].LeanProgram);
         Assert.Equal(".algorithmExpr (alg [] [] [] [.num 1])", cases["root__pp1"].LeanProgram);
         Assert.Equal(".algorithmExpr (alg [] [] [] [(.listLiteral [.num 1])])", cases["root__pl1"].LeanProgram);
 
@@ -140,58 +140,7 @@ public class SemanticExplorerTests
             CheckValueFamily(valueId, findings);
         }
 
-        CheckInternalNodeCases(findings);
-
         return findings;
-    }
-
-    /// <summary>
-    /// InternalNodeSurfaceHazard: every direct internal-node case (currently
-    /// Expr.SequenceConstruct) is compared against its surface counterpart.
-    /// Cases declared IntentionallyDifferent must stay different — if they
-    /// become equal, either the parser started routing surface syntax through
-    /// the internal node or the internal semantics changed; both require
-    /// review. Cases declared IntentionallyEqual must stay equal.
-    /// </summary>
-    private static void CheckInternalNodeCases(List<Finding> findings)
-    {
-        foreach (var internalCase in SemanticExplorerCorpus.InternalNodeCases())
-        {
-            ExplorerObservation internalObs;
-            try
-            {
-                internalObs = SemanticExplorerHarness.ObserveAst(internalCase.Id, internalCase.RootOutput());
-            }
-            catch (Exception ex)
-            {
-                findings.Add(new Finding("InternalNodeSurfaceHazard", $"internal__{internalCase.Id}",
-                    $"internal-node evaluation threw {ex.GetType().Name}: {ex.Message}"));
-                continue;
-            }
-
-            var surfaceObs = SemanticExplorerHarness.Observe(
-                $"internal__{internalCase.Id}@surface", internalCase.SurfaceCounterpart);
-
-            var equal = internalObs.Outcome == surfaceObs.Outcome
-                && internalObs.Raw == surfaceObs.Raw
-                && internalObs.Emitted == surfaceObs.Emitted
-                && internalObs.ErrorCategory == surfaceObs.ErrorCategory;
-
-            if (internalCase.Relation == InternalNodeRelation.IntentionallyEqual && !equal)
-            {
-                findings.Add(new Finding("InternalNodeSurfaceHazard", $"internal__{internalCase.Id}",
-                    $"expected internal node to MATCH surface '{internalCase.SurfaceCounterpart}' " +
-                    $"but observed {internalObs.Neutral} vs {surfaceObs.Neutral}"));
-            }
-            else if (internalCase.Relation == InternalNodeRelation.IntentionallyDifferent && equal)
-            {
-                findings.Add(new Finding("InternalNodeSurfaceHazard", $"internal__{internalCase.Id}",
-                    $"internal Expr.SequenceConstruct semantics and surface '{internalCase.SurfaceCounterpart}' " +
-                    $"now agree on {internalObs.Neutral}; they are intentionally different " +
-                    "(the internal node drops () leaves; written parentheses never do) — " +
-                    "surface syntax may have started routing through the internal node"));
-            }
-        }
     }
 
     private static void CheckDisplayRoundTrip(ExplorerObservation observation, List<Finding> findings)
@@ -641,7 +590,6 @@ public class SemanticExplorerTests
                 leanExcludedParseLevel = allCases.Count(c => c.LeanProgram is null),
                 leanExclusionReasons = allCases.Where(c => c.LeanExclusionReason is not null)
                     .ToDictionary(c => c.Id, c => c.LeanExclusionReason),
-                internalNodeCases = SemanticExplorerCorpus.InternalNodeCases().Count,
             },
             findingCount = findings.Count,
             findings = findings.Select(f => new
@@ -658,30 +606,6 @@ public class SemanticExplorerTests
                 outcome = o.Outcome,
                 neutral = o.Neutral,
                 display = o.Display,
-            }),
-            internalNodeCases = SemanticExplorerCorpus.InternalNodeCases().Select(c =>
-            {
-                string internalNeutral;
-                try
-                {
-                    internalNeutral = SemanticExplorerHarness.ObserveAst(c.Id, c.RootOutput()).Neutral;
-                }
-                catch (Exception ex)
-                {
-                    internalNeutral = "exception " + ex.GetType().Name;
-                }
-
-                return new
-                {
-                    id = "internal__" + c.Id,
-                    description = c.Description,
-                    node = "Expr.SequenceConstruct",
-                    internalNeutral,
-                    surfaceCounterpart = c.SurfaceCounterpart,
-                    surfaceNeutral = SemanticExplorerHarness
-                        .Observe("internal__" + c.Id + "@surface", c.SurfaceCounterpart).Neutral,
-                    relation = c.Relation.ToString(),
-                };
             }),
         };
 

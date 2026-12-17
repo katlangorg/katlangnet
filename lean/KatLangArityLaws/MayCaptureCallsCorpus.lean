@@ -24,14 +24,13 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5210
-- guarded: 4968 (847 may capture calls, 4121 cannot)
+- corpus programs: 5198
+- guarded: 4956 (847 may capture calls, 4109 cannot)
 - excluded: 242
   language-spec: 1005 programs, 793 guarded (149 may capture calls), 172 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
-  explorer: 2821 programs, 2805 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
-  explorer-internal: 19 programs, 19 guarded (0 may capture calls)
+  explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
-  host-parent: 470 programs, 470 guarded (166 may capture calls)
+  host-parent: 471 programs, 471 guarded (166 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 0 with a local-only member, 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls), 36 with a local-only member
   consulted-level-reentry: 100 programs, 98 guarded (0 may capture calls), 98 with a local-only member, 2 excluded: invalid front-end programs (Lean has no surface front end)
@@ -43,8 +42,8 @@ deferred region); a hand-authored Lean program.
 Each list of SOURCE programs also states in how many of its programs C# published a local-only
 member (`…WithLocalOnlyMember`, counted here from the published metadata of the same trees).
 `ExposureJudgmentCorpus.lean` (Q-59) requires the exposure judgment's controls to change exactly
-that many programs of the list. The host-built lists (explorer-internal, host-parent) are
-outside that judgment and state no count.
+that many programs of the list. The host-parent list contains host-built trees outside
+that judgment and states no count.
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"
@@ -3916,6 +3915,12 @@ def languageSpecProgramsWithLocalOnlyMember : Nat := 172
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__propBodyEmptySlot == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__rootEmptySlots == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__seqOfSpreadEmpty == false
+#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__seqSpreadLoneList == false
+#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__seqSpreadStackedLoneList == false
+#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__seqSpreadMissingOutput == false
+#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__sharedEntryOpenedNameFirst == false
+#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__sharedEntryMemberPathFirst == false
+#guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__sharedEntryExplicitCallBetweenReads == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__indexPairInSeq == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__indexEmptyItemRoot == false
 #guard Expr.mayCaptureCalls SemanticExplorerCases.case_special__indexCapturedEq == false
@@ -6725,6 +6730,12 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__propBodyEmptySlot,
   SemanticExplorerCases.case_special__rootEmptySlots,
   SemanticExplorerCases.case_special__seqOfSpreadEmpty,
+  SemanticExplorerCases.case_special__seqSpreadLoneList,
+  SemanticExplorerCases.case_special__seqSpreadStackedLoneList,
+  SemanticExplorerCases.case_special__seqSpreadMissingOutput,
+  SemanticExplorerCases.case_special__sharedEntryOpenedNameFirst,
+  SemanticExplorerCases.case_special__sharedEntryMemberPathFirst,
+  SemanticExplorerCases.case_special__sharedEntryExplicitCallBetweenReads,
   SemanticExplorerCases.case_special__indexPairInSeq,
   SemanticExplorerCases.case_special__indexEmptyItemRoot,
   SemanticExplorerCases.case_special__indexCapturedEq,
@@ -7270,59 +7281,11 @@ def explorerPrograms : List Expr := [
   SemanticExplorerCases.case_special__huntA14Open1O06CountUserCallable,
   SemanticExplorerCases.case_special__huntA14Open1O09OpenPrivateNotProvided
 ]
-#guard explorerPrograms.length == 2805
+#guard explorerPrograms.length == 2811
 #guard (explorerPrograms.filter Expr.mayCaptureCalls).length == 131
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def explorerProgramsWithLocalOnlyMember : Nat := 64
-
-/-! ## explorer-internal -/
-
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_e_1 == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_1_e == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_e_e == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_p12_e == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_e_p12 == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_1_2 == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_p12_p34 == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_spread_3 == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_spread_lone_list == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_spread_lone_empty == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_spread_lone_pair == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_spread_stacked_lone == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_spread_missing_output == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_count_arg == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_take_collection == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_take_collection_empty == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_take_block_leaf == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_sum_arg == false
-#guard Expr.mayCaptureCalls SemanticExplorerCases.case_internal__sc_call_function == false
-
-/-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
-    expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
-def explorerInternalPrograms : List Expr := [
-  SemanticExplorerCases.case_internal__sc_e_1,
-  SemanticExplorerCases.case_internal__sc_1_e,
-  SemanticExplorerCases.case_internal__sc_e_e,
-  SemanticExplorerCases.case_internal__sc_p12_e,
-  SemanticExplorerCases.case_internal__sc_e_p12,
-  SemanticExplorerCases.case_internal__sc_1_2,
-  SemanticExplorerCases.case_internal__sc_p12_p34,
-  SemanticExplorerCases.case_internal__sc_spread_3,
-  SemanticExplorerCases.case_internal__sc_spread_lone_list,
-  SemanticExplorerCases.case_internal__sc_spread_lone_empty,
-  SemanticExplorerCases.case_internal__sc_spread_lone_pair,
-  SemanticExplorerCases.case_internal__sc_spread_stacked_lone,
-  SemanticExplorerCases.case_internal__sc_spread_missing_output,
-  SemanticExplorerCases.case_internal__sc_count_arg,
-  SemanticExplorerCases.case_internal__sc_take_collection,
-  SemanticExplorerCases.case_internal__sc_take_collection_empty,
-  SemanticExplorerCases.case_internal__sc_take_block_leaf,
-  SemanticExplorerCases.case_internal__sc_sum_arg,
-  SemanticExplorerCases.case_internal__sc_call_function
-]
-#guard explorerInternalPrograms.length == 19
-#guard (explorerInternalPrograms.filter Expr.mayCaptureCalls).length == 0
 
 /-! ## generated -/
 
@@ -9186,6 +9149,7 @@ def generatedProgramsWithLocalOnlyMember : Nat := 44
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_36t == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_36u == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_36v == false
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_36w == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_37a == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_37b == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_37c == false
@@ -9660,6 +9624,7 @@ def hostParentPrograms : List Expr := [
   HostParentDifferential.hp_36t,
   HostParentDifferential.hp_36u,
   HostParentDifferential.hp_36v,
+  HostParentDifferential.hp_36w,
   HostParentDifferential.hp_37a,
   HostParentDifferential.hp_37b,
   HostParentDifferential.hp_37c,
@@ -9754,7 +9719,7 @@ def hostParentPrograms : List Expr := [
   HostParentDifferential.hp_43z,
   HostParentDifferential.hp_43aa
 ]
-#guard hostParentPrograms.length == 470
+#guard hostParentPrograms.length == 471
 #guard (hostParentPrograms.filter Expr.mayCaptureCalls).length == 166
 
 /-! ## modules -/
@@ -10088,5 +10053,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4968 gate guards over 5210 corpus programs.
+-- 4956 gate guards over 5198 corpus programs.
 end KatLang.MayCaptureCallsCorpus

@@ -36,8 +36,7 @@ internal sealed record DotCallElaborationViolation(Expr Expression, string Descr
 /// that no ordering annotation itself survives elaboration.</para>
 ///
 /// <para>Enforcement follows the repository's guarded-by-tests pattern for
-/// producer invariants (like the parser's sequence-construct containment):
-/// the front end upholds the contract by construction — the parser stores
+/// producer invariants: the front end upholds the contract by construction — the parser stores
 /// <c>Resolve(Name)</c> (temporarily wrapped in Grace for <c>.~name</c>) and
 /// <see cref="ParameterDetector"/> owns the
 /// <c>null → Resolve(Name)</c> normalization and the Param rewrite — and

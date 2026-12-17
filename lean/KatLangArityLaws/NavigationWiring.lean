@@ -242,12 +242,11 @@ mutual
     | .stringLiteral _ => true
     | .boolLiteral _ => true
     | .resolve _ => true
-    | .emptySequence _ => true
+    | .emptySequence => true
     | .unary _ e => noActExpr e
     | .binary _ a b => noActExpr a && noActExpr b
     | .comparison first links => noActExpr first && noActLinks links
     | .index a selectors => noActExpr a && noActExprs selectors
-    | .sequenceConstruct a b => noActExpr a && noActExpr b
     | .sequenceSpread e => noActExpr e
     | .listLiteral items => noActExprs items
     | .capture rows => noActExprs rows
@@ -449,7 +448,7 @@ theorem identifyNoAct : ∀ k, IdentifyNoAct k := by
       | stringLiteral t => rw [identifyPropertyExpr]; exact Post.pure _ rfl
       | boolLiteral b => rw [identifyPropertyExpr]; exact Post.pure _ rfl
       | resolve n => rw [identifyPropertyExpr]; exact Post.pure _ rfl
-      | emptySequence n => rw [identifyPropertyExpr]; exact Post.pure _ rfl
+      | emptySequence => rw [identifyPropertyExpr]; exact Post.pure _ rfl
       | unary op e =>
         simp only [Expr.unary.sizeOf_spec] at hsz
         rw [identifyPropertyExpr]
@@ -468,11 +467,6 @@ theorem identifyNoAct : ∀ k, IdentifyNoAct k := by
         simp only [Expr.index.sizeOf_spec] at hsz
         rw [identifyPropertyExpr]
         exact Post.bind (ihE a (by omega)) (fun ra ha => Post.bind (exprs bs (by omega)) (fun rb hb =>
-          Post.pure _ (by simp only [noActExpr, Bool.and_eq_true]; exact ⟨ha, hb⟩)))
-      | sequenceConstruct a b =>
-        simp only [Expr.sequenceConstruct.sizeOf_spec] at hsz
-        rw [identifyPropertyExpr]
-        exact Post.bind (ihE a (by omega)) (fun ra ha => Post.bind (ihE b (by omega)) (fun rb hb =>
           Post.pure _ (by simp only [noActExpr, Bool.and_eq_true]; exact ⟨ha, hb⟩)))
       | sequenceSpread e =>
         simp only [Expr.sequenceSpread.sizeOf_spec] at hsz

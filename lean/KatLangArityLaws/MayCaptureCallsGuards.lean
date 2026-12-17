@@ -96,7 +96,6 @@ def loopRow : Expr := .call (.resolve "repeat") [.num 1, .num 2]
 #guard Expr.mayCaptureCalls (.listLiteral [.num 1, loopRow])
 #guard Expr.mayCaptureCalls (.capture [.num 1, loopRow])
 #guard Expr.mayCaptureCalls (.sequenceSpread loopRow)
-#guard Expr.mayCaptureCalls (.sequenceConstruct (.num 1) loopRow)
 #guard Expr.mayCaptureCalls (.unary .minus loopRow)
 #guard Expr.mayCaptureCalls (.binary .add (.num 1) loopRow)
 

@@ -1047,17 +1047,18 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     /// seven grouped-collector cases of this decision), and the
     /// witness row keeps its 48 programs while nine reads change their source — six that the removed by-shape supply took
     /// from the caller's own collector are unavailable and three come from the enclosing binding (own 12 to 3, captured 0
-    /// to 3, unavailable 12 to 18). The ledger's FD "Coverage baseline" records both old rows. Every other row was
-    /// observed unchanged.
+    /// to 3, unavailable 12 to 18). The explorer row is the observed row of 2026-12-17, with six added specials (2,821
+    /// programs, fingerprint <c>14ba50b5792e5f5e</c> before). The ledger's FD "Coverage baseline" records the old rows.
+    /// Every other row was observed unchanged.
     /// To update a row, rerun <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>, whose message prints each failing
     /// corpus's observed row, confirm the loss with <c>scripts/recount-front-end-decisions.py</c> on the regenerated
     /// artifact, and record the revision, the old and new rows and the reason in the ledger in the same change.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, CoverageRow> CoverageBaseline = new Dictionary<string, CoverageRow>(StringComparer.Ordinal)
     {
-        [FrontEndDecisionCorpus.ExplorerCorpus] = new(Programs: 2821, Fingerprint: "14ba50b5792e5f5e", Guarded: 2814, NameOccurrences: 8817,
-            ParameterVerdicts: 3287, OpenHeads: 42, ParameterOpenHeads: 0, Families: 57, UnnameableFamilies: 5, ForwardedLevels: 70,
-            PromotionsOverChain: 4729, PromotionsOverTree: 34, PromotedNames: 199, ResolvedThroughOpen: 15, AmbiguousProbes: 3,
+        [FrontEndDecisionCorpus.ExplorerCorpus] = new(Programs: 2827, Fingerprint: "a7bab4acd3821715", Guarded: 2820, NameOccurrences: 8834,
+            ParameterVerdicts: 3287, OpenHeads: 44, ParameterOpenHeads: 0, Families: 57, UnnameableFamilies: 5, ForwardedLevels: 70,
+            PromotionsOverChain: 4731, PromotionsOverTree: 42, PromotedNames: 199, ResolvedThroughOpen: 17, AmbiguousProbes: 3,
             ControlledPrograms: 4, AnsweringControlProbes: 7,
             ForwardingOwn: 65, ForwardingCaptured: 2, ForwardingForwarded: 176, ForwardingUnavailable: 2, UnavailableFromBareForwarding: 0,
             CollisionLevels: 121, ConflictingLevels: 0, ValidityChains: 187, ShownValue: 6, ReportedValue: 0, ShownCallable: 251,

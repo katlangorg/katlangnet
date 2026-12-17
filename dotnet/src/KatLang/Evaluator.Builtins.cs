@@ -9,7 +9,7 @@ using KatLang.Optimizations.Sequences;
 namespace KatLang;
 
 /// <summary>
-/// Builtins: collection materialization budget, value-boundary re-counting, the zero-argument property cache, sequence join/spread evaluation, sequence-builtin argument binding, the collection builtins, and resolved builtin dispatch (the "Collection materialization budget" section).
+/// Builtins: collection materialization budget, value-boundary re-counting, the zero-argument property cache, spread evaluation, sequence-builtin argument binding, the collection builtins, and resolved builtin dispatch (the "Collection materialization budget" section).
 /// Part of the <see cref="Evaluator"/> partial class; the central state, lookup and open resolution,
 /// the built-in prelude, and the run entry points remain in <c>Evaluator.cs</c>.
 /// </summary>
@@ -32,15 +32,15 @@ public static partial class Evaluator
     /// (<see cref="AdmitTransient"/>). Every item supply a written expression list or row loop
     /// forms carries one: call and selection supplies (<see cref="FormNeedSupply"/>,
     /// <see cref="FormSelectionSupply"/>), list literal slots, output-row and written-group slot
-    /// accumulators, loop step rows (generic and planned), and internal sequence joins.
+    /// accumulators, and loop step rows (generic and planned).
     ///
     /// <para>Once a supply containing a spread passes the per-collection ceiling, the
     /// supply OVERFLOWS: nothing more is retained, but formation continues COUNT-ONLY through
     /// every remaining slot exactly as it would have run — later spreads are still evaluated in
     /// written order, with their effects, failures, and reservations — so the bound changes no
     /// outcome except the one that needed the oversized supply. At the end of formation an
-    /// overflowed supply is refused: a supply that becomes a persistent collection (list, capture,
-    /// join) by that collection's own reservation over <see cref="Total"/> — exactly the error the
+    /// overflowed supply is refused: a supply that becomes a persistent collection (list or
+    /// capture) by that collection's own reservation over <see cref="Total"/> — exactly the error the
     /// unbounded supply reached — and a supply that is bound or selected from by
     /// <see cref="RefuseTransientSupply"/>.</para>
     /// </summary>
@@ -49,7 +49,7 @@ public static partial class Evaluator
         /// <summary>Every item the supply holds or, once overflowed, would hold.</summary>
         internal long Total;
 
-        /// <summary>The supply opens a spread, a multi-item row, or an internal join.</summary>
+        /// <summary>The supply opens a spread or a multi-item row.</summary>
         internal bool HasExpansion;
 
         /// <summary>The expanded supply passed the ceiling: formation continues count-only.</summary>
@@ -62,8 +62,7 @@ public static partial class Evaluator
     /// supply overflowed (now or earlier) and the slot is only counted. Once an explicit spread
     /// contributes (<paramref name="expansion"/>), the WHOLE destination, including written prefix
     /// and suffix slots, is bounded by <see cref="EvaluationBudget.AdmitsTransientExpansion"/>.
-    /// A purely written supply remains source-bounded; internal joins opt in for every leaf
-    /// because a shared AST can unfold beyond its node count. Moves no materialization counter.
+    /// A purely written supply remains source-bounded. Moves no materialization counter.
     /// </summary>
     internal static bool AdmitTransient(EvaluationBudget budget, ref TransientSupply supply, int count, bool expansion)
     {
@@ -751,87 +750,6 @@ public static partial class Evaluator
     {
         if (AdmitTransient(budget, ref supply, 1, expansion: false))
             into.Add(slot);
-    }
-
-    // Stream occurrences: a shared host AST can have exponentially more leaves than nodes.
-    // The traversal stack holds only the pending right branches, never a flattened leaf list.
-    private static IEnumerable<Expr> SequenceConstructLeaves(Expr expr)
-    {
-        var stack = new Stack<Expr>();
-        stack.Push(expr);
-
-        while (stack.Count != 0)
-        {
-            var current = stack.Pop();
-            if (current is Expr.SequenceConstruct(var left, var right))
-            {
-                stack.Push(right);
-                stack.Push(left);
-                continue;
-            }
-
-            yield return current;
-        }
-    }
-
-    /// <summary>
-    /// Evaluate the INTERNAL <see cref="Expr.SequenceConstruct"/> join node as
-    /// one sequence value. Join semantics, not written-parentheses semantics:
-    /// a non-spread leaf whose value is <c>()</c> contributes NO item (an
-    /// empty join contribution), a spread leaf contributes exactly the items the
-    /// spread expression supplies — read back like a spread output row
-    /// (<see cref="EvalCounted"/> + <see cref="AddCountedTopLevelValues"/>), one
-    /// boundary per written star, never reopened, a spread-produced <c>()</c>
-    /// item included — and the items are combined with the shallow
-    /// <see cref="CombineOutputSlots"/> (Lean normalizes; the two agree on the
-    /// canonical items evaluation produces). Written parentheses parse to
-    /// <see cref="Expr.Capture"/> and always keep a non-spread <c>()</c> item
-    /// visible — surface syntax must never route through this node
-    /// (enforced by <c>SequenceConstructContainmentTests</c>).
-    /// Lean: <c>evalSequenceConstructCounted</c>; plain evaluation is this
-    /// function's value projection on both sides.
-    /// </summary>
-    private static EvalResult<CountedResult> EvalSequenceConstructCounted(
-        Expr expr,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        var leaves = SequenceConstructLeaves(expr);
-        var items = new List<Result>();
-        // Internal joins expand AST occurrences, including plain leaves of a shared DAG.
-        // They have no written-slot source bound, so every contributed item is admitted.
-        TransientSupply bound = new() { HasExpansion = true };
-
-        foreach (var leaf in leaves)
-        {
-            if (leaf is Expr.SequenceSpread)
-            {
-                // A spread leaf supplies exactly the spread EXPRESSION's items, read
-                // back like a spread output row: one boundary per written star, never
-                // reopened. Lean: the `.sequenceSpread` arm of evalSequenceConstructCounted.
-                var spreadR = EvalCounted(leaf, ctx, valEnv);
-                // A leaf is a SUBORDINATE computation of the join (Q-36).
-                if (spreadR.IsError) return NestMissingOutput(spreadR.Error);
-
-                AddCountedTopLevelValuesBounded(items, spreadR.Value, ctx.Budget, ref bound, expansion: true);
-                continue;
-            }
-
-            var valueR = Eval(leaf, ctx, valEnv);
-            if (valueR.IsError) return NestMissingOutput(valueR.Error);
-
-            if (valueR.Value.ValueCount() != 0)
-                AddSlotBounded(items, valueR.Value, ctx.Budget, ref bound);
-        }
-
-        // SEC-01: an overflowed join was formed count-only; its reservation refuses the full size.
-        if ((bound.Overflowed ? ReserveCollection(ctx, bound.Total) : ReserveSequenceCapture(ctx, items.Count)) is { } sequenceLimitError)
-            return sequenceLimitError;
-
-        var value = CombineOutputSlots(items);
-        return EvalResult<CountedResult>.Ok(new CountedResult(
-            value,
-            value.ValueCount()));
     }
 
     private static EvalError SpreadMissingOutput(SourceSpan? span)

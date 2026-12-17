@@ -524,8 +524,7 @@ theorem bnd_staticAliasPath_head : ∀ {e head : Expr} {steps : List Ident}, BEx
   | .binary _ _ _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
   | .comparison _ _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
   | .index _ _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
-  | .sequenceConstruct _ _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
-  | .emptySequence _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
+  | .emptySequence, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
   | .sequenceSpread _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
   | .listLiteral _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
   | .algorithmExpr _, _, _, _, h => by rw [Expr.staticAliasPath?.eq_def] at h; cases h
@@ -668,8 +667,7 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
   | .binary _ _ _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
   | .comparison _ _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
   | .index _ _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
-  | .sequenceConstruct _ _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
-  | .emptySequence _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
+  | .emptySequence, _ => by unfold resolveAlgForOpen; exact okPost_throw _
   | .sequenceSpread _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
   | .listLiteral _, _ => by unfold resolveAlgForOpen; exact okPost_throw _
   | .call _ _, _ => by unfold resolveAlgForOpen; exact okPost_throw _

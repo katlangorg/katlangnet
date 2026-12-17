@@ -8,12 +8,12 @@ namespace KatLang.Evaluation;
 /// RULE for the body that joins the program, then THE DUPLICATE NAME RULE.
 ///
 /// <para><b>Why.</b> A run admits its program with the evaluator-weighted preflight
-/// (<see cref="AstConsumerProfile.EvaluatorIterativeJoinSpines"/> at the run's effective
+/// (<see cref="AstConsumerProfile.EvaluatorIterativeSpreadChains"/> at the run's effective
 /// <see cref="EvaluationLimits.MaxAstDepth"/>) before evaluating anything, but a deferred region's
 /// modules are unknown then: the walk sees only the placeholder. Materialization gates the loaded
 /// body with the FRONT END's ceilings (<see cref="AstConsumerProfile.FullyRecursive"/>, judged
 /// against the loader's unweighted traversal depth) — protection for elaboration, not for the
-/// evaluator, which charges dot-call links and join re-entries more and may run under a lower
+/// evaluator, which charges dot-call links and spread re-entries more and may run under a lower
 /// configured limit. So every materialized body is admitted here, by the run that consumes it,
 /// before the evaluator descends into it.</para>
 ///
@@ -107,7 +107,7 @@ internal sealed class DeferredBodyAdmission(
     FrontEndTraversalObservations? observations = null,
     CancellationToken cancellationToken = default)
 {
-    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeJoinSpines;
+    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeSpreadChains;
 
     private readonly Lock _gate = new();
     private Dictionary<DeferredModuleRegion, int>? _prefixes;

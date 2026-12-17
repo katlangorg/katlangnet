@@ -314,7 +314,7 @@ theorem navSettled_of_navRuns : ∀ (target : Expr) (ctx : EvalCtx) (s t : EvalS
       (structSettled_of_navRuns _ ctx t₁ t owner hs (by omega))
   | .dotMember _ _ _ (some _), _, _, _, _, h, _, _, _ => by cases h
   | .num _, _, _, _, _, h, _, _, _ => by cases h
-  | .emptySequence _, _, _, _, _, h, _, _, _ => by cases h
+  | .emptySequence, _, _, _, _, h, _, _, _ => by cases h
   | .listLiteral _, _, _, _, _, h, _, _, _ => by cases h
   | .unary _ _, _, _, _, _, h, _, _, _ => by cases h
   | .binary _ _ _, _, _, _, _, h, _, _, _ => by cases h
@@ -323,7 +323,6 @@ theorem navSettled_of_navRuns : ∀ (target : Expr) (ctx : EvalCtx) (s t : EvalS
   | .call _ _, _, _, _, _, h, _, _, _ => by cases h
   | .stringLiteral _, _, _, _, _, h, _, _, _ => by cases h
   | .boolLiteral _, _, _, _, _, h, _, _, _ => by cases h
-  | .sequenceConstruct _ _, _, _, _, _, h, _, _, _ => by cases h
   | .sequenceSpread _, _, _, _, _, h, _, _, _ => by cases h
   | .capture _, _, _, _, _, h, _, _, _ => by cases h
 

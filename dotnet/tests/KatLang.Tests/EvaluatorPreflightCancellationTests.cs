@@ -21,7 +21,7 @@ public sealed class EvaluatorPreflightCancellationTests
 {
     private const int Block = AstStructuralPreflight.CancellationCheckpointEdges;
     private const int Limit = EvaluationLimits.MaxSupportedAstDepth;
-    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeJoinSpines;
+    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeSpreadChains;
 
     /// <summary>
     /// A host-built program of <paramref name="owners"/> owners, each holding its OWN <paramref name="width"/>-wide

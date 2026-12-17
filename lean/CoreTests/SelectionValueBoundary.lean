@@ -60,7 +60,7 @@ def selectionReduceItemAlg : Algorithm :=
     (`().Coll` is `[()]`, `[].Coll` is `[[]]`), and both spread to nothing
     (`()*.Coll` and `[]*.Coll` are `[]`). -/
 def selectionTable : List (KatLang.Expr × Result × Result) :=
-  [ (.emptySequence 0,
+  [ (.emptySequence,
       .listValue [.sequenceValue []],
       .listValue []),
     (.num 1,
@@ -81,7 +81,7 @@ def selectionTable : List (KatLang.Expr × Result × Result) :=
     (.listLiteral [.num 1, .num 2],
       .listValue [.listValue [.atom 1, .atom 2]],
       .listValue [.atom 1, .atom 2]),
-    (.listLiteral [.emptySequence 0],
+    (.listLiteral [.emptySequence],
       .listValue [.listValue [.sequenceValue []]],
       .listValue [.sequenceValue []]),
     (.listLiteral [.capture [.num 1, .num 2]],
@@ -93,7 +93,7 @@ def selectionTable : List (KatLang.Expr × Result × Result) :=
     (.capture [.listLiteral [.num 1, .num 2], .num 3],
       .listValue [.sequenceValue [.listValue [.atom 1, .atom 2], .atom 3]],
       .listValue [.listValue [.atom 1, .atom 2], .atom 3]),
-    (.capture [.emptySequence 0, .num 3],
+    (.capture [.emptySequence, .num 3],
       .listValue [.sequenceValue [.sequenceValue [], .atom 3]],
       .listValue [.sequenceValue [], .atom 3]) ]
 
@@ -312,10 +312,10 @@ def callbackItemIsASelectedValueWithTheSameBoundary : Bool :=
 -- exact list item.
 def emptySelectedThroughAnyRouteIsPlainEmpty : Bool :=
   let props := [("Coll", selectionCollAlg),
-                ("A", alg [] [] [] [.capture [.emptySequence 0, .num 1]]),
-                ("B", alg [] [] [] [.capture [.num 1, .emptySequence 0]]),
-                ("E", alg [] [] [] [.emptySequence 0]),
-                ("Fz", alg ["x"] [] [] [.emptySequence 0]),
+                ("A", alg [] [] [] [.capture [.emptySequence, .num 1]]),
+                ("B", alg [] [] [] [.capture [.num 1, .emptySequence]]),
+                ("E", alg [] [] [] [.emptySequence]),
+                ("Fz", alg ["x"] [] [] [.emptySequence]),
                 ("L", alg [] [] [] [.capture [.listLiteral [], .num 1]])]
   let run (out : KatLang.Expr) := runResult (.algorithmExpr (algPrivate [] [] props [out]))
   let coll (receiver : KatLang.Expr) := run (.dotCall receiver "Coll" none)
@@ -327,23 +327,23 @@ def emptySelectedThroughAnyRouteIsPlainEmpty : Bool :=
     coll (.call (resolve "last") [resolve "B"]),
     coll (resolve "E"),
     coll (.call (resolve "Fz") [.num 1]),
-    coll (.call (resolve "if") [.boolLiteral true, .emptySequence 0, .num 1]),
-    coll (.emptySequence 0),
+    coll (.call (resolve "if") [.boolLiteral true, .emptySequence, .num 1]),
+    coll .emptySequence,
     written (.index (resolve "A") [.num 0]),
     written (.call (resolve "first") [resolve "A"]),
     written (resolve "E"),
     written (.call (resolve "Fz") [.num 1]),
-    written (.emptySequence 0) ].all (resultIs (.listValue [.sequenceValue []])) &&
+    written .emptySequence ].all (resultIs (.listValue [.sequenceValue []])) &&
   [ beside (.index (resolve "A") [.num 0]),
     beside (.call (resolve "first") [resolve "A"]),
     beside (resolve "E"),
     beside (.call (resolve "Fz") [.num 1]),
-    beside (.call (resolve "if") [.boolLiteral true, .emptySequence 0, .num 1]),
-    beside (.emptySequence 0) ].all (resultIs (.listValue [.sequenceValue [], .atom 1])) &&
+    beside (.call (resolve "if") [.boolLiteral true, .emptySequence, .num 1]),
+    beside .emptySequence ].all (resultIs (.listValue [.sequenceValue [], .atom 1])) &&
   [ written (.sequenceSpread (.index (resolve "A") [.num 0])),
     written (.sequenceSpread (.call (resolve "first") [resolve "A"])),
     written (.sequenceSpread (resolve "E")),
-    written (.sequenceSpread (.emptySequence 0)),
+    written (.sequenceSpread .emptySequence),
     coll (.sequenceSpread (.index (resolve "A") [.num 0])),
     coll (.sequenceSpread (resolve "E")),
     written (.sequenceSpread (.index (resolve "L") [.num 0])) ].all (resultIs (.listValue [])) &&
@@ -360,20 +360,20 @@ def firstLastCollections : List KatLang.Expr :=
     .num 7,
     .stringLiteral "text",
     .boolLiteral true,
-    .capture [.emptySequence 0, .num 1],
-    .capture [.num 1, .emptySequence 0],
-    .capture [.emptySequence 0, .emptySequence 0],
+    .capture [.emptySequence, .num 1],
+    .capture [.num 1, .emptySequence],
+    .capture [.emptySequence, .emptySequence],
     .capture [.capture [.num 1, .num 2], .num 3],
     .capture [.num 3, .capture [.num 1, .num 2]],
     .capture [.listLiteral [], .num 1],
     .capture [.num 1, .listLiteral []],
     .capture [.listLiteral [.num 1, .num 2], .num 3],
-    .capture [.listLiteral [.emptySequence 0], .listLiteral [.capture [.num 1, .num 2]]],
+    .capture [.listLiteral [.emptySequence], .listLiteral [.capture [.num 1, .num 2]]],
     .listLiteral [.num 1, .num 2],
     .listLiteral [.listLiteral []],
     .listLiteral [.capture [.num 1, .num 2], .capture [.num 3, .num 4]],
-    .listLiteral [.emptySequence 0],
-    .capture [.capture [.num 1, .num 2], .emptySequence 0, .listLiteral [.num 3]] ]
+    .listLiteral [.emptySequence],
+    .capture [.capture [.num 1, .num 2], .emptySequence, .listLiteral [.num 3]] ]
 
 def firstIsSelectionAtZeroAndLastIsSelectionAtCountMinusOne : Bool :=
   firstLastCollections.all fun collection =>
@@ -400,7 +400,7 @@ def firstIsSelectionAtZeroAndLastIsSelectionAtCountMinusOne : Bool :=
 -- the one missing-position rejection, `badIndex` (SEQ-04, Q-27) — the
 -- selection laws hold for every target, errors included.
 def selectionFromAnEmptyCollectionFailsInEveryForm : Bool :=
-  [KatLang.Expr.emptySequence 0, .listLiteral []].all fun target =>
+  [KatLang.Expr.emptySequence, .listLiteral []].all fun target =>
     let props := [("A", alg [] [] [] [target])]
     let run (out : KatLang.Expr) := runResult (.algorithmExpr (algPrivate [] [] props [out]))
     (match run (.call (resolve "first") [resolve "A"]) with
@@ -443,7 +443,7 @@ def selectionCountBeforeRootDecoration : Bool :=
     selectors.all fun selection =>
       sameOutcome (runRawCountedProgram selection) (runRawCountedProgram selected) &&
       (match runRawCountedProgram selection with
-       | .ok (_, count) => count == (match selected with | .emptySequence _ => 0 | _ => 1)
+       | .ok (_, count) => count == (match selected with | .emptySequence => 0 | _ => 1)
        | _ => false)
 
 #guard selectionCountBeforeRootDecoration

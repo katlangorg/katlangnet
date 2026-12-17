@@ -117,8 +117,6 @@ internal sealed class StaticInputGraph
                 break;
             case Expr.Binary(_, var left, var right):
                 yield return new(left); yield return new(right); break;
-            case Expr.SequenceConstruct(var left, var right):
-                yield return new(left); yield return new(right); break;
             case Expr.Unary(_, var operand): yield return new(operand); break;
             case Expr.SequenceSpread(var operand): yield return new(operand); break;
             case Expr.Grace(var operand, _): yield return new(operand); break;

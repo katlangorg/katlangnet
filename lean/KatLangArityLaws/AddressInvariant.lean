@@ -38,7 +38,7 @@ Every address here is a NEED-HEAP address. Out of domain (never bounded by the h
 `PlanRoute`, CALLABLE outcomes, every `Algorithm` / `ScopeCtx` / `Expr`
 / `PropDef` / `Error` (none carries a `Result`), `ScopeCtx.activation` (a lexical-activation
 index), binding contexts, declaration identities, cache keys and their `reprStr` text,
-`Expr.emptySequence` depth and arity counts. No acyclicity, termination or first-writer law is
+arity counts. No acyclicity, termination or first-writer law is
 claimed. The incomplete outcome `EvalOutcome.incomplete` is treated like every other outcome; the
 fuel core's normalized incomplete state is handled only through `Completes` / `completedPart` /
 `production_incomplete_state` (`sound_transfer`, `production_sound`).
@@ -815,7 +815,7 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .evalAlgOutputCountedCore _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalZeroArgumentDemandOutputCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalArgumentValueCounted arg => fun h => RAV h arg
-  | .evalZeroArgPropertyAccessCounted _ _ _ _ ctx env _ => fun h => ValidCtx h ctx ∧ VEV h env
+  | .evalZeroArgPropertyAccessCounted _ _ _ ctx env _ => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalConditionalCallbackCallCounted _ args ctx env _ => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
   | .evalUserCallbackCallCounted _ args ctx env => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
   | .evalResolvedCallbackCallCounted _ args ctx env _ => fun h => CRLV h args ∧ ValidCtx h ctx ∧ VEV h env
@@ -847,7 +847,6 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .evalSequenceSpreadCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalSupplySpread _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalListLiteralCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
-  | .evalSequenceConstructCounted _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalUnaryCounted _ _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalBinaryCounted _ _ _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
   | .evalComparisonCounted _ _ ctx env => fun h => ValidCtx h ctx ∧ VEV h env
@@ -931,7 +930,6 @@ def CallPost : (c : EvalCall) → c.Ret → Array NeedCell → Prop
   | .evalSequenceSpreadCounted .., r, h => CRV h r
   | .evalSupplySpread .., x, h => SupplyV h x
   | .evalListLiteralCounted .., r, h => CRV h r
-  | .evalSequenceConstructCounted .., r, h => CRV h r
   | .evalUnaryCounted .., r, h => CRV h r
   | .evalBinaryCounted .., r, h => CRV h r
   | .evalComparisonCounted .., r, h => CRV h r

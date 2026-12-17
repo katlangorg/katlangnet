@@ -16,9 +16,9 @@ def variadicCollectAlg : Algorithm :=
 def normalCollectAlg : Algorithm :=
   alg ["list"] [] [] [.param "list"]
 
--- Internal sequence `(10, 20, 30)*`: spread over the constructed sequence value.
+-- `(10, 20, 30)*`: a spread over the written sequence value.
 def sequenceSpread1230 : KatLang.Expr :=
-  sequenceSpread (.sequenceConstruct (.sequenceConstruct (.num 10) (.num 20)) (.num 30))
+  sequenceSpread (.capture [.num 10, .num 20, .num 30])
 
 def variadicSimpleRoot : Algorithm :=
   algPrivate [] [] [
@@ -364,10 +364,7 @@ def variadicScaleMatchesBuiltinMap : Bool :=
     ("Scale", variadicScaleAlg)
   ] [
     sequenceSpread
-      (.sequenceConstruct
-        (.dotCall (sequenceSpread (resolve "Arg"))
-          "Scale" (some [.num 10]))
-        builtinMap)
+      (.capture [.dotCall (sequenceSpread (resolve "Arg")) "Scale" (some [.num 10]), builtinMap])
   ])) with
   | EvalOutcome.ok (.sequenceValue [scaled, mapped]) =>
       scaled == mapped && scaled == .listValue [.atom 10, .atom 20, .atom 30]
@@ -572,7 +569,7 @@ def sequenceValueCollectingWithSuffixInsideSequenceValueBindsWithinOneSlot : Boo
 def sequenceValueCollectingWithSuffixInsideSequenceValueRequiresSuffixValue : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValueCollectingWithSuffixInsideSequenceValueAlg)] [
     .call (resolve "F") [
-      .emptySequence 0,
+      .emptySequence,
       .num 4
     ]
   ])) with
@@ -636,7 +633,7 @@ def sequenceValuePatternEmptySequenceSiblingItemIsPreserved : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValuePairFirstAlg)] [
     .call (resolve "F") [
       .capture [
-        .emptySequence 0,
+        .emptySequence,
         .num 6
       ]
     ]
@@ -653,7 +650,7 @@ def sequenceValuePatternEmptySequenceSiblingItemIsPreserved : Bool :=
     no scalar is a one-item structure). -/
 def sequenceValuePatternSpreadOfEmptyStillContributesNoItems : Bool :=
   (match runFlat (.algorithmExpr (algPrivate [] [] [
-    ("E", alg [] [] [] [.emptySequence 0]),
+    ("E", alg [] [] [] [.emptySequence]),
     ("F", sequenceValueCollectingCountAlg)
   ] [
     .call (resolve "F") [
@@ -667,7 +664,7 @@ def sequenceValuePatternSpreadOfEmptyStillContributesNoItems : Bool :=
   | EvalOutcome.ok [2] => true
   | _ => false) &&
   (match runFlat (.algorithmExpr (algPrivate [] [] [
-    ("E", alg [] [] [] [.emptySequence 0]),
+    ("E", alg [] [] [] [.emptySequence]),
     ("F", sequenceValueCollectingCountAlg)
   ] [
     .call (resolve "F") [
@@ -1036,7 +1033,7 @@ def sequenceValuePatternOpensTheValueOfSpreadCapturesAndBlocks : Bool :=
 def sequenceValuePatternTwoEmptySiblingItemsBindPositionally : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("F", sequenceValuePairFirstAlg)] [
     .call (resolve "F") [
-      .capture [.emptySequence 0, .emptySequence 0]
+      .capture [.emptySequence, .emptySequence]
     ]
   ])) with
   | EvalOutcome.ok (.sequenceValue []) => true
@@ -1066,7 +1063,7 @@ def nestedParameterPatternHasNoScalarFallback : Bool :=
     | _ => false
   (match call (.listLiteral [.capture [.num 1, .num 2]]) with
    | .ok (.listValue [.atom 1, .atom 2]) => true | _ => false) &&
-  (match call (.listLiteral [.emptySequence 0]) with
+  (match call (.listLiteral [.emptySequence]) with
    | .ok (.listValue []) => true | _ => false) &&
   wrongKind (.num 7) && wrongKind (.boolLiteral true) && wrongKind (.stringLiteral "s") &&
   wrongKind (.capture [.num 1, .num 2]) &&
@@ -1142,7 +1139,6 @@ def sequenceValueCollectingLoopStepSpreadGrowsHistoryFlat : Bool :=
 -- Same shape as `sequenceValueCollectingLoopStepSpreadGrowsHistoryFlat`: the first output
 -- slot is the sequence-value pair `(history*, current)` — a written group whose comma rows are
 -- `history*` (sequence-spread) and `current` — so it is one next-state slot.
--- (Contrast a spread over `sequenceConstruct history current`, which is a different shape.)
 def sequenceValueCollectingLoopStepWithSuffixInsideSequenceValuePreservesStateShape : Bool :=
   let step := algWithParameterPatterns [
     .sequenceValue [
@@ -1458,14 +1454,12 @@ def loopBoundaryVariadicIdentityAlg : Algorithm :=
 
 def loopBoundarySequenceValueHistoryStepAlg : Algorithm :=
   alg ["history"] [] [] [
-    .capture [
-      .sequenceConstruct (sequenceSpread (.param "history")) loopVariadicNextExpr
-    ]
+    .capture [sequenceSpread (.param "history"), loopVariadicNextExpr]
   ]
 
 def loopBoundarySpreadHistoryStepAlg : Algorithm :=
-  alg ["history"] [] [] [
-    .sequenceConstruct (sequenceSpread (.param "history")) loopVariadicNextExpr
+  algWithParameters [{ name := "history", kind := .collecting }] [] [] [
+    sequenceSpread (.param "history"), loopVariadicNextExpr
   ]
 
 def loopInitialManyExplicitArgsCreateManySlots : Bool :=
@@ -1538,12 +1532,14 @@ def loopInitialSequenceValueHistorySlotCanBePreservedAcrossRepeat : Bool :=
 
 #guard loopInitialSequenceValueHistorySlotCanBePreservedAcrossRepeat
 
+-- Source `Step(*history) = history*, atoms(history).last + 1`: the spread row and the plain row are
+-- separate next-state slots, which the next step collects.
 def loopInitialSpreadStepOutputStillBecomesNextStateSlots : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [
     ("Step", loopBoundarySpreadHistoryStepAlg),
     ("List", alg [] [] [] [.num 1, .num 2, .num 4])
   ] [
-    .dotCall (.call (resolve "Step") [resolve "List"]) "repeat" (some [.num 2])
+    .dotCall (.call (resolve "Step") [sequenceSpread (resolve "List")]) "repeat" (some [.num 2])
   ])) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 5, .atom 6]) => true
   | _ => false
@@ -1713,7 +1709,7 @@ def sequenceValueDeconstructionCallbackOnScalarBindsLikeCall : Bool :=
   let program (output : KatLang.Expr) :=
     .algorithmExpr (algPrivate [] [] [("F", deconstructSequenceValueFirstTailListAlg)] [output])
   (match runResult (program (.call (resolve "map") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .resolve "F"
     ])) with
    | EvalOutcome.error err => innermostIsAnyTypeMismatch err
@@ -1743,8 +1739,8 @@ def sequenceValueDeconstructionCallbackOnScalarBindsLikeCall : Bool :=
 -- sequenceValueDeconstructionCallbackOnScalarBindsLikeCall above).
 def deconstructionRowsAlg : Algorithm :=
   alg [] [] [] [
-    sequenceItems [.num 1, .num 2, .num 3],
-    sequenceItems [.num 4, .num 5, .num 6]
+    .capture [.num 1, .num 2, .num 3],
+    .capture [.num 4, .num 5, .num 6]
   ]
 
 def deconstructStructuredSumAlg : Algorithm :=

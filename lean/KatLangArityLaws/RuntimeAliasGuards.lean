@@ -198,7 +198,7 @@ def namespaceOpened : Algorithm := algPrivate ["n"] []
 
 -- The ordinary output boundary retains visible empty values and nested sequences.
 def terminalEmptyDecls : List (Ident × Algorithm) := terminalDecls.map fun (name, body) =>
-  (name, if name == "Z4" then alg [] [] [] [.emptySequence 0] else body)
+  (name, if name == "Z4" then alg [] [] [] [.emptySequence] else body)
 #guard valueIs (runRA terminalEmptyDecls [.listLiteral [callN "AT4" [], .resolve "AT4", callN "AT4" []]])
   (.listValue [.sequenceValue [], .sequenceValue [], .sequenceValue []])
 #guard cellsOf (heapRA terminalEmptyDecls [callN "AT4" [], .resolve "AT4", callN "AT4" []]) terminalCapture == 1

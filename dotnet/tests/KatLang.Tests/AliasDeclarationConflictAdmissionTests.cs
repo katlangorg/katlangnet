@@ -191,7 +191,8 @@ public sealed class AliasDeclarationConflictAdmissionTests
             ("literal kind", N(1), new Expr.StringLiteral("1")),
             ("string", new Expr.StringLiteral("a"), new Expr.StringLiteral("b")),
             ("boolean", new Expr.BoolLiteral(true), new Expr.BoolLiteral(false)),
-            ("empty sequence depth", new Expr.EmptySequence(0), new Expr.EmptySequence(1)),
+            ("empty sequence against capture", new Expr.EmptySequence(), new Expr.Capture([])),
+            ("empty sequence against list", new Expr.EmptySequence(), new Expr.ListLiteral([])),
             ("unary operator", new Expr.Unary(UnaryOp.Minus, N(1)), new Expr.Unary(UnaryOp.Not, N(1))),
             ("unary operand", new Expr.Unary(UnaryOp.Minus, N(1)), new Expr.Unary(UnaryOp.Minus, N(2))),
             ("binary operator", new Expr.Binary(BinaryOp.Add, N(1), N(2)), new Expr.Binary(BinaryOp.Sub, N(1), N(2))),
@@ -204,8 +205,6 @@ public sealed class AliasDeclarationConflictAdmissionTests
             ("index selector", new Expr.Index(R("X"), [N(0)]), new Expr.Index(R("X"), [N(1)])),
             ("index target", new Expr.Index(R("X"), [N(0)]), new Expr.Index(R("Y"), [N(0)])),
             ("index selector count", new Expr.Index(R("X"), [N(0)]), new Expr.Index(R("X"), [N(0), N(1)])),
-            ("join left", new Expr.SequenceConstruct(N(1), N(2)), new Expr.SequenceConstruct(N(3), N(2))),
-            ("join right", new Expr.SequenceConstruct(N(1), N(2)), new Expr.SequenceConstruct(N(1), N(3))),
             ("spread against operand", new Expr.SequenceSpread(R("X")), R("X")),
             ("spread operand", new Expr.SequenceSpread(R("X")), new Expr.SequenceSpread(R("Y"))),
             ("list against capture", new Expr.ListLiteral([N(1), N(2)]), new Expr.Capture([N(1), N(2)])),
@@ -263,7 +262,6 @@ public sealed class AliasDeclarationConflictAdmissionTests
                 new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count)), true),
             ("builtin id", new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count)),
                 new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.sum)), false),
-            ("negative depth", new Expr.EmptySequence(-1), new Expr.EmptySequence(-1), true),
             ("invalid unary tag", new Expr.Unary(UnaryOp.Minus, new Expr.Num(1)),
                 new Expr.Unary((UnaryOp)(-1), new Expr.Num(1)), false),
             ("lone surrogate", new Expr.StringLiteral("\uD800"), new Expr.StringLiteral("\uD801"), false),
@@ -449,7 +447,7 @@ public sealed class AliasDeclarationConflictAdmissionTests
         static bool Agree(Expr program)
         {
             Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, EvaluationLimits.MaxSupportedAstDepth,
-                AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+                AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
             return facts.DeclarationsAgree;
         }
 

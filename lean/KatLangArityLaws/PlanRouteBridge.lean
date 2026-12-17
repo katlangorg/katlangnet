@@ -1304,8 +1304,7 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
     | .binary op e₁ e₂ => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
     | .comparison e l => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
     | .index e l => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
-    | .sequenceConstruct e₁ e₂ => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
-    | .emptySequence d => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
+    | .emptySequence => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
     | .sequenceSpread e => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
     | .listLiteral l => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
     | .capture rows => exact (hvalue _ (by nofun) (by nofun) (by nofun) hprobe').elim
@@ -1345,8 +1344,7 @@ theorem headParam_none_of_not_paramHeaded : ∀ (target : Expr), target.isParamH
   | .binary _ _ _, _ => rfl
   | .comparison _ _, _ => rfl
   | .index _ _, _ => rfl
-  | .sequenceConstruct _ _, _ => rfl
-  | .emptySequence _, _ => rfl
+  | .emptySequence, _ => rfl
   | .sequenceSpread _, _ => rfl
   | .listLiteral _, _ => rfl
   | .resolve _, _ => rfl

@@ -491,13 +491,6 @@ private theorem listRestrict (rec : EvalRec) :
   induction elements generalizing acc <;> unfold EvalBody.evalListLiteralCounted.collect <;>
     first | rfl | (simp only [*]; rfl)
 
-private theorem sequenceRestrict (rec : EvalRec) :
-    EvalBody.evalSequenceConstructCounted.loop (restrictCalls rec) =
-      EvalBody.evalSequenceConstructCounted.loop rec := by
-  funext ctx env leaves items
-  induction leaves generalizing items <;> unfold EvalBody.evalSequenceConstructCounted.loop <;>
-    first | rfl | (simp only [*]; rfl)
-
 private theorem controlRestrict (rec : EvalRec) :
     EvalBody.bindSequenceBuiltinArguments.prepareControls (restrictCalls rec) =
       EvalBody.bindSequenceBuiltinArguments.prepareControls rec := by
@@ -552,7 +545,6 @@ private theorem evalStep_restrict (rec : EvalRec) (c : EvalCall) (hc : callbackS
   case evalOutputRowsPreparedCore => simp only [evalStep, EvalBody.evalOutputRowsPreparedCore, rowsRestrict]
   case evalExplicitSequenceValueRowSlots => simp only [evalStep, EvalBody.evalExplicitSequenceValueRowSlots, slotsRestrict]
   case evalListLiteralCounted => simp only [evalStep, EvalBody.evalListLiteralCounted, listRestrict]
-  case evalSequenceConstructCounted => simp only [evalStep, EvalBody.evalSequenceConstructCounted, sequenceRestrict]
   case evalMapCounted => simp only [evalStep, EvalBody.evalMapCounted, mapRestrict]
   case evalFilterCounted => simp only [evalStep, EvalBody.evalFilterCounted, filterRestrict]
   case bindSequenceBuiltinArguments =>

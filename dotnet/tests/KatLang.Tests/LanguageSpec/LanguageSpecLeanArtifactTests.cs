@@ -107,8 +107,6 @@ public class LanguageSpecArtifactsTests
             - other shared cases outside the Lean model (each carries an explicit reason in the corpus): {csharpOnly}
             - Lean-guarded cases: {leanGuarded.Count}
             - probe observations (checked by surface runners): {cases.Sum(c => c.Probes.Count)}
-            - internal-node cases live in the semantic-explorer corpus, not here: see
-              lean/SemanticExplorerCases.lean
             - {CachePilotCase.PartitionLine(cachePilot, leanGuarded.Count)};
               each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
               C# runner requires the same entries of C#

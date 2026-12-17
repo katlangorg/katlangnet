@@ -274,11 +274,11 @@ theorem evalZeroArgumentDemandOutputCounted_at (a : Algorithm) (ctx : EvalCtx) (
   delta At.EvalBody.evalZeroArgumentDemandOutputCounted; cs_tac
 
 set_option maxHeartbeats 4000000 in
-theorem evalZeroArgPropertyAccessCounted_at (kind : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem evalZeroArgPropertyAccessCounted_at (owner : Algorithm)
     (binding : PropDef) (resolved : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
-    (hpre : CallPreC (.evalZeroArgPropertyAccessCounted kind owner binding resolved ctx env request)) :
-    CSound (At.EvalBody.evalZeroArgPropertyAccessCounted view rec kind owner binding resolved ctx env request)
-      (CallPostC (.evalZeroArgPropertyAccessCounted kind owner binding resolved ctx env request)) := by
+    (hpre : CallPreC (.evalZeroArgPropertyAccessCounted owner binding resolved ctx env request)) :
+    CSound (At.EvalBody.evalZeroArgPropertyAccessCounted view rec owner binding resolved ctx env request)
+      (CallPostC (.evalZeroArgPropertyAccessCounted owner binding resolved ctx env request)) := by
   delta At.EvalBody.evalZeroArgPropertyAccessCounted; cs_tac
 
 theorem bindSequenceBuiltinArguments_at (b : Builtin) (metadata : SequenceBuiltinMetadata)
@@ -346,7 +346,7 @@ theorem evalStep_at : RecCanon (At.evalStep view rec) := by
   case evalZeroArgumentDemandOutputCounted =>
     exact evalZeroArgumentDemandOutputCounted_at hview hrec _ _ _ hpre
   case evalZeroArgPropertyAccessCounted =>
-    exact evalZeroArgPropertyAccessCounted_at hview hrec _ _ _ _ _ _ _ hpre
+    exact evalZeroArgPropertyAccessCounted_at hview hrec _ _ _ _ _ _ hpre
   case bindSequenceBuiltinArguments => exact bindSequenceBuiltinArguments_at hview hrec _ _ _ _
   case evalFilterCounted => exact evalFilterCounted_at hview hrec _ _ _ _ _ hpre
   case applyBuiltinCounted => exact applyBuiltinCounted_at hview hrec _ _ _ _ hpre

@@ -1368,7 +1368,7 @@ internal sealed class EvaluationBudget
     }
 
     /// <summary>
-    /// The largest admitted total count of an expanded supply (including an internal join)
+    /// The largest admitted total count of an expanded supply
     /// (<see cref="AdmitsTransientExpansion"/>). Diagnostics and tests only (SEC-01 allocation
     /// evidence): never above <see cref="MaxCollectionItems"/>. Kept on the budget deliberately
     /// (SEC-01-FU measurement): the field fills existing object padding, so moving it to test-only
@@ -1380,7 +1380,7 @@ internal sealed class EvaluationBudget
     /// Whether an expanded TRANSIENT item supply may retain <paramref name="expanded"/>
     /// total items (SEC-01): a call's effective argument supply, a postfix selection's
     /// selector supply, a loop step's row supply, and the slot accumulators of list literals,
-    /// output captures, written groups and sequence joins. Callers ask BEFORE appending, copying,
+    /// output captures and written groups. Callers ask BEFORE appending, copying,
     /// or creating the items. The whole destination counts, including written prefix and suffix
     /// slots, so expansion cannot retain a supply larger than one collection may hold.
     ///
@@ -1389,8 +1389,6 @@ internal sealed class EvaluationBudget
     /// individually legal values (<c>F(A*, A*)</c>, recursive collector forwarding
     /// <c>F(xs*, xs*)</c>) built supplies far beyond any collection a run could materialize.
     /// A purely written supply with no spread stays bounded by the admitted source instead.
-    /// Internal joins stream AST occurrences and bound every leaf, since a shared DAG can unfold
-    /// to many more occurrences than its source nodes.
     /// This is a pure bound, NOT a reservation: the cumulative materialization counter never moves
     /// here (a forwarded cell is not a newly materialized value, and a persistent collection
     /// still reserves its own slots once).</para>

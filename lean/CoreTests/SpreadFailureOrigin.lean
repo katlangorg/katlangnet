@@ -88,7 +88,7 @@ def originSucceedsEmpty (row : KatLang.Expr) : Bool :=
   (sequenceSpread (.call (.resolve "if") [.boolLiteral true, .resolve "G", .num 1]))
 
 -- Empty values and supplies are not missing output.
-#guard originSucceedsEmpty (sequenceSpread (.emptySequence 0))                          -- ()*
+#guard originSucceedsEmpty (sequenceSpread .emptySequence)                          -- ()*
 #guard originSucceedsEmpty (sequenceSpread (.listLiteral []))                           -- []*
 
 -- Ordinary failures are the operand's own, unchanged; an inner spread keeps its own report.

@@ -656,7 +656,7 @@ def test110c : Bool :=
 def test110d : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "contains") [
-      sequenceItems [
+      .capture [
         .capture [.num 1, .num 2],
         .capture [.num 3, .num 4]
       ],
@@ -686,7 +686,7 @@ def test110e : Bool :=
     .capture [.num 1, .num 2],
     .capture [.num 3, .num 4]
   ]
-  let nestedCollection := sequenceItems [sequenceValuePairs, .num 0]
+  let nestedCollection := .capture [sequenceValuePairs, .num 0]
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "contains") [
       nestedCollection,
@@ -1110,7 +1110,7 @@ def test137 : Bool :=
 -- Test 138: ordinary builtin-call order sorts direct multi-argument inputs ascending and preserves duplicates
 def test138 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "order") [sequenceItems [
+    .call (resolve "order") [.capture [
       .num 3,
       .num 4,
       .num 2,
@@ -1301,7 +1301,7 @@ def test151 : Bool :=
 
 def test151a : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "order") [sequenceItems [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
+    .call (resolve "order") [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
   ])) with
   | EvalOutcome.ok [1, 2, 3, 3, 3, 4] => true
   | _ => false
@@ -1310,7 +1310,7 @@ def test151a : Bool :=
 
 def test151b : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "orderDesc") [sequenceItems [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
+    .call (resolve "orderDesc") [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3]]
   ])) with
   | EvalOutcome.ok [4, 3, 3, 3, 2, 1] => true
   | _ => false
@@ -1319,7 +1319,7 @@ def test151b : Bool :=
 
 def test151c : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Values", alg [] [] [] [.num 3, .num 4, .num 2])] [
-    .call (resolve "order") [sequenceItems [sequenceSpread (.resolve "Values"), .num 1, .num 3]]
+    .call (resolve "order") [.capture [sequenceSpread (.resolve "Values"), .num 1, .num 3]]
   ])) with
   | EvalOutcome.ok [1, 2, 3, 3, 4] => true
   | _ => false
@@ -1328,7 +1328,7 @@ def test151c : Bool :=
 
 def test151d : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "order") [sequenceItems [
+    .call (resolve "order") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]
     ]]
@@ -1340,7 +1340,7 @@ def test151d : Bool :=
 
 def test151e : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "orderDesc") [sequenceItems [
+    .call (resolve "orderDesc") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]
     ]]
@@ -1352,7 +1352,7 @@ def test151e : Bool :=
 
 def test151f : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "first") [sequenceItems [
+    .call (resolve "first") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]
     ]]
@@ -1364,7 +1364,7 @@ def test151f : Bool :=
 
 def test151g : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "last") [sequenceItems [
+    .call (resolve "last") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]
     ]]
@@ -1376,7 +1376,7 @@ def test151g : Bool :=
 
 def test151h : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "count") [sequenceItems [.num 10, .num 20, .num 30]]
+    .call (resolve "count") [.capture [.num 10, .num 20, .num 30]]
   ])) with
   | EvalOutcome.ok [3] => true
   | _ => false
@@ -1385,7 +1385,7 @@ def test151h : Bool :=
 
 def test151i : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "count") [sequenceItems [
+    .call (resolve "count") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]
     ]]
@@ -1397,7 +1397,7 @@ def test151i : Bool :=
 
 def test151j : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "sum") [sequenceItems [.num 10, .num 20, .num 30]]
+    .call (resolve "sum") [.capture [.num 10, .num 20, .num 30]]
   ])) with
   | EvalOutcome.ok [60] => true
   | _ => false
@@ -1406,7 +1406,7 @@ def test151j : Bool :=
 
 def test151k : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "min") [sequenceItems [.num 10, .num 4, .num 7]]
+    .call (resolve "min") [.capture [.num 10, .num 4, .num 7]]
   ])) with
   | EvalOutcome.ok [4] => true
   | _ => false
@@ -1415,7 +1415,7 @@ def test151k : Bool :=
 
 def test151l : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "max") [sequenceItems [.num 10, .num 4, .num 7]]
+    .call (resolve "max") [.capture [.num 10, .num 4, .num 7]]
   ])) with
   | EvalOutcome.ok [10] => true
   | _ => false
@@ -1424,7 +1424,7 @@ def test151l : Bool :=
 
 def test151m : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "avg") [sequenceItems [.num 10, .num 20, .num 30]]
+    .call (resolve "avg") [.capture [.num 10, .num 20, .num 30]]
   ])) with
   | EvalOutcome.ok [20] => true
   | _ => false
@@ -1434,7 +1434,7 @@ def test151m : Bool :=
 def test151n : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("KeepFourSequenceValue", keepFourSequenceValueAlg66c)] [
     .call (resolve "filter") [
-      sequenceItems [.num 1, .num 2, sequenceSpread (.call (resolve "range") [.num 3, .num 6])],
+      .capture [.num 1, .num 2, sequenceSpread (.call (resolve "range") [.num 3, .num 6])],
       .resolve "KeepFourSequenceValue"
     ]
   ])) with
@@ -1448,7 +1448,7 @@ def test151n : Bool :=
 def test151o : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("MarkThreeSequenceValue", markThreeSequenceValueAlg66e)] [
     .call (resolve "map") [
-      sequenceItems [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
+      .capture [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
       .resolve "MarkThreeSequenceValue"
     ]
   ])) with
@@ -1462,7 +1462,7 @@ def test151o : Bool :=
 def test151ob : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("MarkThreeSequenceValue", markThreeSequenceValueAlg66e)] [
     .call (resolve "map") [
-      sequenceItems [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
+      .capture [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
       .resolve "MarkThreeSequenceValue"
     ]
   ])) with
@@ -1476,7 +1476,7 @@ def test151ob : Bool :=
 def test151oc : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("MarkThreeSequenceValue", markThreeSequenceValueAlg66e)] [
     .call (resolve "filter") [
-      sequenceItems [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
+      .capture [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
       .resolve "MarkThreeSequenceValue"
     ]
   ])) with
@@ -1509,7 +1509,7 @@ def test151oa : Bool :=
 def test151p : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("AddItemCount", addItemCountAlg80c)] [
     .call (resolve "reduce") [
-      sequenceItems [.num 1, .num 2, sequenceSpread (.call (resolve "range") [.num 3, .num 4])],
+      .capture [.num 1, .num 2, sequenceSpread (.call (resolve "range") [.num 3, .num 4])],
       .resolve "AddItemCount",
       .num 0
     ]
@@ -1530,7 +1530,7 @@ def addSequenceValueRangeAlg151pb : Algorithm :=
 def test151pb : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("AddSequenceValueRange", addSequenceValueRangeAlg151pb)] [
     .call (resolve "reduce") [
-      sequenceItems [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
+      .capture [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
       .resolve "AddSequenceValueRange",
       .num 0
     ]
@@ -1545,7 +1545,7 @@ def test151pb : Bool :=
 def test151pc : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("AddSequenceValueRange", addSequenceValueRangeAlg151pb)] [
     .call (resolve "reduce") [
-      sequenceItems [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
+      .capture [.num 1, sequenceSpread (.call (resolve "range") [.num 2, .num 4])],
       .resolve "AddSequenceValueRange",
       .num 0
     ]
@@ -1558,7 +1558,7 @@ def test151pc : Bool :=
 def test151q : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "order") [
-      sequenceItems [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3], .num 0]
+      .capture [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3], .num 0]
     ]
   ])) with
   | EvalOutcome.error err => innermostIsTypeMismatch "order expects each collection element to be a single numeric value; item 0 was sequence value" err
@@ -1587,7 +1587,7 @@ def test151s : Bool :=
 def test151t : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "orderDesc") [
-      sequenceItems [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3], .num 0]
+      .capture [.capture [.num 3, .num 4, .num 2, .num 1, .num 3, .num 3], .num 0]
     ]
   ])) with
   | EvalOutcome.error err => innermostIsTypeMismatch "orderDesc expects each collection element to be a single numeric value; item 0 was sequence value" err
@@ -1908,7 +1908,7 @@ def test167 : Bool :=
 -- limitation, not the C# runtime contract.
 def test168 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "avg") [sequenceItems [.num 1, .num 2]]
+    .call (resolve "avg") [.capture [.num 1, .num 2]]
   ])) with
   | EvalOutcome.ok [1] => true
   | _ => false
@@ -1920,7 +1920,7 @@ def test168 : Bool :=
 -- The decimal runtime keeps the exact fractional average (-1.5) instead.
 def test169 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "avg") [sequenceItems [.num (-1), .num (-2)]]
+    .call (resolve "avg") [.capture [.num (-1), .num (-2)]]
   ])) with
   | EvalOutcome.ok [-1] => true
   | _ => false
@@ -1929,7 +1929,7 @@ def test169 : Bool :=
 
 def test170 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "order") [sequenceItems [
+    .call (resolve "order") [.capture [
       .num 1,
       .capture [.num 2, .num 3]
     ]]
@@ -1941,7 +1941,7 @@ def test170 : Bool :=
 
 def test171 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "orderDesc") [sequenceItems [
+    .call (resolve "orderDesc") [.capture [
       .num 1,
       .capture [.num 2, .num 3]
     ]]
@@ -1953,7 +1953,7 @@ def test171 : Bool :=
 
 def test172 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "min") [sequenceItems [
+    .call (resolve "min") [.capture [
       .num 1,
       .capture [.num 2, .num 3]
     ]]
@@ -1965,7 +1965,7 @@ def test172 : Bool :=
 
 def test173 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "max") [sequenceItems [
+    .call (resolve "max") [.capture [
       .num 1,
       .capture [.num 2, .num 3]
     ]]
@@ -1977,7 +1977,7 @@ def test173 : Bool :=
 
 def test174 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "sum") [sequenceItems [
+    .call (resolve "sum") [.capture [
       .num 1,
       .capture [.num 2, .num 3]
     ]]
@@ -1989,7 +1989,7 @@ def test174 : Bool :=
 
 def test175 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "avg") [sequenceItems [
+    .call (resolve "avg") [.capture [
       .num 1,
       .capture [.num 2, .num 3]
     ]]
@@ -2002,7 +2002,7 @@ def test175 : Bool :=
 def test176 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "take") [
-      sequenceItems [.num 1, .num 2, .num 3, .num 4, .num 5],
+      .capture [.num 1, .num 2, .num 3, .num 4, .num 5],
       .num 3
     ]
   ])) with
@@ -2014,7 +2014,7 @@ def test176 : Bool :=
 def test177 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "skip") [
-      sequenceItems [.num 1, .num 2, .num 3, .num 4, .num 5],
+      .capture [.num 1, .num 2, .num 3, .num 4, .num 5],
       .num 3
     ]
   ])) with
@@ -2026,7 +2026,7 @@ def test177 : Bool :=
 def test178 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "take") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .num 0
     ]
   ])) with
@@ -2038,7 +2038,7 @@ def test178 : Bool :=
 def test179 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "skip") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .num 0
     ]
   ])) with
@@ -2050,7 +2050,7 @@ def test179 : Bool :=
 def test180 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "take") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .num (-2)
     ]
   ])) with
@@ -2062,7 +2062,7 @@ def test180 : Bool :=
 def test181 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "skip") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .num (-2)
     ]
   ])) with
@@ -2074,7 +2074,7 @@ def test181 : Bool :=
 def test182 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "take") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .num 10
     ]
   ])) with
@@ -2086,7 +2086,7 @@ def test182 : Bool :=
 def test183 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "skip") [
-      sequenceItems [.num 1, .num 2, .num 3],
+      .capture [.num 1, .num 2, .num 3],
       .num 10
     ]
   ])) with
@@ -2127,7 +2127,7 @@ def test185 : Bool :=
 
 def test186 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "take") [sequenceItems [
+    .call (resolve "take") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]],
       .num 1
@@ -2142,7 +2142,7 @@ def test186 : Bool :=
 
 def test187 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "skip") [sequenceItems [
+    .call (resolve "skip") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]],
       .num 1
@@ -2164,7 +2164,7 @@ def takeSingleKeptItemProgram (output : KatLang.Expr) : KatLang.Expr :=
   .algorithmExpr (algPrivate [] [] [
     ("T", alg [] [] [] [
       .call (resolve "take") [
-        sequenceItems [
+        .capture [
           .capture [.num 1, .num 2],
           .capture [.num 3, .num 4]
         ],
@@ -2197,7 +2197,7 @@ def takeSingleKeptItemDotCount : Bool :=
 
 def takeSingleKeptItemEqualsListLiteral : Bool :=
   match runResult (takeSingleKeptItemProgram
-      (.compare .eq (.resolve "T") (.listLiteral [sequenceItems [.num 1, .num 2]]))) with
+      (.compare .eq (.resolve "T") (.listLiteral [.capture [.num 1, .num 2]]))) with
   | EvalOutcome.ok (.bool true) => true
   | _ => false
 
@@ -2205,7 +2205,7 @@ def takeSingleKeptItemEqualsListLiteral : Bool :=
 
 def takeSingleKeptItemNotEqualFlatLiteral : Bool :=
   match runResult (takeSingleKeptItemProgram
-      (.compare .eq (.resolve "T") (sequenceItems [.num 1, .num 2]))) with
+      (.compare .eq (.resolve "T") (.capture [.num 1, .num 2]))) with
   | EvalOutcome.ok (.bool false) => true
   | _ => false
 
@@ -2214,7 +2214,7 @@ def takeSingleKeptItemNotEqualFlatLiteral : Bool :=
 def takeSingleKeptItemNotEqualWrappedLiteral : Bool :=
   match runResult (takeSingleKeptItemProgram
       (.compare .eq (.resolve "T")
-        (.capture [sequenceItems [.num 1, .num 2]]))) with
+        (.capture [.capture [.num 1, .num 2]]))) with
   | EvalOutcome.ok (.bool false) => true
   | _ => false
 
@@ -2226,14 +2226,14 @@ def takeSingleKeptItemNotEqualWrappedLiteral : Bool :=
 -- (count 1) — never erased to `()` itself. The ungrouped spelling
 -- `distinct((), ())` is a two-argument arity error under `distinct(collection)`.
 def distinctSingleKeptEmptyItemStaysExactElement : Bool :=
-  match runResult (.call (resolve "distinct") [.capture [.emptySequence 0, .emptySequence 0]]) with
+  match runResult (.call (resolve "distinct") [.capture [.emptySequence, .emptySequence]]) with
   | EvalOutcome.ok (.listValue [.sequenceValue []]) => true
   | _ => false
 
 #guard distinctSingleKeptEmptyItemStaysExactElement
 
 def distinctTwoEmptyArgumentsIsArityError : Bool :=
-  match runResult (.call (resolve "distinct") [.emptySequence 0, .emptySequence 0]) with
+  match runResult (.call (resolve "distinct") [.emptySequence, .emptySequence]) with
   | EvalOutcome.error err => innermostIsArityMismatch 1 2 err
   | _ => false
 
@@ -2241,7 +2241,7 @@ def distinctTwoEmptyArgumentsIsArityError : Bool :=
 
 def distinctSingleKeptEmptyItemCountsOne : Bool :=
   match runResult (.call (resolve "count") [
-    .call (resolve "distinct") [.capture [.emptySequence 0, .emptySequence 0]]
+    .call (resolve "distinct") [.capture [.emptySequence, .emptySequence]]
   ]) with
   | EvalOutcome.ok (.atom 1) => true
   | _ => false
@@ -2250,8 +2250,8 @@ def distinctSingleKeptEmptyItemCountsOne : Bool :=
 
 def distinctSingleKeptEmptyItemNotEqualEmpty : Bool :=
   match runResult (.compare .eq
-      (.call (resolve "distinct") [.capture [.emptySequence 0, .emptySequence 0]])
-      (.emptySequence 0)) with
+      (.call (resolve "distinct") [.capture [.emptySequence, .emptySequence]])
+      .emptySequence) with
   | EvalOutcome.ok (.bool false) => true
   | _ => false
 
@@ -2261,7 +2261,7 @@ def distinctSingleKeptEmptyItemNotEqualEmpty : Bool :=
 -- elements. `take(((), ()), 2)` is the two-element list `[(), ()]` with count 2 —
 -- the materializer is exact and never collapses or drops meaningful sibling items.
 def takeMultipleEmptyItemsPreservesSiblingBoundaries : Bool :=
-  match runResult (.call (resolve "take") [.capture [.emptySequence 0, .emptySequence 0], .num 2]) with
+  match runResult (.call (resolve "take") [.capture [.emptySequence, .emptySequence], .num 2]) with
   | EvalOutcome.ok (.listValue [.sequenceValue [], .sequenceValue []]) => true
   | _ => false
 
@@ -2269,7 +2269,7 @@ def takeMultipleEmptyItemsPreservesSiblingBoundaries : Bool :=
 
 def takeMultipleEmptyItemsCountsTwo : Bool :=
   match runResult (.call (resolve "count") [
-    .call (resolve "take") [.capture [.emptySequence 0, .emptySequence 0], .num 2]
+    .call (resolve "take") [.capture [.emptySequence, .emptySequence], .num 2]
   ]) with
   | EvalOutcome.ok (.atom 2) => true
   | _ => false
@@ -2354,7 +2354,7 @@ def test191 : Bool :=
 def test192 : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("AlwaysFalse", alwaysFalseAlg66a)] [
     .call (resolve "take") [
-      sequenceItems [.num 1, .num 2],
+      .capture [.num 1, .num 2],
       .call (resolve "filter") [
         .call (resolve "range") [.num 1, .num 4],
         .resolve "AlwaysFalse"
@@ -2371,7 +2371,7 @@ def test192 : Bool :=
 def test193 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "take") [
-      sequenceItems [.num 3, .num 4],
+      .capture [.num 3, .num 4],
       .capture [.num 1, .num 2]
     ]
   ])) with
@@ -2383,7 +2383,7 @@ def test193 : Bool :=
 def test194 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "skip") [
-      sequenceItems [.num 1, .num 2],
+      .capture [.num 1, .num 2],
       .stringLiteral "hello"
     ]
   ])) with
@@ -2395,7 +2395,7 @@ def test194 : Bool :=
 def test195 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "skip") [
-      sequenceItems [.num 3, .num 4, .num 1],
+      .capture [.num 3, .num 4, .num 1],
       .num 2
     ]
   ])) with
@@ -2406,7 +2406,7 @@ def test195 : Bool :=
 
 def test196 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "distinct") [sequenceItems [
+    .call (resolve "distinct") [.capture [
       .num 3,
       .num 1,
       .num 3,
@@ -2422,7 +2422,7 @@ def test196 : Bool :=
 
 def test197 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "distinct") [sequenceItems [
+    .call (resolve "distinct") [.capture [
       .num 4,
       .num 4,
       .num 4,
@@ -2436,7 +2436,7 @@ def test197 : Bool :=
 
 def test198 : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (resolve "distinct") [sequenceItems [
+    .call (resolve "distinct") [.capture [
       .num 1,
       .num 2,
       .num 3]
@@ -2463,7 +2463,7 @@ def test199 : Bool :=
 
 def test200 : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .call (resolve "distinct") [sequenceItems [
+    .call (resolve "distinct") [.capture [
       .capture [.num 1, .num 2],
       .capture [.num 1, .num 2],
       .capture [.num 3, .num 4]]

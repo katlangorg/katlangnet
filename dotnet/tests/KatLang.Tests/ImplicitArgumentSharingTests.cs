@@ -101,7 +101,6 @@ public class ImplicitArgumentSharingTests
                     break;
                 case Expr.Index(var target, var selector): slots += Walk(target) + Walk(selector); break;
                 case Expr.SequenceSpread(var operand): slots += Walk(operand); break;
-                case Expr.SequenceConstruct(var left, var right): slots += Walk(left) + Walk(right); break;
                 case Expr.ListLiteral(var items): foreach (var item in items) slots += Walk(item); break;
                 case Expr.Capture(var body): foreach (var row in body) slots += Walk(row); break;
                 case Expr.AlgorithmExpr(var nested): slots += Walk(nested); break;
@@ -215,7 +214,7 @@ public class ImplicitArgumentSharingTests
         Assert.Empty(diagnostics);
         var program = new Expr.AlgorithmExpr(exposed);
         Assert.Null(AstStructuralPreflight.Check(
-            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, observed.Preflight));
+            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, observed.Preflight));
         Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(program, observed.Validation));
         Assert.Empty(LoadElaborationGuard.CreateUnavailableDiagnostics(exposed, observed.LoadGuard));
         SemanticModelBuilder.Build(exposed, observed.Semantic);
@@ -656,7 +655,7 @@ public class ImplicitArgumentSharingTests
         var observations = new FrontEndTraversalObservations();
 
         Assert.Null(AstStructuralPreflight.Check(
-            new Expr.AlgorithmExpr(root), EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, observations));
+            new Expr.AlgorithmExpr(root), EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, observations));
         var result = Evaluator.Run(new Expr.AlgorithmExpr(root));
 
         Assert.False(result.IsError);

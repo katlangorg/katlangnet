@@ -179,14 +179,6 @@ theorem listLiteralCollect_canon {ctx : EvalCtx} {env : ValEnv} (he : canon env)
   | nil => intro acc hacc; unfold EvalBody.evalListLiteralCounted.collect; cs_tac
   | cons e rest ih => intro acc hacc; unfold EvalBody.evalListLiteralCounted.collect; cs_tac
 
-theorem sequenceConstructLoop_canon {ctx : EvalCtx} {env : ValEnv} (he : canon env) :
-    ∀ (leaves : List Expr) {items : List Result}, canon items →
-      CSound (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) (fun r => canon r) := by
-  intro leaves
-  induction leaves with
-  | nil => intro items hitems; unfold EvalBody.evalSequenceConstructCounted.loop; cs_tac
-  | cons e rest ih => intro items hitems; unfold EvalBody.evalSequenceConstructCounted.loop; cs_tac
-
 theorem prepareControls_canon {b : Builtin} {ctx : EvalCtx} :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {items : List CallableCallItem}, canon items →
       CSound (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
@@ -254,7 +246,7 @@ theorem retainedCellSlice_canon : ∀ (fuel : Nat) {address : Nat},
 end Loops
 
 attribute [cs_spec] outputRowsCollect_canon explicitRowsCollect_canon listLiteralCollect_canon
-  sequenceConstructLoop_canon prepareControls_canon reduceChain_canon filterLoop_canon mapLoop_canon
+  prepareControls_canon reduceChain_canon filterLoop_canon mapLoop_canon
   repeatLoop_canon terminalAccess_canon retainedCellSlice_canon
 
 /-! ## The bodies -/
@@ -484,9 +476,9 @@ theorem evalArgumentValueCounted_canon (arg : ResolvedArgumentAlgorithm)
   unfold EvalBody.evalArgumentValueCounted; cs_tac
 
 set_option maxHeartbeats 4000000 in
-theorem evalZeroArgPropertyAccessCounted_canon (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
-    (hpre : CallPreC (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)) :
-    CSound (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) (CallPostC (.evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request)) := by
+theorem evalZeroArgPropertyAccessCounted_canon (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
+    (hpre : CallPreC (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)) :
+    CSound (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) (CallPostC (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)) := by
   unfold EvalBody.evalZeroArgPropertyAccessCounted; cs_tac
 
 theorem evalConditionalCallbackCallCounted_canon (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
@@ -642,11 +634,6 @@ theorem evalListLiteralCounted_canon (elements : List Expr) (ctx : EvalCtx) (env
     CSound (EvalBody.evalListLiteralCounted rec elements ctx env) (CallPostC (.evalListLiteralCounted elements ctx env)) := by
   unfold EvalBody.evalListLiteralCounted; cs_tac
 
-theorem evalSequenceConstructCounted_canon (e : Expr) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.evalSequenceConstructCounted e ctx env)) :
-    CSound (EvalBody.evalSequenceConstructCounted rec e ctx env) (CallPostC (.evalSequenceConstructCounted e ctx env)) := by
-  unfold EvalBody.evalSequenceConstructCounted; cs_tac
-
 theorem evalUnaryCounted_canon (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv)
     (hpre : CallPreC (.evalUnaryCounted op operand ctx env)) :
     CSound (EvalBody.evalUnaryCounted rec op operand ctx env) (CallPostC (.evalUnaryCounted op operand ctx env)) := by
@@ -724,7 +711,7 @@ theorem evalStep_canon : BodyCanon := by
   | evalAlgOutputCountedCore a ctx env => exact evalAlgOutputCountedCore_canon hrec a ctx env hpre
   | evalZeroArgumentDemandOutputCounted a ctx env => exact evalZeroArgumentDemandOutputCounted_canon hrec a ctx env hpre
   | evalArgumentValueCounted arg => exact evalArgumentValueCounted_canon hrec arg hpre
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact evalZeroArgPropertyAccessCounted_canon hrec accessKind owner binding resolvedAlgorithm ctx env request hpre
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact evalZeroArgPropertyAccessCounted_canon hrec owner binding resolvedAlgorithm ctx env request hpre
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact evalConditionalCallbackCallCounted_canon hrec callee args ctx env calleeName hpre
   | evalUserCallbackCallCounted callee args ctx env => exact evalUserCallbackCallCounted_canon hrec callee args ctx env hpre
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact evalResolvedCallbackCallCounted_canon hrec callee args ctx env calleeName hpre
@@ -755,7 +742,6 @@ theorem evalStep_canon : BodyCanon := by
   | evalSequenceSpreadCounted e ctx env => exact evalSequenceSpreadCounted_canon hrec e ctx env hpre
   | evalSupplySpread e ctx env => exact evalSupplySpread_canon hrec e ctx env hpre
   | evalListLiteralCounted elements ctx env => exact evalListLiteralCounted_canon hrec elements ctx env hpre
-  | evalSequenceConstructCounted e ctx env => exact evalSequenceConstructCounted_canon hrec e ctx env hpre
   | evalUnaryCounted op operand ctx env => exact evalUnaryCounted_canon hrec op operand ctx env hpre
   | evalBinaryCounted op a b ctx env => exact evalBinaryCounted_canon hrec op a b ctx env hpre
   | evalComparisonCounted first links ctx env => exact evalComparisonCounted_canon hrec first links ctx env hpre

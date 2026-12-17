@@ -120,14 +120,6 @@ theorem explicitRowsCollect_spec (rowCtx : EvalCtx) (env : ValEnv) : ∀ (rows :
   | cons e rest ih => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; bp_tac
 
 set_option maxHeartbeats 4000000 in
-theorem sequenceConstructLoop_spec (ctx : EvalCtx) (env : ValEnv) : ∀ (leaves : List Expr) {P : EvalState → Prop}
-    (_hP : GMono P) (items : List Result)
-    (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h items ∧ Bd h leaves),
-    CSound P (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) (fun r h => CRV h r) := by
-  intro leaves
-  induction leaves with
-  | nil => intro P hP items hreq; unfold EvalBody.evalSequenceConstructCounted.loop; bp_tac
-  | cons e rest ih => intro P hP items hreq; unfold EvalBody.evalSequenceConstructCounted.loop; bp_tac
 
 omit hrec in
 set_option maxHeartbeats 4000000 in
@@ -179,11 +171,6 @@ theorem explicitRowsCollect_app {rec : EvalRec} (hrec : RecOK rec) {rowCtx : Eva
     (hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc ∧ Bd h rows) :
     CSound P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc) (fun xs h => RLV h xs) :=
   fun hP => explicitRowsCollect_spec hrec rowCtx env rows hP acc hreq hP
-theorem sequenceConstructLoop_app {rec : EvalRec} (hrec : RecOK rec) {ctx : EvalCtx} {env : ValEnv}
-    {leaves : List Expr} {P : EvalState → Prop} {items : List Result}
-    (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h items ∧ Bd h leaves) :
-    CSound P (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) (fun r h => CRV h r) :=
-  fun hP => sequenceConstructLoop_spec hrec ctx env leaves hP items hreq hP
 theorem reduceChain_app {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv}
     {items : List CountedResult} {P : EvalState → Prop} {accumulator : Nat}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ accumulator < h.needs.size ∧ Bd h stepAlg) :
@@ -206,7 +193,7 @@ theorem repeatLoop_app {rec : EvalRec} (hrec : RecOK rec) {ctx : EvalCtx} {env :
       (fun xs h => ValidSourced h xs) :=
   fun hP => repeatLoop_spec hrec ctx env step stepName remaining hP cells hreq hP
 
-attribute [bp_spec] explicitRowsCollect_app sequenceConstructLoop_app reduceChain_app filterLoop_app mapLoop_app
+attribute [bp_spec] explicitRowsCollect_app reduceChain_app filterLoop_app mapLoop_app
   repeatLoop_app
 
 set_option maxHeartbeats 4000000 in
@@ -376,7 +363,7 @@ end Origin
 
 /-! ## The bodies
 
-One theorem per evaluator body outside the fully covered ones of `HeapInsertionCellsBorn.Covered`: the 44 request
+One theorem per evaluator body outside the fully covered ones of `HeapInsertionCellsBorn.Covered`: the 42 request
 kinds with no earlier proof and the 6 proved earlier for stated argument shapes only, here for every argument.
 Each is the procedure over the body as `lean/KatLang.lean` defines it. The two bodies that read a retained
 collector's slice through the probe (`evalSupplySpread`, and the selection arm of `evalCounted`) ask the two
@@ -622,9 +609,6 @@ theorem EvalBody.evalSupplySpread_sound (rec : EvalRec) (hr : BoundedRec rec) (h
   unfold EvalBody.evalSupplySpread; bp_tac
 
 set_option maxHeartbeats 4000000 in
-theorem EvalBody.evalSequenceConstructCounted_sound (rec : EvalRec) (hrec : RecOK rec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    CSound (CallPre (.evalSequenceConstructCounted e ctx env)) (EvalBody.evalSequenceConstructCounted rec e ctx env) (CallPost (.evalSequenceConstructCounted e ctx env)) := by
-  unfold EvalBody.evalSequenceConstructCounted; bp_tac
 
 set_option maxHeartbeats 4000000 in
 theorem EvalBody.evalComparisonLinksCounted_sound (rec : EvalRec) (hrec : RecOK rec) (previousExpr : Expr) (previous : Result) (holds : Bool) (links : List ComparisonLink) (ctx : EvalCtx) (env : ValEnv) :

@@ -5569,7 +5569,7 @@ Evidence:
   - p6: `A`, `Inner = { A = tick()  A, A }`, `A` → `S[1, S[2, 2], 1]`, so a shadowing binding has its own entry.
 - **Historical only:**
   - environment-reference keys (6fe4f51 to 31f7c76);
-  - separate lexical and structural entries (the `accessKind` split). The field survives vestigially in Lean (`KatLang.lean:1468`, and `:3912` ignores `_accessKind`);
+  - separate lexical and structural entries (the `accessKind` split). The field survives vestigially in Lean (`KatLang.lean:1468`, and `:3912` ignores `_accessKind`); *(2026-12-17: removed by the [Q-53](open-questions.md#q-53) decision.)*
   - last-store-wins `insert` (d843523 to 31f7c76);
   - the process-wide structural-owner sentinel (before dfd97c6).
 
@@ -5753,7 +5753,7 @@ Evidence:
 7. **Stale text to repair**:
    - `syntax.md:7` (caching clause of the parentheses law);
    - `Evaluator.DotCalls.cs:153-154` (comment);
-   - the vestigial Lean `ZeroArgPropertyCacheKey.accessKind` (always `.lexical`, `KatLang.lean:1468/3918`), which is documented as a key component but is not load-bearing.
+   - the vestigial Lean `ZeroArgPropertyCacheKey.accessKind` (always `.lexical`, `KatLang.lean:1468/3918`), which is documented as a key component but is not load-bearing. *(2026-12-17: removed by the [Q-53](open-questions.md#q-53) decision.)*
 8. **Pinning gaps**:
    - no LanguageSpecCorpus case for `DuplicateProperty` / `DuplicateBranchPattern` or for the cache law. The cache law is pinned only by Lean CoreTests and C# tests, because the random and host observers are C#-only;
    - no `language-rules` section states the bound-once rule (#29) directly.
@@ -7119,7 +7119,8 @@ Notes on some of them:
 5. **Vestigial depth in the AST.** Lean `emptySequence : Nat -> Expr` (`:869`) and C#
    `Expr.EmptySequence(int Depth)` (`Ast.cs:708`) are a #128 residue. The depth is ignored by
    `buildEmptySequenceValue`, and the parser always emits depth 0 (w1-contradictions L1). Decide
-   whether to remove it or document it as vestigial.
+   whether to remove it or document it as vestigial. *(2026-12-17: decided and removed,
+   [Q-53](open-questions.md#q-53).)*
 6. **Stale text that still states superseded law.**
    - `syntax.md` § Parentheses group syntax: "never a cached value-position read" (post-#170).
    - `src/KatLang/Ast.cs:913-926`, `Expr.Capture` doc: "grouped references, and nested captures"
@@ -7141,7 +7142,8 @@ Notes on some of them:
      invariant, not a theorem.
    - The internal `Expr.SequenceConstruct` join DROPS `()` leaves. Its containment is enforced
      (`SequenceConstructContainmentTests`), but Lean CoreTests still route some guards through it
-     (w1 L5b: `reduceVariadicAccumulatorStateFlattens`).
+     (w1 L5b: `reduceVariadicAccumulatorStateFlattens`). *(2026-12-17: the join is removed,
+     [Q-53](open-questions.md#q-53).)*
 8. **Error-kind taxonomy on empty and structured operands.**
    - Unary `-()`/`not ()` gives BadArity, while binary `() + 1` gives TypeMismatch (SYN-01 kept the
      existing taxonomy).
@@ -7482,7 +7484,7 @@ Steps:
    - What survives: `Result.toItems` (the non-spread item view, `lean/KatLang.lean:1263`), and the Combine AST node itself, which is the direct ancestor of `Expr.SequenceSpread`. Chain: Combine → ResultJoin (23d9a0c) → binary `SequenceSupply` (0e9b41f) → unary (4b32111) → `SequenceSpread` (b568c66).
 4. **#122** — evidence correction; classification unchanged.
    - The ledger says "`Expr.OutputJoin` (added in 7b5fe7a) was deleted in ad75720". It was RENAMED to the internal `Expr.SequenceConstruct` / `.sequenceConstruct`: the ad75720 Lean diff shows `- | outputJoin` / `+ | sequenceConstruct`, and ledger #125 itself says "renamed".
-   - The output-join evaluation semantics (dropping `()` leaves) survive inside that node, which is reachable only from host-built ASTs (`lean/KatLang.lean:852-865, 6635-6662`; `SequenceConstructContainmentTests`).
+   - The output-join evaluation semantics (dropping `()` leaves) survive inside that node, which is reachable only from host-built ASTs (`lean/KatLang.lean:852-865, 6635-6662`; `SequenceConstructContainmentTests`). *(2026-12-17: the node and its join are removed, [Q-53](open-questions.md#q-53).)*
 5. **#75** — evidence precision. The ledger's lineage says "`;` briefly returned as output join (#122, acbfa7d)". `OutputJoin` was introduced by 7b5fe7a (2026-06-10) and made to flatten streams with comma priority by 65301ce (2026-06-11); acbfa7d only finalized parsing and display.
 6. **#71** — no classification change. Add to its lineage that the builtin-variadic INLINE form it analyzed lasted until #135 (0ca55e9). Its "flatten only via explicit operator" rule is today the `*` spread, and inside a builtin argument it must be re-grouped (`count((1, 2, range(3, 6)*))`). The ledger already states this; noted only for Chain F.
 
@@ -7503,7 +7505,7 @@ Steps:
 4. **Non-local continuation traps from SYN-07B.** A trailing star in a definition, deconstruction or `open` line silently continues into the next operand-starting row. *(Issue #183, 2026-10-14: resolved for attached stars — an attached trailing star ends its line; only a detached `*` continues)* `x, y = V*`⏎`x + y` gives no output at all. `open M*`⏎`V` gives `BadOpenForm 'binary'`. A step definition ending in `)*` followed by a `repeat(...)` row gives no output. Only `A*`⏎`B*` has a targeted message. This is by design, but a diagnostic or lint decision is open.
 5. **No general Lean theorem for `E** ≡ (E*)*` over `Expr`.** The algebra proves `repeated_spread_*` over `Val`, and `evalSequenceSpreadCounted` implements `reopen` over `normalize`, but source-level composition is pinned only by guards and spec cases (w1-openquestions L2). The planned-loop path was never exercised in any stacked-spread probe (`loopHits=0`).
 6. **Lean vs C# capture of a spread supply.** Lean uses recursive `Result.normalize`; C# uses shallow `CombineOutputSlots`. They are equivalent only under the canonical-value invariant (C2 suspicion). This is latent and has no source counterexample.
-7. **Internal `SequenceConstruct` retains join semantics** (drops `()` leaves) and is constructible through the public C# AST, so a host can express a semantics that no source can. Should it be retired?
+7. **Internal `SequenceConstruct` retains join semantics** (drops `()` leaves) and is constructible through the public C# AST, so a host can express a semantics that no source can. Should it be retired? *(2026-12-17: yes, by the owner's decision of 2026-12-16. It is removed, [Q-53](open-questions.md#q-53).)*
 8. **Stale text to fix (doc-only; no semantic question):**
    - `lean/CoreTests/Common.lean:127-133`: "named `spread` intrinsic (`expr*` and `expr*` are equivalent spellings)" and "`A* B` as the expression-list slots". This is bulk-rename damage class 1 from memory `star-redesign-review-findings.md`.
    - `lean/KatLang.lean:875-877`: "a star with a same-line right operand is MULTIPLICATION". True but incomplete after SYN-07B.
@@ -16942,3 +16944,33 @@ The owner decided what happens when the written right-hand side of a deconstruct
 5. **Migration.** No program changes its result. A host that expects `ParseResult.Diagnostics` to be empty for such a source, or a script that expects `katlang check` to write nothing about it, now sees the warning.
 
 Superseded statements that must NOT appear as current law: an unused mismatched deconstruction is always silent, Q-49 is the only warning of the front end. The [review log](constitution-review-log.md#provable-deconstruction-count-mismatches--implemented-2026-12-17) records the evidence.
+
+## VAL-07 — the vestiges of the join, the nested empty sequence and the split cache key, owner decision of 2026-12-16 (Q-53)
+
+The owner decided to remove three remains of replaced designs. The decision closes [Q-53](open-questions.md#q-53). Lean and C# change together, and no KatLang program changes meaning.
+
+**The sequence join.**
+
+1. **2026-06-17 · #125 (`ad75720`).** `;` leaves the expression syntax. The node of the output join is renamed to the internal `SequenceConstruct`, which the parser never produces. It keeps the join's evaluation, which drops every written `()`.
+2. **2026-10-14 · owner decision on the spread leaf.** The join handed a whole spread to the spread helper, which opened its value once more. The fix made a spread leaf supply exactly its items. The node stayed.
+3. **2026-12-17 · REMOVED** with its evaluation, its public constructor and its tests of containment.
+
+**The depth of the empty sequence.**
+
+1. **2026-06-22 · #128 (`73cdba2`).** `(())` differs from `()`, and the node carries the number of parentheses around it.
+2. **2026-07-11 · `e6c2bdc`: REVERSES** the difference. The depth stays on the node and no evaluation reads it.
+3. **2026-12-17 · REMOVED.** `()` has one form however many parentheses enclose it. The source span keeps the written grouping.
+
+**The access kind of the cache key.**
+
+1. **2026-05-18 · `d843523`.** Lean's key separates a read by name from a read by member path, so the two spellings have separate entries.
+2. **2026-09-12 · `31f7c76`.** All spellings share one entry. The field stays and is always `.lexical`.
+3. **2026-12-17 · REMOVED** from Lean's key with the argument that carried it. C# never had it in its key and keeps `ZeroArgPropertyAccessKind` for its statistics.
+
+**Why they were removed.** No source reached the join, no evaluation read the depth, and no two keys differed in the access kind. The public AST still let a host build the first two, so a host could express a join that no source can.
+
+**Surviving semantics.** A written group keeps every item, `()` included, and only an explicit spread supplies the items of a value ([VAL-03](constitution.md#law-val-03), [VAL-04](constitution.md#law-val-04)). `()` is the empty sequence. One property read by any route has one entry, and an explicit call evaluates anew ([PROP-07](constitution.md#law-prop-07), [PROP-08](constitution.md#law-prop-08)).
+
+**Superseded statements that must NOT appear as current law:** an internal node joins items and drops `()`; the empty sequence expression has a depth; Lean's cache key has an access kind; `Expr.SequenceConstruct` is an obsolete form kept for hosts.
+
+**Evidence.** The [Q-53 entry](open-questions.md#q-53) links the code, the tests and the Lean guards. The [review log](constitution-review-log.md#vestiges-of-the-join-the-nested-empty-sequence-and-the-split-cache-key--q-53-implemented-2026-12-17) records the change to each law.

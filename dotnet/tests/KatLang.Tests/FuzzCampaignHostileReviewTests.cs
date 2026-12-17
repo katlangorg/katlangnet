@@ -261,7 +261,6 @@ public class FuzzCampaignHostileReviewTests
         Expr.Index index => index with { Target = Rewrite(index.Target), Selectors = new(index.Selectors.Select(Rewrite).ToArray()) },
         Expr.ListLiteral list => list with { Items = new(list.Items.Select(Rewrite).ToArray()) },
         Expr.SequenceSpread spread => spread with { Operand = Rewrite(spread.Operand) },
-        Expr.SequenceConstruct join => join with { Left = Rewrite(join.Left), Right = Rewrite(join.Right) },
         Expr.Grace grace => grace with { Inner = Rewrite(grace.Inner) },
         Expr.Resolve or Expr.Param or Expr.Num or Expr.BoolLiteral or Expr.StringLiteral or Expr.EmptySequence or Expr.NativeCall => expr,
     };

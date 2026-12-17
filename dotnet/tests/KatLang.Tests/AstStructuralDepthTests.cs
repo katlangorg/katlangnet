@@ -267,7 +267,7 @@ public class AstStructuralDepthTests
         Assert.IsType<EvalError.TypeMismatch>(badSelectorR.Error);
         Assert.Equal(indexSpan, badSelectorR.Error.Span);
 
-        var badIndex = new Expr.Index(new Expr.EmptySequence(0), [new Expr.Num(5)]) { Span = indexSpan };
+        var badIndex = new Expr.Index(new Expr.EmptySequence(), [new Expr.Num(5)]) { Span = indexSpan };
         var badIndexR = Evaluator.Run(badIndex);
         Assert.True(badIndexR.IsError);
         Assert.IsType<EvalError.BadIndex>(badIndexR.Error);
@@ -469,66 +469,61 @@ public class AstStructuralDepthTests
         Assert.False(result.IsError);
     }
 
-    // ── Internal sequence-join spines stay iteratively consumable ──────────────
+    // ── Chained spreads stay iteratively consumable ────────────────────────────
 
-    internal static Expr SequenceConstructChain(int joinCount)
+    internal static Expr SpreadChain(Expr operand, int spreads)
     {
-        Expr expr = new Expr.Num(1);
-        for (var i = 0; i < joinCount; i++)
-            expr = new Expr.SequenceConstruct(expr, new Expr.Num(1));
-        return expr;
+        for (var i = 0; i < spreads; i++)
+            operand = new Expr.SequenceSpread(operand);
+        return operand;
     }
 
+    private static Expr OneTwoThree() => new Expr.Capture([new Expr.Num(1), new Expr.Num(2), new Expr.Num(3)]);
+
     [Fact]
-    public void InternalJoinChains_RemainAcceptedAtAnyLengthOnEvaluatorEntryPoints()
+    public void SpreadChains_RemainAcceptedAtAnyLengthOnEvaluatorEntryPoints()
     {
-        // Deep chains of the INTERNAL sequence-join nodes are a supported host shape:
-        // the validation walker and both evaluation modes walk them with explicit
-        // iterative stacks (pinned by
-        // Eval_SequenceSpread_LongChain_IsStackSafeForFlatAndCountedEvaluation), so
-        // the preflight's evaluator profile charges them no depth.
-        var spread = new Expr.SequenceSpread(SequenceConstructChain(50_000));
+        // A long chain of spreads is a supported host shape: the validation walker and
+        // both evaluation modes walk it with a loop, so the preflight's evaluator
+        // profile charges its interior no depth.
+        var spread = SpreadChain(OneTwoThree(), 50_000);
         var flat = Evaluator.RunFlat(spread);
         Assert.False(flat.IsError);
-        Assert.Equal(50_001, flat.Value.Count);
+        Assert.Equal([1m, 2m, 3m], flat.Value);
 
-        // Chained spread spines are equally free.
-        Expr chained = new Expr.Num(7);
-        for (var i = 0; i < 10_000; i++)
-            chained = new Expr.SequenceSpread(chained);
-        var chainedResult = Evaluator.Run(chained);
+        var chainedResult = Evaluator.Run(SpreadChain(new Expr.Num(7), 10_000));
         Assert.False(chainedResult.IsError);
     }
 
     [Fact]
-    public void AlternatingJoinAndCountedNodes_StillAccumulateDepth()
+    public void SpreadsBetweenCountedNodes_StillAccumulateDepth()
     {
-        // The join exemption must not smuggle ordinary nodes past the limit: every
-        // alternation with a counted node kind is one level, exactly matching how the
-        // iterative spine walks re-enter recursive dispatch at each non-join node.
+        // The spread exemption must not smuggle ordinary nodes past the limit: every
+        // counted node kind between two spreads is at least one level, because a spread
+        // chain re-enters recursive dispatch at its first non-spread node.
         Expr alternating = new Expr.Num(1);
         for (var i = 0; i < EvaluationLimits.MaxSupportedAstDepth + 60; i++)
         {
-            alternating = new Expr.SequenceConstruct(alternating, new Expr.Num(1));
+            alternating = new Expr.SequenceSpread(alternating);
             alternating = new Expr.Unary(UnaryOp.Minus, alternating);
         }
 
         var rejection = AstStructuralPreflight.Check(
             alternating,
             EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines);
+            AstConsumerProfile.EvaluatorIterativeSpreadChains);
         Assert.NotNull(rejection);
         Assert.Equal(AstStructuralViolation.DepthExceeded, rejection.Kind);
     }
 
     [Fact]
-    public void InternalJoinChains_CountFully_OnTheSemanticModelGate()
+    public void SpreadChains_CountFully_OnTheSemanticModelGate()
     {
         // Semantic modeling recurses through the BASE walker dispatch for every node
-        // kind, so its gate counts join nodes like any other node.
-        var deepJoinRoot = new Algorithm.User(
-            null, [], [], [], [SequenceConstructChain(50_000)]);
-        Assert.Throws<ArgumentException>(() => Semantics.SemanticModelBuilder.Build(deepJoinRoot));
+        // kind, so its gate counts spread nodes like any other node.
+        var deepSpreadRoot = new Algorithm.User(
+            null, [], [], [], [SpreadChain(OneTwoThree(), 50_000)]);
+        Assert.Throws<ArgumentException>(() => Semantics.SemanticModelBuilder.Build(deepSpreadRoot));
     }
 
     // ── Public pattern conveniences stay host-safe ──────────────────────────────
@@ -901,14 +896,14 @@ public class AstStructuralDepthTests
         for (var i = 0; i < 250; i++)
             accepted = new Expr.Binary(BinaryOp.Add, accepted, accepted);
         Assert.Null(AstStructuralPreflight.Check(
-            accepted, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            accepted, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
 
         // The same shape grown past the ceiling is rejected — again in linear time.
         Expr rejected = accepted;
         for (var i = 0; i < 200; i++)
             rejected = new Expr.Binary(BinaryOp.Add, rejected, rejected);
         var rejection = AstStructuralPreflight.Check(
-            rejected, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines);
+            rejected, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains);
         Assert.NotNull(rejection);
         Assert.Equal(AstStructuralViolation.DepthExceeded, rejection.Kind);
     }
@@ -1174,31 +1169,30 @@ public class AstStructuralDepthTests
         AssertDepthRejected(FamilyProgram(EvaluationLimits.MaxSupportedAstDepth + 10));
     }
 
-    /// <summary>Alternating Spread(Construct(...)) chain: the ONE join shape whose evaluation recurses.</summary>
-    internal static Expr AlternatingJoinChain(int levels)
+    /// <summary>Nested spread groups <c>((()*)*)*</c>: each spread hands a written group to recursive evaluation.</summary>
+    internal static Expr SpreadGroupChain(int levels)
     {
-        Expr e = new Expr.EmptySequence(0);
+        Expr e = new Expr.EmptySequence();
         for (var i = 0; i < levels; i++)
-            e = new Expr.SequenceSpread(new Expr.SequenceConstruct(e, new Expr.EmptySequence(0)));
+            e = new Expr.SequenceSpread(new Expr.Capture([e]));
         return e;
     }
 
     [Fact]
-    public void AlternatingJoinChains_AreWeighted_AtTheExactBoundary()
+    public void SpreadGroupChains_AreWeighted_AtTheExactBoundary()
     {
-        // Single-kind join chains are iterative and stay free (pinned elsewhere at
-        // tens of thousands of levels), but each ALTERNATION — a spread whose
-        // operand is a construct — re-enters generic evaluation recursively and
-        // previously overflowed a 1 MiB stack between 80 and 130 alternations
-        // while the preflight charged ZERO for the whole chain. Each alternation
-        // link now weighs 8 units, so the 300-unit ceiling admits exactly 37 links
-        // (37*8 + 1 leaf = 297) and rejects 38 — a >=2.1x stack margin in Debug.
-        var accepted = Evaluator.Run(AlternatingJoinChain(37));
+        // A chain of spreads alone is iterative and stays free (pinned elsewhere at
+        // tens of thousands of levels), but a spread whose operand is another composite
+        // expression re-enters generic evaluation recursively. Each level here costs the
+        // hand-off (8) plus the capture (2), so the 300-unit ceiling admits exactly 29
+        // levels (29*10 + 1 leaf = 291) and rejects 30 (301). The accepted boundary is
+        // executed on a 1 MiB stack in AstStructuralDepthProcessTests.
+        var accepted = Evaluator.Run(SpreadGroupChain(29));
         Assert.False(accepted.IsError);
 
         Assert.Equal(
             EvaluationLimits.MaxSupportedAstDepth,
-            AssertDepthRejected(AlternatingJoinChain(38)).Limit);
+            AssertDepthRejected(SpreadGroupChain(30)).Limit);
     }
 
     [Fact]
@@ -1362,7 +1356,6 @@ public class AstStructuralDepthTests
             ["Comparison"] = ["First", "Links"],
             [nameof(ComparisonLink)] = ["Operand"],
             ["Index"] = ["Target", "Selectors"],
-            ["SequenceConstruct"] = ["Left", "Right"],
             ["SequenceSpread"] = ["Operand"],
             ["ListLiteral"] = ["Items"],
             // LexicalFallback is enumerated by TryGetChild; EffectiveLexicalFallback
@@ -1702,17 +1695,17 @@ public class AstStructuralDepthTests
                 new Expr.Unary(UnaryOp.Minus, new Expr.Num(1)),
                 new Expr.Binary(BinaryOp.Add, new Expr.Num(1), new Expr.Num(2)),
                 new Expr.Index(new Expr.ListLiteral([new Expr.Num(1)]), [new Expr.Num(0)]),
-                new Expr.SequenceConstruct(new Expr.Num(1), new Expr.EmptySequence(0)),
+                new Expr.EmptySequence(),
                 new Expr.SequenceSpread(new Expr.StringLiteral("s")),
                 new Expr.Grace(new Expr.Resolve("Cond"), 1),
                 new Expr.DotCall(new Expr.Num(3), "string", OutputBundle.Empty),
                 new Expr.Call(new Expr.Resolve("Pat"), [new Expr.Num(1)]),
-                new Expr.Capture([new Expr.Num(4), new Expr.EmptySequence(0)]),
+                new Expr.Capture([new Expr.Num(4), new Expr.EmptySequence()]),
                 new Expr.NativeCall("sin", ["x"]),
             ]));
 
         Assert.Null(AstStructuralPreflight.Check(
-            everything, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines));
+            everything, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains));
         var rejection = AstStructuralPreflight.Check(
             everything, maxDepth: 3, AstConsumerProfile.FullyRecursive);
         Assert.NotNull(rejection);
@@ -2103,32 +2096,32 @@ public class AstStructuralDepthProcessTests
     }
 
     [Fact]
-    public async Task AlternatingJoinsAndNestedBuiltins_StayStructured_InSubprocess()
-        => await RunProbeChild(nameof(AlternatingJoinsAndNestedBuiltins_ProbeChild));
+    public async Task SpreadGroupsAndNestedBuiltins_StayStructured_InSubprocess()
+        => await RunProbeChild(nameof(SpreadGroupsAndNestedBuiltins_ProbeChild));
 
     [Fact]
-    public void AlternatingJoinsAndNestedBuiltins_ProbeChild()
+    public void SpreadGroupsAndNestedBuiltins_ProbeChild()
     {
         if (Environment.GetEnvironmentVariable(ProbeChildEnvironment) != "1")
             return;
 
         // These are process-termination regressions, so they must execute in this
-        // child rather than in the main xUnit host. A missing alternation weight or
+        // child rather than in the main xUnit host. A missing spread hand-off weight or
         // builtin-argument stack probe kills only the probe process, and the parent
         // reports the absent marker/non-zero exit as an ordinary test failure.
         RunOnThreadWithStack(1_048_576, () =>
         {
             // The calibrated accepted boundary must genuinely evaluate on the
             // minimum supported stack, not merely pass the structural preflight.
-            var accepted = AstStructuralDepthTests.AlternatingJoinChain(37);
+            var accepted = AstStructuralDepthTests.SpreadGroupChain(29);
             Assert.False(Evaluator.Run(accepted).IsError);
             Assert.False(Evaluator.RunFlat(accepted).IsError);
             Assert.False(Evaluator.RunCounted(accepted).IsError);
 
-            // Far beyond the former alternating-join crash boundary, through every
-            // runtime entry point. The safe exact 37/38 weighted boundary remains an
+            // Far beyond the admitted boundary, through every runtime entry point.
+            // The exact 29/30 weighted boundary remains an
             // in-process assertion in AstStructuralDepthTests.
-            var deep = AstStructuralDepthTests.AlternatingJoinChain(1000);
+            var deep = AstStructuralDepthTests.SpreadGroupChain(1000);
             Assert.IsType<EvalError.AstDepthLimitExceeded>(Evaluator.Run(deep).Error);
             Assert.IsType<EvalError.AstDepthLimitExceeded>(Evaluator.RunFlat(deep).Error);
             Assert.IsType<EvalError.AstDepthLimitExceeded>(Evaluator.RunCounted(deep).Error);
@@ -2485,7 +2478,7 @@ public class AstStructuralDepthProcessTests
 
     /// <summary>
     /// The diagnostic-name rendering proof, on a dedicated 1 MiB thread: the
-    /// evaluator gates deliberately accept arbitrarily long internal join/spread
+    /// evaluator gates deliberately accept arbitrarily long spread
     /// chains, so every path that renders an expression name — binary operand-shape
     /// contexts, call/dot-call contexts, open-form and property errors, and the
     /// sequence-pipeline optimizer's context — must stay iterative and
@@ -2506,17 +2499,19 @@ public class AstStructuralDepthProcessTests
         {
             // Ordinary-depth golden: the operand-shape context is byte-identical to
             // the former recursive renderer.
-            var goldenJoin = new Expr.SequenceConstruct(
-                new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2)), new Expr.Num(3));
-            var golden = Evaluator.Run(new Expr.Binary(BinaryOp.Add, goldenJoin, new Expr.Num(1)));
+            var goldenGroup = new Expr.Capture(
+                [new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]), new Expr.Num(3)]);
+            var golden = Evaluator.Run(new Expr.Binary(BinaryOp.Add, goldenGroup, new Expr.Num(1)));
             Assert.True(golden.IsError);
             Assert.Equal(
                 "while evaluating `((1, 2), 3) + 1`",
                 Assert.IsType<EvalError.WithContext>(golden.Error).ErrorContext.ToString());
 
-            // 1. Binary operand-shape error over a deep join chain: bounded context,
-            // deterministic elision, twice for reproducibility.
-            var binary = new Expr.Binary(BinaryOp.Add, JoinChain(deep), new Expr.Num(1));
+            // 1. Binary operand-shape error over a deep spread chain of a two-item group:
+            // bounded context, deterministic elision, twice for reproducibility.
+            var pairChain = AstStructuralDepthTests.SpreadChain(
+                new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]), deep);
+            var binary = new Expr.Binary(BinaryOp.Add, pairChain, new Expr.Num(1));
             var first = Evaluator.Run(binary);
             var second = Evaluator.Run(binary);
             Assert.True(first.IsError && second.IsError);
@@ -2526,46 +2521,41 @@ public class AstStructuralDepthProcessTests
             Assert.Contains(ExprNameRenderer.TruncationMarker, firstContext, StringComparison.Ordinal);
             Assert.True(firstContext.Length <= maxName + "while evaluating ``".Length);
 
-            // 2. Call whose callee is a deep join chain (context is error-path only).
-            var callJoin = Evaluator.Run(new Expr.Call(JoinChain(deep), EmptyArgs()));
-            Assert.True(callJoin.IsError);
-            AssertBoundedContext(callJoin.Error, maxName);
-
-            // 3. Call whose callee is a deep spread chain.
+            // 2. Call whose callee is a deep spread chain (context is error-path only).
             var callSpread = Evaluator.Run(new Expr.Call(SpreadChain(deep), EmptyArgs()));
             Assert.True(callSpread.IsError);
             AssertBoundedContext(callSpread.Error, maxName);
 
-            // 4. Dot-call SUCCESS on a deep join receiver: the dot-call context is
+            // 3. Dot-call SUCCESS on a deep spread receiver: the dot-call context is
             // now DEFERRED, so no name is rendered at all — before the fix this
             // crashed even though evaluation succeeds.
-            var dotSuccess = Evaluator.RunFlat(new Expr.DotCall(JoinChain(deep), "count", null));
+            var dotSuccess = Evaluator.RunFlat(new Expr.DotCall(SpreadChain(deep), "count", null));
             Assert.False(dotSuccess.IsError);
-            Assert.Equal(deep + 2, Assert.Single(dotSuccess.Value));
+            Assert.Equal(1m, Assert.Single(dotSuccess.Value));
 
-            // 5. Dot-call ERROR on a deep join receiver: the unknown member falls
+            // 4. Dot-call ERROR on a deep spread receiver: the unknown member falls
             // through structural lookup to the lexical fallback (UnknownName), and
             // the deferred dot-call context renders the receiver's name — bounded.
-            var dotError = Evaluator.Run(new Expr.DotCall(JoinChain(deep), "noSuchMember", null));
+            var dotError = Evaluator.Run(new Expr.DotCall(SpreadChain(deep), "noSuchMember", null));
             Assert.True(dotError.IsError);
             Assert.IsType<EvalError.UnknownName>(FindLeaf(dotError.Error));
             AssertBoundedContext(dotError.Error, maxName);
 
-            // 6. Open-form error: a deep join chain used as an open target renders
+            // 5. Open-form error: a deep spread chain used as an open target renders
             // through OpenExprName into BadOpenForm when a lookup walks the opens.
             var openError = Evaluator.Run(new Expr.AlgorithmExpr(new Algorithm.User(
-                null, [], [JoinChain(deep)], [], [new Expr.Resolve("zzz")])));
+                null, [], [SpreadChain(deep)], [], [new Expr.Resolve("zzz")])));
             Assert.True(openError.IsError);
             var openLeaf = FindLeaf(openError.Error);
             var badOpenForm = Assert.IsType<EvalError.BadOpenForm>(openLeaf);
             Assert.True(KatLangError.FromEvalError(badOpenForm).Message.Length <= maxName + 128);
 
-            // 7. Sequence-pipeline optimizer context over a deep join source:
+            // 6. Sequence-pipeline optimizer context over a deep spread source:
             // source.filter(pred).count recognizes the pipeline and builds its
             // evaluation context through the same bounded renderer.
             var pipeline = new Expr.DotCall(
                 new Expr.DotCall(
-                    JoinChain(deep),
+                    SpreadChain(deep),
                     "filter",
                     new OutputBundle([EvaluatorTestSupport.Compare(ComparisonOp.Gt, new Expr.Param("x"), new Expr.Num(0))])),
                 "count",
@@ -2580,21 +2570,7 @@ public class AstStructuralDepthProcessTests
 
         WriteProbeMarker();
 
-        static Expr JoinChain(int joins)
-        {
-            Expr chain = new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2));
-            for (var i = 0; i < joins; i++)
-                chain = new Expr.SequenceConstruct(chain, new Expr.Num(3));
-            return chain;
-        }
-
-        static Expr SpreadChain(int spreads)
-        {
-            Expr chain = new Expr.Num(7);
-            for (var i = 0; i < spreads; i++)
-                chain = new Expr.SequenceSpread(chain);
-            return chain;
-        }
+        static Expr SpreadChain(int spreads) => AstStructuralDepthTests.SpreadChain(new Expr.Num(7), spreads);
 
         static OutputBundle EmptyArgs() => OutputBundle.Empty;
 

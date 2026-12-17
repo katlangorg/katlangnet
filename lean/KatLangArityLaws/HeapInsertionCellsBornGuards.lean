@@ -57,8 +57,7 @@ mutual
     | .binary _ a b => belowExpr n a && belowExpr n b
     | .comparison f links => belowExpr n f && belowLinks n links
     | .index a bs => belowExpr n a && belowExprs n bs
-    | .sequenceConstruct a b => belowExpr n a && belowExpr n b
-    | .emptySequence _ => true
+    | .emptySequence => true
     | .sequenceSpread a => belowExpr n a
     | .listLiteral xs => belowExprs n xs
     | .resolve _ => true
@@ -327,15 +326,15 @@ example (b : Builtin) (md : SequenceBuiltinMetadata) (args : List ResolvedArgume
 example (a : Nat) : coveredB (.demandNeedRecursive a) = true := rfl
 example (a : Nat) : coveredB (.projectNeedCallable a) = true := rfl
 
--- The zero-argument property access is covered for every access kind, owner, binding, resolved algorithm,
+-- The zero-argument property access is covered for every owner, binding, resolved algorithm,
 -- context, value environment and request, a read and an invocation alike.
-example (kind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (a : Algorithm) (ctx : EvalCtx)
+example (owner : Algorithm) (binding : PropDef) (a : Algorithm) (ctx : EvalCtx)
     (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState) :
-    firstUncovered (.evalZeroArgPropertyAccessCounted kind owner binding a ctx env request) s = false := by
+    firstUncovered (.evalZeroArgPropertyAccessCounted owner binding a ctx env request) s = false := by
   simp [firstUncovered, Covered]
-example (kind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (a : Algorithm) (ctx : EvalCtx)
+example (owner : Algorithm) (binding : PropDef) (a : Algorithm) (ctx : EvalCtx)
     (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    coveredB (.evalZeroArgPropertyAccessCounted kind owner binding a ctx env request) = true := rfl
+    coveredB (.evalZeroArgPropertyAccessCounted owner binding a ctx env request) = true := rfl
 
 /-! ## The certified prefix reaches the first collection call and the first count binder -/
 
@@ -476,7 +475,7 @@ private def isPropertyAccess : EvalCall → Bool
   | _ => false
 
 private def readOf (exported : Bool) : EvaluatorDialogue.Stop
-  | .evalZeroArgPropertyAccessCounted _ _ binding _ _ _ request, _ =>
+  | .evalZeroArgPropertyAccessCounted _ binding _ _ _ request, _ =>
     request.isRead && binding.exposure.isExported == exported
   | _, _ => false
 
@@ -529,8 +528,8 @@ private def propertyTwice : Expr :=
 /-- On these fixtures a fresh read of `X` requests its output rows. Only the cache hit can return
     the published five when every recursive request is incomplete. -/
 private def cachedRead : EvaluatorDialogue.Stop
-  | .evalZeroArgPropertyAccessCounted kind owner binding a ctx env .read, s =>
-    let read := EvalBody.evalZeroArgPropertyAccessCounted (evalFuel 0) kind owner binding a ctx env .read
+  | .evalZeroArgPropertyAccessCounted owner binding a ctx env .read, s =>
+    let read := EvalBody.evalZeroArgPropertyAccessCounted (evalFuel 0) owner binding a ctx env .read
     binding.name == "X" && match (read.runState s).1 with
       | .ok (.atom 5, 1) => true
       | _ => false
@@ -603,7 +602,7 @@ private def invokedProperty : Expr :=
   .algorithmExpr (algPrivate [] [] [("X", alg [] [] [] [.num 5])] [callF "count" [.call (.resolve "X") []]])
 
 private def invocation : EvaluatorDialogue.Stop
-  | .evalZeroArgPropertyAccessCounted _ _ _ _ _ _ request, _ => !request.isRead
+  | .evalZeroArgPropertyAccessCounted _ _ _ _ _ request, _ => !request.isRead
   | _, _ => false
 
 -- The ordinary run requests the access as an invocation, whose body is covered. The certified prefix ends

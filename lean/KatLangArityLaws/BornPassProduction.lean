@@ -113,7 +113,7 @@ theorem remaining_bounds (rec : EvalRec) (hr : BoundedRec rec) (ha : addressCont
     exact boundsPost_of_csound (EvalBody.evalZeroArgumentDemandOutputCounted_sound rec (rec_of_bounded hr) a ctx env) hp
   | evalArgumentValueCounted arg =>
     exact boundsPost_of_csound (EvalBody.evalArgumentValueCounted_sound rec (rec_of_bounded hr) arg) hp
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact absurd (Or.inr trivial) hn
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact absurd (Or.inr trivial) hn
   | evalConditionalCallbackCallCounted callee args ctx env calleeName =>
     exact boundsPost_of_csound (EvalBody.evalConditionalCallbackCallCounted_sound rec (rec_of_bounded hr) callee args ctx env calleeName) hp
   | evalUserCallbackCallCounted callee args ctx env =>
@@ -166,8 +166,6 @@ theorem remaining_bounds (rec : EvalRec) (hr : BoundedRec rec) (ha : addressCont
   | evalSupplySpread e ctx env =>
     exact boundsPost_of_csound (EvalBody.evalSupplySpread_sound rec hr ha e ctx env) hp
   | evalListLiteralCounted elements ctx env => exact absurd (Or.inl (by simp [Proven])) hn
-  | evalSequenceConstructCounted e ctx env =>
-    exact boundsPost_of_csound (EvalBody.evalSequenceConstructCounted_sound rec (rec_of_bounded hr) e ctx env) hp
   | evalUnaryCounted op operand ctx env => exact absurd (Or.inr trivial) hn
   | evalBinaryCounted op a b ctx env => exact absurd (Or.inr trivial) hn
   | evalComparisonCounted first links ctx env => exact absurd (Or.inr trivial) hn

@@ -304,9 +304,6 @@ internal static partial class LoopOptimizer
             case Expr.SequenceSpread:
                 return new LoopExprPlanTryBuildResult(null, "unsupported spread expression");
 
-            case Expr.SequenceConstruct:
-                return new LoopExprPlanTryBuildResult(null, "unsupported sequence construction expression");
-
             case Expr.Grace:
                 return new LoopExprPlanTryBuildResult(null, "unsupported grace annotation");
 

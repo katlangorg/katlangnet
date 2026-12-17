@@ -61,7 +61,7 @@ def familyListPatternsMatchListsOfTheirLength : Bool :=
   spIs props (.str "one") (.call (resolve "Kind") [.listLiteral [.capture [.num 1, .num 2]]]) &&
   spIs props (.str "two") (.call (resolve "Kind") [.listLiteral [.num 1, .num 2]]) &&
   spIs props (.str "other") (.call (resolve "Kind") [.listLiteral [.num 1, .num 2, .num 3]]) &&
-  spIs props (.str "other") (.call (resolve "Kind") [.emptySequence 0]) &&
+  spIs props (.str "other") (.call (resolve "Kind") [.emptySequence]) &&
   spIs props (.str "other") (.call (resolve "Kind") [.capture [.num 1, .num 2]]) &&
   spIs props (.str "other") (.call (resolve "Kind") [.num 7])
 
@@ -78,7 +78,7 @@ def spSeqAlg : Algorithm :=
 
 def familySequencePatternsMatchSequencesOnly : Bool :=
   let props := [("Seq", spSeqAlg)]
-  spIs props (.str "empty") (.call (resolve "Seq") [.emptySequence 0]) &&
+  spIs props (.str "empty") (.call (resolve "Seq") [.emptySequence]) &&
   spIs props (.str "pair") (.call (resolve "Seq") [.capture [.num 1, .num 2]]) &&
   spIs props (.str "other") (.call (resolve "Seq") [.capture [.num 1, .num 2, .num 3]]) &&
   spIs props (.str "other") (.call (resolve "Seq") [.listLiteral []]) &&
@@ -150,16 +150,16 @@ def spEmptyAlgs : List (Prod String Algorithm) :=
     ("SE", algWithParameterPatterns [.sequenceValue [.sequenceValue [], .listValue []]] [] [] [spLit "((), [])"]) ]
 
 def emptySequenceAndEmptyListPatternsStayDistinct : Bool :=
-  spIs spEmptyAlgs (.str "()") (.call (resolve "ES") [.emptySequence 0]) &&
+  spIs spEmptyAlgs (.str "()") (.call (resolve "ES") [.emptySequence]) &&
   spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "ES") [.listLiteral []]) &&
   spIs spEmptyAlgs (.str "[]") (.call (resolve "EL") [.listLiteral []]) &&
-  spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "EL") [.emptySequence 0]) &&
-  spIs spEmptyAlgs (.str "[()]") (.call (resolve "LE") [.listLiteral [.emptySequence 0]]) &&
+  spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "EL") [.emptySequence]) &&
+  spIs spEmptyAlgs (.str "[()]") (.call (resolve "LE") [.listLiteral [.emptySequence]]) &&
   spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "LE") [.listLiteral [.listLiteral []]]) &&
   spIs spEmptyAlgs (.str "[[]]") (.call (resolve "LL") [.listLiteral [.listLiteral []]]) &&
-  spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "LL") [.listLiteral [.emptySequence 0]]) &&
-  spIs spEmptyAlgs (.str "((), [])") (.call (resolve "SE") [.capture [.emptySequence 0, .listLiteral []]]) &&
-  spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "SE") [.capture [.listLiteral [], .emptySequence 0]]) &&
+  spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "LL") [.listLiteral [.emptySequence]]) &&
+  spIs spEmptyAlgs (.str "((), [])") (.call (resolve "SE") [.capture [.emptySequence, .listLiteral []]]) &&
+  spFails spEmptyAlgs innermostIsAnyTypeMismatch (.call (resolve "SE") [.capture [.listLiteral [], .emptySequence]]) &&
   -- A nonempty structure never matches an empty pattern: the length decides.
   spFails spEmptyAlgs (innermostIsArityMismatch 0 2) (.call (resolve "ES") [.capture [.num 1, .num 2]]) &&
   spFails spEmptyAlgs (innermostIsArityMismatch 0 1) (.call (resolve "EL") [.listLiteral [.num 1]])
@@ -195,7 +195,7 @@ def collectorAllocationIsTheSameForBothKinds : Bool :=
   spIs spCollectorAlgs (.listValue []) (.call (resolve "LX") [.listLiteral []]) &&
   spIs spCollectorAlgs (.listValue [.atom 7]) (.call (resolve "LX") [.listLiteral [.num 7]]) &&
   spIs spCollectorAlgs (.listValue [.atom 1, .atom 2]) (.call (resolve "LX") [.listLiteral [.num 1, .num 2]]) &&
-  spIs spCollectorAlgs (.listValue []) (.call (resolve "SX") [.emptySequence 0]) &&
+  spIs spCollectorAlgs (.listValue []) (.call (resolve "SX") [.emptySequence]) &&
   spIs spCollectorAlgs (.listValue [.atom 1, .atom 2]) (.call (resolve "SX") [.capture [.num 1, .num 2]]) &&
   -- A one-item "sequence" is its item: `(7)` IS 7, which the sequence collector rejects.
   spFails spCollectorAlgs innermostIsAnyTypeMismatch (.call (resolve "SX") [.capture [.num 7]]) &&
@@ -541,7 +541,7 @@ def familyCollectorRulesAreIllegalBeforeEvaluation : Bool :=
   (let any := Algorithm.elaborateClauseGroup [
       fcClause (.sequenceValue [.sequenceValue [fcColl "xs"]]) (param "xs"),
       fcClause (.bind "other") (spLit "other") ]
-   spIs [("Any", any)] (.listValue []) (.call (resolve "Any") [.emptySequence 0]) &&
+   spIs [("Any", any)] (.listValue []) (.call (resolve "Any") [.emptySequence]) &&
    spIs [("Any", any)] (.listValue [.atom 1, .atom 2]) (.call (resolve "Any") [.capture [num 1, num 2]]) &&
    spIs [("Any", any)] (.str "other") (.call (resolve "Any") [.listLiteral [num 1, num 2]]) &&
    spIs [("Any", any)] (.str "other") (.call (resolve "Any") [num 7]))

@@ -501,7 +501,7 @@ private def passThroughAlias : PropDef :=
 #guard is (.listValue []) (program (passSpreadList ++ [fWith [aHop] [passA]]) (callF []))
 #guard is (.listValue [.atom 1]) (program (passSpreadList ++ [fWith [aHop] [passA]]) (callF [.num 1]))
 #guard is (.listValue [.atom 1, .atom 2, .atom 3]) (program (passSpreadList ++ [fWith [aHop] [passA]]) (callF [.num 1, .num 2, .num 3]))
-#guard is (.listValue [.sequenceValue []]) (program (passSpreadList ++ [fWith [aHop] [passA]]) (callF [.emptySequence 0]))
+#guard is (.listValue [.sequenceValue []]) (program (passSpreadList ++ [fWith [aHop] [passA]]) (callF [.emptySequence]))
 -- One ordinary argument: the receiver's own count is one until a star opens it.
 private def wrongOrdinary : PropDef := privateProp "Pass" (alg ["a", "b"] [] [] [.num 0])
 #guard isArity (program [wrongOrdinary, fWith [aHop] [passA]] (callF [.num 1, .num 2]))

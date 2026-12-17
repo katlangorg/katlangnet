@@ -145,7 +145,7 @@ public sealed class AdmittedAliasViewReplayTests
         static AstStructuralPreflight.AdmittedProgramFacts Facts(string id)
         {
             Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(Case(id).Program, EvaluationLimits.MaxSupportedAstDepth,
-                AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+                AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
             return facts;
         }
 

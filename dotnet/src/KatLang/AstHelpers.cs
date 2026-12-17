@@ -506,7 +506,6 @@ internal static class AstHelpers
                 or Expr.Binary
                 or Expr.Comparison
                 or Expr.Index
-                or Expr.SequenceConstruct
                 or Expr.EmptySequence
                 or Expr.SequenceSpread
                 or Expr.ListLiteral

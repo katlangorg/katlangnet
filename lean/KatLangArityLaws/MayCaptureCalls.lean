@@ -63,13 +63,12 @@ mutual
     | .num _ => false
     | .stringLiteral _ => false
     | .boolLiteral _ => false
-    | .emptySequence _ => false
+    | .emptySequence => false
     | .resolve name => isMetaBuiltinName name
     | .unary _ operand => Expr.mayCaptureCalls operand
     | .binary _ a b => Expr.mayCaptureCalls a || Expr.mayCaptureCalls b
     | .comparison first links => Expr.mayCaptureCalls first || mayCaptureCallsLinks links
     | .index receiver selectors => Expr.mayCaptureCalls receiver || mayCaptureCallsExprs selectors
-    | .sequenceConstruct a b => Expr.mayCaptureCalls a || Expr.mayCaptureCalls b
     | .sequenceSpread operand => Expr.mayCaptureCalls operand
     | .listLiteral items => mayCaptureCallsExprs items
     | .algorithmExpr a => Algorithm.mayCaptureCalls a

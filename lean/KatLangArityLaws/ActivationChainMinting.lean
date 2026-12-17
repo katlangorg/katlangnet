@@ -150,8 +150,7 @@ mutual
     | .binary _ a b => deepExpr c a ∧ deepExpr c b
     | .comparison f links => deepExpr c f ∧ deepLinks c links
     | .index a bs => deepExpr c a ∧ deepExprs c bs
-    | .sequenceConstruct a b => deepExpr c a ∧ deepExpr c b
-    | .emptySequence _ => True
+    | .emptySequence => True
     | .sequenceSpread a => deepExpr c a
     | .listLiteral xs => deepExprs c xs
     | .resolve _ => True
@@ -209,8 +208,7 @@ mutual
     | .binary _ a b, hx => ⟨deepExpr_mono h a hx.1, deepExpr_mono h b hx.2⟩
     | .comparison f links, hx => ⟨deepExpr_mono h f hx.1, deepLinks_mono h links hx.2⟩
     | .index a bs, hx => ⟨deepExpr_mono h a hx.1, deepExprs_mono h bs hx.2⟩
-    | .sequenceConstruct a b, hx => ⟨deepExpr_mono h a hx.1, deepExpr_mono h b hx.2⟩
-    | .emptySequence _, _ => trivial
+    | .emptySequence, _ => trivial
     | .sequenceSpread a, hx => deepExpr_mono h a hx
     | .listLiteral xs, hx => deepExprs_mono h xs hx
     | .resolve _, _ => trivial
@@ -360,7 +358,7 @@ mutual
     | .stringLiteral _, _ => trivial
     | .boolLiteral _, _ => trivial
     | .resolve _, _ => trivial
-    | .emptySequence _, _ => trivial
+    | .emptySequence, _ => trivial
     | .unary _ a, h => minted_of_noActExpr w a (by simpa [noActExpr] using h)
     | .binary _ a b, h => by
         simp only [noActExpr, Bool.and_eq_true] at h
@@ -371,9 +369,6 @@ mutual
     | .index a bs, h => by
         simp only [noActExpr, Bool.and_eq_true] at h
         exact ⟨minted_of_noActExpr w a h.1, minted_of_noActExprs w bs h.2⟩
-    | .sequenceConstruct a b, h => by
-        simp only [noActExpr, Bool.and_eq_true] at h
-        exact ⟨minted_of_noActExpr w a h.1, minted_of_noActExpr w b h.2⟩
     | .sequenceSpread a, h => minted_of_noActExpr w a (by simpa [noActExpr] using h)
     | .listLiteral xs, h => minted_of_noActExprs w xs (by simpa [noActExpr] using h)
     | .algorithmExpr a, h => minted_of_noActAlg w a (by simpa [noActExpr] using h)
@@ -1056,7 +1051,7 @@ def CallPreM (w : MintWorld) : EvalCall → Prop
   | .evalAlgOutputCountedCore a ctx _ => minted w a ∧ minted w ctx
   | .evalZeroArgumentDemandOutputCounted a ctx _ => minted w a ∧ minted w ctx
   | .evalArgumentValueCounted arg => minted w arg
-  | .evalZeroArgPropertyAccessCounted _ owner binding resolvedAlgorithm ctx _ _ =>
+  | .evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx _ _ =>
       minted w owner ∧ minted w binding ∧ minted w resolvedAlgorithm ∧ minted w ctx
   | .evalConditionalCallbackCallCounted callee _ ctx _ _ => minted w callee ∧ minted w ctx
   | .evalUserCallbackCallCounted callee _ ctx _ => minted w callee ∧ minted w ctx
@@ -1091,7 +1086,6 @@ def CallPreM (w : MintWorld) : EvalCall → Prop
   | .evalSequenceSpreadCounted e ctx _ => minted w e ∧ minted w ctx
   | .evalSupplySpread e ctx _ => minted w e ∧ minted w ctx
   | .evalListLiteralCounted elements ctx _ => minted w elements ∧ minted w ctx
-  | .evalSequenceConstructCounted e ctx _ => minted w e ∧ minted w ctx
   | .evalUnaryCounted _ operand ctx _ => minted w operand ∧ minted w ctx
   | .evalBinaryCounted _ a b ctx _ => minted w a ∧ minted w b ∧ minted w ctx
   | .evalComparisonCounted first links ctx _ => minted w first ∧ minted w links ∧ minted w ctx
@@ -1176,7 +1170,6 @@ def CallPostM (w : MintWorld) : (c : EvalCall) → c.Ret → Prop
   | .evalSequenceSpreadCounted .., r => minted w r
   | .evalSupplySpread .., r => minted w r
   | .evalListLiteralCounted .., r => minted w r
-  | .evalSequenceConstructCounted .., r => minted w r
   | .evalUnaryCounted .., r => minted w r
   | .evalBinaryCounted .., r => minted w r
   | .evalComparisonCounted .., r => minted w r

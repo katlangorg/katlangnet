@@ -403,12 +403,12 @@ public class LeanAstEncoderTests
     }
 
     [Fact]
-    public void InternalSequenceConstruct_EncodesFromTheConstructedAst()
+    public void EmptySequence_EncodesWithoutADepth_AtEveryWrittenGrouping()
     {
-        // Internal node: no source form exists; the internal-node differential
-        // cases derive their Lean text from the same hand-built AST.
-        var node = new Expr.SequenceConstruct(new Expr.EmptySequence(0), new Expr.Num(1));
-        Assert.Equal("(.sequenceConstruct (.emptySequence 0) (.num 1))", LeanAstEncoder.EncodeExpr(node));
+        foreach (var source in new[] { "()", "(())", "((()))" })
+            Assert.Equal(".algorithmExpr (alg [] [] [] [.emptySequence])", EncodeSource(source));
+        Assert.Equal(".algorithmExpr (alg [] [] [] [(.capture [.emptySequence, .num 1])])", EncodeSource("((), 1)"));
+        Assert.Equal(".algorithmExpr (alg [] [] [] [(.capture [(.sequenceSpread (.emptySequence)), .num 1])])", EncodeSource("(()*, 1)"));
     }
 
     [Fact]
@@ -864,9 +864,6 @@ public class LeanAstEncoderTests
     [Fact]
     public void HostOnlyFieldsWithoutAFaithfulLeanValue_AreRefused()
     {
-        Assert.Contains("Nat", Assert.Throws<NotSupportedException>(() =>
-            LeanAstEncoder.EncodeExpr(new Expr.EmptySequence(-1))).Message);
-
         static Algorithm.User WiredTo(ScopeCtx scope) => new(scope, [], [], [], [new Expr.Num(1)]);
 
         // An evaluator-created scope (internal owner, or an activation) is runtime state.
@@ -928,7 +925,7 @@ public class LeanAstEncoderTests
     private static AstStructuralPreflight.AdmittedProgramFacts AdmissionFacts(object root)
     {
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(root, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
         return facts;
     }
 
@@ -1466,8 +1463,7 @@ public class LeanAstEncoderTests
             [nameof(Expr.Binary)] = new Expr.Binary(BinaryOp.Add, new Expr.Num(1), new Expr.Num(2)),
             [nameof(Expr.Comparison)] = new Expr.Comparison(new Expr.Num(1), [new ComparisonLink(ComparisonOp.Lt, new Expr.Num(2))]),
             [nameof(Expr.Index)] = new Expr.Index(new Expr.Resolve("x"), [new Expr.Num(0)]),
-            [nameof(Expr.SequenceConstruct)] = new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Num(2)),
-            [nameof(Expr.EmptySequence)] = new Expr.EmptySequence(0),
+            [nameof(Expr.EmptySequence)] = new Expr.EmptySequence(),
             [nameof(Expr.SequenceSpread)] = new Expr.SequenceSpread(new Expr.Resolve("x")),
             [nameof(Expr.ListLiteral)] = new Expr.ListLiteral([new Expr.Num(1)]),
             [nameof(Expr.Resolve)] = new Expr.Resolve("x"),

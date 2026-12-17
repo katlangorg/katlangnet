@@ -468,11 +468,6 @@ def Proofs.KatLang.EvalBody.evalListLiteralCounted.collect (ctx : EvalCtx) (env 
     Sequential (fun r => EvalBody.evalListLiteralCounted.collect r ctx env elements acc) := by
   induction elements generalizing acc <;> unfold _root_.KatLang.EvalBody.evalListLiteralCounted.collect <;> dialogue
 
-def Proofs.KatLang.EvalBody.evalSequenceConstructCounted.loop (ctx : EvalCtx) (env : ValEnv)
-    (leaves : List Expr) (items : List Result) :
-    Sequential (fun r => EvalBody.evalSequenceConstructCounted.loop r ctx env leaves items) := by
-  induction leaves generalizing items <;> unfold _root_.KatLang.EvalBody.evalSequenceConstructCounted.loop <;> dialogue
-
 def Proofs.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Sequential (fun r => EvalBody.bindSequenceBuiltinArguments.prepareControls r b ctx descriptors items) := by

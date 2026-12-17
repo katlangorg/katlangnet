@@ -32,7 +32,7 @@ def missingOutputRootWithTrailingOutput : Bool :=
 
 def missingOutputRootWithExplicitEmptyOutput : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("T", alg [] [] [] [.num 4])] [
-    .emptySequence 0
+    .emptySequence
   ])) with
   | EvalOutcome.ok (.sequenceValue []) => true
   | _ => false
@@ -41,7 +41,7 @@ def missingOutputRootWithExplicitEmptyOutput : Bool :=
 
 def missingOutputRootValueDoesNotEqualEmpty : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("T", alg [] [] [] [.num 4])] [
-    .compare .eq (.resolve "T") (.emptySequence 0)
+    .compare .eq (.resolve "T") .emptySequence
   ])) with
   | EvalOutcome.ok (.bool false) => true
   | _ => false
@@ -263,7 +263,7 @@ def missingOutputValid10 : Bool :=
 -- empty sequence value () tests
 --------------------------------------------------------------------------------
 
-def explicitEmptyExpr : KatLang.Expr := .emptySequence 0
+def explicitEmptyExpr : KatLang.Expr := .emptySequence
 
 def explicitEmptyOutputBody : KatLang.Expr :=
   .algorithmExpr (alg [] [] [] [explicitEmptyExpr])
@@ -309,14 +309,14 @@ def explicitEmptyEquality : Bool :=
     -- and an all-skipped skip yield `[]`, which is NOT the empty sequence `()`.
     .compare .eq
       (.call (.resolve "filter") [
-        .sequenceConstruct (.num 1) (.sequenceConstruct (.num 3) (.num 5)),
+        .capture [.num 1, .num 3, .num 5],
         .algorithmExpr explicitEmptyIsEvenAlg
       ])
       explicitEmptyExpr,
     .compare .eq
       explicitEmptyExpr
       (.call (.resolve "filter") [
-        .sequenceConstruct (.num 1) (.sequenceConstruct (.num 3) (.num 5)),
+        .capture [.num 1, .num 3, .num 5],
         .algorithmExpr explicitEmptyIsEvenAlg
       ]),
     .compare .eq
@@ -329,18 +329,22 @@ def explicitEmptyEquality : Bool :=
 
 #guard explicitEmptyEquality
 
--- Internal sequence construction of spreads:
--- `sequenceConstruct (sequenceConstruct (sequenceSpread 1) empty) (sequenceSpread 2)`.
--- The `empty` contribution adds no items (join semantics). The join constructs
--- one sequence value `(1, 2)`, so its emitted count is 1.
-def spreadEmptyJoinContributesNoItems : Bool :=
-  match runCountedProgram (.sequenceConstruct
-      (.sequenceConstruct (sequenceSpread (.num 1)) explicitEmptyExpr)
-      (sequenceSpread (.num 2))) with
+-- `(1*, (), 2*)`: a written `()` between spreads is one visible item, and the group is one value.
+def writtenEmptyBetweenSpreadsStaysOneItem : Bool :=
+  match runCountedProgram (.capture [sequenceSpread (.num 1), explicitEmptyExpr, sequenceSpread (.num 2)]) with
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [], .atom 2], 1) => true
+  | _ => false
+
+#guard writtenEmptyBetweenSpreadsStaysOneItem
+
+-- `(1*, ()*, 2*)`: the explicit spread of `()` supplies no item.
+def spreadEmptyBetweenSpreadsContributesNoItems : Bool :=
+  match runCountedProgram
+      (.capture [sequenceSpread (.num 1), sequenceSpread explicitEmptyExpr, sequenceSpread (.num 2)]) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2], 1) => true
   | _ => false
 
-#guard spreadEmptyJoinContributesNoItems
+#guard spreadEmptyBetweenSpreadsContributesNoItems
 
 -- `()*` spreads the empty sequence value, contributing zero items.
 def spreadOfEmptyContributesNoItems : Bool :=
@@ -449,120 +453,75 @@ def directBlockSpreadOtherErrorPropagates : Bool :=
 
 #guard directBlockSpreadOtherErrorPropagates
 
--- INTERNAL-NODE CONTAINMENT (July 2026 audit). `sequenceConstruct` is an
--- internal join node — NOT the representation of written parentheses, which
--- parse to `capture` nodes since the OutputBundle split. Its value evaluation
--- DROPS `()` leaves (join semantics: an empty contribution adds no items);
--- written parentheses always keep a non-spread `()` item visible. The guards
--- below pin that intentional difference structurally so any change to either
--- side — including a parser/desugaring change that routes surface syntax
--- through the internal node — is caught. C# twins live in
--- SequenceConstructContainmentTests; Lean/C# agreement on these exact ASTs
--- is enforced by the generated SemanticExplorerCases internal-node section.
+-- A written group keeps every `()` item: only an explicit spread opens an item, and `()*` opens the empty
+-- sequence into no items. The C# twins are `EmptySequenceItemTests`.
 
--- sequenceConstruct ((), 1) drops the `()` leaf and singleton-collapses to 1 …
-def internalSequenceConstructDropsEmptyLeafAndCollapses : Bool :=
-  match runResult (.sequenceConstruct (.emptySequence 0) (.num 1)) with
-  | EvalOutcome.ok (.atom 1) => true
-  | _ => false
-
-#guard internalSequenceConstructDropsEmptyLeafAndCollapses
-
--- … while the written form `((), 1)` (a surviving capture) keeps the
--- empty item visible. This pair is the intentional-difference contrast.
+-- `((), 1)` has two items, and its first item is `()`.
 def writtenParenthesesKeepEmptyItemVisible : Bool :=
-  match runResult (.capture [.emptySequence 0, .num 1]) with
+  match runResult (.capture [.emptySequence, .num 1]) with
   | EvalOutcome.ok (.sequenceValue [.sequenceValue [], .atom 1]) => true
   | _ => false
 
 #guard writtenParenthesesKeepEmptyItemVisible
 
--- sequenceConstruct ((), ()) drops both leaves to the empty sequence value.
-def internalSequenceConstructBothEmptyLeavesDropToEmpty : Bool :=
-  match runResult (.sequenceConstruct (.emptySequence 0) (.emptySequence 0)) with
-  | EvalOutcome.ok (.sequenceValue []) => true
-  | _ => false
+def writtenParenthesesKeepEveryEmptyItem : Bool :=
+  evaluatesToResult (.call (.resolve "count") [.capture [.emptySequence, .num 1]]) (.atom 2) &&
+  evaluatesToResult (.index (.capture [.emptySequence, .num 1]) [.num 0]) (.sequenceValue []) &&
+  evaluatesToResult (.capture [.emptySequence, .emptySequence])
+    (.sequenceValue [.sequenceValue [], .sequenceValue []]) &&
+  evaluatesToResult (.capture [.capture [.num 1, .num 2], .emptySequence])
+    (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .sequenceValue []])
 
-#guard internalSequenceConstructBothEmptyLeavesDropToEmpty
+#guard writtenParenthesesKeepEveryEmptyItem
 
--- sequenceConstruct ((1, 2), ()) drops `()` and collapses to the pair; the
--- written `((1, 2), ())` keeps both items.
-def internalSequenceConstructDropsEmptyBesidePair : Bool :=
-  match
-    runResult (.sequenceConstruct (.capture [.num 1, .num 2]) (.emptySequence 0)),
-    runResult (.algorithmExpr (alg [] [] [] [.capture [.capture [.num 1, .num 2], .emptySequence 0]]))
-  with
-  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]),
-    EvalOutcome.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .sequenceValue []]) => true
-  | _, _ => false
+-- `(()*, 1)` is `1`: the spread of `()` supplies no item, and one item is that item.
+-- `([()]*, 1)` is `((), 1)`: the list holds the item `()`, which the spread supplies whole.
+def onlySpreadOfEmptyRemovesTheItem : Bool :=
+  evaluatesToResult (.capture [.sequenceSpread .emptySequence, .num 1]) (.atom 1) &&
+  evaluatesToResult (.capture [.sequenceSpread (.listLiteral [.emptySequence]), .num 1])
+    (.sequenceValue [.sequenceValue [], .atom 1])
 
-#guard internalSequenceConstructDropsEmptyBesidePair
+#guard onlySpreadOfEmptyRemovesTheItem
 
--- A lone sequenceConstruct argument to a builtin is an ordinary value
--- expression: it evaluates to ONE grouped value and counts as ONE fixed-arity
--- argument — the same as the written grouped form. take(SC[1, 2, 5]) is one
--- argument where `take(collection, count)` expects two, exactly like surface
--- `take((1, 2, 5))`; with an explicit count both forms agree, and
--- sequenceConstruct still drops its `()` leaves (sum(SC[(), 1, 2]) is 3).
--- (C# once had a legacy reshape that special-cased this shape and diverged;
--- it was removed in the July 2026 containment audit.)
-def internalSequenceConstructLoneBuiltinArgBindsLikeGroupedForm : Bool :=
-  let loneScErrsLikeGroupedSurfaceForm :=
-    match
-      runResult (.call (.resolve "take") [
-        .sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 5)]),
-      runResult (.call (.resolve "take") [
-        .capture [.num 1, .num 2, .num 5]])
-    with
-    | EvalOutcome.error scErr, EvalOutcome.error groupedErr =>
-        innermostIsArityMismatch 2 1 scErr && innermostIsArityMismatch 2 1 groupedErr
-    | _, _ => false
-  let scBindsLikeGroupedForm :=
-    match
-      runResult (.call (.resolve "take") [
-        .sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 5), .num 2]),
-      runResult (.call (.resolve "sum") [
-        .sequenceConstruct (.num 1) (.num 2)])
-    with
-    | EvalOutcome.ok (.listValue [.atom 1, .atom 2]), EvalOutcome.ok (.atom 3) => true
-    | _, _ => false
-  let scStillDropsEmptyLeaves :=
-    match runResult (.call (.resolve "sum") [
-      .sequenceConstruct (.sequenceConstruct (.emptySequence 0) (.num 1)) (.num 2)]) with
-    | EvalOutcome.ok (.atom 3) => true
-    | _ => false
-  loneScErrsLikeGroupedSurfaceForm && scBindsLikeGroupedForm && scStillDropsEmptyLeaves
+-- A grouped argument is ONE fixed-arity argument of a builtin: `take((1, 2, 5))` misses `count`.
+def groupedBuiltinArgumentIsOneArgument : Bool :=
+  (match runResult (.call (.resolve "take") [.capture [.num 1, .num 2, .num 5]]) with
+    | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
+    | _ => false) &&
+  evaluatesToResult (.call (.resolve "take") [.capture [.num 1, .num 2, .num 5], .num 2])
+    (.listValue [.atom 1, .atom 2]) &&
+  evaluatesToResult (.call (.resolve "sum") [.capture [.num 1, .num 2]]) (.atom 3)
 
-#guard internalSequenceConstructLoneBuiltinArgBindsLikeGroupedForm
+#guard groupedBuiltinArgumentIsOneArgument
 
--- Repeated ordinary parentheses around the empty sequence normalize to `()`.
+-- The parser builds `.emptySequence` for `()`, `(())` and `((()))`. A capture of that one value, which only a
+-- host writes, has the same value: ordinary capture keeps one item as itself.
 def emptyVsNestedEmptyEquality : Bool :=
   match runResult (.algorithmExpr (alg [] [] [] [
-    .compare .eq (.emptySequence 0) (.emptySequence 0),
-    .compare .eq (.emptySequence 0) (.emptySequence 1),
-    .compare .ne (.emptySequence 0) (.emptySequence 1)
+    .compare .eq .emptySequence .emptySequence,
+    .compare .eq .emptySequence (.capture [.emptySequence]),
+    .compare .ne .emptySequence (.capture [.emptySequence])
   ])) with
   | EvalOutcome.ok (.sequenceValue [.bool true, .bool true, .bool false]) => true
   | _ => false
 
 #guard emptyVsNestedEmptyEquality
 
--- The empty sequence value has zero items; redundant empty nesting does too.
+-- The empty sequence value has zero items; a capture of it does too.
 def emptyAndNestedEmptyCount : Bool :=
   match runFlat (.algorithmExpr (alg [] [] [] [
-    .call (.resolve "count") [.emptySequence 0],
-    .call (.resolve "count") [.emptySequence 1]
+    .call (.resolve "count") [.emptySequence],
+    .call (.resolve "count") [.capture [.emptySequence]]
   ])) with
   | EvalOutcome.ok [0, 0] => true
   | _ => false
 
 #guard emptyAndNestedEmptyCount
 
--- (()) and ((())) evaluate to the canonical empty sequence value.
+-- A capture of `()`, and a capture of that capture, is the canonical empty sequence value.
 def nestedEmptyStructureCanonicalizes : Bool :=
-  match runResult (.emptySequence 1) with
-  | EvalOutcome.ok (.sequenceValue []) => true
-  | _ => false
+  evaluatesToResult (.capture [.emptySequence]) (.sequenceValue []) &&
+  evaluatesToResult (.capture [.capture [.emptySequence]]) (.sequenceValue [])
 
 #guard nestedEmptyStructureCanonicalizes
 
@@ -576,37 +535,26 @@ def emptyIsOrdinaryIdentifier : Bool :=
 
 #guard emptyIsOrdinaryIdentifier
 
--- Block/root output preserves visible empty sequence slots, but redundant empty
--- nesting has already normalized to `()`.
-def blockOutputCanonicalizesNestedEmptyDepth : Bool :=
-  match
-    runResult (.emptySequence 0),
-    runResult (.emptySequence 1),
-    runResult (.algorithmExpr (alg [] [] [] [.emptySequence 0])),
-    runResult (.algorithmExpr (alg [] [] [] [.emptySequence 1])),
-    runResult (.algorithmExpr (alg [] [] [] [.emptySequence 2]))
-  with
-  | EvalOutcome.ok (.sequenceValue []),
-    EvalOutcome.ok (.sequenceValue []),
-    EvalOutcome.ok (.sequenceValue []),
-    EvalOutcome.ok (.sequenceValue []),
-    EvalOutcome.ok (.sequenceValue []) => true
-  | _, _, _, _, _ => false
+-- A block or root whose one output row is `()`, captured or not, is the empty sequence value.
+def blockOutputOfOneEmptyRowIsEmpty : Bool :=
+  evaluatesToResult .emptySequence (.sequenceValue []) &&
+  evaluatesToResult (.algorithmExpr (alg [] [] [] [.emptySequence])) (.sequenceValue []) &&
+  evaluatesToResult (.algorithmExpr (alg [] [] [] [.capture [.emptySequence]])) (.sequenceValue [])
 
-#guard blockOutputCanonicalizesNestedEmptyDepth
+#guard blockOutputOfOneEmptyRowIsEmpty
 
 -- Mixed output: a normal non-spread `()` output is a VISIBLE slot, not dropped, so it sits
 -- beside other outputs. (Only an explicit spread `()*` contributes zero items.) These would
 -- fail if evalAlgOutputCore dropped count-0 non-spread slots.
 def mixedOutputKeepsLeadingEmptySlot : Bool :=
-  match runResult (.algorithmExpr (alg [] [] [] [.emptySequence 0, .num 1])) with
+  match runResult (.algorithmExpr (alg [] [] [] [.emptySequence, .num 1])) with
   | EvalOutcome.ok (.sequenceValue [.sequenceValue [], .atom 1]) => true
   | _ => false
 
 #guard mixedOutputKeepsLeadingEmptySlot
 
 def mixedOutputKeepsMiddleEmptySlot : Bool :=
-  match runResult (.algorithmExpr (alg [] [] [] [.num 1, .emptySequence 0, .num 2])) with
+  match runResult (.algorithmExpr (alg [] [] [] [.num 1, .emptySequence, .num 2])) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [], .atom 2]) => true
   | _ => false
 
@@ -615,18 +563,18 @@ def mixedOutputKeepsMiddleEmptySlot : Bool :=
 -- An explicit spread of `()` still contributes zero items, so it does NOT add a slot:
 -- `(()*, 1)` is just `1`.
 def mixedOutputSpreadOfEmptyContributesNoSlot : Bool :=
-  match runResult (.algorithmExpr (alg [] [] [] [sequenceSpread (.emptySequence 0), .num 1])) with
+  match runResult (.algorithmExpr (alg [] [] [] [sequenceSpread .emptySequence, .num 1])) with
   | EvalOutcome.ok (.atom 1) => true
   | _ => false
 
 #guard mixedOutputSpreadOfEmptyContributesNoSlot
 
--- Redundant empty nesting is not a surface way to construct a one-item
--- collection containing `()`; collection builtins see it as the empty collection.
+-- A capture of `()` is not a one-item collection holding `()`: collection builtins
+-- see it as the empty collection.
 def collectionBuiltinAlwaysTrue : KatLang.Expr := .algorithmExpr (alg ["x"] [] [] [.boolLiteral true])
 
 def filterNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
-  match runResult (.call (.resolve "filter") [.emptySequence 1, collectionBuiltinAlwaysTrue]) with
+  match runResult (.call (.resolve "filter") [.capture [.emptySequence], collectionBuiltinAlwaysTrue]) with
   | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
@@ -634,7 +582,7 @@ def filterNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
 
 def countFilterNestedEmptyInputCanonicalizesToZero : Bool :=
   match runResult (.call (.resolve "count") [
-        .call (.resolve "filter") [.emptySequence 1, collectionBuiltinAlwaysTrue]
+        .call (.resolve "filter") [.capture [.emptySequence], collectionBuiltinAlwaysTrue]
       ]) with
   | EvalOutcome.ok (.atom 0) => true
   | _ => false
@@ -642,21 +590,21 @@ def countFilterNestedEmptyInputCanonicalizesToZero : Bool :=
 #guard countFilterNestedEmptyInputCanonicalizesToZero
 
 def takeNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
-  match runResult (.call (.resolve "take") [.emptySequence 1, .num 1]) with
+  match runResult (.call (.resolve "take") [.capture [.emptySequence], .num 1]) with
   | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard takeNestedEmptyInputCanonicalizesToEmptyCollection
 
 def skipNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
-  match runResult (.call (.resolve "skip") [.emptySequence 1, .num 0]) with
+  match runResult (.call (.resolve "skip") [.capture [.emptySequence], .num 0]) with
   | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
 #guard skipNestedEmptyInputCanonicalizesToEmptyCollection
 
 def distinctNestedEmptyInputCanonicalizesToEmptyCollection : Bool :=
-  match runResult (.call (.resolve "distinct") [.emptySequence 1]) with
+  match runResult (.call (.resolve "distinct") [.capture [.emptySequence]]) with
   | EvalOutcome.ok (.listValue []) => true
   | _ => false
 
@@ -671,7 +619,7 @@ def filterSingleKeptSequenceValueItemStaysExactElement : Bool :=
     .compare .eq (.index (.param "pair") [.num 0]) (.num 1)
   ])
   match runResult (.call (.resolve "filter") [
-        sequenceItems [
+        .capture [
           .capture [.num 1, .num 2],
           .capture [.num 3, .num 4]
         ],
@@ -682,32 +630,18 @@ def filterSingleKeptSequenceValueItemStaysExactElement : Bool :=
 
 #guard filterSingleKeptSequenceValueItemStaysExactElement
 
--- An internal `sequenceConstruct (sequenceSpread A) B` is ONE sequence-value argument in
--- fixed-arity call-argument position and therefore fails to bind a two-parameter
--- call. Surface `A* B` is an expression list, not this constructed value.
-def spreadThenJoinIsOneSequenceValueArgument : Bool :=
+-- `F((A*, 2))` supplies ONE sequence-value argument, so it fails to bind a two-parameter
+-- call; the separate arguments `F(A*, 2)` are an expression list instead.
+def groupedSpreadIsOneSequenceValueArgument : Bool :=
   let useTwo := alg ["a", "b"] [] [] [.binary .add (.param "a") (.param "b")]
   let joined := algPrivate [] [] [("A", alg [] [] [] [.num 1]), ("F", useTwo)] [
-    .call (.resolve "F") [.sequenceConstruct (sequenceSpread (.resolve "A")) (.num 2)]
+    .call (.resolve "F") [.capture [sequenceSpread (.resolve "A"), .num 2]]
   ]
   match runFlat (.algorithmExpr joined) with
   | EvalOutcome.error err => innermostIsArityMismatch 2 1 err
   | _ => false
 
-#guard spreadThenJoinIsOneSequenceValueArgument
-
--- An internal `sequenceConstruct` node in call-FUNCTION position cannot
--- resolve to an algorithm; the structured payload is exactly
--- "sequence construct expression" on both sides of the differential
--- (T4-3, Aug 2026 — the C# `ResolveAlg` description must match verbatim).
-def sequenceConstructCallFunctionNotAnAlgorithm : Bool :=
-  match runResult (.algorithmExpr (alg [] [] [] [
-    .call (.sequenceConstruct (.num 1) (.num 2)) [.num 3]
-  ])) with
-  | EvalOutcome.error err => innermostIsNotAnAlgorithm "sequence construct expression" err
-  | _ => false
-
-#guard sequenceConstructCallFunctionNotAnAlgorithm
+#guard groupedSpreadIsOneSequenceValueArgument
 
 -- Source `1` followed by `depth` attached spread markers is the unary chain
 -- `sequenceSpread (sequenceSpread (... (num 1)))`. Built tail-recursively to
@@ -732,38 +666,37 @@ def deepNestedSequenceSpreadIsStackSafe : Bool :=
 
 #guard deepNestedSequenceSpreadIsStackSafe
 
-def sequenceConstructEmitsOneConstructedSequenceValue : Bool :=
-  match runResult (.sequenceConstruct (.num 1) (.num 2)),
-        runFlat (.sequenceConstruct (.num 1) (.num 2)) with
+def writtenGroupIsOneSequenceValue : Bool :=
+  match runResult (.capture [.num 1, .num 2]), runFlat (.capture [.num 1, .num 2]) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2]), EvalOutcome.ok [1, 2] => true
   | _, _ => false
 
-#guard sequenceConstructEmitsOneConstructedSequenceValue
+#guard writtenGroupIsOneSequenceValue
 
-def sequenceConstructCommaPriorityConstructsOneValue : Bool :=
-  let joined := .sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3)
-  match runResult (.algorithmExpr (alg [] [] [] [joined])),
-        KatLang.runEvalM (KatLang.evalCounted joined { callStack := [KatLang.preludeAlg] } []) with
+def writtenGroupEmitsOneValue : Bool :=
+  let group := .capture [.num 1, .num 2, .num 3]
+  match runResult (.algorithmExpr (alg [] [] [] [group])),
+        KatLang.runEvalM (KatLang.evalCounted group { callStack := [KatLang.preludeAlg] } []) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]),
     EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3], 1) => true
   | _, _ => false
 
-#guard sequenceConstructCommaPriorityConstructsOneValue
+#guard writtenGroupEmitsOneValue
 
-def sequenceConstructExplicitSequenceValueBoundaryProtected : Bool :=
-  let joined := .sequenceConstruct (.capture [.num 1, .num 2]) (.num 3)
-  match runResult (.algorithmExpr (alg [] [] [] [joined])),
-        KatLang.runEvalM (KatLang.evalCounted joined { callStack := [KatLang.preludeAlg] } []) with
+def writtenGroupKeepsAnInnerGroupWhole : Bool :=
+  let group := .capture [.capture [.num 1, .num 2], .num 3]
+  match runResult (.algorithmExpr (alg [] [] [] [group])),
+        KatLang.runEvalM (KatLang.evalCounted group { callStack := [KatLang.preludeAlg] } []) with
   | EvalOutcome.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3]),
     EvalOutcome.ok (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3], 1) => true
   | _, _ => false
 
-#guard sequenceConstructExplicitSequenceValueBoundaryProtected
+#guard writtenGroupKeepsAnInnerGroupWhole
 
-def sequenceConstructMaterializedCommaRows : Bool :=
+def writtenGroupOfRowsKeepsTheRows : Bool :=
   let leftRow := .capture [.num 1, .num 2, .num 3]
   let rightRow := .capture [.num 4, .num 5, .num 6]
-  let table := .sequenceConstruct leftRow rightRow
+  let table := .capture [leftRow, rightRow]
   match runResult (.algorithmExpr (alg [] [] [] [table])),
         KatLang.runEvalM (KatLang.evalCounted table { callStack := [KatLang.preludeAlg] } []) with
   | EvalOutcome.ok (.sequenceValue [
@@ -776,47 +709,42 @@ def sequenceConstructMaterializedCommaRows : Bool :=
     ], 1) => true
   | _, _ => false
 
-#guard sequenceConstructMaterializedCommaRows
+#guard writtenGroupOfRowsKeepsTheRows
 
-def sequenceConstructNestedAssociativeAtConstructedValueLevel : Bool :=
-  let leftNested := .sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3)
-  let rightNested := .sequenceConstruct (.num 1) (.sequenceConstruct (.num 2) (.num 3))
-  match runResult (.algorithmExpr (alg [] [] [] [leftNested])), runResult (.algorithmExpr (alg [] [] [] [rightNested])) with
-  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]),
-    EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]) => true
-  | _, _ => false
+-- `((1, 2), 3)` and `(1, (2, 3))` are different values: a group never joins an inner one.
+def writtenGroupingIsNotAssociative : Bool :=
+  evaluatesToResult (.capture [.capture [.num 1, .num 2], .num 3])
+    (.sequenceValue [.sequenceValue [.atom 1, .atom 2], .atom 3]) &&
+  evaluatesToResult (.capture [.num 1, .capture [.num 2, .num 3]])
+    (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]])
 
-#guard sequenceConstructNestedAssociativeAtConstructedValueLevel
+#guard writtenGroupingIsNotAssociative
 
 def explicitSequenceValueTripleStaysOneTopLevelValue : Bool :=
   let sequenceValueTriple := .capture [.num 1, .num 2, .num 3]
-  let constructedTriple := .sequenceConstruct (.num 1) (.sequenceConstruct (.num 2) (.num 3))
   let sequenceValueCount := .call (.resolve "count") [sequenceValueTriple]
-  let constructedCount := .call (.resolve "count") [constructedTriple]
-  match runResult (.algorithmExpr (alg [] [] [] [sequenceValueTriple])), runFlat sequenceValueCount, runFlat constructedCount with
-  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]), EvalOutcome.ok [3], EvalOutcome.ok [3] => true
-  | _, _, _ => false
+  match runResult (.algorithmExpr (alg [] [] [] [sequenceValueTriple])), runFlat sequenceValueCount with
+  | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]), EvalOutcome.ok [3] => true
+  | _, _ => false
 
 #guard explicitSequenceValueTripleStaysOneTopLevelValue
 
-def mixedCommaSequenceConstructPreservesRootSlots : Bool :=
-  let mixed := alg [] [] [] [.num 1, .sequenceConstruct (.num 2) (.num 3)]
+def mixedCommaGroupPreservesRootSlots : Bool :=
+  let mixed := alg [] [] [] [.num 1, .capture [.num 2, .num 3]]
   match runResult (.algorithmExpr mixed) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .sequenceValue [.atom 2, .atom 3]]) => true
   | _ => false
 
-#guard mixedCommaSequenceConstructPreservesRootSlots
+#guard mixedCommaGroupPreservesRootSlots
 
-def sequenceSpreadAfterSequenceConstructMatchesSequenceValueForm : Bool :=
-  let concise :=
-    sequenceSpread (.sequenceConstruct (.num 1) (.num 2))
-  let sequenceValue :=
-    sequenceSpread (.capture [.sequenceConstruct (.num 1) (.num 2)])
-  match runFlat concise, runFlat sequenceValue with
+-- `(1, 2)*` supplies two items; one more pair of parentheses around the operand changes nothing.
+def sequenceSpreadOfRegroupedOperandMatches : Bool :=
+  match runFlat (sequenceSpread (.capture [.num 1, .num 2])),
+        runFlat (sequenceSpread (.capture [.capture [.num 1, .num 2]])) with
   | EvalOutcome.ok [1, 2], EvalOutcome.ok [1, 2] => true
   | _, _ => false
 
-#guard sequenceSpreadAfterSequenceConstructMatchesSequenceValueForm
+#guard sequenceSpreadOfRegroupedOperandMatches
 
 -- Single-collecting `X(*values)` collects the arguments supplied to it
 -- exactly: the explicit-spread form `X((1, b)*)` supplies two items
@@ -835,10 +763,10 @@ def sequenceSpreadOpensTheConstructedSequenceValue : Bool :=
     ])) with
     | EvalOutcome.ok [n] => n == expected
     | _ => false
-  countOf [sequenceSpread (.sequenceConstruct (.num 1) (.resolve "b"))] 2 &&
-  countOf [.sequenceConstruct (.num 1) (.resolve "b")] 1 &&
-  countOf [.sequenceConstruct (.num 1) (.resolve "b"), .num 0] 2 &&
-  countOf [sequenceSpread (.sequenceConstruct (.num 1) (.resolve "b")), .num 0] 3
+  countOf [sequenceSpread (.capture [.num 1, .resolve "b"])] 2 &&
+  countOf [.capture [.num 1, .resolve "b"]] 1 &&
+  countOf [.capture [.num 1, .resolve "b"], .num 0] 2 &&
+  countOf [sequenceSpread (.capture [.num 1, .resolve "b"]), .num 0] 3
 
 #guard sequenceSpreadOpensTheConstructedSequenceValue
 

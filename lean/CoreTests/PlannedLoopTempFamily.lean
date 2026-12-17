@@ -232,7 +232,7 @@ def cacheTotal (c : ProgramCase) : Option Nat :=
 -- cache (`some 0`) and a completed run with entries are three different observations, and
 -- a failed run keeps the entries of its state exactly as a successful one does.
 def observedEntryProbe : ZeroArgPropertyCacheKey :=
-  { accessKind := .lexical, owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
+  { owner := "", hostOwners := [], componentOwners := [], propertyName := "P",
     propertyAlgorithm := "", valEnv := none, bindingContext := none }
 #guard (publicationsOf .incomplete EvalState.empty).isNone
 #guard (publicationsOf (.ok (.atom 0)) { EvalState.empty with activeZeroArgProperties := [observedEntryProbe] }).isNone

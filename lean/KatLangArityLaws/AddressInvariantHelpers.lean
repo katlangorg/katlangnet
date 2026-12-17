@@ -162,7 +162,7 @@ theorem outputRowsItems_valid {e : Expr} {out : CountedResult} (v : CRV h out) :
 theorem countedSequenceCallbackItem_valid {p : CountedResult} (v : CRV h p) :
     CRV h (countedSequenceCallbackItem p) := v
 
-theorem buildEmptySequenceValue_valid {d : Nat} : RV h (buildEmptySequenceValue d) := RV.seq RLV.nil
+theorem buildEmptySequenceValue_valid : RV h buildEmptySequenceValue := RV.seq RLV.nil
 
 theorem builtinCollectionItems_valid {r : Result} (v : RV h r) : RLV h (builtinCollectionItems r) :=
   RV.projectionItems v

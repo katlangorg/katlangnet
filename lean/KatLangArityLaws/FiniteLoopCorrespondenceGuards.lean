@@ -216,8 +216,8 @@ def decls : List (Ident × Algorithm) :=
    ("Open", alg ["a", "b"] [] [] [.sequenceSpread (.capture [.param "b", .param "a"])]),
    ("Drop", alg ["x"] [] [] [.num 1]),
    ("Pair", alg ["x"] [] [] [.param "x", .param "x"]),
-   ("Nothing", alg ["x"] [] [] [.emptySequence 0]),
-   ("Gone", alg ["x"] [] [] [.sequenceSpread (.emptySequence 0)]),
+   ("Nothing", alg ["x"] [] [] [.emptySequence]),
+   ("Gone", alg ["x"] [] [] [.sequenceSpread .emptySequence]),
    ("Zero", alg [] [] [] [.num 9]),
    ("Fam", .conditional none [] [
       ⟨.litInt 0, alg [] [] [] [.num 100]⟩,

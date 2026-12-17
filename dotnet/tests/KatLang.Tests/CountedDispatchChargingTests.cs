@@ -8,7 +8,7 @@ public class CountedDispatchChargingTests
     {
         { new Expr.Num(7), null },
         { new Expr.StringLiteral("abc"), null },
-        { new Expr.EmptySequence(1), null },
+        { new Expr.EmptySequence(), null },
         { new Expr.Param("x"), null },
         { new Expr.NativeCall("Abs", ["x"]), null },
         { new Expr.NativeCall("MissingNative", []), typeof(EvalError.IllegalInEval) },

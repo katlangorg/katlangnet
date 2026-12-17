@@ -10,7 +10,7 @@ open Lean.Order
 
 `lean/KatLang.lean` § The fuel-indexed evaluator core defines the recursive evaluator as the
 functional `evalStep : EvalRec → EvalRec` over the call universe `EvalCall` (one constructor per
-recursive evaluator operation plus the `while` round, 81 in all; the 22 derived `EvalRec`
+recursive evaluator operation plus the `while` round, 80 in all; the 22 derived `EvalRec`
 operations forward or project a call's answer without adding a constructor), iterated by
 `evalFuel n`, and runs production as the fuel search
 `evalUnbounded` over the same core. This module proves, with standard axioms only:
@@ -149,7 +149,7 @@ macro "evalrec_unfold" cfg:Lean.Parser.Tactic.optConfig " [" extra:Lean.Parser.T
     EvalRec.rejectDotStringIntrinsicArguments, EvalRec.evalDotStringReceiverValue, EvalRec.evalDotCallCounted,
     EvalRec.rejectInvokeIntrinsicArguments, EvalRec.invokeCallReferenceValue, EvalRec.argumentViewCells,
     EvalRec.evalArgumentViewBuiltin, EvalRec.evalSequenceSpreadOperandValue, EvalRec.evalRunValue, EvalRec.evalSequenceSpreadCounted,
-    EvalRec.evalSupplySpread, EvalRec.evalListLiteralCounted, EvalRec.evalSequenceConstructCounted,
+    EvalRec.evalSupplySpread, EvalRec.evalListLiteralCounted,
     EvalRec.evalUnaryCounted, EvalRec.evalBinaryCounted, EvalRec.evalComparisonCounted,
     EvalRec.evalComparisonLinksCounted, EvalRec.evalCounted, EvalRec.evalAlgOutputCore, EvalRec.evalAlgOutput,
     EvalRec.evalAlgOutputCounted, EvalRec.evalCapturePreparedCore, EvalRec.evalCaptureValue,
@@ -1209,10 +1209,10 @@ theorem evalAlgOutputCore_is_counted_projection (a : Algorithm) (ctx : EvalCtx) 
     evalAlgOutputCore a ctx env = evalAlgOutputCountedCore a ctx env >>= fun out => pure out.fst :=
   rfl
 
-theorem evalZeroArgPropertyAccess_is_counted_projection (accessKind : ZeroArgPropertyAccessKind)
+theorem evalZeroArgPropertyAccess_is_counted_projection
     (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    evalZeroArgPropertyAccess accessKind owner binding resolvedAlgorithm ctx env =
-      evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env >>=
+    evalZeroArgPropertyAccess owner binding resolvedAlgorithm ctx env =
+      evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env >>=
         fun out => pure out.fst :=
   rfl
 

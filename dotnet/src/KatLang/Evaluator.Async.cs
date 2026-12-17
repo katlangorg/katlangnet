@@ -1244,12 +1244,10 @@ public static partial class Evaluator
 
             Expr.SequenceSpread => await EvalSequenceSpreadCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
 
-            Expr.SequenceConstruct => await EvalSequenceConstructCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
-
             Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.ListLiteral
                 => await EvalExpressionSpineCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
 
-            Expr.EmptySequence(var depth) => CountValue(BuildEmptySequenceValue(depth)),
+            Expr.EmptySequence => CountValue(BuildEmptySequenceValue()),
 
             Expr.AlgorithmExpr(var alg) => CountValue(await EvalAlgorithmExprValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)),
 
@@ -3165,51 +3163,7 @@ public static partial class Evaluator
         return await EvalResolvedAlgOutputForValueDemandAsync(targetAlg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
 
-    // ── Sequence-join twins ─────────────────────────────────────────────────
-
-    /// <summary>MIRROR OF <see cref="EvalSequenceConstructCounted"/> — keep in lock-step.</summary>
-    private static async ValueTask<EvalResult<CountedResult>> EvalSequenceConstructCountedAsync(
-        Expr expr,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        var leaves = SequenceConstructLeaves(expr);
-        var items = new List<Result>();
-        // MIRROR OF the sync join: stream shared-AST occurrences and bound plain leaves too.
-        TransientSupply bound = new() { HasExpansion = true };
-
-        foreach (var leaf in leaves)
-        {
-            if (leaf is Expr.SequenceSpread)
-            {
-                // A spread leaf supplies exactly the spread EXPRESSION's items, read
-                // back like a spread output row (see the synchronous twin).
-                var spreadR = await EvalCountedAsync(leaf, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                // MIRROR: a leaf is a SUBORDINATE computation of the join (Q-36).
-                if (spreadR.IsError) return NestMissingOutput(spreadR.Error);
-
-                AddCountedTopLevelValuesBounded(items, spreadR.Value, ctx.Budget, ref bound, expansion: true);
-                continue;
-            }
-
-            // The synchronous twin evaluates the leaf with plain Eval; the counted
-            // twin's value projection is the same value.
-            var valueR = await EvalCountedAsync(leaf, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            if (valueR.IsError) return NestMissingOutput(valueR.Error);
-
-            if (valueR.Value.Value.ValueCount() != 0)
-                AddSlotBounded(items, valueR.Value.Value, ctx.Budget, ref bound);
-        }
-
-        // SEC-01: an overflowed join was formed count-only; its reservation refuses the full size.
-        if ((bound.Overflowed ? ReserveCollection(ctx, bound.Total) : ReserveSequenceCapture(ctx, items.Count)) is { } sequenceLimitError)
-            return sequenceLimitError;
-
-        var value = CombineOutputSlots(items);
-        return EvalResult<CountedResult>.Ok(new CountedResult(
-            value,
-            value.ValueCount()));
-    }
+    // ── Spread twins ────────────────────────────────────────────────────────
 
     /// <summary>MIRROR OF <see cref="EvalSequenceSpreadOperandValue"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<Result>> EvalSequenceSpreadOperandValueAsync(

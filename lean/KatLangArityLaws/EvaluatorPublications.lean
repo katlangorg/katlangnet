@@ -1189,12 +1189,6 @@ theorem pub_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List E
   | nil => unfold EvalBody.evalListLiteralCounted.collect; pub_tac_base
   | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; pub_tac_base
 
-theorem pub_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List Expr) (items : List Result) :
-    PubDisc (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) := by
-  induction leaves generalizing items with
-  | nil => unfold EvalBody.evalSequenceConstructCounted.loop; pub_tac_base
-  | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; pub_tac_base
-
 theorem pub_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     PubDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -1312,7 +1306,6 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply pub_outputRowsCollect rec hrec hres)
   | (with_reducible apply pub_explicitRowsCollect rec hrec hres)
   | (with_reducible apply pub_listLiteralCollect rec hrec hres)
-  | (with_reducible apply pub_sequenceConstructLoop rec hrec hres)
   | (with_reducible apply pub_prepareControls rec hrec hres)
   | (with_reducible apply pub_reduceChain)
   | (with_reducible apply pub_filterLoop rec hrec hres)
@@ -1534,18 +1527,18 @@ theorem EvalBody.zeroArgPropertyCalculation_pubDisc (rec : EvalRec) (hrec : ∀ 
     PubDisc (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) := by
   unfold EvalBody.zeroArgPropertyCalculation; pub_tac
 
-theorem EvalBody.zeroArgPropertyPublication_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    PubDisc (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+theorem EvalBody.zeroArgPropertyPublication_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    PubDisc (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc : ∀ q, PubDisc (EvalBody.zeroArgPropertyCalculation rec q resolvedAlgorithm ctx env) :=
     fun q => EvalBody.zeroArgPropertyCalculation_pubDisc rec hrec hres q resolvedAlgorithm ctx env
   unfold EvalBody.zeroArgPropertyPublication; pub_tac
 
 /-- EXPORTED-DETACHED: the access is the publication law in the context its binding's exposure
     requires (the detached context for an exported binding), or a refusal that writes nothing. -/
-theorem EvalBody.evalZeroArgPropertyAccessCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    PubDisc (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-  have hpub : ∀ c e, PubDisc (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm c e request) :=
-    fun c e => EvalBody.zeroArgPropertyPublication_pubDisc rec hrec hres accessKind owner binding resolvedAlgorithm c e request
+theorem EvalBody.evalZeroArgPropertyAccessCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    PubDisc (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
+  have hpub : ∀ c e, PubDisc (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm c e request) :=
+    fun c e => EvalBody.zeroArgPropertyPublication_pubDisc rec hrec hres owner binding resolvedAlgorithm c e request
   unfold EvalBody.evalZeroArgPropertyAccessCounted; pub_tac
 
 theorem EvalBody.evalConditionalCallbackCallCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
@@ -1705,10 +1698,6 @@ theorem EvalBody.evalListLiteralCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, P
     PubDisc (EvalBody.evalListLiteralCounted rec elements ctx env) := by
   unfold EvalBody.evalListLiteralCounted; pub_tac
 
-theorem EvalBody.evalSequenceConstructCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    PubDisc (EvalBody.evalSequenceConstructCounted rec e ctx env) := by
-  unfold EvalBody.evalSequenceConstructCounted; pub_tac
-
 theorem EvalBody.evalUnaryCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     PubDisc (EvalBody.evalUnaryCounted rec op operand ctx env) := by
   unfold EvalBody.evalUnaryCounted; pub_tac
@@ -1777,7 +1766,7 @@ theorem evalStep_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres :
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_pubDisc rec hrec hres a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_pubDisc rec hrec hres a ctx env
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_pubDisc rec hrec hres arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_pubDisc rec hrec hres accessKind owner binding resolvedAlgorithm ctx env request
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_pubDisc rec hrec hres owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_pubDisc rec hrec hres callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_pubDisc rec hrec hres callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_pubDisc rec hrec hres callee args ctx env calleeName
@@ -1808,7 +1797,6 @@ theorem evalStep_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres :
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_pubDisc rec hrec hres e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_pubDisc rec hrec hres e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_pubDisc rec hrec hres elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_pubDisc rec hrec hres e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_pubDisc rec hrec hres op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_pubDisc rec hrec hres op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_pubDisc rec hrec hres first links ctx env

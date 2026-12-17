@@ -1727,7 +1727,7 @@ internal static class ElaboratedScopeLookup
                     Properties: [], Output: OutputBundle.Empty);
 
             default:
-                // A spread, a join, a call (an unresolved `load` included), a literal, an
+                // A spread, a call (an unresolved `load` included), a literal, an
                 // argument-bearing dot edge, or any other shape: not an open form.
                 return null;
         }

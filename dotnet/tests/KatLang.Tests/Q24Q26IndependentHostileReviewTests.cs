@@ -13,7 +13,7 @@ public class Q24Q26IndependentHostileReviewTests
     {
         var drop = new Algorithm.User(null,
             [new CaptureParameterPattern("xs", Kind: ParameterKind.Collecting)], [], [],
-            [new Expr.SequenceSpread(new Expr.EmptySequence(0))]);
+            [new Expr.SequenceSpread(new Expr.EmptySequence())]);
         var loop = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("S", drop)], [new Expr.Call(new Expr.Resolve("repeat"), [new Expr.Call(new Expr.Resolve("S"), [new Expr.Num(5)]), new Expr.Num(1)])]));
         var (generic, _) = Evaluator.RunCountedObserved(loop, enableOptimizations: false);
         var planned = Evaluator.RunCounted(loop);

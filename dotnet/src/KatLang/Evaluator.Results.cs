@@ -49,10 +49,9 @@ public static partial class Evaluator
 
     /// <summary>
     /// Builds the canonical empty sequence value for an <see cref="Expr.EmptySequence"/>.
-    /// Repeated ordinary parentheses around <c>()</c> do not create higher-order
-    /// empty sequence values.
+    /// Lean: <c>buildEmptySequenceValue</c>.
     /// </summary>
-    private static Result BuildEmptySequenceValue(int _)
+    private static Result BuildEmptySequenceValue()
         => Result.SequenceValue.TakeOwnership([]);
 
     /// <summary>

@@ -67,14 +67,14 @@ def cfSharedFailingAlg : Algorithm :=
 def cfWrappedAlg : Algorithm := alg ["x"] [] [] [cfSpread "Step" [.param "x"]]
 
 -- Tail(n) = () ;  Tl(n) = n + 1, n < 2, Tail(n)*
-def cfTailAlg : Algorithm := alg ["n"] [] [] [.emptySequence 0]
+def cfTailAlg : Algorithm := alg ["n"] [] [] [.emptySequence]
 def cfTrailingAlg : Algorithm :=
   alg ["n"] [] [] [cfAdd (.param "n") (.num 1), cfCmp (.param "n") .lt (.num 2), cfSpread "Tail" [.param "n"]]
 
 -- Bad(x) = if(x > 'a', (), ()) ;  Tr(x) = 1 / 0, false, Bad(x)*
 -- (the trailing row is formed FIRST and fails; step-first would divide by zero first)
 def cfBadTailAlg : Algorithm :=
-  alg ["x"] [] [] [.call (resolve "if") [cfCmp (.param "x") .gt (.stringLiteral "a"), .emptySequence 0, .emptySequence 0]]
+  alg ["x"] [] [] [.call (resolve "if") [cfCmp (.param "x") .gt (.stringLiteral "a"), .emptySequence, .emptySequence]]
 def cfTrailingFailsAlg : Algorithm :=
   alg ["x"] [] [] [cfDiv (.num 1) (.num 0), .boolLiteral false, cfSpread "Bad" [.param "x"]]
 

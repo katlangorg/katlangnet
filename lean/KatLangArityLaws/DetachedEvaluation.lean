@@ -328,21 +328,21 @@ theorem exported_member_accessible (ctx : EvalCtx) (container : Algorithm) (p : 
 
 /-- A local-only request is the publication law in its own context and values: no read of it is refused up front,
     and nothing is noted (the input records of retained cells, ledger R-1, were removed on 2026-12-13). -/
-theorem local_only_access_is_attached (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind)
+theorem local_only_access_is_attached (rec : EvalRec)
     (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest)
     (hlocal : binding.exposure.isExported = false) :
-    EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request =
-      EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request := by
+    EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request =
+      EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request := by
   simp only [EvalBody.evalZeroArgPropertyAccessCounted, hlocal, Bool.false_eq_true, ite_false]
 
 /-- An explicit invocation of a local-only binding is its own fresh calculation. -/
-theorem local_only_invocation_is_attached (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind)
+theorem local_only_invocation_is_attached (rec : EvalRec)
     (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (calleeName : String) (hlocal : binding.exposure.isExported = false) :
-    EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env (.invoke calleeName) =
-      EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env (.invoke calleeName) :=
-  local_only_access_is_attached rec accessKind owner binding resolvedAlgorithm ctx env (.invoke calleeName) hlocal
+    EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env (.invoke calleeName) =
+      EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env (.invoke calleeName) :=
+  local_only_access_is_attached rec owner binding resolvedAlgorithm ctx env (.invoke calleeName) hlocal
 
 /-- **`exported_request_ignores_reader_tiers`.** Two readers that differ only in their inherited
     need tier and value environment issue THE SAME request of an exported binding: the same
@@ -350,13 +350,13 @@ theorem local_only_invocation_is_attached (rec : EvalRec) (accessKind : ZeroArgP
     dynamic-scoping channel — a caller's bindings reaching an exported body through the inherited
     tiers — is closed by construction: the request enters `EvalCtx.enterExportedCalculation` with no values.
     (A whole-evaluator statement that the outcome does not depend on the reader is not claimed: ledger row E-22.) -/
-theorem exported_request_ignores_reader_tiers (rec : EvalRec) (accessKind : ZeroArgPropertyAccessKind)
+theorem exported_request_ignores_reader_tiers (rec : EvalRec)
     (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx)
     (env env' : ValEnv) (needs' : NeedEnv) (request : ZeroArgPropertyRequest)
     (h : binding.exposure.isExported = true) :
-    EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm
+    EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm
         { ctx with needEnv := needs' } env' request =
-      EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request := by
+      EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request := by
   simp only [EvalBody.evalZeroArgPropertyAccessCounted, h, ite_true] <;> rfl
 
 end KatLang.DetachedEvaluation

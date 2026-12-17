@@ -10,8 +10,8 @@ namespace KatLang.Tests;
 /// Generates and pins <c>lean/KatLangArityLaws/MayCaptureCallsCorpus.lean</c>: Lean's program gate
 /// (<c>Expr.mayCaptureCalls</c>, <c>lean/KatLangArityLaws/MayCaptureCalls.lean</c>) checked against C#'s gate of
 /// invocation-plan retention (J7, <see cref="AstStructuralPreflight.MayCaptureCalls"/>) on every Lean-comparable
-/// program of the differential corpora: <see cref="LanguageSpecCorpus"/>, <see cref="SemanticExplorerCorpus"/>
-/// (surface and internal-node cases), the SEM-2C generated cases (<see cref="SemanticGeneratedLeanArtifactTests"/>,
+/// program of the differential corpora: <see cref="LanguageSpecCorpus"/>, <see cref="SemanticExplorerCorpus"/>,
+/// the SEM-2C generated cases (<see cref="SemanticGeneratedLeanArtifactTests"/>,
 /// base and transformation members), <see cref="HostParentDifferentialCorpus"/> (host-attached parent scopes),
 /// <see cref="ModuleDifferentialCorpus"/> (loaded modules), <see cref="PlannedLoopTempFamily"/> (loop steps), and
 /// <see cref="ConsultedLevelReentryFamily"/> (readers that re-enter a consulted level).
@@ -51,7 +51,6 @@ public class MayCaptureCallsLeanArtifactTests
 
     internal const string SpecCorpus = "language-spec";
     internal const string ExplorerCorpus = "explorer";
-    internal const string ExplorerInternalCorpus = "explorer-internal";
     internal const string GeneratedCorpus = "generated";
     internal const string HostParentCorpus = "host-parent";
     internal const string ModuleCorpus = "modules";
@@ -63,7 +62,6 @@ public class MayCaptureCallsLeanArtifactTests
     [
         (SpecCorpus, "LanguageSpecCases", "languageSpecPrograms"),
         (ExplorerCorpus, "SemanticExplorerCases", "explorerPrograms"),
-        (ExplorerInternalCorpus, "SemanticExplorerCases", "explorerInternalPrograms"),
         (GeneratedCorpus, "SemanticGeneratedCases", "generatedPrograms"),
         (HostParentCorpus, "HostParentDifferential", "hostParentPrograms"),
         (ModuleCorpus, "ModuleDifferential", "modulePrograms"),
@@ -73,7 +71,7 @@ public class MayCaptureCallsLeanArtifactTests
 
     /// <summary>
     /// The corpora of SOURCE programs, in emission order: the lists THE EXPOSURE JUDGMENT is compared on (Q-59,
-    /// <c>lean/KatLangArityLaws/ExposureJudgmentCorpus.lean</c>). The other two hold host-built trees, which a host
+    /// <c>lean/KatLangArityLaws/ExposureJudgmentCorpus.lean</c>). The other one holds host-built trees, which a host
     /// annotates and the judgment does not concern.
     /// </summary>
     internal static readonly IReadOnlyList<string> SourceCorpora =
@@ -164,7 +162,6 @@ public class MayCaptureCallsLeanArtifactTests
 
         Assert.Equal(spec.Count, CountOf(SpecCorpus));
         Assert.Equal(explorer.Count, CountOf(ExplorerCorpus));
-        Assert.Equal(SemanticExplorerCorpus.InternalNodeCases().Count, CountOf(ExplorerInternalCorpus));
         // A generated case is one program per member when included, and one program when excluded.
         Assert.Equal(
             generatedIncluded.Sum(static c => c.Members.Length) + (generated.Count - generatedIncluded.Count),
@@ -176,7 +173,6 @@ public class MayCaptureCallsLeanArtifactTests
 
         Assert.Equal(spec.Count(static c => c.IsLeanRepresentable), Guarded(SpecCorpus));
         Assert.Equal(explorer.Count(static c => c.LeanProgram is not null), Guarded(ExplorerCorpus));
-        Assert.Equal(SemanticExplorerCorpus.InternalNodeCases().Count, Guarded(ExplorerInternalCorpus));
         Assert.Equal(generatedIncluded.Sum(static c => c.Members.Length), Guarded(GeneratedCorpus));
         Assert.Equal(hostParent.Count, Guarded(HostParentCorpus));
         Assert.Equal(ModuleDifferentialCorpus.Cases.Count(c => c.Exclusion is null), Guarded(ModuleCorpus));
@@ -277,7 +273,7 @@ public class MayCaptureCallsLeanArtifactTests
         }
 
         Assert.All(guarded.Where(static p => p.Corpus == ReentryCorpus), static p => Assert.True(p.HasLocalOnlyMember, p.Id));
-        Assert.All(guarded.Where(static p => !SourceCorpora.Contains(p.Corpus)), static p => Assert.Contains(p.Corpus, new[] { ExplorerInternalCorpus, HostParentCorpus }));
+        Assert.All(guarded.Where(static p => !SourceCorpora.Contains(p.Corpus)), static p => Assert.Equal(HostParentCorpus, p.Corpus));
 
         // The artifact states one count per source list and none for a host-built one.
         var artifact = GenerateArtifact(await Programs.Value);
@@ -412,15 +408,6 @@ public class MayCaptureCallsLeanArtifactTests
                 "SemanticExplorerCases.case_" + explorerCase.Id, new Expr.AlgorithmExpr(root)));
         }
 
-        foreach (var internalCase in SemanticExplorerCorpus.InternalNodeCases())
-        {
-            // The one-slot root the explorer's artifact encodes and its harness evaluates (ObserveAst).
-            var root = new Algorithm.User(
-                Parent: null, ParameterPatterns: [], Opens: [], Properties: [], Output: [internalCase.RootOutput()]);
-            programs.Add(Decide(ExplorerInternalCorpus, internalCase.Id,
-                "SemanticExplorerCases.case_internal__" + internalCase.Id, new Expr.AlgorithmExpr(root)));
-        }
-
         foreach (var generatedCase in SemanticCorpus.All())
         {
             if (!SemanticGeneratedLeanArtifactTests.IsValid(generatedCase))
@@ -495,7 +482,7 @@ public class MayCaptureCallsLeanArtifactTests
         GateProgram Decide(string corpus, string id, string leanReference, Expr tree)
         {
             var rejection = AstStructuralPreflight.CheckAdmittedProgram(
-                tree, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts);
+                tree, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts);
             if (rejection is not null)
                 return Excluded(corpus, id, GateExclusion.RefusedByPreflight);
             if (facts.HasDeferredModuleRegion)
@@ -606,8 +593,8 @@ public class MayCaptureCallsLeanArtifactTests
             Each list of SOURCE programs also states in how many of its programs C# published a local-only
             member (`…WithLocalOnlyMember`, counted here from the published metadata of the same trees).
             `ExposureJudgmentCorpus.lean` (Q-59) requires the exposure judgment's controls to change exactly
-            that many programs of the list. The host-built lists (explorer-internal, host-parent) are
-            outside that judgment and state no count.
+            that many programs of the list. The host-parent list contains host-built trees outside
+            that judgment and states no count.
 
             Regenerate from the repo root with:
               $env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"

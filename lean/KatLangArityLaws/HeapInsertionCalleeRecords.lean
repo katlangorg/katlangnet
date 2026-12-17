@@ -1127,12 +1127,6 @@ theorem cr_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List Ex
   | nil => unfold EvalBody.evalListLiteralCounted.collect; cr_tac_base
   | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; cr_tac_base
 
-theorem cr_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List Expr) (items : List Result) :
-    Disc R (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) := by
-  induction leaves generalizing items with
-  | nil => unfold EvalBody.evalSequenceConstructCounted.loop; cr_tac_base
-  | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; cr_tac_base
-
 theorem cr_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Disc R (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -1247,7 +1241,6 @@ macro "cr_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply cr_outputRowsCollect rec hrec)
   | (with_reducible apply cr_explicitRowsCollect rec hrec)
   | (with_reducible apply cr_listLiteralCollect rec hrec)
-  | (with_reducible apply cr_sequenceConstructLoop rec hrec)
   | (with_reducible apply cr_prepareControls rec hrec)
   | (with_reducible apply cr_reduceChain)
   | (with_reducible apply cr_filterLoop rec hrec)
@@ -1471,18 +1464,18 @@ theorem EvalBody.zeroArgPropertyCalculation_disc (rec : EvalRec) (hrec : ∀ c, 
     Disc R (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) := by
   unfold EvalBody.zeroArgPropertyCalculation; cr_tac
 
-theorem EvalBody.zeroArgPropertyPublication_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a, W a) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Disc R (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+theorem EvalBody.zeroArgPropertyPublication_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a, W a) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    Disc R (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc : ∀ q, Disc R (EvalBody.zeroArgPropertyCalculation rec q resolvedAlgorithm ctx env) :=
     fun q => EvalBody.zeroArgPropertyCalculation_disc rec hrec hW q resolvedAlgorithm ctx env
   unfold EvalBody.zeroArgPropertyPublication; cr_tac
 
 /-- EXPORTED-DETACHED: the access is the publication law in the context its binding's exposure
     requires (the detached context for an exported binding), or a refusal that writes nothing. -/
-theorem EvalBody.evalZeroArgPropertyAccessCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a, W a) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Disc R (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-  have hpub : ∀ c e, Disc R (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm c e request) :=
-    fun c e => EvalBody.zeroArgPropertyPublication_disc rec hrec hW accessKind owner binding resolvedAlgorithm c e request
+theorem EvalBody.evalZeroArgPropertyAccessCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a, W a) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    Disc R (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
+  have hpub : ∀ c e, Disc R (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm c e request) :=
+    fun c e => EvalBody.zeroArgPropertyPublication_disc rec hrec hW owner binding resolvedAlgorithm c e request
   unfold EvalBody.evalZeroArgPropertyAccessCounted; cr_tac
 
 theorem EvalBody.evalConditionalCallbackCallCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
@@ -1642,10 +1635,6 @@ theorem EvalBody.evalListLiteralCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc
     Disc R (EvalBody.evalListLiteralCounted rec elements ctx env) := by
   unfold EvalBody.evalListLiteralCounted; cr_tac
 
-theorem EvalBody.evalSequenceConstructCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Disc R (EvalBody.evalSequenceConstructCounted rec e ctx env) := by
-  unfold EvalBody.evalSequenceConstructCounted; cr_tac
-
 theorem EvalBody.evalUnaryCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     Disc R (EvalBody.evalUnaryCounted rec op operand ctx env) := by
   unfold EvalBody.evalUnaryCounted; cr_tac
@@ -1714,7 +1703,7 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_disc rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_disc rec hrec hW a ctx env
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_disc rec hrec arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_disc rec hrec hW accessKind owner binding resolvedAlgorithm ctx env request
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_disc rec hrec hW owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_disc rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_disc rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_disc rec hrec callee args ctx env calleeName
@@ -1745,7 +1734,6 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_disc rec hrec e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_disc rec hrec e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_disc rec hrec elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_disc rec hrec e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_disc rec hrec op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_disc rec hrec op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_disc rec hrec first links ctx env
@@ -1755,7 +1743,7 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
 
 /-! ## The requests whose body writes no callee record -/
 
-/-- **The requests whose own body reaches the callee record** (`NeedPlan.calleeCell`), 14 of the 81: the link
+/-- **The requests whose own body reaches the callee record** (`NeedPlan.calleeCell`), 14 of the 80: the link
     decoder's users (`linkValue`, `linkCallable`, `aliasOriginBinding?`), the `.Algorithm` intrinsic
     (`algorithmOfValue`, `algorithmCalleeOf`), plan execution (`demandNeedRecursive`, `invokeCallReferenceValue`),
     the loop setup (`applyBuiltinCounted`), and the bodies that run the binder's VALUE channel, which is the VALUE
@@ -1778,7 +1766,7 @@ def recordsCallee : EvalCall → Bool
   | .invokeCallReferenceValue .. => true
   | _ => false
 
-/-- The body of `c` performs no callee-record write of its own (67 of the 81 requests). -/
+/-- The body of `c` performs no callee-record write of its own (66 of the 80 requests). -/
 def RecordFree (c : EvalCall) : Prop := recordsCallee c = false
 
 instance (c : EvalCall) : Decidable (RecordFree c) := by unfold RecordFree; infer_instance
@@ -1833,7 +1821,7 @@ theorem evalStep_disc_of_recordFree (rec : EvalRec) (hrec : ∀ c, Disc R (rec c
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_disc rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact Bool.noConfusion hc
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_disc rec hrec arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact Bool.noConfusion hc
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact Bool.noConfusion hc
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_disc rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_disc rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_disc rec hrec callee args ctx env calleeName
@@ -1864,7 +1852,6 @@ theorem evalStep_disc_of_recordFree (rec : EvalRec) (hrec : ∀ c, Disc R (rec c
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_disc rec hrec e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_disc rec hrec e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_disc rec hrec elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_disc rec hrec e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_disc rec hrec op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_disc rec hrec op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_disc rec hrec first links ctx env

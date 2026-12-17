@@ -33,7 +33,7 @@ private def fails (props : List (Prod Ident Algorithm)) (out : List Expr) (class
   | _ => false
 
 private def lit (s : String) : Expr := .stringLiteral s
-private def emptySeq : Expr := .emptySequence 0
+private def emptySeq : Expr := .emptySequence
 private def emptyList : Expr := .listLiteral []
 private def call (name : Ident) (args : List Expr) : Expr := .call (.resolve name) args
 private def family (clauses : List (Prod Pattern Expr)) : Algorithm :=

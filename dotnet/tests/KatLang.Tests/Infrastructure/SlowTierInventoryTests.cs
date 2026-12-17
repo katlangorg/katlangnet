@@ -192,7 +192,7 @@ public class SlowTierInventoryTests
     ];
 
     /// <summary>
-    /// All four variants draw on the 2,821 semantic-explorer programs. The open variants skip programs with a root open.
+    /// All four variants draw on the 2,827 semantic-explorer programs. The open variants skip programs with a root open.
     /// The four LanguageSpec variants stay per pull request: they caught a real defect on 2026-11-16.
     /// </summary>
     private static IEnumerable<SlowTest> ExplorerCorpusVariants()

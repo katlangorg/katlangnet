@@ -185,22 +185,22 @@ def ifDotCallExactArityStillDispatches : Bool :=
 
 #guard ifDotCallExactArityStillDispatches
 
--- Test 25: Spread of an internal constructed sequence `(1, if(false, 2, 9), 3)*` with a
+-- Test 25: Spread of the sequence value `(1, if(false, 2, 9), 3)*` with a
 -- 3-arg if that selects the else branch → [1, 9, 3]
 def test25 : Bool :=
-  match runFlat (sequenceSpread (.sequenceConstruct (.sequenceConstruct (.num 1) (.call (resolve "if") [.boolLiteral false, .num 2, .num 9])) (.num 3))) with
+  match runFlat (sequenceSpread (.capture [.num 1, .call (resolve "if") [.boolLiteral false, .num 2, .num 9], .num 3])) with
   | EvalOutcome.ok [1, 9, 3] => true
   | _ => false
 
 #guard test25
-#eval runFlat (sequenceSpread (.sequenceConstruct (.sequenceConstruct (.num 1) (.call (resolve "if") [.boolLiteral false, .num 2, .num 9])) (.num 3)))
+#eval runFlat (sequenceSpread (.capture [.num 1, .call (resolve "if") [.boolLiteral false, .num 2, .num 9], .num 3]))
 
--- Internal sequence `(1, 2, 3, 4)*`: spread over the constructed sequence value.
+-- `(1, 2, 3, 4)*`: a spread over the written sequence value.
 def sequenceSpread1234 : KatLang.Expr :=
-  sequenceSpread (.sequenceConstruct (.sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3)) (.num 4))
+  sequenceSpread (.capture [.num 1, .num 2, .num 3, .num 4])
 
 def test25a : Bool :=
-  let sequence1234 := .sequenceConstruct (.sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3)) (.num 4)
+  let sequence1234 := .capture [.num 1, .num 2, .num 3, .num 4]
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "sum") [sequence1234],
     .call (resolve "count") [sequence1234],
@@ -213,15 +213,14 @@ def test25a : Bool :=
 #guard test25a
 
 def test25b : Bool :=
-  -- Internal constructed-sequence variants of `count(((1, 2)*, 3))` and
-  -- `count((1, (2, 3)*))`: a flattening spread contributes inside the one
-  -- sequence-valued argument.
+  -- `count(((1, 2)*, 3))` and `count((1, (2, 3)*))`: a spread supplies its items
+  -- inside the one sequence-valued argument.
   match runFlat (.algorithmExpr (alg [] [] [] [
     .call (resolve "count") [
-      sequenceItems [sequenceSpread (.capture [.num 1, .num 2]), .num 3]
+      .capture [sequenceSpread (.capture [.num 1, .num 2]), .num 3]
     ],
     .call (resolve "count") [
-      sequenceItems [.num 1, sequenceSpread (.capture [.num 2, .num 3])]
+      .capture [.num 1, sequenceSpread (.capture [.num 2, .num 3])]
     ]
   ])) with
   | EvalOutcome.ok [3, 3] => true
@@ -230,8 +229,8 @@ def test25b : Bool :=
 #guard test25b
 
 def test25bNestedSequenceValues : Bool :=
-  let nestedLeft := .sequenceConstruct (sequenceSpread (.capture [.capture [.num 1, .num 2]])) (.num 3)
-  let nestedMiddle := .sequenceConstruct (sequenceSpread (.capture [.num 1, .capture [.num 2, .num 3]])) (.num 4)
+  let nestedLeft := .capture [sequenceSpread (.capture [.capture [.num 1, .num 2]]), .num 3]
+  let nestedMiddle := .capture [sequenceSpread (.capture [.num 1, .capture [.num 2, .num 3]]), .num 4]
   match runResult (.algorithmExpr (alg [] [] [] [nestedLeft, nestedMiddle])) with
   | EvalOutcome.ok value =>
       value == Result.sequenceValue [
@@ -246,7 +245,7 @@ def sequenceSpreadNamedSequenceValueOperandPreservesBoundary : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [
     ("A", alg [] [] [] [.capture [.num 1, .num 2]])
   ] [
-    .sequenceConstruct (sequenceSpread (resolve "A")) (.num 3)
+    .capture [sequenceSpread (resolve "A"), .num 3]
   ])) with
   | EvalOutcome.ok (.sequenceValue [.atom 1, .atom 2, .atom 3]) => true
   | _ => false
@@ -256,7 +255,7 @@ def sequenceSpreadNamedSequenceValueOperandPreservesBoundary : Bool :=
 def test25bCommaSimilarity : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [
     ("A", alg [] [] [] [.num 1, .num 2]),
-    ("B", alg [] [] [] [sequenceSpread (.sequenceConstruct (.num 1) (.num 2))])
+    ("B", alg [] [] [] [sequenceSpread (.capture [.num 1, .num 2])])
   ] [
     .dotCall (resolve "A") "count" none,
     .dotCall (resolve "B") "count" none
@@ -267,9 +266,9 @@ def test25bCommaSimilarity : Bool :=
 #guard test25bCommaSimilarity
 
 def test25c : Bool :=
-  -- Internal sequence `(P*, 3, 4, 5)` where P = 1, 2 is ONE collection argument,
+  -- The group `(P*, 3, 4, 5)` where P = 1, 2 is ONE collection argument,
   -- opened by the post-binding one-level collection view; sum 15.
-  let pThenMore := sequenceItems [sequenceSpread (resolve "P"), .num 3, .num 4, .num 5]
+  let pThenMore := .capture [sequenceSpread (resolve "P"), .num 3, .num 4, .num 5]
   match runFlat (.algorithmExpr (algPrivate [] [] [
     ("P", alg [] [] [] [.num 1, .num 2]),
     ("X", alg [] [] [] [.call (resolve "sum") [pThenMore]])
@@ -297,7 +296,7 @@ def test25dResultShape : Bool :=
 def test25e : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [
     ("A", alg [] [] [] [.num 1, .num 2]),
-    ("F", alg ["a"] [] [] [.sequenceConstruct (sequenceSpread (.param "a")) (.num 3)])
+    ("F", alg ["a"] [] [] [.capture [sequenceSpread (.param "a"), .num 3]])
   ] [
     .dotCall (resolve "A") "F" none
   ])) with
@@ -312,7 +311,7 @@ def test25f : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [
     ("A", a),
     ("B", b),
-    ("C", alg [] [] [] [.sequenceConstruct (sequenceSpread (resolve "A")) (sequenceSpread (resolve "B"))])
+    ("C", alg [] [] [] [.capture [sequenceSpread (resolve "A"), sequenceSpread (resolve "B")]])
   ] [
     resolve "C"
   ])) with
@@ -327,7 +326,7 @@ def test25g : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [
     ("A", a),
     ("B", b),
-    ("C", alg [] [] [] [.sequenceConstruct (sequenceSpread (resolve "A")) (sequenceSpread (resolve "B"))])
+    ("C", alg [] [] [] [.capture [sequenceSpread (resolve "A"), sequenceSpread (resolve "B")]])
   ] [
     .dotCall (resolve "C") "X" none
   ])) with

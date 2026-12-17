@@ -1226,36 +1226,4 @@ public class ParserNestingDepthTests
             return smallest;
         }
     }
-
-    // ── Surface parser never emits the internal SequenceConstruct node ────────
-    [Theory]
-    [InlineData("((((1))))")]
-    [InlineData("[[[[1]]]]")]
-    [InlineData("((((1")]            // malformed (unclosed)
-    public void NoSequenceConstruct_ShallowAndMalformed(string source)
-        => Assert.False(FindsSequenceConstruct(SourceProvenance.ParseSyntaxAllowingDiagnosticsRoot(source)));
-
-    [Fact]
-    public void NoSequenceConstruct_OverBudgetPlaceholder()
-        => Assert.False(FindsSequenceConstruct(
-            SourceProvenance.ParseSyntaxAllowingDiagnosticsRoot(Rep("(", 5000) + "1" + Rep(")", 5000))));
-
-    private static bool FindsSequenceConstruct(Algorithm root)
-    {
-        var detector = new SequenceConstructDetector();
-        detector.VisitAlgorithm(root);
-        return detector.Found;
-    }
-
-    private sealed class SequenceConstructDetector : AstWalker
-    {
-        public bool Found { get; private set; }
-
-        public override void VisitExpr(Expr expr)
-        {
-            if (expr is Expr.SequenceConstruct)
-                Found = true;
-            base.VisitExpr(expr);
-        }
-    }
 }

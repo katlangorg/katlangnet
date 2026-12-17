@@ -80,7 +80,7 @@ def fcListAlg : Algorithm :=
 -- E(n) = n
 def fcEmptyAlg : Algorithm :=
   .conditional none [] [
-    ⟨ .litInt 0, alg [] [] [] [.emptySequence 0] ⟩,
+    ⟨ .litInt 0, alg [] [] [] [.emptySequence] ⟩,
     ⟨ .bind "n", alg [] [] [] [.param "n"] ⟩
   ]
 
@@ -118,7 +118,7 @@ private def fcProgram (rows : List KatLang.Expr) : KatLang.Expr :=
     ("U0", alg ["x"] [] [] [.num 1, .num 2]),
     ("Up0", alg ["x"] [] [] [.capture [.num 1, .num 2]]),
     ("Up", alg ["n"] [] [] [.capture [.param "n", .param "n"]]),
-    ("Ue", alg ["x"] [] [] [.emptySequence 0])
+    ("Ue", alg ["x"] [] [] [.emptySequence])
   ] rows)
 
 private def fcMap (xs : List KatLang.Expr) (f : KatLang.Expr) : KatLang.Expr :=

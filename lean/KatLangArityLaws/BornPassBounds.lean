@@ -32,7 +32,7 @@ variable {n : Nat}
   ⟨fun _ => trivial, fun _ => trivial⟩
 @[bp_simp] theorem bnd_expr_boolLiteral (x : Bool) : bnd n (Expr.boolLiteral x) ↔ True :=
   ⟨fun _ => trivial, fun _ => trivial⟩
-@[bp_simp] theorem bnd_expr_emptySequence (x : Nat) : bnd n (Expr.emptySequence x) ↔ True :=
+@[bp_simp] theorem bnd_expr_emptySequence : bnd n Expr.emptySequence ↔ True :=
   ⟨fun _ => trivial, fun _ => trivial⟩
 
 theorem bnd_retainedSourced (slice : List Nat) : bnd n (retainedSourced slice) := by
@@ -126,7 +126,7 @@ theorem bnd_resolve' (x : Ident) : bnd n (Expr.resolve x) := trivial
 theorem bnd_num' (x : Int) : bnd n (Expr.num x) := trivial
 theorem bnd_str' (x : String) : bnd n (Expr.stringLiteral x) := trivial
 theorem bnd_bool' (x : Bool) : bnd n (Expr.boolLiteral x) := trivial
-theorem bnd_empty' (x : Nat) : bnd n (Expr.emptySequence x) := trivial
+theorem bnd_empty' : bnd n Expr.emptySequence := trivial
 theorem bnd_none' {α : Type} [Bnd α] : bnd n (none : Option α) := fun _ h => nomatch h
 theorem bnd_nil' {α : Type} [Bnd α] : bnd n ([] : List α) := fun _ h => nomatch h
 theorem bnd_some' {α : Type} [Bnd α] {x : α} (h : bnd n x) : bnd n (some x) := (bnd_some x).2 h
@@ -140,26 +140,6 @@ theorem bnd_getD {α : Type} [Bnd α] {o : Option α} {d : α} (h : bnd n o) (hd
   | some x => exact h x rfl
 theorem bnd_snd {α β : Type} [Bnd α] [Bnd β] {x : α × β} (h : bnd n x) : bnd n x.2 := h.2
 theorem bnd_fst {α β : Type} [Bnd α] [Bnd β] {x : α × β} (h : bnd n x) : bnd n x.1 := h.1
-
-theorem sequenceConstructLeavesLoop_bnd (pending acc : List Expr) (hp : bnd n pending) (ha : bnd n acc) :
-    bnd n (sequenceConstructLeavesLoop pending acc) := by
-  fun_induction sequenceConstructLeavesLoop pending acc with
-  | case1 acc => exact bnd_reverse ha
-  | case2 rest acc left right ih =>
-    refine ih ?_ ha
-    intro x hx
-    have h0 := hp _ List.mem_cons_self
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact h0.1
-    · rcases List.mem_cons.mp hx with rfl | hx
-      · exact h0.2
-      · exact hp x (List.mem_cons_of_mem _ hx)
-  | case3 rest acc current hne ih =>
-    exact ih (fun x hx => hp x (List.mem_cons_of_mem _ hx))
-      (bnd_cons' (hp _ List.mem_cons_self) ha)
-
-theorem sequenceConstructLeaves_bnd {e : Expr} (h : bnd n e) : bnd n (sequenceConstructLeaves e) :=
-  sequenceConstructLeavesLoop_bnd [e] [] (bnd_cons' h bnd_nil') bnd_nil'
 
 theorem peelSequenceSpreadLayers_bnd : ∀ (e : Expr) (k : Nat), bnd n e → bnd n (peelSequenceSpreadLayers e k).1 := by
   intro e k
@@ -228,7 +208,7 @@ end Free
 attribute [bp_lemmas] bnd_arg_source bnd_item_source bnd_item_callable
   bnd_callbackSlot selectDotEdge_alg selectDotEdge_prop bnd_terminal_alg bnd_terminal_ownerOr bnd_terminal_bindingOr
   And.intro bnd_map_mem bnd_param' bnd_resolve' bnd_num' bnd_str' bnd_bool' bnd_empty' bnd_none' bnd_nil'
-  bnd_some' bnd_cons' bnd_append' bnd_getD bnd_snd bnd_fst sequenceConstructLeaves_bnd peel_bnd
+  bnd_some' bnd_cons' bnd_append' bnd_getD bnd_snd bnd_fst peel_bnd
   prepareLexicalDotCallArgs_bnd KatLang.AddressInvariant.validAddresses_takePrefix
   bnd_retainedSourced bnd_ofExpr bnd_map flatBinder_bnd bAlg_mk_intro
   bAlg_conditional_intro bAlg_alias_intro bnd_drop_head bnd_getElem? bnd_head? bnd_eq_cons_head bnd_eq_cons_tail

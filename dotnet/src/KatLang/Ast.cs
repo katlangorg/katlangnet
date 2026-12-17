@@ -1939,7 +1939,7 @@ public closed record Expr
     internal int RecordChildCount() => this switch
     {
         Unary or Comparison or Index or SequenceSpread or Grace or AlgorithmExpr or Call => 1,
-        Binary or SequenceConstruct or DotCall => 2,
+        Binary or DotCall => 2,
         Param or Num or StringLiteral or BoolLiteral or EmptySequence
             or ListLiteral or Resolve or Capture or NativeCall => 0,
     };
@@ -2113,53 +2113,11 @@ public closed record Expr
     }
 
     /// <summary>
-    /// INTERNAL sequence-join node retained for semantic AST compatibility
-    /// with the Lean model. Surface spreading is the attached postfix
-    /// spread marker <c>expr*</c> (<see cref="SequenceSpread"/>), never
-    /// this node.
-    ///
-    /// This is NOT the AST representation of written sequence-value syntax:
-    /// the parser and all production transformations have ZERO ORIGIN SITES
-    /// for it — surviving parenthesized lists parse to <see cref="Capture"/>
-    /// and <c>()</c> to <see cref="EmptySequence"/>; elaboration visitors may REBUILD an
-    /// existing node but cannot introduce one into an AST that did not
-    /// already contain it. This public constructor (with the public
-    /// <c>Evaluator.Run(Expr)</c>) is the intentional EXTERNAL origin
-    /// mechanism. Its value evaluation DROPS <c>()</c> leaves (join
-    /// semantics: an empty contribution adds no items), which written
-    /// parentheses never do, so routing surface syntax through this node
-    /// would silently violate the visible-empty rule. A spread leaf contributes
-    /// exactly its spread items (one boundary per written star, like a spread
-    /// row of a written capture);
-    /// <c>SequenceConstructContainmentTests</c> and the semantic explorer's
-    /// internal-node cases enforce that surface syntax and elaboration keep
-    /// zero origin sites and that its semantics stay pinned and Lean-aligned.
-    /// Lean: <c>Expr.sequenceConstruct</c>.
+    /// The empty sequence value <c>()</c>. Repeated ordinary parentheses add nothing to it:
+    /// <c>()</c>, <c>(())</c> and <c>((()))</c> all parse to this node, whose
+    /// <see cref="Expr.Span"/> keeps the written grouping. Lean: <c>Expr.emptySequence</c>.
     /// </summary>
-    public sealed record SequenceConstruct(Expr Left, Expr Right) : Expr
-    {
-        protected override bool PrintMembers(StringBuilder builder) => AstRecordText.PrintMembers(builder, this);
-
-        /// <summary>Record equality, as synthesized, without recursion on the two sides.</summary>
-        public bool Equals(SequenceConstruct? other)
-            => ReferenceEquals(this, other) || (other is not null && RecordGraphEquality.AreEqual(this, other));
-
-        /// <inheritdoc />
-        public override int GetHashCode() => RecordGraphEquality.HashOf(this);
-
-        internal override object? RecordChild(int index) => index == 0 ? Left : Right;
-
-        internal override bool RecordFieldsEqual(Expr other, int segment) => segment != 0 || base.Equals(other);
-
-        internal override int RecordHashStart() => base.GetHashCode();
-    }
-
-    /// <summary>
-    /// Empty sequence value <c>()</c>. Repeated ordinary parentheses around the
-    /// empty sequence are useful-structure normalized back to <c>()</c>.
-    /// Lean: <c>emptySequence : Nat -> Expr</c>.
-    /// </summary>
-    public sealed record EmptySequence(int Depth) : Expr;
+    public sealed record EmptySequence : Expr;
 
     /// <summary>
     /// Spread expression. The one surface spelling — the postfix spread
@@ -5703,7 +5661,7 @@ internal static class AlgorithmValidation
     /// <paramref name="cancellationToken"/> is the evaluator run's token, observed at every algorithm the walk
     /// expands (<see cref="FrontEndCancellationCheckpoint.WalkerAlgorithm"/>) and once per
     /// <see cref="AstStructuralPreflight.CancellationCheckpointEdges"/> units of work below them
-    /// (<see cref="FrontEndCancellationCheckpoint.EvaluatorValidationBlock"/>: expression visits, join-spine nodes, clause-head
+    /// (<see cref="FrontEndCancellationCheckpoint.EvaluatorValidationBlock"/>: expression visits, spread-chain nodes, clause-head
     /// nodes and prescans, parameter patterns), so one wide body is cancellable inside its walk; it changes no verdict of
     /// a walk it does not cancel. The pattern and alias helpers share the countdown across nested scans.
     /// </summary>
@@ -6019,8 +5977,8 @@ internal static class AlgorithmValidation
             _enclosingPropertyName = AnonymousConditionalName;
             _enclosingPropertySpan = null;
 
-            if (expr is Expr.SequenceConstruct or Expr.SequenceSpread)
-                VisitFlatOutputExpr(expr);
+            if (expr is Expr.SequenceSpread chain)
+                VisitSpreadChain(chain);
             else
                 base.VisitExpr(expr);
 
@@ -6039,41 +5997,23 @@ internal static class AlgorithmValidation
                 base.VisitCallArguments(arguments);
         }
 
-        private void VisitFlatOutputExpr(Expr expr)
+        // A chain of spreads is unwound here, not through VisitExpr: the structural preflight charges its links
+        // nothing, so a host-built chain may be longer than the stack could recurse. Every link is one unit of work,
+        // and a link reached before ends the visit, as at VisitExpr.
+        private void VisitSpreadChain(Expr.SequenceSpread chain)
         {
-            var stack = new Stack<Expr>();
-            stack.Push(expr);
-
-            while (stack.Count != 0)
+            work?.Step();
+            var operand = chain.Operand;
+            while (operand is Expr.SequenceSpread(var next))
             {
-                if (stopAfterFirst && Violations.Count > 0)
+                work?.Step();
+                if (!FirstVisit(operand))
                     return;
 
-                var current = stack.Pop();
-                if (current is Expr.SequenceConstruct(var outputLeft, var outputRight))
-                {
-                    // A join spine is unwound here, not through VisitExpr: a long zero-weight spread chain has one leaf.
-                    work?.Step();
-                    if (!ReferenceEquals(current, expr) && !FirstVisit(current))
-                        continue;
-
-                    stack.Push(outputRight);
-                    stack.Push(outputLeft);
-                    continue;
-                }
-
-                if (current is Expr.SequenceSpread(var spreadOperand))
-                {
-                    work?.Step();
-                    if (!ReferenceEquals(current, expr) && !FirstVisit(current))
-                        continue;
-
-                    stack.Push(spreadOperand);
-                    continue;
-                }
-
-                VisitExpr(current);
+                operand = next;
             }
+
+            VisitExpr(operand);
         }
 
         protected override void VisitUserAlgorithm(Algorithm.User algorithm)

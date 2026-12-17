@@ -1496,11 +1496,6 @@ internal static partial class ImplicitArgumentResolver
                 CollectReferenceNames(operand, names, visited, run);
                 break;
 
-            case Expr.SequenceConstruct(var left, var right):
-                CollectReferenceNames(left, names, visited, run);
-                CollectReferenceNames(right, names, visited, run);
-                break;
-
             case Expr.ListLiteral(var items):
                 foreach (var item in items)
                     CollectReferenceNames(item, names, visited, run);
@@ -2684,12 +2679,6 @@ internal static partial class ImplicitArgumentResolver
             },
 
             Expr.SequenceSpread spread => spread with { Operand = ProcessOpenExpr(spread.Operand, memos) },
-
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = ProcessOpenExpr(construct.Left, memos),
-                Right = ProcessOpenExpr(construct.Right, memos),
-            },
 
             Expr.ListLiteral list => list with { Items = list.Items.Select(item => ProcessOpenExpr(item, memos)).ToList() },
 
@@ -4105,7 +4094,7 @@ internal static partial class ImplicitArgumentResolver
     private static Expr BuildSequenceArgument(IReadOnlyList<Expr> items)
         => items switch
         {
-            [] => new Expr.EmptySequence(0),
+            [] => new Expr.EmptySequence(),
             [var only] when only is not Expr.SequenceSpread => only,
             _ => new Expr.Capture(new OutputBundle(items)),
         };
@@ -4766,12 +4755,6 @@ internal static partial class ImplicitArgumentResolver
                     : RewriteImplicitCalls(spread.Operand, paramMap, context, LiftingRole.Value, memos),
             },
 
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = RewriteImplicitCalls(construct.Left, paramMap, context, LiftingRole.Value, memos),
-                Right = RewriteImplicitCalls(construct.Right, paramMap, context, LiftingRole.Value, memos),
-            },
-
             // A list element and an element of a multi-slot group are output-spreading positions (R2).
             Expr.ListLiteral list => list with
             {
@@ -5189,11 +5172,6 @@ internal static partial class ImplicitArgumentResolver
                 Selectors = index.Selectors.Select(selector => ProcessExprNested(selector, paramMap, memos)).ToList(),
             },
             Expr.SequenceSpread spread => spread with { Operand = ProcessExprNested(spread.Operand, paramMap, memos) },
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = ProcessExprNested(construct.Left, paramMap, memos),
-                Right = ProcessExprNested(construct.Right, paramMap, memos),
-            },
             Expr.ListLiteral list => list with { Items = list.Items.Select(item => ProcessExprNested(item, paramMap, memos)).ToList() },
             // `with` keeps the stored dot-edge facts (member span, lexical fallback).
             Expr.DotCall dotCall => dotCall with

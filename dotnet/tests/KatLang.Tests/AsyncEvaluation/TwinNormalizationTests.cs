@@ -166,7 +166,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
     }
 
     /// <summary>The allowlist size; it may only go DOWN (see the class documentation).</summary>
-    internal const int AllowlistCeiling = 64;
+    internal const int AllowlistCeiling = 63;
 
     /// <summary>The owner-accepted number of entries with a class beyond <see cref="AuditClasses"/>; it may only go DOWN.</summary>
     internal const int AcceptedBeyondAuditCeiling = 32;
@@ -218,7 +218,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "the sync hot path bypasses ReadValueBindingCounted for a non-alias, non-carrier binding (exactly its EvalZeroArgPropertyAccessCounted arm)"),
         new("Evaluator.EvalParamCountedAsync", "Evaluator.EvalParamCounted", "e147df0cfdeff465", SD,
             "only the need-cell tier awaits; every other tier is a lookup the synchronous EvalParamCounted reads"),
-        new("Evaluator.EvalCountedAsync", "Evaluator.EvalCounted", "a78ec5da4a7a7cd7", FS | AH,
+        new("Evaluator.EvalCountedAsync", "Evaluator.EvalCounted", "015fa24652769d4f", FS | AH,
             "the Param/Resolve arms read the expression's span directly while the synchronous arms use the EvalParamCountedOf/EvalResolveCountedOf leaf frames; the guarded asynchronous host-operation case"),
         new("Evaluator.EvalResolveCountedAsync", "Evaluator.EvalResolveCounted", "e6b2343407d7f075", FS | IH,
             "the sync hot path bypasses ReadValueBindingCounted for a non-alias, non-carrier binding; CountValue is the inline new CountedResult(v, v.ValueCount())"),
@@ -270,8 +270,6 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "LookupLexicalRaw goes through ResolveAsync; " + HopReason),
         new("Evaluator.EvalDotStringStructuralMemberReceiverAsync", "Evaluator.EvalDotStringStructuralMemberReceiver", "6cc4e6b0a6a90485", SH | AL,
             "the out container comes back as the navigated result's Receiver; " + HopReason),
-        new("Evaluator.EvalSequenceConstructCountedAsync", "Evaluator.EvalSequenceConstructCounted", "db75429ce86744ca", CO,
-            "the plain Eval of a streamed leaf is the counted twin's .Value"),
         new("Evaluator.EvalSequenceSpreadOperandValueAsync", "Evaluator.EvalSequenceSpreadOperandValue", "942cf72b12a38ad1", CO,
             "the plain Eval of the operand is the counted twin with its value projected"),
         new("Evaluator.PlanRouteOfAsync", "Evaluator.PlanRouteOf", "a262ffa6db7a4ed9", RA | AL,
@@ -309,7 +307,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "the link loop routes each operand and awaits, keeping the list instance when nothing changed"),
         new("ModuleLoader.RouteSelectionAsync", "ModuleLoader.ProcessSelection", "62693119b807b7ea", DW,
             "children route through RouteExprAsync instead of ProcessExpr"),
-        new("ModuleLoader.ProcessExprAsync", "ModuleLoader.ProcessExpr", "51b3902023d354d0", DW,
+        new("ModuleLoader.ProcessExprAsync", "ModuleLoader.ProcessExpr", "81291cfe8f89a3c4", DW,
             "load-bearing vs load-free walk; memo keyed by (expr, depth) vs expr; LINQ projections are explicit loops so rewrites can await"),
     ];
 
@@ -326,8 +324,6 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             UnpairedMarkerClass.Fragment, "restates the declaration marker of the EvalCountedAsync ~ EvalCounted pair for its switch"),
         new("dotnet/src/KatLang/Evaluator.Async.cs :: Evaluator.EvalDotStringReceiverAlgOutputAsync :: MIRROR OF the synchronous twin: the ordinary value-position parameter read (a",
             UnpairedMarkerClass.Fragment, "explains one arm of its pinned pair (FrameSplit)"),
-        new("dotnet/src/KatLang/Evaluator.Async.cs :: Evaluator.EvalSequenceConstructCountedAsync :: MIRROR OF the sync join: stream shared-AST occurrences and bound plain leaves too.",
-            UnpairedMarkerClass.Fragment, "explains one step of its pinned pair (CountedOnly)"),
         new("dotnet/src/KatLang/Evaluator.CallPlans.cs :: Evaluator.DispatchPlannedDotCounted :: MIRROR OF the member arm of EvalDotCallCounted: an alias member is called as its",
             UnpairedMarkerClass.Analog, "the synchronous planned dispatch mirrors an arm of the synchronous unplanned dot call"),
         new("dotnet/src/KatLang/Evaluator.CallPlans.cs :: Evaluator.DispatchPlannedDotCounted :: MIRROR OF CallLexicalWithReceiverCounted: the stored fallback identity decides the channel.",

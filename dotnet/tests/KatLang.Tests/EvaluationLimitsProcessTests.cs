@@ -1036,7 +1036,7 @@ public class EvaluationLimitsProcessTests
                     Properties = [property with { Value = function with { Output = [body] } }],
                 });
                 if (AstStructuralPreflight.Check(program, EvaluationLimits.MaxSupportedAstDepth,
-                        AstConsumerProfile.EvaluatorIterativeJoinSpines) is not null)
+                        AstConsumerProfile.EvaluatorIterativeSpreadChains) is not null)
                     break;
                 lastAdmitted = program;
                 if (nesting is 8 or 32)

@@ -157,11 +157,14 @@ public class HostParentDifferentialTests
     /// guards of each of HP-42l and HP-42m, the success-cache-guard floor to 475. Evaluation without detachment (owner
     /// decision of 2026-12-12, option B with B1 (ii)) turns eighty refusals into values — an exported calculation inherits
     /// nothing from its reader, and no retained cell is judged — so 305 comparable cases succeed and the
-    /// success-cache-guard floor rose to 603; the comparable and pre-wired floors are unchanged.)
+    /// success-cache-guard floor rose to 603; the comparable and pre-wired floors are unchanged. Deleting the internal
+    /// sequence join and the empty sequence's depth (Q-53, owner decision of 2026-12-16) keeps both affected ids: HP-10i now
+    /// writes the group <c>((), 1)</c> and <c>(()*, 1)</c> as two host properties, one more success guard, and HP-36r compares
+    /// <c>()</c> with <c>[]</c>; its equal-copy control HP-36w is one more comparable failure. The floors are 471 and 604.)
     /// </summary>
-    private const int MinimumComparableCases = 470;
+    private const int MinimumComparableCases = 471;
     private const int MinimumComparableCasesWithPreWiredParents = 142;
-    private const int MinimumSuccessCacheGuards = 603;
+    private const int MinimumSuccessCacheGuards = 604;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -345,11 +348,12 @@ public class HostParentDifferentialTests
         // control over Box's value (Box published).
         ("HP-35i", ["A", "Algorithm"]), ("HP-35j", ["A", "Box"]),
         // The written-target comparison: every pair whose targets differ in one field is refused at admission (nothing
-        // published), and the admitted compound pair reaches the walk, which reports E's explicitParamsRequireOutput first.
+        // published), and the admitted compound and empty-sequence pairs reach the walk, which reports E's
+        // explicitParamsRequireOutput first.
         ("HP-36a", ["A", "B"]), ("HP-36b", ["A", "B"]), ("HP-36c", ["A", "B"]), ("HP-36d", ["A", "B"]), ("HP-36h", ["A", "B"]),
         ("HP-36i", ["A", "B"]), ("HP-36j", ["A", "B"]), ("HP-36k", ["A", "B"]), ("HP-36l", ["A", "B"]), ("HP-36m", ["A", "B"]),
         ("HP-36n", ["A", "B"]), ("HP-36o", ["A", "B"]), ("HP-36p", ["A", "B"]), ("HP-36q", ["A", "B"]), ("HP-36r", ["A", "B"]),
-        ("HP-36s", ["A", "B"]), ("HP-36t", ["A", "B"]), ("HP-36v", ["A", "B"]),
+        ("HP-36s", ["A", "B"]), ("HP-36t", ["A", "B"]), ("HP-36v", ["A", "B"]), ("HP-36w", ["A", "B"]),
         // An alias's kind, opens and own declarations: every copy that changes one is refused at admission, wherever it is
         // declared (nothing published, the tick never runs), as is the target-and-kind copy, by its target; the fresh
         // carrier without an X of its own fails to find one after A.X published G's X.
@@ -1881,7 +1885,7 @@ public class HostParentDifferentialTests
             open KatLang.BreakpointReplay
 
             -- Compact graph terms contain sequential lets; this bounds elaboration of the
-            -- accepted join-spine fixtures without changing any evaluator limit or observation.
+            -- accepted spread-chain fixture without changing any evaluator limit or observation.
             set_option maxRecDepth 4096
 
             """.ReplaceLineEndings("\n"));
@@ -2089,7 +2093,7 @@ public class HostParentDifferentialTests
     /// the inline builtin (<see cref="Algorithm.Builtin"/> with <see cref="BuiltinId.tick"/>), the name <c>tick</c>, or a
     /// member <c>tick</c> (<c>5.tick</c> is <c>tick(5)</c>). It reads the tree as built and resolves no name, so it is
     /// conservative: it also matches the name <c>tick</c> where a user binding shadows the builtin. The walk is iterative over
-    /// <see cref="AstStructuralPreflight.TryGetChild"/>, so a spine deeper than the recursive limit (HP-10h/i) is walked
+    /// <see cref="AstStructuralPreflight.TryGetChild"/>, so a spine deeper than the recursive limit (HP-10h) is walked
     /// like any other tree, and it visits each shared node once.
     /// </summary>
     internal static bool NamesTickBuiltin(Expr program)

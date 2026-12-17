@@ -68,16 +68,16 @@ theorem production_installed (c : EvalCall) (B : EvalRec → EvalM c.Ret)
 /-! ## 1. The arms of `evalCounted` -/
 
 /-- The `.emptySequence` arm IS `buildEmptySequenceValue`, emitted with its `Result.valueCount`. -/
-theorem emptySequence_arm (rec : EvalRec) (depth : Nat) (ctx : EvalCtx) (env : ValEnv) :
-    EvalBody.evalCounted rec (.emptySequence depth) ctx env =
-      pure (buildEmptySequenceValue depth, Result.valueCount (buildEmptySequenceValue depth)) := rfl
+theorem emptySequence_arm (rec : EvalRec) (ctx : EvalCtx) (env : ValEnv) :
+    EvalBody.evalCounted rec .emptySequence ctx env =
+      pure (buildEmptySequenceValue, Result.valueCount buildEmptySequenceValue) := rfl
 
 /-- Production: a written empty sequence evaluates to that value from every state, changing
     nothing (the arm consults no evaluator answer). -/
-theorem emptySequence_production (depth : Nat) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
-    (evalCounted (.emptySequence depth) ctx env).runState s =
-      (.ok (buildEmptySequenceValue depth, Result.valueCount (buildEmptySequenceValue depth)), s) :=
-  production_of_answer_free (.evalCounted (.emptySequence depth) ctx env) s _ (fun _ => rfl)
+theorem emptySequence_production (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    (evalCounted .emptySequence ctx env).runState s =
+      (.ok (buildEmptySequenceValue, Result.valueCount buildEmptySequenceValue), s) :=
+  production_of_answer_free (.evalCounted .emptySequence ctx env) s _ (fun _ => rfl)
     (by intro h; cases h)
 
 /-- AT-MOST-ONCE ARGUMENT VALUE (Q-01), the read: the `.param` arm reads a Model-C parameter
@@ -932,7 +932,7 @@ theorem dot_member_read_installs (rec : EvalRec) (target : Expr) (name : Ident) 
         | some simple =>
             if acceptsZeroArgumentValueDemand simple then
               reCountValueBoundary <$> withMissingOutputNesting terminal.nested
-                (rec.evalZeroArgPropertyAccessCounted .structural (terminal.ownerOr owner)
+                (rec.evalZeroArgPropertyAccessCounted (terminal.ownerOr owner)
                   (terminal.bindingOr binding) simple ctx env)
             else
               .error (Error.arityMismatch
@@ -940,7 +940,7 @@ theorem dot_member_read_installs (rec : EvalRec) (target : Expr) (name : Ident) 
         | none =>
             if acceptsZeroArgumentValueDemand wired then
               reCountValueBoundary <$> withMissingOutputNesting terminal.nested
-                (rec.evalZeroArgPropertyAccessCounted .structural (terminal.ownerOr owner)
+                (rec.evalZeroArgPropertyAccessCounted (terminal.ownerOr owner)
                   (terminal.bindingOr binding) wired ctx env)
             else
               match wired with

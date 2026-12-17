@@ -18,8 +18,6 @@ internal sealed class FuzzInvariantException(string message) : Exception(message
 ///      list (<see cref="DiagnosticCode.DiagnosticCountExceeded"/>) have no span.
 ///   2. The full AST (algorithms, properties, branches, patterns, expressions, nested
 ///      blocks) can be traversed to termination without assuming a valid program.
-///   3. The surface parser never produces <see cref="Expr.SequenceConstruct"/>, an
-///      internal-only sequence-join node with zero legal surface origin sites.
 /// </summary>
 internal static class FuzzInvariants
 {
@@ -55,26 +53,14 @@ internal static class FuzzInvariants
         }
     }
 
-    // ── Invariants 2 & 3: AST traversal + forbidden node ─────────────────────
+    // ── Invariant 2: AST traversal ───────────────────────────────────────────
     private static void CheckAst(Algorithm root)
         => new InvariantWalker().VisitAlgorithm(root);
 
     /// <summary>
     /// Reuses the shared <see cref="AstWalker"/> to recursively visit every
     /// algorithm, property, branch, pattern, expression and nested block without
-    /// reflection and without assuming semantic validity. Visiting a
-    /// <see cref="Expr.SequenceConstruct"/> is an immediate failure (invariant 3).
+    /// reflection and without assuming semantic validity.
     /// </summary>
-    private sealed class InvariantWalker : AstWalker
-    {
-        public override void VisitExpr(Expr expr)
-        {
-            if (expr is Expr.SequenceConstruct)
-                throw new FuzzInvariantException(
-                    "Surface parser produced Expr.SequenceConstruct, an internal-only " +
-                    "sequence-join node that must never originate from source syntax.");
-
-            base.VisitExpr(expr);
-        }
-    }
+    private sealed class InvariantWalker : AstWalker;
 }

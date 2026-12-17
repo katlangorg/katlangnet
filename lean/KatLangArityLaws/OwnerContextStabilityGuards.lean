@@ -85,11 +85,11 @@ structure Scene where
 def observe (owner : Algorithm) (pushed : EvalCtx) (entryContext : Nat)
     (between : EvalCtx → EvalM Unit) : EvalM Scene := do
   let resolved := childOfInContext owner localQ.alg pushed
-  let first ← evalAttempt (evalZeroArgPropertyAccessCounted .lexical owner localQ resolved pushed [])
+  let first ← evalAttempt (evalZeroArgPropertyAccessCounted owner localQ resolved pushed [])
   let published ← get
   let between ← evalAttempt (between pushed)
   let later ← get
-  let second ← evalAttempt (evalZeroArgPropertyAccessCounted .structural owner localQ resolved
+  let second ← evalAttempt (evalZeroArgPropertyAccessCounted owner localQ resolved
     { callStack := [owner, preludeAlg], bindingContext := 999 } [("unrelated", .atom 1)])
   let final ← get
   pure {
@@ -313,10 +313,10 @@ def hostBinding : PropDef := privateLocalProp "H" (.localCapturedAncestorParams 
 def hostOwner : Algorithm := alg [] [] [hostBinding] []
 
 -- A retained context ignores the environment; without one the environment splits the key.
-#guard zeroArgPropertyCacheKey .lexical hostOwner hostBinding hostCtx envA (some 3) ==
-  zeroArgPropertyCacheKey .lexical hostOwner hostBinding hostCtx envB (some 3)
-#guard !(zeroArgPropertyCacheKey .lexical hostOwner hostBinding hostCtx envA none ==
-  zeroArgPropertyCacheKey .lexical hostOwner hostBinding hostCtx envB none)
+#guard zeroArgPropertyCacheKey hostOwner hostBinding hostCtx envA (some 3) ==
+  zeroArgPropertyCacheKey hostOwner hostBinding hostCtx envB (some 3)
+#guard !(zeroArgPropertyCacheKey hostOwner hostBinding hostCtx envA none ==
+  zeroArgPropertyCacheKey hostOwner hostBinding hostCtx envB none)
 
 /-- The chain is one unactivated level: valid, and it answers `none`. -/
 def hostResolved : Algorithm := hostBinding.alg.withParent (some preludeAlg.asScopeCtx)
@@ -326,7 +326,7 @@ def hostResolved : Algorithm := hostBinding.alg.withParent (some preludeAlg.asSc
 
 /-- Reads of a binding with NO activated level, under `first` then `second`: how many ticks ran. -/
 def hostTicks (first second : ValEnv) : Nat :=
-  let read (env : ValEnv) := evalZeroArgPropertyAccessCounted .lexical hostOwner hostBinding
+  let read (env : ValEnv) := evalZeroArgPropertyAccessCounted hostOwner hostBinding
     hostResolved hostCtx env
   ((do let _ ← read first; read second : EvalM _).runState EvalState.empty).2.tickCounter
 

@@ -25,7 +25,7 @@ RESULTS (kernel theorems about the definitions of `lean/KatLang.lean`).
    unchanged when the owner's parameter patterns are replaced by any others
    (`zeroArgPropertyCacheKey_params_irrelevant`).
 2. The owner the lookup rebuilds and the owner of the `parent-lookup-owner-parameters` scratch mutation,
-   which rebuilds it with no parameters (`paramlessOwner`), give the same key for every access kind,
+   which rebuilds it with no parameters (`paramlessOwner`), give the same key for every
    binding, context, environment, owner binding context and owning invocation, at every level
    (`mutant_owner_same_key`). The same holds for every owner the lookup returns, against the paramless
    owner of the level the walk found (`lookupInParentsStructuralProperty_key_params_free`).
@@ -84,11 +84,11 @@ theorem componentChain_params_nil (parent : Option ScopeCtx) (ps : List Ident) (
   rw [ScopeCtx.componentChain.eq_def, ScopeCtx.componentChain.eq_def]
 
 /-- The key of a user-algorithm owner does not depend on the owner's parameter patterns. -/
-theorem zeroArgPropertyCacheKey_params_irrelevant (ak : ZeroArgPropertyAccessKind) (parent : Option ScopeCtx)
+theorem zeroArgPropertyCacheKey_params_irrelevant (parent : Option ScopeCtx)
     (pp pp' : List ParameterPattern) (opens : List Expr) (props : List PropDef) (output : List Expr)
     (id : Option PropertyIdentity) (b : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc oi : Option Nat) :
-    zeroArgPropertyCacheKey ak (.mk parent pp opens props output id) b ctx env obc oi =
-      zeroArgPropertyCacheKey ak (.mk parent pp' opens props output id) b ctx env obc oi := by
+    zeroArgPropertyCacheKey (.mk parent pp opens props output id) b ctx env obc oi =
+      zeroArgPropertyCacheKey (.mk parent pp' opens props output id) b ctx env obc oi := by
   simp only [zeroArgPropertyCacheKey, propertyKeyOwner, Algorithm.asScopeCtx, Algorithm.parent, Algorithm.opens,
     Algorithm.props, Algorithm.output, Algorithm.branches, Algorithm.declarationId]
   rw [cacheScopeShape_params_nil parent (Algorithm.params (.mk parent pp opens props output id)),
@@ -107,26 +107,26 @@ def paramlessOwner : ScopeCtx → Algorithm
   | .mk parent _ opens props output _ _ id => .mk parent [] opens props output id
 
 /-- The mutant's owner and the production owner give the same key, for every level. -/
-theorem mutant_owner_same_key (ak : ZeroArgPropertyAccessKind) (parent : Option ScopeCtx) (params : List Ident)
+theorem mutant_owner_same_key (parent : Option ScopeCtx) (params : List Ident)
     (opens : List Expr) (props : List PropDef) (output : List Expr) (id : Option PropertyIdentity)
     (b : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc oi : Option Nat) :
-    zeroArgPropertyCacheKey ak (.mk parent (Algorithm.normalParameters params) opens props output id) b ctx env obc oi =
-      zeroArgPropertyCacheKey ak (.mk parent [] opens props output id) b ctx env obc oi :=
-  zeroArgPropertyCacheKey_params_irrelevant ak parent _ [] opens props output id b ctx env obc oi
+    zeroArgPropertyCacheKey (.mk parent (Algorithm.normalParameters params) opens props output id) b ctx env obc oi =
+      zeroArgPropertyCacheKey (.mk parent [] opens props output id) b ctx env obc oi :=
+  zeroArgPropertyCacheKey_params_irrelevant parent _ [] opens props output id b ctx env obc oi
 
 /-- Every owner a parent-chain selection returns gives the key of the paramless owner of the level the
     walk found. A statement about the key only: see the module note for the evaluator's consumers. -/
 theorem lookupInParentsStructuralProperty_key_params_free {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty}
     (h : lookupInParentsStructuralProperty sc name = some r) :
     ∃ level prop, parentProperty? sc name = some (level, prop) ∧
-      ∀ ak b ctx env obc oi, zeroArgPropertyCacheKey ak r.owner b ctx env obc oi =
-        zeroArgPropertyCacheKey ak (paramlessOwner level) b ctx env obc oi := by
+      ∀ b ctx env obc oi, zeroArgPropertyCacheKey r.owner b ctx env obc oi =
+        zeroArgPropertyCacheKey (paramlessOwner level) b ctx env obc oi := by
   obtain ⟨level, prop, hfound, rfl⟩ :=
     (ParentPropertyLookup.lookupInParentsStructuralProperty_eq_some_iff sc name r).1 h
-  refine ⟨level, prop, hfound, fun ak b ctx env obc oi => ?_⟩
+  refine ⟨level, prop, hfound, fun b ctx env obc oi => ?_⟩
   cases level with
   | mk parent ps opens props output branches act id =>
-    exact mutant_owner_same_key ak parent ps opens props output id b ctx env obc oi
+    exact mutant_owner_same_key parent ps opens props output id b ctx env obc oi
 
 /-! ## 3. Controls -/
 
@@ -151,11 +151,11 @@ theorem mutant_owner_scope_differs (parent : Option ScopeCtx) (p : Ident) (ps : 
 
 /-- The key separates declaration identities: two owners that differ only in their host-scope identity get
     different keys, whatever their parameters. -/
-theorem key_separates_host_identities (ak : ZeroArgPropertyAccessKind) (parent : Option ScopeCtx)
+theorem key_separates_host_identities (parent : Option ScopeCtx)
     (pp : List ParameterPattern) (opens : List Expr) (props : List PropDef) (output : List Expr)
     {n m : Nat} (hnm : n ≠ m) (b : PropDef) (ctx : EvalCtx) (env : ValEnv) (obc oi : Option Nat) :
-    zeroArgPropertyCacheKey ak (.mk parent pp opens props output (some (.host n))) b ctx env obc oi ≠
-      zeroArgPropertyCacheKey ak (.mk parent pp opens props output (some (.host m))) b ctx env obc oi := by
+    zeroArgPropertyCacheKey (.mk parent pp opens props output (some (.host n))) b ctx env obc oi ≠
+      zeroArgPropertyCacheKey (.mk parent pp opens props output (some (.host m))) b ctx env obc oi := by
   intro h
   have hk := congrArg ZeroArgPropertyCacheKey.hostOwners h
   simp only [zeroArgPropertyCacheKey] at hk
@@ -164,15 +164,15 @@ theorem key_separates_host_identities (ak : ZeroArgPropertyAccessKind) (parent :
   exact hnm hk.1
 
 -- The key separates two syntax declaration identities through its `owner` string (`propertyKeyOwner`).
-#guard zeroArgPropertyCacheKey .lexical (.mk none [] [] [] [] (some (.syntax 1)))
+#guard zeroArgPropertyCacheKey (.mk none [] [] [] [] (some (.syntax 1)))
     (privateProp "P" (alg [] [] [] [.num 1])) EvalCtx.empty [] none none !=
-  zeroArgPropertyCacheKey .lexical (.mk none [] [] [] [] (some (.syntax 2)))
+  zeroArgPropertyCacheKey (.mk none [] [] [] [] (some (.syntax 2)))
     (privateProp "P" (alg [] [] [] [.num 1])) EvalCtx.empty [] none none
 
 -- With a parameter `x`, the rebuilt owner's key equals its paramless owner's key.
-#guard zeroArgPropertyCacheKey .lexical (.mk none (Algorithm.normalParameters ["x"]) [] [] [] (some (.syntax 1)))
+#guard zeroArgPropertyCacheKey (.mk none (Algorithm.normalParameters ["x"]) [] [] [] (some (.syntax 1)))
     (privateProp "P" (alg [] [] [] [.num 1])) EvalCtx.empty [] none none ==
-  zeroArgPropertyCacheKey .lexical (paramlessOwner (.mk none ["x"] [] [] [] [] none (some (.syntax 1))))
+  zeroArgPropertyCacheKey (paramlessOwner (.mk none ["x"] [] [] [] [] none (some (.syntax 1))))
     (privateProp "P" (alg [] [] [] [.num 1])) EvalCtx.empty [] none none
 
 /-! ## 4. Axioms -/

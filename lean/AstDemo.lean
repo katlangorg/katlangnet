@@ -57,14 +57,12 @@ def RootAlg : Algorithm :=
 
 structure ZeroArgCacheEntryDemo where
   propertyName : Ident
-  accessKind : ZeroArgPropertyAccessKind
   countedResult : CountedResult
   deriving Repr
 
 def zeroArgPropertyCacheView (state : EvalState) : List ZeroArgCacheEntryDemo :=
   state.zeroArgPropertyCache.map fun entry =>
     { propertyName := entry.fst.propertyName
-      accessKind := entry.fst.accessKind
       countedResult := entry.snd }
 
 def runResultAndCacheView (e : Expr) : EvalOutcome (Result × List ZeroArgCacheEntryDemo) :=

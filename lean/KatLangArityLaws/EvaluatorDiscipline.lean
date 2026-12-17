@@ -540,12 +540,6 @@ theorem disc_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List 
   | nil => unfold EvalBody.evalListLiteralCounted.collect; disc_tac_base
   | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; disc_tac_base
 
-theorem disc_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv) (leaves : List Expr) (items : List Result) :
-    Disciplined (EvalBody.evalSequenceConstructCounted.loop rec ctx env leaves items) := by
-  induction leaves generalizing items with
-  | nil => unfold EvalBody.evalSequenceConstructCounted.loop; disc_tac_base
-  | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; disc_tac_base
-
 theorem disc_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Disciplined (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -689,7 +683,6 @@ macro "disc_tac" : tactic => `(tactic| without_info_trees ((try disc_unfold_rec)
   | (with_reducible apply disc_outputRowsCollect rec hrec)
   | (with_reducible apply disc_explicitRowsCollect rec hrec)
   | (with_reducible apply disc_listLiteralCollect rec hrec)
-  | (with_reducible apply disc_sequenceConstructLoop rec hrec)
   | (with_reducible apply disc_prepareControls rec hrec)
   | (with_reducible apply disc_reduceChain)
   | (with_reducible apply disc_filterLoop rec hrec)
@@ -918,18 +911,18 @@ theorem EvalBody.zeroArgPropertyCalculation_disciplined (rec : EvalRec) (hrec : 
     Disciplined (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) := by
   unfold EvalBody.zeroArgPropertyCalculation; disc_tac
 
-theorem EvalBody.zeroArgPropertyPublication_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Disciplined (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+theorem EvalBody.zeroArgPropertyPublication_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    Disciplined (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc : ∀ q, Disciplined (EvalBody.zeroArgPropertyCalculation rec q resolvedAlgorithm ctx env) :=
     fun q => EvalBody.zeroArgPropertyCalculation_disciplined rec hrec q resolvedAlgorithm ctx env
   unfold EvalBody.zeroArgPropertyPublication; disc_tac
 
 /-- EXPORTED-DETACHED: the access is the publication law in the context its binding's exposure
     requires, or a refusal; each arm is disciplined. -/
-theorem EvalBody.evalZeroArgPropertyAccessCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    Disciplined (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-  have hpub : ∀ c e, Disciplined (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm c e request) :=
-    fun c e => EvalBody.zeroArgPropertyPublication_disciplined rec hrec accessKind owner binding resolvedAlgorithm c e request
+theorem EvalBody.evalZeroArgPropertyAccessCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    Disciplined (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
+  have hpub : ∀ c e, Disciplined (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm c e request) :=
+    fun c e => EvalBody.zeroArgPropertyPublication_disciplined rec hrec owner binding resolvedAlgorithm c e request
   unfold EvalBody.evalZeroArgPropertyAccessCounted; disc_tac
 
 theorem EvalBody.evalConditionalCallbackCallCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
@@ -1089,10 +1082,6 @@ theorem EvalBody.evalListLiteralCounted_disciplined (rec : EvalRec) (hrec : ∀ 
     Disciplined (EvalBody.evalListLiteralCounted rec elements ctx env) := by
   unfold EvalBody.evalListLiteralCounted; disc_tac
 
-theorem EvalBody.evalSequenceConstructCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Disciplined (EvalBody.evalSequenceConstructCounted rec e ctx env) := by
-  unfold EvalBody.evalSequenceConstructCounted; disc_tac
-
 theorem EvalBody.evalUnaryCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
     Disciplined (EvalBody.evalUnaryCounted rec op operand ctx env) := by
   unfold EvalBody.evalUnaryCounted; disc_tac
@@ -1161,7 +1150,7 @@ theorem evalStep_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c))
   | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_disciplined rec hrec a ctx env
   | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_disciplined rec hrec a ctx env
   | evalArgumentValueCounted arg => exact EvalBody.evalArgumentValueCounted_disciplined rec hrec arg
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_disciplined rec hrec accessKind owner binding resolvedAlgorithm ctx env request
+  | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_disciplined rec hrec owner binding resolvedAlgorithm ctx env request
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_disciplined rec hrec callee args ctx env calleeName
   | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_disciplined rec hrec callee args ctx env
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_disciplined rec hrec callee args ctx env calleeName
@@ -1192,7 +1181,6 @@ theorem evalStep_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c))
   | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_disciplined rec hrec e ctx env
   | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_disciplined rec hrec e ctx env
   | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_disciplined rec hrec elements ctx env
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_disciplined rec hrec e ctx env
   | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_disciplined rec hrec op operand ctx env
   | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_disciplined rec hrec op a b ctx env
   | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_disciplined rec hrec first links ctx env

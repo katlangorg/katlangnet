@@ -17,7 +17,7 @@ namespace KatLang.Tests;
 /// </summary>
 public class PreEvaluationTableSizingTests(ITestOutputHelper output)
 {
-    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeJoinSpines;
+    private const AstConsumerProfile Profile = AstConsumerProfile.EvaluatorIterativeSpreadChains;
 
     private static readonly int Limit = EvaluationLimits.Default.EffectiveMaxAstDepth;
 

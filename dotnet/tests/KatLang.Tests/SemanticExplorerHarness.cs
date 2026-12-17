@@ -64,8 +64,7 @@ public static class SemanticExplorerHarness
         // `obs` (which compares `runResult` against `runCountedM` on every
         // case). Without it the surface corpus observed only the COUNTED C#
         // evaluator, so a plain-evaluator regression could not fail any of the
-        // ~1500 generated guards. ObserveAst already applied the same check to
-        // the internal-node cases.
+        // ~1500 generated guards. ObserveAst applies the same check to a host-built tree.
         var plain = Evaluator.Run(root);
         if (counted.IsError != plain.IsError)
         {

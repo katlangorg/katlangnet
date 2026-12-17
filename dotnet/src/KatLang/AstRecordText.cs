@@ -117,10 +117,6 @@ internal static class AstRecordText
             case (Expr.Index index, 1):
                 Member(builder, ", Selectors = ", index.Selectors);
                 break;
-            case (Expr.SequenceConstruct sequence, 0):
-                return Child(builder, ", Left = ", sequence.Left);
-            case (Expr.SequenceConstruct sequence, 1):
-                return Child(builder, ", Right = ", sequence.Right);
             case (Expr.SequenceSpread spread, 0):
                 return Child(builder, ", Operand = ", spread.Operand);
             case (Expr.SequenceSpread spread, 1):

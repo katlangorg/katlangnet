@@ -2232,7 +2232,7 @@ internal enum FrontEndCancellationCheckpoint
     /// <summary>
     /// Every <see cref="AstStructuralPreflight.CancellationCheckpointEdges"/> units of an evaluator run's pre-evaluation
     /// validation walk below its algorithm expansions (which observe <see cref="WalkerAlgorithm"/>): expressions
-    /// visited, join-spine nodes unwound, clause-head pattern nodes visited, clause heads prescanned, and the
+    /// visited, spread-chain nodes unwound, clause-head pattern nodes visited, clause heads prescanned, and the
     /// pattern slots and alias-validation work as the shared helpers actually read them.
     /// </summary>
     EvaluatorValidationBlock,

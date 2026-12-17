@@ -268,8 +268,7 @@ public class AsyncExpressionDispatchTests
 
     /// <summary>
     /// Every composite variant that evaluates children has an async-sensitive program
-    /// here (or the host-built <see cref="Expr.SequenceConstruct"/> pin below), so a new
-    /// recursive variant's seam routing is tested or the table fails. Grace is
+    /// here, so a new recursive variant's seam routing is tested or the table fails. Grace is
     /// deliberately illegal-in-eval and never evaluates Inner; Resolve has no structural
     /// child, but its property-value demand is async-sensitive and stays in the matrix.
     /// </summary>
@@ -278,8 +277,7 @@ public class AsyncExpressionDispatchTests
         => ExprVariantCatalog.AssertCoversEveryCompositeVariant(
             AsyncSensitiveChildPrograms()
                 .Select(row => ((string)row[0]!).Split('.')[0])
-                .Where(name => name != nameof(Expr.Resolve))
-                .Append(nameof(Expr.SequenceConstruct)),
+                .Where(name => name != nameof(Expr.Resolve)),
             $"{nameof(AsyncExpressionDispatchTests)}.{nameof(AsyncSensitiveChildPrograms)}",
             nameof(Expr.Grace));
 
@@ -292,12 +290,11 @@ public class AsyncExpressionDispatchTests
     }
 
     /// <summary>
-    /// SequenceConstruct is the internal join node the parser never produces,
-    /// so its child positions are pinned from a host-built tree: both join
-    /// children evaluate through the async twin family.
+    /// Every row position of a group, a spread row over a lone structured item included,
+    /// evaluates its property read through the async twin family.
     /// </summary>
     [Fact]
-    public async Task SequenceConstruct_ChildEvaluationRoutesThroughTheAsyncSeam()
+    public async Task Capture_SpreadAndPlainRowsRouteThroughTheAsyncSeam()
     {
         var root = new Algorithm.User(
             Parent: null,
@@ -306,19 +303,18 @@ public class AsyncExpressionDispatchTests
             Properties:
             [
                 new Property("P", EmptyAlgorithm(new Expr.Num(5))),
-                // Lone structured items: a spread LEAF over them is read like a spread row
-                // (EvalCountedAsync), so its property read must stay on the async seam.
+                // Lone structured items, which a spread row supplies whole.
                 new Property("Q", EmptyAlgorithm(new Expr.ListLiteral([new Expr.ListLiteral([new Expr.Num(7)])]))),
                 new Property("R", EmptyAlgorithm(new Expr.ListLiteral(
                     [new Expr.ListLiteral([new Expr.ListLiteral([new Expr.Num(7)])])]))),
             ],
             Output: new OutputBundle(
             [
-                new Expr.SequenceConstruct(new Expr.Resolve("P"), new Expr.Num(1)),
-                new Expr.SequenceConstruct(new Expr.Num(1), new Expr.Resolve("P")),
-                new Expr.SequenceConstruct(new Expr.SequenceSpread(new Expr.Resolve("Q")), new Expr.Num(1)),
-                new Expr.SequenceConstruct(
-                    new Expr.SequenceSpread(new Expr.SequenceSpread(new Expr.Resolve("R"))), new Expr.Num(1)),
+                new Expr.Capture([new Expr.Resolve("P"), new Expr.Num(1)]),
+                new Expr.Capture([new Expr.Num(1), new Expr.Resolve("P")]),
+                new Expr.Capture([new Expr.SequenceSpread(new Expr.Resolve("Q")), new Expr.Num(1)]),
+                new Expr.Capture(
+                    [new Expr.SequenceSpread(new Expr.SequenceSpread(new Expr.Resolve("R"))), new Expr.Num(1)]),
             ]));
 
         await AssertChildRoutesThroughAsyncSeam(new Expr.AlgorithmExpr(root));

@@ -26,10 +26,11 @@ internal sealed record WeightedMechanism(
 /// <see cref="AstStructuralDepthTests"/>. Two defects were nevertheless found by hand
 /// where the per-kind premise held and the COMPOSITION did not:</para>
 /// <list type="bullet">
-///   <item>the internal sequence-join kinds were free "because every consumer walks
-///   their spines iteratively" — true WITHIN one kind, false for the
-///   spread-of-construct ALTERNATION, which re-enters generic evaluation recursively
-///   and overflowed a 1 MiB stack while the preflight charged zero (now 8 units);</item>
+///   <item>chained spreads were free "because every consumer walks their chains
+///   iteratively" — true WITHIN one chain, false where a chain hands its operand to
+///   another composite expression, which re-enters generic evaluation recursively and
+///   overflowed a 1 MiB stack while the preflight charged zero (now 8 units per
+///   hand-off);</item>
 ///   <item>nested builtin calls weighed 2 units per level but consumed ~11 CLR frames
 ///   per level and charged no dynamic depth at all, so the ceiling admitted trees that
 ///   terminated the process (now bounded by the depth-charged
@@ -63,7 +64,7 @@ public class WeightedCostCompositionTests
     private const int Ceiling = EvaluationLimits.MaxSupportedAstDepth;
 
     private const AstConsumerProfile EvaluatorProfile =
-        AstConsumerProfile.EvaluatorIterativeJoinSpines;
+        AstConsumerProfile.EvaluatorIterativeSpreadChains;
 
     /// <summary>The terminal expression every composition bottoms out in (cost 1, value 1).</summary>
     internal static Expr Base() => new Expr.Num(1);
@@ -78,12 +79,12 @@ public class WeightedCostCompositionTests
     //   AlgorithmExpr {x}             scope-owning algorithm expression (1 + Algorithm 1)
     //   DotCall       x.count         receiver injection -> count(x) == 1, NO written args
     //   ArgsDotCall   x.pow(1)        receiver injection -> pow(x, 1) == 1, WITH args
-    //   Alternation   (x, ())*        spread-of-construct: the one join shape that recurses
+    //   GroupSpread   (x)*            spread of a written group: hand-off 8 + Capture 2
     //
-    // Join (SequenceConstruct, weight ZERO) is deliberately NOT in this table: a zero-cost
-    // mechanism can never saturate a cost ceiling, so it cannot participate in the
-    // saturating matrix. It is covered separately, and more aggressively, by the
-    // ZeroWeightJoins_* tests below.
+    // Spread (SequenceSpread inside a chain, weight ZERO) is deliberately NOT in this table:
+    // a zero-cost mechanism can never saturate a cost ceiling, so it cannot participate in
+    // the saturating matrix. It is covered separately, and more aggressively, by the
+    // ZeroWeightSpreads_* tests below.
 
     internal static readonly WeightedMechanism Index =
         new("Index", 1, inner => new Expr.Index(inner, [new Expr.Num(0)]));
@@ -104,16 +105,15 @@ public class WeightedCostCompositionTests
     internal static readonly WeightedMechanism ArgsDotCall =
         new("ArgsDotCall", 4, inner => new Expr.DotCall(inner, "pow", [new Expr.Num(1)]));
 
-    internal static readonly WeightedMechanism Alternation =
-        new("Alternation", 8, inner =>
-            new Expr.SequenceSpread(new Expr.SequenceConstruct(inner, new Expr.EmptySequence(0))));
+    internal static readonly WeightedMechanism GroupSpread =
+        new("GroupSpread", 10, inner => new Expr.SequenceSpread(new Expr.Capture([inner])));
 
     /// <summary>The ZERO-weight mechanism, excluded from the saturating matrix.</summary>
-    internal static readonly WeightedMechanism Join =
-        new("Join", 0, inner => new Expr.SequenceConstruct(inner, new Expr.EmptySequence(0)));
+    internal static readonly WeightedMechanism Spread =
+        new("Spread", 0, inner => new Expr.SequenceSpread(inner));
 
     internal static readonly IReadOnlyList<WeightedMechanism> Mechanisms =
-        [Index, Capture, Call, AlgorithmExpr, DotCall, ArgsDotCall, Alternation];
+        [Index, Capture, Call, AlgorithmExpr, DotCall, ArgsDotCall, GroupSpread];
 
     internal static Expr BinarySpineWithCompositeSideBranches(int layers)
     {
@@ -129,21 +129,11 @@ public class WeightedCostCompositionTests
         return tree;
     }
 
-    internal static Expr JoinSpineWithCompositeSideBranches(int layers)
-    {
-        var tree = Base();
-        for (var i = 0; i < layers; i++)
-        {
-            tree = new Expr.SequenceConstruct(
-                tree,
-                new Expr.Capture([new Expr.EmptySequence(0)]));
-        }
-
-        return tree;
-    }
+    internal static Expr SpreadChainOverOneGroup(int layers)
+        => NestedSpreads(Capture.Wrap(Base()), layers);
 
     private static WeightedMechanism ByName(string name)
-        => Mechanisms.Append(Join).Single(mechanism => mechanism.Name == name);
+        => Mechanisms.Append(Spread).Single(mechanism => mechanism.Name == name);
 
     private static bool HasOutermostMechanism(Expr tree, WeightedMechanism mechanism)
         => mechanism.Name switch
@@ -154,8 +144,8 @@ public class WeightedCostCompositionTests
             "AlgorithmExpr" => tree is Expr.AlgorithmExpr,
             "DotCall" => tree is Expr.DotCall { Args: null },
             "ArgsDotCall" => tree is Expr.DotCall { Args: not null },
-            "Alternation" => tree is Expr.SequenceSpread(Expr.SequenceConstruct),
-            "Join" => tree is Expr.SequenceConstruct,
+            "GroupSpread" => tree is Expr.SequenceSpread(Expr.Capture),
+            "Spread" => tree is Expr.SequenceSpread,
             _ => throw new InvalidOperationException($"Unknown mechanism '{mechanism.Name}'."),
         };
 
@@ -230,7 +220,7 @@ public class WeightedCostCompositionTests
     ///
     /// <para><b>Remainder handling.</b> The base costs 1, so the layers must sum to
     /// <c>targetCost - 1</c> — an ODD number at the 300 ceiling. Every pair drawn from the
-    /// even weights (2, 4, 8) can only reach an even total, so an exact solution needs
+    /// even weights (2, 4, 10) can only reach an even total, so an exact solution needs
     /// padding. Padding is <see cref="Index"/> layers (weight 1) placed INNERMOST, outside
     /// the interleaved region, and the measured solver minimises it among equally deep
     /// candidates. The pad count is reported in the description so it is never
@@ -510,7 +500,7 @@ public class WeightedCostCompositionTests
     public static TheoryData<string> AllMechanismNames()
     {
         var data = new TheoryData<string>();
-        foreach (var mechanism in Mechanisms.Append(Join))
+        foreach (var mechanism in Mechanisms.Append(Spread))
             data.Add(mechanism.Name);
         return data;
     }
@@ -553,8 +543,8 @@ public class WeightedCostCompositionTests
 
             if (plain.IsError)
             {
-                // Deep enough stacks legitimately exhaust a budget (the Alternation
-                // mechanism passes the 300-unit ceiling at 38 layers, for instance).
+                // Deep enough stacks legitimately exhaust a budget (the GroupSpread
+                // mechanism passes the 300-unit ceiling at 30 layers, for instance).
                 Assert.True(
                     plain.Error.IsResourceLimit,
                     $"{mechanism.Name} x{layers} produced the non-resource error {LeafKind(plain.Error)}.");
@@ -732,15 +722,16 @@ public class WeightedCostCompositionTests
         Assert.Equal(1, MeasureCost(Index.Wrap(Index.Wrap(Base()))) - MeasureCost(Index.Wrap(Base())));
         Assert.Equal(8, MeasureCost(Index.Wrap(inner)) - MeasureCost(inner));
 
-        // Join kind: free in a spine's interior, a full re-entry at the hand-off.
-        var joins = Join.Wrap(Join.Wrap(Base()));
-        Assert.Equal(0, MeasureCost(joins) - MeasureCost(Base()));
-        Assert.Equal(8, MeasureCost(Join.Wrap(inner)) - MeasureCost(inner));
+        // Spread kind: free in a chain's interior, a full re-entry at the hand-off.
+        var spreads = Spread.Wrap(Spread.Wrap(Base()));
+        Assert.Equal(0, MeasureCost(spreads) - MeasureCost(Base()));
+        Assert.Equal(8, MeasureCost(Spread.Wrap(inner)) - MeasureCost(inner));
+        Assert.Equal(8, MeasureCost(Spread.Wrap(Spread.Wrap(inner))) - MeasureCost(inner));
 
-        // A spread -> construct alternation followed by construct -> capture contains TWO
-        // nested CLR-recursive transitions. Each traversed edge owns one charge; treating
-        // them as the same hand-off undercounts the actual evaluator call chain.
-        Assert.Equal(16, MeasureCost(Alternation.Wrap(inner)) - MeasureCost(inner));
+        // Two spread groups in one nest perform TWO nested CLR-recursive transitions. Each
+        // traversed spread -> capture edge owns one charge (8) and each capture its own 2.
+        Assert.Equal(10, MeasureCost(GroupSpread.Wrap(inner)) - MeasureCost(inner));
+        Assert.Equal(20, MeasureCost(GroupSpread.Wrap(GroupSpread.Wrap(inner))) - MeasureCost(inner));
     }
 
     [Fact]
@@ -764,21 +755,20 @@ public class WeightedCostCompositionTests
             binaryWithCompositeSideBranches,
             "parser-capacity binary spine with shallow composite side branches"));
 
-        // SequenceConstructLeaves flattens the entire left join spine before evaluating
-        // its leaves. The captures on the right are therefore also shallow, sequential
-        // hand-offs. The cost is one join->capture edge plus that capture's own path,
-        // independent of how many zero-weight construct nodes precede it.
-        var joinWithCompositeSideBranches = JoinSpineWithCompositeSideBranches(20_000);
+        // A spread chain is walked by one loop before its final operand is evaluated. Only
+        // the last spread hands off: the cost is that one spread->capture edge (8) plus the
+        // capture's own path (2 + 1), independent of how many spreads precede it.
+        var longSpreadChain = SpreadChainOverOneGroup(20_000);
 
-        Assert.Equal(11, MeasureCost(joinWithCompositeSideBranches));
+        Assert.Equal(11, MeasureCost(longSpreadChain));
         Assert.Null(AstStructuralPreflight.Check(
-            joinWithCompositeSideBranches,
+            longSpreadChain,
             maxDepth: 11,
             EvaluatorProfile));
 
-        var joinResult = Evaluator.Run(joinWithCompositeSideBranches);
-        Assert.False(joinResult.IsError);
-        Assert.True(Result.ValueComparer.Equals(joinResult.Value, new Result.Atom(1)));
+        var spreadResult = Evaluator.Run(longSpreadChain);
+        Assert.False(spreadResult.IsError);
+        Assert.True(Result.ValueComparer.Equals(spreadResult.Value, new Result.Atom(1)));
     }
 
     [Fact]
@@ -805,21 +795,21 @@ public class WeightedCostCompositionTests
     {
         // Small representative trees keep the measurement below the hard ceiling, so a
         // saturated "301" sentinel cannot hide a decrease. Every wrapper either adds cost
-        // or (for a join-spine interior) leaves it unchanged; none may make a deeper tree
+        // or (for a spread chain's interior) leaves it unchanged; none may make a deeper tree
         // cheaper than the child it contains.
         var samples = new Expr[]
         {
             Base(),
             Index.Wrap(Index.Wrap(Base())),
             Capture.Wrap(Index.Wrap(Base())),
-            Join.Wrap(Capture.Wrap(Base())),
-            Alternation.Wrap(Base()),
+            Spread.Wrap(Capture.Wrap(Base())),
+            GroupSpread.Wrap(Base()),
         };
 
         foreach (var sample in samples)
         {
             var before = MeasureCost(sample);
-            foreach (var mechanism in Mechanisms.Append(Join))
+            foreach (var mechanism in Mechanisms.Append(Spread))
             {
                 var after = MeasureCost(mechanism.Wrap(sample));
                 Assert.True(
@@ -828,13 +818,9 @@ public class WeightedCostCompositionTests
             }
         }
 
-        var oneAlternation = Alternation.Wrap(Base());
-        var twoAlternations = Alternation.Wrap(oneAlternation);
-        Assert.Equal(8, MeasureCost(twoAlternations) - MeasureCost(oneAlternation));
-
-        var oneJoinHandoff = Join.Wrap(Capture.Wrap(Base()));
-        var deeperJoinHandoff = Join.Wrap(Capture.Wrap(oneJoinHandoff));
-        Assert.True(MeasureCost(deeperJoinHandoff) > MeasureCost(oneJoinHandoff));
+        var oneHandoff = Spread.Wrap(Capture.Wrap(Base()));
+        var twoHandoffs = Spread.Wrap(Capture.Wrap(oneHandoff));
+        Assert.Equal(10, MeasureCost(twoHandoffs) - MeasureCost(oneHandoff));
     }
 
     [Fact]
@@ -878,16 +864,16 @@ public class WeightedCostCompositionTests
     }
 
     [Fact]
-    public void Alternation_Call_Composition_IsSafeAtConfiguredCeiling()
+    public void GroupSpread_Call_Composition_IsSafeAtConfiguredCeiling()
     {
-        // The F1 shape generalized: the spread-of-construct alternation was free and
-        // overflowed a 1 MiB stack. It now weighs 8 units, so the ceiling admits ~37 links;
-        // this pins that those links stay safe when the recursion they re-enter runs
+        // The F1 shape generalized: a spread's hand-off to a composite operand was free and
+        // overflowed a 1 MiB stack. It now costs 8 units, so the ceiling admits 29 spread
+        // groups; this pins that they stay safe when the recursion they re-enter runs
         // THROUGH another mechanism's frames instead of directly into itself.
         foreach (var composition in new[]
         {
-            BuildSaturatingInterleave(Alternation, Call, Ceiling),
-            BuildSaturatingInterleave(Call, Alternation, Ceiling),
+            BuildSaturatingInterleave(GroupSpread, Call, Ceiling),
+            BuildSaturatingInterleave(Call, GroupSpread, Ceiling),
         })
         {
             Assert.True(MeasureCost(composition.Tree) <= Ceiling, composition.Description);
@@ -902,13 +888,13 @@ public class WeightedCostCompositionTests
     {
         // Chosen for distinct evaluator frame families rather than exhaustively: a real
         // call, a dot-resolution link, a written value boundary, a scope-owning algorithm,
-        // and the recursive join alternation.
+        // and the recursive spread group.
         var data = new TheoryData<string, string, string>();
         data.Add("Call", "DotCall", "Capture");
-        data.Add("Alternation", "Call", "DotCall");
+        data.Add("GroupSpread", "Call", "DotCall");
         data.Add("Capture", "ArgsDotCall", "Call");
-        data.Add("Alternation", "Capture", "Call");
-        data.Add("AlgorithmExpr", "DotCall", "Alternation");
+        data.Add("GroupSpread", "Capture", "Call");
+        data.Add("AlgorithmExpr", "DotCall", "GroupSpread");
         return data;
     }
 
@@ -1009,16 +995,16 @@ public class WeightedCostCompositionTests
     // ── Zero-weight mechanism: bounded by an independent property, not by cost ──
 
     [Fact]
-    public void ZeroWeightJoins_CostNothing_AndAreBoundedByIterativeEvaluation()
+    public void ZeroWeightSpreads_CostNothing_AndAreBoundedByIterativeEvaluation()
     {
-        // A pure SequenceConstruct chain costs ZERO however long it is, so the cost model
+        // A pure SequenceSpread chain costs ZERO however long it is, so the cost model
         // provides NO bound at all. What makes that safe is a different property, not
         // another preflight dimension: every consumer behind the evaluator gate walks a
-        // SINGLE-KIND join spine with an explicit iterative stack. Stating that contract
+        // spread chain with a loop. Stating that contract
         // here keeps the zero weight from being mistaken for "protected by a limit".
         var deep = Base();
         for (var i = 0; i < 20_000; i++)
-            deep = Join.Wrap(deep);
+            deep = Spread.Wrap(deep);
 
         Assert.Equal(MeasureCost(Base()), MeasureCost(deep));
         Assert.Null(AstStructuralPreflight.Check(deep, 1, EvaluatorProfile));
@@ -1026,7 +1012,7 @@ public class WeightedCostCompositionTests
         var plain = Evaluator.Run(deep);
         Assert.False(
             plain.IsError,
-            $"A 20,000-level zero-weight join chain failed: {(plain.IsError ? LeafKind(plain.Error) : "")}");
+            $"A 20,000-level zero-weight spread chain failed: {(plain.IsError ? LeafKind(plain.Error) : "")}");
         Assert.True(Result.ValueComparer.Equals(plain.Value, new Result.Atom(1)));
 
         var counted = Evaluator.RunCounted(deep);
@@ -1034,33 +1020,33 @@ public class WeightedCostCompositionTests
         Assert.True(Result.ValueComparer.Equals(counted.Value.Value, new Result.Atom(1)));
     }
 
-    public static TheoryData<string, int> JoinInterleavedCases()
+    public static TheoryData<string, int> SpreadInterleavedCases()
     {
         var data = new TheoryData<string, int>();
         foreach (var mechanism in Mechanisms)
-            foreach (var joinsPerLayer in new[] { 1, 8, 64 })
-                data.Add(mechanism.Name, joinsPerLayer);
+            foreach (var spreadsPerLayer in new[] { 1, 8, 64 })
+                data.Add(mechanism.Name, spreadsPerLayer);
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(JoinInterleavedCases))]
-    public void ZeroWeightJoins_InterleavedWithWeightedLayers_StayBounded(string weightedName, int joinsPerLayer)
+    [MemberData(nameof(SpreadInterleavedCases))]
+    public void ZeroWeightSpreads_InterleavedWithWeightedLayers_StayBounded(string weightedName, int spreadsPerLayer)
     {
-        // THE generalized F1 shape, and the case that exposed F6. Join layers are inserted
+        // THE generalized F1 shape, and the case that exposed F6. Spread layers are inserted
         // between every weighted layer and the composition is grown to the ceiling. What
         // the corrected model charges is each RE-ENTRY into recursive evaluation, so the
-        // admitted layer count is independent of how many joins sit in each spine — the
+        // admitted layer count is independent of how many spreads sit in each chain — the
         // measured frame cost behaves the same way (identical outcomes for 1, 8 and 64
-        // joins per layer), which is exactly why the charge is per hand-off and not per
-        // join node. All three multiplicities are therefore expected to produce the SAME
+        // spreads per layer), which is exactly why the charge is per hand-off and not per
+        // spread node. All three multiplicities are therefore expected to produce the SAME
         // layer count at the ceiling, asserted below.
-        var composition = BuildJoinInterleaved(ByName(weightedName), joinsPerLayer, Ceiling);
+        var composition = BuildSpreadInterleaved(ByName(weightedName), spreadsPerLayer, Ceiling);
 
         var measured = MeasureCost(composition.Tree);
         Assert.True(
             measured <= Ceiling && measured > Ceiling - 12,
-            $"Join-interleaved composition is at cost {measured}, expected to saturate {Ceiling}."
+            $"Spread-interleaved composition is at cost {measured}, expected to saturate {Ceiling}."
             + $"{Environment.NewLine}  {composition.Description}");
 
         Assert.Null(AstStructuralPreflight.Check(composition.Tree, Ceiling, EvaluatorProfile));
@@ -1070,43 +1056,43 @@ public class WeightedCostCompositionTests
 
     [Theory]
     [MemberData(nameof(WeightedMechanismNames))]
-    public void ZeroWeightJoins_AdmittedLayerCount_IsIndependentOfSpineLength(string weightedName)
+    public void ZeroWeightSpreads_AdmittedLayerCount_IsIndependentOfSpineLength(string weightedName)
     {
-        // Spine LENGTH is free; only hand-offs are charged. If a future change started
-        // charging per join node instead, the admitted layer counts would diverge with the
+        // Chain LENGTH is free; only hand-offs are charged. If a future change started
+        // charging per spread node instead, the admitted layer counts would diverge with the
         // multiplicity and this pins that they must not.
         var mechanism = ByName(weightedName);
         var counts = new[] { 1, 8, 64 }
-            .Select(joins => LayersAtCeiling(mechanism, joins))
+            .Select(spreads => LayersAtCeiling(mechanism, spreads))
             .Distinct()
             .ToList();
 
         Assert.True(
             counts.Count == 1,
-            $"{mechanism.Name}: admitted layer count varies with join multiplicity ({string.Join(", ", counts)}); "
-            + "the join re-entry charge must depend on hand-offs, not spine length.");
+            $"{mechanism.Name}: admitted layer count varies with spread multiplicity ({string.Join(", ", counts)}); "
+            + "the spread re-entry charge must depend on hand-offs, not chain length.");
     }
 
     /// <summary>
     /// The greatest number of <paramref name="weighted"/> layers (each preceded by
-    /// <paramref name="joinsPerLayer"/> join layers) whose production cost still fits the
+    /// <paramref name="spreadsPerLayer"/> spread layers) whose production cost still fits the
     /// ceiling. Derived by measurement, so it tracks the production model automatically.
     /// </summary>
-    private static int LayersAtCeiling(WeightedMechanism weighted, int joinsPerLayer)
+    private static int LayersAtCeiling(WeightedMechanism weighted, int spreadsPerLayer)
     {
         var layers = 0;
-        while (FitsTarget(JoinInterleavedTree(weighted, joinsPerLayer, layers + 1), Ceiling))
+        while (FitsTarget(SpreadInterleavedTree(weighted, spreadsPerLayer, layers + 1), Ceiling))
             layers++;
         return layers;
     }
 
-    private static Expr JoinInterleavedTree(WeightedMechanism weighted, int joinsPerLayer, int layers)
+    private static Expr SpreadInterleavedTree(WeightedMechanism weighted, int spreadsPerLayer, int layers)
     {
         var tree = Base();
         for (var i = 0; i < layers; i++)
         {
-            for (var j = 0; j < joinsPerLayer; j++)
-                tree = Join.Wrap(tree);
+            for (var j = 0; j < spreadsPerLayer; j++)
+                tree = Spread.Wrap(tree);
             tree = weighted.Wrap(tree);
         }
 
@@ -1114,20 +1100,20 @@ public class WeightedCostCompositionTests
     }
 
     /// <summary>
-    /// Saturates the ceiling with alternating join spines and <paramref name="weighted"/>
+    /// Saturates the ceiling with alternating spread chains and <paramref name="weighted"/>
     /// layers. The layer count is MEASURED against the production model rather than
-    /// computed from the weight table, because a join spine's cost depends on the hand-off
+    /// computed from the weight table, because a spread chain's cost depends on the hand-off
     /// it performs and not on its length.
     /// </summary>
-    internal static CompositionCase BuildJoinInterleaved(
+    internal static CompositionCase BuildSpreadInterleaved(
         WeightedMechanism weighted,
-        int joinsPerLayer,
+        int spreadsPerLayer,
         int targetCost)
     {
-        var layers = LayersAtCeiling(weighted, joinsPerLayer);
-        Assert.True(layers >= 1, $"{weighted.Name}: no join-interleaved layer fits the ceiling.");
+        var layers = LayersAtCeiling(weighted, spreadsPerLayer);
+        Assert.True(layers >= 1, $"{weighted.Name}: no spread-interleaved layer fits the ceiling.");
 
-        var tree = JoinInterleavedTree(weighted, joinsPerLayer, layers);
+        var tree = SpreadInterleavedTree(weighted, spreadsPerLayer, layers);
         var measured = MeasureCost(tree);
 
         // Top up with weight-1 padding innermost so the case really sits on the boundary.
@@ -1137,19 +1123,19 @@ public class WeightedCostCompositionTests
 
         return new CompositionCase(
             tree,
-            $"Join x{joinsPerLayer} -> {weighted.Name}, repeated {layers}x; "
+            $"Spread x{spreadsPerLayer} -> {weighted.Name}, repeated {layers}x; "
             + $"pad(Index)={MeasureCost(tree) - measured}; cost={MeasureCost(tree)} of {targetCost}; "
-            + $"real node depth ~{layers * (joinsPerLayer + 1)}");
+            + $"real node depth ~{layers * (spreadsPerLayer + 1)}");
     }
 
     [Fact]
-    public void ZeroWeightJoinHandoff_IsChargedPerReentry_NotPerJoinNode()
+    public void ZeroWeightSpreadHandoff_IsChargedPerReentry_NotPerSpreadNode()
     {
-        // F6 named regression. ONE zero-cost join per layer was enough to turn every
+        // F6 named regression. ONE zero-cost spread per layer was enough to turn every
         // weight-1 and weight-2 layer into a recursive hand-off; the pure chains were safe
         // at 299 and 149 layers respectively while the interleaved trees measured exactly
         // 300 and terminated the process. The corrected model charges the hand-off, so the
-        // interleaved forms no longer reach a crashing depth — while a PURE spine of any
+        // interleaved forms no longer reach a crashing depth — while a PURE chain of any
         // length stays free.
         foreach (var mechanism in new[] { Index, Capture, AlgorithmExpr })
         {
@@ -1160,22 +1146,22 @@ public class WeightedCostCompositionTests
                 pure = mechanism.Wrap(pure);
             Assert.Null(AstStructuralPreflight.Check(pure, Ceiling, EvaluatorProfile));
 
-            // ...while the same layer count interleaved with ONE join each is now rejected,
+            // ...while the same layer count interleaved with ONE spread each is now rejected,
             // because every layer performs a charged hand-off.
-            var interleaved = JoinInterleavedTree(mechanism, joinsPerLayer: 1, layers: pureLayers);
+            var interleaved = SpreadInterleavedTree(mechanism, spreadsPerLayer: 1, layers: pureLayers);
             Assert.NotNull(AstStructuralPreflight.Check(interleaved, Ceiling, EvaluatorProfile));
 
-            // Spine length itself remains free: the same number of join nodes in ONE spine,
+            // Chain length itself remains free: the same number of spread nodes in ONE chain,
             // performing ONE hand-off, is still accepted.
-            var oneSpine = mechanism.Wrap(NestedJoins(Base(), pureLayers));
-            Assert.Null(AstStructuralPreflight.Check(oneSpine, Ceiling, EvaluatorProfile));
+            var oneChain = mechanism.Wrap(NestedSpreads(Base(), pureLayers));
+            Assert.Null(AstStructuralPreflight.Check(oneChain, Ceiling, EvaluatorProfile));
         }
     }
 
-    private static Expr NestedJoins(Expr inner, int count)
+    private static Expr NestedSpreads(Expr inner, int count)
     {
         for (var i = 0; i < count; i++)
-            inner = Join.Wrap(inner);
+            inner = Spread.Wrap(inner);
         return inner;
     }
 }
@@ -1212,8 +1198,8 @@ public class WeightedCostCompositionProcessTests
         => await RunProbeChild("AllOrderedPairs_AtCeiling_ProbeChild");
 
     [Fact]
-    public async Task ZeroWeightJoinInterleavings_AtCeiling_SurviveOnTheMinimumSupportedStack_InSubprocess()
-        => await RunProbeChild("ZeroWeightJoinInterleavings_AtCeiling_ProbeChild");
+    public async Task ZeroWeightSpreadInterleavings_AtCeiling_SurviveOnTheMinimumSupportedStack_InSubprocess()
+        => await RunProbeChild("ZeroWeightSpreadInterleavings_AtCeiling_ProbeChild");
 
     [Fact]
     public void AllOrderedPairs_AtCeiling_ProbeChild()
@@ -1238,37 +1224,37 @@ public class WeightedCostCompositionProcessTests
     }
 
     [Fact]
-    public void ZeroWeightJoinInterleavings_AtCeiling_ProbeChild()
+    public void ZeroWeightSpreadInterleavings_AtCeiling_ProbeChild()
     {
         if (Environment.GetEnvironmentVariable(ProbeChildEnvironment) != "1")
             return;
 
-        // The F6 shape at every multiplicity. Before the join re-entry charge, ONE join per
+        // The F6 shape at every multiplicity. Before the spread re-entry charge, ONE spread per
         // weight-1 or weight-2 layer terminated the process here while the corresponding
         // pure chain was safe at the same layer count.
         AstStructuralDepthProcessTests.RunOnThreadWithStack(SupportedStackBytes, () =>
         {
             foreach (var mechanism in WeightedCostCompositionTests.Mechanisms)
             {
-                foreach (var joinsPerLayer in new[] { 1, 8, 64 })
+                foreach (var spreadsPerLayer in new[] { 1, 8, 64 })
                 {
-                    var composition = WeightedCostCompositionTests.BuildJoinInterleaved(
-                        mechanism, joinsPerLayer, EvaluationLimits.MaxSupportedAstDepth);
+                    var composition = WeightedCostCompositionTests.BuildSpreadInterleaved(
+                        mechanism, spreadsPerLayer, EvaluationLimits.MaxSupportedAstDepth);
                     WeightedCostCompositionTests.AssertSafeAcrossEntryPoints(composition);
                 }
             }
 
             // Review regression: shallow composite siblings are sequential leaves of one
             // iterative machine run, not recursive re-entries along the deep spine path.
-            // Both parser-sized expression spines and very long zero-weight join spines
+            // Both parser-sized expression spines and very long zero-weight spread chains
             // must therefore remain accepted and safe on the documented stack.
             WeightedCostCompositionTests.AssertSafeAcrossEntryPoints(new(
                 WeightedCostCompositionTests.BinarySpineWithCompositeSideBranches(
                     Parser.MaxExpressionChainDepth),
                 "binary spine with shallow composite side branches"));
             WeightedCostCompositionTests.AssertSafeAcrossEntryPoints(new(
-                WeightedCostCompositionTests.JoinSpineWithCompositeSideBranches(20_000),
-                "join spine with shallow composite side branches"));
+                WeightedCostCompositionTests.SpreadChainOverOneGroup(20_000),
+                "long spread chain over one written group"));
         });
 
         WriteProbeMarker();

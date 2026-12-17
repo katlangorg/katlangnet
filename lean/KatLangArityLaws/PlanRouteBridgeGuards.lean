@@ -81,7 +81,7 @@ def extra : List (Ident × Algorithm) :=
         ("K", alg [] [] [] [.num 3]),
         ("Fam", KatLang.InvocationRouteGuards.zeroFamily)] [])] []),
    ("AB", .alias none [] [] (.resolve "Box")),
-   ("Nil", alg [] [] [] [.emptySequence 0]),
+   ("Nil", alg [] [] [] [.emptySequence]),
    ("L", alg [] [] [] [.listLiteral [.num 1, .num 2]]),
    -- `UseP(b) = Id(b.G(2))`, `UseO(b) = b.G(2)`; `FamP(b) = Id(b.F(1))`, `FamO(b) = b.F(1)`;
    -- `ReadP(b) = Id(b.V())`, `ReadO(b) = b.V()`: a member call over a PARAMETER receiver, as a plan

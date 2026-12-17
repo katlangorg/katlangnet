@@ -1,7 +1,6 @@
 using KatLang.Evaluation;
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Loops;
-using Xunit.Abstractions;
 
 namespace KatLang.Tests;
 
@@ -10,8 +9,7 @@ namespace KatLang.Tests;
 /// selection's selector supply, a loop step's row supply, and the slot accumulators of list literals,
 /// output captures and written groups — checks its WHOLE size before retaining any spread expansion,
 /// including written prefix/suffix slots (<see cref="EvaluationBudget.AdmitsTransientExpansion"/>).
-/// Purely written supplies remain source-bounded; internal joins bound all leaf occurrences.
-/// Once a supply overflows it forms
+/// Purely written supplies remain source-bounded. Once a supply overflows it forms
 /// COUNT-ONLY to its end (later spreads still run, in written order) and is refused there with
 /// <see cref="EvalError.CollectionSizeLimitExceeded"/> over its full size.
 ///
@@ -22,7 +20,7 @@ namespace KatLang.Tests;
 /// supply, asserted never to exceed the effective limit — the unbounded formation
 /// built the whole oversized supply before any check.</para>
 /// </summary>
-public class TransientSupplyBoundTests(ITestOutputHelper output)
+public class TransientSupplyBoundTests
 {
     private sealed class Effects
     {
@@ -145,11 +143,13 @@ public class TransientSupplyBoundTests(ITestOutputHelper output)
         => AssertOutcome("err limit 5/6 @2:3", "A = (1, 2, 3)\n[(A*, A*)]", maxCollectionItems: 5, peak: 3);
 
     [Fact]
-    public async Task SequenceJoin_HostBuilt_RepeatedSpread_Refused()
+    public async Task Capture_HostBuilt_RepeatedSpread_Refused()
     {
         var list = new Expr.ListLiteral(OutputBundle.TakeOwnership([new Expr.Num(1), new Expr.Num(2), new Expr.Num(3)]));
-        var join = new Expr.SequenceConstruct(new Expr.SequenceSpread(list), new Expr.SequenceSpread(list));
-        var ast = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [join]));
+        // One spread node written twice in one group.
+        var spread = new Expr.SequenceSpread(list);
+        var group = new Expr.Capture([spread, spread]);
+        var ast = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [group]));
         foreach (var optimized in new[] { false, true })
         {
             var refused = Evaluator.RunCountedObserved(ast, new EvaluationLimits { MaxCollectionItems = 5 }, enableOptimizations: optimized);
@@ -168,44 +168,27 @@ public class TransientSupplyBoundTests(ITestOutputHelper output)
         Assert.InRange(asyncRefused.Budget.PeakTransientExpansion, 0, 5);
     }
 
-    private static (long BeforeFirstEffect, int Peak) ObserveJoinDag(int depth, bool spread)
+    [Fact]
+    public void Capture_HostBuilt_ManySpreadsOfOneSharedNode_RunEveryOperandAndRetainOnlyTheLimit()
     {
-        long started = 0, beforeFirst = 0;
+        // One spread node written 4096 times in one group: every occurrence runs its call, the refusal
+        // states the whole supply, and no more than the limit's items are ever held.
+        const int occurrences = 4096;
         var calls = 0;
         var operations = HostOperations.Create(HostOperation.Create("trace", (args, _) =>
         {
-            if (calls++ == 0)
-                beforeFirst = GC.GetAllocatedBytesForCurrentThread() - started;
+            calls++;
             return args[0];
         }, "x"));
-        Expr node = new Expr.Call(new Expr.Resolve("trace"), OutputBundle.TakeOwnership([new Expr.Num(1)]));
-        if (spread) node = new Expr.SequenceSpread(node);
-        for (var i = 0; i < depth; i++)
-            node = new Expr.SequenceConstruct(node, node);
-        var ast = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [node]));
-        started = GC.GetAllocatedBytesForCurrentThread();
+        var spread = new Expr.SequenceSpread(new Expr.Call(new Expr.Resolve("trace"), [new Expr.Num(1)]));
+        var group = new Expr.Capture(OutputBundle.TakeOwnership([.. Enumerable.Repeat<Expr>(spread, occurrences)]));
+        var ast = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [group]));
         var (result, budget) = Evaluator.RunCountedObserved(ast,
             new EvaluationLimits { MaxCollectionItems = 4 }, enableOptimizations: false, hostOperations: operations);
         Assert.True(result.IsError);
-        Assert.Equal($"err limit 4/{1 << depth}", Describe(result.Error));
-        Assert.Equal(1 << depth, calls);
-        return (beforeFirst, budget.PeakTransientExpansion);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SequenceJoin_SharedDag_DoesNotFlattenLeafMetadataBeforeEvaluation(bool spread)
-    {
-        // A bounded allocation probe, not an OOM test: twelve shared joins have 4096
-        // leaf occurrences. No occurrence-sized buffer is needed before the first effect.
-        ObserveJoinDag(3, spread); // Warm the run and callback before measuring.
-        var small = ObserveJoinDag(8, spread);
-        var large = ObserveJoinDag(12, spread);
-        output.WriteLine($"spread={spread}: before first effect, 256 leaves = {small.BeforeFirstEffect} B; 4096 leaves = {large.BeforeFirstEffect} B; retained peak = {large.Peak}");
-        Assert.True(large.BeforeFirstEffect < small.BeforeFirstEffect + 16_384,
-            $"Before first effect: 256 leaves = {small.BeforeFirstEffect} B; 4096 leaves = {large.BeforeFirstEffect} B");
-        Assert.Equal(4, large.Peak);
+        Assert.Equal("err limit 4/4096", Describe(result.Error));
+        Assert.Equal(occurrences, calls);
+        Assert.Equal(4, budget.PeakTransientExpansion);
     }
 
     // ── T3: the effective argument supply under the DEFAULT ceiling ──────────

@@ -773,7 +773,7 @@ def CallPreC : EvalCall → Prop
   | .evalAlgOutputCountedCore _ _ env => canon env
   | .evalZeroArgumentDemandOutputCounted _ _ env => canon env
   | .evalArgumentValueCounted _ => True
-  | .evalZeroArgPropertyAccessCounted _ _ _ _ _ env _ => canon env
+  | .evalZeroArgPropertyAccessCounted _ _ _ _ env _ => canon env
   | .evalConditionalCallbackCallCounted _ args _ env _ => canon args ∧ canon env
   | .evalUserCallbackCallCounted _ args _ env => canon args ∧ canon env
   | .evalResolvedCallbackCallCounted _ args _ env _ => canon args ∧ canon env
@@ -804,7 +804,6 @@ def CallPreC : EvalCall → Prop
   | .evalSequenceSpreadCounted _ _ env => canon env
   | .evalSupplySpread _ _ env => canon env
   | .evalListLiteralCounted _ _ env => canon env
-  | .evalSequenceConstructCounted _ _ env => canon env
   | .evalUnaryCounted _ _ _ env => canon env
   | .evalBinaryCounted _ _ _ _ env => canon env
   | .evalComparisonCounted _ _ _ env => canon env
@@ -888,7 +887,6 @@ def CallPostC : (c : EvalCall) → c.Ret → Prop
   | .evalSequenceSpreadCounted .., r => canon r
   | .evalSupplySpread .., x => canon x
   | .evalListLiteralCounted .., r => canon r
-  | .evalSequenceConstructCounted .., r => canon r
   | .evalUnaryCounted .., r => canon r
   | .evalBinaryCounted .., r => canon r
   | .evalComparisonCounted .., r => canon r

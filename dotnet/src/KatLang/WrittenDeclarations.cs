@@ -935,7 +935,7 @@ internal static class WrittenDeclarations
                 Expr.Num num => b is Expr.Num other && SameLiteralRepresentation(num.Value, other.Value),
                 Expr.StringLiteral text => b is Expr.StringLiteral other && string.Equals(text.Value, other.Value, StringComparison.Ordinal),
                 Expr.BoolLiteral flag => b is Expr.BoolLiteral other && flag.Value == other.Value,
-                Expr.EmptySequence empty => b is Expr.EmptySequence other && empty.Depth == other.Depth,
+                Expr.EmptySequence => b is Expr.EmptySequence,
                 Expr.Resolve name => b is Expr.Resolve other && string.Equals(name.Name, other.Name, StringComparison.Ordinal),
                 Expr.Param name => b is Expr.Param other && string.Equals(name.Name, other.Name, StringComparison.Ordinal),
                 Expr.AlgorithmExpr block => b is Expr.AlgorithmExpr other && SameBlock(block.Algorithm, other.Algorithm),
@@ -948,8 +948,6 @@ internal static class WrittenDeclarations
                 Expr.Comparison comparison => b is Expr.Comparison other && SameLinks(work, pending, comparison, other),
                 Expr.Index index => b is Expr.Index other
                     && Push(pending, index.Target, other.Target) && PushAll(work, pending, index.Selectors, other.Selectors),
-                Expr.SequenceConstruct join => b is Expr.SequenceConstruct other
-                    && Push(pending, join.Left, other.Left) && Push(pending, join.Right, other.Right),
                 Expr.DotCall dot => b is Expr.DotCall other && SameDotCall(work, pending, dot, other),
                 Expr.Call call => b is Expr.Call other
                     && Push(pending, call.Function, other.Function) && PushAll(work, pending, call.Args, other.Args),
@@ -1421,7 +1419,7 @@ internal static class WrittenDeclarations
             Expr.Num number => HashCode.Combine(1, Unsafe.BitCast<Decimal128, UInt128>(number.Value)),
             Expr.StringLiteral text => HashCode.Combine(2, text.Value),
             Expr.BoolLiteral flag => HashCode.Combine(3, flag.Value),
-            Expr.EmptySequence empty => HashCode.Combine(4, empty.Depth),
+            Expr.EmptySequence => HashCode.Combine(4),
             Expr.Resolve name => HashCode.Combine(5, name.Name),
             Expr.Param name => HashCode.Combine(6, name.Name),
             Expr.AlgorithmExpr block => HashCode.Combine(7, Block(block.Algorithm)),
@@ -1432,7 +1430,6 @@ internal static class WrittenDeclarations
             Expr.Binary binary => With(HashCode.Combine(12, binary.Op), parts, binary.Left, binary.Right),
             Expr.Comparison comparison => OwnLinks(comparison, parts),
             Expr.Index index => WithAll(With(14, parts, index.Target), parts, index.Selectors),
-            Expr.SequenceConstruct join => With(15, parts, join.Left, join.Right),
             Expr.DotCall dot => OwnDotCall(dot, parts),
             Expr.Call call => WithAll(With(17, parts, call.Function), parts, call.Args),
             Expr.Grace grace => With(HashCode.Combine(18, grace.Weight), parts, grace.Inner),

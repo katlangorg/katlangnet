@@ -336,7 +336,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
             2 => new Expr.Resolve(_random.Next(2) == 0 ? "a" : "b"),
             3 => new Expr.StringLiteral(_random.Next(2) == 0 ? "s" : "t"),
             4 => new Expr.BoolLiteral(_random.Next(2) == 0),
-            5 => new Expr.EmptySequence(_random.Next(2)),
+            5 => new Expr.EmptySequence(),
             6 => new Expr.ListLiteral(Pick(_bundles)),
             7 => new Expr.Capture(Pick(_bundles)),
             _ => new Expr.NativeCall("Sin", Pick(_names)),
@@ -354,22 +354,21 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
             }
             else
             {
-                expr = _random.Next(11) switch
+                expr = _random.Next(10) switch
                 {
                     0 => new Expr.Unary(_random.Next(2) == 0 ? UnaryOp.Minus : UnaryOp.Not, Expr(depth - 1)),
                     1 => new Expr.Binary(_random.Next(2) == 0 ? BinaryOp.Add : BinaryOp.Mul, Expr(depth - 1), Expr(depth - 1)),
                     2 => new Expr.Comparison(Expr(depth - 1), Pick(_links)),
                     3 => new Expr.Index(Expr(depth - 1), Pick(_bundles)),
-                    4 => new Expr.SequenceConstruct(Expr(depth - 1), Expr(depth - 1)),
-                    5 => new Expr.SequenceSpread(Expr(depth - 1)) { SpreadMarkerSpan = Span() },
-                    6 => new Expr.DotCall(Expr(depth - 1), _random.Next(2) == 0 ? "m" : "n", _random.Next(3) == 0 ? null : Pick(_bundles))
+                    4 => new Expr.SequenceSpread(Expr(depth - 1)) { SpreadMarkerSpan = Span() },
+                    5 => new Expr.DotCall(Expr(depth - 1), _random.Next(2) == 0 ? "m" : "n", _random.Next(3) == 0 ? null : Pick(_bundles))
                     {
                         MemberSpan = Span(),
                         LexicalFallback = _random.Next(2) == 0 ? null : Expr(depth - 1),
                     },
-                    7 => new Expr.Grace(Expr(depth - 1), _random.Next(2) == 0 ? 1 : -1),
-                    8 => new Expr.AlgorithmExpr(Algorithm(depth - 1)),
-                    9 => new Expr.Call(Expr(depth - 1), Pick(_bundles)),
+                    6 => new Expr.Grace(Expr(depth - 1), _random.Next(2) == 0 ? 1 : -1),
+                    7 => new Expr.AlgorithmExpr(Algorithm(depth - 1)),
+                    8 => new Expr.Call(Expr(depth - 1), Pick(_bundles)),
                     _ => new Expr.DotCall(Expr(depth - 1), "m"),
                 };
             }
@@ -392,7 +391,6 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
         Expr.Binary binary => binary with { Left = Rebuild(binary.Left, depth + 1), Right = Rebuild(binary.Right, depth + 1) },
         Expr.Comparison comparison => comparison with { First = Rebuild(comparison.First, depth + 1) },
         Expr.Index index => index with { Target = Rebuild(index.Target, depth + 1) },
-        Expr.SequenceConstruct sequence => sequence with { Left = Rebuild(sequence.Left, depth + 1), Right = Rebuild(sequence.Right, depth + 1) },
         Expr.SequenceSpread spread => spread with { Operand = Rebuild(spread.Operand, depth + 1) },
         Expr.DotCall dot => dot with
         {
@@ -506,7 +504,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
             new Expr.Binary(BinaryOp.Sub, leaf, new Expr.Num(4)),
             new Expr.Comparison(leaf, links),
             new Expr.Index(leaf, bundle),
-            new Expr.SequenceConstruct(leaf, new Expr.EmptySequence(0)),
+            new Expr.EmptySequence { Span = SpanA },
             new Expr.SequenceSpread(leaf) { SpreadMarkerSpan = SpanA },
             new Expr.DotCall(leaf, "member", bundle) { MemberSpan = SpanB, LexicalFallback = new Expr.Param("member") },
             new Expr.DotCall(leaf, "member"),
@@ -621,7 +619,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
         Assert.Equal(new Expr.Comparison(new Expr.Num(1), links).GetHashCode(), new Expr.Comparison(new Expr.Num(1), links).GetHashCode());
 
         // Different derived records with the same components are different records.
-        Assert.False(((Expr)new Expr.Binary(BinaryOp.Add, first, first)).Equals(new Expr.SequenceConstruct(first, first)));
+        Assert.False(((Expr)new Expr.Binary(BinaryOp.Add, first, first)).Equals(new Expr.DotCall(first, "m") { LexicalFallback = first }));
         Assert.False(((Expr)new Expr.Unary(UnaryOp.Minus, first)).Equals(new Expr.SequenceSpread(first)));
         Assert.False(((Expr)new Expr.Call(first, bundle)).Equals(new Expr.Index(first, bundle)));
         Assert.False(((Algorithm)new Algorithm.Alias(null, [], [], first)).Equals(new Algorithm.User(null, [], [], [], [])));
@@ -674,7 +672,6 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
             new Expr.AlgorithmExpr(null!),
             new Expr.Grace(null!, 0),
             new Expr.SequenceSpread(null!),
-            new Expr.SequenceConstruct(null!, null!),
             new Algorithm.Alias(null, null!, null!, null!),
             new Algorithm.Alias(null, null!, null!, leaf),
             new Algorithm.User(null, null!, null!, null!, null!),
@@ -717,7 +714,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
             foreach (var expr in sample)
             {
                 expressions++;
-                interior += expr is Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.SequenceConstruct
+                interior += expr is Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index
                     or Expr.SequenceSpread or Expr.DotCall or Expr.Grace or Expr.AlgorithmExpr or Expr.Call ? 1 : 0;
                 AssertHashParity(expr);
                 var rebuilt = Rebuild(expr);
@@ -813,7 +810,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
         [
             "KatLang.Algorithm+Alias", "KatLang.Algorithm+Conditional", "KatLang.Algorithm+User",
             "KatLang.Expr+AlgorithmExpr", "KatLang.Expr+Binary", "KatLang.Expr+Call", "KatLang.Expr+Comparison",
-            "KatLang.Expr+DotCall", "KatLang.Expr+Grace", "KatLang.Expr+Index", "KatLang.Expr+SequenceConstruct",
+            "KatLang.Expr+DotCall", "KatLang.Expr+Grace", "KatLang.Expr+Index",
             "KatLang.Expr+SequenceSpread", "KatLang.Expr+Unary", "KatLang.ScopeCtx",
         ];
         var actual = AstRecordTypes().Where(HasHandWrittenEquality).Select(static type => type.FullName!)
@@ -876,7 +873,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
         [
             "KatLang.Algorithm+Alias", "KatLang.Expr+AlgorithmExpr", "KatLang.Expr+Binary", "KatLang.Expr+Call",
             "KatLang.Expr+Comparison", "KatLang.Expr+DotCall", "KatLang.Expr+Grace", "KatLang.Expr+Index",
-            "KatLang.Expr+SequenceConstruct", "KatLang.Expr+SequenceSpread", "KatLang.Expr+Unary", "KatLang.ScopeCtx",
+            "KatLang.Expr+SequenceSpread", "KatLang.Expr+Unary", "KatLang.ScopeCtx",
         ];
         Assert.Equal(expected, onCycle);
         Assert.All(onCycle, name => Assert.True(HasHandWrittenEquality(typeof(Expr).Assembly.GetType(name)!), name));
@@ -1354,7 +1351,7 @@ internal static class DeepRecordGraphs
 
     internal static readonly string[] Shapes =
     [
-        "unary", "binaryLeft", "binaryRight", "sequenceLeft", "sequenceRight", "spread", "grace", "call", "index",
+        "unary", "binaryLeft", "binaryRight", "spread", "grace", "call", "index",
         "dotTarget", "dotFallback", "comparison", "alias", "mixed",
     ];
 
@@ -1383,8 +1380,6 @@ internal static class DeepRecordGraphs
         "unary" => new Expr.Unary(UnaryOp.Minus, inner),
         "binaryLeft" => new Expr.Binary(BinaryOp.Add, inner, new Expr.Num(2)),
         "binaryRight" => new Expr.Binary(BinaryOp.Add, new Expr.Num(2), inner),
-        "sequenceLeft" => new Expr.SequenceConstruct(inner, new Expr.Num(2)),
-        "sequenceRight" => new Expr.SequenceConstruct(new Expr.Num(2), inner),
         "spread" => new Expr.SequenceSpread(inner),
         "grace" => new Expr.Grace(inner, 1),
         "call" => new Expr.Call(inner, Arguments),
@@ -1469,7 +1464,6 @@ internal static class DeepRecordGraphs
     {
         (Expr.Unary a, Expr.Unary b) => Agree(a.Equals(b), a == b, a != b),
         (Expr.Binary a, Expr.Binary b) => Agree(a.Equals(b), a == b, a != b),
-        (Expr.SequenceConstruct a, Expr.SequenceConstruct b) => Agree(a.Equals(b), a == b, a != b),
         (Expr.SequenceSpread a, Expr.SequenceSpread b) => Agree(a.Equals(b), a == b, a != b),
         (Expr.Grace a, Expr.Grace b) => Agree(a.Equals(b), a == b, a != b),
         (Expr.Call a, Expr.Call b) => Agree(a.Equals(b), a == b, a != b),
@@ -1493,7 +1487,7 @@ internal static class DeepRecordGraphs
         {
             var expr = leaf;
             for (var level = 0; level < depth; level++)
-                expr = level % 2 == 0 ? new Expr.Binary(BinaryOp.Add, expr, expr) : new Expr.SequenceConstruct(expr, expr);
+                expr = level % 2 == 0 ? new Expr.Binary(BinaryOp.Add, expr, expr) : new Expr.DotCall(expr, "m") { LexicalFallback = expr };
             return expr;
         }
 

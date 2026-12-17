@@ -11,7 +11,7 @@ explorer, SEM-2B generated, loaded-module, planned-loop and consulted-level re-e
 holds — the encoded elaborated tree, whose declarations carry, for transport, the exposure C#
 published. `exposureAgrees` derives the classification from the tree with that metadata erased and
 requires, declaration by declaration, the same exported or local-only verdict, the same names and the
-same owner positions. The explorer's internal-node trees and the host-parent trees are host-built: a
+same owner positions. The host-parent trees are host-built: a
 host annotates them, both evaluators evaluate them as supplied, and the judgment does not concern them.
 
 The controls start from each program's derived classification. For a program with local-only

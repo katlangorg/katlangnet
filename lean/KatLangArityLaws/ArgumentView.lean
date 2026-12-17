@@ -522,7 +522,7 @@ theorem openSupplySpread_eq_items : ∀ (n : Nat) (v : Result),
     `EvaluatorInstallation.spread_installs`, `capture_arm` and `rows_step` (run on whole programs
     by CoreTests `RepeatedSpread`). It says nothing about resources: C#'s
     grouped spelling reserves its inner supply a second time
-    (`SequenceConstructSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
+    (`CaptureSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
     `(V)*` — one star over a grouped VALUE — is a different spelling (`openSupplySpread 0`). -/
 theorem stacked_star_is_grouped_recapture (n : Nat) (v : Result) :
     openSpreadItems (n + 1) v =

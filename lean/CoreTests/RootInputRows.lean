@@ -180,7 +180,7 @@ private def capturesX : PropDef :=
 -- (one visible empty row) emit six. The value is the plain public run's, and the raw run agrees.
 private def multiOutputRoot : Expr :=
   program [] [privateProp "X" (alg [] [] [] [one, .num 2, .num 3])]
-    [one, .resolve "X", .sequenceSpread (.resolve "X"), .emptySequence 0]
+    [one, .resolve "X", .sequenceSpread (.resolve "X"), .emptySequence]
 #guard match runCountedProgram multiOutputRoot, runResult multiOutputRoot with
   | .ok (value, emitted), .ok plain =>
       value == plain && emitted == 6 && value == .sequenceValue

@@ -8,7 +8,7 @@ open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.AlgorithmProjectionL
 # E-18.11: the value-level `Unrecorded` obligation at the decode sites (December 2026)
 
 `HeapInsertionCalleeRecords.lean` proves that every evaluator body keeps a heap relation `R` whenever its
-recursive answers do, given a permission `W` at EVERY address (`evalStep_disc`). The 68 record-free
+recursive answers do, given a permission `W` at EVERY address (`evalStep_disc`). The 66 record-free
 bodies need no permission. The 14 recording bodies reach `NeedPlan.calleeCell` — or, at a loop setup that
 records no route (owner decision C2-1, 2026-12-10), `NeedPlan.deferredCalleeCell` through
 `NeedPlan.loopCalleeCell` and `NeedPlan.loopViewCells` — the only writers of a callee record, at addresses
@@ -436,7 +436,6 @@ macro "ur_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply cr_outputRowsCollect rec hrec)
   | (with_reducible apply cr_explicitRowsCollect rec hrec)
   | (with_reducible apply cr_listLiteralCollect rec hrec)
-  | (with_reducible apply cr_sequenceConstructLoop rec hrec)
   | (with_reducible apply cr_prepareControls rec hrec)
   | (with_reducible apply cr_reduceChain)
   | (with_reducible apply cr_filterLoop rec hrec)
@@ -501,20 +500,20 @@ theorem EvalBody.zeroArgPropertyCalculation_safe (request : ZeroArgPropertyReque
     Disc R (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) := by
   unfold EvalBody.zeroArgPropertyCalculation; ur_tac
 
-theorem EvalBody.zeroArgPropertyPublication_safe (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem EvalBody.zeroArgPropertyPublication_safe (owner : Algorithm)
     (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest) :
-    Disc R (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+    Disc R (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc : ∀ q, Disc R (EvalBody.zeroArgPropertyCalculation rec q resolvedAlgorithm ctx env) :=
     fun q => EvalBody.zeroArgPropertyCalculation_safe rec hrec hsd hse hsr q resolvedAlgorithm ctx env
   unfold EvalBody.zeroArgPropertyPublication; ur_tac
 
-theorem EvalBody.evalZeroArgPropertyAccessCounted_safe (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm)
+theorem EvalBody.evalZeroArgPropertyAccessCounted_safe (owner : Algorithm)
     (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (request : ZeroArgPropertyRequest) :
-    Disc R (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-  have hpub : ∀ c e, Disc R (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm c e request) :=
-    fun c e => EvalBody.zeroArgPropertyPublication_safe rec hrec hsd hse hsr accessKind owner binding resolvedAlgorithm c e request
+    Disc R (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
+  have hpub : ∀ c e, Disc R (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm c e request) :=
+    fun c e => EvalBody.zeroArgPropertyPublication_safe rec hrec hsd hse hsr owner binding resolvedAlgorithm c e request
   unfold EvalBody.evalZeroArgPropertyAccessCounted; ur_tac
 
 -- The same body needs the same time under `cr_tac` (META-S3-3).
@@ -536,7 +535,7 @@ def decodedArg? : EvalCall → Option Result
 include vac in
 /-- **EVERY EVALUATOR BODY, WITH NO PERMISSION AT ANY GIVEN ADDRESS.** It keeps the relation whenever its
     recursive answers do, the answers of `demandNeedRecursive`, `evalCounted` and `referenceReceiverValue`
-    name only permitted plans, and so does the argument it decodes. The 68 record-free bodies need none of
+    name only permitted plans, and so does the argument it decodes. The 66 record-free bodies need none of
     this (`evalStep_disc_of_recordFree`); the 14 recording bodies are § 2–3. -/
 theorem evalStep_safe (rec : EvalRec) (hrec : ∀ c, Disc R (rec c))
     (hsd : ∀ a, ValSafe W Prod.fst (rec (.demandNeedRecursive a)))
@@ -563,8 +562,8 @@ theorem evalStep_safe (rec : EvalRec) (hrec : ∀ c, Disc R (rec c))
       exact EvalBody.runNeedWhileRound_safe rec hrec hsd hse hsr step ctx env cells stepName
     | evalZeroArgumentDemandOutputCounted a ctx env =>
       exact EvalBody.evalZeroArgumentDemandOutputCounted_safe rec hrec hsd hse hsr a ctx env
-    | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request =>
-      exact EvalBody.evalZeroArgPropertyAccessCounted_safe rec hrec hsd hse hsr accessKind owner binding
+    | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request =>
+      exact EvalBody.evalZeroArgPropertyAccessCounted_safe rec hrec hsd hse hsr owner binding
         resolvedAlgorithm ctx env request
     | applyBuiltinCounted b args ctx env => exact EvalBody.applyBuiltinCounted_safe rec hrec hsd hse hsr b args ctx env
     | invokeCallReferenceValue val =>

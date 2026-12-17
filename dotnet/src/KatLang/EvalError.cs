@@ -598,8 +598,8 @@ public closed record EvalError
     /// consumer-faithful structural depth budget over the longest
     /// parent-to-descendant path, NOT a literal node count: most nodes cost one unit,
     /// but on the evaluator gates a dot-call link costs THREE units (its resolution
-    /// machinery consumes several stack frames per link) and the internal
-    /// sequence-join kinds cost ZERO (every consumer walks their spines iteratively),
+    /// machinery consumes several stack frames per link) and a
+    /// spread costs ZERO (every consumer walks spread chains iteratively),
     /// so a ~100-link dot-call chain reaches a limit of 300 units. Reported BEFORE any
     /// recursive validation, optimization, or evaluation touches the tree, because a
     /// tree this deep can otherwise terminate the process with an unhandleable

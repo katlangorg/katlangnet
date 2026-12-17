@@ -596,7 +596,7 @@ public class FrontEndDagComplexityTests
             const int depth = DeepDepth;
             var open = (Expr)new Expr.Num(1);
             for (var i = 0; i < depth; i++)
-                open = new Expr.SequenceConstruct(open, open);
+                open = new Expr.Binary(BinaryOp.Add, open, open);
             var root = new Algorithm.User(null, [], [open], [], OutputBundle.Empty);
 
             var detectorObservations = new FrontEndTraversalObservations();
@@ -613,9 +613,9 @@ public class FrontEndDagComplexityTests
             var current = Assert.Single(resolved.Opens);
             for (var i = 0; i < depth; i++)
             {
-                var construct = Assert.IsType<Expr.SequenceConstruct>(current);
-                Assert.Same(construct.Left, construct.Right);
-                current = construct.Left;
+                var binary = Assert.IsType<Expr.Binary>(current);
+                Assert.Same(binary.Left, binary.Right);
+                current = binary.Left;
             }
         });
 

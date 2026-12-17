@@ -632,7 +632,7 @@ public sealed class KatLangError
                 "Evaluation stopped to protect the host stack. "
                 + "Reduce how deeply this program calls into itself, or configure a lower evaluation depth limit",
             // "Weighted units", not "nodes": the structural depth budget weighs
-            // dot-call links at 3 and internal sequence joins at 0 on the evaluator
+            // dot-call links at 3 and spreads at 0 on the evaluator
             // gates (see EvalError.AstDepthLimitExceeded), so the limit is not a
             // literal node count.
             EvalError.AstDepthLimitExceeded e =>

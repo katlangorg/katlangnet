@@ -726,7 +726,7 @@ def collectingForwardingUseValuesAlg : Algorithm :=
 
 def collectingForwardingTopLevelRoot : Algorithm :=
   algPrivate [] [] [("CountItems", collectingForwardingCountItemsAlg), ("Use", collectingForwardingUseValuesAlg)] [
-    .call (.resolve "Use") [sequenceSpread (sequenceItems [.num 1, .num 2, .num 3])]
+    .call (.resolve "Use") [sequenceSpread (.capture [.num 1, .num 2, .num 3])]
   ]
 
 def collectingForwardingTopLevelCaptureStillWorks : Bool :=

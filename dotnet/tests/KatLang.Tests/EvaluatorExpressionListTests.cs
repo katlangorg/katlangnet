@@ -27,7 +27,7 @@ public class EvaluatorExpressionListTests
     }
 
     [Fact]
-    public void Eval_NewlineSequenceConstructAfterCommaPreservesStructure()
+    public void Eval_NewlineRowAfterCommaRowsPreservesStructure()
     {
         AssertEval(
             """

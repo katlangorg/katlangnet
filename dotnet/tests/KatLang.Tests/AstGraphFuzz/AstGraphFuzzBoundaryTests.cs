@@ -5,7 +5,7 @@ namespace KatLang.Tests;
 /// <summary>
 /// Deterministic adversarial constructors around the structural-preflight boundary. Each family
 /// targets one previously dangerous process-death class from the production cost model:
-/// spine re-entry alternation, join alternation, join hand-off, pure zero-weight join spines,
+/// spine re-entry alternation, nested spread groups, spread hand-off, pure zero-weight spread chains,
 /// shared subtrees reached through routes of different cost, wide shallow fan-out, and shared
 /// diamonds whose EVALUATION (not stack) is the unbounded dimension. No stale cost constants:
 /// the exact boundary is derived from <see cref="EvaluationLimits.MaxSupportedAstDepth"/> and
@@ -39,44 +39,39 @@ internal static class BoundaryFamilies
     }
 
     /// <summary>
-    /// Join alternation: <c>Spread(Construct(inner, 0))</c> per layer — the spread-of-construct
-    /// re-entry link between the two iterative join helpers. Each layer appends one item.
+    /// Nested spread groups: <c>Spread(Capture([inner, 0]))</c> per layer — each spread hands a
+    /// written group to recursive evaluation. Each layer appends one item.
     /// </summary>
-    internal static Expr JoinAlternationChain(int alternations)
+    internal static Expr SpreadGroupChain(int layers)
     {
         Expr e = new Expr.Num(1);
-        for (var i = 0; i < alternations; i++)
-            e = new Expr.SequenceSpread(new Expr.SequenceConstruct(e, new Expr.Num(0)));
+        for (var i = 0; i < layers; i++)
+            e = new Expr.SequenceSpread(new Expr.Capture([e, new Expr.Num(0)]));
         return e;
     }
 
     /// <summary>
-    /// Join hand-off: <c>Construct(F(inner), ())</c> per layer — every layer hands off from
-    /// the iterative join machine into a recursive user call, while the empty-sequence right
-    /// operand (dropped by construct-join semantics) keeps the running value a SCALAR so
-    /// <c>F(x) = x + 1</c> stays applicable at every depth. Requires the helper program scope,
+    /// Spread hand-off: <c>Spread(F(inner))</c> per layer — every layer hands off from the
+    /// spread loop into a recursive user call. The spread of a scalar supplies that one scalar,
+    /// so <c>F(x) = x + 1</c> stays applicable at every depth. Requires the helper program scope,
     /// so callers wrap it via <see cref="AstGraphFuzzer.WrapInProgram"/>. The accepted edge
     /// evaluates to 1 + layer count.
     /// </summary>
-    internal static Expr JoinHandoffChain(int handoffs)
+    internal static Expr SpreadHandoffChain(int handoffs)
     {
         Expr e = new Expr.Num(1);
         for (var i = 0; i < handoffs; i++)
-        {
-            e = new Expr.SequenceConstruct(
-                new Expr.Call(new Expr.Resolve("F"), [e]),
-                new Expr.EmptySequence(0));
-        }
+            e = new Expr.SequenceSpread(new Expr.Call(new Expr.Resolve("F"), [e]));
 
         return e;
     }
 
-    /// <summary>Arbitrarily long single-kind join spine: a supported, pinned, zero-weight shape.</summary>
-    internal static Expr PureJoinSpine(int constructs)
+    /// <summary>Arbitrarily long spread chain over the group <c>(1, 2, 3)</c>: a supported, pinned shape whose interior costs nothing.</summary>
+    internal static Expr PureSpreadChain(int spreads)
     {
-        Expr e = new Expr.Num(1);
-        for (var i = 0; i < constructs; i++)
-            e = new Expr.SequenceConstruct(e, new Expr.Num(1));
+        Expr e = new Expr.Capture([new Expr.Num(1), new Expr.Num(2), new Expr.Num(3)]);
+        for (var i = 0; i < spreads; i++)
+            e = new Expr.SequenceSpread(e);
         return e;
     }
 
@@ -129,7 +124,7 @@ internal static class BoundaryFamilies
     {
         static bool Accepted(Expr program)
             => AstStructuralPreflight.Check(
-                program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines)
+                program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains)
                 is null;
 
         var lo = 1;
@@ -160,7 +155,7 @@ public class AstGraphFuzzBoundaryTests
 {
     private static AstStructuralRejection? Check(Expr program)
         => AstStructuralPreflight.Check(
-            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines);
+            program, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains);
 
     [Fact]
     public void UnaryChain_HasAnExactAcceptedEdge_DerivedFromTheCeiling()
@@ -205,17 +200,17 @@ public class AstGraphFuzzBoundaryTests
     }
 
     [Fact]
-    public void JoinAlternation_StaysInsideItsSafetyEnvelope()
+    public void SpreadGroupNesting_StaysInsideItsSafetyEnvelope()
     {
-        var maxAccepted = BoundaryFamilies.MaxAccepted(BoundaryFamilies.JoinAlternationChain, hi: 80);
+        var maxAccepted = BoundaryFamilies.MaxAccepted(BoundaryFamilies.SpreadGroupChain, hi: 80);
         Assert.InRange(maxAccepted, 25, 40);
 
-        var rejected = Evaluator.Run(BoundaryFamilies.JoinAlternationChain(maxAccepted + 1));
+        var rejected = Evaluator.Run(BoundaryFamilies.SpreadGroupChain(maxAccepted + 1));
         Assert.True(rejected.IsError);
         Assert.IsType<EvalError.AstDepthLimitExceeded>(rejected.Error);
 
         // The accepted edge evaluates: each layer appends one 0 item after the leading 1.
-        var accepted = Evaluator.Run(BoundaryFamilies.JoinAlternationChain(maxAccepted));
+        var accepted = Evaluator.Run(BoundaryFamilies.SpreadGroupChain(maxAccepted));
         Assert.False(accepted.IsError);
         var atoms = accepted.Value.ToAtoms();
         Assert.Equal(maxAccepted + 1, atoms.Count);
@@ -223,10 +218,10 @@ public class AstGraphFuzzBoundaryTests
     }
 
     [Fact]
-    public void JoinHandoff_StaysInsideItsSafetyEnvelope()
+    public void SpreadHandoff_StaysInsideItsSafetyEnvelope()
     {
         static Expr Wrapped(int n)
-            => AstGraphFuzzer.WrapInProgram(BoundaryFamilies.JoinHandoffChain(n));
+            => AstGraphFuzzer.WrapInProgram(BoundaryFamilies.SpreadHandoffChain(n));
 
         var maxAccepted = BoundaryFamilies.MaxAccepted(Wrapped, hi: 80);
         Assert.InRange(maxAccepted, 20, 40);
@@ -242,27 +237,25 @@ public class AstGraphFuzzBoundaryTests
     }
 
     [Fact]
-    public void PureJoinSpine_OfThousandsOfNodes_StaysAcceptedAndIterative()
+    public void PureSpreadChain_OfThousandsOfNodes_StaysAcceptedAndIterative()
     {
-        // A construct spine forms ONE sequence VALUE containing every joined item (the join is
-        // a value former, not a multi-row emitter)...
-        var spine = AstGraphFuzzer.WrapInProgram(BoundaryFamilies.PureJoinSpine(4_000));
-        Assert.Null(Check(spine));
+        // A written group around the chain captures ONE sequence value of the supplied items...
+        var grouped = AstGraphFuzzer.WrapInProgram(
+            new Expr.Capture([BoundaryFamilies.PureSpreadChain(4_000)]));
+        Assert.Null(Check(grouped));
 
-        var joined = Evaluator.RunCounted(spine);
-        Assert.False(joined.IsError);
-        Assert.Equal(1, joined.Value.EmittedCount);
-        Assert.Equal(4_001, joined.Value.Value.ToAtoms().Count);
+        var captured = Evaluator.RunCounted(grouped);
+        Assert.False(captured.IsError);
+        Assert.Equal(1, captured.Value.EmittedCount);
+        Assert.Equal([1m, 2m, 3m], captured.Value.Value.ToAtoms());
 
-        // ...while a SPREAD row over the same spine re-supplies the items to root output
-        // accumulation, which keeps the multi-item emission.
-        var spreadRow = AstGraphFuzzer.WrapInProgram(
-            new Expr.SequenceSpread(BoundaryFamilies.PureJoinSpine(4_000)));
+        // ...while the same chain as an output row supplies its items to the root output.
+        var spreadRow = AstGraphFuzzer.WrapInProgram(BoundaryFamilies.PureSpreadChain(4_000));
         Assert.Null(Check(spreadRow));
 
         var spread = Evaluator.RunCounted(spreadRow);
         Assert.False(spread.IsError);
-        Assert.Equal(4_001, spread.Value.EmittedCount);
+        Assert.Equal(3, spread.Value.EmittedCount);
     }
 
     [Fact]

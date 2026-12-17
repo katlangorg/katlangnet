@@ -104,7 +104,7 @@ public class ImplicitSignatureTemplateTests
         var exposed = PropertyExposureResolver.Resolve(resolved, observed.Exposure);
         Assert.Empty(diagnostics);
         Assert.Null(AstStructuralPreflight.Check(
-            new Expr.AlgorithmExpr(exposed), EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, observed.Preflight));
+            new Expr.AlgorithmExpr(exposed), EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, observed.Preflight));
         SemanticModelBuilder.Build(exposed, observed.Semantic);
         return observed;
     }

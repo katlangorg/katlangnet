@@ -375,7 +375,7 @@ public class PerSiteInvocationPlanRetentionTests
         {
             var root = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
             Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(
-                root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+                root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
             Assert.True(facts.TreeNodeCount > 0, source);
             var memoized = Evaluator.InheritedTransportNames(root);
             var tree = Evaluator.InheritedTransportNames(root, facts.TreeNodeCount);
@@ -398,7 +398,7 @@ public class PerSiteInvocationPlanRetentionTests
     {
         var spine = SharedTransportSpine(8);
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(spine, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
         Assert.Equal(0, facts.TreeNodeCount);
     }
 
@@ -478,7 +478,7 @@ public class PerSiteInvocationPlanRetentionTests
     {
         var root = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(
-            root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+            root, EvaluationLimits.MaxSupportedAstDepth, AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
         Assert.Equal(loopOnly, facts.IsLoopOnly);
         var (_, budget) = Evaluator.RunCountedObserved(root);
         Assert.Equal(loopOnly && !ForcedInvocationPlansHook.Forced, budget.UsesPerSiteInvocationPlans);
@@ -577,16 +577,22 @@ public class PerSiteInvocationPlanRetentionTests
     }
 
     [Fact]
-    public void TransportSummaries_AreBounded_OnAdmittedSharedJoinSpines()
+    public void TransportSummaries_AreBounded_OnAdmittedSharedGroupsAndLongSpreadChains()
     {
-        var spine = SharedTransportSpine(4096);
+        // The groups name more parameters than one summary holds; the spreads above them are free however many they are.
+        const int groups = 2 * Evaluator.PerSiteAnalysisWidth;
+        const int spreads = 4096;
+        var spine = SharedTransportSpine(groups);
+        for (var i = 0; i < spreads; i++)
+            spine = new Expr.SequenceSpread(spine);
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(spine, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out _));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out _));
         var budget = EvaluationBudget.Create(null);
         var names = Evaluator.TransportedNamesOf(spine, budget);
         Assert.True(names.IsAll);
         Assert.True(names.Contains("not-spelled-in-the-tree"));
-        Assert.True(budget.TransportedNames.Count <= 8193);
+        // At most one summary per distinct node: each group adds itself and its parameter reference.
+        Assert.True(budget.TransportedNames.Count <= spreads + 2 * groups + 1);
         Assert.All(budget.TransportedNames.Values, summary =>
             Assert.True(summary.KnownNames.Count <= Evaluator.PerSiteAnalysisWidth));
 
@@ -610,7 +616,7 @@ public class PerSiteInvocationPlanRetentionTests
                     Output = [new Expr.Call(new Expr.Resolve("while"), [new Expr.Param("p")])],
                 },
             }).ToList();
-            properties.Add(new Property("Noise", new Algorithm.User(null, [], [], [], [SharedTransportSpine(256)])));
+            properties.Add(new Property("Noise", new Algorithm.User(null, [], [], [], [SharedTransportSpine(2 * Evaluator.PerSiteAnalysisWidth)])));
             return new Expr.AlgorithmExpr(parsed.Root with { Properties = properties });
         }
 
@@ -671,7 +677,7 @@ public class PerSiteInvocationPlanRetentionTests
         var body = new Algorithm.User(null, [pattern], [], [],
             [new Expr.Call(new Expr.Resolve("while"), [new Expr.Param("p")])]);
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(body, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out _));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out _));
         foreach (var items in levels) items.Reads = 0;
         // Structural ownership is deliberately conservative; the million logical captures are never flattened.
         Assert.True(Evaluator.InheritedTransportNames(body).Contains("p"));
@@ -680,9 +686,9 @@ public class PerSiteInvocationPlanRetentionTests
 
     private static Expr SharedTransportSpine(int count)
     {
-        Expr spine = new Expr.EmptySequence(0);
+        Expr spine = new Expr.EmptySequence();
         for (var i = 0; i < count; i++)
-            spine = new Expr.SequenceConstruct(new Expr.SequenceConstruct(spine, spine), new Expr.Param("p" + i));
+            spine = new Expr.Capture([spine, spine, new Expr.Param("p" + i)]);
         return spine;
     }
 

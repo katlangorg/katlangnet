@@ -528,7 +528,7 @@ public class CallbackNestedPatternBindingTests
         foreach (var argument in new Expr[]
         {
             new Expr.Num(7),
-            new Expr.EmptySequence(0),
+            new Expr.EmptySequence(),
             new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]),
             new Expr.ListLiteral([new Expr.Num(5)]),
             new Expr.ListLiteral([new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]), new Expr.Num(3)]),

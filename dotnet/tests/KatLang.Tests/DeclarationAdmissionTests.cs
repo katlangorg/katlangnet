@@ -1028,7 +1028,7 @@ public sealed partial class DeclarationAdmissionTests
     {
         // As a run's admission walks it: with the run's per-list verdict table, so the walk answers the duplicate name rule.
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts, propertyBindings: bindings));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts, propertyBindings: bindings));
         return facts;
     }
 

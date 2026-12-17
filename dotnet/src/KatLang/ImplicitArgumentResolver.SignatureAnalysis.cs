@@ -188,11 +188,6 @@ internal static partial class ImplicitArgumentResolver
                 WalkLiftingRoles(operand, LiftingRole.Value, null, ref sink);
                 break;
 
-            case Expr.SequenceConstruct(var left, var right):
-                WalkLiftingRoles(left, LiftingRole.Value, null, ref sink);
-                WalkLiftingRoles(right, LiftingRole.Value, null, ref sink);
-                break;
-
             case Expr.ListLiteral(var listItems):
                 foreach (var item in listItems)
                     WalkLiftingRoles(item, LiftingRole.Value, null, ref sink);

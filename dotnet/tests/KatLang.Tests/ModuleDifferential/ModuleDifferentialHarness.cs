@@ -31,7 +31,7 @@ internal static class ModuleDifferentialHarness
         Assert.Empty(parsed.Diagnostics);
         var tree = new Expr.AlgorithmExpr(parsed.Root);
         Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(tree, EvaluationLimits.MaxSupportedAstDepth,
-            AstConsumerProfile.EvaluatorIterativeJoinSpines, out var facts));
+            AstConsumerProfile.EvaluatorIterativeSpreadChains, out var facts));
         Assert.Equal(fixture.Exclusion == ModuleLeanExclusion.DeferredRegion, facts.HasDeferredModuleRegion);
         if (facts.HasDeferredModuleRegion)
         {

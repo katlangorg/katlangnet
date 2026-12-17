@@ -238,9 +238,8 @@ public sealed record EvaluationLimits
     /// so the value is a structural depth BUDGET rather than a literal node count:
     /// on the evaluator gates a dot-call link costs THREE units (its resolution
     /// machinery consumes several stack frames per link, so ~100 links reach a
-    /// 300-unit limit) and the two internal sequence-join kinds
-    /// (<see cref="Expr.SequenceConstruct"/>, <see cref="Expr.SequenceSpread"/>)
-    /// cost ZERO (every consumer walks their spines iteratively); every other node
+    /// 300-unit limit) and a spread (<see cref="Expr.SequenceSpread"/>) costs ZERO
+    /// (every consumer walks spread chains iteratively); every other node
     /// costs one unit, and the fully recursive front-end/semantic gates count every
     /// node as one unit. Enforced by a non-recursive
     /// preflight on every evaluator entry point that accepts a preconstructed AST,
@@ -282,8 +281,8 @@ public sealed record EvaluationLimits
     /// otherwise have needed the runtime's last reserve, and a refused branch stays
     /// unpublished, so the same program compiles on a run with more stack. The
     /// evaluator side of the invariant holds because the stack-heavy pure-expression spine
-    /// shapes (unary/binary operators, index selection, list literals, and the
-    /// internal sequence joins) evaluate ITERATIVELY and so consume no proportional
+    /// shapes (unary/binary operators, index selection, list literals) and spread
+    /// chains evaluate ITERATIVELY and so consume no proportional
     /// call stack; dot-call links are weighted at 3 units, which bounds an accepted
     /// chain to ~100 links, and the recursive navigations a link drives — the dot
     /// receiver navigation and the <c>open</c>-target navigation — probe the
@@ -327,7 +326,7 @@ public sealed record EvaluationLimits
     ///
     /// <para>This limits the nesting of the program tree itself, measured as a
     /// consumer-faithful depth budget rather than a literal node count: a dot-call
-    /// link costs 3 units and the internal sequence-join kinds cost 0 (see
+    /// link costs 3 units and a spread costs 0 (see
     /// <see cref="MaxSupportedAstDepth"/> for the exact weighting and counting). It
     /// is NOT the runtime recursion limit — that is <see cref="MaxDepth"/>.</para>
     /// </summary>
@@ -414,8 +413,7 @@ public sealed record EvaluationLimits
     /// slot accumulators of lists and captures): an expanded supply's total size, including written
     /// prefix and suffix slots, is bounded before retaining its expansion. A supply that would hold
     /// more is refused with <see cref="EvalError.CollectionSizeLimitExceeded"/> without building
-    /// the oversized expansion. Purely written supplies stay bounded by the source instead;
-    /// internal sequence joins stream their leaf occurrences and bound every contribution.</para>
+    /// the oversized expansion. Purely written supplies stay bounded by the source instead.</para>
     ///
     /// <para>It also bounds every collection a HOST OPERATION returns, at any depth: each
     /// sequence or list node's immediate item count is admitted against the effective limit

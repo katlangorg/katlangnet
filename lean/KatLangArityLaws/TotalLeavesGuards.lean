@@ -34,7 +34,7 @@ namespace KatLang.TotalLeavesGuards
 -- The leaves.
 #guard exprDiagnosticName (.binary .add (.binary .add (.num 1) (.num 2)) (.algorithmExpr (Algorithm.ofExpr (.num 3)))) ==
   "1 + 2 + (3)"
-#guard (sequenceConstructLeaves (.sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3))).length == 3
+#guard reprStr (Expr.sequenceSpread .emptySequence) == "KatLang.Expr.sequenceSpread (KatLang.Expr.emptySequence)"
 #guard reprStr (cacheScopeShape (ScopeCtx.mk none ["x"] [] [] [.num 1] [] (some 5) (some (.syntax 9)))) ==
   reprStr (ScopeCtx.mk none [] [] [] [] [] none none)
 #guard (requiredParameterOwner? (ScopeCtx.mk (some (ScopeCtx.mk none ["y"] [] [] [] [] none none)) ["x"] [] [] [] [] none none) "y").isSome

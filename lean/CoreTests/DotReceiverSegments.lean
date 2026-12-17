@@ -278,7 +278,7 @@ def runDotReceiverCollect (receiver : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("Collect", dotReceiverCollectAlg),
     ("Values", alg [] [] [] [.num 1, .num 2, .num 3]),
-    ("E", alg [] [] [] [.emptySequence 1])
+    ("E", alg [] [] [] [.emptySequence])
   ] [
     .dotCall receiver "Collect" none
   ]))
@@ -287,7 +287,7 @@ def runWrittenCollect (argument : KatLang.Expr) : EvalOutcome Result :=
   runResult (.algorithmExpr (algPrivate [] [] [
     ("Collect", dotReceiverCollectAlg),
     ("Values", alg [] [] [] [.num 1, .num 2, .num 3]),
-    ("E", alg [] [] [] [.emptySequence 1])
+    ("E", alg [] [] [] [.emptySequence])
   ] [
     .call (resolve "Collect") [argument]
   ]))
@@ -306,7 +306,7 @@ def expectCollectResult (receiver : KatLang.Expr) (expected : Result) : Bool :=
       match runCountedProgram (.algorithmExpr (algPrivate [] [] [
         ("Collect", dotReceiverCollectAlg),
         ("Values", alg [] [] [] [.num 1, .num 2, .num 3]),
-        ("E", alg [] [] [] [.emptySequence 1])
+        ("E", alg [] [] [] [.emptySequence])
       ] [out])) with
       | EvalOutcome.ok (value, count) => reprStr value == reprStr expected && count == 1
       | _ => false)
@@ -323,7 +323,7 @@ def dotReceiverCollectBoundaryMatrix : Bool :=
     (.listValue [.sequenceValue [.atom 1, .atom 2]]) &&
   expectCollectResult (.capture [.capture [.num 1, .num 2]])
     (.listValue [.sequenceValue [.atom 1, .atom 2]]) &&
-  expectCollectResult (.emptySequence 1)
+  expectCollectResult .emptySequence
     (.listValue [.sequenceValue []]) &&
   expectCollectResult (.listLiteral [])
     (.listValue [.listValue []]) &&
@@ -349,7 +349,7 @@ def dotReceiverCollectBoundaryMatrix : Bool :=
     (.listValue []) &&
   expectCollectResult (sequenceSpread (.listLiteral [.listLiteral [.num 1, .num 2]]))
     (.listValue [.listValue [.atom 1, .atom 2]]) &&
-  expectCollectResult (sequenceSpread (.emptySequence 1))
+  expectCollectResult (sequenceSpread .emptySequence)
     (.listValue []) &&
   expectCollectResult (sequenceSpread (resolve "E"))
     (.listValue []) &&

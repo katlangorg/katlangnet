@@ -1433,7 +1433,7 @@ internal static class ParameterDetector
                 // native call, and a Grace wrapper are never lexical heads — the parser and
                 // open-form validation reject the illegal ones with their own diagnostics.
                 Expr.AlgorithmExpr or Expr.Capture or Expr.DotCall or Expr.SequenceSpread
-                    or Expr.SequenceConstruct or Expr.ListLiteral or Expr.Call or Expr.Num
+                    or Expr.ListLiteral or Expr.Call or Expr.Num
                     or Expr.StringLiteral or Expr.BoolLiteral or Expr.EmptySequence
                     or Expr.NativeCall or Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.Grace => null,
             };
@@ -1614,12 +1614,6 @@ internal static class ParameterDetector
             },
 
             Expr.SequenceSpread spread => spread with { Operand = ProcessOpenExpr(spread.Operand, openParentScope, diagnostics, memo) },
-
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = ProcessOpenExpr(construct.Left, openParentScope, diagnostics, memo),
-                Right = ProcessOpenExpr(construct.Right, openParentScope, diagnostics, memo),
-            },
 
             Expr.ListLiteral list => list with { Items = list.Items.Select(item => ProcessOpenExpr(item, openParentScope, diagnostics, memo)).ToList() },
 
@@ -2479,14 +2473,9 @@ internal static class ParameterDetector
                 CollectFreeParams(operand, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
                 break;
 
-            case Expr.SequenceConstruct(var left, var right):
-                CollectFreeParams(left, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
-                CollectFreeParams(right, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
-                break;
-
             case Expr.ListLiteral(var items):
                 // List-literal elements are transparent to the enclosing
-                // parameter scope, like spread operands and sequence joins.
+                // parameter scope, like spread operands.
                 foreach (var item in items)
                     CollectFreeParams(item, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
                 break;
@@ -3007,12 +2996,6 @@ internal static class ParameterDetector
 
             Expr.SequenceSpread spread => spread with { Operand = RewriteParams(spread.Operand, scope, parameters, memo) },
 
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = RewriteParams(construct.Left, scope, parameters, memo),
-                Right = RewriteParams(construct.Right, scope, parameters, memo),
-            },
-
             Expr.ListLiteral list => list with { Items = RewriteParams(list.Items, scope, parameters, memo) },
 
             Expr.DotCall dotCall => RewriteDotCall(dotCall, scope, parameters, memo),
@@ -3427,11 +3410,6 @@ internal static class ParameterDetector
                 Selectors = index.Selectors.Select(selector => ProcessExpr(selector, scope, memo)).ToList(),
             },
             Expr.SequenceSpread spread => spread with { Operand = ProcessExpr(spread.Operand, scope, memo) },
-            Expr.SequenceConstruct construct => construct with
-            {
-                Left = ProcessExpr(construct.Left, scope, memo),
-                Right = ProcessExpr(construct.Right, scope, memo),
-            },
             Expr.ListLiteral list => list with { Items = list.Items.Select(item => ProcessExpr(item, scope, memo)).ToList() },
             // The detector is the normalization owner: every DotCall it emits
             // carries an EXPLICIT fallback identity (null is only a
@@ -3569,7 +3547,6 @@ internal static class ParameterDetector
         Expr.Comparison comparison => [comparison.First, .. comparison.Links.Select(static link => link.Operand)],
         Expr.Unary unary => [unary.Operand],
         Expr.Index index => [index.Target, .. index.Selectors],
-        Expr.SequenceConstruct construct => [construct.Left, construct.Right],
         Expr.SequenceSpread spread => [spread.Operand],
         Expr.ListLiteral list => list.Items,
         Expr.DotCall dotCall => dotCall.Args is { } args ? [dotCall.Target, .. args] : [dotCall.Target],

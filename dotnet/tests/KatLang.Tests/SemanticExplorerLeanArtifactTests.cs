@@ -164,8 +164,7 @@ public class SemanticExplorerLeanArtifactTests
     /// has no surface parser, so a case is excluded from the artifact iff it
     /// is a deliberate parse-error probe). This keeps the accounting table in
     /// docs/design/sequence-boundary-audit-2026-07.md from drifting: the
-    /// neutral case-guard total is surfaceCases - parseLevelCases plus the
-    /// internal-node cases. Supplementary payload/projection guards are separate.
+    /// neutral case-guard total is surfaceCases - parseLevelCases. Supplementary payload/projection guards are separate.
     /// </summary>
     [Fact]
     public void CorpusPartition_LeanExclusionsAreExactlyTheParseLevelCases()
@@ -251,12 +250,10 @@ public class SemanticExplorerLeanArtifactTests
     public void FidelityRatchet_EncoderDerivedCoverageCannotSilentlyShrink()
     {
         const int MinimumEncoderDerivedSurfaceCases = 1528;
-        const int MinimumInternalNodeCases = 14;
 
         var allCases = SemanticExplorerCorpus.AllCases();
         var derived = allCases.Count(c => c.LeanProgram is not null);
         var csharpOnly = allCases.Count(c => c.LeanProgram is null);
-        var internalNodes = SemanticExplorerCorpus.InternalNodeCases().Count;
 
         Assert.True(derived >= MinimumEncoderDerivedSurfaceCases,
             $"Encoder-derived fidelity coverage shrank below the pinned minimum {MinimumEncoderDerivedSurfaceCases}: "
@@ -264,9 +261,6 @@ public class SemanticExplorerLeanArtifactTests
             + "Raise the pin only in a reviewed diff that adds cases; a shrink means a case silently left the "
             + "differential corpus.");
         Assert.Equal(allCases.Count, derived + csharpOnly);
-        Assert.True(internalNodes >= MinimumInternalNodeCases,
-            $"Internal-node differential coverage shrank below the pinned minimum {MinimumInternalNodeCases} "
-            + $"(actual {internalNodes}).");
     }
 
     [Fact]
@@ -283,7 +277,6 @@ public class SemanticExplorerLeanArtifactTests
         var valueIds = templateCases.Select(c => c.ValueId).Distinct().Count();
         var specials = surface - templates;
         var leanRepresentable = allCases.Count(c => c.LeanProgram is not null);
-        var internalNodes = SemanticExplorerCorpus.InternalNodeCases().Count;
         var outcomes = observations.GroupBy(o => o.Outcome).ToDictionary(g => g.Key, g => g.Count());
 
         var path = Path.Combine(RepoRoot.Find(), "docs/design/sequence-boundary-audit-2026-07.md");
@@ -299,10 +292,8 @@ public class SemanticExplorerLeanArtifactTests
         Assert.True(
             document.Contains(expectedSurfaceRow, StringComparison.Ordinal),
             $"Sequence-boundary audit is missing expected row:{Environment.NewLine}{expectedSurfaceRow}");
-        Assert.Contains($"plus **{internalNodes}**", document, StringComparison.Ordinal);
         Assert.Contains(
-            $"| Generated Lean case guards | {Count(leanRepresentable + internalNodes)} | " +
-            $"{Count(leanRepresentable)} surface + {internalNodes} internal-node",
+            $"| Generated Lean case guards | {Count(leanRepresentable)} | one `#guard` per surface case",
             document,
             StringComparison.Ordinal);
     }
@@ -311,7 +302,6 @@ public class SemanticExplorerLeanArtifactTests
     {
         var allCases = SemanticExplorerCorpus.AllCases();
         var expectedSurface = allCases.Count(c => c.LeanProgram is not null);
-        var expectedInternal = SemanticExplorerCorpus.InternalNodeCases().Count;
         var cachePilot = CachePilotCases().ToDictionary(c => c.CaseId, StringComparer.Ordinal);
 
         var builder = new StringBuilder();
@@ -331,10 +321,9 @@ public class SemanticExplorerLeanArtifactTests
             - surface corpus cases: {allCases.Count}
             - excluded parse-level cases (Lean has no surface parser): {allCases.Count - expectedSurface}
             - Lean-representable surface cases: {expectedSurface}
-            - internal-node cases: {expectedInternal}
-            - neutral guards: {expectedSurface + expectedInternal} case guards + 2 count guards
+            - neutral guards: {expectedSurface} case guards + 1 count guard
             - supplementary errorObs guards compare supported shared payloads independently
-            - {CachePilotCase.PartitionLine(cachePilot.Values, expectedSurface + expectedInternal)}
+            - {CachePilotCase.PartitionLine(cachePilot.Values, expectedSurface)}
 
             Regenerate from the repo root with:
               $env:KATLANG_REGENERATE_SEMANTIC_EXPLORER = "1"
@@ -399,42 +388,6 @@ public class SemanticExplorerLeanArtifactTests
             "Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards\n" +
             "the loop above emitted; the expected total is the length of the reviewed pilot table.");
 
-        builder.Append("""
-            /-!
-            Direct internal-node cases: `Expr.sequenceConstruct` is an INTERNAL node —
-            the surface parser never produces it and its value evaluation drops `()`
-            leaves, unlike written parentheses. These cases pin that internal behavior
-            against the C# evaluator's observations of the same hand-constructed ASTs
-            (see dotnet/tests/KatLang.Tests/SequenceConstructContainmentTests.cs and
-            SemanticExplorerCorpus.InternalNodeCases).
-            -/
-
-            """.ReplaceLineEndings("\n"));
-
-        var internalIds = new List<string>();
-        foreach (var internalCase in SemanticExplorerCorpus.InternalNodeCases())
-        {
-            // The Lean text is derived from the SAME constructed AST the C#
-            // observation runs on (ObserveAst wraps the root output in an
-            // identical one-slot root algorithm), so the two sides cannot
-            // encode different programs (LeanAstEncoder covers
-            // Expr.SequenceConstruct for exactly this purpose).
-            var rootOutput = internalCase.RootOutput();
-            var observation = SemanticExplorerHarness.ObserveAst(internalCase.Id, rootOutput);
-            var root = new Algorithm.User(
-                Parent: null, ParameterPatterns: [], Opens: [], Properties: [], Output: [rootOutput]);
-            builder.Append($"-- internal__{internalCase.Id}: {internalCase.Description}\n");
-            builder.Append($"def case_internal__{internalCase.Id} : Expr :=\n  {LeanAstEncoder.EncodeProgram(root)}\n");
-            builder.Append($"#guard obs case_internal__{internalCase.Id} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n\n");
-            LeanObsTemplate.AppendErrorGuard(builder, $"case_internal__{internalCase.Id}", observation.ErrorPayload);
-            internalIds.Add($"internal__{internalCase.Id}");
-        }
-
-        AppendCountGuard(builder, "internalNodeCaseIds", internalIds, expectedInternal,
-            "Machine-checked internal-node partition count (see the surfaceCaseIds note).");
-
-        builder.Append($"-- {internalIds.Count} internal-node cases.\n");
-        builder.Append($"-- Total: {surfaceIds.Count + internalIds.Count} case guards ({surfaceIds.Count} surface + {internalIds.Count} internal-node).\n");
         builder.Append("end SemanticExplorerCases\n");
         return builder.ToString();
     }

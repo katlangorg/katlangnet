@@ -12,7 +12,7 @@ open KatLang (Pattern CondBranch)
 
 def test228 : Bool :=
   match runFlat (.call (resolve "count") [
-    sequenceItems [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7]
+    .capture [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7]
   ]) with
   | EvalOutcome.ok [8] => true
   | _ => false
@@ -23,11 +23,11 @@ def test229 : Bool :=
   let sequenceValueRange := .capture [.num 1, .num 2, .num 3, .num 4, .num 5]
   match runResult (.algorithmExpr (alg [] [] [] [
     .call (resolve "contains") [
-      sequenceItems [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7],
+      .capture [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7],
       .num 5
     ],
     .call (resolve "contains") [
-      sequenceItems [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7],
+      .capture [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7],
       sequenceValueRange
     ]
   ])) with
@@ -38,7 +38,7 @@ def test229 : Bool :=
 
 def test230 : Bool :=
   match runFlat (.call (resolve "order") [
-    sequenceItems [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7]
+    .capture [.num 3, .num 4, sequenceSpread (.call (resolve "range") [.num 1, .num 5]), .num 7]
   ]) with
   | EvalOutcome.ok [1, 2, 3, 3, 4, 4, 5, 7] => true
   | _ => false
@@ -93,7 +93,7 @@ def test232 : Bool :=
     ("IsSafe", safeReportProjected)
   ] [
     .call (resolve "filter") [
-      sequenceItems [firstReport, secondReport],
+      .capture [firstReport, secondReport],
       .resolve "IsSafe"
     ]
   ])) with
@@ -113,7 +113,7 @@ def test233 : Bool :=
     ("TakeFirst", takeFirstProjected)
   ] [
     .call (resolve "map") [
-      sequenceItems [
+      .capture [
         .capture [.num 7, .num 6, .num 4, .num 2, .num 1],
         .capture [.num 1, .num 2, .num 7, .num 8, .num 9]],
       .resolve "TakeFirst"
@@ -224,7 +224,7 @@ def test236 : Bool :=
     .dotCall (.index (.resolve "Items") [.num 1]) "sum" none,
     .dotCall (.resolve "Items") "reduce" (some [.resolve "Signature", .num 0]),
     .call (.resolve "reduce") [
-      sequenceItems [
+      .capture [
         .capture [.num 1, .num 2],
         .capture [.num 3, .num 4]],
       .resolve "Signature",
@@ -293,7 +293,7 @@ def reduceScalarSumAlg241 : Algorithm :=
 
 def reduceStructuralAppendAlg242 : Algorithm :=
   alg ["item", "history"] [] [] [
-    .capture [.sequenceConstruct (sequenceSpread (.param "history")) (.param "item")]
+    .capture [sequenceSpread (.param "history"), .param "item"]
   ]
 
 -- The accumulator is ONE argument, so `history` is always the one-element list of the current
@@ -316,7 +316,7 @@ def reduceCollectingAccumulatorCollectsTheOneAccumulatorValue : Bool :=
 def reduceScalarReducerBehaviorRemainsUnchanged : Bool :=
   match runFlat (.algorithmExpr (algPrivate [] [] [("Sum", reduceScalarSumAlg241)] [
     .call (resolve "reduce") [
-      sequenceItems [.num 2, .num 3, .num 4],
+      .capture [.num 2, .num 3, .num 4],
       .resolve "Sum",
       .num 1
     ]
@@ -329,7 +329,7 @@ def reduceScalarReducerBehaviorRemainsUnchanged : Bool :=
 def reduceNonVariadicAccumulatorPreservesStructuralAccumulator : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Append", reduceStructuralAppendAlg242)] [
     .call (resolve "reduce") [
-      sequenceItems [.num 2, .num 3, .num 4],
+      .capture [.num 2, .num 3, .num 4],
       .resolve "Append",
       .num 1
     ]
@@ -611,7 +611,7 @@ def sequenceBuiltinDotCallNamedReceiverBoundarySweep : Bool :=
     | _ => false
   let spread :=
     match runFlat (.algorithmExpr (algPrivate [] [] [
-      ("A", alg [] [] [] [sequenceSpread (.sequenceConstruct (.sequenceConstruct (.num 1) (.num 2)) (.num 3))])
+      ("A", alg [] [] [] [sequenceSpread (.capture [.num 1, .num 2, .num 3])])
     ] [
       .dotCall (resolve "A") "take" (some [.num 2])
     ])) with

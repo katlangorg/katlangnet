@@ -1271,11 +1271,6 @@ public static class SemanticModelBuilder
                     VisitOpenExpression(spread.Operand, scope);
                     break;
 
-                case Expr.SequenceConstruct(var left, var right):
-                    VisitOpenExpression(left, scope);
-                    VisitOpenExpression(right, scope);
-                    break;
-
                 case Expr.AlgorithmExpr(var algorithm):
                     VisitAlgorithm(algorithm, _preludeScope, extraParameters: null, expr.Span);
                     break;
@@ -1371,11 +1366,6 @@ public static class SemanticModelBuilder
                     VisitExpr(spread.Operand, scope);
                     break;
 
-                case Expr.SequenceConstruct(var left, var right):
-                    VisitExpr(left, scope);
-                    VisitExpr(right, scope);
-                    break;
-
                 case Expr.ListLiteral(var items):
                     foreach (var item in items)
                         VisitExpr(item, scope);
@@ -1462,7 +1452,6 @@ public static class SemanticModelBuilder
                     && comparison.Links.All(link => IsSemanticallyInert(link.Operand)),
                 Expr.Index index => IsSemanticallyInert(index.Target) && IsSemanticallyInert(index.Selectors),
                 Expr.SequenceSpread spread => spread.SpreadMarkerSpan is null && IsSemanticallyInert(spread.Operand),
-                Expr.SequenceConstruct construct => IsSemanticallyInert(construct.Left) && IsSemanticallyInert(construct.Right),
                 Expr.ListLiteral list => IsSemanticallyInert(list.Items),
                 Expr.Capture capture => IsSemanticallyInert(capture.Body),
                 Expr.Grace grace => IsSemanticallyInert(grace.Inner),

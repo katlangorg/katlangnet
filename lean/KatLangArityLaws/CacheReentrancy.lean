@@ -13,7 +13,7 @@ evaluation running below an owner leaves that owner's empty key empty: an arbitr
 publish it. This module proves it of the production evaluator.
 
 * **Lawful equality** (§1): `LawfulBEq` of the EXISTING derived comparison of
-  `ZeroArgPropertyAccessKind` and `ZeroArgPropertyCacheKey`, over every key field
+  `ZeroArgPropertyCacheKey`, over every key field
   (`key_beq_fields`); `insert`/`lookup` laws for arbitrary cache lists, duplicates included
   (`lookup_insert_missing`, `lookup_insert_other`), and `contains` as membership.
 * **The whole-evaluator invariant** (§2): `ActiveProtected s t`: every key active at `s` is active
@@ -48,20 +48,14 @@ namespace KatLang.CacheReentrancy
 
 /-! ## 1. Lawful equality of the production key -/
 
-instance : LawfulBEq ZeroArgPropertyAccessKind where
-  rfl := by intro a; cases a <;> rfl
-  eq_of_beq := by
-    intro a b h
-    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
-
 /-- The derived comparison IS the conjunction of all the key's fields, in declaration order. A new
     field breaks this proof by name, not silently. -/
 theorem key_beq_fields (a b : ZeroArgPropertyCacheKey) :
     (a == b) =
-      (a.accessKind == b.accessKind && (a.owner == b.owner && (a.hostOwners == b.hostOwners &&
+      (a.owner == b.owner && (a.hostOwners == b.hostOwners &&
         (a.componentOwners == b.componentOwners && (a.propertyName == b.propertyName &&
         (a.propertyAlgorithm == b.propertyAlgorithm && (a.valEnv == b.valEnv &&
-        a.bindingContext == b.bindingContext))))))) := by
+        a.bindingContext == b.bindingContext)))))) := by
   cases a; cases b; rfl
 
 instance : LawfulBEq ZeroArgPropertyCacheKey where
@@ -70,7 +64,7 @@ instance : LawfulBEq ZeroArgPropertyCacheKey where
     intro a b h
     rw [key_beq_fields] at h
     simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := h
+    obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
     cases a; cases b; simp_all
 
 /-- The owner-set test is membership. -/
@@ -154,10 +148,10 @@ theorem protected_mark (key : ZeroArgPropertyCacheKey) (s : EvalState) :
       under a key that differs from every protected key (`ne_of_mem_of_not_contains`), on ordinary
       failure publishing nothing. -/
 theorem protected_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     Preserves ActiveProtected
-      (EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.zeroArgPropertyPublication rec owner binding resolvedAlgorithm ctx env request) := by
   have hcalc := EvalBody.zeroArgPropertyCalculation_pres (R := ActiveProtected) rec hrec request resolvedAlgorithm ctx env
   intro s
   unfold EvalBody.zeroArgPropertyPublication
@@ -172,7 +166,7 @@ theorem protected_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Acti
       · rename_i hnot
         simp only [EvalM.bind_runState, set_runState]
         have hnot' := Bool.eq_false_iff.2 hnot
-        generalize hkey : zeroArgPropertyCacheKey accessKind owner binding ctx env
+        generalize hkey : zeroArgPropertyCacheKey owner binding ctx env
           (propertyOwnerBindingContext resolvedAlgorithm.parent s) (propertyOwnerInvocation resolvedAlgorithm.parent s) = key at hnot' ⊢
         obtain ⟨o, t, hm, hc⟩ := evalAttempt_cases
           (EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) (markedAt key s)
@@ -200,10 +194,10 @@ theorem protected_publication_step (rec : EvalRec) (hrec : ∀ c, Preserves Acti
     calculation for an exported binding (owner decision 2026-12-12, option B with B1 (ii)), whose minted binding
     context keeps every key and entry; for a local-only one the accessing context. -/
 theorem protected_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c))
-    (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef)
     (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
     Preserves ActiveProtected
-      (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
+      (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) := by
   intro s
   unfold EvalBody.evalZeroArgPropertyAccessCounted
   split
@@ -214,9 +208,9 @@ theorem protected_property_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveP
     simp only [EvalM.bind_runState, hentry]
     have hst : ActiveProtected s { s with nextBindingContext := s.nextBindingContext + 1 } :=
       fun key hk => ⟨hk, rfl⟩
-    exact hst.trans (protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm _ _ request _)
+    exact hst.trans (protected_publication_step rec hrec owner binding resolvedAlgorithm _ _ request _)
   · -- A local-only request runs the publication law in the accessing context.
-    exact protected_publication_step rec hrec accessKind owner binding resolvedAlgorithm ctx env request s
+    exact protected_publication_step rec hrec owner binding resolvedAlgorithm ctx env request s
 
 /-- One evaluator step over a preserving answer, for every `EvalCall` constructor. -/
 theorem protected_step (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c)) :
@@ -262,16 +256,16 @@ theorem active_miss_stays_absent_core (n : Nat) (c : EvalCall) (s : EvalState)
   ((active_protected_core n c s hc key hact).2).trans hmiss
 
 section Requests
-variable (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef)
+variable (owner : Algorithm) (binding : PropDef)
   (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) (request : ZeroArgPropertyRequest)
 
 /-- The production request at one call. -/
-abbrev requestCall : EvalCall := .evalZeroArgPropertyAccessCounted k owner binding a ctx env request
+abbrev requestCall : EvalCall := .evalZeroArgPropertyAccessCounted owner binding a ctx env request
 
 /-- A completed production request is its body over production. -/
-theorem request_unfolds (hc : ProductionCompletes (evalUnbounded (requestCall k owner binding a ctx env request)) s) :
-    (EvalBody.evalZeroArgPropertyAccessCounted evalUnbounded k owner binding a ctx env request).runState s =
-      (evalUnbounded (requestCall k owner binding a ctx env request)).runState s :=
+theorem request_unfolds (hc : ProductionCompletes (evalUnbounded (requestCall owner binding a ctx env request)) s) :
+    (EvalBody.evalZeroArgPropertyAccessCounted evalUnbounded owner binding a ctx env request).runState s =
+      (evalUnbounded (requestCall owner binding a ctx env request)).runState s :=
   production_unfolds _ s hc
 
 /-- THE REQUEST RUNS THE PUBLICATION LAW IN ITS OWN CONTEXT. The access is the publication law
@@ -283,42 +277,42 @@ theorem request_unfolds (hc : ProductionCompletes (evalUnbounded (requestCall k 
     (`WhileRoundProduction.cacheKey_exported_context_free`): apply the laws at that context and the state it
     leaves. -/
 def RunsInOwnContext (request : ZeroArgPropertyRequest) : Prop :=
-  (EvalBody.evalZeroArgPropertyAccessCounted evalUnbounded k owner binding a ctx env request).runState s =
-    (EvalBody.zeroArgPropertyPublication evalUnbounded k owner binding a ctx env request).runState s
+  (EvalBody.evalZeroArgPropertyAccessCounted evalUnbounded owner binding a ctx env request).runState s =
+    (EvalBody.zeroArgPropertyPublication evalUnbounded owner binding a ctx env request).runState s
 
 theorem local_only_runs_in_own_context (hlocal : binding.exposure.isExported = false) :
-    RunsInOwnContext k owner binding a ctx env s request := by
+    RunsInOwnContext owner binding a ctx env s request := by
   unfold RunsInOwnContext
-  rw [KatLang.DetachedEvaluation.local_only_access_is_attached evalUnbounded k owner binding a ctx env request hlocal]
+  rw [KatLang.DetachedEvaluation.local_only_access_is_attached evalUnbounded owner binding a ctx env request hlocal]
 
 /-- **Reentrant requests keep the key absent**: a read or an invocation of an active, absent key
     leaves that key absent. It says nothing of the rest of the state: other keys may publish. -/
 theorem reentrant_request_stays_absent
-    (hact : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none) :
+    (hact : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = true)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none) :
     ZeroArgPropertyCache.lookup
-        ((evalUnbounded (requestCall k owner binding a ctx env request)).runState s).2.zeroArgPropertyCache
-        (keyAt k owner binding a ctx env s) = none :=
+        ((evalUnbounded (requestCall owner binding a ctx env request)).runState s).2.zeroArgPropertyCache
+        (keyAt owner binding a ctx env s) = none :=
   active_miss_stays_absent _ s _ ((contains_iff_mem _ _).1 hact) hmiss
 
 /-- A completed reentrant request's outcome is its own calculation's, over production. -/
 theorem reentrant_request_returns_its_calculation
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hact : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hdone : ProductionCompletes (evalUnbounded (requestCall k owner binding a ctx env request)) s)
-    (hown : RunsInOwnContext k owner binding a ctx env s request) :
-    (evalUnbounded (requestCall k owner binding a ctx env request)).runState s =
+    (hact : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = true)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hdone : ProductionCompletes (evalUnbounded (requestCall owner binding a ctx env request)) s)
+    (hown : RunsInOwnContext owner binding a ctx env s request) :
+    (evalUnbounded (requestCall owner binding a ctx env request)).runState s =
       (EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState s := by
-  rw [← request_unfolds k owner binding a ctx env s request hdone, hown]
-  exact reentrant_request_is_its_calculation evalUnbounded k owner binding a ctx env s request hc hmiss hact
+  rw [← request_unfolds owner binding a ctx env s request hdone, hown]
+  exact reentrant_request_is_its_calculation evalUnbounded owner binding a ctx env s request hc hmiss hact
 
 /-- **The owner's calculation keeps its key absent, and active**: from an absent, inactive key, the
     production calculation run under the owner's mark exits with the key still marked and still
     absent, whatever it did to other keys and on every outcome. -/
 theorem owner_calculation_keeps_key_absent
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none) :
-    let key := keyAt k owner binding a ctx env s
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none) :
+    let key := keyAt owner binding a ctx env s
     let t := ((EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState (markedAt key s)).2
     key ∈ t.activeZeroArgProperties ∧ ZeroArgPropertyCache.lookup t.zeroArgPropertyCache key = none := by
   intro key t
@@ -328,41 +322,41 @@ theorem owner_calculation_keeps_key_absent
 /-- The two completed exits of an owning request, read off the calculation over production. -/
 private theorem owner_cases
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
     (o : EvalOutcome CountedResult) (t : EvalState)
-    (hrun : (evalUnbounded (requestCall k owner binding a ctx env request)).runState s = (o, t))
+    (hrun : (evalUnbounded (requestCall owner binding a ctx env request)).runState s = (o, t))
     (hdone : o.isIncomplete = false)
-    (hown : RunsInOwnContext k owner binding a ctx env s request) :
+    (hown : RunsInOwnContext owner binding a ctx env s request) :
     ∃ t', (EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState
-        (markedAt (keyAt k owner binding a ctx env s) s) = (o, t') ∧
+        (markedAt (keyAt owner binding a ctx env s) s) = (o, t') ∧
       ((∃ counted, o = .ok counted ∧ t = { t' with
           activeZeroArgProperties := s.activeZeroArgProperties,
           zeroArgPropertyCache :=
-            ZeroArgPropertyCache.insert t'.zeroArgPropertyCache (keyAt k owner binding a ctx env s) counted }) ∨
+            ZeroArgPropertyCache.insert t'.zeroArgPropertyCache (keyAt owner binding a ctx env s) counted }) ∨
        (∃ e, o = .error e ∧ t = { t' with activeZeroArgProperties := s.activeZeroArgProperties })) := by
-  have hprod : ProductionCompletes (evalUnbounded (requestCall k owner binding a ctx env request)) s := by
+  have hprod : ProductionCompletes (evalUnbounded (requestCall owner binding a ctx env request)) s := by
     unfold ProductionCompletes
     rw [hrun]
     intro h
     cases h
     simp [EvalOutcome.isIncomplete] at hdone
-  have hbody := request_unfolds k owner binding a ctx env s request hprod
+  have hbody := request_unfolds owner binding a ctx env s request hprod
   rw [hrun, hown] at hbody
   rcases hcalc : (EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState
-    (markedAt (keyAt k owner binding a ctx env s) s) with ⟨o', t'⟩
+    (markedAt (keyAt owner binding a ctx env s) s) with ⟨o', t'⟩
   cases o' with
   | ok counted =>
-    rw [owner_success_publishes evalUnbounded k owner binding a ctx env s request counted t' hc hmiss hnot hcalc] at hbody
+    rw [owner_success_publishes evalUnbounded owner binding a ctx env s request counted t' hc hmiss hnot hcalc] at hbody
     cases hbody
     exact ⟨t', rfl, .inl ⟨counted, rfl, rfl⟩⟩
   | error e =>
-    rw [owner_failure_publishes_nothing evalUnbounded k owner binding a ctx env s request e t' hc hmiss hnot hcalc]
+    rw [owner_failure_publishes_nothing evalUnbounded owner binding a ctx env s request e t' hc hmiss hnot hcalc]
       at hbody
     cases hbody
     exact ⟨t', rfl, .inr ⟨e, rfl, rfl⟩⟩
   | incomplete =>
-    rw [owner_incomplete_publishes_nothing evalUnbounded k owner binding a ctx env s request t' hc hmiss hnot hcalc]
+    rw [owner_incomplete_publishes_nothing evalUnbounded owner binding a ctx env s request t' hc hmiss hnot hcalc]
       at hbody
     cases hbody
     cases hdone
@@ -374,17 +368,17 @@ private theorem owner_cases
     An inner success cannot win: it would have needed the key not to stay absent. -/
 theorem owner_success_establishes (counted : CountedResult) (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
-    (hrun : (evalUnbounded (requestCall k owner binding a ctx env request)).runState s = (.ok counted, t))
-    (hown : RunsInOwnContext k owner binding a ctx env s request) :
-    ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = some counted ∧
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
+    (hrun : (evalUnbounded (requestCall owner binding a ctx env request)).runState s = (.ok counted, t))
+    (hown : RunsInOwnContext owner binding a ctx env s request) :
+    ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt owner binding a ctx env s) = some counted ∧
     t.activeZeroArgProperties = s.activeZeroArgProperties ∧
     ∃ t', (EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState
-        (markedAt (keyAt k owner binding a ctx env s) s) = (.ok counted, t') ∧
-      ZeroArgPropertyCache.lookup t'.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none := by
-  obtain ⟨t', hcalc, hexit⟩ := owner_cases k owner binding a ctx env s request hc hmiss hnot _ t hrun rfl hown
-  have habsent := (owner_calculation_keeps_key_absent k owner binding a ctx env s request hmiss).2
+        (markedAt (keyAt owner binding a ctx env s) s) = (.ok counted, t') ∧
+      ZeroArgPropertyCache.lookup t'.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none := by
+  obtain ⟨t', hcalc, hexit⟩ := owner_cases owner binding a ctx env s request hc hmiss hnot _ t hrun rfl hown
+  have habsent := (owner_calculation_keeps_key_absent owner binding a ctx env s request hmiss).2
   simp only [hcalc] at habsent
   rcases hexit with ⟨counted', heq, rfl⟩ | ⟨_, heq, _⟩
   · cases heq
@@ -397,21 +391,21 @@ theorem owner_success_establishes (counted : CountedResult) (t : EvalState)
     stay, and every entry the request found survives (`cache_entries_survive`). -/
 theorem owner_failure_leaves_no_entry (e : Error) (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
-    (hrun : (evalUnbounded (requestCall k owner binding a ctx env request)).runState s = (.error e, t))
-    (hown : RunsInOwnContext k owner binding a ctx env s request) :
-    ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none ∧
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
+    (hrun : (evalUnbounded (requestCall owner binding a ctx env request)).runState s = (.error e, t))
+    (hown : RunsInOwnContext owner binding a ctx env s request) :
+    ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none ∧
     t.activeZeroArgProperties = s.activeZeroArgProperties ∧
     t.zeroArgPropertyCache =
       ((EvalBody.zeroArgPropertyCalculation evalUnbounded request a ctx env).runState
-        (markedAt (keyAt k owner binding a ctx env s) s)).2.zeroArgPropertyCache ∧
+        (markedAt (keyAt owner binding a ctx env s) s)).2.zeroArgPropertyCache ∧
     CacheKept s t := by
-  obtain ⟨t', hcalc, hexit⟩ := owner_cases k owner binding a ctx env s request hc hmiss hnot _ t hrun rfl hown
-  have habsent := (owner_calculation_keeps_key_absent k owner binding a ctx env s request hmiss).2
+  obtain ⟨t', hcalc, hexit⟩ := owner_cases owner binding a ctx env s request hc hmiss hnot _ t hrun rfl hown
+  have habsent := (owner_calculation_keeps_key_absent owner binding a ctx env s request hmiss).2
   simp only [hcalc] at habsent ⊢
   have hkept : CacheKept s t := by
-    have := cache_entries_survive (requestCall k owner binding a ctx env request) s
+    have := cache_entries_survive (requestCall owner binding a ctx env request) s
     rwa [hrun] at this
   rcases hexit with ⟨_, heq, _⟩ | ⟨_, _, rfl⟩
   · cases heq
@@ -421,17 +415,17 @@ theorem owner_failure_leaves_no_entry (e : Error) (t : EvalState)
     calculation when it completes, and on every outcome the entry keeps its value. -/
 theorem established_entry_stays (calleeName : String) (v : CountedResult)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = some v)
-    (hown : RunsInOwnContext k owner binding a ctx env s (.invoke calleeName)) :
+    (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = some v)
+    (hown : RunsInOwnContext owner binding a ctx env s (.invoke calleeName)) :
     ZeroArgPropertyCache.lookup
-        ((evalUnbounded (requestCall k owner binding a ctx env (.invoke calleeName))).runState s).2.zeroArgPropertyCache
-        (keyAt k owner binding a ctx env s) = some v ∧
-    (ProductionCompletes (evalUnbounded (requestCall k owner binding a ctx env (.invoke calleeName))) s →
-      (evalUnbounded (requestCall k owner binding a ctx env (.invoke calleeName))).runState s =
+        ((evalUnbounded (requestCall owner binding a ctx env (.invoke calleeName))).runState s).2.zeroArgPropertyCache
+        (keyAt owner binding a ctx env s) = some v ∧
+    (ProductionCompletes (evalUnbounded (requestCall owner binding a ctx env (.invoke calleeName))) s →
+      (evalUnbounded (requestCall owner binding a ctx env (.invoke calleeName))).runState s =
         (EvalBody.zeroArgPropertyCalculation evalUnbounded (.invoke calleeName) a ctx env).runState s) :=
   ⟨cache_entries_survive _ s _ _ hhit, fun hdone => by
-    rw [← request_unfolds k owner binding a ctx env s _ hdone, hown]
-    exact invocation_with_entry_is_fresh evalUnbounded k owner binding a ctx env s calleeName v hc hhit⟩
+    rw [← request_unfolds owner binding a ctx env s _ hdone, hown]
+    exact invocation_with_entry_is_fresh evalUnbounded owner binding a ctx env s calleeName v hc hhit⟩
 
 /-- **…and later bare reads reuse it**: after ANY production operation, a read whose computed key
     is the established key returns the entry and changes nothing but, for an exported binding, the binding
@@ -440,11 +434,11 @@ theorem established_entry_stays (calleeName : String) (v : CountedResult)
 theorem established_entry_read_after (c : EvalCall) (key : ZeroArgPropertyCacheKey) (v : CountedResult)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
     (hhit : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache key = some v)
-    (hsame : keyAt k owner binding a ctx env ((evalUnbounded c).runState s).2 = key) :
-    (evalZeroArgPropertyAccessCounted k owner binding a ctx env).runState ((evalUnbounded c).runState s).2 =
+    (hsame : keyAt owner binding a ctx env ((evalUnbounded c).runState s).2 = key) :
+    (evalZeroArgPropertyAccessCounted owner binding a ctx env).runState ((evalUnbounded c).runState s).2 =
       (.ok v, WhileRoundProduction.hitState binding ((evalUnbounded c).runState s).2) := by
-  refine WhileRoundProduction.property_cache_hit_production k owner binding a ctx env _ v hc ?_
-  rw [show zeroArgPropertyCacheKey k owner binding ctx env
+  refine WhileRoundProduction.property_cache_hit_production owner binding a ctx env _ v hc ?_
+  rw [show zeroArgPropertyCacheKey owner binding ctx env
       (propertyOwnerBindingContext a.parent ((evalUnbounded c).runState s).2)
       (propertyOwnerInvocation a.parent ((evalUnbounded c).runState s).2) = key from hsame]
   exact cache_entries_survive c s key v hhit
@@ -457,16 +451,16 @@ theorem established_entry_read_after (c : EvalCall) (key : ZeroArgPropertyCacheK
 theorem owner_incomplete_keeps_mark (rec : EvalRec) (hrec : ∀ c, Preserves ActiveProtected (rec c))
     (t : EvalState)
     (hc : isCacheableZeroArgPropertyAlgorithm a = true)
-    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none)
-    (hnot : s.activeZeroArgProperties.contains (keyAt k owner binding a ctx env s) = false)
+    (hmiss : ZeroArgPropertyCache.lookup s.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none)
+    (hnot : s.activeZeroArgProperties.contains (keyAt owner binding a ctx env s) = false)
     (hrun : (EvalBody.zeroArgPropertyCalculation rec request a ctx env).runState
-      (markedAt (keyAt k owner binding a ctx env s) s) = (.incomplete, t)) :
-    (EvalBody.zeroArgPropertyPublication rec k owner binding a ctx env request).runState s =
+      (markedAt (keyAt owner binding a ctx env s) s) = (.incomplete, t)) :
+    (EvalBody.zeroArgPropertyPublication rec owner binding a ctx env request).runState s =
       (.incomplete, t) ∧
-    keyAt k owner binding a ctx env s ∈ t.activeZeroArgProperties ∧
-    ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt k owner binding a ctx env s) = none := by
+    keyAt owner binding a ctx env s ∈ t.activeZeroArgProperties ∧
+    ZeroArgPropertyCache.lookup t.zeroArgPropertyCache (keyAt owner binding a ctx env s) = none := by
   have hp := EvalBody.zeroArgPropertyCalculation_pres (R := ActiveProtected) rec hrec request a ctx env
-    (markedAt (keyAt k owner binding a ctx env s) s) (keyAt k owner binding a ctx env s) List.mem_cons_self
+    (markedAt (keyAt owner binding a ctx env s) s) (keyAt owner binding a ctx env s) List.mem_cons_self
   rw [hrun] at hp
   refine ⟨?_, hp.1, hp.2.trans hmiss⟩
   simp only [EvalBody.zeroArgPropertyPublication, hc, ite_true, EvalM.bind_runState, get_runState]
