@@ -10,7 +10,9 @@ operations are connected by `EvaluatorCore.production_unfolds`. The general theo
 production channels both are theorems, and the R6 statements are restated without them in
 `KatLangArityLaws/SupplyCorrespondenceProduction.lean` (`production_recursive_edge_sim`,
 `production_callable_sim`, `production_ready_supplies_bind_correspondingly`). The binder-only
-observation boundary remains. Whole-body callback/direct-call refinement is still open. -/
+observation boundary remains. From one entry state, a callback agrees with an ordinary invocation
+that supplies the same nonempty list of counted arguments Ready after alias resolution
+(`KatLangArityLaws/CallbackEvaluation.lean`, Q-66 item 3, ledger E-42). -/
 
 /-!
 # Callback / direct-call binder correspondence over formed supplies (R6, S5, October 2026)

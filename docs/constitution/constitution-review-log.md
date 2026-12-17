@@ -3294,3 +3294,22 @@ The scope notes in [CoreArityAlgebra.md](../../lean/CoreArityAlgebra.md) and in 
 **Counts.** Q-66 stays open for callback evaluation and binding results, so every Q, PV and X total is unchanged.
 
 Earlier entries of this log, the lineages and the dated notes of the Q-66 row call the expression level open on their dates and are unchanged.
+
+## Callback calls and ordinary calls — Q-66 item 3, proved 2026-12-17
+
+Proofs, guards and records over `main` @ `d000316d`. This is the second of the three correspondences the owner chose for [Q-66](open-questions.md#can-wait) on 2026-12-17, after repeated spread and before binding results. No language rule, evaluator definition, diagnostic, C# code or generated file changed.
+
+[HO-02](constitution.md#law-ho-02) says that each callback call is the ordinary call. Until now Lean proved that both bind Ready supplies alike and that both reach the same binder. The new modules, [one for the calls](../../lean/KatLangArityLaws/CallbackEvaluation.lean) and [one for `map`, `filter` and `reduce`](../../lean/KatLangArityLaws/CallbackEvaluationConsumers.lean), prove it for whole invocations. [Ledger row E-42](../design/formal-correspondence-ledger.md#evaluator-and-heap) holds the exact statements.
+
+- **Resolved calls.** For every callee and every nonempty list of computed arguments, the callback and the ordinary invocation give the same value and emitted count, or the same error, in the same final state, or neither completes. The ordinary invocation here supplies the same arguments as ready cells. An alias is resolved first in both.
+- **Written calls.** The nonempty law includes written calls whose supply formation creates exactly those ready cells, sources and state. Spreads of literal lists of constants qualify when they contribute at least one constant in total. For one spread with no known slice that produces nonempty items, the comparison with a non-alias callee starts after the spread has prepared the items.
+- **`map` and `filter`.** A demanded position or admitted candidate reads its item and projects the callback. When both succeed, the ordinary call runs under the consumer's frame. A source rejection skips this stage's predicate. `map` keeps the whole result, and `filter` checks for a Boolean outside the call frame.
+- **`reduce`.** A nonempty fold demands its last step. Each step dispatches the reducer on the element's ready cell and the existing accumulator cell when demanded. Every accumulator starts suspended, with no callable identity, invocation plan or retained slice. The reducer decides whether to demand it. The empty fold is independent of the reducer.
+- **Laziness.** Each consumer statement is about a cell that is demanded. Nothing is said of a position, candidate or step that is not.
+- **Limits.** The equation is false for an empty argument list, where an ordinary call may publish its property's value, and for a plain written argument, whose suspended cell can carry a callable identity or be captured as a call. It is false too for an alias resolved after the arguments exist. Guards keep a counterexample for each. A consumer's call reports its own callee name where no clause matches.
+
+The scope notes in the binder correspondence, the captured loop step, the [algebra proof commentary](../../lean/CoreArityAlgebraProofs.lean) and the callback matrix of CoreTests now point to the result. The algebra is unchanged. The matrix remains finite evidence for suspended arguments in its cases.
+
+**Counts.** Q-66 stays open for binding results, so every Q, PV and X total is unchanged.
+
+Earlier entries of this log, the lineages and the dated notes of the Q-66 row call callback evaluation open on their dates and are unchanged.

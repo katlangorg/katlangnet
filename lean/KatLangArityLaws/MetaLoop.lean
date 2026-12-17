@@ -75,8 +75,8 @@ proved in `FiniteLoopCorrespondence.lean` (FG-L1: `repeat_arm`, `while_arm`, `re
 
 NOT claimed (OPEN statements about whole evaluations, not installation facts; executable evidence
 in `MetaLoopGuards.lean` and the regenerated corpora): the rest of
-Q-66 at expression level — binder-result refinement and callback ≡ direct-call evaluation (items (1)
-and (3); the dot-funnel item is `DotFunnel.lean`, E-17, and `E** ≡ (E*)*` is `RepeatedSpreadProduction.lean`, E-41) — and anything
+Q-66 — binder-result refinement (item (1); the dot-funnel item is `DotFunnel.lean`, E-17, `E** ≡ (E*)*` is
+`RepeatedSpreadProduction.lean`, E-41, and callback ≡ direct-call evaluation is `CallbackEvaluation.lean`, E-42) — and anything
 about C# async resolution, cancellation, J7 plan retention or diagnostics (C#-only,
 `MetaLoopInterfaceTests`).
 -/

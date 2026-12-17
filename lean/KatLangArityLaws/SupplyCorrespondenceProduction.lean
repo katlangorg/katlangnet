@@ -38,8 +38,8 @@ channel premise.
 Unchanged: the general theorems of `SupplyCorrespondence.lean` keep `hrec` and `hcal`, because they
 quantify over every channel record and the premises are false for some. The observation boundary is
 unchanged too: these are BINDING runs over Ready and collector cells. Suspended expression cells are
-not in `HeapCorr`, and callback ≡ direct-call EVALUATION stays open (Q-66; ledger E-8). Nothing here
-concerns C#.
+not in `HeapCorr`. Callback ≡ direct-call EVALUATION is another result, `CallbackEvaluation.lean` (Q-66
+item 3; ledger E-42): it compares the two invocations from ONE heap. Nothing here concerns C#.
 -/
 
 namespace KatLang.SupplyCorrespondence.Production

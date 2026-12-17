@@ -1040,9 +1040,9 @@ separate theorem (S5, `KatLangArityLaws/SupplyCorrespondence.lean`: `patterns_si
 `ready_supplies_bind_correspondingly`, and without channel premises at production,
 `KatLangArityLaws/SupplyCorrespondenceProduction.lean`); that both production paths reach
 `bindNeedPatterns` is proved (`KatLangArityLaws/EvaluatorInstallation.lean`:
-`user_callback_installs`, `user_call_installs`, `user_supply_binds`), and callback ≡ direct-call
-EVALUATION stays open (Q-66, HO-02): it is a refinement of whole evaluations, which the total
-core of R7 makes statable and no theorem proves. -/
+`user_callback_installs`, `user_call_installs`, `user_supply_binds`), and that a whole callback
+invocation equals the ordinary one, under the conditions stated there, is
+`KatLangArityLaws/CallbackEvaluation.lean` (Q-66 item 3, ledger E-42). -/
 theorem bindCallback_eq_bindArgs (ps : List Pat) (args : List Val) :
     bindCallback ps args = bindArgs ps args := rfl
 
