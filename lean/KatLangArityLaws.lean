@@ -115,7 +115,8 @@ repeated-spread laws over `Result` and the production reopening helpers: shallow
 combination is ordinary capture on canonical slots, the grouped `(A*)*` layer is the stacked
 `A**` step, only a lone item opens one more boundary, and repeated spread never flattens (the
 evaluator's routing through those helpers is `EvaluatorInstallation.spread_installs` and
-`rows_step`; CoreTests.RepeatedSpread runs it on whole programs).
+`rows_step`, and that the two spellings agree as whole evaluations is
+`KatLangArityLaws/RepeatedSpreadProduction.lean`; CoreTests.RepeatedSpread runs them on whole programs).
 The final section, § Number text, keeps the one law of the former string-interpolation section that is
 about a surviving operation: the text `.string` writes for a number (string interpolation itself was
 removed by STR-03, November 2026).
@@ -2928,21 +2929,25 @@ cell-transport laws of S2 (`openSpreadItems_eq_reopen`, `openSupplySpread_eq_ite
 grouped recapture for the checked opening, argument-view refusal included, with no premise);
 (c) the routing of the evaluator, a body equation per route
 (`KatLangArityLaws/EvaluatorInstallation.lean`), run on whole programs by CoreTests
-`RepeatedSpread`; (d) a future, qualified expression-level theorem.
+`RepeatedSpread`; (d) the expression-level and supply-level agreement of the two spellings at
+production (`KatLangArityLaws/RepeatedSpreadProduction.lean`, December 2026).
 
-PROVED ELSEWHERE, NOT HERE. The evaluator evaluates a spread operand ONCE and routes `A**` through
-`openSpreadItems` (`EvaluatorInstallation.spread_installs`), and `(A*)*` through the capture arm's
-`countedTopLevelValues` / `combineOutputSlots` (`capture_arm`, `rows_step`,
-`rows_combine_shallowly`), and every evaluated value is canonical — the premise a theorem here states
-as `v.normalize = v` — by `KatLangArityLaws/CanonicalValuesProduction.lean` (`production_canonical`,
-`runResult_canonical`; ledger E-25); the laws of this section are not re-derived from it.
-NOT PROVED: an expression-level equation. The equation
-`eval (E**) = eval ((E*)*)` is at most a VALUE-AND-ERROR equivalence: RESOURCE equivalence is
+The evaluator evaluates a spread operand ONCE and routes `A**` through `openSpreadItems`
+(`EvaluatorInstallation.spread_installs`). For `(A*)*` it reads the capture through
+`evalCaptureValue`, combining the row's `countedTopLevelValues` with `combineOutputSlots`
+(`rows_step`, `rows_combine_shallowly`). Canonicality of evaluated values under the production
+invariants is proved in `KatLangArityLaws/CanonicalValuesProduction.lean` (`production_canonical`,
+`runResult_canonical`, ledger E-25).
+
+`KatLangArityLaws/RepeatedSpreadProduction.lean` proves agreement without a canonicality premise
+(`RepeatedSpread.repeated_spread_expression`, with `repeated_spread_supply` and
+`repeated_spread_formation` for argument supplies). From every entry state, `E**` and `(E*)*` end in
+the same state. Both are incomplete, give the same value and count, or fail with the same semantic
+error. The grouped spelling adds one context frame only for a `missingOutput` from the shared
+layers. RESOURCE equivalence is
 FALSE under the C# policy, which Lean does not model — `[1, 2]**` materializes 6 items and
 `([1, 2]*)*` 8, so under `MaxMaterializedItems = 6` the stacked spelling succeeds and the grouped
 one fails (`CaptureSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
-The qualified value/error theorem is a refinement of whole evaluations — statable since R7's total
-core, proved by no theorem — and remains open (Q-66 item 4).
 -/
 
 /-! ### Shallow slot combination is ordinary capture on canonical slots -/

@@ -520,7 +520,8 @@ theorem openSupplySpread_eq_items : ∀ (n : Nat) (v : Result),
     layer law (`grouped_spread_layer_is_reopen`). It is about the total helpers; that the
     evaluator routes `A**` and `(A*)*` through them, and evaluates `A` once, is
     `EvaluatorInstallation.spread_installs`, `capture_arm` and `rows_step` (run on whole programs
-    by CoreTests `RepeatedSpread`). It says nothing about resources: C#'s
+    by CoreTests `RepeatedSpread`), and that the two whole evaluations agree is
+    `RepeatedSpreadProduction.lean`. It says nothing about resources: C#'s
     grouped spelling reserves its inner supply a second time
     (`CaptureSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).
     `(V)*` — one star over a grouped VALUE — is a different spelling (`openSupplySpread 0`). -/

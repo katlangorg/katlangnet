@@ -3276,3 +3276,21 @@ Over `main` @ `7e54444b`. Lean and C# implement the owner's [decision](decision-
 **Counts.** Q: 84 IDs, from 79 to 80 resolved, 1 superseded, 0 partially resolved, from 4 to 3 needing a decision (Q-66, Q-70 and Q-76), none before release. PV and X are unchanged and were not recounted.
 
 Earlier entries name the removed forms on their dates and are unchanged, apart from dated pointers in the lineages and the issue ledger.
+
+## Repeated spread over whole evaluations — Q-66 item 4, proved 2026-12-17
+
+Proofs, guards and records over `main` @ `9cb1eb2f`. The owner chose Option B for [Q-66](open-questions.md#can-wait) on 2026-12-17: prove the three outstanding correspondences one after another, in the order repeated spread, callback evaluation, binding results. This entry records the first. No language rule, evaluator definition, diagnostic, C# code or generated file changed.
+
+[SUP-04](constitution.md#law-sup-04) says that `E**` means `(E*)*`. Until now Lean proved that for the operation on a value and installed it in each evaluator body. The new [module](../../lean/KatLangArityLaws/RepeatedSpreadProduction.lean) proves it for whole evaluations, and [ledger row E-41](../design/formal-correspondence-ledger.md#evaluator-and-heap) holds the exact statements.
+
+- **Expressions.** From every entry state and for every operand expression, both spellings end in the same state. They give the same value and emitted count, or the same semantic error, or neither completes. No premise about canonical values or reachable states is needed.
+- **Supplies.** The same holds for a spread slot of an argument or selector supply and for a whole supply with such slots among others. The cells, their written sources and the state are the same.
+- **One execution.** Both runs evaluate the operand through one shared computation and differ only in how a failure of that part is framed.
+- **Limits.** Error structures can differ. The grouped spelling adds a frame only for a `missingOutput` from the shared layers. A failure during the last opening is unchanged. The resource charges of C# can differ too, as `CaptureSpreadReviewTests` shows with 6 and 8 materialized items.
+- **What is conditional.** The internal mark that tells an own missing output from a nested one is identical too, unless the shared part fails with a raw own missing output. Lean excludes that for every operand except an inline algorithm block, and for the positions of a known list. A pending list that stores such an error as a verdict can cause it, and a guard runs a hand-made state with one. That no reachable run does has no proof, and no other result depends on it. The public error category is the same in every case.
+
+The scope notes in [CoreArityAlgebra.md](../../lean/CoreArityAlgebra.md) and in the Lean modules that said no such theorem exists now name it.
+
+**Counts.** Q-66 stays open for callback evaluation and binding results, so every Q, PV and X total is unchanged.
+
+Earlier entries of this log, the lineages and the dated notes of the Q-66 row call the expression level open on their dates and are unchanged.

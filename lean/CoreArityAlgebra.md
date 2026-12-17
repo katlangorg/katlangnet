@@ -346,8 +346,13 @@ CallReference S2 the evaluator opens through the checked `openSpreadItems`, whic
 is these helpers wherever no opening exposes an argument view
 (`openSpreadItems_eq_reopen`), and the stacked star is the grouped recapture for
 the checked opening as well, view refusal included
-(`stacked_star_is_grouped_recapture`). The equation `value** ≡ (value*)*` over
-evaluation itself has no theorem (Q-66), and it can hold for values and errors
+(`stacked_star_is_grouped_recapture`). Over evaluation itself, `value**` and
+`(value*)*` agree at production for every operand expression and entry state:
+the same final state, and the same value and count, the same semantic error, or
+neither completes (`KatLangArityLaws/RepeatedSpreadProduction.lean`,
+`repeated_spread_expression`; `repeated_spread_supply` and
+`repeated_spread_formation` for argument supplies). That is a theorem about the
+authoritative model, not about this algebra. It covers values, errors and states
 only: C#'s grouped spelling materializes more items, so a resource limit can
 separate them
 (`CaptureSpreadReviewTests.StackedAndGroupedSpreadAgreeInValueButCanDifferUnderAResourceLimit`).

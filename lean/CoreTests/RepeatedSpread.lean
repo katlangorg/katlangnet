@@ -15,8 +15,10 @@ the grouped layer through the capture arm's `countedTopLevelValues` / `combineOu
 of the checked opening `openSpreadItems (layers - 1) value` (CallReference S2), which is
 `reopenSpreadLayers (layers - 1) value.spreadItems` when no opening at any layer exposes an
 argument view (`openSpreadItems_eq_reopen`; no operand value below contains one), and a written
-capture combines its spread row's recovered slots shallowly. These guards run that routing on whole
-programs, where the body equations say nothing about the values an operand evaluates to:
+capture combines its spread row's recovered slots shallowly. That the two spellings agree as whole
+evaluations, whatever the operand, state and outcome, is `KatLangArityLaws/RepeatedSpreadProduction.lean`.
+These guards run that routing on whole programs, where neither the body equations nor the agreement say
+anything about the values an operand evaluates to:
 
 1. for every mixed spelling with one to three written stars (`A*`, `A**`, `(A*)*`, `A***`,
    `(A**)*`, `(A*)**`, `((A*)*)*`), every adversarial operand value, and every way of writing the
@@ -34,7 +36,11 @@ programs, where the body equations say nothing about the values an operand evalu
 5. hand-written group shapes: beside a second row, a lone structured item a spread supplies stays
    whole, a lone spread-supplied `()` stays an item, a stacked spread opens one boundary per star,
    and a written `()` row is an item too;
-6. a spread row of a group evaluates its operand once, under every spelling.
+6. a spread row of a group evaluates its operand once, under every spelling;
+7. the four source rows of the repeated-spread law (SUP-04), as one program, and four more operands in
+   both spellings: a list whose items call `tick()` with a later `tick()`, a filtered list, an operand
+   without output and a list that holds one. Each is the tree of a written program, run through the
+   public runner.
 
 C# twins: `StarSyntaxTests` (`RepeatedSpread_*`), `ListValueTests.StackedSpread_*` (1–4);
 `EmptySequenceItemTests` and the `special__seqSpread*` explorer cases (5–6).
@@ -221,5 +227,51 @@ def groupSpreadRowEvaluatesItsOperandOnce : Bool :=
       contextsOpened value [.capture [spell call, spell call, n 3]] == some 2
 
 #guard groupSpreadRowEvaluatesItsOperandOnce
+
+/-- 7. The written program
+```
+Coll(*xs) = xs
+Coll([[7]]*)
+Coll([[7]]**)
+Coll(([[7]]*)*)
+Coll([[1, 2], [3, 4]]**)
+```
+whose rows are `[[7]]`, `[7]`, `[7]` and `[[1, 2], [3, 4]]`. -/
+def sourceRows : Expr :=
+  let coll (slot : Expr) : Expr := .call (resolve "Coll") [slot]
+  let sevens := lit [lit [n 7]]
+  .algorithmExpr (algPrivate [] [] [("Coll", collAlg)]
+    [coll (.sequenceSpread sevens), coll (stacked2 sevens), coll (grouped2 sevens),
+     coll (stacked2 (lit [lit [n 1, n 2], lit [n 3, n 4]]))])
+
+#guard evaluatesToResult sourceRows
+  (.sequenceValue [.listValue [atomList [7]], atomList [7], atomList [7],
+    .listValue [atomList [1, 2], atomList [3, 4]]])
+
+/-- The program `Coll(*xs) = xs`, `Odd(i) = i mod 2 == 1`, `Nothing = { }`, then `Coll(operand**)` or
+`Coll((operand*)*)`, then `tick()`. -/
+def observed (operand : Expr) (spell : Expr -> Expr) : EvalOutcome Result :=
+  runResult (.algorithmExpr (algPrivate [] []
+    [("Coll", collAlg), ("Odd", alg ["i"] [] [] [.compare .eq (.binary .mod (param "i") (n 2)) (n 1)]),
+     ("Nothing", alg [] [] [] [])]
+    [.call (resolve "Coll") [spell operand], .call (resolve "tick") []]))
+
+/-- Both spellings read each item once, so the later `tick()` is the third call after two items and the
+first after a filtered list. -/
+def bothSpellingsAreObservedAlike : Bool :=
+  let ticking := lit [.call (resolve "tick") [], .call (resolve "tick") []]
+  let filtered := Expr.call (resolve "filter") [lit [n 1, n 2, n 3], resolve "Odd"]
+  [stacked2, grouped2].all fun spell =>
+    (observed ticking spell).toOption == some (.sequenceValue [atomList [1, 2], .atom 3]) &&
+    (observed filtered spell).toOption == some (.sequenceValue [atomList [1, 3], .atom 1]) &&
+    -- The operand's OWN missing output, and the nested one of a list item, keep their two categories.
+    (match observed (resolve "Nothing") spell with
+      | .error err => innermostIsSpreadMissingOutput err
+      | _ => false) &&
+    (match observed (lit [resolve "Nothing"]) spell with
+      | .error err => innermostIsMissingOutput err
+      | _ => false)
+
+#guard bothSpellingsAreObservedAlike
 
 end KatLangTests.RepeatedSpread

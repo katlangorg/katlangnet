@@ -1717,8 +1717,8 @@ the grouped spelling's capture layer proved to be the stacked step
 (`grouped_spread_layer_is_reopen`, through `combineOutputSlots`); the routing
 of the evaluator through those helpers is proved per route
 (`EvaluatorInstallation.spread_installs`, `capture_arm`, `rows_step`) and run on
-whole programs by CoreTests `RepeatedSpread`. No `Expr`-level theorem — `E** ≡ (E*)*` over
-evaluation itself — exists (Q-66).
+whole programs by CoreTests `RepeatedSpread`. The `Expr`-level agreement of `E**` and `(E*)*` over
+evaluation itself is `KatLangArityLaws/RepeatedSpreadProduction.lean`, not a theorem of this algebra.
 
 The theorems below prove the exact behavior of that composition:
 

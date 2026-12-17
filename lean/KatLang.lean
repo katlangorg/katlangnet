@@ -5764,8 +5764,8 @@ def peelSequenceSpreadLayers : Expr -> Nat -> Expr × Nat
     spread's slots — computes exactly this step (`grouped_spread_layer_is_reopen`), so once the
     operand is evaluated `A**` and `(A*)*` perform the same value operation (the total evaluator
     core routes both spellings so — a kernel term of `EvalBody.evalSequenceSpreadOperandValue` /
-    `EvalBody.evalCounted` since R7, guard-checked by CoreTests `RepeatedSpread`; no theorem states
-    the two production routes equal, and their C# RESOURCE charges differ). `evalSequenceSpreadCounted` applies it through the checked
+    `EvalBody.evalCounted` since R7, guard-checked by CoreTests `RepeatedSpread`; that the two production
+    routes agree is `KatLangArityLaws/RepeatedSpreadProduction.lean`, and their C# RESOURCE charges differ). `evalSequenceSpreadCounted` applies it through the checked
     `openSpreadItems`, which is `reopenSpreadLayers` wherever no opening exposes an argument view
     (`openSpreadItems_eq_reopen`).
     C#: the layer loop `Evaluator.OpenSpreadLayers` (of `EvalSequenceSpreadCounted` and its async
