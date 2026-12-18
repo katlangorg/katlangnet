@@ -36,7 +36,7 @@ THE INVARIANT is `Framed base plan`: `Frame base plan` and `PlanCallees`, nothin
    `Framed base plan` exactly when it ends with the plan cell unrecorded (`framed_iff_unrecorded`,
    `keeps_framed_production`, `keeps_framed_fuel`). Preservation of the invariant is preservation of
    `Unrecorded plan`.
-4. **PER BODY** (§ 5): the 66 requests of `CalleeRecords.RecordFree` keep every heap predicate closed under
+4. **PER BODY** (§ 5): the 67 requests of `CalleeRecords.RecordFree` keep every heap predicate closed under
    callee-less pushes and frame writes whenever their recursive answers do (`keeps_of_recordFree`), in
    `PlanConservativity.Keeps`' own form; in particular they keep `Framed base plan`
    (`framed_bodyKeepsAt`). Both calls of a collection builtin, the binder and the consumer, are among them
@@ -44,7 +44,7 @@ THE INVARIANT is `Framed base plan`: `Frame base plan` and `PlanCallees`, nothin
    `bodyKeeps_framed_iff` reduces `BodyKeeps` to the remaining bodies in that domain. The collection
    fragments of the insertion obligation hold at the invariant with their
    state premises discharged (`collection_bodyInsertedAt_framed`, `bind_bodyInsertedAt_born_framed`).
-5. **THE OTHER 14 BODIES** reach `NeedPlan.calleeCell` in their own code. In relational form the intrinsic
+5. **THE OTHER 13 BODIES** reach `NeedPlan.calleeCell` in their own code. In relational form the intrinsic
    records at the plan its receiver VALUE names and the VALUE demand at its own cell
    (`algorithmOfValue_unrecorded`, `demandNeedRecursive_unrecorded`); the remaining target is the plan a
    receiver VALUE or a loop adapter names. An answer can return such a reference while preserving every state predicate.
@@ -530,7 +530,7 @@ theorem run_stay (rec : EvalRec) {α : Type} :
       exact run_stay rec _ h
 
 /-- **A RECORD-FREE BODY KEEPS EVERY FRAME-CLOSED HEAP PREDICATE** whenever its recursive answers keep it, in
-    `PlanConservativity.Keeps`' own form: the per-body keeping obligation `BodyKeeps` at one of the 66 requests
+    `PlanConservativity.Keeps`' own form: the per-body keeping obligation `BodyKeeps` at one of the 67 requests
     of `RecordFree`, for recursive answers that keep the predicate on every call. -/
 theorem keeps_of_recordFree (PH : Array NeedCell → Prop) [FrameClosed PH] (rec : EvalRec)
     (hrec : ∀ c, Keeps (fun s => PH s.needs) (rec c)) (c : EvalCall) (hc : RecordFree c) :
@@ -571,9 +571,9 @@ instance (base plan : Nat) : FrameClosed (FramedH base plan) where
     framed_of_recorded (W := fun _ => False) (s := { needs := h }) (t := { needs := h.modify a g }) hs
       (RecHeapKept.frame _ _ a g hsusp hcal) (fun x => x)
 
-/-- **THE 66 RECORD-FREE BODIES KEEP THE INVARIANT** whenever their recursive answers do: the per-body keeping
+/-- **THE 67 RECORD-FREE BODIES KEEP THE INVARIANT** whenever their recursive answers do: the per-body keeping
     obligation of `Framed base plan` at every request of `RecordFree`. The premise speaks of the recursive
-    answers on every call; it is not discharged for the 14 other requests, so this is no whole-run
+    answers on every call; it is not discharged for the 13 other requests, so this is no whole-run
     statement. -/
 theorem framed_bodyKeepsAt (base plan : Nat) (rec : EvalRec) (hrec : ∀ c, Keeps (Framed base plan) (rec c))
     (c : EvalCall) (hc : RecordFree c) : Keeps (Framed base plan) (evalStep rec c) := by

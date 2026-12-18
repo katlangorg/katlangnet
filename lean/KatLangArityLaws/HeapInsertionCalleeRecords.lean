@@ -1276,7 +1276,7 @@ theorem EvalBody.resolveAliasStructure_disc (rec : EvalRec) (hrec : ∀ c, Disc 
     Disc R (EvalBody.resolveAliasStructure rec a ctx) := by
   unfold EvalBody.resolveAliasStructure; cr_tac
 
-theorem EvalBody.aliasOriginBinding?_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a, W a) (a : Algorithm) (ctx : EvalCtx) :
+theorem EvalBody.aliasOriginBinding?_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (a : Algorithm) (ctx : EvalCtx) :
     Disc R (EvalBody.aliasOriginBinding? rec a ctx) := by
   unfold EvalBody.aliasOriginBinding?; cr_tac
 
@@ -1664,7 +1664,7 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
   | aliasValue wired ctx env => exact EvalBody.aliasValue_disc rec hrec wired ctx env
   | resolveAliasChase followCarriers projectRuntime a ctx visited last => exact EvalBody.resolveAliasChase_disc rec hrec followCarriers projectRuntime a ctx visited last
   | resolveAliasStructure a ctx => exact EvalBody.resolveAliasStructure_disc rec hrec a ctx
-  | aliasOriginBinding? a ctx => exact EvalBody.aliasOriginBinding?_disc rec hrec hW a ctx
+  | aliasOriginBinding? a ctx => exact EvalBody.aliasOriginBinding?_disc rec hrec a ctx
   | resolveAliasTarget a ctx => exact EvalBody.resolveAliasTarget_disc rec hrec a ctx
   | resolveAliasValueTarget a ctx => exact EvalBody.resolveAliasValueTarget_disc rec hrec a ctx
   | lookupLexicalProperty a name ctx => exact EvalBody.lookupLexicalProperty_disc rec hrec a name ctx
@@ -1743,14 +1743,13 @@ theorem evalStep_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (hW : ∀ a
 
 /-! ## The requests whose body writes no callee record -/
 
-/-- **The requests whose own body reaches the callee record** (`NeedPlan.calleeCell`), 14 of the 80: the link
-    decoder's users (`linkValue`, `linkCallable`, `aliasOriginBinding?`), the `.Algorithm` intrinsic
+/-- **The requests whose own body reaches the callee record** (`NeedPlan.calleeCell`), 13 of the 80: the link
+    decoder's users (`linkValue`, `linkCallable`), the `.Algorithm` intrinsic
     (`algorithmOfValue`, `algorithmCalleeOf`), plan execution (`demandNeedRecursive`, `invokeCallReferenceValue`),
     the loop setup (`applyBuiltinCounted`), and the bodies that run the binder's VALUE channel, which is the VALUE
     demand shell itself (`evalNeedUserSupply`, `evalNeedFamilySupply`, `runNeedStepSlots`, `runNeedWhileRound`,
     `evalZeroArgumentDemandOutputCounted`, `evalZeroArgPropertyAccessCounted`). -/
 def recordsCallee : EvalCall → Bool
-  | .aliasOriginBinding? .. => true
   | .linkCallable .. => true
   | .demandNeedRecursive .. => true
   | .linkValue .. => true
@@ -1766,7 +1765,7 @@ def recordsCallee : EvalCall → Bool
   | .invokeCallReferenceValue .. => true
   | _ => false
 
-/-- The body of `c` performs no callee-record write of its own (66 of the 80 requests). -/
+/-- The body of `c` performs no callee-record write of its own (67 of the 80 requests). -/
 def RecordFree (c : EvalCall) : Prop := recordsCallee c = false
 
 instance (c : EvalCall) : Decidable (RecordFree c) := by unfold RecordFree; infer_instance
@@ -1782,7 +1781,7 @@ theorem evalStep_disc_of_recordFree (rec : EvalRec) (hrec : ∀ c, Disc R (rec c
   | aliasValue wired ctx env => exact EvalBody.aliasValue_disc rec hrec wired ctx env
   | resolveAliasChase followCarriers projectRuntime a ctx visited last => exact EvalBody.resolveAliasChase_disc rec hrec followCarriers projectRuntime a ctx visited last
   | resolveAliasStructure a ctx => exact EvalBody.resolveAliasStructure_disc rec hrec a ctx
-  | aliasOriginBinding? a ctx => exact Bool.noConfusion hc
+  | aliasOriginBinding? a ctx => exact EvalBody.aliasOriginBinding?_disc rec hrec a ctx
   | resolveAliasTarget a ctx => exact EvalBody.resolveAliasTarget_disc rec hrec a ctx
   | resolveAliasValueTarget a ctx => exact EvalBody.resolveAliasValueTarget_disc rec hrec a ctx
   | lookupLexicalProperty a name ctx => exact EvalBody.lookupLexicalProperty_disc rec hrec a name ctx

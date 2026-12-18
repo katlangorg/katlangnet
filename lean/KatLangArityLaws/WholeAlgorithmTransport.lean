@@ -42,7 +42,9 @@ bridge `production_completes_iff`).
 * **§4 VALUE and publication** (statement 4). The production VALUE terminal of every read is a
   NON-alias binding (`production_value_terminal_is_no_alias`), so no alias ever keys a zero-argument
   entry (OD-E); an alias's publication origin is its static chain's terminal binding
-  (`alias_origin_is_the_value_terminal`), a non-alias binding is its own
+  (`alias_origin_is_the_value_terminal`). A supplied reference keeps its caller, a carrier the
+  dispatch context (`written_alias_origin`), and a recorded runtime row goes directly to its
+  cell's written origin (`runtime_origin_reads_recorded_cell`). A non-alias binding is its own
   (`publication_binding_of_non_alias`); a callback or loop step through an alias never reaches the
   origin-bearing dispatch. Success-only outermost publication and non-replacement are the ONE
   publication law's (`PropertyInvocationLaws.owner_success_publishes`,
@@ -475,6 +477,36 @@ theorem alias_origin_is_the_value_terminal (rec : EvalRec) (a : Algorithm) (ctx 
   simp only [EvalBody.aliasOriginBinding?, EvalM.bind_runState]
   rw [evalAttempt_runState_of_complete _ s s' (.ok _) h]
   rfl
+
+/-- A supplied reference keeps the context of its projection through any dispatch. A carrier
+    keeps its structure until invocation. Both are wired at their written site. -/
+theorem written_alias_origin (rec : EvalRec) (caller dispatch : EvalCtx)
+    (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity)
+    (reference : Bool) :
+    EvalBody.writtenCalleeBinding? rec (.algorithmExpr (.alias p op pr target id reference)) caller dispatch =
+      rec.aliasOriginBinding? (wireToCaller caller (.alias p op pr target id reference))
+        (if reference then caller else dispatch) := by
+  cases reference <;> rfl
+
+/-- Once the value chase reaches a recorded runtime row, publication goes directly to the
+    written source reached by the retained callee edges. There is no intervening demand, route
+    classification or heap change between the chase and the final written lookup. -/
+theorem runtime_origin_reads_recorded_cell (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (s t : EvalState)
+    (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity)
+    (reference nested : Bool) (cell : Nat) (source : Expr) (caller : EvalCtx) (values : ValEnv)
+    (hchase : (rec.resolveAliasValueTarget a ctx).runState s =
+      (.ok (.runtime (.alias p op pr target id reference) nested), t))
+    (hnp : ∀ n, target ≠ .param n)
+    (hcell : lookupAliasCell (aliasBindingCellKey (.alias p op pr target id reference) ctx t) t.aliasCells = some cell)
+    (hsource : (t.needs[NeedPlan.originCalleeIn t.needs cell]?).map NeedCell.suspension =
+      some (.expression source caller values)) :
+    (EvalBody.aliasOriginBinding? rec a ctx).runState s =
+      (EvalBody.writtenCalleeBinding? rec source caller ctx).runState t := by
+  simp only [EvalBody.aliasOriginBinding?, EvalM.bind_runState]
+  rw [evalAttempt_runState_of_complete _ s t (.ok _) hchase]
+  simp only [EvalM.bind_runState, RuntimeAliasLaws.aliasBindingCell_recorded _ _ _ _ _ hnp hcell]
+  have hget : (get : EvalM EvalState).runState t = (.ok t, t) := rfl
+  simp only [EvalBody.cellCalleeBinding?, EvalM.bind_runState, hget, hsource]
 
 /-- A selected binding that is an alias publishes under its TARGET's origin… -/
 theorem publication_binding_of_alias (rec : EvalRec) (owner : Algorithm) (binding : PropDef)

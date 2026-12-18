@@ -3428,3 +3428,18 @@ The owner resolved [Q-70](open-questions.md#q-70) on 2026-12-18: GitHub Issues i
 The registry entry links the eight issues the row listed, with short descriptions and no status. It keeps the link to [VAR-06](constitution.md#law-var-06) for the implemented deconstruction warning and records once the suggestion that had no issue number. No law, code, test, proof, generated file or GitHub issue changed. The [earlier entry](#provable-deconstruction-count-mismatches--implemented-2026-12-17) that left Q-70 open after that warning was implemented is unchanged.
 
 The registry was recounted before and after the edit. Of 84 IDs, the resolved count rose from 81 to 82 and the open count fell from 1 (Q-70) to 0. Two remain superseded (Q-43 and Q-76) and none partially resolved. PV and X classifications are unchanged.
+
+## Supplied transparent references — 2026-12-18
+
+The owner approved [Option C](decision-lineages.md#supplied-transparent-references--2026-12-18-option-c) for the first item under *Found and unchanged* in the [inline-carrier review](#the-cell-of-an-inline-carrier-that-no-call-owns--implemented-2026-12-17). The earlier scope check and its observations stand as history. [FWD-03](constitution.md#law-fwd-03), [FWD-04](constitution.md#law-fwd-04) and [PROP-06](constitution.md#law-prop-06) now say how a supplied transparent reference retains its origin. Law titles, markers, the summary index and question counts are unchanged.
+
+At `d955db43` the host cases expected two binding cells. Projection resolved the transparent reference in the argument's caller. Publication looked up its origin in the consumer's call. With no activation in the declaring chain these contexts gave different keys. Lean decoded the link at the second cell and could run the receiver again. C# had no projected callee there and missed the target publication. The braced control projected the carrier itself and expected one run-owned cell.
+
+For `T = tick()`, `C(meta c) = if(tick() > 0, c, 0)` and `B({ C(T()).Algorithm })`, keep the parsed argument as the control. Replace just that argument with a fresh host transparent reference to the same target. Removing the braces in source would supply the link itself. The required outcomes in both engines for both kinds are now as follows.
+
+| Body of `B(f)` | Result | Ticks | Established entry |
+| --- | --- | --- | --- |
+| `f(), f` | `(2, 2)` | 2 | The call establishes `T = 2` |
+| `f, f()` | `(2, 3)` | 3 | The read establishes `T = 2` and the call leaves it intact |
+
+[RuntimeAliasGuards](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) and [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) pin one receiver and one cell for either argument, including through forwarding. Only the control has a run-wide cell. They also cover the entry after a call alone, member selection, separate owning calls, value-only targets and failure reuse. These are regression expectations. The [ledger](../design/formal-correspondence-ledger.md) distinguishes the local origin equations (E-4), key lifetime (E-20), activation proof (E-37) and record-writing sites (E-18.11) from whole-program evidence.

@@ -546,26 +546,81 @@ def inlineObservation (rows : List Expr) : Option (Result × Nat × Nat) :=
 #guard inlineObservation [callN "UseK4" [.num 5], callN "UseK4" [.num 5]]
   == some (.sequenceValue [twice42, twice42], 2, 2)
 
-/-- The host's transparent argument and the braced control differ only in alias kind.
-    T = tick(), C(meta c) = if(tick() > 0, c, 0), B(f) = f(), f (or the reverse). -/
-def hostOrder (reference callFirst : Bool) : Option (Result × Nat × Nat) :=
-  let rows : List Expr := if callFirst then [.call (.param "f") [], .param "f"] else [.param "f", .call (.param "f") []]
-  let receiver := callN "C" [callN "T" []]
-  let e := alg [] [] [
-    privateProp "T" (alg [] [] [] [tickCall]),
-    privateProp "C" (algWithParameters [{ name := "c", kind := .metaRef }] [] []
-      [callN "if" [.comparison tickCall [{ op := .gt, operand := .num 0 }], .param "c", .num 0]]),
-    privateProp "B" (alg ["f"] [] [] rows)]
-    [callN "B" [.algorithmExpr (.alias none [] [] (algorithm receiver) none reference)]]
+/-! ## Supplied transparent references (FWD-04, PROP-06, Option C, 2026-12-18) -/
+
+def receiverTest : Expr := .comparison tickCall [{ op := .gt, operand := .num 0 }]
+def hostCapture : PropDef := privateProp "C" (algWithParameters [{ name := "c", kind := .metaRef }] [] []
+  [callN "if" [receiverTest, .param "c", .num 0]])
+def hostArgument (reference : Bool) : Expr :=
+  .algorithmExpr (.alias none [] [] (algorithm (callN "C" [callN "T" []])) none reference)
+
+/-- T = tick(), C(meta c) = if(tick() > 0, c, 0), B(f) = f(), f (or the reverse).
+    The host's transparent argument and the braced control differ only in alias kind. -/
+def hostObservation (reference : Bool) (rows : List Expr) (forwarded : Bool := false) :
+    Option (Result × Nat × Nat) :=
+  let relay := if forwarded then [privateProp "Relay" (alg ["g"] [] [] [callN "B" [.param "g"]])] else []
+  let e := alg [] [] ([privateProp "T" (alg [] [] [] [tickCall]), hostCapture,
+    privateProp "B" (alg ["f"] [] [] rows)] ++ relay)
+    [callN (if forwarded then "Relay" else "B") [hostArgument reference]]
   match (runResultM (.algorithmExpr e)).runState {} with
-  | (.ok value, state) => some (value, state.aliasCells.length, state.tickCounter)
+  | (.ok value, state) => do
+      -- One test of C's condition, one link to the captured T and one publication, even
+      -- with no subsequent read. The final explicit call must leave that entry intact.
+      let [(key, cell)] := state.aliasCells | none
+      guard (key.carrier == !reference && cellsOf state.needs receiverTest == 1)
+      let callee := NeedPlan.originCalleeIn state.needs cell
+      let some (.expression (.resolve "T") _ _) := (state.needs[callee]?).map NeedCell.suspension | none
+      guard (entries4 state "T" == [(.atom 2, 1)] && state.zeroArgPropertyCache.length == 1 &&
+        state.activeZeroArgProperties.isEmpty)
+      some (value, state.aliasCells.length, state.tickCounter)
   | _ => none
 
--- The host reference retains Lean's results, which differ from C#'s (2, 3) in both orders.
-#guard hostOrder true true == some (.sequenceValue [.atom 3, .atom 3], 2, 3)
-#guard hostOrder true false == some (.sequenceValue [.atom 2, .atom 4], 2, 4)
+def hostOrder (reference callFirst : Bool) : Option (Result × Nat × Nat) :=
+  let invoke := Expr.call (.param "f") []
+  hostObservation reference (if callFirst then [invoke, .param "f"] else [.param "f", invoke])
+
+#guard hostOrder true true == some (.sequenceValue [.atom 2, .atom 2], 1, 2)
+#guard hostOrder true false == some (.sequenceValue [.atom 2, .atom 3], 1, 3)
 #guard hostOrder false true == some (.sequenceValue [.atom 2, .atom 2], 1, 2)
 #guard hostOrder false false == some (.sequenceValue [.atom 2, .atom 3], 1, 3)
+
+#guard [true, false].all fun reference =>
+  let invoke := Expr.call (.param "f") []
+  hostObservation reference [invoke] true == some (.atom 2, 1, 2) &&
+  hostObservation reference [invoke, .param "f", invoke, .param "f"] true ==
+    some (.sequenceValue [.atom 2, .atom 2, .atom 3, .atom 2], 1, 3) &&
+  hostObservation reference [.param "f", invoke, .param "f"] true ==
+    some (.sequenceValue [.atom 2, .atom 3, .atom 2], 1, 3)
+
+-- One written argument in two calls of Owner. Each T closes over its own n. The relay
+-- and the two uses in B keep the same target, even with a shadowing T in B.
+def owningCalls (reference : Bool) : Bool :=
+  let owner := alg ["n"] []
+    [privateLocalProp "T" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [add (.param "n") tickCall])]
+    [callN "Relay" [hostArgument reference]]
+  let e := alg [] [] [hostCapture, privateProp "Owner" owner,
+    privateProp "Relay" (alg ["g"] [] [] [callN "B" [.param "g"]]),
+    privateProp "B" (algPrivate ["f"] [] [("T", alg [] [] [] [.num 99])] [.call (.param "f") [], .param "f"])]
+    [callN "Owner" [.num 10], callN "Owner" [.num 20]]
+  let (result, state) := (runResultM (.algorithmExpr e)).runState {}
+  valueIs result (.sequenceValue [.sequenceValue [.atom 12, .atom 12], .sequenceValue [.atom 24, .atom 24]]) &&
+    state.tickCounter == 4 && cellsOf state.needs receiverTest == 2 && state.aliasCells.length == 2 &&
+    (entries4 state "T").length == 2
+
+#guard owningCalls true && owningCalls false
+
+-- The reference projects T's member. The carrier keeps its own namespace, so Tag is
+-- the lexical extension. Neither lookup gives the subsequent call a new receiver.
+def hostMember (reference : Bool) : Bool :=
+  let e := alg [] [] [hostCapture, privateProp "T" (alg [] [] [publicProp "Tag" (alg [] [] [] [.num 9])] [tickCall]),
+    privateProp "Tag" (alg ["o"] [] [] [.num 99]),
+    privateProp "B" (alg ["f"] [] [] [.dotCall (.param "f") "Tag" none, .call (.param "f") [], .param "f"])]
+    [callN "B" [hostArgument reference]]
+  let (result, state) := (runResultM (.algorithmExpr e)).runState {}
+  valueIs result (.sequenceValue [.atom (if reference then 9 else 99), .atom 2, .atom 2]) &&
+    state.tickCounter == 2 && cellsOf state.needs receiverTest == 1 && state.aliasCells.length == 1
+
+#guard hostMember true && hostMember false
 
 /-- A missing member on the collector is the value-only extension G(o) = tick().
     Invoke the same host declaration directly twice. Passing a value-only transparent reference
@@ -580,6 +635,17 @@ def viewOrder (reference callFirst invoked : Bool) : Option (Result × Nat × Na
 #guard [true, false].all fun reference => [true, false].all fun first => [true, false].all fun invoked =>
   viewOrder reference first invoked == some (.sequenceValue [.atom 1, .atom 1, .atom 1], 1, 1)
 
+-- A value-only reference has no callable when passed, even after its VALUE was read.
+def passedValueOnly (readFirst : Bool) : Bool :=
+  let arg := Expr.algorithmExpr (.alias none [] [] (.dotCall (.param "xs") "GV" none) none true)
+  let rows := (if readFirst then [Expr.param "f"] else []) ++ [.call (.param "f") []]
+  let (outcome, state) := publicationState4 [("GV", alg ["o"] [] [] [tickCall]), ("B", alg ["f"] [] [] rows),
+    ("CV", algWithParameters [{ name := "xs", kind := .collecting }] [] [] [callN "B" [arg]])] [callN "CV" []]
+  isNotAnAlgorithm outcome "param(f)" && state.tickCounter == (if readFirst then 1 else 0) &&
+    state.aliasCells.length == 1
+
+#guard passedValueOnly false && passedValueOnly true
+
 -- A failing receiver is demanded once and the projection failure is kept distinct from absence.
 def failingOrder (reference callFirst : Bool) : Bool :=
   let rows : List Expr := if callFirst then [.call (.param "f") [], .param "f"] else [.param "f", .call (.param "f") []]
@@ -589,7 +655,17 @@ def failingOrder (reference callFirst : Bool) : Bool :=
       .binary .div (.num 1) (.num 0), .param "n"]]),
     ("Check", alg ["f"] [] [] rows)]
     [callN "Check" [.algorithmExpr (.alias none [] [] (algorithm receiver) none reference)]]
-  isDivByZero outcome && state.tickCounter == 1 && state.aliasCells.length == 1
+  -- The program stops on its first error. Resume both channels at the retained cell.
+  match state.aliasCells with
+  | [(_, cell)] =>
+      let (projection, afterProjection) := (projectNeedCallable cell).runState state
+      let (value, afterRead) := (demandNeedRecursive cell).runState afterProjection
+      match projection, value with
+      | .error p, .error v =>
+          isDivByZero outcome && isDivByZero (.error p) && isDivByZero (.error v) &&
+            state.tickCounter == 1 && afterRead.tickCounter == 1 && afterRead.aliasCells.length == 1
+      | _, _ => false
+  | _ => false
 
 #guard [true, false].all fun reference => [true, false].all (failingOrder reference)
 

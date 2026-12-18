@@ -12115,13 +12115,12 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       AN INLINE FORWARDING CARRIER `{ R }` (PROP-06, owner decision of 2026-12-16, Option B) — an
       inline block the surface pass elaborated to an alias — names its TARGET's binding, exactly as
       a named carrier `B = { R }` does (`publicationBinding?`): giving a carrier a name changes no
-      observation of its target. The block is wired at its written position (`wireToCaller` in
-      `caller`, the very algorithm its cell projected, `projectNeedWritten`) and its origin is read
-      in `dispatch`, the context of the invocation (`aliasOriginBinding?`): the one its invocation
-      chase ran in (`evalSuppliedCallCounted`'s alias arm), so a runtime row reads the binding cell
-      that chase established and nothing is projected or evaluated again. The carrier owns no entry
-      and has no binding of its own. Every other written form — an ordinary anonymous block
-      included, which is no alias — names no property binding.
+      observation of its target. Wire either kind of alias at the written position. Read its
+      origin where the target was resolved (FWD-04, Option C, 2026-12-18). A supplied transparent
+      reference already projected its target in `caller` (`projectNeedWritten`). A structural
+      carrier projected itself, so its invocation chase ran in `dispatch` (`evalSuppliedCallCounted`).
+      On an unactivated chain those contexts can name different binding cells. An ordinary
+      anonymous calculation block names no property binding.
       C#: `Evaluator.WrittenCalleeBinding`. -/
   def EvalBody.writtenCalleeBinding? (rec : EvalRec) (callee : Expr) (caller dispatch : EvalCtx) :
       EvalM (Option (Algorithm × PropDef)) := do
@@ -12146,7 +12145,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             | _ => pure none
         | _ => pure none
     | .algorithmExpr (.alias parent opens props target id reference) =>
-        rec.aliasOriginBinding? (wireToCaller caller (.alias parent opens props target id reference)) dispatch
+        let wired := wireToCaller caller (.alias parent opens props target id reference)
+        if reference then rec.aliasOriginBinding? wired caller else rec.aliasOriginBinding? wired dispatch
     | _ => pure none
 
   /-- CACHE-PUB-1: the property binding a supplied callee CELL names: its written source in its own
@@ -12175,17 +12175,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         match alias with
         | .alias _ _ _ target _ _ =>
             let cell <- aliasBindingCell alias target ctx
-            match ((← get).needs[cell]?).map NeedCell.suspension with
-            | some (.expression source caller _) =>
-                match linkEdge? source with
-                | some (receiver, _) =>
-                    if <- rec.algorithmIntrinsicRoute receiver caller then
-                      match <- evalAttempt (NeedLink.decodeCallee rec.planRoute.classify rec.demandNeedRecursive cell) with
-                      | .ok callee => EvalBody.cellCalleeBinding? rec callee ctx
-                      | .error _ => pure none
-                    else EvalBody.cellCalleeBinding? rec cell ctx
-                | none => EvalBody.cellCalleeBinding? rec cell ctx
-            | _ => EvalBody.cellCalleeBinding? rec cell ctx
+            -- Follow only recorded links (NeedPlan.originCalleeIn). Decoding again would
+            -- issue another receiver demand and could establish a new plan during publication.
+            EvalBody.cellCalleeBinding? rec cell ctx
         | _ => pure none
     | _ => pure none
 

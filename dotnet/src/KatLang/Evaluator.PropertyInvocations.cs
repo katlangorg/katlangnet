@@ -148,12 +148,12 @@ public static partial class Evaluator
     /// <para>AN INLINE FORWARDING CARRIER <c>{ R }</c> (PROP-06, owner decision of 2026-12-16, Option B) —
     /// an inline block that elaboration made an alias — names its TARGET's binding, exactly as the named
     /// carrier <c>B = { R }</c> does: giving a carrier a name changes no observation of its target. The
-    /// block is wired at its written position (<see cref="WireToCaller"/> in <paramref name="caller"/>,
-    /// the very algorithm its cell projected), and its origin is read in <paramref name="dispatch"/>, the
-    /// context of the invocation (<see cref="AliasOriginBinding"/>): the one its invocation chase ran in,
-    /// so a runtime row reads the binding cell that chase established and nothing is projected or
-    /// evaluated again. The carrier owns no entry and has no binding of its own, and an ordinary
-    /// anonymous block, which is no alias, names nothing.</para>
+    /// block is wired at its written position. Read the origin where the target was resolved (FWD-04,
+    /// Option C, 2026-12-18). A supplied transparent reference projected its target in
+    /// <paramref name="caller"/> (<see cref="ProjectThroughAlias"/>). A structural carrier projected
+    /// itself and forwarded only at invocation in <paramref name="dispatch"/>. On an unactivated
+    /// chain those contexts can name different binding cells. An ordinary anonymous calculation
+    /// block names nothing.</para>
     /// Lean: <c>writtenCalleeBinding?</c> and the parameter arm of <c>originBinding?</c>.
     /// </summary>
     private static PropertyCallBinding? WrittenCalleeBinding(Expr written, EvalCtx caller, in EvalCtx dispatch, bool throughParameter, Algorithm callee)
@@ -161,7 +161,8 @@ public static partial class Evaluator
         switch (written)
         {
             case Expr.AlgorithmExpr { Algorithm: Algorithm.Alias inline }:
-                return AliasOriginBinding((Algorithm.Alias)WireToCaller(caller, inline), dispatch, callee);
+                return AliasOriginBinding((Algorithm.Alias)WireToCaller(caller, inline),
+                    inline.IsReference ? caller : dispatch, callee);
             case Expr.Resolve(var name):
             {
                 if (caller.CallStack.Count == 0) return null;

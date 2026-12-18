@@ -272,6 +272,12 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
     [InlineData(true, "Call(f), f, f()")]
     public async Task AFailingReceiversFailure_IsKept_ForEveryLaterUse(bool asynchronous, string uses)
     {
+        await CheckFailureReuseAsync(asynchronous, uses, reference: false);
+        await CheckFailureReuseAsync(asynchronous, uses, reference: true);
+    }
+
+    private static async Task CheckFailureReuseAsync(bool asynchronous, string uses, bool reference)
+    {
         var receivers = new List<string>();
         NeedCell?[] demands = [];
         Result Trace(IReadOnlyList<Result> args)
@@ -289,10 +295,9 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         {
             ["Hold"] = cells => { demands = [.. cells]; return new Result.Atom(0); },
         });
-        var parsed = Parser.Parse(
+        var parsed = await SourceProvenance.ParseValidAsync(
             Failing + "Use(f) = Hold(" + uses + ")\nUse({ Fail(5).Algorithm })", new RunOptions { HostOperations = operations });
-        Assert.False(parsed.HasErrors, string.Join(" | ", parsed.Diagnostics.Select(static d => d.Message)));
-        var program = new Expr.AlgorithmExpr(parsed.Root);
+        var program = new Expr.AlgorithmExpr(WithArgumentKind(parsed.Root, reference));
 
         EvaluationBudget budget;
         using (InvocationPlanTestSeam.Activate(seam))
@@ -318,7 +323,7 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         Assert.IsType<EvalError.DivByZero>(failures[0]);
         Assert.Equal(["5"], receivers);
         Assert.Equal(1, budget.AliasBindingCells.AddedCount);
-        Assert.Single(budget.AliasBindingCells.RunWideValues);
+        Assert.Equal(reference ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
     }
 
     private static EvalError Innermost(EvalError error)
@@ -348,26 +353,149 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
 
     private const string HostPrefix = "T = tick()\nC(meta c) = if(tick() > 0, c, 0)\n";
 
-    // For the transparent reference the pre-change C# results differ from Lean's (3, 3) and (2, 4).
-    // Only the structural control shares its receiver across the two reader contexts.
+    // Both reach the same T. Only the braced argument has a run-wide cell (FWD-04, Option C).
     [Theory]
-    [InlineData(true, "f(), f", "S[2, 3]", 3)]
-    [InlineData(true, "f, f()", "S[2, 3]", 3)]
-    [InlineData(false, "f(), f", "S[2, 2]", 2)]
-    [InlineData(false, "f, f()", "S[2, 3]", 3)]
+    [InlineData("f(), f", "S[2, 2]", 2)]
+    [InlineData("f, f()", "S[2, 3]", 3)]
+    [InlineData("f()", "2", 2)]
+    [InlineData("f(), f, f(), f", "S[2, 2, 3, 2]", 3)]
+    [InlineData("f, f(), f", "S[2, 3, 2]", 3)]
     public async Task HostReferenceAndBracedControl_KeepTheirOwnLifetimes(
-        bool reference, string uses, string expected, int ticks)
+        string uses, string expected, int ticks)
     {
-        var root = SourceProvenance.ParseValid(HostPrefix + $"B(f) = {uses}\nB({{ C(T()).Algorithm }})").Root;
-        var program = new Expr.AlgorithmExpr(WithArgumentKind(root, reference));
+        foreach (var forwarded in new[] { false, true })
+        {
+            var call = forwarded ? "Relay(g) = B(g)\nRelay({ C(T()).Algorithm })" : "B({ C(T()).Algorithm })";
+            var root = SourceProvenance.ParseValid(HostPrefix + $"B(f) = {uses}\n{call}").Root;
+            foreach (var reference in new[] { false, true })
+            foreach (var asyncRoute in new[] { false, true })
+            {
+                var owner = WithArgumentKind(root, reference);
+                var program = new Expr.AlgorithmExpr(owner);
+                var sink = new RootPropertyObservationSink(owner);
+                var sync = new RunScopedZeroArgPropertyResultCache(sink);
+                var twin = new RunScopedAsyncZeroArgPropertyResultCache(sink);
+                var (result, budget) = asyncRoute
+                    ? await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: twin)
+                    : Evaluator.RunCountedObserved(program, zeroArgPropertyResultCache: sync);
+                Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+                Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+                Assert.Equal(ticks, budget.TickCount);
+                Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+                Assert.Equal(reference ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+
+                // In the call-only case no read can have populated T. In the read-first case
+                // the later fresh invocation must leave the original publication intact.
+                var published = Assert.Single(sink.Complete());
+                Assert.Equal("T", published.Name);
+                Assert.Equal(new Result.Atom(2), published.Value);
+                Assert.Equal(1, published.EmittedCount);
+                Assert.Equal(1, asyncRoute ? twin.PublishedCount : sync.GetSnapshot().Stores);
+                if (!asyncRoute)
+                    Assert.Equal(uses.StartsWith("f()", StringComparison.Ordinal) ? 1 : 0,
+                        sync.GetSnapshot().GetAccessKind(ZeroArgPropertyAccessKind.Invocation).Stores);
+            }
+        }
+    }
+
+    // Trace C independently of the fresh calls of T. Only a transparent reference projects
+    // T's Tag. A structural carrier has no Tag, so its read goes to the lexical extension.
+    [Theory]
+    [InlineData(true, "S[9, 1, 1]")]
+    [InlineData(false, "S[99, 1, 1]")]
+    public async Task MemberSelectionAndInvocation_ShareOneReceiver(bool reference, string expected)
+    {
+        const string source = """
+            T = {
+              public Tag = 9
+              tick()
+            }
+            Tag(o) = 99
+            C(meta c) = if(trace(7) > 0, c, 0)
+            B(f) = f.Tag, f(), f
+            B({ C(T()).Algorithm })
+            """;
+        foreach (var asyncRoute in new[] { false, true })
+        {
+            var receivers = new List<Result>();
+            Result Trace(IReadOnlyList<Result> args)
+            {
+                receivers.Add(args[0]);
+                return args[0];
+            }
+            var operations = HostOperations.Create(asyncRoute
+                ? HostOperation.CreateAsync("trace", async (args, _) => { await Task.Yield(); return Trace(args); }, "x")
+                : HostOperation.Create("trace", (args, _) => Trace(args), "x"));
+            var parsed = await SourceProvenance.ParseValidAsync(source, new RunOptions { HostOperations = operations });
+            var program = new Expr.AlgorithmExpr(WithArgumentKind(parsed.Root, reference));
+            var (result, budget) = asyncRoute
+                ? await Evaluator.RunCountedObservedAsync(
+                    program, zeroArgPropertyResultCache: new RunScopedAsyncZeroArgPropertyResultCache(), hostOperations: operations)
+                : Evaluator.RunCountedObserved(program, hostOperations: operations);
+            Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+            Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal(new Result.Atom(7), Assert.Single(receivers));
+            Assert.Equal(1, budget.TickCount);
+            Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+        }
+    }
+
+    private static Expr WithNestedArgumentKind(string source, string ownerName, bool reference)
+    {
+        var root = SourceProvenance.ParseValid(source).Root;
+        var property = root.Properties.Single(p => p.Name == ownerName);
+        var owner = WithArgumentKind(Assert.IsType<Algorithm.User>(property.Value), reference);
+        return new Expr.AlgorithmExpr(root with
+        {
+            Properties = [.. root.Properties.Select(p => p.Name == ownerName ? p with { Value = owner } : p)],
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ForwardedCalls_KeepEachOwnersTargetAndIgnoreTheConsumersT(bool reference)
+    {
+        const string source = """
+            C(meta c) = if(tick() > 0, c, 0)
+            B(f) = {
+              T = 99
+              f(), f
+            }
+            Relay(g) = B(g)
+            Owner(n) = {
+              T = n + tick()
+              Relay({ C(T()).Algorithm })
+            }
+            Owner(10), Owner(20)
+            """;
+        var program = WithNestedArgumentKind(source, "Owner", reference);
         foreach (var asyncRoute in new[] { false, true })
         {
             var (result, budget) = await ObserveAsync(program, asyncRoute);
             Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
-            Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal("S[S[12, 12], S[24, 24]]", SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal(4, budget.TickCount);
+            Assert.Equal(2, budget.AliasBindingCells.AddedCount);
+            Assert.Empty(budget.AliasBindingCells.RunWideValues);
+        }
+    }
+
+    [Theory]
+    [InlineData("f()", 0)]
+    [InlineData("f, f()", 1)]
+    public async Task PassedValueOnlyReference_HasNoCallableEvenAfterARead(string uses, int ticks)
+    {
+        var program = WithNestedArgumentKind(
+            $"G(o) = tick()\nB(f) = {uses}\nOuter(*xs) = B({{ xs.G }})\nOuter()", "Outer", reference: true);
+        foreach (var asyncRoute in new[] { false, true })
+        {
+            var (result, budget) = await ObserveAsync(program, asyncRoute);
+            Assert.True(result.IsError);
+            Assert.IsType<EvalError.NotAnAlgorithm>(Innermost(result.Error));
             Assert.Equal(ticks, budget.TickCount);
-            Assert.Equal(reference ? 2 : 1, budget.AliasBindingCells.AddedCount);
-            Assert.Equal(reference ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+            Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+            Assert.Empty(budget.AliasBindingCells.RunWideValues);
         }
     }
 

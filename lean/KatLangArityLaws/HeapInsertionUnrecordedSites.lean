@@ -8,8 +8,8 @@ open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.AlgorithmProjectionL
 # E-18.11: the value-level `Unrecorded` obligation at the decode sites (December 2026)
 
 `HeapInsertionCalleeRecords.lean` proves that every evaluator body keeps a heap relation `R` whenever its
-recursive answers do, given a permission `W` at EVERY address (`evalStep_disc`). The 66 record-free
-bodies need no permission. The 14 recording bodies reach `NeedPlan.calleeCell` — or, at a loop setup that
+recursive answers do, given a permission `W` at EVERY address (`evalStep_disc`). The 67 record-free
+bodies need no permission. The 13 recording bodies reach `NeedPlan.calleeCell` — or, at a loop setup that
 records no route (owner decision C2-1, 2026-12-10), `NeedPlan.deferredCalleeCell` through
 `NeedPlan.loopCalleeCell` and `NeedPlan.loopViewCells` — the only writers of a callee record, at addresses
 taken from two kinds of source:
@@ -22,7 +22,7 @@ taken from two kinds of source:
   `runNeedWhileRound`, `evalZeroArgumentDemandOutputCounted`, the property-access calculation);
 * **a decoded call reference.** `decodeCallRef` turns a VALUE `.callRef p` into the plan `p`, then
   `calleeCell` records at `p`. These are the decode sites of the brief:
-  - `NeedLink.decodeCallee` (`linkValue`, `linkCallable`, `aliasOriginBinding?`): the link's receiver
+  - `NeedLink.decodeCallee` (`linkValue`, `linkCallable`): the link's receiver
     cell's VALUE, read by `demandNeedRecursive`;
   - `EvalBody.plannedLinkCallable` (the production route's `project`, reached from every plan
     execution on the `.algorithm` route): `plannedReceiverValue`, which is a `demandNeedRecursive`
@@ -458,11 +458,6 @@ theorem EvalBody.bindUserHead_safe (patterns : List NeedPattern) (cells : List N
   unfold EvalBody.bindUserHead; ur_tac
 
 omit vac hse hsr in
-theorem EvalBody.aliasOriginBinding?_safe (a : Algorithm) (ctx : EvalCtx) :
-    Disc R (EvalBody.aliasOriginBinding? rec a ctx) := by
-  unfold EvalBody.aliasOriginBinding?; ur_tac
-
-omit vac hse hsr in
 theorem EvalBody.linkCallable_safe (address : Nat) :
     Disc R (EvalBody.linkCallable rec address) := by
   unfold EvalBody.linkCallable; ur_tac
@@ -535,8 +530,8 @@ def decodedArg? : EvalCall → Option Result
 include vac in
 /-- **EVERY EVALUATOR BODY, WITH NO PERMISSION AT ANY GIVEN ADDRESS.** It keeps the relation whenever its
     recursive answers do, the answers of `demandNeedRecursive`, `evalCounted` and `referenceReceiverValue`
-    name only permitted plans, and so does the argument it decodes. The 66 record-free bodies need none of
-    this (`evalStep_disc_of_recordFree`); the 14 recording bodies are § 2–3. -/
+    name only permitted plans, and so does the argument it decodes. The 67 record-free bodies need none of
+    this (`evalStep_disc_of_recordFree`); the 13 recording bodies are § 2–3. -/
 theorem evalStep_safe (rec : EvalRec) (hrec : ∀ c, Disc R (rec c))
     (hsd : ∀ a, ValSafe W Prod.fst (rec (.demandNeedRecursive a)))
     (hse : ∀ e ctx env, ValSafe W Prod.fst (rec (.evalCounted e ctx env)))
@@ -545,7 +540,6 @@ theorem evalStep_safe (rec : EvalRec) (hrec : ∀ c, Disc R (rec c))
   by_cases hfree : RecordFree c
   · exact evalStep_disc_of_recordFree rec hrec c hfree
   · cases c with
-    | aliasOriginBinding? a ctx => exact EvalBody.aliasOriginBinding?_safe rec hrec hsd a ctx
     | linkCallable address => exact EvalBody.linkCallable_safe rec hrec hsd address
     | demandNeedRecursive address => exact EvalBody.demandNeedRecursive_safe rec hrec hsd hse hsr address
     | linkValue address => exact EvalBody.linkValue_safe rec hrec hsd address

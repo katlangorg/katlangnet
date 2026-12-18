@@ -16993,3 +16993,9 @@ The decision completes the property lifetime of an alias's cell (owner decision 
 ## Q-66 — stronger formal links, owner decision of 2026-12-17 (recorded 2026-12-18)
 
 The owner [accepted Option B](constitution-review-log.md#stronger-formal-links--q-66-resolved-by-owner-decision-of-2026-12-17-recorded-2026-12-18) for [Q-66](open-questions.md#q-66) within the limits stated for each result in the [six-item evidence table](constitution-review-log.md#binding-results--q-66-item-1-proved-2026-12-17). The decision excludes universal evaluator equivalence and formal verification of C#.
+
+## Supplied transparent references — 2026-12-18 (Option C)
+
+The owner approved retaining the association between a supplied transparent reference and the callable it projects. Passing the reference passes the target's structure and lexical ownership ([FWD-03](constitution.md#law-fwd-03)). Forwarding the parameter retains the argument's original binding cell and receiver outcome ([FWD-04](constitution.md#law-fwd-04)). Finding the target's publication origin introduces no evaluation or effect. A qualifying fresh call may establish the target's empty entry and later calls leave it intact ([PROP-06](constitution.md#law-prop-06)).
+
+This corrects the [host argument case](constitution-review-log.md#supplied-transparent-references--2026-12-18) from the 18 December scope check. The [17 December decision](#fwd-04--the-place-decides-who-owns-an-inline-carriers-cell-owner-decision-of-2026-12-17-option-a) still applies only to structural carriers written inline. Named properties, module roots, the context in which a call-owned row starts, and the restrictions on value-only references keep their rules. No numbered question changed.
