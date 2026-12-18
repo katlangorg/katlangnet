@@ -30,7 +30,9 @@ identifies the separate endpoint and intermediate-request obligations for the ot
   (`aliasValue`) and the publication origin of an alias (`aliasOriginBinding?`), including the
   decoded callee of a `.Algorithm` link.
 * § 7 reduces the public chase association and repeat decision to `DialogueBodyMintedRest`.
-  The public endpoint follows from the weaker `BodyMintedRest`. Both obligations remain open.
+  The public endpoint follows from the weaker `BodyMintedRest`. Module `ActivationChainRest` proves
+  `DialogueBodyMintedRest` (`dialogueBodyMintedRest_holds`) and states the production theorems
+  `production_chase_association` and `production_chase_repeat`.
   `family_dispatch_requests` names the family-dispatch request behind a bare alias read.
 * § 8 checks ordinary entry, property reads and family dispatch against the actual installers.
   After branch selection the counted reader receives the wired body and context in the world
@@ -2031,8 +2033,8 @@ theorem cell_callee_minted (addr : Nat) {dispatch : EvalCtx} {v : MintWorld} {t 
 /-- **THE BARE ALIAS READ.** A parameter row asks for its parameter in the context with the alias
     pushed on the caller. Any other runtime target establishes the binding cell and demands the
     cell; no reader is judged (owner decision of 2026-12-12). A non-alias algorithm issues one zero-argument
-    demand in the entry world and state. Family dispatch behind that request stays in
-    `DialogueBodyMintedRest`. -/
+    demand in the entry world and state. Family dispatch behind that request is part of
+    `DialogueBodyMintedRest`, which `dialogueBodyMintedRest_holds` proves (module `ActivationChainRest`). -/
 theorem alias_value_dialogue_minted (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) {w : MintWorld}
     {s : EvalState} (hs : MInv w s) (hc : CallPreM w (.aliasValue wired ctx env)) :
     DialogueMinted (fun v x => CallPostM v (.aliasValue wired ctx env) x) w
@@ -2146,8 +2148,10 @@ theorem origin_binding_dialogue_minted (a : Algorithm) (ctx : EvalCtx) {w : Mint
 /-! ## 7. The remaining obligation
 
 `dischargedCall` names the calls whose body dialogues are proved here or in
-`ActivationChainMinting` (§ 5 wrappers). The open obligation is the same statement over the other
-calls, and it implies the full `DialogueBodyMinted`. Family dispatch is part of it:
+`ActivationChainMinting` (§ 5 wrappers). The remaining obligation is the same statement over the other
+calls, and it implies the full `DialogueBodyMinted`. Module `ActivationChainRest` proves it
+(`dialogueBodyMintedRest_holds`) from one theorem per remaining constructor (`body_<constructor>_minted`,
+modules `ActivationChainBodies*`). Family dispatch is part of it:
 `family_dispatch_requests` gives the exact request and entry state through which a bare alias read
 reaches it. -/
 
@@ -2180,7 +2184,8 @@ theorem discharged_dialogue_minted (c : EvalCall) (w : MintWorld) (s : EvalState
   case aliasValue wired ctx env => exact alias_value_dialogue_minted wired ctx env hs hc
   case aliasOriginBinding? a ctx => exact origin_binding_dialogue_minted a ctx hs hc
 
-/-- **THE OPEN OBLIGATION.** `DialogueBodyMinted` for the calls outside `dischargedCall`. -/
+/-- **THE REMAINING OBLIGATION.** `DialogueBodyMinted` for the calls outside `dischargedCall`: 66 of the 80
+    `EvalCall` constructors. Proved by `dialogueBodyMintedRest_holds` (module `ActivationChainRest`). -/
 def DialogueBodyMintedRest : Prop :=
   ∀ c w s, dischargedCall c = false → MInv w s → CallPreM w c →
     DialogueMinted (fun v x => CallPostM v c x) w (body c s)
@@ -2190,7 +2195,9 @@ def DialogueBodyMintedRest : Prop :=
     `alias_value_dialogue_minted` checks in the entry world. That body asks the argumentless
     conditional call at `s`, whose body asks `.evalNeedFamilySupply fam [] ctx env "conditional"`
     at `s`. None of the three requested bodies is in `dischargedCall`. The last one runs the clause
-    binder and then the counted reader. `selected_branch_request` covers its activation step. -/
+    binder and then the counted reader. `selected_branch_request` covers its activation step. Their
+    contracts are `body_evalZeroArgumentDemandOutputCounted_minted`, `body_evalConditionalCallCounted_minted`
+    and `body_evalNeedFamilySupply_minted` (modules `ActivationChainBodies*`). -/
 theorem family_dispatch_requests (p : Option ScopeCtx) (o : List Expr) (bs : List CondBranch)
     (id : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     body (.aliasValue (.conditional p o bs id) ctx env) s =
@@ -2224,7 +2231,8 @@ theorem bodyMinted_iff_rest : BodyMinted ↔ BodyMintedRest := by
     · exact h rec hr c w hd hc
     · exact body_endpoint_of_dialogue (fun s hs => discharged_dialogue_minted c w s hd hs hc) rec hr
 
-/-- `public_chase_association` conditional on the narrowed obligation. -/
+/-- `public_chase_association` from the narrowed obligation, which `production_chase_association`
+    discharges (module `ActivationChainRest`). -/
 theorem public_chase_association_of_rest (h : DialogueBodyMintedRest) (program : Expr) (rows : RootRowInputs) :
     (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
       (.error err, EvalState.empty)) ∨
@@ -2238,7 +2246,8 @@ theorem public_chase_association_of_rest (h : DialogueBodyMintedRest) (program :
         ObservedAt root EvalState.empty (.resolveAliasChase fc pr a ctx keys last) s → MintedChain outer a.parent :=
   public_chase_association (dialogueBodyMinted_of_rest h) program rows
 
-/-- `public_chase_repeat` conditional on the narrowed obligation. -/
+/-- `public_chase_repeat` from the narrowed obligation, which `production_chase_repeat` discharges
+    (module `ActivationChainRest`). -/
 theorem public_chase_repeat_of_rest (h : DialogueBodyMintedRest) (program : Expr) (rows : RootRowInputs) :
     (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
       (.error err, EvalState.empty)) ∨
@@ -2249,7 +2258,8 @@ theorem public_chase_repeat_of_rest (h : DialogueBodyMintedRest) (program : Expr
         (chainComponent a ∈ past.map chainComponent ↔ nearestComponent a ∈ past.map nearestComponent) :=
   public_chase_repeat (dialogueBodyMinted_of_rest h) program rows
 
-/-- `public_minted` conditional on the narrowed obligation. -/
+/-- `public_minted` from the narrowed obligation, which `dialogueBodyMintedRest_holds` discharges
+    (module `ActivationChainRest`). -/
 theorem public_minted_of_rest (h : DialogueBodyMintedRest) (e : Expr) (rows : RootRowInputs) (w : MintWorld) :
     MSound w (runResultM e rows) (fun _ _ => True) :=
   public_minted (dialogueBodyMinted_of_rest h).endpoints e rows w

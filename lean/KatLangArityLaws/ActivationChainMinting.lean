@@ -21,17 +21,21 @@ implication and exhibited two unrestricted scopes for which the decisions differ
   public wrapper supplies a minted first request. The ordinary output reader passes its entered
   context and state to its row request. Establishing an alias binding cell and reading a published
   callable preserve their association. Three chase wrappers satisfy the ordered body contract.
-* § 6 proves `public_chase_association` and `public_chase_repeat` **conditional on
-  `DialogueBodyMinted`**. One map works for every observed chase entry of the same prepared run,
+* § 6 proves `public_chase_association` and `public_chase_repeat` from `DialogueBodyMinted`, which
+  module `ActivationChainRest` proves for production (`dialogueBodyMinted_holds`); its
+  `production_chase_association` and `production_chase_repeat` take only the program and its root-row
+  inputs. One map works for every observed chase entry of the same prepared run,
   across all fuels. The observations are the evaluator's ordered recursive requests and their
   states. The proof uses the larger of two fuels to put any two observations in the same history.
   `cached_prefix_repeat` proves the component test separately for a finite invocation chase
   whose continuing steps reuse published callable identities, from a described state and inputs.
 
-The remaining production obligation is local to `EvaluatorDialogue.body`. At each recursive
-request, exhibit an extension describing the request and its entry state. Continue from every
-completed answer allowed by the recursive contract. At each return, exhibit the corresponding
-state and result in an extension. `DialogueBodyMinted.endpoints` yields the weaker `BodyMinted`
+The production obligation is local to `EvaluatorDialogue.body`, and it is discharged body by body
+(`ActivationChainDialogues.discharged_dialogue_minted` for 14 of the 80 `EvalCall` constructors, the
+`ActivationChainBodies*` modules for the other 66). At each recursive request, exhibit an extension
+describing the request and its entry state. Continue from every completed answer allowed by the
+recursive contract. At each return, exhibit the corresponding state and result in an extension.
+`DialogueBodyMinted.endpoints` yields the weaker `BodyMinted`
 used by `public_minted` for final states. To pin an association to its creation, the local proof
 must carry the installer's actual extension into later observations. An activation that has no
 observed occurrence places no constraint on the map selected by `observed_mintedChain`.
@@ -1211,7 +1215,8 @@ def DialogueMinted {α : Type} (Q : MintWorld → α → Prop) (w : MintWorld) :
       ∀ u (r : Answer c.Ret), v.Le u → MInv u r.2 → r.1.isIncomplete = false →
         (∀ x, r.1 = .ok x → CallPostM u c x) → DialogueMinted Q u (k r)
 
-/-- Open proof obligation over the production dialogue built from each evaluator body. -/
+/-- Proof obligation over the production dialogue built from each evaluator body, proved by
+    `dialogueBodyMinted_holds` (module `ActivationChainRest`). -/
 def DialogueBodyMinted : Prop :=
   ∀ c w s, MInv w s → CallPreM w c → DialogueMinted (fun v x => CallPostM v c x) w (body c s)
 
@@ -1630,7 +1635,8 @@ theorem public_entry_minted (e : Expr) (rows : RootRowInputs) (w : MintWorld) :
     | _ => exact hrun _ hid
 
 /-- From a described state the public outcome has an extension world, conditional on
-    `BodyMinted`. This is a postcondition on the returned state. -/
+    `BodyMinted`, which follows from `dialogueBodyMinted_holds` (module `ActivationChainRest`) through
+    `DialogueBodyMinted.endpoints`. This is a postcondition on the returned state. -/
 theorem public_minted (hbody : BodyMinted) (e : Expr) (rows : RootRowInputs) (w : MintWorld) :
     MSound w (runResultM e rows) (fun _ _ => True) := by
   intro s hs
