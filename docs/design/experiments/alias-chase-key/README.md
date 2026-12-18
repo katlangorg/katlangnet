@@ -30,8 +30,10 @@ changed. The only commit that touched `KatLang.lean` in that range is about the 
 > `instrument.py` patches `KatLang.lean`, which cannot import it, so the patch defines `akeyHostKeyPrefix` with the
 > same calculation.
 
-> The production proof adapts §4 to the prepared public entry and the evaluator's ordered recursive calls.
-> Its checked domain and remaining per-body obligation are in E-37 of the [formal correspondence ledger](../../formal-correspondence-ledger.md).
+> **Later work (19 December 2026).** For the production proof adapting §4 to public entry and
+> recursive requests, see [E-37 in the ledger](../../formal-correspondence-ledger.md#evaluator-and-heap)
+> and its [C# activation audit and controls](../../formal-correspondence-ledger.md#e-37-activation-identity-in-the-c-evaluator).
+> The results below describe the dated experiment.
 
 ## Result
 
