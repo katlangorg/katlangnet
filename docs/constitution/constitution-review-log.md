@@ -3359,3 +3359,11 @@ The owner confirmed the 2026-11-06 audit finding and marked [Q-76](open-question
 In the [RES-10 example](constitution.md#law-res-10), the helper owns the read of `B`, so `A` and `B` form no inference cycle. The [regression test](../../dotnet/tests/KatLang.Tests/SiblingDependencyCycleTests.cs#L119) checks `C(z, y, p)` in all 24 declaration orders and a result of `34` with one `trace(34)` on each of six routes. This review read the test without running it.
 
 Of 84 IDs, 81 remain resolved and none partially resolved. Superseded IDs rose from 1 (Q-43) to 2 (Q-43 and Q-76). Open IDs fell from 2 (Q-70 and Q-76) to 1 (Q-70). PV and X classifications are unchanged.
+
+## Feature proposals tracked in GitHub Issues — Q-70 resolved by owner decision of 2026-12-18
+
+The owner resolved [Q-70](open-questions.md#q-70) on 2026-12-18: GitHub Issues is the backlog for future KatLang features and improvements. Listing a proposal in Q-70 carried no commitment to implement it, and each proposal can proceed independently through the usual design and review process. An accepted change to language behavior belongs in the Constitution under the affected laws. The decision leaves every proposal and its GitHub status unchanged.
+
+The registry entry links the eight issues the row listed, with short descriptions and no status. It keeps the link to [VAR-06](constitution.md#law-var-06) for the implemented deconstruction warning and records once the suggestion that had no issue number. No law, code, test, proof, generated file or GitHub issue changed. The [earlier entry](#provable-deconstruction-count-mismatches--implemented-2026-12-17) that left Q-70 open after that warning was implemented is unchanged.
+
+The registry was recounted before and after the edit. Of 84 IDs, the resolved count rose from 81 to 82 and the open count fell from 1 (Q-70) to 0. Two remain superseded (Q-43 and Q-76) and none partially resolved. PV and X classifications are unchanged.
