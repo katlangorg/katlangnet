@@ -941,7 +941,7 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     }
 
     /// <summary>
-    /// The requirement fingerprint of the semantic differential (<c>fe-mem-diff</c>) reads declarations through the walk
+    /// The requirement fingerprint of the build comparison reads declarations through the walk
     /// the invariant uses. Its text is what it was before they shared it: each declaration in walk order with its required
     /// names and its captures.
     /// </summary>

@@ -18,7 +18,6 @@ namespace KatLang.ParserFuzz;
 ///                                             elsewhere), and a wall-clock timeout
 ///   fe-mem-child faithful ROUTE SHAPE CHARS   ONE public operation, realistic lifetimes
 ///   fe-mem-child census SHAPE CHARS           stage attribution with EXPLICIT retention
-///   fe-mem-diff OUT DIR...                    per-input semantic hashes, to diff two builds
 ///
 /// Routes: lex, parse, parse-async, parse-async-dl (the shape is a module loaded through an
 /// in-memory downloader that genuinely suspends), run, run-async, and the diagnostic
@@ -273,78 +272,7 @@ internal static class FrontEndMemoryProbe
         "release";
 #endif
 
-    // ── semantic differential (baseline vs candidate builds) ────────────────────
-
-    /// <summary>
-    /// fe-mem-diff OUT DIR...: one line per input — every file of the given corpus directories
-    /// (decoded as UTF-8, as the byte fuzzers do) plus every shape at 1 and 4 KiB — with a SHA-256 of
-    /// the public parse fingerprint (diagnostics with spans, the elaborated tree, exposure), every
-    /// property's RequiredAncestorParameters and owner-qualified CaptureRequirements, and, for a
-    /// valid program, the KatLangEngine.Run outcome under a 2 s evaluation cancellation. Run the
-    /// SAME command with a baseline build and a candidate build and compare the files.
-    /// </summary>
-    public static int RunDiff(string[] args)
-    {
-        if (args.Length < 2) { Console.Error.WriteLine("fe-mem-diff OUT [DIR...]"); return 2; }
-        // Corpus parsing/fingerprinting is hostile work too: it belongs in a capped, supervised
-        // child, never in the launcher. These defaults are deliberately below the large stress lane.
-        var outcome = Launch(["fe-mem-diff-child", .. args.Skip(1)], 512, 1024, 600_000, []);
-        Console.WriteLine($"# diff status={outcome.Status} exit={outcome.Exit} {outcome.Result}");
-        if (outcome.Stderr.Length > 0) Console.Error.WriteLine(Trunc(outcome.Stderr, 1000));
-        return outcome.Status == "ok" ? 0 : 1;
-    }
-
-    public static int RunDiffChild(string[] args)
-    {
-        _ = Console.In.ReadLine();
-        if (args.Length < 2) { Console.Error.WriteLine("fe-mem-diff OUT [DIR...]"); return 2; }
-        var inputs = new List<(string Id, string Source)>();
-        foreach (var dir in args.Skip(2))
-        {
-            foreach (var file in Directory.EnumerateFiles(dir).Order(StringComparer.Ordinal))
-            {
-                var bytes = File.ReadAllBytes(file);
-                if (bytes.Length > 1 << 20) continue;
-                inputs.Add(($"{Path.GetFileName(dir)}/{Path.GetFileName(file)}", Encoding.UTF8.GetString(bytes)));
-            }
-        }
-
-        foreach (var shape in Shapes)
-        foreach (var size in new[] { 1024, 4096 })
-            inputs.Add(($"shape/{shape.Id}/{size}", Generate(shape, size)));
-
-        using var writer = new StreamWriter(args[1], append: false, new UTF8Encoding(false));
-        foreach (var (id, source) in inputs)
-            writer.WriteLine($"{id}\t{DiffLine(source)}");
-        Console.WriteLine($"RESULT diff inputs={inputs.Count} output={args[1]}");
-        return 0;
-    }
-
-    private static string DiffLine(string source)
-    {
-        var text = new StringBuilder();
-        try
-        {
-            var parsed = Parser.Parse(source);
-            text.Append(FrontEndFingerprint.ComputeParseResult(parsed.Root, parsed.Diagnostics)).Append('\n');
-            text.Append(RequirementFingerprint(parsed.Root));
-            if (!parsed.HasErrors)
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                var run = KatLangEngine.Run(source, new RunOptions { EvaluationCancellationToken = timeout.Token });
-                text.Append("\nrun:").Append(run switch
-                {
-                    RunResult.Success success => $"ok:rows={success.EmittedCount}:" + ValueFingerprint(success.Value),
-                    RunResult.EvalFailure failure => "eval:" + string.Join("|", failure.Errors.Select(error => error.ToString())),
-                    _ => run.GetType().Name,
-                });
-            }
-        }
-        catch (OperationCanceledException) { text.Append("\nrun:cancelled"); }
-
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..24];
-    }
-
+    // Shared with the corpus comparison in dotnet/tools/BuildComparison.
     internal static string ValueFingerprint(Result value)
     {
         var text = new StringBuilder();

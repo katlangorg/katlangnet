@@ -1,0 +1,11 @@
+<Project>
+  <!-- Compile this checkout's reader in both friend test assemblies, with its own entry
+       point instead of the test SDK's empty Main. No test discovery or execution. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'KatLang.Tests'">
+    <GeneratedProgramFile>$(MSBuildThisFileDirectory)Program.cs</GeneratedProgramFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'KatLang.Tests'">
+    <Compile Remove="..\..\tools\BuildComparison\*.cs;BuildComparisonTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Exclude="$(MSBuildThisFileDirectory)Program.cs" />
+  </ItemGroup>
+</Project>

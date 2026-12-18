@@ -131,7 +131,7 @@ FAIL [FrontendTraversal] px_consulted_level_reader
   beside the diagnostics.
 * **Which declarations.** All of them, once. The walk (`PublishedRequirementWalker`) passes
   declarations written inside output rows, call arguments and captures, and expands a shared node
-  once. The requirement fingerprint of `fe-mem-diff` reads declarations through the same walk, with
+  once. The [build comparison](#comparing-two-builds) reads requirements through the same walk, with
   the text it had before.
 * **What is not judged.** Every non-negative depth passes, including one past the outermost level
   of the declaring chain and one that lands on a level binding no such name. Which level binds the
@@ -1326,6 +1326,71 @@ The resource-error boundaries themselves are reproduced deterministically by
 source, a fake module graph) outside the byte-fuzz input space, so no new libFuzzer mode
 was added.
 
+## Comparing two builds
+
+Use [compare-builds.ps1](../../scripts/compare-builds.ps1) when a task asks to compare programs
+before and after a change. It replaces `fe-mem-diff` so one command can use both the test project's
+corpus readers and the fuzz harness's fingerprints. It adds no validation level or CI job.
+The fast tier runs only the small fixtures in `BuildComparisonTests` for this tool.
+
+From the repository root, compare commit `7e54444b` with the current working tree, including local edits.
+
+```powershell
+pwsh -NoProfile -File ./scripts/compare-builds.ps1 -Before 7e54444b
+```
+
+Supply `-After 7e54444b` with `-Before 91d3ad3e` to compare those two commits instead. Each specified
+revision is exported with `git archive` to a fresh temporary directory outside the checkout.
+The script builds the same [reader](../tools/BuildComparison/) into each revision's Release test
+assembly with a separate entry point. It runs no tests. If an internal member compiled against by
+the reader is missing or incompatible in either revision, that revision's build fails and the
+command exits `2` (`not comparable`, see `build-before.log` / `build-after.log`). A change to the
+set or types of numeric `EvaluationBudget` counters also fails the schema check with exit `2`.
+Changes to reflected `EvalError`/`ErrorContext` properties or revision-local fuzz fingerprint
+formats appear as field differences (`1 different`); check those helpers when investigating a tree
+or payload difference.
+
+The **after** build writes a single plan for both runs. It reads the language specification,
+semantic explorer, generated cases (all members with their identity prelude), consulted-level
+re-entry family, tutorial, the three source seed directories (`Testcases`, `FrontendTestcases`,
+`EvaluatorTestcases`) and distinct C# string literals under `dotnet/tests` via Roslyn. Pass
+`-Folders path/to/corpus` for additional input (a string array in PowerShell). Every file under
+each directory is read as UTF-8, including extensionless seeds. Use dedicated input directories
+outside the output directory. Newlines are preserved.
+
+`-Forms plain,module,wrapped` selects all forms by default. To select a subset, pass a comma-separated
+list such as `-Forms module,wrapped`.
+
+* `plain` uses the original source without a downloader. It records synchronous and asynchronous
+  counted evaluation and both public entries.
+* `module` tries empty, value and function modules for possible directives (a `load` identifier
+  or an `open` keyword and a string, including malformed programs).
+* `wrapped` runs each source as the body of a selected clause opening the value module. An
+  existing leading open list receives that URL as its first target.
+
+Loading is async-only. Both loading forms serve the planned text for every admitted URL in memory.
+They run counted async evaluation, the forced async twin on the same parsed root and a fresh public
+async entry. Parse errors retain their diagnostics, fingerprints and public results. They block
+counted evaluation. The runs use seed 7 and a uniform 50,000-step limit to bound runaway inputs.
+Reaching the limit produces a comparable evaluation error. Dedicated 64 MiB worker stacks, disabled
+tiering and `DOTNET_GCgen0size=0x10000000` are set by the tool.
+
+The command prints its fresh directory under `artifacts/validation/`. Keep its contents local as
+they include source data. `revisions.txt` records both sides, `plan.txt` records the input counts
+and uniform step-limit reason, `jobs.jsonl` lists each ID, base64 UTF-16 source, module text and
+limit, and `omissions.jsonl` lists duplicate literals and module exclusions with `{ id, reason }`.
+`before.jsonl` and `after.jsonl` have a counter schema line, one JSON record per job and a
+completion line.
+Each record includes the job hash, tree, requirements and editor fingerprints, provisional
+elaboration counts, diagnostics and per-route fetches, typed value and emitted count or error
+fields. Counted routes also expose individual budget counters.
+
+* **0 identical** means all fields agree for the complete plan.
+* **1 different** means `differences.jsonl` lists every changed field by job ID with both values.
+* **2 not comparable** covers build or worker failure, exceptions and mismatched or incomplete
+  input coverage. A timeout or interruption that prevents the command from finishing also leaves
+  no valid comparison. Disregard partial files.
+
 ## Front-end memory probe (`FrontEndMemoryProbe.cs`, SEC-S1)
 
 Faithful process-memory measurement of the front end, kept apart from attribution. The parent
@@ -1359,8 +1424,6 @@ $probe = "dotnet\fuzz\KatLang.ParserFuzz\bin\Release\net11.0\KatLang.ParserFuzz.
 & $probe fe-mem --mode census --shapes dense_props,wide_decon --sizes 64k
 # live set during the operation (forced full GCs every 5 ms: perturbs time on purpose)
 & $probe fe-mem --sizes 256k --env FE_MEM_LIVE_SAMPLE_MS=5
-# semantic differential of two builds: run with each build, then compare the two files
-& $probe fe-mem-diff hashes.txt dotnet\fuzz\artifacts\corpus-frontend dotnet\fuzz\artifacts\corpus
 # cancellation latency (2.06): cancel the source-processing token N ms after Parser.Parse starts;
 # open_chain sizes 159700 and 405700 are exactly 2,000 and 5,000 links
 & $probe fe-mem --shapes open_chain --sizes 159700,405700 --routes parse-cancel-500,parse-cancel-3000 --repeat 3 --timeout-ms 1200000
