@@ -20,9 +20,10 @@ evaluator's fuel rule is unchanged: nothing here edits `lean/KatLang.lean`.
   tier and the need tier of every activation recorded so far lie in the heap at that entry. No premise remains.
 * **§3. Activation bounds, by type** (`Bnd`, `CallPreB`, `CallPostB`): E-37's request table
   (`ActivationChainMinting.Minted`, `CallPreM`, `CallPostM`) for the weaker level condition `boundLevel`.
-* **§§4–5. Reached states and the combined contract.** `Reached`: E-5's `Inv`, `CellsBorn` and stored data bounded
-  by the recorded activations. `bornContract` asks a reached entry with valid and bounded arguments and answers
-  with a reached state and a valid and bounded result. `BSound` is its triple.
+* **§§4–5. Reached states and the combined contract.** `Reached` requires E-5's `Inv`, `CellsBorn` and stored data
+  bounded by the recorded activations. The optional `AliasDomain` restricts the declaration and kind of
+  every embedded alias and every key in the table (E-20). `bornContract` asks a reached entry with valid
+  and bounded arguments and answers with a reached state and a valid and bounded result. `BSound` is its triple.
 * **§6. The allocation law and supply formation.** A cell pushed with a suspension that is valid in the heap
   BEFORE the push (`AddressInvariant.allocateAs_spec`'s premise) and bounded by the recorded activations is born
   (`bornSusp_of_valid`, `allocateAs_bsound`: `bornSusp_fresh`'s four premises, then `cellsBorn_push`).
@@ -38,8 +39,9 @@ evaluator's fuel rule is unchanged: nothing here edits `lean/KatLang.lean`.
   every reached collection binder is fuel-stable for every insertion length.
 * **§10. The other direct allocations of a suspended expression**, each inside its enclosing operation: a link's
   retained receiver from every reached state (`receiverCell_bsound`), a plan's callee link under the evaluator's
-  own route classifier (`calleeCell_rec`), and a runtime-target alias's binding cell, whose first use records an
-  activation before it suspends the row (`aliasBindingCell_bsound`). A stage's callback cell is the one the
+  own route classifier (`calleeCell_rec`), and a runtime-target alias's binding cell, whose first use can record an
+  activation before it suspends the row (`aliasBindingCell_allowed`, unrestricted `aliasBindingCell_bsound`).
+  A stage's callback cell is the one the
   binder's controls supply: reading it allocates nothing (`stageCallback_bsound`).
 * **§11. A list literal's deferred elements** (`evalListLiteralCounted_keeps`).
 * **§12. The two public root requests.** `evalRunValue_keeps` covers the root and the cells it allocates to
@@ -283,6 +285,9 @@ instance : Bnd Bool := scopeFree Bool
 instance : Bnd Unit := scopeFree Unit
 instance : Bnd Result := scopeFree Result
 instance : Bnd PreparedAlgorithmOutput := scopeFree PreparedAlgorithmOutput
+
+section WithAliases
+variable [AliasDomain]
 
 instance instBndExpr : Bnd Expr := ⟨BExpr, fun h _ hx => BExpr.mono h hx⟩
 instance instBndAlgorithm : Bnd Algorithm := ⟨BAlg, fun h _ hx => BAlg.mono h hx⟩
@@ -613,28 +618,35 @@ theorem callPostB_mono {n n' : Nat} (h : n ≤ n') (c : EvalCall) (x : c.Ret) : 
 /-! ## 4. Reached states: the address invariant, born cells and bounded stored data -/
 
 /-- **A REACHED STATE**: E-5's address invariant, every cell born, and every stored cell bounded by the count of
-    recorded activations (its suspension, its published CALLABLE identity and its prepared supply). -/
+    recorded activations (its suspension, its published CALLABLE identity and its prepared supply).
+    With a restricted alias domain, every stored tree and every record also respects that domain.
+    The unrestricted instance recovers the original birth proof. -/
 structure Reached (s : EvalState) : Prop where
   inv : Inv s
   born : CellsBorn s
   stored : ∀ (a : Nat) (c : NeedCell), s.needs[a]? = some c → bnd s.lexicalActivations.size c
+  aliases : ∀ row ∈ s.aliasCells, AliasDomain.allows row.1.declaration (!row.1.carrier)
 
 /-- The empty entry state of every public run is reached. -/
 theorem reached_empty : Reached EvalState.empty :=
-  ⟨AddressInvariant.empty_inv, cellsBorn_empty, fun a c h => by simp [EvalState.empty] at h⟩
+  ⟨AddressInvariant.empty_inv, cellsBorn_empty, (fun a c h => by simp [EvalState.empty] at h),
+    fun _ h => nomatch h⟩
 
 /-- Both indexes grow: the heap and the recorded activations. -/
 def Grows (s t : EvalState) : Prop :=
   s.needs.size ≤ t.needs.size ∧ s.lexicalActivations.size ≤ t.lexicalActivations.size
 
+omit [AliasDomain] in
 theorem Grows.refl (s : EvalState) : Grows s s := ⟨Nat.le_refl _, Nat.le_refl _⟩
 
+omit [AliasDomain] in
 theorem Grows.trans {s t u : EvalState} (h₁ : Grows s t) (h₂ : Grows t u) : Grows s u :=
   ⟨Nat.le_trans h₁.1 h₂.1, Nat.le_trans h₁.2 h₂.2⟩
 
 /-- A fact about a state that survives growth of both indexes. -/
 def GMono (P : EvalState → Prop) : Prop := ∀ s t, Grows s t → P s → P t
 
+omit [AliasDomain] in
 theorem GMono.and {P R : EvalState → Prop} (hp : GMono P) (hr : GMono R) : GMono (fun s => P s ∧ R s) :=
   fun s t g v => ⟨hp s t g v.1, hr s t g v.2⟩
 
@@ -659,7 +671,7 @@ theorem reached_push {s : EvalState} (hs : Reached s) (role : NeedInvocationRole
     (hv : AddressInvariant.SuspV s.needs susp) (hb : bnd s.lexicalActivations.size susp) :
     Reached { s with needs := s.needs.push { suspension := susp, invocation := role } } := by
   refine ⟨hinv, cellsBorn_push (c := { suspension := susp, invocation := role }) hs.born
-    (bornSusp_of_valid hs.inv hv hb), ?_⟩
+    (bornSusp_of_valid hs.inv hv hb), ?_, hs.aliases⟩
   intro a c h
   change (s.needs.push _)[a]? = some c at h
   rw [Array.getElem?_push] at h
@@ -877,6 +889,7 @@ def SpreadB (spread : NeedSupply.SpreadEval) : Prop :=
 theorem spreadB_rec {rec : EvalRec} (hrec : bornContract.Rec rec) : SpreadB rec.evalSupplySpread :=
   fun e ctx env => BSound.call hrec (.evalSupplySpread e ctx env) (fun _ ps => ps)
 
+omit [AliasDomain] in
 /-- The written source a cell retains: the stored suspension's, bounded with it. -/
 theorem needWrittenSource_run (a : Nat) (s : EvalState) :
     ∃ o, (needWrittenSource? a).runState s = (.ok o, s) ∧
@@ -914,6 +927,7 @@ theorem slice_bsound {P : EvalState → Prop} (operand : Expr) (caller : EvalCtx
   rw [hn]
   exact HeapAddressValidity.collector_members_valid hs.inv.collectors hc hsusp
 
+omit [AliasDomain] in
 /-- An ordinary written argument's slot is its one supplied cell. -/
 theorem slot_ordinary (spread : NeedSupply.SpreadEval) (ctx : EvalCtx) (env : ValEnv) (e : Expr)
     (h : ∀ operand, e ≠ .sequenceSpread operand) :
@@ -1087,6 +1101,7 @@ def suppliedArguments (cells : List NeedSupply.Sourced) : List ResolvedArgumentA
     ({ need := address, source? := source? } :
       ResolvedArgumentAlgorithm)
 
+omit [AliasDomain] in
 theorem suppliedArguments_valid {h : Array NeedCell} {cells : List NeedSupply.Sourced} (v : ValidSourced h cells) :
     AddressInvariant.RALV h (suppliedArguments cells) := by
   intro x hx
@@ -1101,12 +1116,14 @@ theorem suppliedArguments_bnd {n : Nat} {cells : List NeedSupply.Sourced} (h : b
   obtain ⟨address, source?⟩ := p
   exact (h _ hp).2
 
+omit [AliasDomain] in
 /-- A builtin callee's dispatch is the builtin's application to the supplied cells, in the same state. -/
 theorem evalSuppliedCallCounted_builtin (rec : EvalRec) (origin : CalleeOrigin) (b : Builtin)
     (cells : List NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) (name : String) :
     evalStep rec (.evalSuppliedCallCounted origin (.builtin b) cells ctx env name) =
       rec (.applyBuiltinCounted b (suppliedArguments cells) ctx env) := rfl
 
+omit [AliasDomain] in
 /-- A collection builtin's application is its sequence consumer, in the same state. -/
 theorem applyBuiltinCounted_sequence (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (hmeta : sequenceBuiltinMetadata? b = some metadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
@@ -1117,6 +1134,7 @@ theorem applyBuiltinCounted_sequence (rec : EvalRec) (b : Builtin) (metadata : S
   unfold EvalBody.applyBuiltinCounted
   simp only [hmeta] <;> rfl
 
+omit [AliasDomain] in
 /-- The sequence consumer's first request is the binder, in the same state. -/
 theorem applyBuiltinCountedSequence_binder (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
@@ -1157,6 +1175,7 @@ theorem applyBuiltinCounted_sequence_keeps : bornContract.BodyAt (fun c =>
   exact ((BSound.call hrec (.applyBuiltinCountedSequence b metadata args ctx env) (fun s ps => ps)).nested
     (gmono_pre (.applyBuiltinCounted b args ctx env))).post (fun x s h => ⟨h.1, h.2⟩)
 
+omit [AliasDomain] in
 /-- A supply of ordinary written arguments is formed without the evaluator: the same for every spread capability. -/
 theorem form_ordinary (spread spread' : NeedSupply.SpreadEval) (ctx : EvalCtx) (env : ValEnv) :
     ∀ args : OutputBundle, (∀ e ∈ args, ∀ operand, e ≠ .sequenceSpread operand) →
@@ -1171,6 +1190,7 @@ theorem form_ordinary (spread spread' : NeedSupply.SpreadEval) (ctx : EvalCtx) (
       slot_ordinary spread' ctx env e (h e List.mem_cons_self),
       form_ordinary spread spread' ctx env rest (fun e' he' => h e' (List.mem_cons_of_mem _ he'))]
 
+omit [AliasDomain] in
 /-- A supply of ordinary written arguments runs no recursive call, so it never ends incomplete. -/
 theorem form_ordinary_completes (spread : NeedSupply.SpreadEval) (ctx : EvalCtx) (env : ValEnv) :
     ∀ (args : OutputBundle) (s : EvalState), (∀ e ∈ args, ∀ operand, e ≠ .sequenceSpread operand) →
@@ -1287,9 +1307,32 @@ def PublicEntry (entry : EvalRec → EvalM Result) : Prop :=
       (∀ r s, ((k r).runState s).2 = s) ∧ ∀ rec s, (entry rec).runState s = (rec c >>= k).runState s
 
 private theorem entry_ctx_bnd (n : Nat) : BCtx n { callStack := [preludeAlg] } :=
-  bCtx_of_minted (w := ⟨fun _ => [], n⟩) (entry_ctx_minted _)
+  ⟨fun a ha => by
+    cases List.mem_singleton.mp ha
+    simp [preludeAlg, publicProp, BAlg, deepAlg, deepProps, deepProp, deepExprs, deepOptScope], trivial⟩
 
-private theorem missingRootInputs_entry (wired : Algorithm) (rows : RootRowInputs) (hw : ∀ w, MAlg w wired) :
+private theorem take_bnd {n : Nat} : ∀ (xs : List Expr) (k : Nat), BExprs n xs → BExprs n (xs.take k)
+  | [], k, _ => by rw [List.take_nil]; exact trivial
+  | _ :: _, 0, _ => trivial
+  | _ :: xs, .succ k, h => ⟨h.1, take_bnd xs k h.2⟩
+
+private theorem gate_bnd {n : Nat} {a : Algorithm} {rows : RootRowInputs}
+    {earlier : List Expr} {names : List Ident} (ha : BAlg n a)
+    (h : rootRowGate? a rows = some (earlier, names)) : BAlg n (a.withOutput earlier) := by
+  unfold rootRowGate? at h
+  dsimp only at h
+  split at h
+  · cases h
+  · simp only [Option.map_eq_some_iff] at h
+    obtain ⟨⟨index, names'⟩, _, heq⟩ := h
+    injection heq with h₁ _
+    subst h₁
+    have hb := take_bnd _ index ha.output
+    cases a with
+    | mk => exact ⟨ha.1, ha.2.1, ha.2.2.1, hb⟩
+    | _ => exact ha
+
+private theorem missingRootInputs_entry (wired : Algorithm) (rows : RootRowInputs) (hw : ∀ n, BAlg n wired) :
     PublicEntry (fun rec => missingRootInputsWith
       (fun a => EvalRec.evalAlgOutputCountedCore rec a { callStack := [preludeAlg] } []) wired rows) := by
   unfold missingRootInputsWith
@@ -1304,26 +1347,25 @@ private theorem missingRootInputs_entry (wired : Algorithm) (rows : RootRowInput
       exact .inr ⟨.evalAlgOutputCountedCore (wired.withOutput (row :: rest)) { callStack := [preludeAlg] } [],
         fun _ => .error (.unresolvedImplicitParams names),
         ⟨fun h => ⟨AddressInvariant.entry_ctx_valid h, AddressInvariant.VEV.nil⟩,
-          fun n => ⟨bAlg_of_minted (w := ⟨fun _ => [], n⟩)
-            (withOutput_minted (hw _) (rootRowGate?_minted (hw _) he)), entry_ctx_bnd n⟩⟩,
+          fun n => ⟨gate_bnd (hw n) he, entry_ctx_bnd n⟩⟩,
         fun _ _ => rfl, fun _ _ => rfl⟩
 
 /-- The first request of every public run (E-37's `public_entry_minted`, with the request's contracts). -/
-theorem public_entry (program : Expr) (rows : RootRowInputs) :
+theorem public_entry_of_prepared (program : Expr) (rows : RootRowInputs)
+    (hid : ∀ n, BExpr n ((identifyPropertyExpr program).run' 0)) :
     PublicEntry (fun rec => PublicRunBridge.runResultWith rec program rows) := by
   unfold PublicEntry
   simp only [ValidationFrame.runResultWith_split_pure]
-  have hid : ∀ w, MExpr w ((identifyPropertyExpr program).run' 0) := fun w => identified_minted w program 0
   generalize (identifyPropertyExpr program).run' 0 = prepared at hid ⊢
   cases ValidationFrame.admitReceived program with
   | error v => exact .inl ⟨v.toError, fun _ _ => rfl⟩
   | ok admitted =>
     cases admitted
-    have hrun (x : Expr) (hx : ∀ w, MExpr w x) : PublicEntry (fun rec =>
+    have hrun (x : Expr) (hx : ∀ n, BExpr n x) : PublicEntry (fun rec =>
         EvalRec.evalRunValue rec x { callStack := [preludeAlg] } [] >>= exportRunValue) :=
       .inr ⟨.evalRunValue x { callStack := [preludeAlg] } [], exportRunValue,
         ⟨fun h => ⟨AddressInvariant.entry_ctx_valid h, AddressInvariant.VEV.nil⟩,
-          fun n => ⟨bExpr_of_minted (w := ⟨fun _ => [], n⟩) (hx _), entry_ctx_bnd n⟩⟩,
+          fun n => ⟨hx n, entry_ctx_bnd n⟩⟩,
         fun r s => by unfold exportRunValue requireCallRefFree; split <;> rfl, fun _ _ => rfl⟩
     simp only [PublicRunBridge.rootRun]
     cases prepared with
@@ -1331,8 +1373,15 @@ theorem public_entry (program : Expr) (rows : RootRowInputs) :
       dsimp only
       split
       · exact hrun _ hid
-      · exact missingRootInputs_entry _ rows (fun w => wireToCaller_minted (entry_ctx_minted w) (hid w))
+      · exact missingRootInputs_entry _ rows (fun n => wireToCaller_bnd (entry_ctx_bnd n) (hid n))
     | _ => exact hrun _ hid
+
+end WithAliases
+
+theorem public_entry (program : Expr) (rows : RootRowInputs) :
+    PublicEntry (fun rec => PublicRunBridge.runResultWith rec program rows) :=
+  public_entry_of_prepared program rows fun n =>
+    bExpr_of_minted (w := ⟨fun _ => [], n⟩) (identified_minted _ _ 0)
 
 /-- **THE ADDRESS INVARIANT AT EVERY REQUEST OF EVERY PUBLIC RUN.** Every public program, with its actual
     root-row input facts, from the empty state: the wrapper refuses before its first request, or every request
@@ -1372,6 +1421,9 @@ theorem public_binders_probeFuel (hbody : bornContract.Body) (program : Expr) (r
     have := history_reached hbody n root EvalState.empty ⟨reached_empty, hpre _, hbnd _⟩ e hm
     exact ⟨this.1, entryProbeFuel_of_born this.1.born⟩
 
+
+section WithAliases
+variable [AliasDomain]
 
 /-! ## 10. The other direct allocations of a suspended expression
 
@@ -1416,7 +1468,7 @@ theorem reached_modify {s : EvalState} (hs : Reached s) (a : Nat) (f : NeedCell 
       (f c).plan = c.plan ∧ AddressInvariant.CellV s.needs (f c)) :
     Reached { s with needs := s.needs.modify a f } := by
   refine ⟨AddressInvariant.inv_modify hs.inv a f (fun c hc => ⟨(hf c hc).1, (hf c hc).2.2.2⟩),
-    fun b cell hcell => ?_, fun b cell hcell => ?_⟩
+    fun b cell hcell => ?_, fun b cell hcell => ?_, hs.aliases⟩
   · change (s.needs.modify a f)[b]? = some cell at hcell
     rw [CallPlan.modify_get] at hcell
     split at hcell
@@ -1809,11 +1861,13 @@ theorem enterAliasCellRow_bnd {wired : Algorithm} {ctx : EvalCtx} {state s u : E
 /-- **THE BINDING CELL OF A RUNTIME-TARGET ALIAS** (`aliasBindingCell`): a parameter row is supplied in the using
     context under the alias, a recorded cell is read, and a first use enters the alias's body and suspends the row
     in the entered context. From a using context valid in the heap and an alias, row and context bounded by the
-    recorded activations, the state stays reached: the activation the entry records holds a part of the using
-    context's need tier, and the entered context names it only after it is recorded, so the cell is born. -/
-theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {target : Expr} {ctx : EvalCtx}
+    recorded activations, the state stays reached. Any new activation holds part of the using context's
+    need tier. Only a non-parameter miss inserts a key. Its declaration and kind must belong to the same
+    domain as the old rows, independently of the scope and context used for this lookup. -/
+theorem aliasBindingCell_allowed {P : EvalState → Prop} {wired : Algorithm} {target : Expr} {ctx : EvalCtx}
     (hreq : ∀ s, P s → ValidCtx s.needs ctx ∧ BAlg s.lexicalActivations.size wired ∧
-      BExpr s.lexicalActivations.size target ∧ BCtx s.lexicalActivations.size ctx) :
+      BExpr s.lexicalActivations.size target ∧ BCtx s.lexicalActivations.size ctx)
+    (allowed : ∀ s, P s → AliasDomain.allows wired.declarationId (!wired.isForwardingCarrier)) :
     BSound P (aliasBindingCell wired target ctx) (fun a s => a < s.needs.size) := by
   by_cases hp : ∃ n, target = .param n
   · obtain ⟨n, rfl⟩ := hp
@@ -1830,7 +1884,7 @@ theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {ta
       rw [RuntimeAliasLaws.aliasBindingCell_recorded _ _ _ _ _ hnp hl] at hspec ⊢
       exact ⟨hs, Grows.refl s, hspec.2.2⟩
     | none =>
-      obtain ⟨c, u, he, hneeds, _, hprefix, hrun⟩ := RuntimeAliasLaws.aliasBindingCell_establishes _ _ _ _ hnp hl
+      obtain ⟨c, u, he, hneeds, hcells, hprefix, hrun⟩ := RuntimeAliasLaws.aliasBindingCell_establishes _ _ _ _ hnp hl
       rw [hrun] at hspec ⊢
       have henter := AddressInvariant.enterAliasCellRow_spec (P := fun h => ValidCtx h ctx) (wired := wired)
         (state := s) (fun _ h => h) (AddressInvariant.hmono_ctx ctx) s hs.inv hv
@@ -1844,16 +1898,32 @@ theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {ta
         bornSusp_fresh (henter.2.2 c rfl) (fun i act h => (henter.1.activations i act h).1) (BExpr.mono hle ht) hbc
       refine ⟨⟨hspec.1, fun a cell h => cellsBorn_push
           (c := { suspension := .expression target c [] }) hu hborn a cell h,
-        fun a cell h => ?_⟩, ⟨?_, hle⟩, hspec.2.2⟩
+        fun a cell h => ?_, ?_⟩, ⟨?_, hle⟩, hspec.2.2⟩
       · change (u.needs.push _)[a]? = some cell at h
         rw [Array.getElem?_push] at h
         split at h
         · cases h
           exact ⟨⟨BExpr.mono hle ht, hbc⟩, trivial, trivial⟩
         · exact Bnd.mono hle cell (hs.stored a cell (by rw [← hneeds]; exact h))
+      · intro row hr
+        rcases List.mem_cons.mp hr with rfl | hr
+        · exact allowed s ps
+        · exact hs.aliases row (hcells ▸ hr)
       · show s.needs.size ≤ (u.needs.push _).size
         rw [Array.size_push, hneeds]
         exact Nat.le_succ _
+
+end WithAliases
+
+/-- Without a restriction the binding-cell lemma applies even to a synthetic non-alias. -/
+theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {target : Expr} {ctx : EvalCtx}
+    (hreq : ∀ s, P s → ValidCtx s.needs ctx ∧ BAlg s.lexicalActivations.size wired ∧
+      BExpr s.lexicalActivations.size target ∧ BCtx s.lexicalActivations.size ctx) :
+    BSound P (aliasBindingCell wired target ctx) (fun a s => a < s.needs.size) :=
+  aliasBindingCell_allowed hreq (fun _ _ => trivial)
+
+section WithAliases
+variable [AliasDomain]
 
 /-! ## 11. A list literal's deferred elements -/
 
@@ -2001,6 +2071,8 @@ theorem body_of_rest (hrest : bornContract.BodyAt (fun c => ¬ Proven c)) : born
   by_cases hc : Proven c
   · exact proven_keeps rec hrec c s hc hpre
   · exact hrest rec hrec c s hc hpre
+
+end WithAliases
 
 /-- **EVERY REACHED PROBING BINDER, GIVEN THE OBLIGATION ON THE CALLS OUTSIDE `Proven`.** `public_binders_probeFuel`
     with the proved part discharged: what remains is `bornContract.BodyAt` on the other calls. -/

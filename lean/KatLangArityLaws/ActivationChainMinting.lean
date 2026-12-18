@@ -44,6 +44,41 @@ Ledger E-37 records the domain. C# uses `Evaluator.AliasChaseVisit` and
 `DeclaringActivation`. The experiment and matched regression fixtures supply finite C# evidence.
 -/
 
+namespace KatLang
+
+/-- An optional restriction on the alias declarations carried by a tree. The activation
+    proofs use the unrestricted instance. The birth proof also works with a fixed set
+    of original declarations, so E-20 can instantiate it with public preparation. -/
+class AliasDomain where
+  restrict : Option (Option PropertyIdentity → Bool → Prop)
+
+instance (priority := low) AliasDomain.unrestricted : AliasDomain := ⟨none⟩
+
+namespace AliasDomain
+
+variable [d : AliasDomain]
+
+def allows (id : Option PropertyIdentity) (reference : Bool) : Prop :=
+  match d.restrict with
+  | none => True
+  | some p => p id reference
+
+/-- With no restriction, the alias case reduces to the original target predicate. -/
+def row (id : Option PropertyIdentity) (reference : Bool) (target : Prop) : Prop :=
+  match d.restrict with
+  | none => target
+  | some p => target ∧ p id reference
+
+theorem row_iff {id r t} : row id r t ↔ t ∧ allows id r := by
+  unfold row allows
+  cases d.restrict <;> simp
+
+theorem row_mono {id r t u} (h : row id r t) (f : t → u) : row id r u :=
+  row_iff.mpr ⟨f (row_iff.mp h).1, (row_iff.mp h).2⟩
+
+end AliasDomain
+end KatLang
+
 namespace KatLang.ActivationChainMinting
 
 /-! ## 1. Nearest activation, minted chains and the key consequence -/
@@ -143,6 +178,9 @@ theorem nearest_does_not_determine_chain :
 /-- What each scope level, given its parent and its activation, must satisfy. -/
 abbrev LevelCond := Option ScopeCtx → Option Nat → Prop
 
+section Deep
+variable [AliasDomain]
+
 mutual
   /-- The level condition holds of every scope level at every depth of the expression. -/
   def deepExpr (c : LevelCond) : Expr → Prop
@@ -187,7 +225,8 @@ mutual
     | .mk parent _ opens props output _ => deepOptScope c parent ∧ deepExprs c opens ∧ deepProps c props ∧ deepExprs c output
     | .builtin _ => True
     | .conditional parent opens branches _ => deepOptScope c parent ∧ deepExprs c opens ∧ deepBranches c branches
-    | .alias parent opens props target _ _ => deepOptScope c parent ∧ deepExprs c opens ∧ deepProps c props ∧ deepExpr c target
+    | .alias parent opens props target id r => deepOptScope c parent ∧ deepExprs c opens ∧ deepProps c props ∧
+        AliasDomain.row id r (deepExpr c target)
   /-- The level condition holds of the level itself, of every level above it, and of every level
       inside the expressions, properties and branches each of them retains. -/
   def deepScope (c : LevelCond) : ScopeCtx → Prop
@@ -250,7 +289,7 @@ mutual
         ⟨deepOptScope_mono h parent hx.1, deepExprs_mono h opens hx.2.1, deepBranches_mono h branches hx.2.2⟩
     | .alias parent opens props target _ _, hx =>
         ⟨deepOptScope_mono h parent hx.1, deepExprs_mono h opens hx.2.1, deepProps_mono h props hx.2.2.1,
-         deepExpr_mono h target hx.2.2.2⟩
+         AliasDomain.row_mono hx.2.2.2 (deepExpr_mono h target)⟩
   theorem deepScope_mono (h : ∀ p a, c p a → d p a) : ∀ s : ScopeCtx, deepScope c s → deepScope d s
     | .mk parent _ opens props output branches _ _, hx =>
         ⟨deepOptScope_mono h parent hx.1, deepExprs_mono h opens hx.2.1, deepProps_mono h props hx.2.2.1,
@@ -261,6 +300,7 @@ mutual
 end
 
 end Weakening
+end Deep
 
 /-! ## 3. Worlds: one minting map that only extends -/
 
@@ -471,11 +511,11 @@ theorem asScopeCtx_minted {w : MintWorld} {a : Algorithm} (h : MAlg w a) : MScop
   ⟨h.parent, h.opens, h.props, h.output, h.branches, mintedLevel_none w _⟩
 
 /-- `chainRoot` returns a level of the chain it is given, unchanged. -/
-theorem chainRoot_deep {c : LevelCond} : ∀ s : ScopeCtx, deepScope c s → deepScope c s.chainRoot
+theorem chainRoot_deep [AliasDomain] {c : LevelCond} : ∀ s : ScopeCtx, deepScope c s → deepScope c s.chainRoot
   | .mk none _ _ _ _ _ _ _, h => h
   | .mk (some p) _ _ _ _ _ _ _, h => chainRoot_deep p h.1
 
-theorem withParent_deep {c : LevelCond} {p : Option ScopeCtx} {a : Algorithm} (hp : deepOptScope c p)
+theorem withParent_deep [AliasDomain] {c : LevelCond} {p : Option ScopeCtx} {a : Algorithm} (hp : deepOptScope c p)
     (ha : deepAlg c a) : deepAlg c (a.withParent p) := by
   have hroot : deepOptScope c (p.map ScopeCtx.chainRoot) := by
     cases p with

@@ -9,8 +9,9 @@ open KatLang KatLang.CallPlan KatLang.AlgorithmProjectionLaws
 /-! R7 checkpoint: alias recursion goes through the total `EvalBody`/`evalFuel` core and its
 production fuel search, and the installation this header describes is a body equation of that core
 (`EvaluatorInstallation.alias_chase_installs`, `alias_value_installs`).
-`EvaluatorCore.production_unfolds` covers completed operations; reachable alias
-bindings and end-to-end alias refinement remain open. (M4★, ALIAS-UNIFY-1,
+`EvaluatorCore.production_unfolds` covers completed operations. `AliasKind.lean` proves
+declaration-kind agreement at reached requests. Valid owner and invocation searches on all
+routes and end-to-end alias refinement remain open. (M4★, ALIAS-UNIFY-1,
 October 2026, retired D4's first-observation claims and FWD-02's runtime eligibility gate; the
 whole-algorithm transport laws are `WholeAlgorithmTransport.lean`. ALIAS-CELL-LIFETIME, November
 2026, replaced the activation-keyed cell by the property-lifetime key `aliasBindingCellKey`.) -/
@@ -92,8 +93,11 @@ Proved here, over the total definitions:
   (`aliasPropertyView_is_the_open_body`, `aliasPropertyView_is_no_alias`), it takes no supply
   (`aliasPropertyView_takes_no_supply`), and its zero-supply invocation reads EXACTLY the alias's binding
   cell when records of one declaration agree on its kind (`valueView_reads_the_binding_cell`,
-  `valueViewCell_reads_only`). Establishment preserves that agreement for the alias. This is a
-  premise on the input table, not a proof of admission or of every reachable table;
+  `valueViewCell_reads_only`). For arbitrary input tables these local lemmas take `KindAgrees`.
+  `AliasKind.lean` proves it for prepared aliases throughout admitted public runs from empty
+  (`public_prepared_entries`, `prepared_kind`, `chase_binding`). The projecting runtime branch
+  with no callable reads the recorded cell after projection (`chase_valueView`), given a
+  successful non-parameter binding and both valid searches at the binding lookup;
 * a runtime reference is its own (empty) open namespace (`runtime_reference_opens_itself`);
 * the row classification (`runtime_rows`, `static_name_is_no_runtime_row`).
 

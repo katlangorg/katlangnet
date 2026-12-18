@@ -206,6 +206,9 @@ theorem boundLevel_mono {top top' : Nat} (h : top ≤ top') {parent : Option Sco
     (hl : boundLevel top parent activation) : boundLevel top' parent activation :=
   fun k hk => Nat.lt_of_lt_of_le (hl k hk) h
 
+section AliasBounds
+variable [AliasDomain]
+
 abbrev BExpr (top : Nat) : Expr → Prop := deepExpr (boundLevel top)
 abbrev BExprs (top : Nat) : List Expr → Prop := deepExprs (boundLevel top)
 abbrev BProps (top : Nat) : List PropDef → Prop := deepProps (boundLevel top)
@@ -249,7 +252,7 @@ theorem BAlg.output {a : Algorithm} (h : BAlg top a) : BExprs top a.output := by
   | mk => exact h.2.2.2
   | builtin => exact trivial
   | conditional => exact trivial
-  | alias => exact ⟨h.2.2.2, trivial⟩
+  | alias => exact ⟨(AliasDomain.row_iff.mp h.2.2.2).1, trivial⟩
 theorem BAlg.branches {a : Algorithm} (h : BAlg top a) : deepBranches (boundLevel top) a.branches := by
   cases a with
   | conditional => exact h.2.2
@@ -364,6 +367,7 @@ theorem activationChain_lt_of_bnd :
       · exact activationChain_lt_of_bnd h.1 k hk
 
 end Bound
+end AliasBounds
 
 /-- **A MINTED WORLD BOUNDS ITS DATA** by its bound. -/
 theorem bAlg_of_minted {w : MintWorld} {a : Algorithm} (h : MAlg w a) : BAlg w.bound a :=
@@ -376,6 +380,9 @@ theorem bCtx_of_minted {w : MintWorld} {ctx : EvalCtx} (h : MCtx w ctx) : BCtx w
   ⟨fun a ha => bAlg_of_minted (h.1 a ha), deepOptScope_mono (fun _ _ hl k hk => (hl k hk).1) _ h.2⟩
 
 /-! ## 3. Static selection keeps every activation bound -/
+
+section BoundedSelection
+variable [AliasDomain]
 
 section Static
 
@@ -570,6 +577,7 @@ theorem okPost_openNavigateWith (structureOf : Algorithm → EvalM Algorithm) {c
         · exact okPost_error _
         · exact okPost_error _
 
+omit [AliasDomain] in
 theorem okPost_error_bind {α β : Type} {f : α → EvalM β} {P : β → Prop} (e : Error) :
     OkPost (EvalM.error e >>= f) P :=
   okPost_bind (Q := fun _ => False) (okPost_error e) (fun _ h => h.elim)
@@ -589,7 +597,7 @@ theorem okPost_openStructure {ctx : EvalCtx} (hc : BCtx top ctx) :
       | none => exact okPost_pure ha
       | some p =>
         obtain ⟨head, steps⟩ := p
-        have hhead : BExpr top head := bnd_staticAliasPath_head ha.2.2.2 hp
+        have hhead : BExpr top head := bnd_staticAliasPath_head (AliasDomain.row_iff.mp ha.2.2.2).1 hp
         dsimp only
         have tail : ∀ start, BAlg top start →
             OkPost (openNavigateWith (fun value => openStructure fuel ctx value) ctx
@@ -944,7 +952,7 @@ theorem body_chase (fc : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List A
             exact absurd rfl hnot
         · have hstep : BCtx top (ctx.push (.alias parent opens props target id reference)) := push_bnd ha hc
           unfold resolveAliasStepWith
-          refine okPost_bind (okPost_staticPathSelect _ ha ha.2.2.2 hstep (fun v hv => ?_)) (fun next hnext => ?_)
+          refine okPost_bind (okPost_staticPathSelect _ ha (AliasDomain.row_iff.mp ha.2.2.2).1 hstep (fun v hv => ?_)) (fun next hnext => ?_)
           · refine okPost_bind (h.chase top false v _ _ none hv hstep) (fun r hr => ?_)
             cases r with
             | identity found _ => exact okPost_pure (fun x hx => by cases hx; exact hr)
@@ -984,6 +992,7 @@ theorem recStatic_evalStep {rec : EvalRec} (h : RecStatic rec) : RecStatic (eval
    fun top a ctx ha hc => body_valueTarget h top a ctx ha hc,
    fun top a name ctx ha hc => body_valueLookup h top a name ctx ha hc⟩
 
+omit [AliasDomain] in
 theorem OkPost.normalize {α : Type} {m : EvalM α} {P : α → Prop} (hm : OkPost m P) :
     OkPost m.normalizeIncomplete P := by
   intro s a t hr
@@ -999,6 +1008,7 @@ theorem recStatic_normalize {rec : EvalRec} (h : RecStatic rec) :
    fun top a ctx ha hc => (h.valueTarget top a ctx ha hc).normalize,
    fun top a name ctx ha hc => (h.valueLookup top a name ctx ha hc).normalize⟩
 
+omit [AliasDomain] in
 /-- The everywhere-incomplete answer completes with nothing. -/
 theorem okPost_evalFuel_zero (c : EvalCall) (P : c.Ret → Prop) : OkPost (evalFuel 0 c) P := by
   intro s a t hr
@@ -1011,6 +1021,7 @@ theorem recStatic_evalFuel : ∀ n, RecStatic (evalFuel n)
       fun _ a name ctx _ _ => okPost_evalFuel_zero (.lookupLexicalValueProperty a name ctx) _⟩
   | Nat.succ n => recStatic_normalize (recStatic_evalStep (recStatic_evalFuel n))
 
+omit [AliasDomain] in
 /-- A completed production request is answered exactly by a large enough fuel iterate. -/
 theorem okPost_production {c : EvalCall} {P : c.Ret → Prop} (h : ∀ n, OkPost (evalFuel n c) P) :
     OkPost (evalUnbounded c) P := by
@@ -1050,6 +1061,8 @@ theorem okPost_staticReferenceTerminal {rec : EvalRec} (h : RecStatic rec) {top 
       | valueView _ => exact okPost_pure (fun x hx => by cases hx)
       | runtime _ => exact okPost_pure (fun x hx => by cases hx)
     · exact h.valueTarget top selected.alg ctx hs hc
+
+end BoundedSelection
 
 /-! ## 5. Completed runs keep the heap and the activations -/
 
@@ -1218,6 +1231,9 @@ theorem keepsNF_hop {rec : EvalRec} (hk : RecKeeps rec) (reference : Expr) (call
   · exact keepsNF_pure _
 
 
+section Born
+variable [AliasDomain]
+
 /-! ## 6. The hop descends from a born cell -/
 
 /-- **A BORN SUSPENSION** at address `a` under the activation array `acts`. A suspended written expression's caller
@@ -1245,6 +1261,7 @@ theorem BornSusp.mono {s t : EvalState} (h : ActivationPrefix s t) {a : Nat} :
   | .ready _, _ => trivial
   | .applied .., _ => trivial
 
+omit [AliasDomain] in
 theorem lookupAssoc_mem {A : Type} (name : Ident) : ∀ {env : Assoc Ident A} {v : A}, lookupAssoc name env = some v →
     (name, v) ∈ env
   | [], _, h => by simp [lookupAssoc] at h
@@ -1258,6 +1275,7 @@ theorem lookupAssoc_mem {A : Type} (name : Ident) : ∀ {env : Assoc Ident A} {v
     · simp only [hk, ↓reduceIte] at h
       exact List.mem_cons_of_mem _ (lookupAssoc_mem name h)
 
+omit [AliasDomain] in
 /-- The owner level a parameter's walk finds is a level of the chain: its activation is on the chain. -/
 theorem owner_activation_mem (name : Ident) : ∀ {chain : Option ScopeCtx} (sc : ScopeCtx), chain = some sc →
     ∀ owner id, requiredParameterOwner? sc name = some owner → owner.activation = some id →
@@ -1282,6 +1300,7 @@ theorem owner_activation_mem (name : Ident) : ∀ {chain : Option ScopeCtx} (sc 
           simp only [ScopeCtx.activationChain, List.mem_cons]
           exact Or.inr this
 
+omit [AliasDomain] in
 /-- **THE ACTIVATION A PARAMETER ROW READS** through the alias `A` pushed on a context is an activation of `A`'s own
     lexical chain. -/
 theorem capturedParameter_push_activation {name : Ident} {ctx : EvalCtx} {A : Algorithm} {id : Nat}
@@ -1323,6 +1342,7 @@ theorem capturedParameter_push_activation {name : Ident} {ctx : EvalCtx} {A : Al
           have hmem := owner_activation_mem name par hp owner _ ho hact
           rwa [hp] at hmem
 
+omit [AliasDomain] in
 /-- **THE CELL A PARAMETER READ FINDS**: in the context's own need tier, or in the snapshot of the activation the
     read captures, recorded at the read's entry state. -/
 theorem parameterNeedAddress_cases {name : Ident} {ctx : EvalCtx} {t u : EvalState} {next : Nat}
@@ -1416,6 +1436,7 @@ theorem hop_descends {rec : EvalRec} (hst : RecStatic rec) (hk : RecKeeps rec) {
 
 /-! ## 7. The walk settles within the heap -/
 
+omit [AliasDomain] in
 theorem settles_mono {rec : EvalRec} {n a : Nat} {s : EvalState} (h : Settles rec n a s) :
     ∀ m, n ≤ m → Settles rec m a s := by
   induction h with
@@ -1507,6 +1528,7 @@ theorem settles_of_born_nonempty {rec : EvalRec} (hst : RecStatic rec) (hk : Rec
   · exact settles_of_born_live hst hk hs ha
   · exact ⟨1, hne, .absent (Array.getElem?_eq_none (Nat.le_of_not_gt ha))⟩
 
+omit [AliasDomain] in
 /-- No walk settles without an inspection. So on an EMPTY heap, whose size offers none, no address settles within
     the original bound, although every walk there is fuel-stable (`fuelStable_of_born`): the walk from an absent
     address answers the same miss at every fuel. -/
@@ -1616,6 +1638,8 @@ theorem bornSusp_fresh {s : EvalState} {source : Expr} {caller : EvalCtx} {value
     (hsrc : BExpr s.lexicalActivations.size source) (hcal : BCtx s.lexicalActivations.size caller) :
     BornSusp s.lexicalActivations s.needs.size (.expression source caller values) :=
   ⟨hctx, s.lexicalActivations.size, hsrc, hcal, Nat.le_refl _, fun k act _ hact => hacts k act hact⟩
+
+end Born
 
 /-- The same given two premises at the allocating state: E-5's `AddressInvariant.Inv` and E-37's
     `ActivationChainMinting.MInv`, for a caller and source minted in E-37's world (which bounds them by its bound,

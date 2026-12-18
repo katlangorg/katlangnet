@@ -17,6 +17,9 @@ namespace KatLang.BornPass
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound bnd Bnd shapeBnd)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
 
+section WithAliases
+variable [AliasDomain]
+
 macro_rules | `(tactic| bp_mono_atom $g) => `(tactic| exact KatLang.AddressInvariant.OptRowsV.mono (KatLang.BornPass.growsHeap $g) ‹_›)
 
 theorem CSound.forIn_true {α β : Type} {P : EvalState → Prop} (xs : List α) (init : β)
@@ -221,6 +224,8 @@ theorem peelSpreadLayers_spec {P : EvalState → Prop} {need : Nat → EvalM Cou
 
 attribute [bp_spec] selectPositions_spec peelSpreadLayers_spec
 
+end WithAliases
+
 /-- **The `aliasCells` write point**: an address, no scope level. -/
 theorem CSound.modify_aliasCells {P : EvalState → Prop} {key : AliasBindingCellKey} {a : Nat}
     (hreq : ∀ h, P h → a < h.needs.size) :
@@ -229,7 +234,10 @@ theorem CSound.modify_aliasCells {P : EvalState → Prop} {key : AliasBindingCel
   intro _ s vs ps
   rw [modify_run]
   exact ⟨⟨AddressInvariant.inv_aliasCell vs.inv key a (hreq _ ps), fun a c h => vs.born a c h,
-    fun a c h => vs.stored a c h⟩, grows_of_fields rfl rfl, fun _ _ => trivial⟩
+    (fun a c h => vs.stored a c h), fun _ _ => trivial⟩, grows_of_fields rfl rfl, fun _ _ => trivial⟩
+
+section WithAliases
+variable [AliasDomain]
 
 /-- **The `tickCounter` write point** (`runTick`): the counter holds no address and no scope level. -/
 theorem CSound.modify_tickCounter {P : EvalState → Prop} :
@@ -241,7 +249,23 @@ theorem CSound.modify_tickCounter {P : EvalState → Prop} :
 
 attribute [bp_spec] CSound.modify_aliasCells CSound.modify_tickCounter
 
-/-- **The binding cell of a runtime-target alias** (`HeapInsertionCellsBorn.aliasBindingCell_bsound`). -/
+/-- **The binding cell of a runtime-target alias** (`HeapInsertionCellsBorn.aliasBindingCell_allowed`). -/
+theorem aliasBindingCell_allowed_spec {P : EvalState → Prop} {p : Option ScopeCtx} {op : List Expr}
+    {pr : List PropDef} {id : Option PropertyIdentity} {r : Bool} {target : Expr} {ctx : EvalCtx}
+    (hreq : ∀ h, P h → ValidCtx h ctx ∧ Bd h (.alias p op pr target id r : Algorithm)) :
+    CSound P (aliasBindingCell (.alias p op pr target id r) target ctx) (fun a h => a < h.needs.size) :=
+  fun _ => HeapInsertionCellsBorn.aliasBindingCell_allowed
+    (fun s ps => ⟨(hreq s ps).1.1, (hreq s ps).2,
+      (AliasDomain.row_iff.mp (hreq s ps).2.2.2.2).1, (hreq s ps).1.2⟩)
+    (fun s ps => by
+      show AliasDomain.allows id (!(!r))
+      rw [Bool.not_not]
+      exact (AliasDomain.row_iff.mp (hreq s ps).2.2.2.2).2)
+
+attribute [bp_spec] aliasBindingCell_allowed_spec
+
+end WithAliases
+
 theorem aliasBindingCell_spec {P : EvalState → Prop} {wired : Algorithm} {target : Expr}
     {ctx : EvalCtx} (hreq : ∀ h, P h → ValidCtx h ctx ∧ Bd h wired ∧ Bd h target) :
     CSound P (aliasBindingCell wired target ctx) (fun a h => a < h.needs.size) :=
@@ -249,6 +273,9 @@ theorem aliasBindingCell_spec {P : EvalState → Prop} {wired : Algorithm} {targ
     (fun s ps => ⟨(hreq s ps).1.1, (hreq s ps).2.1, (hreq s ps).2.2, (hreq s ps).1.2⟩)
 
 attribute [bp_spec] aliasBindingCell_spec
+
+section WithAliases
+variable [AliasDomain]
 
 /-- **The value view's cell** (`valueViewCell?`): a READ of a recorded alias binding cell. -/
 theorem valueViewCell_spec {P : EvalState → Prop} {a : Algorithm} {ctx : EvalCtx} :
@@ -271,4 +298,5 @@ theorem valueViewCell_spec {P : EvalState → Prop} {a : Algorithm} {ctx : EvalC
 
 attribute [bp_spec] valueViewCell_spec
 
+end WithAliases
 end KatLang.BornPass

@@ -10,7 +10,8 @@ open KatLang.CallPlan (bind_run map_run get_run pure_run modify_run throw_run li
 `HeapInsertionCellsBorn.lean` states the combined request contract `bornContract`: a REACHED entry state (E-5's
 `AddressInvariant.Inv`, every cell born, every stored cell bounded by the recorded activations) with arguments
 valid in its heap (E-5's `CallPre`) and bounded by its recorded activations (`CallPreB`), and the same of the
-answer. `HeapInsertionCellsBornBodies.lean` proves its per-body obligation by hand for the bodies of `Covered`.
+answer. When an `AliasDomain` is supplied, all bounded trees and alias records must also respect it.
+`HeapInsertionCellsBornBodies.lean` proves the per-body obligation by hand for the bodies of `Covered`.
 This module runs E-5's own procedure over the same triple, so that the remaining bodies are proved the way E-5
 proved them: by symbolic execution, with one contract per shared operation.
 
@@ -28,6 +29,8 @@ Nothing here edits the evaluator or E-5: both stay as they are.
 -/
 
 namespace KatLang.BornPass
+
+variable [AliasDomain]
 
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound BSoundAt bnd Bnd CallPreB CallPostB bornContract)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
@@ -200,6 +203,8 @@ theorem CSound.mapM {α β : Type} {P : EvalState → Prop} {f : α → EvalM β
 def ExcS {α : Type} (Q : α → EvalState → Prop) (r : Except Error α) (s : EvalState) : Prop :=
   ∀ x, r = .ok x → Q x s
 
+section
+omit [AliasDomain]
 theorem ExcS.mono {α : Type} {Q : α → EvalState → Prop} (hq : PMono Q) : PMono (ExcS Q) :=
   fun _ _ _ g v x e => hq x _ _ g (v x e)
 
@@ -208,6 +213,8 @@ theorem ExcS.ok {α : Type} {Q : α → EvalState → Prop} {x : α} {s : EvalSt
 
 theorem ExcS.of_eq {α : Type} {Q : α → EvalState → Prop} {r : Except Error α} {x : α}
     {s : EvalState} (v : ExcS Q r s) (e : r = .ok x) : Q x s := v x e
+
+end
 
 /-- `evalAttempt` turns every ordinary failure into a successful `.error` result, keeping the state it
     reached; the incomplete outcome passes unchanged. -/
@@ -389,8 +396,10 @@ theorem CSound.true_post {α : Type} {P : EvalState → Prop} {m : EvalM α}
     {Q : α → EvalState → Prop} (hm : CSound P m Q) : CSound P m (fun _ _ => True) :=
   CSound.conseq hm (fun _ _ _ _ => trivial)
 
+omit [AliasDomain] in
 theorem PMono.true {α : Type} : PMono (fun (_ : α) (_ : EvalState) => True) := fun _ _ _ _ _ => trivial
 
+omit [AliasDomain] in
 theorem PMono.lift {α : Type} (e : Except Error α) :
     PMono (fun (x : α) (_ : EvalState) => e = .ok x) := fun _ _ _ _ v => v
 
@@ -423,7 +432,9 @@ theorem CSound.withMissingOutputNesting_true {α : Type} {P : EvalState → Prop
     (hm : CSound P m (fun _ _ => True)) : CSound P (KatLang.withMissingOutputNesting nested m) (fun _ _ => True) :=
   CSound.withMissingOutputNesting nested hm PMono.true
 
+omit [AliasDomain] in
 theorem growsHeap {s t : EvalState} (g : Grows s t) : s.needs.size ≤ t.needs.size := g.1
+omit [AliasDomain] in
 theorem growsActs {s t : EvalState} (g : Grows s t) :
     s.lexicalActivations.size ≤ t.lexicalActivations.size := g.2
 
@@ -451,6 +462,8 @@ theorem GotS.cellB {st s : EvalState} (v : GotS st s) {a : Nat} {c : NeedCell}
 section BndParts
 variable {n : Nat}
 
+section
+omit [AliasDomain]
 @[bp_simp] theorem bnd_nat (x : Nat) : bnd n x ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_string (x : String) : bnd n x ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_bool (x : Bool) : bnd n x ↔ True := Iff.rfl
@@ -483,6 +496,8 @@ variable {n : Nat}
   ⟨fun h => h x rfl, fun h y hy => by cases hy; exact h⟩
 @[bp_simp] theorem bnd_error {α : Type} [Bnd α] (e : Error) : bnd n (Except.error e : Except Error α) ↔ True :=
   ⟨fun _ => trivial, fun _ _ h => nomatch h⟩
+
+end
 
 @[bp_simp] theorem bnd_susp_expression (e : Expr) (c : EvalCtx) (v : ValEnv) :
     bnd n (NeedSuspension.expression e c v) ↔ bnd n e ∧ bnd n c := Iff.rfl
@@ -670,6 +685,8 @@ instance instValOption {α : Type} [Val α] : Val (Option α) :=
 instance instValExcept {α : Type} [Val α] : Val (Except Error α) :=
   ⟨fun s o => ∀ x, o = .ok x → Val.val s x, fun _ _ _ g v x hx => Val.mono x _ _ g (v x hx)⟩
 
+section
+omit [AliasDomain]
 @[bp_simp] theorem val_free {α : Type} (s : EvalState) (x : α) : (valFree α).val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_bool (s : EvalState) (x : Bool) : Val.val s x ↔ True := Iff.rfl
 @[bp_simp] theorem val_string (s : EvalState) (x : String) : Val.val s x ↔ True := Iff.rfl
@@ -683,6 +700,8 @@ instance instValExcept {α : Type} [Val α] : Val (Except Error α) :=
     Val.val s x ↔ AddressInvariant.CRV s.needs x := Iff.rfl
 @[bp_simp] theorem val_prepared (s : EvalState) (x : PreparedAlgorithmOutput) :
     Val.val s x ↔ AddressInvariant.PreparedV s.needs x := Iff.rfl
+end
+
 @[bp_simp] theorem val_algorithm (s : EvalState) (x : Algorithm) :
     Val.val s x ↔ bnd s.lexicalActivations.size x := Iff.rfl
 @[bp_simp] theorem val_expr (s : EvalState) (x : Expr) : Val.val s x ↔ bnd s.lexicalActivations.size x := Iff.rfl
@@ -706,6 +725,8 @@ instance instValExcept {α : Type} [Val α] : Val (Except Error α) :=
       bnd s.lexicalActivations.size a ∧ bnd s.lexicalActivations.size p := Iff.rfl
 @[bp_simp] theorem val_selection_miss (s : EvalState) (k : DotMiss) : Val.val s (DotSelection.miss k) ↔ True :=
   Iff.rfl
+section
+omit [AliasDomain]
 @[bp_simp] theorem val_pair {α β : Type} [Val α] [Val β] (s : EvalState) (a : α) (b : β) :
     Val.val s (a, b) ↔ Val.val s a ∧ Val.val s b := Iff.rfl
 @[bp_simp] theorem val_some {α : Type} [Val α] (s : EvalState) (x : α) : Val.val s (some x) ↔ Val.val s x :=
@@ -730,6 +751,8 @@ instance instValExcept {α : Type} [Val α] : Val (Except Error α) :=
 
 theorem Val.pmono {α : Type} [Val α] : PMono (fun (x : α) s => Val.val s x) := fun x => Val.mono x
 
+end
+
 /-! ## Cell writes, typed `mapM` rules -/
 
 /-- A same-size cell write that keeps the suspension and whose result is valid in the heap and bounded keeps
@@ -739,7 +762,7 @@ theorem reached_cellWrite {s : EvalState} (hs : Reached s) (a : Nat) (f : NeedCe
       AddressInvariant.CellV s.needs (f c) ∧ bnd s.lexicalActivations.size (f c)) :
     Reached { s with needs := s.needs.modify a f } := by
   refine ⟨AddressInvariant.inv_modify hs.inv a f (fun c hc => ⟨(hf c hc).1, (hf c hc).2.1⟩),
-    fun b cell hcell => ?_, fun b cell hcell => ?_⟩
+    fun b cell hcell => ?_, fun b cell hcell => ?_, hs.aliases⟩
   · change (s.needs.modify a f)[b]? = some cell at hcell
     rw [CallPlan.modify_get] at hcell
     split at hcell
@@ -1194,7 +1217,7 @@ open Lean Meta Elab Tactic
 
 /-- The `CSound` components of a goal: `(m, P)`. -/
 def bpGoal? (ty : Lean.Expr) : Option (Lean.Expr × Lean.Expr) :=
-  if ty.isAppOfArity ``CSound 4 then some (ty.getArg! 2, ty.getArg! 1) else none
+  if ty.isAppOfArity ``CSound 5 then some (ty.getArg! 3, ty.getArg! 2) else none
 
 /-- What a computation is, for the procedure. -/
 inductive BpKind where
@@ -1238,7 +1261,7 @@ def bpZeta (m : Lean.Expr) : Lean.Expr := Id.run do
   return e
 
 def bpReplaceComputation (goal : MVarId) (ty m' : Lean.Expr) : MetaM MVarId :=
-  goal.replaceTargetDefEq (mkAppN ty.getAppFn #[ty.getArg! 0, ty.getArg! 1, m', ty.getArg! 3])
+  goal.replaceTargetDefEq (mkAppN ty.getAppFn (ty.getAppArgs.set! 3 m'))
 
 /-- Unfolds the head constant `c` of `x` (non-recursive definitions only). -/
 def bpUnfoldConst (goal : MVarId) (c : Name) : MetaM MVarId := do
@@ -1258,8 +1281,8 @@ def bpReduceMatch (e : Lean.Expr) : MetaM (Option Lean.Expr) := do
 /-- The head key of a contract's computation (`none` for a callback, i.e. a bound variable). -/
 def bpSpecKey? (t : Lean.Expr) : Option (Option Name) :=
   let concl := bpConclusion t
-  if concl.isAppOfArity ``CSound 4 then
-    let m := (concl.getArg! 2).headBeta
+  if concl.isAppOfArity ``CSound 5 then
+    let m := (concl.getArg! 3).headBeta
     match m.getAppFn with
     | .const c _ => some (some c)
     | .bvar _ => some none
@@ -1296,7 +1319,7 @@ def bpTrySpecs (bind : Bool) (key : Option Name) : TacticM Bool := do
     for d in (← getLCtx) do
       if d.isImplementationDetail then continue
       let t ← instantiateMVars d.type
-      unless (bpConclusion t).isAppOfArity ``CSound 4 do continue
+      unless (bpConclusion t).isAppOfArity ``CSound 5 do continue
       let saved ← saveState
       try
         let (xs, _, _) ← forallMetaTelescope t
@@ -1304,16 +1327,16 @@ def bpTrySpecs (bind : Bool) (key : Option Name) : TacticM Bool := do
         -- a hypothesis generalized over its precondition is used at the current one
         let hty := (← instantiateMVars (← inferType happ)).cleanupAnnotations
         let gty0 := (← instantiateMVars (← goal.getType)).cleanupAnnotations
-        unless hty.isAppOfArity ``CSound 4 && gty0.isAppOfArity ``CSound 4 do throwError "bp: hypothesis shape"
-        if (hty.getArg! 1).getAppFn.isMVar then
-          discard <| isDefEq (hty.getArg! 1) (gty0.getArg! 1)
+        unless hty.isAppOfArity ``CSound 5 && gty0.isAppOfArity ``CSound 5 do throwError "bp: hypothesis shape"
+        if (hty.getArg! 2).getAppFn.isMVar then
+          discard <| isDefEq (hty.getArg! 2) (gty0.getArg! 2)
         let ofh ← mkConstWithFreshMVarLevels ``CSound.of_hyp
-        let (oargs, _, _) ← forallMetaTelescopeReducing (← inferType ofh) (some 6)
-        unless ← isDefEq (← inferType oargs[5]!) (← inferType happ) do throwError "bp: hyp type"
-        unless ← isDefEq oargs[5]! happ do throwError "bp: hyp"
+        let (oargs, _, _) ← forallMetaTelescopeReducing (← inferType ofh) (some 7)
+        unless ← isDefEq (← inferType oargs[6]!) (← inferType happ) do throwError "bp: hyp type"
+        unless ← isDefEq oargs[6]! happ do throwError "bp: hyp"
         let pf := mkAppN ofh oargs
         let gty := (← instantiateMVars (← goal.getType)).cleanupAnnotations
-        let tailMVar := (gty.getArg! 3).getAppFn.isMVar
+        let tailMVar := (gty.getArg! 4).getAppFn.isMVar
         let target ← if bind then do
             let gs ← goal.apply (← mkConstWithFreshMVarLevels ``CSound.bind)
             pure (gs.head!, gs.tail)
@@ -1335,7 +1358,7 @@ def bpTrySpecs (bind : Bool) (key : Option Name) : TacticM Bool := do
   -- tail use with a concrete postcondition: first every contract whose postcondition matches
   unless bind do
     let ty := (← instantiateMVars (← goal.getType)).cleanupAnnotations
-    unless (ty.getArg! 3).getAppFn.isMVar do
+    unless (ty.getArg! 4).getAppFn.isMVar do
       for L in specs do
         let saved ← saveState
         try
@@ -1358,7 +1381,7 @@ def bpTrySpecs (bind : Bool) (key : Option Name) : TacticM Bool := do
       else
         -- an unknown (metavariable) or matching postcondition is the contract's own; otherwise weaken
         let ty := (← instantiateMVars (← goal.getType)).cleanupAnnotations
-        if (ty.getArg! 3).getAppFn.isMVar then
+        if (ty.getArg! 4).getAppFn.isMVar then
           let prem ← bpApplySpec goal L
           replaceMainGoal prem
           return true
@@ -1414,8 +1437,8 @@ elab "bp_step" : tactic => do
       -- result TYPE (`Val`): none for a type that holds neither a need address nor a scope level;
       -- the address validity and the activation bound of every other. The leaf is then the ordinary
       -- one: the accumulated facts imply it.
-      if (ty.getArg! 3).getAppFn.isMVar then
-        let α ← whnfR (← instantiateMVars (ty.getArg! 0))
+      if (ty.getArg! 4).getAppFn.isMVar then
+        let α ← whnfR (← instantiateMVars (ty.getArg! 1))
         if bpAddressFree α then
           evalTactic (← `(tactic| refine CSound.pure (Q := fun _ _ => True) _ ?_))
         else

@@ -12,6 +12,8 @@ writes no state (`lookupRaw_bsound`).
 
 namespace KatLang.HeapInsertionCellsBorn
 
+variable [AliasDomain]
+
 open KatLang.EvaluatorCore KatLang.HeapInsertionProbeSettles
 
 section Selection
@@ -26,7 +28,7 @@ theorem bProp_of_alg {p : PropDef} (h : BAlg top p.alg) : bnd top p := by
 /-- An alias's property view keeps the alias's parent chain, opens, members and target. -/
 theorem aliasPropertyView_bnd {a : Algorithm} (ha : BAlg top a) : BAlg top a.aliasPropertyView := by
   cases a with
-  | alias => exact ⟨ha.1, ha.2.1, ha.2.2.1, ha.2.2.2, trivial⟩
+  | alias => exact ⟨ha.1, ha.2.1, ha.2.2.1, (AliasDomain.row_iff.mp ha.2.2.2).1, trivial⟩
   | _ => exact ha
 
 /-- The structural parent walk: the owner rebuilt from the declaring level, the binding and the wired member. -/

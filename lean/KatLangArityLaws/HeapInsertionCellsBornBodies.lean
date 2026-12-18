@@ -33,6 +33,8 @@ lemmas of the probe are public for it (`rec_of_bounded`, `transparentRetainedCel
 
 namespace KatLang.HeapInsertionCellsBorn
 
+variable [AliasDomain]
+
 open EvaluatorCore EvaluatorDialogue AddressInvariant HeapInsertionProbeSettles
 open AddressLayer WhileRoundProduction
 
@@ -43,7 +45,7 @@ private theorem bounds_from_run {c : EvalCall} {rec : EvalRec}
     (h : BSound (Inputs c) (evalStep rec c) (fun x t => CallPostB t.lexicalActivations.size c x))
     {s : EvalState} (hp : bornContract.Pre c s) : BoundsPost c s ((evalStep rec c).runState s) := by
   obtain ⟨ht, hg, hx⟩ := h s hp.1 hp.2
-  exact ⟨ht.born, ht.stored, hg.2, hx⟩
+  exact ⟨ht.born, ht.stored, ht.aliases, hg.2, hx⟩
 
 private theorem call_bound {rec : EvalRec} (hr : BoundedRec rec) (c : EvalCall) {P : EvalState → Prop}
     (hp : ∀ s, P s → CallPreB s.lexicalActivations.size c) :
@@ -70,7 +72,7 @@ private theorem enter_body {a : Algorithm} {ctx : EvalCtx} {env : ValEnv} {P : E
     (P := fun h => HeapAddressValidity.ValidCtx h ctx ∧ VEV h env) (fun _ h => h)
     (hmono_ctx_env ctx env) s hs.inv (hp s ps).1
   rw [he] at hv ⊢
-  refine ⟨⟨hv.1, ?_, ?_⟩, ⟨hv.2.1, head.size_le⟩, ?_⟩
+  refine ⟨⟨hv.1, ?_, ?_, by unfold enteredState; split <;> exact hs.aliases⟩, ⟨hv.2.1, head.size_le⟩, ?_⟩
   · intro addr cell hc
     exact BornSusp.mono head (hs.born addr cell (hn ▸ hc))
   · intro addr cell hc
@@ -201,6 +203,7 @@ private theorem terminal_bounds {rec : EvalRec} (hr : BoundedRec rec) (t : Alias
     | error _ => exact BSound.error _
 
 
+omit [AliasDomain] in
 /-- Binding one collecting name to an empty supply pushes exactly one empty collector. -/
 private theorem singletonBinding (rec : EvalRec) (name : Ident) (s : EvalState) :
     (bindNeedPatterns rec.bindingChannels [.bind name true] []).runState s =
@@ -231,7 +234,7 @@ private theorem bindingCtx_keep (ctx : EvalCtx) (xs : NeedEnv) {P : EvalState �
     BSound P (needBindingContext ctx xs) (fun c s => BCtx s.lexicalActivations.size c) := by
   intro s hs hp
   rw [needBindingContext_run]
-  exact ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored⟩, Grows.refl _, fun _ eq => by
+  exact ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored, hs.aliases⟩, Grows.refl _, fun _ eq => by
     cases eq; exact hc s hp⟩
 
 private theorem patternedZero {rec : EvalRec} (hr : BoundedRec rec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -376,14 +379,16 @@ theorem evalCounted_keeps : bornContract.BodyAt (fun c => ∃ e ctx env, Counted
   | num _ | stringLiteral _ | boolLiteral _ | emptySequence => exact BSound.pure _ (fun _ _ => ⟨trivial, trivial⟩)
 
 private theorem identify_bsound {P : EvalState → Prop} (a : Algorithm)
+    (user : ∃ p ps op pr out id, a = .mk p ps op pr out id)
     (bound : ∀ s, P s → BAlg s.lexicalActivations.size a) :
     BSound P (identifyRuntimeAlgorithm a) (fun b s => BAlg s.lexicalActivations.size b) := by
   intro s hs hp
-  refine ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored⟩, Grows.refl _, ?_⟩
+  refine ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored, hs.aliases⟩, Grows.refl _, ?_⟩
   intro b eq
   cases eq
   have ha := bound s hp
-  cases a <;> exact ha
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := user
+  exact ha
 
 theorem resolveAlg_keeps : bornContract.BodyAt (fun c => ∃ e ctx, c = .resolveAlg e ctx) := by
   apply bodyAt_of_bounds
@@ -395,9 +400,9 @@ theorem resolveAlg_keeps : bornContract.BodyAt (fun c => ∃ e ctx, c = .resolve
     exact call_bound hr (.resolveAliasTarget (wireToCaller ctx a) ctx)
       (fun _ h => ⟨wireToCaller_bnd h.2.2 h.2.1, h.2.2⟩)
   case capture rows =>
-    exact identify_bsound _ (fun _ h => wireToCaller_bnd h.2.2 ⟨trivial, trivial, trivial, h.2.1⟩)
+    exact identify_bsound _ (by unfold wireToCaller; split <;> exact ⟨_, _, _, _, _, _, rfl⟩) (fun _ h => wireToCaller_bnd h.2.2 ⟨trivial, trivial, trivial, h.2.1⟩)
   case dotMember o n fb args =>
-    exact identify_bsound _ (fun _ h => wireToCaller_bnd h.2.2 ⟨trivial, trivial, trivial, h.2.1, trivial⟩)
+    exact identify_bsound _ (by unfold wireToCaller; split <;> exact ⟨_, _, _, _, _, _, rfl⟩) (fun _ h => wireToCaller_bnd h.2.2 ⟨trivial, trivial, trivial, h.2.1, trivial⟩)
   case param name =>
     refine BSound.bind (call_bound hr (.projectParameterCallable name ctx) (fun _ h => h.2.2)) mono (fun found => ?_)
     cases found with
@@ -564,6 +569,7 @@ private theorem eval_bound {rec : EvalRec} (hr : BoundedRec rec) (e : Expr) (ctx
   exact BSound.bind (call_bound hr (.evalCounted e ctx env) hp) mono
     (fun out => BSound.pure _ (fun _ _ => trivial))
 
+omit [AliasDomain] in
 private theorem sf_requireBoolean (op : BinaryOp) (side : String) (v : Result) :
     MemberSettled.StateFree (requireBooleanOperand op side v) := by
   unfold requireBooleanOperand
@@ -571,6 +577,7 @@ private theorem sf_requireBoolean (op : BinaryOp) (side : String) (v : Result) :
   · exact MemberSettled.sf_pure _
   · exact MemberSettled.sf_evalError _
 
+omit [AliasDomain] in
 private theorem sf_requireNumeric (op : BinaryOp) (side : String) (v : Result) :
     MemberSettled.StateFree (requireNumericScalarOperand op side v) := by
   unfold requireNumericScalarOperand requireNumericScalarOperandOf
@@ -578,6 +585,7 @@ private theorem sf_requireNumeric (op : BinaryOp) (side : String) (v : Result) :
   · exact MemberSettled.sf_pure _
   · exact MemberSettled.sf_evalError _
 
+omit [AliasDomain] in
 private theorem sf_negativeIntPow (x y : Int) : MemberSettled.StateFree (negativeIntPow x y) := by
   unfold negativeIntPow
   repeat' split
@@ -869,7 +877,7 @@ private theorem reached_rewrite {s : EvalState} (hs : Reached s) (a : Nat) (f : 
       AddressInvariant.CellV s.needs (f c)) :
     Reached { s with needs := s.needs.modify a f } := by
   refine ⟨AddressInvariant.inv_modify hs.inv a f (fun c hc => ⟨(hf c hc).1, (hf c hc).2.2.2⟩),
-    fun b cell hcell => ?_, fun b cell hcell => ?_⟩
+    fun b cell hcell => ?_, fun b cell hcell => ?_, hs.aliases⟩
   · change (s.needs.modify a f)[b]? = some cell at hcell
     rw [CallPlan.modify_get] at hcell
     split at hcell
@@ -1106,6 +1114,7 @@ private theorem suspendedValue_bsound {rec : EvalRec} (hr : BoundedRec rec) (a :
       | «extension» => exact (executeAlong_bsound hr a shape .extension).weaken shaped
     · exact evaluated
 
+omit [AliasDomain] in
 /-- The demand shell on a suspended cell: mark it, run its suspension, store a completed outcome. -/
 private theorem step_suspended (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult) (route : NeedPlan.Route)
     (demand : Nat → EvalM CountedResult) (a : Nat) (s : EvalState) (cell : NeedCell)
@@ -1145,7 +1154,7 @@ theorem demandNeedRecursive_keeps : bornContract.BodyAt (fun c => ∃ a, c = .de
   rintro rec hr _ c s ⟨a, rfl⟩ hp
   have hs := hp.1
   have unchanged (o : EvalOutcome CountedResult) : BoundsPost (.demandNeedRecursive a) s (o, s) :=
-    ⟨hs.born, hs.stored, Nat.le_refl _, fun _ _ => ⟨trivial, trivial⟩⟩
+    ⟨hs.born, hs.stored, hs.aliases, Nat.le_refl _, fun _ _ => ⟨trivial, trivial⟩⟩
   show BoundsPost (.demandNeedRecursive a) s
     ((NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a).runState s)
   cases hc : s.needs[a]? with
@@ -1174,9 +1183,9 @@ theorem demandNeedRecursive_keeps : bornContract.BodyAt (fun c => ∃ a, c = .de
           cell.suspension).runState { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } with ⟨o, t⟩
       rw [hrun] at reached grows
       cases o with
-      | incomplete => exact ⟨reached.born, reached.stored, grows.2, fun _ h => nomatch h⟩
+      | incomplete => exact ⟨reached.born, reached.stored, reached.aliases, grows.2, fun _ h => nomatch h⟩
       | ok _ | error _ =>
-        refine ⟨fun b stored hb => ?_, fun b stored hb => ?_, grows.2, fun _ _ => ⟨trivial, trivial⟩⟩
+        refine ⟨fun b stored hb => ?_, fun b stored hb => ?_, reached.aliases, grows.2, fun _ _ => ⟨trivial, trivial⟩⟩
         all_goals
           change (Array.modify _ a _)[b]? = some stored at hb
           rw [CallPlan.modify_get] at hb
@@ -1450,7 +1459,7 @@ private theorem writeCallable_bsound {P : EvalState → Prop} (a : Nat) (v : Nee
     · exact ⟨c, h, .inl rfl⟩
   refine ⟨⟨AddressInvariant.inv_modify hs.inv a f (fun old hc =>
     let h := hs.inv.cells a old hc
-    ⟨rfl, h.susp, h.state, h.plan, h.callee, h.receiver⟩), ?_, ?_⟩,
+    ⟨rfl, h.susp, h.state, h.plan, h.callee, h.receiver⟩), ?_, ?_, hs.aliases⟩,
     ⟨by simp [NeedControl.Projection.setCallable, Array.size_modify], Nat.le_refl _⟩, fun _ _ => trivial⟩
   · intro b c hc
     obtain ⟨old, atOld, eq | eq⟩ := cells b c hc <;> rw [eq] <;> exact hs.born b old atOld
@@ -1676,18 +1685,20 @@ theorem projectNeedStructuralMember_keeps : bornContract.BodyAt (fun c =>
 private theorem runtimeStep_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Algorithm) (target : Expr)
     (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → HeapAddressValidity.ValidCtx s.needs ctx ∧ BAlg s.lexicalActivations.size a ∧
-      BExpr s.lexicalActivations.size target ∧ BCtx s.lexicalActivations.size ctx) :
+      BExpr s.lexicalActivations.size target ∧ BCtx s.lexicalActivations.size ctx)
+    (allowed : ∀ s, P s → AliasDomain.allows a.declarationId (!a.isForwardingCarrier)) :
     BSound P (runtimeAliasStepWith rec.projectNeedCallable a target ctx)
       (fun r t => ∀ identity, r = .continue identity → BAlg t.lexicalActivations.size identity) := by
   unfold runtimeAliasStepWith
-  refine bind_keep mono ((aliasBindingCell_bsound hp).post (fun _ _ _ => trivial)) (fun addr => ?_)
+  refine bind_keep mono ((aliasBindingCell_allowed hp allowed).post (fun _ _ _ => trivial)) (fun addr => ?_)
   refine BSound.bind (call_bound hr (.projectNeedCallable addr) (fun _ _ => trivial)) mono (fun projected => ?_)
   cases projected with
   | none => exact BSound.pure _ (fun _ _ _ he => nomatch he)
   | some alg => exact BSound.pure _ (fun _ h _ he => by cases he; exact h.2 _ rfl)
 
-/-- Every branch of the alias chase preserves birth, including nested structure lookups
-    carrying the visited keys and projection of a runtime binding cell. -/
+/-- Every branch preserves birth and the alias domain. Static selection and successful
+    projection both bound the next identity. The runtime step takes the recorded kind
+    from this step's alias. Errors keep the state invariant without a result bound. -/
 theorem resolveAliasChase_keeps : bornContract.BodyAt (fun c =>
     ∃ fc pr a ctx visited last, c = .resolveAliasChase fc pr a ctx visited last) := by
   apply bodyAt_of_bounds
@@ -1702,7 +1713,7 @@ theorem resolveAliasChase_keeps : bornContract.BodyAt (fun c =>
     have facts (st : EvalState) (p : Inputs (.resolveAliasChase fc pr step ctx visited last) st) :
         HeapAddressValidity.ValidCtx st.needs ctx ∧ BAlg st.lexicalActivations.size step ∧
         BExpr st.lexicalActivations.size target ∧ BCtx st.lexicalActivations.size ctx :=
-      ⟨p.1, p.2.1, p.2.1.2.2.2, p.2.2.1⟩
+      ⟨p.1, p.2.1, (AliasDomain.row_iff.mp p.2.1.2.2.2).1, p.2.2.1⟩
     simp only [EvalBody.resolveAliasChase]
     split
     · exact BSound.pure _ (fun _ h => ⟨h.2.1, h.2.2.2.2⟩)
@@ -1714,7 +1725,10 @@ theorem resolveAliasChase_keeps : bornContract.BodyAt (fun c =>
         split
         · split
           · exact BSound.pure _ (fun _ h => h.2.1)
-          · refine BSound.bind (runtimeStep_bsound hr step target ctx mono facts) mono (fun r => ?_)
+          · refine BSound.bind (runtimeStep_bsound hr step target ctx mono facts (fun st h => by
+              show AliasDomain.allows id (!(!reference))
+              rw [Bool.not_not]
+              exact (AliasDomain.row_iff.mp (facts st h).2.1.2.2.2).2)) mono (fun r => ?_)
             cases r with
             | terminal => exact BSound.pure _ (fun _ h => h.1.2.1)
             | «continue» identity =>
@@ -2232,6 +2246,7 @@ private theorem bindSources_names {rec : EvalRec} (hr : BoundedRec rec) (repeate
           sources.tail state).weaken (fun _ h => SourcesV.tail h)
     | _ => exact False.elim (names _ List.mem_cons_self)
 
+omit [AliasDomain] in
 /-- A head that accepts the empty supply consists of collecting bindings. -/
 private theorem names_of_acceptsZero {patterns : List NeedPattern}
     (accepted : needAcceptsCardinality patterns 0 = true) : ∀ p ∈ patterns, NameBinding p := by
@@ -2432,10 +2447,11 @@ private theorem calculation_bsound {rec : EvalRec} (hr : BoundedRec rec) (sound 
 /-- A state write that keeps the heap, the recorded activations and the alias cells, with E-5's
     invariant of the written state, keeps the state reached. -/
 private theorem reached_fields {s t : EvalState} (hs : Reached s) (inv : Inv t) (needs : t.needs = s.needs)
-    (activations : t.lexicalActivations = s.lexicalActivations) : Reached t :=
+    (activations : t.lexicalActivations = s.lexicalActivations) (aliases : t.aliasCells = s.aliasCells) : Reached t :=
   ⟨inv, fun a c h => by rw [activations]; exact hs.born a c (needs ▸ h),
-    fun a c h => by rw [activations]; exact hs.stored a c (needs ▸ h)⟩
+    (fun a c h => by rw [activations]; exact hs.stored a c (needs ▸ h)), aliases.symm ▸ hs.aliases⟩
 
+omit [AliasDomain] in
 private theorem grows_fields {s t : EvalState} (needs : t.needs = s.needs)
     (activations : t.lexicalActivations = s.lexicalActivations) : Grows s t :=
   ⟨by rw [needs]; exact Nat.le_refl _, by rw [activations]; exact Nat.le_refl _⟩
@@ -2473,7 +2489,7 @@ private theorem publication_bsound {rec : EvalRec} (owner : Algorithm)
       · rw [EvalM.bind_runState, set_run']
         dsimp only
         let marked : EvalState := { s with activeZeroArgProperties := key :: s.activeZeroArgProperties }
-        have hm : Reached marked := reached_fields hs (inv_of_fields hs.inv rfl rfl rfl rfl) rfl rfl
+        have hm : Reached marked := reached_fields hs (inv_of_fields hs.inv rfl rfl rfl rfl) rfl rfl rfl
         have gm : Grows s marked := grows_fields rfl rfl
         rw [EvalM.bind_runState]
         obtain ⟨v2, g2, r2⟩ := calculation.attempt marked hm (mono _ _ gm ps)
@@ -2490,12 +2506,12 @@ private theorem publication_bsound {rec : EvalRec} (owner : Algorithm)
             dsimp only
             rw [EvalM.bind_runState, set_run']
             have hc : CRV t2.needs counted := r2 _ rfl counted rfl
-            exact ⟨reached_fields v2 (inv_of_fields (inv_cache_insert v2.inv key counted hc) rfl rfl rfl rfl) rfl rfl,
+            exact ⟨reached_fields v2 (inv_of_fields (inv_cache_insert v2.inv key counted hc) rfl rfl rfl rfl) rfl rfl rfl,
               gm.trans (g2.trans (grows_fields rfl rfl)), fun _ _ => trivial⟩
           | error err =>
             dsimp only
             rw [EvalM.bind_runState, set_run']
-            exact ⟨reached_fields v2 (inv_of_fields v2.inv rfl rfl rfl rfl) rfl rfl,
+            exact ⟨reached_fields v2 (inv_of_fields v2.inv rfl rfl rfl rfl) rfl rfl rfl,
               gm.trans (g2.trans (grows_fields rfl rfl)), fun _ hx => by cases hx⟩
         | incomplete => exact ⟨v2, gm.trans g2, fun _ hx => by cases hx⟩
   · exact plain
@@ -2538,7 +2554,7 @@ theorem evalZeroArgPropertyAccessCounted_keeps : bornContract.BodyAt (fun c =>
           (.ok { ctx with needEnv := [], bindingContext := s.nextBindingContext },
             { s with nextBindingContext := s.nextBindingContext + 1 }) := rfl
       rw [hrun]
-      exact ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored⟩, Grows.refl _, fun _ eq => by
+      exact ⟨⟨inv_of_fields hs.inv rfl rfl rfl rfl, hs.born, hs.stored, hs.aliases⟩, Grows.refl _, fun _ eq => by
         cases eq; exact ⟨⟨(fun _ m => nomatch m), VEV.nil⟩, ps.2.2.2.1, ps.2.2.2.2⟩⟩
     exact BSound.bind entry mono (fun entered => (law entered []).weaken (fun _ h => h.2))
   · exact (law ctx env).weaken (fun _ h => ⟨h.1, h.2.2.2.1, h.2.2.2.2⟩)

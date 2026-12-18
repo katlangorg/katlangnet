@@ -16,6 +16,8 @@ records the family's activation and answers the selected body wired under it, bo
 
 namespace KatLang.BornPass
 
+variable [AliasDomain]
+
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound bnd Bnd shapeBnd)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
 

@@ -16,6 +16,8 @@ answers the bound of the identity it returns.
 
 namespace KatLang.BornPass
 
+variable [AliasDomain]
+
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound bnd Bnd shapeBnd)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
 
@@ -463,6 +465,7 @@ attribute [bp_lemmas] projSuspended_spec
   ⟨fun _ => trivial, fun _ => trivial⟩
 theorem bnd_builtin {n : Nat} (b : Builtin) : bnd n (Algorithm.builtin b) := trivial
 theorem bCtx_empty {n : Nat} : bnd n EvalCtx.empty := ⟨fun _ m => (nomatch m), trivial⟩
+omit [AliasDomain] in
 theorem validCtx_empty {h : Array NeedCell} : HeapAddressValidity.ValidCtx h EvalCtx.empty :=
   fun _ m => nomatch m
 attribute [bp_lemmas] bnd_builtin bCtx_empty validCtx_empty

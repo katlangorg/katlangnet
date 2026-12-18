@@ -45,6 +45,8 @@ private theorem fallback_inv (n : Nat) : Inv (fallback n) := by
   · intro _ h
     cases h
 
+variable [AliasDomain]
+
 private theorem fallback_not_born (n : Nat) : ¬ HeapInsertionProbeSettles.CellsBorn (fallback n) := by
   intro h
   have hc := h 0 selfReference (by simp [fallback])
@@ -111,6 +113,7 @@ private theorem combine_asks (rec : EvalRec) {α : Type} :
 def BoundsPost (c : EvalCall) (s : EvalState) (r : Answer c.Ret) : Prop :=
   HeapInsertionProbeSettles.CellsBorn r.2 ∧
   (∀ (a : Nat) (cell : NeedCell), r.2.needs[a]? = some cell → bnd r.2.lexicalActivations.size cell) ∧
+  (∀ row ∈ r.2.aliasCells, AliasDomain.allows row.1.declaration (!row.1.carrier)) ∧
   s.lexicalActivations.size ≤ r.2.lexicalActivations.size ∧
   ∀ x, r.1 = .ok x → CallPostB r.2.lexicalActivations.size c x
 
@@ -151,7 +154,7 @@ theorem bodyAt_of_bounds {domain : EvalCall → Prop}
   have heq := run_agrees rec _ (combine_asks safe _ addresses bounds)
   rw [← body_run, heq, body_run]
   have addr := addressContract_body safe ha c s trivial pa
-  obtain ⟨born, stored, growth, bpost⟩ := h safe hs ha c s hd hp
-  exact ⟨⟨addr.1, born, stored⟩, ⟨addr.2.1, growth⟩, fun x hx => ⟨addr.2.2 x hx, bpost x hx⟩⟩
+  obtain ⟨born, stored, aliases, growth, bpost⟩ := h safe hs ha c s hd hp
+  exact ⟨⟨addr.1, born, stored, aliases⟩, ⟨addr.2.1, growth⟩, fun x hx => ⟨addr.2.2 x hx, bpost x hx⟩⟩
 
 end KatLang.HeapInsertionCellsBorn.AddressLayer

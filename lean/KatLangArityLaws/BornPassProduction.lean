@@ -11,7 +11,8 @@ contract, `bornContract.Body`. `HeapInsertionCellsBornBodies.lean` proves that o
 ones for every argument. This module puts the two together:
 
 * `remaining_bounds`: the obligation `body_of_remaining_bounds` leaves, on every request outside `Covered`.
-* `bornContract_body`: `bornContract.Body`, with no premise.
+* `bornContract_body` proves `bornContract.Body` for every fixed `AliasDomain`. The probe theorems below
+  use the unrestricted instance. E-20 (`AliasKind.lean`) uses the identified program's aliases.
 * `public_entries_reached`: every request of every public run, at every evaluator fuel, is entered in a reached
   state — E-5's address invariant, every cell born, every stored cell bounded — with arguments valid in its heap
   and bounded by its recorded activations.
@@ -31,13 +32,16 @@ open KatLang.HeapInsertionProbeSettles (CellsBorn recStatic_evalUnbounded recKee
   recStatic_evalFuel recKeeps_evalFuel settles_of_born_live fuelStable_of_born)
 open KatLang.HeapInsertionBinderExits (FuelStable Settles)
 
+section WithAliases
+variable [AliasDomain]
+
 /-- A body's combined triple gives the postcondition `bodyAt_of_bounds` asks: born cells, bounded stored data,
     activation growth and a bounded result. -/
 theorem boundsPost_of_csound {rec : EvalRec} {c : EvalCall}
     (h : CSound (CallPre c) (evalStep rec c) (CallPost c)) {s : EvalState} (hp : bornContract.Pre c s) :
     BoundsPost c s ((evalStep rec c).runState s) := by
   obtain ⟨ht, hg, hx⟩ := h (callPre_gmono c) s hp.1 ⟨hp.2.1, hp.2.2⟩
-  exact ⟨ht.born, ht.stored, hg.2, fun x e => (hx x e).2⟩
+  exact ⟨ht.born, ht.stored, ht.aliases, hg.2, fun x e => (hx x e).2⟩
 
 /-- **THE REMAINING PER-BODY OBLIGATION**: every body outside `Covered` keeps the bounds and the birth of cells,
     from the two contracts `bodyAt_of_bounds` supplies. -/
@@ -177,6 +181,8 @@ theorem remaining_bounds (rec : EvalRec) (hr : BoundedRec rec) (ha : addressCont
 /-- **THE PER-BODY OBLIGATION OF THE COMBINED CONTRACT, ON EVERY CALL.** Every evaluator body keeps
     `bornContract` whenever its recursive answer does. -/
 theorem bornContract_body : bornContract.Body := body_of_remaining_bounds remaining_bounds
+
+end WithAliases
 
 /-- info: 'KatLang.BornPass.bornContract_body' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms bornContract_body

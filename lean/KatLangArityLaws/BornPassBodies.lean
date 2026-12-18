@@ -15,6 +15,8 @@ contracts of the recursive answer discharged once (`spreadSpec_rec`, `routeSpec_
 
 namespace KatLang.BornPass
 
+variable [AliasDomain]
+
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound bnd Bnd shapeBnd)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
 

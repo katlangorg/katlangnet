@@ -20,6 +20,9 @@ namespace KatLang.BornPass
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound bnd Bnd)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
 
+section WithAliases
+variable [AliasDomain]
+
 /-! ## Bounds of contexts, scopes and algorithms -/
 
 section Bounds
@@ -39,8 +42,11 @@ theorem BCtx.stack_head {ctx : EvalCtx} {a : Algorithm} (e : ctx.callStack.head?
     bnd n a := h.1 a (List.mem_of_mem_head? e)
 theorem BCtx.head {ctx : EvalCtx} {a : Algorithm} (e : ctx.head? = some a) (h : bnd n ctx) : bnd n a :=
   h.1 a (List.mem_of_mem_head? e)
+omit [AliasDomain] in
 theorem bnd_mem {α : Type} [Bnd α] {xs : List α} {x : α} (m : x ∈ xs) (h : bnd n xs) : bnd n x := h x m
+omit [AliasDomain] in
 theorem bnd_of_some {α : Type} [Bnd α] {o : Option α} {x : α} (e : o = some x) (h : bnd n o) : bnd n x := h x e
+omit [AliasDomain] in
 theorem bnd_of_ok {α : Type} [Bnd α] {o : Except Error α} {x : α} (e : o = .ok x) (h : bnd n o) : bnd n x :=
   h x e
 
@@ -49,10 +55,6 @@ theorem withActivation_bnd {sc : ScopeCtx} {id : Nat} (h : BScope n sc) (hid : i
   cases sc with
   | mk p ps op props out branches activation decl =>
     exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, fun k hk => by cases hk; exact hid⟩
-
-theorem withDeclarationId_bnd {a : Algorithm} (id : Option PropertyIdentity) (h : BAlg n a) :
-    BAlg n (a.withDeclarationId id) := by
-  cases a <;> exact h
 
 theorem bnd_cell_suspension {c : NeedCell} (h : bnd n c) : bnd n c.suspension := h.1
 theorem bnd_cell_callable {c : NeedCell} (h : bnd n c) : bnd n c.callable := h.2.1
@@ -85,8 +87,10 @@ theorem bnd_output {a : Algorithm} (h : bnd n a) : bnd n a.output :=
   bExprs_iff.1 (HeapInsertionProbeSettles.BAlg.output h)
 theorem bnd_algBranches {a : Algorithm} (h : bnd n a) : bnd n a.branches :=
   bBranches_iff.1 (HeapInsertionProbeSettles.BAlg.branches h)
+omit [AliasDomain] in
 theorem boundLevel_some {p : Option ScopeCtx} {id : Nat} (h : id < n) : boundLevel n p (some id) :=
   fun k hk => by cases hk; exact h
+omit [AliasDomain] in
 theorem boundLevel_none' {p : Option ScopeCtx} : boundLevel n p none := fun _ h => nomatch h
 theorem bnd_branch_body {b : CondBranch} (h : bnd n b) : bnd n b.body := by
   cases b; exact h
@@ -102,7 +106,7 @@ end Bounds
 
 attribute [bp_lemmas] bnd_plan_of_outcome bnd_callable_of_outcome bChain_of_scope bScope_mk boundLevel_some boundLevel_none' bnd_branch_body bnd_prop_alg
 attribute [bp_lemmas] BCtx.stack BCtx.headScope BCtx.stack_cons BCtx.stack_head BCtx.head bnd_mem bnd_of_some
-  bnd_of_ok withActivation_bnd withDeclarationId_bnd
+  bnd_of_ok withActivation_bnd
   KatLang.HeapInsertionProbeSettles.asScopeCtx_bnd KatLang.HeapInsertionProbeSettles.withParent_bnd
   KatLang.HeapInsertionProbeSettles.childOf_bnd KatLang.HeapInsertionProbeSettles.scopeInContext_bnd
   KatLang.HeapInsertionProbeSettles.childOfInContext_bnd KatLang.HeapInsertionProbeSettles.wireToCaller_bnd
@@ -117,15 +121,19 @@ attribute [bp_fwd] BCtx.stack_cons BCtx.stack_head BCtx.head bnd_of_some bnd_of_
 
 /-! ## Reading E-5's context and activation predicates -/
 
+omit [AliasDomain] in
 @[bp_simp] theorem validCtx_mk (h : Array NeedCell) (cs : List Algorithm) (ne : NeedEnv) (bc : Nat)
     (hs : Option ScopeCtx) (ei : Bool) :
     HeapAddressValidity.ValidCtx h (EvalCtx.mk cs ne bc hs ei) ↔
       HeapAddressValidity.ValidNeedEnv h ne := Iff.rfl
 
+omit [AliasDomain] in
 theorem validCtx_needEnv {h : Array NeedCell} {ctx : EvalCtx} (v : HeapAddressValidity.ValidCtx h ctx) :
     HeapAddressValidity.ValidNeedEnv h ctx.needEnv := v
+omit [AliasDomain] in
 theorem actV_needs {h : Array NeedCell} {act : ParameterActivation} (v : AddressInvariant.ActV h act) :
     HeapAddressValidity.ValidNeedEnv h act.needs := v.1
+omit [AliasDomain] in
 theorem actV_values {h : Array NeedCell} {act : ParameterActivation} (v : AddressInvariant.ActV h act) :
     AddressInvariant.VEV h act.values := v.2
 
@@ -142,6 +150,7 @@ theorem planV_of_excS {s : EvalState} {o : Except Error (List NeedSupply.Sourced
 theorem bnd_plan_of_excS {s : EvalState} {o : Except Error (List NeedSupply.Sourced)}
     (v : ExcS (fun xs h => ValidSourced h xs) o s) :
     bnd s.lexicalActivations.size (NeedPlanSupply.prepared o) := fun x hx => (v x hx).2
+omit [AliasDomain] in
 theorem stateV_of_excS {s : EvalState} {o : Except Error CountedResult}
     (v : ExcS (fun r h => CRV h r) o s) : AddressInvariant.StateV s.needs (.completed o) := by
   cases o with
@@ -204,7 +213,7 @@ theorem record_spec {P : EvalState → Prop} {names : List Ident} {ctx : EvalCtx
   refine ⟨⟨AddressInvariant.inv_activation vs.inv _
       ⟨HeapAddressValidity.ValidNeedEnv.filter hv.1.1 _, AddressInvariant.VEV.filter hv.2 _⟩,
     HeapInsertionProbeSettles.cellsBorn_recordActivation vs.born _,
-    fun a c hc => Bnd.mono hle c (vs.stored a c hc)⟩, ⟨Nat.le_refl _, hle⟩, fun x hx => ?_⟩
+    (fun a c hc => Bnd.mono hle c (vs.stored a c hc)), vs.aliases⟩, ⟨Nat.le_refl _, hle⟩, fun x hx => ?_⟩
   cases hx
   show s.lexicalActivations.size < (s.lexicalActivations.push _).size
   rw [Array.size_push]
@@ -215,8 +224,9 @@ theorem reached_of_fields {s t : EvalState} (hs : Reached s) (hn : t.needs = s.n
     (hl : t.aliasCells = s.aliasCells) : Reached t :=
   ⟨AddressInvariant.inv_of_fields hs.inv hn ha hc hl, fun a c h => by
       rw [hn] at h; rw [ha]; exact hs.born a c h,
-    fun a c h => by rw [hn] at h; rw [ha]; exact hs.stored a c h⟩
+    (fun a c h => by rw [hn] at h; rw [ha]; exact hs.stored a c h), hl.symm ▸ hs.aliases⟩
 
+omit [AliasDomain] in
 theorem grows_of_fields {s t : EvalState} (hn : t.needs = s.needs)
     (ha : t.lexicalActivations = s.lexicalActivations) : Grows s t :=
   ⟨by rw [hn]; exact Nat.le_refl _, by rw [ha]; exact Nat.le_refl _⟩
@@ -269,6 +279,14 @@ theorem needActivateBranch_spec {P : EvalState → Prop} {callee : Algorithm} {c
     CSound P (needActivateBranch callee ctx env branch bindings)
       (fun r s => Bd s r.1 ∧ ValidCtx s r.2.1 ∧ VEV s r.2.2) := by
   unfold needActivateBranch; bp_tac
+
+end WithAliases
+
+-- An arbitrary replacement declaration is safe only for unrestricted bounds.
+-- The two actual constructors in resolveAlg are covered by identify_bsound.
+theorem withDeclarationId_bnd {n : Nat} {a : Algorithm} (id : Option PropertyIdentity) (h : BAlg n a) :
+    BAlg n (a.withDeclarationId id) := by
+  cases a <;> exact h
 
 theorem identifyRuntimeAlgorithm_spec {P : EvalState → Prop} {a : Algorithm} (hreq : ∀ s, P s → Bd s a) :
     CSound P (identifyRuntimeAlgorithm a) (fun r s => Bd s r) := by

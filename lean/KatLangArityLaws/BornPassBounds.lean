@@ -13,12 +13,16 @@ one it was given: the lemmas here say so for the pure constructors the bodies ou
 
 namespace KatLang.BornPass
 
+variable [AliasDomain]
+
 open KatLang.HeapInsertionCellsBorn (Reached Grows GMono BSound bnd Bnd shapeBnd)
 open KatLang.HeapInsertionProbeSettles (CellsBorn BornSusp BExpr BExprs BAlg BCtx BScope BChain BProps boundLevel)
 
 section Free
 variable {n : Nat}
 
+section
+omit [AliasDomain]
 @[bp_simp] theorem bnd_list_result (xs : List Result) : bnd n xs ↔ True :=
   ⟨fun _ => trivial, fun _ _ _ => trivial⟩
 @[bp_simp] theorem bnd_counted (r : CountedResult) : bnd n r ↔ True := ⟨fun _ => trivial, fun _ => ⟨trivial, trivial⟩⟩
@@ -28,6 +32,8 @@ variable {n : Nat}
   ⟨fun _ => trivial, fun _ _ _ _ _ => trivial⟩
 @[bp_simp] theorem bnd_list_nat (xs : List Nat) : bnd n xs ↔ True := ⟨fun _ => trivial, fun _ _ _ => trivial⟩
 @[bp_simp] theorem bnd_opt_nat (o : Option Nat) : bnd n o ↔ True := ⟨fun _ => trivial, fun _ _ _ => trivial⟩
+end
+
 @[bp_simp] theorem bnd_expr_stringLiteral (x : String) : bnd n (Expr.stringLiteral x) ↔ True :=
   ⟨fun _ => trivial, fun _ => trivial⟩
 @[bp_simp] theorem bnd_expr_boolLiteral (x : Bool) : bnd n (Expr.boolLiteral x) ↔ True :=
@@ -43,6 +49,7 @@ theorem bnd_retainedSourced (slice : List Nat) : bnd n (retainedSourced slice) :
 theorem bnd_ofExpr {e : Expr} (h : bnd n e) : bnd n (Algorithm.ofExpr e) :=
   ⟨trivial, trivial, trivial, h, trivial⟩
 
+omit [AliasDomain] in
 theorem bnd_map {α β : Type} [Bnd β] {f : α → β} {xs : List α} (h : ∀ x, bnd n (f x)) : bnd n (xs.map f) := by
   intro y m
   obtain ⟨x, _, rfl⟩ := List.mem_map.mp m
@@ -76,9 +83,9 @@ theorem flatBinder_bnd {a simple : Algorithm} (h : flatBinderUserEquivalent? a =
    fun h => ⟨h.1, bExprs_iff.2 h.2.1, bBranches_iff.2 h.2.2⟩⟩
 @[bp_simp] theorem bnd_alg_alias (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef) (target : Expr)
     (id : Option PropertyIdentity) (r : Bool) :
-    bnd n (Algorithm.alias p op pr target id r) ↔ BChain n p ∧ bnd n op ∧ bnd n pr ∧ bnd n target :=
-  ⟨fun h => ⟨h.1, bExprs_iff.1 h.2.1, bProps_iff.1 h.2.2.1, h.2.2.2⟩,
-   fun h => ⟨h.1, bExprs_iff.2 h.2.1, bProps_iff.2 h.2.2.1, h.2.2.2⟩⟩
+    bnd n (Algorithm.alias p op pr target id r) ↔ BChain n p ∧ bnd n op ∧ bnd n pr ∧ bnd n target ∧ AliasDomain.allows id r :=
+  ⟨fun h => ⟨h.1, bExprs_iff.1 h.2.1, bProps_iff.1 h.2.2.1, AliasDomain.row_iff.mp h.2.2.2⟩,
+   fun h => ⟨h.1, bExprs_iff.2 h.2.1, bProps_iff.2 h.2.2.1, AliasDomain.row_iff.mpr h.2.2.2⟩⟩
 
 theorem bAlg_mk_intro {p : Option ScopeCtx} {ps : List ParameterPattern} {op : List Expr} {pr : List PropDef}
     {out : List Expr} {id : Option PropertyIdentity} (h1 : BChain n p) (h2 : bnd n op) (h3 : bnd n pr)
@@ -88,9 +95,11 @@ theorem bAlg_conditional_intro {p : Option ScopeCtx} {op : List Expr} {bs : List
     bnd n (Algorithm.conditional p op bs id) := (bnd_alg_conditional p op bs id).2 ⟨h1, h2, h3⟩
 theorem bAlg_alias_intro {p : Option ScopeCtx} {op : List Expr} {pr : List PropDef} {target : Expr}
     {id : Option PropertyIdentity} {r : Bool} (h1 : BChain n p) (h2 : bnd n op) (h3 : bnd n pr)
-    (h4 : bnd n target) : bnd n (Algorithm.alias p op pr target id r) :=
-  (bnd_alg_alias p op pr target id r).2 ⟨h1, h2, h3, h4⟩
+    (h4 : bnd n target) (h5 : AliasDomain.allows id r) : bnd n (Algorithm.alias p op pr target id r) :=
+  (bnd_alg_alias p op pr target id r).2 ⟨h1, h2, h3, h4, h5⟩
 
+section
+omit [AliasDomain]
 theorem bnd_drop_head {α : Type} [Bnd α] {xs rest : List α} {x : α} {i : Nat}
     (e : List.drop i xs = x :: rest) (h : bnd n xs) : bnd n x :=
   h x (List.mem_of_mem_drop (by rw [e]; exact List.mem_cons_self))
@@ -111,11 +120,14 @@ theorem bnd_reverse {α : Type} [Bnd α] {xs : List α} (h : bnd n xs) : bnd n x
 theorem bnd_filter {α : Type} [Bnd α] {xs : List α} (p : α → Bool) (h : bnd n xs) : bnd n (xs.filter p) :=
   fun y hy => h y (List.mem_filter.mp hy).1
 
+end
+
 theorem bnd_propDefAny {a : Algorithm} {k : Ident} {p : PropDef} (h : a.lookupPropDefAny? k = some p)
     (ha : bnd n a) : bnd n p.alg := HeapInsertionProbeSettles.bnd_lookupPropDefAny ha h
 theorem bnd_propDefAny_prop {a : Algorithm} {k : Ident} {p : PropDef} (h : a.lookupPropDefAny? k = some p)
     (ha : bnd n a) : bnd n p :=
   HeapInsertionCellsBorn.bProp_of_alg (HeapInsertionProbeSettles.bnd_lookupPropDefAny ha h)
+omit [AliasDomain] in
 theorem bnd_map_mem {α β : Type} [Bnd β] {f : α → β} {xs : List α} (h : ∀ x ∈ xs, bnd n (f x)) :
     bnd n (xs.map f) := by
   intro y m
@@ -127,6 +139,8 @@ theorem bnd_num' (x : Int) : bnd n (Expr.num x) := trivial
 theorem bnd_str' (x : String) : bnd n (Expr.stringLiteral x) := trivial
 theorem bnd_bool' (x : Bool) : bnd n (Expr.boolLiteral x) := trivial
 theorem bnd_empty' : bnd n Expr.emptySequence := trivial
+section
+omit [AliasDomain]
 theorem bnd_none' {α : Type} [Bnd α] : bnd n (none : Option α) := fun _ h => nomatch h
 theorem bnd_nil' {α : Type} [Bnd α] : bnd n ([] : List α) := fun _ h => nomatch h
 theorem bnd_some' {α : Type} [Bnd α] {x : α} (h : bnd n x) : bnd n (some x) := (bnd_some x).2 h
@@ -140,6 +154,8 @@ theorem bnd_getD {α : Type} [Bnd α] {o : Option α} {d : α} (h : bnd n o) (hd
   | some x => exact h x rfl
 theorem bnd_snd {α β : Type} [Bnd α] [Bnd β] {x : α × β} (h : bnd n x) : bnd n x.2 := h.2
 theorem bnd_fst {α β : Type} [Bnd α] [Bnd β] {x : α × β} (h : bnd n x) : bnd n x.1 := h.1
+
+end
 
 theorem peelSequenceSpreadLayers_bnd : ∀ (e : Expr) (k : Nat), bnd n e → bnd n (peelSequenceSpreadLayers e k).1 := by
   intro e k

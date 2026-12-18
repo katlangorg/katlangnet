@@ -260,6 +260,10 @@ theorem minted_wmono {α : Type} [Minted α] (h : w.Le v) {x : α} (hx : minted 
   Minted.mono h x hx
 theorem deepExpr_wmono (h : w.Le v) {e : Expr} (he : deepExpr (mintedLevel w) e) : deepExpr (mintedLevel v) e :=
   deepExpr_mono (fun _ _ => mintedLevel_mono h) e he
+theorem aliasRow_wmono (h : w.Le v) {id : Option PropertyIdentity} {r : Bool} {e : Expr}
+    (he : AliasDomain.row id r (deepExpr (mintedLevel w) e)) :
+    AliasDomain.row id r (deepExpr (mintedLevel v) e) :=
+  AliasDomain.row_mono he (deepExpr_wmono h)
 theorem deepExprs_wmono (h : w.Le v) {e : List Expr} (he : deepExprs (mintedLevel w) e) :
     deepExprs (mintedLevel v) e :=
   deepExprs_mono (fun _ _ => mintedLevel_mono h) e he
@@ -346,6 +350,7 @@ open Lean Meta Elab Tactic
 def transportFor (n : Name) : Option Name :=
   if n == ``Minted.minted then some ``minted_wmono
   else if n == ``MExpr || n == ``deepExpr then some ``deepExpr_wmono
+  else if n == ``AliasDomain.row then some ``aliasRow_wmono
   else if n == ``MExprs || n == ``deepExprs then some ``deepExprs_wmono
   else if n == ``deepOptExprs then some ``deepOptExprs_wmono
   else if n == ``deepLinks then some ``deepLinks_wmono
