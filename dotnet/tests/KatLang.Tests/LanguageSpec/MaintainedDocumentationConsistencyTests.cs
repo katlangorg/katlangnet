@@ -56,6 +56,10 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        {
+            @"\bmodule(?:'s)? roots? (?:each )?(?:(?:keep|retain)s? (?:the|their|its) declaring binding|(?:is|are) keyed as (?:a )?local-only|has one cell per reader)",
+            "a loaded module root keyed by the reader's binding context (FWD-04, 2026-12-18)"
+        },
         { @"\bhost-built\s+duplicates\s+select\s+the\s+(?:first|last)\s+declaration\b", "selecting a repeated parent name during a host-built lookup (G3)" },
         // SPLICE CHARGING (owner decision of 2026-11-30, option C′; C#-only host resource policy): a cache-hit splice
         // charges the source of the cached view's distinct resolved closure, each canonical URL once. So no current text

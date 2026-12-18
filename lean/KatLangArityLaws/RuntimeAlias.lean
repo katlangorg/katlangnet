@@ -79,8 +79,9 @@ Proved here, over the total definitions:
   (`aliasBindingCellKey_inline_run_scoped`), hence one cell (`aliasBindingCell_inline_run_shared`).
   Where an actual call owns it, the key names the declaring binding context of that call and never the
   reader's (`aliasBindingCellKey_inline_call_owned`, `aliasBindingCellKey_inline_call_owned_reader_free`).
-  A property-less transparent reference and a module root keep a local-only alias's lifetime
-  (`aliasCellIsExported_reference`, `aliasCellIsExported_module_root`);
+  A property-less transparent reference keeps a local-only alias's lifetime (`aliasCellIsExported_reference`).
+  A loaded module's root carrier at the prelude has one cell across all readers of the declaration
+  (`aliasCellIsExported_module_root`, `aliasBindingCell_module_root_shared`);
 * THE ROW OF AN EXPORTED CELL INHERITS NOTHING FROM ITS FIRST READER: uses that differ only in the need
   tier and the binding context they bring start the same row (`exported_row_ignores_reader_tiers`), and
   it is suspended with no need cell and in the binding context its entry minted (`exported_row_context`);
@@ -287,7 +288,7 @@ structure InlineCarrier (wired : Algorithm) : Prop where
 theorem aliasCellIsExported_inline (wired : Algorithm) (s : EvalState) (hc : InlineCarrier wired) :
     aliasCellIsExported wired s = (propertyOwnerInvocation wired.parent s).isNone := by
   unfold aliasCellIsExported
-  rw [hc.no_property, hc.no_module, hc.structural]
+  rw [hc.no_property, hc.structural]
   rfl
 
 /-- A host's property-less transparent reference keeps its declaring binding context. -/
@@ -299,13 +300,12 @@ theorem aliasCellIsExported_reference (p : Option ScopeCtx) (op : List Expr) (pr
   rw [hown]
   simp [Algorithm.isForwardingCarrier]
 
-/-- A loaded module's root is no property of its declaring scope and no inline carrier: its cell is
-    keyed as a local-only alias's, whoever owns the chain. -/
-theorem aliasCellIsExported_module_root (wired : Algorithm) (s : EvalState)
-    (hown : aliasOwnProperty? wired = none) (hmod : wired.isModuleRoot = true) :
-    aliasCellIsExported wired s = false := by
-  unfold aliasCellIsExported
-  rw [hown, hmod]
+/-- The module carrier as wired by `Algorithm.withParent` at the public run's prelude.
+    No holder declares it there and no invocation owns that level. Its row therefore enters
+    as an exported calculation, independently of the reader (FWD-04, 2026-12-18). -/
+theorem aliasCellIsExported_module_root (op : List Expr) (pr : List PropDef) (row : Expr)
+    (id : Nat) (s : EvalState) :
+    aliasCellIsExported (.alias (some preludeAlg.asScopeCtx) op pr row (some (.module id)) false) s = true :=
   rfl
 
 /-- **The run owns an inline carrier that no call owns.** Two uses of a carrier — two wirings of one
@@ -677,6 +677,19 @@ theorem aliasBindingCell_canonical_exported (wired : Algorithm) (target : Expr) 
     simp only [aliasCellIsExported, hinv]
   exact aliasBindingCell_shared wired wired target ctx ctx s t a hnp h
     (aliasBindingCellKey_exported_same_invocation wired wired ctx ctx t s hexp' hexp rfl hinv)
+
+/-- Every reader of this loaded declaration at the prelude gets the established address without
+    changing the state. The non-parameter premise excludes direct parameter transport (NEED-01). -/
+theorem aliasBindingCell_module_root_shared (op : List Expr) (pr : List PropDef) (row : Expr)
+    (id : Nat) (ctx ctx' : EvalCtx) (s t : EvalState) (a : Nat) (hnp : ∀ n, row ≠ .param n)
+    (h : (aliasBindingCell (.alias (some preludeAlg.asScopeCtx) op pr row (some (.module id)) false)
+      row ctx).runState s = (.ok a, t)) :
+    (aliasBindingCell (.alias (some preludeAlg.asScopeCtx) op pr row (some (.module id)) false)
+      row ctx').runState t = (.ok a, t) :=
+  aliasBindingCell_shared _ _ row ctx ctx' s t a hnp h
+    (aliasBindingCellKey_exported_run_scoped _ _ ctx' ctx t s
+      (aliasCellIsExported_module_root op pr row id t)
+      (aliasCellIsExported_module_root op pr row id s) rfl rfl rfl)
 
 /-- **One cell per run for an inline carrier that no call owns** (owner decision 2026-12-17). After one
     use established or read the cell, EVERY use of that written occurrence — another wiring, reader,

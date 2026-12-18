@@ -14,8 +14,8 @@ namespace KatLang.Tests;
 ///   exported alias. Every use shares every receiver demand, whoever reads it and whichever use comes first, and the
 ///   row starts with nothing inherited from its first reader (PROP-08).</item>
 ///   <item>Where an actual call owns the place, the cell is that call's, as before the decision.</item>
-///   <item>A loaded module's root is no property either and no inline carrier: its cell is keyed as before
-///   (<see cref="ALoadedModulesRoot_KeepsACellPerReadersContext"/>).</item>
+///   <item>A loaded module's root has one cell per module declaration per run (FWD-04, 2026-12-18).
+///   See <see cref="ModuleIdentityTests"/> for canonical URLs and different readers.</item>
 /// </list>
 /// Before the decision the cell of a carrier that no call owns was keyed by the READER's binding context, so a
 /// call through the carrier and a read of it ran the computed receiver once each.
@@ -201,18 +201,15 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// THE ROW TAKES NOTHING FROM ITS FIRST READER. A loaded module's root still has one cell per reader's binding context
-    /// (<see cref="ALoadedModulesRoot_KeepsACellPerReadersContext"/>), so a row that calls one shows which context it runs
-    /// in. <c>WithModule</c> calls the module before it calls the carrier: a row started in that reader's context would find
-    /// the module's cell and save the receiver's tick, in this order only. The row has a context of its own, so the
-    /// program takes seven ticks whichever reader comes first, with the named carrier alike.
+    /// The module's receiver runs once across the caller and the carrier's own row. The two calls of M and
+    /// the two calls of the caller's Only are fresh, whichever reader comes first.
     /// </summary>
     [Theory]
-    [InlineData("Plain(f), WithModule(f)", "S[S[300, S[500, 600]], 7]")]
-    [InlineData("WithModule(f), Plain(f)", "S[S[S[200, 500], 600], 7]")]
-    public async Task TheRowOfARunOwnedCell_TakesNothingFromItsFirstReader(string uses, string expected)
+    [InlineData("Plain(f), WithModule(f)", "S[S[300, S[400, 500]], 6]")]
+    [InlineData("WithModule(f), Plain(f)", "S[S[S[200, 400], 500], 6]")]
+    public async Task ACarrierRowAndItsReader_ShareTheModulesReceiver(string uses, string expected)
     {
-        var definitions = Counted + "Mk3(v) = if(v > 0, Capture(Only(v)), 0)\nPlain(f) = pause(f())\nWithModule(f) = M(), f()\n"
+        var definitions = Mixed + "Plain(f) = pause(f())\nWithModule(f) = M(), f()\n"
             + "Go(f) = " + uses + "\n";
         foreach (var suspending in new[] { false, true })
         {
@@ -272,11 +269,14 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
     [InlineData(true, "Call(f), f, f()")]
     public async Task AFailingReceiversFailure_IsKept_ForEveryLaterUse(bool asynchronous, string uses)
     {
-        await CheckFailureReuseAsync(asynchronous, uses, reference: false);
-        await CheckFailureReuseAsync(asynchronous, uses, reference: true);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Inline);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Reference);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Module);
     }
 
-    private static async Task CheckFailureReuseAsync(bool asynchronous, string uses, bool reference)
+    private enum FailingSource { Inline, Reference, Module }
+
+    private static async Task CheckFailureReuseAsync(bool asynchronous, string uses, FailingSource source)
     {
         var receivers = new List<string>();
         NeedCell?[] demands = [];
@@ -295,9 +295,17 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         {
             ["Hold"] = cells => { demands = [.. cells]; return new Result.Atom(0); },
         });
-        var parsed = await SourceProvenance.ParseValidAsync(
-            Failing + "Use(f) = Hold(" + uses + ")\nUse({ Fail(5).Algorithm })", new RunOptions { HostOperations = operations });
-        var program = new Expr.AlgorithmExpr(WithArgumentKind(parsed.Root, reference));
+        var module = source == FailingSource.Module;
+        // Call(f) reaches a second holder of the same declaration, in a different activation.
+        var caller = module
+            ? $"A = load('{ModuleUrl}')\nB = load('{ModuleUrl}')\nCall(g) = B()\nUse(f) = Hold({uses})\nUse(A)"
+            : Failing + $"Use(f) = Hold({uses})\nUse({{ Fail(5).Algorithm }})";
+        var options = module
+            ? ModuleOptions(Failing + "Fail(5).Algorithm", operations)
+            : new RunOptions { HostOperations = operations };
+        var parsed = await SourceProvenance.ParseValidAsync(caller, options);
+        var reference = source == FailingSource.Reference;
+        var program = new Expr.AlgorithmExpr(module ? parsed.Root : WithArgumentKind(parsed.Root, reference));
 
         EvaluationBudget budget;
         using (InvocationPlanTestSeam.Activate(seam))
@@ -600,19 +608,55 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         GC.KeepAlive(budget);
     }
 
-    // ── The limit of the decision ──────────────────────────────────────────────────
+    // ── Loaded module roots (FWD-04, 2026-12-18) ──────────────────────────────────
 
-    /// <summary>
-    /// A loaded module's root is no property of its declaring scope and no inline carrier. The decision leaves it as it
-    /// was: on a chain no call owns, one cell per reader's binding context, so the read in <c>Both</c> and the call it
-    /// makes evaluate the receiver <c>Mk(5)</c> once each (ticks 1 and 3). An inline carrier in its place gives
-    /// <c>S[S[200, 300], 4]</c>.
-    /// </summary>
+    private const string ModuleUrl = "https://modules.example/carrier.kat";
+    private const string Holder = $"M = load('{ModuleUrl}')\n";
+    private const string Readers = CallRead + "Rev(f) = f, f()\n";
+    private const string Mixed = Counted + "Mk3(v) = if(v > 0, Capture(Only(v)), 0)\n";
+
+    // Each run starts with an empty store, even when it evaluates the same elaborated tree.
+    // Receiver tick 1, first target tick 2. Subsequent calls leave that publication intact.
+    [Theory]
+    [InlineData(Holder + Readers + "M, M, tick()", "S[200, 200, 3]", 3)]
+    [InlineData(Holder + Readers + "Both(M), tick()", "S[S[200, 200], 3]", 3)]
+    [InlineData(Holder + Readers + "Rev(M), M, tick()", "S[S[200, 300], 200, 4]", 4)]
+    [InlineData(Holder + ReadCall + "Both(M), tick()", "S[S[200, 300], 4]", 4)]
+    [InlineData(Holder + "M(), M(), M, M(), M, tick()", "S[200, 300, 200, 400, 200, 5]", 5)]
+    [InlineData($"A = load('{ModuleUrl}')\nB = load('{ModuleUrl}')\nA, B, tick()", "S[200, 200, 3]", 3)]
+    [InlineData(Holder + Mixed + "M(), { Mk3(M()).Algorithm }, tick()", "S[200, 400, 5]", 5, 2)]
+    [InlineData(Holder + "Ignore(f) = 7\nIgnore(M), tick()", "S[7, 1]", 1, 0)]
+    public async Task ALoadedModulesRoot_SharesItsReceiverPerRun(string caller, string expected, int ticks, int cells = 1)
+    {
+        var parsed = await SourceProvenance.ParseValidAsync(caller, ModuleOptions(Counted + "Mk(5).Algorithm"));
+        var program = new Expr.AlgorithmExpr(parsed.Root);
+        foreach (var asyncRoute in new[] { false, true })
+        {
+            var (result, budget) = await ObserveAsync(program, asyncRoute);
+            Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+            Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal(ticks, budget.TickCount);
+            Assert.Equal(cells, budget.AliasBindingCells.AddedCount);
+            Assert.Equal(cells, budget.AliasBindingCells.RunWideValues.Count);
+            foreach (var cell in budget.AliasBindingCells.RunWideValues)
+            {
+                var row = Assert.IsType<Evaluator.LinkSuspension>(cell.Suspension);
+                Assert.Empty(row.Caller.NeedEnv);
+                Assert.Empty(row.Values);
+                Assert.Same(row.Caller.NeedEnv, Evaluator.ValueEnvironmentCacheIdentity(row.Values));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ALoadedModulesRoot_KeepsACellPerReadersContext(bool suspending)
-        => Assert.Equal("S[S[200, 400], 5]", await WithModuleAsync(ReadCall + "Both(M), pause(tick())", suspending));
+    public async Task UnusedDeclarations_DoNotChangeTheCallFirstResult(bool suspending)
+    {
+        const string row = "Both(M), pause(tick())";
+        Assert.Equal("S[S[200, 200], 3]", await WithModuleAsync(CallRead + row, suspending));
+        Assert.Equal("S[S[200, 200], 3]", await WithModuleAsync(Mixed + Readers + row, suspending, CallRead));
+    }
 
     // ── Harness ───────────────────────────────────────────────────────────────────
 
@@ -628,19 +672,20 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         return ordinary;
     }
 
-    // A program in which M holds a loaded module whose one row is Mk(5).Algorithm. pause(x) gives x back; as an
-    // asynchronous host operation it makes the engine run its suspending twin.
-    private static async Task<string> WithModuleAsync(string source, bool suspending)
-    {
-        var options = new RunOptions
+    private static RunOptions ModuleOptions(string module, HostOperations? operations = null) =>
+        new()
         {
             AllowedHosts = ["modules.example"],
-            DownloadCode = static (_, _) => ValueTask.FromResult(Counted + "Mk(5).Algorithm"),
-            HostOperations = HostOperations.Create(suspending
-                ? HostOperation.CreateAsync("pause", static async (args, _) => { await Task.Yield(); return args[0]; }, "x")
-                : HostOperation.Create("pause", static (args, _) => args[0], "x")),
+            DownloadCode = (_, _) => ValueTask.FromResult(module),
+            HostOperations = operations,
         };
-        var result = await KatLangEngine.RunAsync("M = load('https://modules.example/carrier.kat')\n" + source, options);
+
+    private static async Task<string> WithModuleAsync(string source, bool suspending, string extra = "")
+    {
+        var operations = HostOperations.Create(suspending
+            ? HostOperation.CreateAsync("pause", static async (args, _) => { await Task.Yield(); return args[0]; }, "x")
+            : HostOperation.Create("pause", static (args, _) => args[0], "x"));
+        var result = await KatLangEngine.RunAsync(Holder + source, ModuleOptions(Counted + extra + "Mk(5).Algorithm", operations));
         return SixRouteAgreement.Neutral(Assert.IsType<RunResult.Success>(result).Value);
     }
 

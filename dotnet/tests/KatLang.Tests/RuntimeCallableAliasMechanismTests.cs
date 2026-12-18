@@ -204,17 +204,16 @@ public class RuntimeCallableAliasMechanismTests
     }
 
     /// <summary>
-    /// A property-less transparent reference and a module root of either kind keep the declaring
-    /// binding context. On an unactivated chain this gives each reader's context its own cell.
+    /// A property-less transparent reference keeps the declaring binding context, even when a host
+    /// marks it as a module. On an unactivated chain each reader's context gets its own cell.
     /// </summary>
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void ReferencesAndModuleRoots_KeepTheDeclaringBindingContext(bool reference, bool module)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TransparentReferences_KeepTheDeclaringBindingContext(bool module)
     {
         var ctx = Evaluator.EvalCtx.Empty;
-        var root = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = reference, IsModuleElaborated = module };
+        var root = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = true, IsModuleElaborated = module };
         Assert.Equal(module, root.IsModuleRoot);
         var wired = Wired(root, OwnedLevel(ctx, [], activated: false));
         var (first, second) = (AnotherReader(ctx), AnotherReader(ctx));
@@ -233,6 +232,30 @@ public class RuntimeCallableAliasMechanismTests
         Assert.Empty(ctx.Budget.AliasBindingCells.RunWideValues);
         GC.KeepAlive(first.NeedEnv);
         GC.KeepAlive(second.NeedEnv);
+    }
+
+    [Fact]
+    public void ModuleCarrier_WiresPastBothHolders_AndEntersOnceWithoutTheFirstReadersBindings()
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        var root = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = false, IsModuleElaborated = true };
+        var prelude = new ScopeCtx(null, [], []);
+        var first = OwnedLevel(ctx, [new Property("A", root)], invoked: true) with { Parent = prelude };
+        var second = OwnedLevel(ctx, [new Property("B", root)], invoked: true) with { Parent = prelude };
+        var wired = Evaluator.WireAlias(root, first);
+        Assert.Same(prelude, wired.Parent);
+        var reader = AnotherReader(ctx);
+        var cell = Evaluator.AliasBindingCell(wired, reader);
+        Assert.Same(cell, Evaluator.AliasBindingCell(Evaluator.WireAlias(root, second), AnotherReader(ctx)));
+        Assert.Same(cell, Assert.Single(ctx.Budget.AliasBindingCells.RunWideValues));
+        Assert.False(cell.HasCompletedValue);
+        Assert.Equal(0, cell.ProjectionComputations);
+        var row = Assert.IsType<Evaluator.LinkSuspension>(cell.Suspension);
+        Assert.NotSame(reader.NeedEnv, row.Caller.NeedEnv);
+        Assert.Same(row.Caller.NeedEnv, Evaluator.ValueEnvironmentCacheIdentity(row.Values));
+        Assert.Empty(row.Caller.NeedEnv);
+        Assert.Empty(row.Values);
+        Assert.NotSame(cell, Evaluator.AliasBindingCell(wired, Evaluator.EvalCtx.Empty));
     }
 
     [Fact]

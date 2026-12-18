@@ -475,7 +475,7 @@ def inlineCarrier (activation : Option Nat) : Algorithm :=
 def hostReference (activation : Option Nat) : Algorithm :=
   .alias (some (keyedLevel .exported activation)) [] [] (algorithm R) (some (.shared 9)) true
 def moduleRootAlias : Algorithm :=
-  .alias (some (keyedLevel .exported none)) [] [] (algorithm R) (some (.module 8)) false
+  .alias (some preludeAlg.asScopeCtx) [] [] (algorithm R) (some (.module 8)) false
 
 -- THE KEY. No level activated, or a level a read activated: the run owns the cell, and the key is one
 -- for every access context and state. A level an actual call entered: the call owns it.
@@ -501,11 +501,15 @@ def moduleRootAlias : Algorithm :=
   == aliasBindingCellKey (hostReference (some 0)) (accessCtx 2) twoCalls
 #guard aliasBindingCellKey (hostReference (some 0)) (accessCtx 1) twoCalls
   != aliasBindingCellKey (hostReference (some 1)) (accessCtx 1) twoCalls
--- A loaded module's root is no property either and no inline carrier: on an unactivated chain the access
--- context still decides.
-#guard !aliasCellIsExported moduleRootAlias twoCalls
+-- At the prelude the module declaration determines the key across reader contexts and states.
+-- CoreTests/ModuleUnits.lean exercises the corresponding whole programs.
+#guard aliasCellIsExported moduleRootAlias twoCalls
 #guard aliasBindingCellKey moduleRootAlias (accessCtx 1) twoCalls
-  != aliasBindingCellKey moduleRootAlias (accessCtx 2) twoCalls
+  == aliasBindingCellKey moduleRootAlias (accessCtx 2) EvalState.empty
+#guard aliasBindingCellKey moduleRootAlias (accessCtx 1) twoCalls
+  != aliasBindingCellKey (moduleRootAlias.withDeclarationId (some (.module 9))) (accessCtx 1) twoCalls
+-- A module mark alone cannot turn a host's transparent reference into a carrier.
+#guard !aliasCellIsExported ((hostReference none).withDeclarationId (some (.module 8))) twoCalls
 
 /-- `{ props ⏎ Mk4(n).Algorithm }` written inline, as one declaration. -/
 def inlineLink (declaration : Nat) (n : Expr) (props : List PropDef := []) : Expr :=
@@ -646,16 +650,8 @@ def passedValueOnly (readFirst : Bool) : Bool :=
 
 #guard passedValueOnly false && passedValueOnly true
 
--- A failing receiver is demanded once and the projection failure is kept distinct from absence.
-def failingOrder (reference callFirst : Bool) : Bool :=
-  let rows : List Expr := if callFirst then [.call (.param "f") [], .param "f"] else [.param "f", .call (.param "f") []]
-  let receiver := callN "Bad" [.num 1]
-  let (outcome, state) := publicationState4 [
-    ("Bad", alg ["n"] [] [] [callN "if" [.comparison tickCall [{ op := .gt, operand := .num 0 }],
-      .binary .div (.num 1) (.num 0), .param "n"]]),
-    ("Check", alg ["f"] [] [] rows)]
-    [callN "Check" [.algorithmExpr (.alias none [] [] (algorithm receiver) none reference)]]
-  -- The program stops on its first error. Resume both channels at the retained cell.
+-- The program stops on its first error. Resume both channels at the retained cell.
+def retainedFailure (outcome : EvalOutcome Result) (state : EvalState) : Bool :=
   match state.aliasCells with
   | [(_, cell)] =>
       let (projection, afterProjection) := (projectNeedCallable cell).runState state
@@ -667,6 +663,30 @@ def failingOrder (reference callFirst : Bool) : Bool :=
       | _, _ => false
   | _ => false
 
+def badReceiver : Algorithm := alg ["n"] [] [] [callN "if" [receiverTest,
+  .binary .div (.num 1) (.num 0), .param "n"]]
+
+def failingOrder (reference callFirst : Bool) : Bool :=
+  let rows : List Expr := if callFirst then [.call (.param "f") [], .param "f"] else [.param "f", .call (.param "f") []]
+  let receiver := callN "Bad" [.num 1]
+  let (outcome, state) := publicationState4 [("Bad", badReceiver), ("Check", alg ["f"] [] [] rows)]
+    [callN "Check" [.algorithmExpr (.alias none [] [] (algorithm receiver) none reference)]]
+  retainedFailure outcome state
+
 #guard [true, false].all fun reference => [true, false].all (failingOrder reference)
+
+-- A second reader of the loaded root finds the failed cell even in another binding context.
+def failedModuleRoot (invoke : Bool) : Bool :=
+  let row := algorithm (callN "Bad" [.num 1])
+  let root := Algorithm.alias none [] [privateProp "Bad" badReceiver] row (some (.module 7)) false
+  let e := alg [] [] [privateProp "M" root] [if invoke then callN "M" [] else .resolve "M"]
+  let (outcome, state) := (runResultM (.algorithmExpr e)).runState {}
+  let wired := root.withParent (some preludeAlg.asScopeCtx)
+  let (found, after) := (aliasBindingCell wired row (accessCtx state.nextBindingContext)).runState state
+  match found, state.aliasCells with
+  | .ok cell, [(_, first)] => cell == first && retainedFailure outcome after
+  | _, _ => false
+
+#guard failedModuleRoot true && failedModuleRoot false
 
 end KatLang.RuntimeAliasGuards

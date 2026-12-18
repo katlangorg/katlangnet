@@ -1091,8 +1091,8 @@ public static partial class Evaluator
     /// scope and OWNING INVOCATION when the alias's own property is exported (every actual call of
     /// its owner has a fresh cell; one run-scoped cell where no call owns the declaring chain —
     /// INNER-PROPERTY LIFETIME, November 2026), once per declaring binding identity when it is
-    /// local-only, and for an INLINE CARRIER once per owning call or, where no actual call owns its
-    /// place, once per run (owner decision 2026-12-17; <see cref="AliasCellIsExported"/>) —
+    /// local-only, for an INLINE CARRIER once per owning call or, where no actual call owns its
+    /// place, once per run, and for a module root once per declaration per run (<see cref="AliasCellIsExported"/>) —
     /// never per activation index — first-wins, and retained (retry-stable, Guard B);
     /// establishing it evaluates nothing. Its VALUE is the alias's bare read and its value view's
     /// zero-supply invocation (<see cref="ValueViewCell"/>), its CALLABLE the alias's runtime identity —
@@ -1127,21 +1127,23 @@ public static partial class Evaluator
     /// CARRIER is no property and has no exposure, so the place it is written in decides (owner decision
     /// 2026-12-17): its cell is an exported one exactly where no actual call owns that place
     /// (<see cref="DeclaringInvocationIdentity"/>), so the run owns one cell per written occurrence, and the
-    /// owning call's otherwise. A property-less transparent reference and a loaded module's root keep
-    /// their declaring binding identity, the reader's on an unactivated chain.
+    /// owning call's otherwise. A loaded module's root carrier is wired at the prelude, so no caller
+    /// owns it and all holders of its declaration share one cell per run (FWD-04, 2026-12-18).
+    /// A property-less transparent reference keeps its declaring binding identity, the reader's
+    /// on an unactivated chain.
     /// </summary>
     private static bool AliasCellIsExported(Algorithm wired, Property? binding)
         => binding is not null
             ? binding.Exposure == PropertyExposure.Exported
             : wired is (Algorithm.Alias { IsReference: false } or Algorithm.User { ValueViewIsReference: false })
-                && !wired.IsModuleRoot && DeclaringInvocationIdentity(wired.Parent) is null;
+                && DeclaringInvocationIdentity(wired.Parent) is null;
 
     /// <summary>
     /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>enterAliasCellRow</c>), the alias entered as
     /// its head. The row of an exported cell (<see cref="AliasCellIsExported"/>) starts as an exported calculation
     /// (<see cref="EnterExportedCalculation"/>: no inherited need cell, no value and a fresh binding context; owner decision
-    /// 2026-12-12, option B with B1 (ii)); every other row starts in the using context, with no values. An inline
-    /// carrier that the run owns is entered as a property-style read enters an exported property's body
+    /// 2026-12-12, option B with B1 (ii)); every other row starts in the using context, with no values. A run-owned
+    /// carrier (inline or module root) is entered as a property-style read enters an exported property's body
     /// (CACHE-OWNER-D1): an activation recorded for its own declarations keeps the binding identity of its declaring
     /// chain, so the row and a later member read share one entry, whichever use comes first. The key decides reuse.
     /// </summary>
@@ -1186,8 +1188,8 @@ public static partial class Evaluator
     /// property-style read (<see cref="ZeroArgPropertyCacheKey.EnvironmentIdentity"/>), so an alias and the
     /// same row written as a property have one lifetime. Whether it is an exported one is
     /// <see cref="AliasCellIsExported"/>: the exposure of the alias's OWN property
-    /// (<see cref="AliasOwnProperty"/>), or the place an inline carrier is written in. A property-less
-    /// transparent reference or a module root is keyed as a local-only one, by its declaring binding
+    /// (<see cref="AliasOwnProperty"/>), or the carrier's declaring chain (the prelude for a module root).
+    /// A property-less transparent reference is keyed as a local-only one, by its declaring binding
     /// identity. The access identity — used only on a declaring chain with no activated level — is the
     /// context's own (<see cref="BindingContextIdentity"/>): the cell's row is supplied with NO value
     /// environment, so below every binding boundary its context has one identity (Lean: the root's

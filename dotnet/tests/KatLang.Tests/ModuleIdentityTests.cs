@@ -7,8 +7,8 @@ namespace KatLang.Tests;
 /// canonical URL — one elaborated module, one member binding, one callable identity — however many
 /// directives, holders, owners, branches and spellings reach it (<c>M = load('u')</c>, <c>open 'u'</c>,
 /// <c>open load('u')</c>, a load in a nested body or a selected deferred branch). Holders stay separate
-/// bindings of their own (a holder's read of the module's OUTPUT is cached under the holder, FWD-02),
-/// distinct canonical URLs are distinct declarations even when they serve identical bytes, and an
+/// bindings of their own for ordinary output. A forwarding root reads its target instead (FWD-04).
+/// Distinct canonical URLs are distinct declarations even when they serve identical bytes, and an
 /// explicit call is fresh as ever. Source admission (Q-71) is unchanged: one fetch per canonical URL
 /// per operation. Seeded draws (<c>randomInt</c>) and logged host calls (<c>tock()</c>) make binding
 /// identity observable; every observation is pinned on every module route.
@@ -28,11 +28,23 @@ public class ModuleIdentityTests
     private const string Tenfold = "https://mods.test/f.kat";
     private const string TenfoldTwin = "https://mods.test/f2.kat";
     private const string RandomText = "public R = randomInt(0, 1000000)";
+    private const string Carrier = "https://mods.test/carrier.kat";
+    private const string CarrierAlias = "https://MODS.test:443/./carrier.kat#alias";
+    private const string CarrierTwin = "https://mods.test/carrier2.kat";
+    // Trace only the receiver. Each actual evaluation of its target logs a separate tock.
+    private const string CarrierText = """
+        Capture(meta c) = c
+        Only(*xs) = tock()
+        Mk(n) = if(trace(n) > 0, Capture(Only(n)), 0)
+        public Tag = 9
+        Mk(5).Algorithm
+        """;
 
     private static Modules Server() => new(
         (Random, RandomText),
         (RandomTwin, RandomText),
         (Tick, "public T = tock()"),
+        (Carrier, CarrierText), (CarrierTwin, CarrierText),
         (Five, "public X = 5"),
         (FiveTwin, "public X = 5"),
         (OutputDraw, "public R = randomInt(0, 1000000)\nrandomInt(0, 1000000)"),
@@ -53,6 +65,56 @@ public class ModuleIdentityTests
     }
 
     private static void AllEqual(string[] draws) => Assert.Single(draws.Distinct());
+
+    [Theory]
+    [InlineData(Carrier, "A, B, A", "S[1, 1, 1]", "trace(5) tock#1")]
+    [InlineData(CarrierAlias, "Call(A), B.Only, Read(B), Call(B), B.Only", "S[1, 1, 1, 2, 1]", "trace(5) tock#1 tock#2")]
+    [InlineData(CarrierAlias, "B.Only, Call(A), Read(B), A", "S[1, 2, 1, 1]", "tock#1 trace(5) tock#2")]
+    [InlineData(CarrierTwin, "A, B, Call(A), A, B", "S[1, 2, 3, 1, 2]", "trace(5) tock#1 trace(5) tock#2 tock#3")]
+    [InlineData(CarrierAlias, "A.Tag, B.Tag", "S[9, 9]", "")]
+    public async Task RuntimeRoot_SharesOnlyWithinOneCanonicalDeclaration(
+        string second, string rows, string expected, string effects)
+    {
+        var source = $"A = load('{Carrier}')\nB = load('{second}')\nCall(f) = f()\nRead(g) = g\n{rows}";
+        var observed = await OnEveryRouteAsync(source, Server);
+        Assert.Equal("ok", observed.Kind);
+        Assert.Equal(expected, observed.Value);
+        Assert.Equal(effects, string.Join(" ", observed.HostCalls));
+    }
+
+    [Fact]
+    public async Task RuntimeRoot_SharedByEagerAndDeferredHolders_InDifferentCalls()
+    {
+        var source = $$"""
+            M = load('{{Carrier}}')
+            F(0) = 0
+            F(k) = {
+                N = load('{{CarrierAlias}}')
+                N(), N
+            }
+            F(1), M, F(2), M
+            """;
+        var observed = await OnEveryRouteAsync(source, Server, AsyncRoutes);
+        Assert.Equal("ok", observed.Kind);
+        Assert.Equal("S[S[1, 1], 1, S[2, 1], 1]", observed.Value);
+        Assert.Equal(["trace(5)", "tock#1", "tock#2"], observed.HostCalls);
+    }
+
+    [Fact]
+    public async Task CarrierInsideACalledModuleMember_BelongsToTheMemberCall()
+    {
+        const string module = """
+            Capture(meta c) = c
+            Only(*xs) = tock()
+            Mk(n) = if(trace(n) > 0, Capture(Only(n)), 0)
+            Both(f) = f(), f
+            public Use(k) = Both({ Mk(k).Algorithm })
+            """;
+        var observed = await OnEveryRouteAsync($"M = load('{Carrier}')\nM.Use(5), M.Use(6)", () => new Modules((Carrier, module)));
+        Assert.Equal("ok", observed.Kind);
+        Assert.Equal("S[S[1, 1], S[2, 1]]", observed.Value);
+        Assert.Equal(["trace(5)", "tock#1", "trace(6)", "tock#2"], observed.HostCalls);
+    }
 
     [Fact]
     public async Task TwoLoadsOfOneUrl_AreOneMemberBinding()

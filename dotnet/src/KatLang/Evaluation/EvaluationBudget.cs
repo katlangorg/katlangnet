@@ -646,9 +646,9 @@ internal sealed class EvaluationBudget
     /// <see cref="ZeroArgPropertyCacheKey.ForAliasBindingCell"/>: ONE retained cell per key, whose VALUE
     /// is the alias's bare read and whose CALLABLE projection is the alias's runtime identity. STORAGE
     /// FOLLOWS LIFETIME, exactly as for the property cache's entries
-    /// (<see cref="PartitionedMap{TKey, TValue}"/>): the cell of an EXPORTED alias or an INLINE CARRIER that
-    /// no actual call owns — one per declaration and structural declaring scope per run — lives in the
-    /// store's run-wide dictionary; every other cell lives in the partition of the identity object its key
+    /// (<see cref="PartitionedMap{TKey, TValue}"/>). The run-wide dictionary holds one cell per module
+    /// root carrier and one per declaration and structural declaring scope for each EXPORTED alias or
+    /// INLINE CARRIER that no actual call owns. Every other cell lives in the partition of the identity object its key
     /// names (the owning invocation's for an exported alias, the declaring BINDING identity's for a
     /// local-only alias and for a carrier that a call owns), held weakly, so it is collected with that
     /// identity. No cell is keyed or stored by a

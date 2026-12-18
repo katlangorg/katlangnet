@@ -283,7 +283,8 @@ internal readonly record struct ZeroArgPropertyCacheKey(
     ///   <item>an INLINE CARRIER has no exposure, so its place decides (owner decision 2026-12-17):
     ///   one run-scoped cell per written occurrence where no actual call owns that place, and one
     ///   cell per owning call where one does;</item>
-    ///   <item>a property-less transparent reference or a loaded module's root is keyed as a local-only alias.</item>
+    ///   <item>a loaded module's root carrier has one run-scoped cell per module declaration across all holders;</item>
+    ///   <item>a property-less transparent reference is keyed as a local-only alias.</item>
     /// </list>
     /// <paramref name="exported"/> is that decision (<c>Evaluator.AliasCellIsExported</c>).
     /// Never an activation: several activations share one binding identity.

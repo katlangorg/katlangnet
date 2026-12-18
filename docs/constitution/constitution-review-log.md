@@ -3443,3 +3443,23 @@ For `T = tick()`, `C(meta c) = if(tick() > 0, c, 0)` and `B({ C(T()).Algorithm }
 | `f, f()` | `(2, 3)` | 3 | The read establishes `T = 2` and the call leaves it intact |
 
 [RuntimeAliasGuards](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) and [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) pin one receiver and one cell for either argument, including through forwarding. Only the control has a run-wide cell. They also cover the entry after a call alone, member selection, separate owning calls, value-only targets and failure reuse. These are regression expectations. The [ledger](../design/formal-correspondence-ledger.md) distinguishes the local origin equations (E-4), key lifetime (E-20), activation proof (E-37) and record-writing sites (E-18.11) from whole-program evidence.
+
+## Loaded module root receivers — 2026-12-18
+
+The owner approved [Option C](decision-lineages.md#loaded-module-root-receivers--2026-12-18-option-c) for the module case under *Found and unchanged* in the [inline-carrier review](#the-cell-of-an-inline-carrier-that-no-call-owns--implemented-2026-12-17). Those observations stand as history. This changes [FWD-04](constitution.md#law-fwd-04) and its applications to [module identity](constitution.md#law-mod-09) and [exported calculations](constitution.md#law-prop-08). The law titles, scope markers and question counts are unchanged.
+
+At `a30fb483` both evaluators already wired the module at the prelude, outside all holder calls. Neither found the holder among the prelude's properties. Both excluded module roots from the exported cell rule, so the unactivated chain left the reader's binding context in the key. In `Both(M)`, invocation through `f` can reach the carrier in the consuming call while the supplied name `M` retains its original caller for a read or a publication lookup. Those contexts could select separate cells. The [supplied-reference change](#supplied-transparent-references--2026-12-18) made publication follow recorded callee links. A second cell could still lack the link recorded during projection.
+
+Now the declaration at the prelude has one run-scoped key. Its row starts with a fresh binding context and empty inherited tiers. A receiver failure remains in the cell. Finding the origin uses the established projection. The first qualifying successful invocation can establish the target entry and later invocations leave it intact.
+
+The module contains `Capture(meta c) = c`, `Only(*xs) = tick() * 100`, `Mk(n) = if(tick() > 0, Capture(Only(n)), 0)` and the row `Mk(5).Algorithm`. Load it as `M`, with `Both(f) = f(), f` and `Rev(f) = f, f()`. Each row below starts a new run. The earlier columns are reported observations from the inline-carrier review and triage at `6d886aeb`, before the supplied-reference change. The last column gives the new regression expectations.
+
+| Row | Earlier Lean | Earlier C# | Required in both |
+| --- | --- | --- | --- |
+| `Both(M), tick()` | `((300, 300), 4)` | `((200, 400), 5)` | `((200, 200), 3)` |
+| `Rev(M), M, tick()` | `((200, 400), 200, 5)` | `((200, 400), 200, 5)` | `((200, 300), 200, 4)` |
+| `M(), { Mk3(M()).Algorithm }, tick()` | `(200, 500, 6)` | `(200, 500, 6)` | `(200, 400, 5)` |
+
+The last two rows change results even where the engines agreed. In the mixed case the caller has its own `Capture`, `Only` and `Mk` as above and `Mk3(v) = if(v > 0, Capture(Only(v)), 0)`. One receiver and two fresh module target calls take ticks 1 through 3. The caller's own target takes tick 4. In a separate program with two loads of one canonical URL, `A, B, tick()` must give `(200, 200, 3)`.
+
+[ModuleUnits](../../lean/CoreTests/ModuleUnits.lean) and [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) cover the effect counts and results. [ModuleIdentityTests](../../dotnet/tests/KatLang.Tests/ModuleIdentityTests.cs) separates receiver and target logs and checks distinct URLs, deferred holders and carriers inside a called member. [RuntimeAliasGuards](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) checks retained failure. [RuntimeAlias](../../lean/KatLangArityLaws/RuntimeAlias.lean) proves cell reuse for the marked declaration at the prelude. The [ledger](../design/formal-correspondence-ledger.md) records the proof boundary in E-20.

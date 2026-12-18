@@ -4635,8 +4635,8 @@ public closed record Algorithm
     /// row's property cache entry (per owning invocation for an exported alias, run-scoped outside
     /// any owning call, per declaring binding identity for a local-only alias; an INLINE carrier is no
     /// property, so it has one per owning call, or one per run where no actual call owns the place it is
-    /// written in. A property-less transparent reference and a module root keep their declaring binding
-    /// identity) — OF ANY ARITY
+    /// written in. A loaded module's root carrier has one cell per module declaration per run.
+    /// A property-less transparent reference keeps its declaring binding identity) — OF ANY ARITY
     /// (M4★), and when the cell projects none the alias is its VALUE VIEW (<see cref="User(Alias)"/>),
     /// whose zero-supply invocation returns that cell's VALUE, never a rerun of the row. A host-built alias whose target is
     /// anything else, or whose static targets form a cycle, is rejected before evaluation

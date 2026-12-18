@@ -2937,6 +2937,8 @@ Vector(3, 4).Magnitude
 
 A loaded algorithm is called a **module**, and it is self-contained: its names mean what they mean inside the module itself, or the built-in names, never what the loading program defines. One address is one module, however often it is loaded, and a URL is fixed text in single quotes, never computed.
 
+Suppose a module's only output row is `Mk(5).Algorithm`, which selects an algorithm when you first use it. If you load that module as both `A` and `B`, they share the result of `Mk(5)` for the run. `A()` and `B()` each call the selected algorithm afresh. If the target is a property like `Stamp = tick()`, the first call establishes its value. In `A(), B, B(), A`, both bare reads give the first call's result even though `B()` runs `Stamp` again. For an ordinary calculation as the module's output, each name still keeps its own cached value.
+
 When a clause loads a module, KatLang waits until the clause is chosen to fetch it. KatLang can still reject a member read before the program runs if the written definitions alone show that the read can never succeed. A read through the loaded module or a name supplied by `open` waits until selection.
 
 Suppose a module defines `public Price(n) = n * 10`. Write `Catalog = load('…')` with its HTTPS URL to make `Catalog.Price` available. Then `Quote(x) = Catalog.Price(x)` passes an argument to that member, so `Quote(3)` gives `30`. A written parameter list, even an empty `()`, keeps the loaded module inside the definition. With `Quote(x) = load('…')`, calling `Quote(3)` evaluates the nested module's output without supplying `x` to it. Its members still belong to the nested module.

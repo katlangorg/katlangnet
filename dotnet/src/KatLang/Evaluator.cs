@@ -4966,11 +4966,11 @@ public static partial class Evaluator
     /// the value environment every calculation of an <see cref="PropertyExposure.Exported"/> binding runs in —
     /// the read's miss and re-entrant calculation (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>), the
     /// qualifying zero-supply invocation (CACHE-PUB-1), their async twins, and the row of a runtime alias's
-    /// exported binding cell (<see cref="AliasCellIsExported"/>: an exported alias's, or an inline carrier's that
-    /// no actual call owns). It INHERITS NOTHING FROM ITS READER: the reader's context whose need tier is a
-    /// freshly minted EMPTY tier (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no
+    /// exported binding cell (<see cref="AliasCellIsExported"/>: an exported alias's, a module root carrier's
+    /// or an inline carrier's that no actual call owns). It INHERITS NOTHING FROM ITS READER. The need tier
+    /// is a freshly minted EMPTY tier (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no
     /// name — a binding boundary that binds nothing, whose tier IS a fresh binding-context identity,
-    /// <see cref="BindingContextIdentity"/>), and an empty value environment under that same identity
+    /// <see cref="BindingContextIdentity"/>), and the empty value environment shares that identity
     /// (<see cref="ExportedValueEnvironment"/>). So no inherited need cell or value reaches the calculation, and
     /// every key it computes that reads the context's binding identity — a local-only property or alias cell key
     /// on a declaring chain with no activated level, the identity CACHE-OWNER-D1 inherits there, an activation

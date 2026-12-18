@@ -132,4 +132,89 @@ def validates (a : Algorithm) : Bool :=
   | .error err => innermostIsIllegalInEval KatLang.aliasCycleMessage err
   | _ => false
 
+/-! ## A module whose root forwards to a runtime target (FWD-04, 2026-12-18)
+
+The loader supplies one `.module` identity per canonical URL. As in `fiveModule`, repeated
+holders also have the same member declarations. Acquisition itself is covered in C# by
+`ModuleIdentityTests`. The output rows below match `InlineCarrierCellLifetimeTests`. -/
+
+namespace RuntimeRoot
+open KatLang (Expr PropDef algWithParameters runResultM)
+
+def tick : Expr := .call (.resolve "tick") []
+def positive (e : Expr) : Expr := .comparison e [{ op := .gt, operand := .num 0 }]
+def capture : Algorithm := algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]
+def onlyTarget : Algorithm := algWithParameters [{ name := "xs", kind := .collecting }] [] []
+  [.binary .mul tick (.num 100)]
+def make (name : String) (test : Expr) : Algorithm := alg [name] [] []
+  [.call (.resolve "if") [positive test, .call (.resolve "Capture") [.call (.resolve "Only") [.param name]], .num 0]]
+def both : Algorithm := alg ["f"] [] [] [.call (.param "f") [], .param "f"]
+def rev : Algorithm := alg ["f"] [] [] [.param "f", .call (.param "f") []]
+
+def carrier (id : Nat) (extra : Bool := false) : Algorithm :=
+  let member := fun (i : Nat) (name : String) (body : Algorithm) =>
+    let mark := some (PropertyIdentity.shared (4 * id + i))
+    { (privateProp name (body.withDeclarationId mark)) with identity := mark }
+  let props := [member 0 "Capture" capture, member 1 "Only" onlyTarget, member 2 "Mk" (make "n" tick)]
+    ++ (if extra then [member 3 "Both" both] else [])
+  .alias none [] props (.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none) (some (.module id)) false
+
+def readers := [privateProp "Both" both, privateProp "Rev" rev]
+def caller := privateProp "M" (carrier 0) :: readers
+def mixed : List PropDef :=
+  [privateProp "Capture" capture, privateProp "Only" onlyTarget, privateProp "Mk" (make "n" tick),
+   privateProp "Mk3" (make "v" (.param "v"))]
+
+/-- Every Mk execution supplies one tick comparison to if. Exactly one final tick follows
+    the rows, so every other tick counts one evaluation of Only. -/
+def check (props : List PropDef) (rows : List Expr) (expected : List Result)
+    (receivers targets cells : Nat) : Bool :=
+  let e := Expr.algorithmExpr (alg [] [] props (rows ++ [tick]))
+  let (outcome, state) := (runResultM e).runState {}
+  match outcome with
+  | .ok value =>
+    let tests := state.needs.toList.filter fun cell =>
+      match cell.suspension with
+      | .expression (.comparison (.call (.resolve "tick") []) _) _ _ => true
+      | _ => false
+    value == .sequenceValue expected && state.aliasCells.length == cells &&
+      tests.length == receivers && state.tickCounter == receivers + targets + 1
+  | _ => false
+
+def readM : Expr := .resolve "M"
+def callM : Expr := .call readM []
+def bothM : Expr := .call (.resolve "Both") [readM]
+def firstPair : Result := .sequenceValue [.atom 200, .atom 200]
+
+#guard check caller [readM, readM] [.atom 200, .atom 200, .atom 3] 1 1 1
+#guard check caller [bothM] [firstPair, .atom 3] 1 1 1
+#guard check caller [.call (.resolve "Rev") [readM], readM]
+  [.sequenceValue [.atom 200, .atom 300], .atom 200, .atom 4] 1 2 1
+#guard check caller [callM, callM, readM, callM, readM]
+  [.atom 200, .atom 300, .atom 200, .atom 400, .atom 200, .atom 5] 1 3 1
+#guard check (privateProp "Ignore" (alg ["f"] [] [] [.num 7]) :: caller)
+  [.call (.resolve "Ignore") [readM]] [.atom 7, .atom 1] 0 0 0
+
+-- Call first, with just Both and with unused declarations in both source units.
+#guard check [privateProp "M" (carrier 0), privateProp "Both" both] [bothM] [firstPair, .atom 3] 1 1 1
+#guard check (privateProp "M" (carrier 0 true) :: readers ++ mixed) [bothM] [firstPair, .atom 3] 1 1 1
+
+def holders (other : Nat) := [privateProp "A" (carrier 0), privateProp "B" (carrier other)]
+#guard check (holders 0) [.resolve "A", .resolve "B"] [.atom 200, .atom 200, .atom 3] 1 1 1
+#guard check (holders 1) [.resolve "A", .resolve "B"] [.atom 200, .atom 400, .atom 5] 2 2 2
+-- Cross holders and reader activations. B.Only observes the publication before any bare
+-- read through the carrier, and again after the second invocation.
+def targetB : Expr := .dotCall (.resolve "B") "Only" none
+#guard check (holders 0 ++ [privateProp "Call" (alg ["f"] [] [] [.call (.param "f") []]),
+    privateProp "Read" (alg ["g"] [] [] [.param "g"])])
+  [.call (.resolve "Call") [.resolve "A"], targetB, .call (.resolve "Read") [.resolve "B"],
+   .call (.resolve "Call") [.resolve "B"], targetB]
+  [.atom 200, .atom 200, .atom 200, .atom 300, .atom 200, .atom 4] 1 2 1
+
+-- The inline carrier has its own cell. Both M() calls use one module receiver.
+#guard check (caller ++ mixed) [callM, .algorithmExpr (.alias none [] []
+  (.dotCall (.call (.resolve "Mk3") [callM]) "Algorithm" none) none false)]
+  [.atom 200, .atom 400, .atom 5] 1 3 2
+
+end RuntimeRoot
 end KatLangTests.ModuleUnits

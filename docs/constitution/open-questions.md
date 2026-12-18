@@ -1,5 +1,7 @@
 # KatLang constitution — potential semantic-law violations, contradictions, and open questions
 
+> **Loaded module root receivers, 2026-12-18.** [Option C](decision-lineages.md#loaded-module-root-receivers--2026-12-18-option-c) gives a runtime-target root carrier one lazy cell per module declaration per run ([FWD-04](constitution.md#law-fwd-04)). The [review log](constitution-review-log.md#loaded-module-root-receivers--2026-12-18) records the effects on existing programs. This decision is separate from the one for supplied transparent references. No numbered question changed.
+
 > **Supplied transparent references, 2026-12-18.** [Option C](decision-lineages.md#supplied-transparent-references--2026-12-18-option-c) keeps the projected target's publication origin through parameter forwarding ([FWD-04](constitution.md#law-fwd-04)). The [review log](constitution-review-log.md#supplied-transparent-references--2026-12-18) records the correction to the host case from the inline-carrier scope check. No numbered question or inventory total changed.
 
 > **[Q-70](#q-70) resolved by owner decision of 2026-12-18.** GitHub Issues is the backlog for future KatLang features and improvements. Q-70 grouped proposals for tracking, and listing a proposal there carried no commitment to implement it. The decision leaves every proposal and its GitHub status unchanged, and the [review log](constitution-review-log.md#feature-proposals-tracked-in-github-issues--q-70-resolved-by-owner-decision-of-2026-12-18) records the recount. Only Q-70 changed status, and no Q ID remains open.

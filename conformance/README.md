@@ -57,3 +57,7 @@ dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQua
 ```
 
 When a shared case changes, review and regenerate its affected Lean and documentation artifacts using the [validation guide](../docs/testing-and-validation.md#regenerating-generated-artifacts). The [executable specification guide](../docs/design/executable-language-spec.md) describes each consumer.
+
+## Loaded module cases
+
+The standalone JSON programs run with default settings, which disable loading. For a module that forwards to a runtime target, [InlineCarrierCellLifetimeTests](../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) supplies the module text locally and checks results, ticks and retained cells. [ModuleIdentityTests](../dotnet/tests/KatLang.Tests/ModuleIdentityTests.cs) checks canonical URL identity and logs receiver and target calls separately. The corresponding [Lean module cases](../lean/CoreTests/ModuleUnits.lean) start with the elaborated declarations, using the same module identity for every holder of one canonical URL.
