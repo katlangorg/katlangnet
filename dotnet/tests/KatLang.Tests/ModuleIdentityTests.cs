@@ -87,7 +87,7 @@ public class ModuleIdentityTests
     {
         var source = $$"""
             M = load('{{Carrier}}')
-            F(0) = 0
+            F(0) = 0, 0
             F(k) = {
                 N = load('{{CarrierAlias}}')
                 N(), N
@@ -95,7 +95,7 @@ public class ModuleIdentityTests
             F(1), M, F(2), M
             """;
         var observed = await OnEveryRouteAsync(source, Server, AsyncRoutes);
-        Assert.Equal("ok", observed.Kind);
+        Assert.True(observed.Kind == "ok", observed.ToString());
         Assert.Equal("S[S[1, 1], 1, S[2, 1], 1]", observed.Value);
         Assert.Equal(["trace(5)", "tock#1", "tock#2"], observed.HostCalls);
     }

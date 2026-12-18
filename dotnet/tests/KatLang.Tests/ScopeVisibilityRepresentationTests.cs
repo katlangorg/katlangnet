@@ -315,11 +315,10 @@ public class ScopeVisibilityRepresentationTests
     }
 
     /// <summary>
-    /// A design-independent guard over the public build: doubling K = W roughly doubles the model's
-    /// allocation for identical, one-local, shadowing, and templated shapes (the retained eager
-    /// snapshots quadrupled it). Any per-scope snapshot of the visible set, or per-scope rebuild
-    /// of a shared layer, quadruples it again. (Sibling opens of one library are pinned by their
-    /// layer counters instead: that shape's walk-time lookup indexes are not visibility storage.)
+    /// With tree priorities held fixed, doubling K = W roughly doubles model allocation for
+    /// identical, one-local, shadowing, and templated shapes. Per-scope snapshots of the visible
+    /// set or rebuilds of a shared layer would quadruple it. Sibling opens of one library have
+    /// separate layer counters because their lookup indexes also contribute to allocation.
     /// </summary>
     [Theory]
     [InlineData("canonical")]
@@ -337,19 +336,43 @@ public class ScopeVisibilityRepresentationTests
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
 
-        static long Allocation(string source)
+        // Every template owner inserts w_i and P after all B_i and G in ordinal order.
+        // A longer right spine costs extra path copies in all K owners. Assign priorities
+        // during warm-up and reuse them by name so the two sizes share the same draws.
+        var priorities = new Dictionary<string, int>(StringComparer.Ordinal);
+        var random = new Random(0);
+        var options = new SemanticModelBuilder.VisibilityConstructionOptions(PriorityOverride: name =>
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            if (!priorities.TryGetValue(name, out var priority))
+            {
+                priority = random.Next();
+                priorities.Add(name, priority);
+            }
+            return priority;
+        });
+
+        (long Bytes, long Nodes) Allocation(string source)
         {
             var parsed = SourceProvenance.ParseValid(source).Parsed;
-            _ = SemanticModelBuilder.Build(parsed);
+            _ = SemanticModelBuilder.Build(parsed, observations: null, visibilityOptions: options);
+            var observations = new FrontEndTraversalObservations();
             var before = GC.GetAllocatedBytesForCurrentThread();
-            _ = SemanticModelBuilder.Build(parsed);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
+            var model = SemanticModelBuilder.Build(parsed, observations, options);
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            // The controlled build must expose the same scope widths as the public entry.
+            Assert.Equal(
+                SemanticModelBuilder.Build(parsed).ScopeVisibilities.Select(scope => scope.Symbols.Count),
+                model.ScopeVisibilities.Select(scope => scope.Symbols.Count));
+            return (bytes, observations.ScopeVisibilityNodesCreated);
         }
 
         var small = Allocation(Source(shape, 256));
         var large = Allocation(Source(shape, 512));
-        var ratio = (double)large / small;
-        Assert.True(ratio < 2.6, $"Doubling K = W grew the model allocation {ratio:F2}x ({small} -> {large} bytes).");
+        var ratio = (double)large.Bytes / small.Bytes;
+        Assert.True(ratio < 2.6, $"Doubling K = W grew the model allocation {ratio:F2}x "
+            + $"({small.Bytes} -> {large.Bytes} bytes, {small.Nodes} -> {large.Nodes} visibility nodes created).");
     }
 
     /// <summary>
