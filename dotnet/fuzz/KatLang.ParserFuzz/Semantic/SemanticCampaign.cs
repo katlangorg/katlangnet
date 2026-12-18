@@ -111,6 +111,12 @@ internal sealed record SemanticCampaignOptions
     /// <summary>Test seam: the campaign clock (elapsed time since start); default a stopwatch.</summary>
     public Func<TimeSpan>? Clock { get; init; }
 
+    /// <summary>Test observer for single children, before cleanup. The attempt is null for search, 0 for recheck, then one-based.</summary>
+    public Action<SemanticCase, int?, SemanticSupervisedRun>? ObserveChild { get; init; }
+
+    /// <summary>Test observer for a standalone reduction, including a non-reproducing recheck.</summary>
+    public Action<SemanticReductionResult>? ObserveReduction { get; init; }
+
     public bool Supervised => InProcessRunner is null;
 
     /// <summary>The seed plan's size (a seeded campaign; an exhaustive one plans its enumeration).</summary>
@@ -573,6 +579,7 @@ internal static class SemanticCampaign
         var resultPath = descriptor + ".result.json";
         var command = options.WorkerCommand ?? SemanticSupervisor.SelfWorker;
         var run = SemanticSupervisor.Run(command(descriptor, resultPath, SemanticReplay.Mode.Recipe), options.Deadline);
+        options.ObserveChild?.Invoke(semanticCase, null, run);
         var result = run.Result is { } summary && summary.Verdict == run.Verdict
             ? summary.CoverageResult
             // Supervisor failures have no semantic finding location. Keep the same signature as
@@ -610,10 +617,14 @@ internal static class SemanticCampaign
             Func<string, string, SemanticWorkerCommand> command = options.WorkerCommand is { } custom
                 ? (d, r) => custom(d, r, SemanticReplay.Mode.ExactSource)
                 : SemanticReduction.DefaultWorker;
-            reduction = reduction with { Runner = c => SemanticReduction.SuperviseOne(c, evidence, ++counter, command, options.Deadline) };
+            reduction = reduction with
+            {
+                Runner = c => SemanticReduction.SuperviseOne(c, evidence, ++counter, command, options.Deadline, options.ObserveChild),
+            };
         }
 
         var result = SemanticReducer.Reduce(builder, reduction);
+        options.ObserveReduction?.Invoke(result);
         log.WriteLine("  reduce: " + result.Describe());
         if (result.Status == SemanticReductionStatus.NothingToReduce)
         {

@@ -782,9 +782,443 @@ public class SemanticCampaignTests(ITestOutputHelper output)
     private const string ReplayModeVariable = "KATLANG_SEM2C_CAMPAIGN_WORKER_REPLAY";
     private const string FaultMode = "fault-on-trigger";
 
-    private static SemanticWorkerCommand ChildWorker(string descriptor, string result, SemanticReplay.Mode mode)
-        => SemanticProbeWorker.Single(typeof(SemanticCampaignTests), nameof(Worker_Child), descriptor, result,
-            (ModeVariable, FaultMode), (ReplayModeVariable, mode.ToString()));
+    // Keep the supervisor's timings even for a passing case, whose files disappear inside Run.
+    // This fixture searches two cases, each with at most one recheck and ten candidate children.
+    private sealed class CampaignEvidence
+    {
+        private const int MaxReductions = 2;
+        private const int MaxChildren = 24;
+        private const int MaxAcceptedSteps = 10;
+
+        private sealed record Child(
+            string CaseId,
+            int? Attempt,
+            int Length,
+            SemanticVerdict Verdict,
+            int? ExitCode,
+            TimeSpan Elapsed,
+            SemanticFailureSignature? Signature,
+            string? WorkerFailure);
+
+        private readonly System.Diagnostics.Stopwatch elapsed = System.Diagnostics.Stopwatch.StartNew();
+        private readonly List<Child> children = [];
+        private readonly List<SemanticReductionResult> reductions = [];
+        private int omittedChildren;
+        private int omittedReductions;
+        private TimeSpan? startupDeadline;
+
+        public SemanticWorkerCommand ChildWorker(string descriptor, string result, SemanticReplay.Mode mode)
+        {
+            var command = SemanticProbeWorker.Single(typeof(SemanticCampaignTests), nameof(Worker_Child), descriptor, result,
+                (ModeVariable, FaultMode), (ReplayModeVariable, mode.ToString()));
+            startupDeadline = command.StartupDeadline;
+            return command;
+        }
+
+        public void ObserveChild(SemanticCase c, int? attempt, SemanticSupervisedRun run)
+        {
+            if (children.Count >= MaxChildren)
+            {
+                omittedChildren++;
+                return;
+            }
+
+            SemanticFailureSignature? signature = run.Verdict != SemanticVerdict.Passed
+                && run.Result is { } summary && summary.Verdict == run.Verdict && summary.CoverageResult is { } coverage
+                ? SemanticFailureSignature.Of(coverage)
+                : null;
+            children.Add(new Child(c.CaseId, attempt, c.Source.Length, run.Verdict, run.ExitCode, run.Elapsed, signature, WorkerFailureOf(run)));
+        }
+
+        public void ObserveReduction(SemanticReductionResult reduction)
+        {
+            if (reductions.Count >= MaxReductions)
+            {
+                omittedReductions++;
+                return;
+            }
+
+            reductions.Add(reduction);
+        }
+
+        private static string? WorkerFailureOf(SemanticSupervisedRun run)
+        {
+            if (run.Result is { } summary && summary.Verdict == run.Verdict) return null;
+            var detail = run.Detail ?? "";
+            return run.Verdict switch
+            {
+                SemanticVerdict.Timeout when detail.StartsWith("worker not ready within ", StringComparison.Ordinal) => "startup-timeout",
+                SemanticVerdict.Timeout when detail.StartsWith("deadline ", StringComparison.Ordinal) => "workload-timeout",
+                SemanticVerdict.Timeout => "timeout",
+                SemanticVerdict.Crash => run.Result is null ? "crash-no-result" : "crash-nonzero-exit",
+                SemanticVerdict.MissingObservation when run.Result is null => "no-result",
+                SemanticVerdict.MissingObservation when detail.StartsWith("no observation for ", StringComparison.Ordinal) => "missing-profile",
+                SemanticVerdict.MissingObservation when detail.StartsWith("worker did not admit", StringComparison.Ordinal) => "missing-path",
+                SemanticVerdict.MissingObservation => "missing-observation",
+                SemanticVerdict.MalformedOutput when detail == "worker result belongs to a different case" => "wrong-case",
+                SemanticVerdict.MalformedOutput => "malformed-output",
+                SemanticVerdict.HarnessFailure when detail.StartsWith("worker could not be started", StringComparison.Ordinal) => "start-failed",
+                SemanticVerdict.HarnessFailure when detail.StartsWith("descriptor rejected", StringComparison.Ordinal) => "descriptor-rejected",
+                SemanticVerdict.HarnessFailure => "harness-failure",
+                SemanticVerdict.SupervisorCancellation => "supervisor-cancelled",
+                _ => null,
+            };
+        }
+
+        private static string SearchEnd(SemanticReductionResult r)
+            => r.Status == SemanticReductionStatus.NothingToReduce ? "recheck-did-not-reproduce"
+                : !r.GenerationFailures.IsEmpty ? "generation-failure"
+                : r.AttemptLimitReached ? "attempt-limit"
+                : r.TimeCutoff is { } before ? $"time-limit before {before}"
+                : "exhausted";
+
+        public void Write(Action<string> write, SemanticCampaignOptions options, SemanticCampaignResult? campaign)
+        {
+            // Only structured fields. Never include a descriptor, finding, exception message or worker streams.
+            void Line(FormattableString line)
+            {
+                var text = FormattableString.Invariant(line);
+                write(text.Length <= 512 ? text : text[..509] + "...");
+            }
+
+            var startup = startupDeadline is { } limit ? limit.ToString("c", CultureInfo.InvariantCulture) : "-";
+            Line($"target={KnownShape} reduce={options.Reduce} max-cases={options.MaxCases} max-time={options.MaxTime} max-attempts={options.MaxAttempts} startup-limit={startup} child-deadline={options.Deadline}");
+            if (campaign is null) Line($"campaign did not return, stop=unavailable test-elapsed={elapsed.Elapsed}");
+            else
+            {
+                Line($"{campaign.Describe()}");
+                foreach (var f in campaign.Failures.Take(MaxReductions))
+                {
+                    Line($"case={f.CaseId} signature=[{f.Signature}] skipped={f.ReductionSkipped ?? "-"}");
+                    if (f.ReductionStatus is null)
+                        Line($"recheck=not-run attempts={f.ReductionAttempts}/{options.MaxAttempts} accepted=0");
+                }
+
+                if (campaign.Failures.Length > MaxReductions)
+                    Line($"omitted-failures={campaign.Failures.Length - MaxReductions}");
+            }
+
+            foreach (var r in reductions)
+            {
+                var accepted = r.Accepted.Count(step => step.Attempt.HasValue);
+                Line($"case={r.OriginalCaseId} recheck=[{r.Signature}] status={r.Status} search={SearchEnd(r)} expiry-observed={r.Stopped} attempt-limit-reached={r.AttemptLimitReached}");
+                Line($"attempts={r.Attempts}/{r.MaxAttempts} accepted={accepted} rejected={r.Attempts - accepted} normalizations={r.Accepted.Length - accepted} generations={r.Generations} generation-failures={r.GenerationFailures.Length}");
+                Line($"size={r.OriginalSize} -> {r.ReducedSize}");
+                foreach (var step in r.Accepted.Where(s => s.Attempt.HasValue).Take(MaxAcceptedSteps))
+                    Line($"  accepted candidate {step.Attempt} move={step.Move} -> {step.Size}");
+                if (accepted > MaxAcceptedSteps)
+                    Line($"  omitted-accepted={accepted - MaxAcceptedSteps}");
+            }
+
+            if (omittedReductions > 0) Line($"omitted-reductions={omittedReductions}");
+
+            foreach (var child in children)
+            {
+                var role = child.Attempt switch { null => "search", 0 => "recheck", var n => $"candidate {n}" };
+                var signature = child.Signature is { } s ? $" signature=[{s}]" : "";
+                var workerFailure = child.WorkerFailure is { } wf ? $" worker-failure={wf}" : "";
+                var decision = "";
+                if (child.Attempt > 0 && reductions.Find(r => r.OriginalCaseId == child.CaseId) is { } reduction)
+                {
+                    decision = reduction.Accepted.Any(s => s.Attempt == child.Attempt) ? " accepted"
+                        : child.Verdict == SemanticVerdict.Passed ? " rejected (passed)"
+                        : child.WorkerFailure is not null ? " rejected"
+                        : child.Verdict == reduction.Signature.Verdict ? " rejected (different signature)"
+                        : " rejected";
+                }
+
+                Line($"child {child.CaseId} {role} length={child.Length} verdict={child.Verdict} exit={child.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "-"} elapsed={child.Elapsed}{signature}{workerFailure}{decision}");
+            }
+
+            if (omittedChildren > 0) Line($"omitted-children={omittedChildren}");
+        }
+    }
+
+    private static void WithFailureDiagnostics(Action check, Action report)
+    {
+        try { check(); }
+        catch
+        {
+            try { report(); }
+            catch (Exception) { /* Formatting or a closed test output must never replace the failure. */ }
+            throw;
+        }
+    }
+
+    // Both planned cases finish even when the last one's reduction runs out of time.
+    [Theory]
+    [InlineData(2, 10, 0, "skipped=time budget exhausted")]
+    [InlineData(3, 10, 0, "search=time-limit before Search")]
+    [InlineData(4, 10, 1, "search=time-limit")]
+    [InlineData(0, 0, 0, "search=attempt-limit")]
+    [InlineData(0, 1, 1, "search=attempt-limit")]
+    public void CampaignEvidence_DistinguishesSkippedRecheckAndInterruptedSearch(int expireAfter, int maxAttempts, int accepted, string reason)
+    {
+        var root = Directory.CreateTempSubdirectory("katlang-sem2c-diagnostics-");
+        try
+        {
+            var trace = new CampaignEvidence();
+            var executions = 0;
+            var options = Tiny(root.FullName) with
+            {
+                LastSeed = Seed,
+                MaxAttempts = maxAttempts,
+                Clock = () => expireAfter > 0 && executions >= expireAfter ? TimeSpan.FromSeconds(650.1) : TimeSpan.Zero,
+                // Every smaller candidate preserves this synthetic failure, independent of which fragment was deleted.
+                InProcessRunner = c => new SemanticCaseResult(c.CaseId, ++executions == 1 ? SemanticVerdict.Passed : SemanticVerdict.Mismatch,
+                    [], [], SemanticPath.None, [], []),
+                ObserveReduction = trace.ObserveReduction,
+            };
+            var campaign = SemanticCampaign.Run(options, TextWriter.Null);
+            var lines = new List<string>();
+            trace.Write(lines.Add, options, campaign);
+            var report = string.Join('\n', lines);
+            Assert.Equal(expireAfter == 2 ? 2 : 3 + accepted, executions);
+            Assert.Equal(accepted, Assert.Single(campaign.Failures).ReductionAttempts);
+            Assert.Contains($"case={KnownShape}", report, StringComparison.Ordinal);
+            Assert.Contains("stop=completed", report, StringComparison.Ordinal);
+            if (expireAfter > 0) Assert.Contains("elapsed=650.1s", report, StringComparison.Ordinal);
+            Assert.Contains(reason, report, StringComparison.Ordinal);
+            Assert.Contains(expireAfter == 2 ? "recheck=not-run" : "recheck=[Mismatch", report, StringComparison.Ordinal);
+            Assert.Contains($"attempts={accepted}/{maxAttempts} accepted={accepted}", report, StringComparison.Ordinal);
+            if (expireAfter != 2)
+            {
+                Assert.Contains($"expiry-observed={(expireAfter > 0 ? "True" : "False")}", report, StringComparison.Ordinal);
+                Assert.Contains($"attempt-limit-reached={(expireAfter == 0 ? "True" : "False")}", report, StringComparison.Ordinal);
+                Assert.Contains(accepted > 0 ? "status=Reduced" : "status=AlreadyMinimal", report, StringComparison.Ordinal);
+            }
+
+            if (accepted > 0)
+            {
+                Assert.Contains("accepted candidate 1 move=", report, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CampaignEvidence_AFinalClockReadingAndExactlySpendingTheAttempts_DoNotProveACutoff()
+    {
+        // Run to exhaustion with every candidate rejected. Replay the same checks, expiring only
+        // on the final sample, with exactly enough attempts. Neither limit withheld any work.
+        var known = Builder(KnownShape);
+        var original = known.Build(known.NewChooser());
+        var smaller = known.Build(new ReplayingChooser([]));
+        Assert.True(smaller.Case.Source.Length < original.Case.Source.Length);
+        var builder = new SemanticCaseBuilder(known.LocalId, () => new ReplayingChooser([1, 1]), g =>
+        {
+            var shape = g.Pick("shape", 2);
+            _ = g.Pick("inert", 2); // a free normalization, even though no execution was accepted
+            return shape == 0 ? smaller : original;
+        });
+        var checks = 0;
+        var executions = 0;
+        var options = new SemanticReductionOptions
+        {
+            ShouldStop = () => { checks++; return false; },
+            Runner = c => new SemanticCaseResult(c.CaseId, ++executions == 1 ? SemanticVerdict.Mismatch : SemanticVerdict.Timeout,
+                [], [], SemanticPath.None, [], []),
+        };
+        var complete = SemanticReducer.Reduce(builder, options);
+        Assert.Equal(SemanticReductionStatus.AlreadyMinimal, complete.Status);
+        Assert.False(complete.Stopped);
+        Assert.Null(complete.TimeCutoff);
+        Assert.False(complete.AttemptLimitReached);
+        Assert.Equal(1, complete.Attempts);
+        Assert.Null(Assert.Single(complete.Accepted).Attempt);
+
+        var completeTrace = new CampaignEvidence();
+        completeTrace.ObserveReduction(complete);
+        var completeLines = new List<string>();
+        completeTrace.Write(completeLines.Add, Tiny("unused"), null);
+        var completeReport = string.Join('\n', completeLines);
+        Assert.Contains("status=AlreadyMinimal search=exhausted expiry-observed=False attempt-limit-reached=False", completeReport, StringComparison.Ordinal);
+        Assert.Contains("attempts=1/200 accepted=0 rejected=1 normalizations=1", completeReport, StringComparison.Ordinal);
+
+        // Cutoff right before the first execution (after generating the first smaller candidate):
+        // ShouldStop runs at pass start (1), block=2 loop guard (2), TryWith generation (3), then execution (4).
+        executions = 0;
+        var beforeExecutionChecks = 0;
+        var beforeExecution = SemanticReducer.Reduce(builder, options with
+        {
+            ShouldStop = () => ++beforeExecutionChecks == 4,
+        });
+        Assert.Equal(SemanticReductionStatus.AlreadyMinimal, beforeExecution.Status);
+        Assert.Equal(SemanticReductionPhase.Execution, beforeExecution.TimeCutoff);
+        Assert.True(beforeExecution.Stopped);
+        Assert.False(beforeExecution.AttemptLimitReached);
+        Assert.Equal(0, beforeExecution.Attempts);
+        Assert.Equal(1, beforeExecution.Generations);
+        Assert.Equal(1, executions);
+
+        var beforeExecTrace = new CampaignEvidence();
+        beforeExecTrace.ObserveReduction(beforeExecution);
+        var beforeExecLines = new List<string>();
+        beforeExecTrace.Write(beforeExecLines.Add, Tiny("unused"), null);
+        var beforeExecReport = string.Join('\n', beforeExecLines);
+        Assert.Contains("status=AlreadyMinimal search=time-limit before Execution expiry-observed=True attempt-limit-reached=False", beforeExecReport, StringComparison.Ordinal);
+        Assert.Contains("attempts=0/200 accepted=0 rejected=0 normalizations=0 generations=1", beforeExecReport, StringComparison.Ordinal);
+
+        // Cutoff after the single rejected attempt (no progress, before the remaining moves run).
+        executions = 0;
+        var afterRejected = SemanticReducer.Reduce(builder, options with
+        {
+            ShouldStop = () => executions >= 2,
+        });
+        Assert.Equal(SemanticReductionStatus.AlreadyMinimal, afterRejected.Status);
+        Assert.Equal(SemanticReductionPhase.Search, afterRejected.TimeCutoff);
+        Assert.True(afterRejected.Stopped);
+        Assert.False(afterRejected.AttemptLimitReached);
+        Assert.Equal(1, afterRejected.Attempts);
+        Assert.Empty(afterRejected.Accepted);
+
+        executions = 0;
+        var late = SemanticReducer.Reduce(builder, options with
+        {
+            MaxAttempts = complete.Attempts,
+            ShouldStop = () => --checks == 0,
+        });
+        Assert.Equal(0, checks);
+        Assert.True(late.Stopped);
+        Assert.Null(late.TimeCutoff);
+        Assert.False(late.AttemptLimitReached);
+        Assert.Equal(complete.Attempts, late.Attempts);
+        Assert.Equal(complete.Generations, late.Generations);
+        Assert.Equal(SemanticReductionStatus.AlreadyMinimal, late.Status);
+
+        var trace = new CampaignEvidence();
+        trace.ObserveReduction(late);
+        const string secret = "omitted worker text";
+        var child = new SemanticSupervisedRun(SemanticVerdict.Timeout, null, TimeSpan.FromSeconds(12), secret, secret, secret, null, secret);
+        trace.ObserveChild(smaller.Case, 1, child);
+        var lines = new List<string>();
+        trace.Write(lines.Add, Tiny("unused"), null);
+        var report = string.Join('\n', lines);
+        Assert.Contains("search=exhausted expiry-observed=True", report, StringComparison.Ordinal);
+        Assert.Contains("accepted=0 rejected=1 normalizations=1", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Timeout exit=- elapsed=00:00:12 worker-failure=timeout rejected", report, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, report, StringComparison.Ordinal);
+        Assert.DoesNotContain(late.Original.Source, report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CampaignEvidence_ReportsWorkerFailuresRejectionSignaturesAndBounds()
+    {
+        var known = Builder(KnownShape);
+        var original = known.Build(known.NewChooser());
+        var smaller = known.Build(new ReplayingChooser([]));
+        const string secret = "sensitive-worker-payload";
+
+        var differentFinding = new SemanticFinding(SemanticVerdict.Mismatch, SemanticMember.BaseRole, SemanticProfiles.SyncGeneric, SemanticFindingFacet.Value, "");
+        var differentResult = new SemanticCaseResult(smaller.Case.CaseId, SemanticVerdict.Mismatch, [secret], [], SemanticPath.None, [], [])
+        {
+            FindingRecords = [differentFinding],
+        };
+        var differentSummary = new SemanticDescriptor.ResultSummary(smaller.Case.CaseId, SemanticVerdict.Mismatch, [secret], [], differentResult);
+
+        var matchingFinding = new SemanticFinding(SemanticVerdict.Mismatch, SemanticMember.BaseRole, SemanticProfiles.SyncOptimized, SemanticFindingFacet.Value, "");
+        var matchingResult = new SemanticCaseResult(original.Case.CaseId, SemanticVerdict.Mismatch, [secret], [], SemanticPath.None, [], [])
+        {
+            FindingRecords = [matchingFinding],
+        };
+        var matchingSummary = new SemanticDescriptor.ResultSummary(original.Case.CaseId, SemanticVerdict.Mismatch, [secret], [], matchingResult);
+
+        var passedResult = new SemanticCaseResult(smaller.Case.CaseId, SemanticVerdict.Passed, [], [], SemanticPath.None, [], []);
+        var passedSummary = new SemanticDescriptor.ResultSummary(smaller.Case.CaseId, SemanticVerdict.Passed, [], [], passedResult);
+
+        var size = SemanticReducer.SizeOf(original, []);
+        var reducedSize = SemanticReducer.SizeOf(smaller, []);
+        var reduction = new SemanticReductionResult(
+            SemanticReductionStatus.Reduced, KnownShape, original.Case, matchingResult, Planted, [], size,
+            smaller.Case, matchingResult, [], reducedSize, 5, 5, false,
+            [new SemanticReductionStep("delete fragment span 1", reducedSize, true, true, 4)], [], 10, true);
+
+        var trace = new CampaignEvidence();
+        trace.ObserveReduction(reduction);
+        trace.ObserveChild(original.Case, null, new SemanticSupervisedRun(
+            SemanticVerdict.Timeout, null, TimeSpan.FromSeconds(300), secret, secret, secret, null,
+            "worker not ready within 300s; worker tree terminated"));
+        trace.ObserveChild(original.Case, 0, new SemanticSupervisedRun(
+            SemanticVerdict.Mismatch, 0, TimeSpan.FromSeconds(2), secret, secret, secret, matchingSummary, secret));
+        trace.ObserveChild(smaller.Case, 1, new SemanticSupervisedRun(
+            SemanticVerdict.Timeout, null, TimeSpan.FromSeconds(61), secret, secret, secret, null,
+            "deadline 60s expired; worker tree terminated"));
+        trace.ObserveChild(smaller.Case, 2, new SemanticSupervisedRun(
+            SemanticVerdict.Crash, 7, TimeSpan.FromSeconds(1), secret, secret, secret, null,
+            "worker exited with 7 and wrote no result"));
+        trace.ObserveChild(smaller.Case, 3, new SemanticSupervisedRun(
+            SemanticVerdict.Passed, 0, TimeSpan.FromSeconds(2), secret, secret, secret, passedSummary, smaller.Case.CaseId));
+        trace.ObserveChild(smaller.Case, 4, new SemanticSupervisedRun(
+            SemanticVerdict.Mismatch, 0, TimeSpan.FromSeconds(3), secret, secret, secret, matchingSummary, secret));
+        trace.ObserveChild(smaller.Case, 5, new SemanticSupervisedRun(
+            SemanticVerdict.Mismatch, 0, TimeSpan.FromSeconds(4), secret, secret, secret, differentSummary, secret));
+
+        var lines = new List<string>();
+        trace.Write(lines.Add, Tiny("unused"), null);
+        var report = string.Join('\n', lines);
+
+        Assert.All(lines, line => Assert.True(line.Length <= 512, $"line exceeded cap: {line.Length}"));
+        Assert.Contains("startup-limit=-", report, StringComparison.Ordinal);
+        Assert.Contains("search length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Timeout exit=- elapsed=00:05:00 worker-failure=startup-timeout", report, StringComparison.Ordinal);
+        Assert.Contains("recheck length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Mismatch exit=0 elapsed=00:00:02 signature=[Mismatch base@sync-optimized value]", report, StringComparison.Ordinal);
+        Assert.Contains("candidate 1 length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Timeout exit=- elapsed=00:01:01 worker-failure=workload-timeout rejected", report, StringComparison.Ordinal);
+        Assert.Contains("candidate 2 length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Crash exit=7 elapsed=00:00:01 worker-failure=crash-no-result rejected", report, StringComparison.Ordinal);
+        Assert.Contains("candidate 3 length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Passed exit=0 elapsed=00:00:02 rejected (passed)", report, StringComparison.Ordinal);
+        Assert.Contains("candidate 4 length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Mismatch exit=0 elapsed=00:00:03 signature=[Mismatch base@sync-optimized value] accepted", report, StringComparison.Ordinal);
+        Assert.Contains("candidate 5 length=", report, StringComparison.Ordinal);
+        Assert.Contains("verdict=Mismatch exit=0 elapsed=00:00:04 signature=[Mismatch base@sync-generic value] rejected (different signature)", report, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, report, StringComparison.Ordinal);
+        Assert.DoesNotContain(original.Case.Source, report, StringComparison.Ordinal);
+
+        // Non-reproducing recheck, long-line truncation and observation caps.
+        var noRepro = new SemanticReductionResult(
+            SemanticReductionStatus.NothingToReduce, KnownShape, original.Case, passedResult,
+            SemanticFailureSignature.Of(passedResult), [], size, original.Case, passedResult, [], size,
+            0, 0, false, [], [], 10, true);
+        var longMove = new SemanticReductionResult(
+            SemanticReductionStatus.Reduced, KnownShape, original.Case, matchingResult, Planted, [], size,
+            smaller.Case, matchingResult, [], reducedSize, 1, 1, false,
+            [new SemanticReductionStep(new string('m', 600), reducedSize, true, true, 1)], [], 10, true);
+        var capped = new CampaignEvidence();
+        capped.ObserveReduction(noRepro);
+        capped.ObserveReduction(longMove);
+        capped.ObserveReduction(noRepro);
+        for (var i = 0; i < 26; i++)
+            capped.ObserveChild(smaller.Case, i, new SemanticSupervisedRun(SemanticVerdict.Passed, 0, TimeSpan.FromSeconds(1), "", "", "", passedSummary, ""));
+        var cappedLines = new List<string>();
+        capped.Write(cappedLines.Add, Tiny("unused"), null);
+        var cappedReport = string.Join('\n', cappedLines);
+        Assert.All(cappedLines, line => Assert.True(line.Length <= 512, $"line exceeded cap: {line.Length}"));
+        Assert.Contains(cappedLines, line => line.Length == 512 && line.EndsWith("...", StringComparison.Ordinal));
+        Assert.Contains("status=NothingToReduce search=recheck-did-not-reproduce", cappedReport, StringComparison.Ordinal);
+        Assert.Contains("omitted-reductions=1", cappedReport, StringComparison.Ordinal);
+        Assert.Contains("omitted-children=2", cappedReport, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CampaignEvidence_AFailedWritePreservesTheOriginalAssertion()
+    {
+        var original = new Xunit.Sdk.XunitException("original assertion");
+        var attempted = false;
+        var failure = Record.Exception(() => WithFailureDiagnostics(
+            () => throw original,
+            () => new CampaignEvidence().Write(_ => { attempted = true; throw new IOException("closed output"); }, Tiny("unused"), null)));
+        Assert.True(attempted);
+        Assert.Same(original, failure);
+
+        var reportCalledOnSuccess = false;
+        WithFailureDiagnostics(() => { }, () => reportCalledOnSuccess = true);
+        Assert.False(reportCalledOnSuccess);
+    }
 
     /// <summary>
     /// The supervised path end to end: every case runs in a bounded child
@@ -800,19 +1234,32 @@ public class SemanticCampaignTests(ITestOutputHelper output)
     public void ASupervisedCampaign_FindsThePlantedFailureInAChild_AndRetainsItsEvidence(bool reduce)
     {
         var root = Directory.CreateTempSubdirectory("katlang-sem2c-campaign-supervised-");
+        var trace = new CampaignEvidence();
+        var options = new SemanticCampaignOptions
+        {
+            FirstSeed = Seed,
+            LastSeed = Seed,
+            CasesPerSeed = 2,
+            Reduce = reduce,
+            MaxAttempts = 10,
+            OutputDirectory = root.FullName,
+            WorkerCommand = trace.ChildWorker,
+            ObserveChild = trace.ObserveChild,
+            ObserveReduction = trace.ObserveReduction,
+        };
+        SemanticCampaignResult? result = null;
         try
         {
-            var result = SemanticCampaign.Run(new SemanticCampaignOptions
-            {
-                FirstSeed = Seed,
-                LastSeed = Seed,
-                CasesPerSeed = 2,
-                Reduce = reduce,
-                MaxAttempts = 10,
-                OutputDirectory = root.FullName,
-                WorkerCommand = ChildWorker,
-            }, TextWriter.Null);
-            output.WriteLine(result.Describe());
+            WithFailureDiagnostics(Check, () => trace.Write(output.WriteLine, options, result));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+
+        void Check()
+        {
+            result = SemanticCampaign.Run(options, TextWriter.Null);
             Assert.True(result.Options.Supervised);
             Assert.Equal(2, result.Executed);
             Assert.Equal(1, result.Passed);
@@ -852,10 +1299,8 @@ public class SemanticCampaignTests(ITestOutputHelper output)
             {
                 Assert.False(Directory.Exists(Path.Combine(root.FullName, "reduced")));
             }
-        }
-        finally
-        {
-            root.Delete(recursive: true);
+
+            output.WriteLine(result.Describe());
         }
     }
 
