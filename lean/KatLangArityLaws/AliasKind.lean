@@ -240,6 +240,99 @@ theorem chase_returned_view {start : Algorithm} (he : AdmittedReceived e)
   have hk : KindAgrees a t.aliasCells := prepared_kind he hw post.1
   exact ⟨hw, hk, fun reader address => valueViewCell_reads_only p op pr target id r reader t address hk⟩
 
+/-! ## The three binding sites
+
+The deep bound carried by the birth contract uses E-37's level predicates. Only
+the index bound is needed here. A common map of outer chains (the chase repeat
+decision) would say nothing about the size of this state's activation array. -/
+
+open KatLang.NavigationReread (ownerSearchRecorded ownerSearchRecorded_spec ownerSearchRecorded_invocation)
+
+theorem recorded_of_bounded [AliasDomain] (s : EvalState) :
+    ∀ {chain : Option ScopeCtx}, BChain s.lexicalActivations.size chain →
+      ownerSearchRecorded chain s = true
+  | none, _ => by simp only [ownerSearchRecorded]
+  | some (.mk parent _ _ _ _ _ activation _), h => by
+    have tail := recorded_of_bounded s (chain := parent) h.1
+    cases activation with
+    | none => simpa only [ownerSearchRecorded] using tail
+    | some i =>
+      simp only [ownerSearchRecorded, Bool.and_eq_true]
+      exact ⟨decide_eq_true (h.2.2.2.2.2 i rfl), tail⟩
+
+/-- A parameter bypasses the alias table, including on refusal. On a hit it
+    transports the supplied address. A missing association in a host context
+    can allocate a suspension, still without recording an alias key. -/
+theorem parameter_keeps_table (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s : EvalState) :
+    ((aliasBindingCell a (.param name) ctx).runState s).2.aliasCells = s.aliasCells := by
+  rcases NeedControl.Allocation.captured_outcome name (ctx.push a) s with
+    h | ⟨activation, t, h, ht, _⟩
+  · rw [show aliasBindingCell a (.param name) ctx = supplyNeed (.param name) (ctx.push a) [] from rfl,
+      NeedControl.Allocation.supply_param_refused _ _ _ _ _ h]
+  · subst t
+    cases hl : lookupAssoc name (activation.map ParameterActivation.needs |>.getD (ctx.push a).needEnv) with
+    | some n => rw [aliasBindingCell_parameter_transport a name ctx s activation n h hl]
+    | none =>
+      rw [show aliasBindingCell a (.param name) ctx = supplyNeed (.param name) (ctx.push a) [] from rfl,
+        NeedControl.Allocation.supply_unbound_param _ _ _ _ _ _ h hl]
+
+/-- At the state just before the binding operation. Only a non-parameter row
+    recovers an address through the table. -/
+structure BindingLookup (a : Algorithm) (row : Expr) (reader : EvalCtx) (before : EvalState) : Prop where
+  owner : OwnerSearchValid a.parent before
+  invocation : InvocationSearchValid a.parent before
+  kind : KindAgrees a before.aliasCells
+  parameter : ∀ name, row = .param name →
+    ((aliasBindingCell a row reader).runState before).2.aliasCells = before.aliasCells
+  read : ∀ address after, (∀ name, row ≠ .param name) →
+    (aliasBindingCell a row reader).runState before = (.ok address, after) →
+    (valueViewCell? a.aliasPropertyView reader).runState after = (.ok (some address), after)
+
+theorem prepared_binding_lookup (he : AdmittedReceived e) (hs : @Reached (domain e) s)
+    (ha : @BAlg (domain e) s.lexicalActivations.size (.alias p op pr target id r)) :
+    BindingLookup (.alias p op pr target id r) target ctx s := by
+  have recorded := @recorded_of_bounded (domain e) s p ha.1
+  have hv := ownerSearchRecorded_spec recorded
+  have hi := ownerSearchRecorded_invocation recorded
+  have hw : Written e id r := ha.2.2.2.2
+  refine ⟨hv, hi, prepared_kind he hw hs, ?_, fun _ _ hnp =>
+    prepared_valueView_reads_the_binding_cell he hw hs hnp hv hi⟩
+  rintro name rfl
+  exact parameter_keeps_table _ _ _ _
+
+/-- A bare read has no intervening routing computation. Its parameter arm
+    goes straight to the counted evaluator. -/
+theorem aliasValue_lookup {env : ValEnv} (he : AdmittedReceived e)
+    (hp : (preparedContract e).Pre (.aliasValue (.alias p op pr target id r) ctx env) s) :
+    let a := Algorithm.alias p op pr target id r
+    BindingLookup a target ctx s ∧
+      ∀ name, target = .param name →
+        EvalBody.aliasValue evalUnbounded a ctx env = evalUnbounded (.evalCounted target (ctx.push a) env) := by
+  refine ⟨prepared_binding_lookup he hp.1 hp.2.2.1, ?_⟩
+  rintro name rfl
+  rfl
+
+/-- The origin probe uses the *returned* runtime alias. The success arm of
+    evalAttempt keeps the state after both chases of resolveAliasValueTarget. -/
+theorem aliasOrigin_lookup {start : Algorithm} {crossed : Bool} (he : AdmittedReceived e)
+    (hp : (preparedContract e).Pre (.aliasOriginBinding? start ctx) s)
+    (hr : (resolveAliasValueTarget start ctx).runState s =
+      (.ok (.runtime (.alias p op pr target id r) crossed), u)) :
+    let a := Algorithm.alias p op pr target id r
+    BindingLookup a target ctx u ∧
+      (EvalBody.aliasOriginBinding? evalUnbounded start ctx).runState s =
+        (aliasBindingCell a target ctx >>= fun cell =>
+          EvalBody.cellCalleeBinding? evalUnbounded cell ctx).runState u := by
+  intro a
+  have success := evalAttempt_runState_of_complete (resolveAliasValueTarget start ctx) s u
+    (.ok (.runtime a crossed)) hr
+  have post := prepared_production e (.resolveAliasValueTarget start ctx) s hp
+  unfold resolveAliasValueTarget at hr
+  rw [hr] at post
+  refine ⟨prepared_binding_lookup he post.1 ((post.2.2 (.runtime a crossed) rfl).2), ?_⟩
+  unfold resolveAliasValueTarget at success
+  rw [EvalBody.aliasOriginBinding?, EvalM.bind_runState, EvalRec.resolveAliasValueTarget, success]
+
 /-- At the actual binding lookup after the route decision (which can itself make
     recursive calls), the earlier records agree. The writer preserves the domain
     for *every* outcome, including a refused parameter supply. -/
@@ -249,7 +342,7 @@ theorem chase_binding (he : AdmittedReceived e)
     let a := Algorithm.alias p op pr target id r
     let route := aliasStepIsRuntime a target ctx (aliasStructureContext follow (aliasChaseKey a) visited)
     let before := (route.runState s).2
-    @Reached (domain e) before ∧ KindAgrees a before.aliasCells ∧
+    @Reached (domain e) before ∧ BindingLookup a target ctx before ∧
       @Reached (domain e) ((aliasBindingCell a target ctx).runState before).2 := by
   intro a route before
   let c := EvalCall.resolveAliasChase follow project a ctx visited last
@@ -259,7 +352,7 @@ theorem chase_binding (he : AdmittedReceived e)
   have hb : @Reached (domain e) before := post.1
   have hpre := @gmono_pre (domain e) c s before post.2.1 hp.2
   have hw := chase_written hp
-  refine ⟨hb, prepared_kind he hw hb, ?_⟩
+  refine ⟨hb, prepared_binding_lookup he hb hpre.2.1, ?_⟩
   have ha := @aliasBindingCell_allowed (domain e) (fun st => st = before) a target ctx
     (by rintro _ rfl; exact ⟨hpre.1, hpre.2.1, hpre.2.1.2.2.2.1, hpre.2.2.1⟩)
     (fun _ _ => by
@@ -268,10 +361,10 @@ theorem chase_binding (he : AdmittedReceived e)
       exact hw)
   exact (ha before hb rfl).1
 
-/-- At every reached projecting chase, if the route selects the binding step,
-    its earlier records agree and the view reads the address of a successful
-    non-parameter use. The search premises concern the state *after* routing.
-    No admission, declaration, table or request invariant is an input. -/
+/-- From actual preparation and the row gate, including all nested entries.
+    The chase selects its cell after runtime routing, the bare read on entry,
+    the origin probe after resolving the terminal. No search premise on any
+    of the three routes, including for admitted host-built inputs. -/
 theorem public_chase_lookup (program : Expr) (rows : RootRowInputs) :
     (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
       (.error err, EvalState.empty)) ∨
@@ -279,32 +372,40 @@ theorem public_chase_lookup (program : Expr) (rows : RootRowInputs) :
       (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
         (rec root >>= k).runState EvalState.empty) ∧
       ∀ n, ∀ entry ∈ (history (fun _ _ => false) n root EvalState.empty).entries,
-        ∀ follow p op pr target id r ctx visited last u,
+        ∀ p op pr target id r ctx,
           let a := Algorithm.alias p op pr target id r
-          entry.call = .resolveAliasChase follow true a ctx visited last →
-          (!follow && !r) = false → visited.contains (aliasChaseKey a) = false →
-          (aliasStepIsRuntime a target ctx (aliasStructureContext follow (aliasChaseKey a) visited)).runState
-            entry.state = (.ok true, u) →
-          KindAgrees a u.aliasCells ∧
-            ∀ addr v, (∀ name, target ≠ .param name) → OwnerSearchValid p u → InvocationSearchValid p u →
-              (aliasBindingCell a target ctx).runState u = (.ok addr, v) →
-              (valueViewCell? a.aliasPropertyView ctx).runState v = (.ok (some addr), v) := by
+          (∀ follow visited last u,
+            entry.call = .resolveAliasChase follow true a ctx visited last →
+            (!follow && !r) = false → visited.contains (aliasChaseKey a) = false →
+            (aliasStepIsRuntime a target ctx (aliasStructureContext follow (aliasChaseKey a) visited)).runState
+              entry.state = (.ok true, u) → BindingLookup a target ctx u) ∧
+          (∀ env, entry.call = .aliasValue a ctx env → BindingLookup a target ctx entry.state) ∧
+          (∀ start crossed u, entry.call = .aliasOriginBinding? start ctx →
+            (resolveAliasValueTarget start ctx).runState entry.state = (.ok (.runtime a crossed), u) →
+            BindingLookup a target ctx u) := by
   rcases public_prepared_entries program rows with h | ⟨he, root, k, run, entries⟩
   · exact .inl h
   refine .inr ⟨root, k, run, ?_⟩
-  intro n entry hm follow p op pr target id r ctx visited last u a call _ _ route
+  intro n entry hm p op pr target id r ctx a
   have hp := entries n entry hm
-  rw [call] at hp
-  have step := chase_binding he hp
-  dsimp only at step
-  rw [route] at step
-  exact ⟨step.2.1, fun _ _ hnp hv hi cell =>
-    prepared_valueView_reads_the_binding_cell he (chase_written hp) step.1 hnp hv hi cell⟩
+  refine ⟨?_, ?_, ?_⟩
+  · intro follow visited last u call _ _ route
+    rw [call] at hp
+    have step := chase_binding he hp
+    dsimp only at step
+    rw [route] at step
+    exact step.2.1
+  · intro env call
+    rw [call] at hp
+    exact (aliasValue_lookup he hp).1
+  · intro start crossed u call terminal
+    rw [call] at hp
+    exact (aliasOrigin_lookup he hp terminal).1
 
 /-- A projecting runtime step that supplied no callable. The real chase returns a
     value view. Its original key is still present after projection, even if projection
     ran nested chases and recorded a different binding of the same declaration.
-    Both searches are required at the binding lookup, after the route decision. -/
+    Both searches follow from the prepared entry and the route postcondition. -/
 theorem chase_valueView (he : AdmittedReceived e)
     (hp : (preparedContract e).Pre
       (.resolveAliasChase follow true (.alias p op pr target id r) ctx visited last) s)
@@ -312,7 +413,7 @@ theorem chase_valueView (he : AdmittedReceived e)
     (hfresh : visited.contains (aliasChaseKey (.alias p op pr target id r)) = false)
     (hrt : (aliasStepIsRuntime (.alias p op pr target id r) target ctx
       (aliasStructureContext follow (aliasChaseKey (.alias p op pr target id r)) visited)).runState s = (.ok true, u))
-    (hnp : ∀ n, target ≠ .param n) (hv : OwnerSearchValid p u) (hi : InvocationSearchValid p u)
+    (hnp : ∀ n, target ≠ .param n)
     (hcell : (aliasBindingCell (.alias p op pr target id r) target ctx).runState u = (.ok addr, v))
     (hnone : (projectNeedCallable addr).runState v = (.ok none, t)) :
     let a := Algorithm.alias p op pr target id r
@@ -324,6 +425,8 @@ theorem chase_valueView (he : AdmittedReceived e)
   have hb := chase_binding he hp
   dsimp only at hb
   rw [hrt] at hb
+  have hv := hb.2.1.owner
+  have hi := hb.2.1.invocation
   have hafter : @Reached (domain e) ((aliasBindingCell a target ctx).runState u).2 := hb.2.2
   rw [hcell] at hafter
   have hproj := prepared_production e (.projectNeedCallable addr) v ⟨hafter, trivial, trivial⟩
@@ -345,6 +448,37 @@ theorem chase_valueView (he : AdmittedReceived e)
       hr, ite_true, Bool.not_true, hstep]
     rfl
   exact (production_folds c s (by unfold ProductionCompletes; rw [hbody]; simp)).trans hbody
+
+/-- A read at index 1, an unactivated level and a call at index 0.
+    The two searches legitimately finish at different records. -/
+theorem mixed_read_call :
+    let chain := some (ScopeCtx.mk
+      (some (.mk (some (.mk none [] [] [] [] [] (some 0) none)) [] [] [] [] [] none none))
+      [] [] [] [] [] (some 1) none)
+    let s : EvalState := { lexicalActivations := #[
+      { values := [], bindingContext := 10, ownsInvocation := true },
+      { values := [], bindingContext := 20, ownsInvocation := false }] }
+    OwnerSearchValid chain s ∧ InvocationSearchValid chain s ∧
+      propertyOwnerBindingContext chain s = some 20 ∧ propertyOwnerInvocation chain s = some 10 := by
+  intro chain s
+  have h : ownerSearchRecorded chain s = true := by simp [chain, s, ownerSearchRecorded]
+  refine ⟨ownerSearchRecorded_spec h, ownerSearchRecorded_invocation h, ?_, rfl⟩
+  simp [chain, s, propertyOwnerBindingContext]
+
+/-- A forged read can hide an out-of-range parent from the context
+    search alone. Appending a call at that index changes the invocation. -/
+theorem forged_read_parent :
+    let chain := some (ScopeCtx.mk (some (.mk none [] [] [] [] [] (some 1) none))
+      [] [] [] [] [] (some 0) none)
+    let s : EvalState := { lexicalActivations := #[{ values := [], bindingContext := 20 }] }
+    let t := { s with lexicalActivations :=
+      s.lexicalActivations.push { values := [], bindingContext := 10, ownsInvocation := true } }
+    OwnerSearchValid chain s ∧ ¬ InvocationSearchValid chain s ∧
+      propertyOwnerInvocation chain s = none ∧ propertyOwnerInvocation chain t = some 10 := by
+  intro chain s t
+  refine ⟨?_, ?_, rfl, rfl⟩
+  · simp [chain, s, OwnerSearchValid]
+  · simp [chain, s, InvocationSearchValid]
 
 /-- Negative control outside public reachability. A forged carrier shadows the
     reference's declaration while the reference's full key still finds address 1.
@@ -398,5 +532,29 @@ theorem forged_conflict (ctx : EvalCtx) :
 
 /-- info: 'KatLang.RuntimeAliasLaws.chase_valueView' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms chase_valueView
+
+/-- info: 'KatLang.RuntimeAliasLaws.prepared_binding_lookup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms prepared_binding_lookup
+
+/-- info: 'KatLang.RuntimeAliasLaws.aliasValue_lookup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms aliasValue_lookup
+
+/-- info: 'KatLang.RuntimeAliasLaws.aliasOrigin_lookup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms aliasOrigin_lookup
+
+/-- info: 'KatLang.RuntimeAliasLaws.chase_binding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms chase_binding
+
+/-- info: 'KatLang.RuntimeAliasLaws.recorded_of_bounded' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms recorded_of_bounded
+
+/-- info: 'KatLang.RuntimeAliasLaws.parameter_keeps_table' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms parameter_keeps_table
+
+/-- info: 'KatLang.RuntimeAliasLaws.mixed_read_call' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms mixed_read_call
+
+/-- info: 'KatLang.RuntimeAliasLaws.forged_read_parent' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms forged_read_parent
 
 end KatLang.RuntimeAliasLaws

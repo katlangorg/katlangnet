@@ -10,8 +10,10 @@ open KatLang KatLang.CallPlan KatLang.AlgorithmProjectionLaws
 production fuel search, and the installation this header describes is a body equation of that core
 (`EvaluatorInstallation.alias_chase_installs`, `alias_value_installs`).
 `EvaluatorCore.production_unfolds` covers completed operations. `AliasKind.lean` proves
-declaration-kind agreement at reached requests. Valid owner and invocation searches on all
-routes and end-to-end alias refinement remain open. (M4★, ALIAS-UNIFY-1,
+declaration-kind agreement and both owner searches at reached public binding sites, and
+`AliasReaders.lean` proves full-key agreement and value-view demand for a later reader with the
+same structural scope and lifetime. Arbitrary-state search validity, arbitrary rewiring and
+end-to-end alias refinement remain open. (M4★, ALIAS-UNIFY-1,
 October 2026, retired D4's first-observation claims and FWD-02's runtime eligibility gate; the
 whole-algorithm transport laws are `WholeAlgorithmTransport.lean`. ALIAS-CELL-LIFETIME, November
 2026, replaced the activation-keyed cell by the property-lifetime key `aliasBindingCellKey`.) -/
@@ -98,8 +100,10 @@ Proved here, over the total definitions:
   `valueViewCell_reads_only`). For arbitrary input tables these local lemmas take `KindAgrees`.
   `AliasKind.lean` proves it for prepared aliases throughout admitted public runs from empty
   (`public_prepared_entries`, `prepared_kind`, `chase_binding`). The projecting runtime branch
-  with no callable reads the recorded cell after projection (`chase_valueView`), given a
-  successful non-parameter binding and both valid searches at the binding lookup;
+  with no callable reads the recorded cell after a successful non-parameter binding
+  (`chase_valueView`). The prepared entry gives both searches at the lookup
+  (`public_chase_lookup`). For a different reader see `chase_later_reader`
+  in `AliasReaders.lean`;
 * a runtime reference is its own (empty) open namespace (`runtime_reference_opens_itself`);
 * the row classification (`runtime_rows`, `static_name_is_no_runtime_row`).
 
