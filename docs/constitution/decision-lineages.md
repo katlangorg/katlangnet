@@ -16989,3 +16989,7 @@ The owner decided which cell a forwarding carrier written inline over a runtime 
 **Superseded statement that must NOT appear as current law:** an inline carrier's cell follows the nearest activated level of its chain, and its reader where there is none.
 
 The decision completes the property lifetime of an alias's cell (owner decision of 2026-11-15) for a carrier that is no property. The [review log](constitution-review-log.md#the-cell-of-an-inline-carrier-that-no-call-owns--implemented-2026-12-17) records the evidence.
+
+## Q-66 — stronger formal links, owner decision of 2026-12-17 (recorded 2026-12-18)
+
+The owner [accepted Option B](constitution-review-log.md#stronger-formal-links--q-66-resolved-by-owner-decision-of-2026-12-17-recorded-2026-12-18) for [Q-66](open-questions.md#q-66) within the limits stated for each result in the [six-item evidence table](constitution-review-log.md#binding-results--q-66-item-1-proved-2026-12-17). The decision excludes universal evaluator equivalence and formal verification of C#.
