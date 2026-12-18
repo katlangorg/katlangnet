@@ -9,19 +9,15 @@ namespace KatLang.Tests.SemanticTesting;
 /// --supervised</c> runs the original and every candidate in a bounded child worker, and the child
 /// here fails on a KNOWN SHAPE — a wrong value on <c>base@sync-optimized</c> whenever the source
 /// contains a <c>repeat</c> loop (<see cref="Trigger"/>), injected through the runner's observation
-/// seam exactly as the in-process reduction tests inject theirs. The child is this test assembly re-entered through
-/// <c>dotnet vstest</c> (<see cref="Worker_Child"/>, the <see cref="SemanticSupervisionTests"/>
-/// convention), launched through <see cref="SemanticReduction.RunReduce(string[], Func{string, string, SemanticWorkerCommand}?, string?)"/>'s
+/// seam exactly as the in-process reduction tests inject theirs. The child (<see cref="Worker_Child"/>, a
+/// <see cref="SemanticProbeWorker"/>) is launched through <see cref="SemanticReduction.RunReduce(string[], Func{string, string, SemanticWorkerCommand}?, string?)"/>'s
 /// internal worker-command seam, so the fault never exists in the fuzz consumer. Nothing depends on
-/// timing: each child signals readiness before its workload, so a slow host start cannot consume
+/// timing: each child signals readiness before its workload, so a slow start cannot consume
 /// the workload deadline, and the outcome is a pure function of the candidate's source.
 /// </summary>
 public class SemanticSupervisedReductionTests(ITestOutputHelper output)
 {
     private const string ModeVariable = "KATLANG_SEM2C_REDUCE_WORKER_MODE";
-    private const string DescriptorVariable = "KATLANG_SEM2C_REDUCE_WORKER_DESCRIPTOR";
-    private const string ResultVariable = "KATLANG_SEM2C_REDUCE_WORKER_RESULT";
-    private const string ReadyVariable = "KATLANG_SEM2C_REDUCE_WORKER_READY";
     private const string FaultMode = "fault-on-trigger";
 
     /// <summary>The known failing shape.</summary>
@@ -42,29 +38,7 @@ public class SemanticSupervisedReductionTests(ITestOutputHelper output)
         new(SemanticVerdict.Mismatch, SemanticMember.BaseRole, SemanticProfiles.SyncOptimized, "value");
 
     private static SemanticWorkerCommand ChildWorker(string descriptor, string result)
-    {
-        var ready = result + ".ready";
-        return new SemanticWorkerCommand(
-            "dotnet",
-            [
-                "vstest",
-                typeof(SemanticSupervisedReductionTests).Assembly.Location,
-                "--Tests:" + typeof(SemanticSupervisedReductionTests).FullName + "." + nameof(Worker_Child),
-            ],
-            new Dictionary<string, string>
-            {
-                [ModeVariable] = FaultMode,
-                [DescriptorVariable] = descriptor,
-                [ResultVariable] = result,
-                [ReadyVariable] = ready,
-                ["DOTNET_NOLOGO"] = "1",
-            },
-            descriptor,
-            result)
-        {
-            ReadyPath = ready,
-        };
-    }
+        => SemanticProbeWorker.Single(typeof(SemanticSupervisedReductionTests), nameof(Worker_Child), descriptor, result, (ModeVariable, FaultMode));
 
     /// <summary>The injected engine "defect", in process: what the child does to every candidate.</summary>
     private static SemanticCaseResult FaultyRun(SemanticCase c)
@@ -190,15 +164,10 @@ public class SemanticSupervisedReductionTests(ITestOutputHelper output)
     {
         if (Environment.GetEnvironmentVariable(ModeVariable) != FaultMode) return;
 
-        var descriptor = Environment.GetEnvironmentVariable(DescriptorVariable)!;
-        var result = Environment.GetEnvironmentVariable(ResultVariable)!;
-        var ready = Environment.GetEnvironmentVariable(ReadyVariable)!;
-        // Readiness is published only after the writer closes (see SemanticSupervisionTests.Worker_Child).
-        File.WriteAllText(ready + ".pending", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        File.Move(ready + ".pending", ready);
-
+        SemanticProbeWorker.SignalReady();
+        var descriptor = SemanticProbeWorker.DescriptorPath;
         Assert.True(SemanticDescriptor.TryParse(File.ReadAllText(descriptor), out var parsed, out var problem), problem);
         var faulty = parsed.Case.Source.Contains(Trigger, StringComparison.Ordinal);
-        Assert.Equal(0, SemanticReplay.Work(descriptor, result, SemanticReplay.Mode.ExactSource, faulty ? SemanticReductionTests.WrongValue : null));
+        Assert.Equal(0, SemanticReplay.Work(descriptor, SemanticProbeWorker.ResultPath, SemanticReplay.Mode.ExactSource, faulty ? SemanticReductionTests.WrongValue : null));
     }
 }

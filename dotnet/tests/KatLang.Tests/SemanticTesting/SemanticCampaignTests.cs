@@ -779,37 +779,12 @@ public class SemanticCampaignTests(ITestOutputHelper output)
     }
 
     private const string ModeVariable = "KATLANG_SEM2C_CAMPAIGN_WORKER_MODE";
-    private const string DescriptorVariable = "KATLANG_SEM2C_CAMPAIGN_WORKER_DESCRIPTOR";
-    private const string ResultVariable = "KATLANG_SEM2C_CAMPAIGN_WORKER_RESULT";
-    private const string ReadyVariable = "KATLANG_SEM2C_CAMPAIGN_WORKER_READY";
     private const string ReplayModeVariable = "KATLANG_SEM2C_CAMPAIGN_WORKER_REPLAY";
     private const string FaultMode = "fault-on-trigger";
 
     private static SemanticWorkerCommand ChildWorker(string descriptor, string result, SemanticReplay.Mode mode)
-    {
-        var ready = result + ".ready";
-        return new SemanticWorkerCommand(
-            "dotnet",
-            [
-                "vstest",
-                typeof(SemanticCampaignTests).Assembly.Location,
-                "--Tests:" + typeof(SemanticCampaignTests).FullName + "." + nameof(Worker_Child),
-            ],
-            new Dictionary<string, string>
-            {
-                [ModeVariable] = FaultMode,
-                [DescriptorVariable] = descriptor,
-                [ResultVariable] = result,
-                [ReadyVariable] = ready,
-                [ReplayModeVariable] = mode.ToString(),
-                ["DOTNET_NOLOGO"] = "1",
-            },
-            descriptor,
-            result)
-        {
-            ReadyPath = ready,
-        };
-    }
+        => SemanticProbeWorker.Single(typeof(SemanticCampaignTests), nameof(Worker_Child), descriptor, result,
+            (ModeVariable, FaultMode), (ReplayModeVariable, mode.ToString()));
 
     /// <summary>
     /// The supervised path end to end: every case runs in a bounded child
@@ -890,15 +865,11 @@ public class SemanticCampaignTests(ITestOutputHelper output)
     {
         if (Environment.GetEnvironmentVariable(ModeVariable) != FaultMode) return;
 
-        var descriptor = Environment.GetEnvironmentVariable(DescriptorVariable)!;
-        var result = Environment.GetEnvironmentVariable(ResultVariable)!;
-        var ready = Environment.GetEnvironmentVariable(ReadyVariable)!;
+        SemanticProbeWorker.SignalReady();
+        var descriptor = SemanticProbeWorker.DescriptorPath;
         var mode = Enum.Parse<SemanticReplay.Mode>(Environment.GetEnvironmentVariable(ReplayModeVariable)!);
-        File.WriteAllText(ready + ".pending", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        File.Move(ready + ".pending", ready);
-
         Assert.True(SemanticDescriptor.TryParse(File.ReadAllText(descriptor), out var parsed, out var problem), problem);
         var faulty = parsed.Case.Source.Contains(Trigger, StringComparison.Ordinal);
-        Assert.Equal(0, SemanticReplay.Work(descriptor, result, mode, faulty ? SemanticReductionTests.WrongValue : null));
+        Assert.Equal(0, SemanticReplay.Work(descriptor, SemanticProbeWorker.ResultPath, mode, faulty ? SemanticReductionTests.WrongValue : null));
     }
 }

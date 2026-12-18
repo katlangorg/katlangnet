@@ -3198,9 +3198,10 @@ argument LIST (`semantic-worker DESCRIPTOR RESULT`), redirected output capped at
 stream, and an external wall-clock deadline (default 60 s) on top of the engine's own limits. A
 command, single-case or batch, may name a readiness file the worker writes just before its workload;
 the deadline then counts from readiness and a separate startup bound (default 5 min) limits the time
-before it, so a slow host start under load cannot consume the workload deadline. The fuzz consumer's
-own workers start quickly and name none; the test suite's workers, which re-enter the test assembly
-through `dotnet vstest`, do. On either expiry it kills the whole process tree and awaits its exit.
+before it, so a slow start under load cannot consume the workload deadline. The fuzz consumer's
+own workers name none; every worker of the test suite names one. `SemanticProbeWorker` launches them
+all: each is a fresh `SubprocessProbe` process that runs one named method of the test assembly, without
+a test runner or test discovery. On either expiry it kills the whole process tree and awaits its exit.
 The supervisor also accepts an external cancellation token and
 terminates a running worker on cancellation, reporting `SupervisorCancellation` separately from
 language cancellation. Output is drained in fixed-size chunks, including unbroken lines.
@@ -3210,7 +3211,8 @@ otherwise the worker's own semantic verdict. A timeout or crash is never a seman
 comparison and never a language-level cancellation. The in-process asynchronous driver has its own
 watchdog (30 s), a harness bound reported as `HarnessFailure`, never as a semantic outcome. The tests
 use deterministic worker fixtures (normal, exit, malformed, missing, unbroken output, cancellation,
-hang) launched through `dotnet vstest`. Every dispatched worker retains a `.supervision.txt` JSON
+hang). A hanging fixture starts a process of its own, and its test requires both to be gone after the
+timeout or cancellation. Every dispatched worker retains a `.supervision.txt` JSON
 sidecar with descriptor/profile identity, exit status, elapsed time and bounded stdout/stderr.
 Supervised replay prints its retained temporary evidence directory.
 
@@ -3297,7 +3299,7 @@ also why the structural shrinker, driven by metamorphic rules over a model, does
   test-only seam over the child launch (default `SemanticSupervisor.SelfWorker`); supervisor
   deadlines, crash detection and output bounds are unchanged.
   `SemanticSupervisedReductionTests` drives a complete supervised reduction through it: the child
-  (the test assembly re-entered through `dotnet vstest`, readiness-gated) injects a wrong value on
+  (a readiness-gated `SemanticProbeWorker`) injects a wrong value on
   `base@sync-optimized` whenever a candidate contains `repeat`, and `sem2b/v2/sys/loop/4` reduces
   from 81 to 35 source characters through two children (original `Mismatch`, then the span move that
   minimizes the loop production, an accepted `Mismatch`; the block-only reducer needed a third, a
@@ -3472,7 +3474,7 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   `Clock` are internal test seams; the command never sets them. `SemanticCampaignTests` covers
   determinism and both budgets on a two-seed range, a planted failure found, persisted and reduced
   through the command, `--no-reduce`, usage refusals, changed rerun signatures, and supervised
-  campaigns whose `dotnet vstest` children find and reduce the planted shape. For
+  campaigns whose `SemanticProbeWorker` children find and reduce the planted shape. For
   `--recipe seed-nested` it covers the option and its default, a deterministic nested campaign that
   executes exactly the nested recipe's cases and whose summary differs from the default recipe's
   only by the recipe name (and the (source, profile) count, which follows each recipe's profile
@@ -3531,7 +3533,7 @@ alike, so a supervised worker writes it and the result reader judges an ordinary
 output on an expected failure (its observation has no emitted count). A `Defect` installs the fault in
 one worker process through the runner's inert observation filter, optionally armed only after a
 trigger case ran in that process — a failure that exists only in a batch. `SemanticBatchOnlyCampaignTests`
-uses it through `SubprocessProbe` children to test detection (a success and an expected failure in
+uses it through `SemanticProbeWorker` children to test detection (a success and an expected failure in
 one supervised batch: well-formed mismatches, classified standalone), classification (armed by
 program 2 of a batch of eight, program 6 fails in the batch and passes alone: batch-only, its
 seven-member reproducer replays) and sequence reduction (that prefix of six shrinks to the trigger

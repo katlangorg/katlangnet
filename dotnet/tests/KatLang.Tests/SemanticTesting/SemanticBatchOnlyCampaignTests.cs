@@ -14,7 +14,7 @@ namespace KatLang.Tests.SemanticTesting;
 /// failure planted only after an earlier batch member ran is CLASSIFIED batch-only and keeps its complete
 /// batch reproducer, which replays; and SEQUENCE reduction shrinks its prefix to that one trigger member,
 /// after which the failing program is reduced in that context. The children are
-/// <see cref="SubprocessProbe"/> processes (no test-host start), so a sequence reduction's many batch
+/// <see cref="SemanticProbeWorker"/> processes (no test-host start), so a sequence reduction's many batch
 /// children stay affordable.
 ///
 /// <para>The programs are the first ones of <c>seed-nested-wider</c>: indices 0–7 are a two-level
@@ -420,38 +420,18 @@ public class SemanticBatchOnlyCampaignTests(ITestOutputHelper output)
 
     private const string VictimsVariable = "KATLANG_SEM2C_PLANTED_VICTIMS";
     private const string TriggerVariable = "KATLANG_SEM2C_PLANTED_TRIGGER";
-    private const string ManifestVariable = "KATLANG_SEM2C_PLANTED_MANIFEST";
-    private const string DescriptorVariable = "KATLANG_SEM2C_PLANTED_DESCRIPTOR";
-    private const string ResultVariable = "KATLANG_SEM2C_PLANTED_RESULT";
     private const string ModeVariable = "KATLANG_SEM2C_PLANTED_MODE";
 
     /// <summary>A planted defect and the supervised children that carry it (batch and single-case).</summary>
     private sealed record Planted(IReadOnlyList<string> Victims, string? Trigger)
     {
-        private Dictionary<string, string> Environment() => new()
-        {
-            ["DOTNET_NOLOGO"] = "1",
-            [VictimsVariable] = string.Join(" ", Victims),
-            [TriggerVariable] = Trigger ?? "",
-        };
-
         public SemanticBatchWorkerCommand Batch(string manifest)
-        {
-            var start = SubprocessProbe.StartInfo(typeof(SemanticBatchOnlyCampaignTests), nameof(PlantedBatchWorker));
-            var environment = Environment();
-            environment[ManifestVariable] = manifest;
-            return new SemanticBatchWorkerCommand(start.FileName, [.. start.ArgumentList], environment, manifest);
-        }
+            => SemanticProbeWorker.Batch(typeof(SemanticBatchOnlyCampaignTests), nameof(PlantedBatchWorker), manifest,
+                (VictimsVariable, string.Join(" ", Victims)), (TriggerVariable, Trigger ?? ""));
 
         public SemanticWorkerCommand Single(string descriptor, string result, SemanticReplay.Mode mode)
-        {
-            var start = SubprocessProbe.StartInfo(typeof(SemanticBatchOnlyCampaignTests), nameof(PlantedSingleWorker));
-            var environment = Environment();
-            environment[DescriptorVariable] = descriptor;
-            environment[ResultVariable] = result;
-            environment[ModeVariable] = mode.ToString();
-            return new SemanticWorkerCommand(start.FileName, [.. start.ArgumentList], environment, descriptor, result);
-        }
+            => SemanticProbeWorker.Single(typeof(SemanticBatchOnlyCampaignTests), nameof(PlantedSingleWorker), descriptor, result,
+                (VictimsVariable, string.Join(" ", Victims)), (TriggerVariable, Trigger ?? ""), (ModeVariable, mode.ToString()));
 
         /// <summary>An exhaustive <c>seed-nested-wider</c> campaign over its first <paramref name="members"/> programs, in ONE batch.</summary>
         public SemanticCampaignOptions Campaign(string outDir, int members, bool reduce, int maxAttempts) => new()
@@ -475,18 +455,19 @@ public class SemanticBatchOnlyCampaignTests(ITestOutputHelper output)
         => System.Environment.GetEnvironmentVariable(name) ?? throw new InvalidOperationException($"{name} is not set: run only as a planted child");
 
     /// <summary>
-    /// The planted batch child (a <see cref="SubprocessProbe"/> method): <c>semantic-batch-worker</c> with the defect
+    /// The planted batch child (a <see cref="SemanticProbeWorker"/> method): <c>semantic-batch-worker</c> with the defect
     /// installed. A no-op in the ordinary run, like the repository's other child methods.
     /// </summary>
     [Fact]
     public static void PlantedBatchWorker()
     {
-        if (System.Environment.GetEnvironmentVariable(ManifestVariable) is null)
+        if (System.Environment.GetEnvironmentVariable(VictimsVariable) is null)
             return;
 
+        SemanticProbeWorker.SignalReady();
         var planted = Planted.FromEnvironment();
         var defect = new SemanticPlantedFault.Defect(planted.Victims, planted.Trigger);
-        var exit = SemanticReplay.WorkBatch(Variable(ManifestVariable), SemanticReplay.Mode.Recipe, defect.For);
+        var exit = SemanticReplay.WorkBatch(SemanticProbeWorker.ManifestPath, SemanticReplay.Mode.Recipe, defect.For);
         if (exit != 0) throw new InvalidOperationException($"the planted batch worker left {exit} member(s) without a result");
     }
 
@@ -497,15 +478,16 @@ public class SemanticBatchOnlyCampaignTests(ITestOutputHelper output)
     [Fact]
     public static void PlantedSingleWorker()
     {
-        if (System.Environment.GetEnvironmentVariable(DescriptorVariable) is null)
+        if (System.Environment.GetEnvironmentVariable(VictimsVariable) is null)
             return;
 
+        SemanticProbeWorker.SignalReady();
         var planted = Planted.FromEnvironment();
         var defect = new SemanticPlantedFault.Defect(planted.Victims, planted.Trigger);
-        var descriptor = Variable(DescriptorVariable);
+        var descriptor = SemanticProbeWorker.DescriptorPath;
         if (!SemanticDescriptor.TryParse(File.ReadAllText(descriptor), out var parsed, out var problem))
             throw new InvalidDataException(problem);
-        var exit = SemanticReplay.Work(descriptor, Variable(ResultVariable), Enum.Parse<SemanticReplay.Mode>(Variable(ModeVariable)), defect.For(parsed.Case));
+        var exit = SemanticReplay.Work(descriptor, SemanticProbeWorker.ResultPath, Enum.Parse<SemanticReplay.Mode>(Variable(ModeVariable)), defect.For(parsed.Case));
         if (exit != 0) throw new InvalidOperationException($"the planted worker exited with {exit}");
     }
 }

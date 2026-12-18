@@ -419,10 +419,6 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
     // ── Supervised batches ──────────────────────────────────────────────────
 
     private const string ModeVariable = "KATLANG_SEM2C_EXHAUSTIVE_WORKER_MODE";
-    private const string ManifestVariable = "KATLANG_SEM2C_EXHAUSTIVE_WORKER_MANIFEST";
-    private const string DescriptorVariable = "KATLANG_SEM2C_EXHAUSTIVE_WORKER_DESCRIPTOR";
-    private const string ResultVariable = "KATLANG_SEM2C_EXHAUSTIVE_WORKER_RESULT";
-    private const string ReadyVariable = "KATLANG_SEM2C_EXHAUSTIVE_WORKER_READY";
     private const string BatchMode = "batch";
     private const string BatchOnlyCrashMode = "batch-only-crash";
     private const string AfterResultsCrashMode = "after-results-crash";
@@ -441,60 +437,17 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
         return c.Source.Contains(Trigger, StringComparison.Ordinal) ? SemanticReductionTests.WrongValue : null;
     }
 
-    private static Dictionary<string, string> ChildEnvironment(string mode) => new()
-    {
-        [ModeVariable] = mode,
-        ["DOTNET_NOLOGO"] = "1",
-    };
-
-    private static string[] ChildArguments(string method) =>
-    [
-        "vstest",
-        typeof(SemanticExhaustiveCampaignTests).Assembly.Location,
-        "--Tests:" + typeof(SemanticExhaustiveCampaignTests).FullName + "." + method,
-    ];
-
     private static SemanticBatchWorkerCommand BatchChild(string manifest)
         => BatchChild(manifest, BatchMode);
 
-    // Both children are this test assembly re-entered through `dotnet vstest`, whose start (discovering
-    // the whole assembly) can take most of a minute when the full suite loads the machine. Each names a
-    // readiness file, so the supervisor's deadline counts from the child's first case, not its launch.
     private static SemanticBatchWorkerCommand BatchChild(string manifest, string mode)
-    {
-        var environment = ChildEnvironment(mode);
-        environment[ManifestVariable] = manifest;
-        var ready = manifest + ".ready";
-        environment[ReadyVariable] = ready;
-        return new SemanticBatchWorkerCommand("dotnet", ChildArguments(nameof(BatchWorker_Child)), environment, manifest)
-        {
-            ReadyPath = ready,
-        };
-    }
+        => SemanticProbeWorker.Batch(typeof(SemanticExhaustiveCampaignTests), nameof(BatchWorker_Child), manifest, (ModeVariable, mode));
 
     private static SemanticWorkerCommand SingleChild(string descriptor, string result, SemanticReplay.Mode mode)
         => SingleChild(descriptor, result, SingleMode);
 
     private static SemanticWorkerCommand SingleChild(string descriptor, string result, string workerMode)
-    {
-        var environment = ChildEnvironment(workerMode);
-        environment[DescriptorVariable] = descriptor;
-        environment[ResultVariable] = result;
-        var ready = result + ".ready"; // the name a campaign removes with a passing case's evidence
-        environment[ReadyVariable] = ready;
-        return new SemanticWorkerCommand("dotnet", ChildArguments(nameof(SingleWorker_Child)), environment, descriptor, result)
-        {
-            ReadyPath = ready,
-        };
-    }
-
-    /// <summary>A child's readiness signal, published only once its writer has closed.</summary>
-    private static void SignalReady()
-    {
-        var ready = Environment.GetEnvironmentVariable(ReadyVariable)!;
-        File.WriteAllText(ready + ".pending", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        File.Move(ready + ".pending", ready);
-    }
+        => SemanticProbeWorker.Single(typeof(SemanticExhaustiveCampaignTests), nameof(SingleWorker_Child), descriptor, result, (ModeVariable, workerMode));
 
     /// <summary>
     /// Supervised batches keep failure isolation and persisted reproducers. The first six
@@ -617,8 +570,7 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
     {
         var mode = Environment.GetEnvironmentVariable(ModeVariable);
         if (mode is not (BatchMode or BatchOnlyCrashMode or AfterResultsCrashMode)) return;
-        SignalReady();
-        var manifest = Environment.GetEnvironmentVariable(ManifestVariable)!;
+        SemanticProbeWorker.SignalReady();
         Func<SemanticProfileRun, SemanticProfileRun>? Filter(SemanticCase c)
         {
             if (mode == BatchMode) return ChildFault(c);
@@ -626,7 +578,7 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             return null;
         }
 
-        Assert.Equal(0, SemanticReplay.WorkBatch(manifest, SemanticReplay.Mode.Recipe, Filter));
+        Assert.Equal(0, SemanticReplay.WorkBatch(SemanticProbeWorker.ManifestPath, SemanticReplay.Mode.Recipe, Filter));
         if (mode == AfterResultsCrashMode) Environment.Exit(CrashExitCode);
     }
 
@@ -636,11 +588,10 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
     {
         var mode = Environment.GetEnvironmentVariable(ModeVariable);
         if (mode is not (SingleMode or PassingSingleMode)) return;
-        SignalReady();
-        var descriptor = Environment.GetEnvironmentVariable(DescriptorVariable)!;
-        var result = Environment.GetEnvironmentVariable(ResultVariable)!;
+        SemanticProbeWorker.SignalReady();
+        var descriptor = SemanticProbeWorker.DescriptorPath;
         Assert.True(SemanticDescriptor.TryParse(File.ReadAllText(descriptor), out var parsed, out var problem), problem);
-        Assert.Equal(0, SemanticReplay.Work(descriptor, result, SemanticReplay.Mode.Recipe, mode == SingleMode ? ChildFault(parsed.Case) : null));
+        Assert.Equal(0, SemanticReplay.Work(descriptor, SemanticProbeWorker.ResultPath, SemanticReplay.Mode.Recipe, mode == SingleMode ? ChildFault(parsed.Case) : null));
     }
 
     // ── The wide recipe ─────────────────────────────────────────────────────

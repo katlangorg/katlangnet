@@ -20,9 +20,9 @@ internal sealed record SemanticWorkerCommand(
 {
     /// <summary>
     /// Optional readiness file the worker writes just before it starts the workload. When set, the
-    /// workload deadline counts from readiness, so a slow host start (a test host discovering a large
-    /// assembly under load) cannot consume it; <see cref="StartupDeadline"/> bounds the time before
-    /// readiness separately, and its expiry is also a <see cref="SemanticVerdict.Timeout"/>.
+    /// workload deadline counts from readiness, so a slow start under load cannot consume it;
+    /// <see cref="StartupDeadline"/> bounds the time before readiness separately, and its expiry is
+    /// also a <see cref="SemanticVerdict.Timeout"/>.
     /// </summary>
     public string? ReadyPath { get; init; }
 
@@ -43,9 +43,9 @@ internal sealed record SemanticBatchWorkerCommand(
     /// <summary>
     /// Optional readiness file the batch worker writes just before it replays its first member, as for
     /// a single worker (<see cref="SemanticWorkerCommand.ReadyPath"/>). When set, the progress deadline
-    /// starts at readiness, so a slow host start (a test host discovering a large assembly under load)
-    /// cannot consume the first member's deadline; <see cref="StartupDeadline"/> bounds the time before
-    /// readiness separately, and its expiry is also a <see cref="SemanticVerdict.Timeout"/>.
+    /// starts at readiness, so a slow start under load cannot consume the first member's deadline;
+    /// <see cref="StartupDeadline"/> bounds the time before readiness separately, and its expiry is
+    /// also a <see cref="SemanticVerdict.Timeout"/>.
     /// </summary>
     public string? ReadyPath { get; init; }
 

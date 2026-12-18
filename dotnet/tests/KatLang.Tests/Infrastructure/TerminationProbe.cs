@@ -123,6 +123,30 @@ internal static class TerminationProbe
         return string.Create(CultureInfo.InvariantCulture, $"{process.Id}:{startTime}");
     }
 
+    /// <summary>The process <paramref name="identity"/> (<see cref="OwnerIdentity"/>) names while it still runs, else null.</summary>
+    public static Process? FindRunning(string identity)
+    {
+        var separator = identity.IndexOf(':');
+        if (separator < 1)
+            throw new FormatException($"Invalid process identity: {identity}");
+        var id = int.Parse(identity.AsSpan(0, separator), CultureInfo.InvariantCulture);
+        Process? process = null;
+        try
+        {
+            process = Process.GetProcessById(id);
+            // A reused process id names a different process: the recorded one is gone.
+            if (!process.HasExited && OwnerIdentity(process) == identity)
+                return process;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+            or FileNotFoundException or DirectoryNotFoundException)
+        {
+            // The process can exit between opening its PID and reading its start identity.
+        }
+        process?.Dispose();
+        return null;
+    }
+
     /// <summary>Escapes an input so that a protocol record stays on one line.</summary>
     public static string Escape(string text)
         => text.Replace("\\", "\\\\", StringComparison.Ordinal)
@@ -583,24 +607,8 @@ internal sealed class TerminationProgress : IDisposable
 
     private static Process OpenOwner(string identity)
     {
-        var separator = identity.IndexOf(':');
-        if (separator < 1)
-            throw new FormatException($"Invalid {TerminationProbe.OwnerVariable}: {identity}");
-        var id = int.Parse(identity.AsSpan(0, separator), CultureInfo.InvariantCulture);
-        Process? owner = null;
-        try
-        {
-            owner = Process.GetProcessById(id);
-            // A reused process id names a different process: the owner is gone.
-            if (!owner.HasExited && TerminationProbe.OwnerIdentity(owner) == identity)
-                return owner;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
-            or FileNotFoundException or DirectoryNotFoundException)
-        {
-            // The owner can exit between opening its PID and reading its start identity.
-        }
-        owner?.Dispose();
+        if (TerminationProbe.FindRunning(identity) is { } owner)
+            return owner;
         Environment.Exit(OwnerGoneExitCode);
         throw new InvalidOperationException("The probe owner is gone."); // Unreachable.
     }

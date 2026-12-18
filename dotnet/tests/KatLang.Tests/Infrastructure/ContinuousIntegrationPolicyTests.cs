@@ -839,8 +839,8 @@ public class ContinuousIntegrationPolicyTests
                 "its children measure peak working set, the memory-retention guards of the identity-keyed run stores outside the caches (per-site callee memos, the observed plan-formation witness); retention does not depend on frame sizes or configuration, so the Debug phase covers it and no stack frontier is swept",
             ["KatLang.Tests.FrontEndMemoryProbeCensusProcessTests"] =
                 "its child runs the fe-mem probe's census mode on small sources, a smoke test of the standalone memory tool, which forces full collections and listens to runtime events and so needs its own process; no frame-size frontier is swept",
-            ["KatLang.Tests.SemanticTesting.SemanticBatchOnlyCampaignTests"] =
-                "its children are the semantic campaign's planted batch and single-case workers (a planted wrong observation, batch-only classification and sequence reduction); they run small generated programs, not deep shapes, so no frame-size frontier is swept",
+            ["KatLang.Tests.SemanticTesting.SemanticSupervisionTests"] =
+                "the process its hanging worker starts itself only hangs, so that the supervisor's termination of the whole tree can be checked; no stack workload",
             ["KatLang.Tests.LocalOnlyLoopStepPeakMemoryProcessTests"] =
                 "its children measure peak working set, the flat-memory guards of a binding context minted per loop step (a local-only property, one holding a call reference, a local-only runtime alias, a local-only deconstruction, that deconstruction under the uncached cache's statistics, and a recursive deconstruction owner) over the prompt-reclaim partition tables; retention does not depend on frame sizes or configuration, so the Debug phase covers it and no stack frontier is swept",
         };
@@ -851,8 +851,9 @@ public class ContinuousIntegrationPolicyTests
     /// class cannot be missed silently. Inspect method operands in the compiled assembly, including
     /// async state machines and closures, so formatting, namespaces, partial classes and sibling
     /// classes in one file cannot hide or misattribute a probe. The helpers that wrap the launcher (<c>TerminationProbe</c>,
-    /// <c>GcIsolatedAllocation</c>, <c>DagTraversalProbe</c>) are not test classes, and their
-    /// callers are termination and allocation probes, not stack probes.
+    /// <c>GcIsolatedAllocation</c>, <c>DagTraversalProbe</c>, <c>SemanticProbeWorker</c>) are not test classes, and their
+    /// callers are termination and allocation probes and the semantic campaign's workers, which run small generated
+    /// programs: none is a stack probe.
     /// </summary>
     [Fact]
     public void EveryProcessProbeClass_IsInTheReleaseStackSuite_OrExcludedWithAReason()
