@@ -1,11 +1,12 @@
 import Lean
 import KatLangArityLaws.EvaluatorDiscipline
+import KatLangArityLaws.EvaluatorCacheLaws
 import KatLangArityLaws.AlgorithmProjection
 
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.AlgorithmProjectionLaws
 
 /-!
-# E-18: an `evaluating` cell stays `evaluating` across every production operation
+# E-18 and E-42: VALUE marks across production operations
 
 Plan conservativity (`PlanConservativity.lean`, ledger E-18) compares two runs from the plan's
 FLIGHT state, where the completion shell has marked the plan's cell `a` `evaluating`. Every
@@ -30,9 +31,12 @@ and its final `completed` write both target a cell that was NOT `evaluating` whe
 route, callee, receiver, invocation role, CALLABLE state, allocation — is a frame for the VALUE
 state.
 
-THE CLAIM IS ENTRY-STATE PRESERVATION: a cell `evaluating` when an operation begins is
-`evaluating` when it ends. It says nothing about cells marked during the operation, and nothing
-about the C# runtime.
+E-42 also needs the converse at COMPLETED boundaries. The same traversal (`evalStep_tracks`)
+runs in two directions. Forward (`ActDisc`) keeps the E-18 result even for an incomplete raw
+body. Backward (`NoNewMarks`) starts at every EXIT address, including fresh ones. Allocation
+is suspended, and the VALUE shell publishes over its own temporary mark on both success and
+ordinary failure. An incomplete shell can skip publication, so only the backward direction
+uses `invariant_transfer_completed` (`EvaluatorCacheLaws.lean`). Neither result concerns the C# runtime.
 -/
 
 namespace KatLang.ActiveCells
@@ -91,14 +95,120 @@ theorem ActHeapKept.set_bang (h : Array NeedCell) (a : Nat) (c c' : NeedCell) (h
     (hk : ActKept c c') : ActHeapKept h (h.set! a c') :=
   HeapKeeps.set_bang ActKept.refl h a c c' hc hk
 
-/-- `m` keeps every existing `evaluating` mark, over EVERY entry state, whatever its outcome
-    (value or ordinary error; the state of both is `runState`'s). -/
-def ActDisc {α : Type} (m : EvalM α) : Prop :=
-  ∀ s, ActHeapKept s.needs (m.runState s).2.needs
+/-- Every VALUE mark at exit has a witness at the same address on entry. Quantifying over the
+    exit lookup also rules out marks in the newly allocated suffix. -/
+def NoNewMarks (h t : Array NeedCell) : Prop :=
+  ∀ (a : Nat) (cell : NeedCell), t[a]? = some cell → cell.state = .evaluating →
+    ∃ prior : NeedCell, h[a]? = some prior ∧ prior.state = .evaluating
+
+theorem NoNewMarks.refl (h : Array NeedCell) : NoNewMarks h h :=
+  fun _ c hc hs => ⟨c, hc, hs⟩
+
+theorem NoNewMarks.trans {h t u : Array NeedCell} (k : NoNewMarks h t) (l : NoNewMarks t u) :
+    NoNewMarks h u := by
+  intro a c hc hs
+  obtain ⟨d, hd, he⟩ := l a c hc hs
+  exact k a d hd he
+
+/-- A newly allocated address (absent on entry) cannot be `evaluating` at exit. -/
+theorem NoNewMarks.fresh {h t : Array NeedCell} (k : NoNewMarks h t) {a : Nat}
+    (hnone : h[a]? = none) {cell : NeedCell} (hc : t[a]? = some cell) :
+    cell.state ≠ .evaluating := by
+  intro hs
+  obtain ⟨_, hp, _⟩ := k a cell hc hs
+  rw [hnone] at hp
+  cases hp
+
+/-- A cell that was idle on entry is still idle at exit. -/
+theorem NoNewMarks.idle {h t : Array NeedCell} (k : NoNewMarks h t) {a : Nat}
+    {entry : NeedCell} (he : h[a]? = some entry) (hi : entry.state ≠ .evaluating)
+    {cell : NeedCell} (hc : t[a]? = some cell) :
+    cell.state ≠ .evaluating := by
+  intro hs
+  obtain ⟨prior, hp, hps⟩ := k a cell hc hs
+  rw [he] at hp
+  cases hp
+  exact hi hps
+
+/-- After publication the target cannot be active. At every other address the inner computation
+    takes us back to the marked heap, where the initial write did not touch that address. -/
+theorem NoNewMarks.publish {h t : Array NeedCell} {a : Nat}
+    (k : NoNewMarks (h.modify a (fun c => { c with state := .evaluating })) t)
+    (o : Except Error CountedResult) :
+    NoNewMarks h (t.modify a (fun c => { c with state := .completed o })) := by
+  intro b c hc hs
+  by_cases hab : a = b
+  · subst b
+    cases ht : t[a]? <;> simp [Array.getElem?_modify, ht] at hc
+    subst c
+    cases hs
+  · rw [show (t.modify a (fun c => { c with state := .completed o }))[b]? = t[b]? by
+      simp [Array.getElem?_modify, hab]] at hc
+    simpa only [Array.getElem?_modify, ite_eq_right hab] using k b c hc hs
+
+/-! ## One traversal for both implications -/
+
+inductive Direction where
+  | forward
+  | backward
+
+/-- A raw body can leave marks behind on incompletion. Only forward preservation applies then. -/
+def MarkRel (dir : Direction) (incomplete : Bool) (h t : Array NeedCell) : Prop :=
+  match dir with
+  | .forward => ActHeapKept h t
+  | .backward => incomplete = false → NoNewMarks h t
+
+section Traversal
+variable {dir : Direction} {inc : Bool}
+
+theorem MarkRel.refl (h : Array NeedCell) : MarkRel dir inc h h := by
+  cases dir
+  · exact ActHeapKept.refl _
+  · exact fun _ => NoNewMarks.refl _
+
+/-- A continuation runs only after a successful prefix. -/
+theorem MarkRel.trans {h t u : Array NeedCell} (k : MarkRel dir false h t) (l : MarkRel dir inc t u) :
+    MarkRel dir inc h u := by
+  cases dir
+  · exact ActHeapKept.trans k l
+  · exact fun done => (k rfl).trans (l done)
+
+theorem MarkRel.push (h : Array NeedCell) (c : NeedCell) (hs : c.state = .suspended) :
+    MarkRel dir inc h (h.push c) := by
+  cases dir
+  · exact ActHeapKept.push _ _
+  · intro _ a d hd he
+    rw [Array.getElem?_push] at hd
+    split at hd
+    · cases hd
+      rw [hs] at he
+      cases he
+    · exact ⟨d, hd, he⟩
+
+theorem MarkRel.modify (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
+    (hf : ∀ c, (f c).state = c.state) : MarkRel dir inc h (h.modify a f) := by
+  cases dir
+  · exact ActHeapKept.modify h a f (fun c _ => actKept_of_same _ _ (hf c))
+  · intro _ b d hd he
+    by_cases hab : a = b
+    · subst b
+      cases hc : h[a]? with
+      | none => simp [Array.getElem?_modify, hc] at hd
+      | some c =>
+        simp [Array.getElem?_modify, hc] at hd
+        subst d
+        exact ⟨c, rfl, (hf c).symm.trans he⟩
+    · exact ⟨d, by simpa [Array.getElem?_modify, hab] using hd, he⟩
+
+def Tracks (direction : Direction) {α : Type} (m : EvalM α) : Prop :=
+  ∀ s, MarkRel direction (m.runState s).1.isIncomplete s.needs (m.runState s).2.needs
+
+-- The same proof of every helper and body carries the section's direction throughout.
+local notation "ActDisc" => Tracks dir
 
 theorem actDisc_of_needs {α : Type} (m : EvalM α)
     (h : ∀ s, (m.runState s).2.needs = s.needs) : ActDisc m := by
-  intro s; rw [h s]; exact ActHeapKept.refl _
+  intro s; rw [h s]; exact MarkRel.refl _
 
 theorem ActDisc.bind {α β : Type} {m : EvalM α} {f : α → EvalM β}
     (hm : ActDisc m) (hf : ∀ x, ActDisc (f x)) : ActDisc (m >>= f) := by
@@ -138,7 +248,7 @@ theorem ActDisc.attempt {α : Type} {m : EvalM α} (hm : ActDisc m) : ActDisc (e
 
 theorem ActDisc.withCtx {α : Type} {m : EvalM α} (c : String) (hm : ActDisc m) : ActDisc (withCtx c m) := by
   unfold KatLang.withCtx
-  refine ActDisc.bind hm.attempt (fun r => ?_)
+  refine ActDisc.bind (ActDisc.attempt hm) (fun r => ?_)
   cases r with
   | ok x => exact actDisc_pure x
   | error e => exact actDisc_evalError _
@@ -146,7 +256,7 @@ theorem ActDisc.withCtx {α : Type} {m : EvalM α} (c : String) (hm : ActDisc m)
 theorem ActDisc.withNestedMissingOutput {α : Type} {m : EvalM α} (hm : ActDisc m) :
     ActDisc (withNestedMissingOutput m) := by
   unfold KatLang.withNestedMissingOutput
-  refine ActDisc.bind hm.attempt (fun r => ?_)
+  refine ActDisc.bind (ActDisc.attempt hm) (fun r => ?_)
   cases r with
   | ok x => exact actDisc_pure x
   | error e => exact actDisc_evalError _
@@ -155,7 +265,6 @@ theorem ActDisc.captureMeta (name : Ident) {m : EvalM Nat} (hm : ActDisc m) :
     ActDisc (NeedBinder.captureMeta name m) := by
   intro s
   have k := hm s
-  show ActHeapKept s.needs ((NeedBinder.captureMeta name m).runState s).2.needs
   rw [NeedBinder.captureMeta_runState]
   revert k
   rcases m.runState s with ⟨r, t⟩
@@ -166,7 +275,7 @@ theorem ActDisc.captureMeta (name : Ident) {m : EvalM Nat} (hm : ActDisc m) :
     no VALUE state. -/
 theorem actDisc_allocateAs (role : NeedInvocationRole) (suspension : NeedSuspension) :
     ActDisc (allocateNeedAs role suspension) := by
-  intro s; rw [KatLang.NeedControl.Allocation.allocateAs_run]; exact ActHeapKept.push _ _
+  intro s; rw [KatLang.NeedControl.Allocation.allocateAs_run]; exact MarkRel.push _ _ rfl
 
 theorem actDisc_allocate (suspension : NeedSuspension) : ActDisc (allocateNeed suspension) :=
   actDisc_allocateAs .supplied suspension
@@ -175,8 +284,8 @@ theorem actDisc_supply (source : Expr) (caller : EvalCtx) (values : ValEnv) :
     ActDisc (supplyNeed source caller values) := by
   intro s
   rcases supply_cases source caller values s with h | h <;> rw [h]
-  · exact ActHeapKept.refl _
-  · exact ActHeapKept.push _ _
+  · exact MarkRel.refl _
+  · exact MarkRel.push _ _ rfl
 
 theorem actDisc_mapM {α β : Type} (f : α → EvalM β) (hf : ∀ x, ActDisc (f x)) (xs : List α) :
     ActDisc (xs.mapM f) := by
@@ -186,7 +295,7 @@ theorem actDisc_mapM {α β : Type} (f : α → EvalM β) (hf : ∀ x, ActDisc (
   | cons x rest ih => intro acc; exact ActDisc.bind (hf x) (fun y => ih (y :: acc))
 
 /-- A frame write: a state write that keeps every `evaluating` mark. -/
-theorem act_modify (f : EvalState → EvalState) (h : ∀ s : EvalState, ActHeapKept s.needs (f s).needs) :
+theorem act_modify (f : EvalState → EvalState) (h : ∀ s : EvalState, MarkRel dir false s.needs (f s).needs) :
     ActDisc (modify f : EvalM Unit) := fun s => h s
 
 /-! ## D-3: the cells of a planned `.Algorithm` invocation's callee read
@@ -211,7 +320,10 @@ theorem actDisc_supplyReceiver (role : NeedInvocationRole) (source receiver : Ex
 
 /-! ## Reads followed by writes (entry-anchored) -/
 
-def ActAt {α : Type} (st : EvalState) (m : EvalM α) : Prop := ActHeapKept st.needs (m.runState st).2.needs
+def TracksAt (direction : Direction) {α : Type} (st : EvalState) (m : EvalM α) : Prop :=
+  MarkRel direction (m.runState st).1.isIncomplete st.needs (m.runState st).2.needs
+
+local notation "ActAt" => TracksAt dir
 
 theorem act_get_bind {β : Type} (f : EvalState → EvalM β) (h : ∀ st, ActAt st (f st)) :
     ActDisc (get >>= f) := by
@@ -221,7 +333,7 @@ theorem ActAt.of_disc {α : Type} {st : EvalState} {m : EvalM α} (h : ActDisc m
 
 theorem ActAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → EvalM β}
     (hm : ActAt st m) (hf : ∀ x, ActDisc (f x)) : ActAt st (m >>= f) := by
-  unfold ActAt at *
+  unfold TracksAt at *
   rw [bind_run]
   cases hr : m.runState st with
   | mk out t =>
@@ -231,7 +343,7 @@ theorem ActAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → Ev
     | ok x => exact hm.trans (hf x t)
     | incomplete => exact hm
 
-theorem ActAt.set {st t : EvalState} (h : ActHeapKept st.needs t.needs) : ActAt st (set t : EvalM PUnit) := h
+theorem ActAt.set {st t : EvalState} (h : MarkRel dir false st.needs t.needs) : ActAt st (set t : EvalM PUnit) := h
 
 /-! ## Loops -/
 
@@ -297,8 +409,7 @@ theorem actDisc_form (ev : NeedSupply.SpreadEval) (hev : ∀ e c v, ActDisc (ev 
 theorem act_frame (a : Nat) (g : NeedCell → NeedCell)
     (hg : ∀ c, (g c).state = c.state) :
     ActDisc (modify fun s => { s with needs := s.needs.modify a g } : EvalM Unit) :=
-  act_modify _ (fun _ => ActHeapKept.modify _ a _ (fun c _ =>
-    actKept_of_same _ _ (hg c)))
+  act_modify _ (fun _ => MarkRel.modify _ a _ hg)
 
 theorem actDisc_setSupply (a : Nat) (p : NeedPlanSupply) : ActDisc (NeedPlan.setSupply a p) :=
   act_frame a _ (fun _ => rfl)
@@ -316,7 +427,7 @@ theorem actDisc_prepare (ev : NeedSupply.SpreadEval) (hev : ∀ e c v, ActDisc (
     · exact actDisc_lift _
     · exact actDisc_throw _
     · exact ActDisc.bind (actDisc_setSupply _ _) (fun _ =>
-        ActDisc.bind (actDisc_form ev hev _ _ _).attempt (fun _ =>
+        ActDisc.bind (ActDisc.attempt (actDisc_form ev hev _ _ _)) (fun _ =>
           ActDisc.bind (actDisc_setSupply _ _) (fun _ => actDisc_lift _)))
   · exact actDisc_throw _
 
@@ -336,125 +447,52 @@ theorem actDisc_routeOf (classify : NeedPlan.CallShape → EvalM PlanRoute)
 
 /-! ## The three guarded writers of OTHER fields (frames for the VALUE state) -/
 
-/-- **CALLABLE publication keeps every `evaluating` mark.** It writes only the CALLABLE state of
-    `a`, over the callback's final state, whose marks the callback keeps. -/
+/-- The CALLABLE flight writes only the CALLABLE state. -/
 theorem actDisc_projectionStep (project : NeedSuspension → EvalM (Option Algorithm))
     (hp : ∀ x, ActDisc (project x)) (a : Nat) : ActDisc (NeedProjection.step project a) := by
-  intro s
-  cases hc : s.needs[a]? with
-  | none =>
-    rw [KatLang.NeedControl.Projection.invalid_address project a s hc]; exact ActHeapKept.refl _
-  | some cell =>
-    cases hs : cell.callable with
-    | projected o =>
-      rw [KatLang.NeedControl.Projection.projected_sticky project a s cell o hc hs]
-      exact ActHeapKept.refl _
-    | projecting =>
-      rw [KatLang.NeedControl.Projection.projecting_reentry_cycle project a s cell hc hs]
-      exact ActHeapKept.refl _
-    | unprojected =>
-      -- the `projecting` mark: the entry cell had no completed outcome
-      have k1 : ActHeapKept s.needs (KatLang.NeedControl.Projection.setCallable a .projecting s).needs :=
-        ActHeapKept.modify _ a _ (fun c hc' => by
-          rw [hc] at hc'; cases hc'
-          exact ⟨fun h => h⟩)
-      have k2 := hp cell.suspension (KatLang.NeedControl.Projection.setCallable a .projecting s)
-      generalize hr : (project cell.suspension).runState
-        (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
-      rcases r with ⟨outcome, t⟩
-      have k12 := k1.trans k2
-      rcases EvalOutcome.incomplete_or_completed outcome with rfl | ⟨done, rfl⟩
-      · have hrun : (NeedProjection.step project a).runState s = (.incomplete, t) := by
-          simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
-          simp only [KatLang.NeedControl.Projection.setCallable] at hr
-          rw [evalAttempt_run, hr]
-        rw [hrun]; exact k12
-      · rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell done hc hs hr]
-        exact ActHeapKept.modify_anchor k12 a _ (fun c0 c1 h0 kk => by
-          rw [hc] at h0; cases h0
-          exact ⟨fun h => kk.active h⟩)
+  unfold NeedProjection.step
+  refine ActDisc.bind actDisc_get (fun st => ?_)
+  split
+  · split
+    · exact actDisc_lift _
+    · exact actDisc_throw _
+    · exact ActDisc.bind (act_frame a _ (fun _ => rfl)) (fun _ =>
+        ActDisc.bind (ActDisc.attempt (hp _)) (fun _ =>
+          ActDisc.bind (act_frame a _ (fun _ => rfl)) (fun _ => actDisc_lift _)))
+  · exact actDisc_throw _
 
-/-- **Callee establishment keeps entry facts.** A recorded callee is returned with no write; an
-    unrecorded one is established after the route and the one supply — the record overwrites at
-    most a callee recorded DURING that work (an in-flight fact, not an entry fact). -/
+/-- Establishing the callee frames VALUE over classification and supply. -/
 theorem actDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
     (hclassify : ∀ shape, ActDisc (classify shape)) (a : Nat) :
     ActDisc (NeedPlan.calleeCell classify a) := by
-  intro s
-  cases hc : s.needs[a]? with
-  | none =>
-    have : (NeedPlan.calleeCell classify a).runState s = (.error (.illegalInEval "invalid need address"), s) := by
-      simp only [NeedPlan.calleeCell, bind_run, get_run, hc]; rfl
-    rw [this]; exact ActHeapKept.refl _
-  | some cell =>
-    cases hcal : cell.callee with
-    | some x => rw [calleeCell_recorded classify a x s cell hc hcal]; exact ActHeapKept.refl _
-    | none =>
-      cases hshape : NeedPlan.ofSuspension? cell.suspension with
-      | none =>
-        have : (NeedPlan.calleeCell classify a).runState s = (.error NeedPlan.metaRefusal, s) := by
-          simp only [NeedPlan.calleeCell, bind_run, get_run, hc, hcal, hshape]; rfl
-        rw [this]; exact ActHeapKept.refl _
-      | some shape =>
-        rw [calleeCell_unrecorded classify a s cell shape hc hcal hshape]
-        have k1 := actDisc_routeOf classify hclassify a shape s
-        rcases hro : (NeedPlan.routeOf classify a shape).runState s with ⟨_ | r, t⟩ <;> rw [hro] at k1
-        · exact k1
-        · dsimp only
-          split
-          · exact k1
-          · have k2 := actDisc_supplyCallee (NeedPlan.effective shape r) r t
-            rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape r) r).runState t
-              with ⟨_ | x, u⟩ <;> rw [hsu] at k2
-            · exact k1.trans k2
-            · exact ActHeapKept.modify_anchor (k1.trans k2) a _ (fun c0 c1 h0 kk => by
-                rw [hc] at h0; cases h0
-                exact ⟨fun h => kk.active h⟩)
-            · exact k1.trans k2
-        · exact k1
+  unfold NeedPlan.calleeCell NeedPlan.setCallee
+  refine ActDisc.bind actDisc_get (fun st => ?_)
+  split
+  · split
+    · exact actDisc_pure _
+    · split
+      · exact actDisc_throw _
+      · refine ActDisc.bind (actDisc_routeOf classify hclassify a _) (fun r => ?_)
+        split
+        · exact actDisc_throw _
+        · exact ActDisc.bind (actDisc_supplyCallee _ _) (fun _ =>
+            ActDisc.bind (act_frame a _ (fun _ => rfl)) (fun _ => actDisc_pure _))
+  · exact actDisc_throw _
 
-/-- **Receiver establishment keeps entry facts**: the one supply between the read and the record. -/
+/-- Establishing the receiver frames VALUE over supply. -/
 theorem actDisc_receiverCell (a : Nat) : ActDisc (NeedLink.receiverCell a) := by
-  intro s
-  cases hc : s.needs[a]? with
-  | none =>
-    have : (NeedLink.receiverCell a).runState s = (.error (.illegalInEval "invalid need address"), s) := by
-      simp only [NeedLink.receiverCell, bind_run, get_run, hc]; rfl
-    rw [this]; exact ActHeapKept.refl _
-  | some cell =>
-    cases hrec : cell.receiver with
-    | some x => rw [receiverCell_recorded a x s cell hc hrec]; exact ActHeapKept.refl _
-    | none =>
-      have hother : ∀ (e : Error), (NeedLink.receiverCell a).runState s = (.error e, s) →
-          ActHeapKept s.needs ((NeedLink.receiverCell a).runState s).2.needs := by
-        intro e h; rw [h]; exact ActHeapKept.refl _
-      cases hsusp : cell.suspension with
-      | expression source caller values =>
-        cases hl : linkEdge? source with
-        | none =>
-          apply hother (.illegalInEval "not a link")
-          simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp, hl]; rfl
-        | some p =>
-          rcases p with ⟨receiver, fallback⟩
-          rw [receiverCell_establishes a s cell source receiver fallback caller values hc hrec hsusp hl]
-          have k := actDisc_supplyReceiver cell.invocation source receiver caller values s
-          rcases hsu : (NeedLink.supplyReceiver cell.invocation source receiver caller values).runState s
-            with ⟨_ | x, u⟩ <;> rw [hsu] at k
-          · exact k
-          · exact ActHeapKept.modify_anchor k a _ (fun c0 c1 h0 kk => by
-              rw [hc] at h0; cases h0
-              exact ⟨fun h => kk.active h⟩)
-          · exact k
-      | ready v =>
-        apply hother (.illegalInEval "not a link")
-        simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-      | collector sl =>
-        apply hother (.illegalInEval "not a link")
-        simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-      | applied _ _ _ _ _ =>
-        apply hother (.illegalInEval "not a link")
-        simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-
+  unfold NeedLink.receiverCell NeedLink.setReceiver
+  refine ActDisc.bind actDisc_get (fun st => ?_)
+  split
+  · split
+    · exact actDisc_pure _
+    · split
+      · split
+        · exact ActDisc.bind (actDisc_supplyReceiver _ _ _ _ _) (fun _ =>
+            ActDisc.bind (act_frame a _ (fun _ => rfl)) (fun _ => actDisc_pure _))
+        · exact actDisc_throw _
+      · exact actDisc_throw _
+  · exact actDisc_throw _
 
 /-! ## The shared link decoder and its two channels -/
 
@@ -571,7 +609,8 @@ theorem actDisc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM Count
     -- A deferred application is the route's dispatch of its formed supply.
     exact ActDisc.map _ (ActDisc.withNestedMissingOutput (hdispatch _ _ _ _ _ _))
 
-/-- The VALUE completion shell writes only the VALUE state: a frame over its computation. -/
+/-- The VALUE shell marks only a suspended cell. Both ordinary exits publish, including when
+    the computation failed. An incomplete inner result propagates without that final write. -/
 theorem actDisc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
     (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult)
     (hev : ∀ e c v, ActDisc (ev e c v))
@@ -583,37 +622,39 @@ theorem actDisc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
     (hproject : ∀ c, ActDisc (route.project c))
     (hdemand : ∀ b, ActDisc (demand b)) (a : Nat) :
     ActDisc (NeedDemand.step ev route demand a) := by
-  unfold NeedDemand.step
-  apply act_get_bind
-  intro st
-  split
-  · rename_i cell hcell
-    split
-    · exact ActAt.of_disc (actDisc_lift _)
-    · exact ActAt.of_disc (actDisc_throw _)
-    · rename_i hsus
-      -- both writes target the entry cell `cell`, which was `suspended`, never `evaluating`
-      have hna : cell.state ≠ .evaluating := by rw [hsus]; intro h; cases h
-      have hX := (actDisc_suspendedValue ev route demand hev hspread htarget hnormal hdispatch
-          hclassify hproject hdemand a cell.suspension).attempt
-      unfold ActAt
-      simp only [bind_run, EvalM.modify_runState]
-      have k1 : ActHeapKept st.needs (st.needs.modify a (fun cell => { cell with state := .evaluating })) :=
-        ActHeapKept.modify _ a _ (fun c hc => by
-          rw [hcell] at hc; cases hc; exact actKept_of_not_active _ _ hna)
-      have k2 := hX { st with needs := st.needs.modify a (fun cell => { cell with state := .evaluating }) }
-      generalize (evalAttempt (NeedDemand.suspendedValue ev route demand a cell.suspension)).runState
-        { st with needs := st.needs.modify a (fun cell => { cell with state := .evaluating }) } = r at k2 ⊢
-      rcases r with ⟨o, t⟩
-      cases o with
-      | error e => exact k1.trans k2
-      | ok outcome =>
-        dsimp only
-        rw [lift_run]
-        exact ActHeapKept.modify_anchor (k1.trans k2) a _ (fun c0 c1 h0 _ => by
-          rw [hcell] at h0; cases h0; exact actKept_of_not_active _ _ hna)
-      | incomplete => exact k1.trans k2
-  · exact ActAt.of_disc (actDisc_throw _)
+  intro s
+  cases hc : s.needs[a]? with
+  | none =>
+    rw [NeedControl.Production.invalid_address ev route demand a s hc]
+    exact MarkRel.refl _
+  | some cell =>
+    cases hs : cell.state with
+    | completed o =>
+      rw [NeedControl.Memo.completed_sticky ev route demand a s cell o hc hs]
+      exact MarkRel.refl _
+    | evaluating =>
+      rw [NeedControl.Production.evaluating_cycle ev route demand a s cell hc hs]
+      exact MarkRel.refl _
+    | suspended =>
+      let marked := { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) }
+      have k := actDisc_suspendedValue ev route demand hev hspread htarget hnormal hdispatch
+        hclassify hproject hdemand a cell.suspension marked
+      have hna : cell.state ≠ .evaluating := by rw [hs]; intro h; cases h
+      have km : ActHeapKept s.needs marked.needs :=
+        ActHeapKept.modify _ a _ (fun c h => by
+          rw [hc] at h; cases h; exact actKept_of_not_active _ _ hna)
+      rcases hr : (NeedDemand.suspendedValue ev route demand a cell.suspension).runState marked with ⟨o, t⟩
+      rcases EvalOutcome.incomplete_or_completed o with rfl | ⟨done, rfl⟩ <;> rw [hr] at k
+      · rw [NeedControl.Memo.suspended_incomplete ev route demand a s t cell hc hs hr]
+        cases dir
+        · exact km.trans k
+        · intro h; cases h
+      · rw [NeedControl.Memo.suspended_retains_state ev route demand a s t cell done hc hs hr]
+        cases dir
+        · exact ActHeapKept.modify_anchor (km.trans k) a _ (fun c0 c1 h0 _ => by
+            rw [hc] at h0; cases h0; exact actKept_of_not_active _ _ hna)
+        · exact fun h => NoNewMarks.publish (k h) done
+
 theorem actDisc_reify (a : Nat) : ActDisc (NeedPlan.reify a) :=
   actDisc_of_needs _ (fun s => by rw [reify_inert])
 
@@ -635,8 +676,8 @@ theorem actDisc_reference (a : Nat) : ActDisc (NeedPlan.reference a) := by
   intro s
   rw [KatLang.CallReferenceLaws.reference_run]
   cases NeedPlan.reifyResult s.needs a with
-  | error e => exact ActHeapKept.refl _
-  | ok r => exact ActHeapKept.push _ _
+  | error e => exact MarkRel.refl _
+  | ok r => exact MarkRel.push _ _ rfl
 
 theorem actDisc_viewCells (sp : NeedSupply.SpreadEval) (hsp : ∀ e c v, ActDisc (sp e c v))
     (classify : NeedPlan.CallShape → EvalM PlanRoute) (hclassify : ∀ shape, ActDisc (classify shape))
@@ -659,7 +700,7 @@ elab "act_unfold_head" : tactic => do
   let goal ← getMainGoal
   goal.withContext do
     let ty ← instantiateMVars (← goal.getType)
-    let_expr KatLang.ActiveCells.ActDisc _ m := ty | throwError "act_unfold_head: not a link-discipline goal"
+    let_expr KatLang.ActiveCells.Tracks _ _ m := ty | throwError "act_unfold_head: not a mark-discipline goal"
     let m := m.headBeta
     let some c := m.getAppFn.constName? | throwError "act_unfold_head: no head constant"
     if c ∈ [``Bind.bind, ``Pure.pure, ``Functor.map, ``KatLang.evalAttempt, ``ForIn.forIn,
@@ -678,7 +719,7 @@ elab "act_rec" : tactic => do
   let goal ← getMainGoal
   goal.withContext do
     let ty ← instantiateMVars (← goal.getType)
-    let_expr KatLang.ActiveCells.ActDisc _ m := ty | throwError "act_rec: not a link-discipline goal"
+    let_expr KatLang.ActiveCells.Tracks dir _ m := ty | throwError "act_rec: not a mark-discipline goal"
     let m := m.headBeta
     unless m.isApp && m.appFn!.isFVar do throwError "act_rec: not a recursive call"
     let f := m.appFn!
@@ -687,8 +728,8 @@ elab "act_rec" : tactic => do
         let t ← instantiateMVars d.type
         if t.isForall then
           let body := t.bindingBody!
-          if let some (_, m') := body.app2? ``KatLang.ActiveCells.ActDisc then
-            if m'.isApp && m'.appFn! == f && m'.appArg! == .bvar 0 then
+          if let some (dir', _, m') := body.app3? ``KatLang.ActiveCells.Tracks then
+            if dir' == dir && m'.isApp && m'.appFn! == f && m'.appArg! == .bvar 0 then
               goal.assign (mkApp d.toExpr m.appArg!)
               return
     throwError "act_rec: no hypothesis"
@@ -770,7 +811,7 @@ elab "act_whnf_core" : tactic => do
   let goal ← getMainGoal
   goal.withContext do
     let ty ← instantiateMVars (← goal.getType)
-    let_expr KatLang.ActiveCells.ActDisc _ m := ty | throwError "act_whnf_core: not a link-discipline goal"
+    let_expr KatLang.ActiveCells.Tracks _ _ m := ty | throwError "act_whnf_core: not a mark-discipline goal"
     let m' ← whnfCore m
     if m' == m then throwError "act_whnf_core: no progress"
     replaceMainGoal [← goal.replaceTargetDefEq (ty.updateApp! ty.appFn! m')]
@@ -790,9 +831,7 @@ macro "act_tac_base" : tactic => `(tactic| without_info_trees ((try act_unfold_r
   | act_absurd
   | (with_reducible apply act_get_bind)
   | (with_reducible apply ActAt.bind)
-  | (with_reducible apply ActAt.set; first
-      | exact ActHeapKept.refl _
-      | (apply ActHeapKept.set_bang <;> first | act_hyp | (exact actKept_of_same _ _ rfl)))
+  | (with_reducible apply ActAt.set; exact MarkRel.refl _)
   | (with_reducible apply ActDisc.withCtx)
   | (with_reducible apply ActDisc.captureMeta)
   | (with_reducible apply ActDisc.attempt)
@@ -824,8 +863,8 @@ macro "act_tac_base" : tactic => `(tactic| without_info_trees ((try act_unfold_r
   | (with_reducible apply actDisc_reference)
   | (with_reducible apply actDisc_viewCells)
   | (with_reducible apply act_modify; intro s; first
-      | exact ActHeapKept.refl _
-      | (apply ActHeapKept.modify; intro c _; exact actKept_of_same _ _ rfl))
+      | exact MarkRel.refl _
+      | (apply MarkRel.modify; intro c; rfl))
   | (with_reducible apply act_forIn)
   | (with_reducible apply act_forM)
   | (with_reducible apply act_foldlM)
@@ -904,7 +943,7 @@ structure CapsAct (caps : NeedCapabilities EvalM) : Prop where
 
 /-- The read a structural pattern opens its cell through (issue #204) is one of two disciplined
     capabilities. -/
-theorem act_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsAct caps)
+theorem act_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps)
     (pattern : NeedPattern) (address : Nat) :
     ActDisc (NeedBinder.structuralRead caps pattern address) := by
   cases pattern <;> first | exact hc.value address | exact hc.positions address
@@ -914,7 +953,7 @@ theorem act_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsAct caps)
     followed by a positional helper over that same channel. Stated once, so that a binder call
     site proves its two channels only. -/
 theorem act_capabilities (channels : NeedChannels) (hv : ∀ a, ActDisc (channels.value a))
-    (hc : ∀ a, ActDisc (channels.callable a)) : CapsAct channels.capabilities := by
+    (hc : ∀ a, ActDisc (channels.callable a)) : CapsAct (dir := dir) channels.capabilities := by
   refine ⟨hv, hc, ?_, ?_, ?_, ?_⟩
   · intro s; show ActDisc (allocateNeed s); act_tac_base
   · intro a; show ActDisc (NeedPlan.reference a); act_tac_base
@@ -934,7 +973,7 @@ theorem act_capabilities (channels : NeedChannels) (hv : ∀ a, ActDisc (channel
       pure (<- materializeVia channels.value value, count))
     act_tac_base
 
-theorem act_binder (caps : NeedCapabilities EvalM) (hc : CapsAct caps) (repeated : List Ident)
+theorem act_binder (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps) (repeated : List Ident)
     (family : Bool) :
     (∀ pattern address bound,
       ActDisc (NeedBinder.bindOne caps pattern address repeated bound family)) ∧
@@ -953,14 +992,14 @@ theorem act_binder (caps : NeedCapabilities EvalM) (hc : CapsAct caps) (repeated
     | (simp only [NeedBinder.bindOne]; act_tac_base)
     | (simp only [NeedBinder.bindSources]; act_tac_base)
 
-theorem act_bindPatterns (caps : NeedCapabilities EvalM) (hc : CapsAct caps)
+theorem act_bindPatterns (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps)
     (patterns : List NeedPattern) (cells : List Nat) (family : Bool) :
     ActDisc (NeedBinder.bindPatterns caps patterns cells family) := by
   unfold NeedBinder.bindPatterns NeedBinder.bindLevel NeedBinder.cardinalityGate
   have := (act_binder caps hc (needRepeatedNames patterns) family).2
   act_tac_base
 
-theorem act_chooseBranch {β : Type} (caps : NeedCapabilities EvalM) (hc : CapsAct caps)
+theorem act_chooseBranch {β : Type} (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps)
     (cells : List Nat) (calleeName : String) (activate : CondBranch → NeedEnv → EvalM β)
     (ha : ∀ b e, ActDisc (activate b e)) (branches : List CondBranch) :
     ActDisc (NeedBinder.chooseBranch caps cells calleeName activate branches) := by
@@ -971,7 +1010,7 @@ theorem act_chooseBranch {β : Type} (caps : NeedCapabilities EvalM) (hc : CapsA
     have := fun ps fam => act_bindPatterns caps hc ps cells fam
     act_tac_base
 
-theorem act_selectFamily {β : Type} (caps : NeedCapabilities EvalM) (hc : CapsAct caps)
+theorem act_selectFamily {β : Type} (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps)
     (callee : Algorithm) (cells : List Nat) (calleeName : String)
     (activate : CondBranch → NeedEnv → EvalM β) (ha : ∀ b e, ActDisc (activate b e)) :
     ActDisc (NeedBinder.selectFamily caps callee cells calleeName activate) := by
@@ -1015,22 +1054,22 @@ theorem act_openStructure (fuel : Nat) (ctx : EvalCtx) (a : Algorithm) :
     simp only [openStructure]; act_tac_base
 
 theorem act_resolveAlgForOpen (ctx : EvalCtx) (e : Expr) : ActDisc (resolveAlgForOpen e ctx) := by
-  have := act_openStructure
+  have := act_openStructure (dir := dir)
   induction e using resolveAlgForOpen.induct ctx with
   | case7 o n a ih => unfold resolveAlgForOpen; act_tac_base
   | _ => unfold resolveAlgForOpen; act_tac_base
 
 theorem act_lookupOpenProperties (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
     ActDisc (lookupOpenProperties a name ctx) := by
-  have := act_resolveAlgForOpen
-  have := act_openStructure
+  have := act_resolveAlgForOpen (dir := dir)
+  have := act_openStructure (dir := dir)
   unfold lookupOpenProperties; act_tac_base
 
 theorem act_lookupOpenPropertiesInParentChain (name : Ident) (ctx : EvalCtx) (sc : ScopeCtx) :
     ActDisc (lookupOpenPropertiesInParentChain sc name ctx) := by
   induction sc using lookupOpenPropertiesInParentChain.induct with
   | _ t ih =>
-    have := act_lookupOpenProperties
+    have := act_lookupOpenProperties (dir := dir)
     unfold lookupOpenPropertiesInParentChain
     cases t with
     | mk parent _ _ _ _ _ _ _ => cases parent <;> act_tac_base
@@ -1047,8 +1086,8 @@ theorem act_staticPathSelectWith (structureOf : Algorithm → EvalCtx → EvalM 
     (h : ∀ a c, ActDisc (structureOf a c)) (owner : Algorithm) (target : Expr) (stepCtx : EvalCtx) :
     ActDisc (staticPathSelectWith structureOf owner target stepCtx) := by
   have := act_aliasStepNavigateWith structureOf h
-  have := act_lookupOpenProperties
-  have := act_lookupOpenPropertiesInParentChain
+  have := act_lookupOpenProperties (dir := dir)
+  have := act_lookupOpenPropertiesInParentChain (dir := dir)
   unfold staticPathSelectWith; act_tac_base
 
 theorem act_resolveAliasStepWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
@@ -1060,12 +1099,12 @@ theorem act_aliasRouteIsIntrinsicWith (structureOf : Algorithm → EvalCtx → E
     (h : ∀ a c, ActDisc (structureOf a c)) (receiver : Expr) (member : Ident) (ctx : EvalCtx) :
     ActDisc (aliasRouteIsIntrinsicWith structureOf receiver member ctx) := by
   have := act_aliasStepNavigateWith structureOf h
-  have := act_lookupOpenProperties
-  have := act_lookupOpenPropertiesInParentChain
+  have := act_lookupOpenProperties (dir := dir)
+  have := act_lookupOpenPropertiesInParentChain (dir := dir)
   unfold aliasRouteIsIntrinsicWith; act_tac_base
 
 section LocalLoops
-variable (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c))
+variable (rec : EvalRec) (hrec : ∀ c, Tracks dir (rec c))
 include hrec
 
 theorem act_outputRowsCollect (rowCtx : EvalCtx) (env : ValEnv) (rows : List Expr)
@@ -1094,6 +1133,7 @@ theorem act_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; act_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; act_tac_base)
 
+omit hrec in
 theorem act_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (items : List CountedResult) (accumulator : Nat) :
     ActDisc (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
@@ -1132,9 +1172,7 @@ macro "act_tac" : tactic => `(tactic| without_info_trees ((try act_unfold_rec) <
   | act_absurd
   | (with_reducible apply act_get_bind)
   | (with_reducible apply ActAt.bind)
-  | (with_reducible apply ActAt.set; first
-      | exact ActHeapKept.refl _
-      | (apply ActHeapKept.set_bang <;> first | act_hyp | (exact actKept_of_same _ _ rfl)))
+  | (with_reducible apply ActAt.set; exact MarkRel.refl _)
   | (with_reducible apply ActDisc.withCtx)
   | (with_reducible apply ActDisc.captureMeta)
   | (with_reducible apply ActDisc.attempt)
@@ -1166,8 +1204,8 @@ macro "act_tac" : tactic => `(tactic| without_info_trees ((try act_unfold_rec) <
   | (with_reducible apply actDisc_reference)
   | (with_reducible apply actDisc_viewCells)
   | (with_reducible apply act_modify; intro s; first
-      | exact ActHeapKept.refl _
-      | (apply ActHeapKept.modify; intro c _; exact actKept_of_same _ _ rfl))
+      | exact MarkRel.refl _
+      | (apply MarkRel.modify; intro c; rfl))
   | (with_reducible apply act_forIn)
   | (with_reducible apply act_forM)
   | (with_reducible apply act_foldlM)
@@ -1614,7 +1652,7 @@ theorem EvalBody.evalCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec
     ActDisc (EvalBody.evalCounted rec e ctx env) := by
   unfold EvalBody.evalCounted; act_tac
 
-theorem evalStep_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) :
+theorem evalStep_tracks (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) :
     ∀ c, ActDisc (evalStep rec c) := by
   intro c
   cases c with
@@ -1699,6 +1737,103 @@ theorem evalStep_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) :
   | evalComparisonLinksCounted previousExpr previous holds links ctx env => exact EvalBody.evalComparisonLinksCounted_actDisc rec hrec previousExpr previous holds links ctx env
   | evalCounted e ctx env => exact EvalBody.evalCounted_actDisc rec hrec e ctx env
 
+end Traversal
+
+/-- The original E-18 direction over every outcome, including incomplete raw bodies. -/
+abbrev ActDisc {α : Type} (m : EvalM α) : Prop := Tracks .forward m
+
+theorem evalStep_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) :
+    ∀ c, ActDisc (evalStep rec c) :=
+  evalStep_tracks rec hrec
+
+/-- The completed-body step needed by `invariant_transfer_completed`. Its recursive answers
+    keep the relation unconditionally (the transfer supplies their completed parts). -/
+theorem body_step_noNewMarks (rec : EvalRec)
+    (hrec : ∀ c, Preserves (fun s t => NoNewMarks s.needs t.needs) (rec c)) (c : EvalCall) (s : EvalState)
+    (hc : ((evalStep rec c).runState s).1 ≠ .incomplete) :
+    NoNewMarks s.needs ((evalStep rec c).runState s).2.needs := by
+  have k := evalStep_tracks (dir := .backward) rec (fun b t _ => hrec b t) c s
+  exact k (Bool.eq_false_iff.mpr fun h => hc (EvalOutcome.isIncomplete_eq_true h))
+
+/-- On either completed outcome of the fuel-indexed evaluator, every exit mark was present
+    at the same address on entry. The transfer uses the completed parts of recursive calls. -/
+theorem evalFuel_noNewMarks (n : Nat) (c : EvalCall) (s : EvalState)
+    (hc : Completes (evalFuel n c) s) :
+    NoNewMarks s.needs ((evalFuel n c).runState s).2.needs :=
+  EvaluatorCacheLaws.invariant_transfer_completed (fun s t => NoNewMarks s.needs t.needs)
+    (fun _ => NoNewMarks.refl _) body_step_noNewMarks n c s hc
+
+/-- **E-42.** A completed production call cannot leave a new VALUE mark, even at a fresh
+    address. No validity, reachability or idleness premise on the entry state is required.
+    In particular, a nested operation may still see its caller's mark. -/
+theorem production_noNewMarks (c : EvalCall) (s : EvalState)
+    (hc : ProductionCompletes (evalUnbounded c) s) :
+    NoNewMarks s.needs ((evalUnbounded c).runState s).2.needs := by
+  obtain ⟨n, hr, hn⟩ := (production_completes_iff c s _).1 ⟨rfl, hc⟩
+  rw [← hr]
+  exact evalFuel_noNewMarks n c s hn
+
+/-- An incomplete raw VALUE shell skips publication: whenever the inner computation keeps marks
+    (`ActDisc`), the shell's own newly written `evaluating` mark survives in the exit state,
+    violating `NoNewMarks`. -/
+theorem step_incomplete_leaves_mark (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
+    (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult)
+    (hev : ∀ e c v, ActDisc (ev e c v))
+    (hspread : ∀ e c v, ActDisc (route.spread e c v))
+    (htarget : ∀ f c, ActDisc (route.target f c))
+    (hnormal : ∀ g c, ActDisc (route.normalize g c))
+    (hdispatch : ∀ o g cells c v n, ActDisc (route.dispatch o g cells c v n))
+    (hclassify : ∀ shape, ActDisc (route.classify shape))
+    (hproject : ∀ c, ActDisc (route.project c))
+    (hdemand : ∀ b, ActDisc (demand b))
+    {a : Nat} {s t : EvalState} {cell : NeedCell}
+    (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
+    (hr : (NeedDemand.suspendedValue ev route demand a cell.suspension).runState
+      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } =
+      (.incomplete, t)) :
+    (NeedDemand.step ev route demand a).runState s = (.incomplete, t) ∧
+      (∃ active, t.needs[a]? = some active ∧ active.state = .evaluating) ∧
+      ¬ NoNewMarks s.needs t.needs := by
+  let marked := { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) }
+  have hmark : marked.needs[a]? = some { cell with state := .evaluating } := by
+    simp [marked, Array.getElem?_modify, hc]
+  have k := actDisc_suspendedValue (dir := .forward) ev route demand hev hspread htarget hnormal
+    hdispatch hclassify hproject hdemand a cell.suspension marked
+  rw [hr] at k
+  obtain ⟨active, ha, hact⟩ := k a _ hmark
+  have hactive : active.state = .evaluating := hact.active rfl
+  refine ⟨NeedControl.Memo.suspended_incomplete ev route demand a s t cell hc hs hr,
+    ⟨active, ha, hactive⟩, fun hnm => ?_⟩
+  exact hnm.idle hc (by rw [hs]; intro h; cases h) ha hactive
+
+/-- The completion premise of `body_step_noNewMarks` is required even when every recursive answer
+    preserves `NoNewMarks`: on a suspended deferred application, an incomplete recursive answer
+    causes `evalStep` for `demandNeedRecursive` to return `.incomplete` with the cell marked
+    `evaluating`, violating `NoNewMarks`. -/
+theorem body_step_incomplete_breaks_noNewMarks {s : EvalState} {a : Nat} {cell : NeedCell}
+    (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
+    {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx} {env : ValEnv} {name : String}
+    (happ : cell.suspension = .applied callee cells ctx env name) :
+    let oracle : EvalRec := fun _ => ⟨fun st => (.incomplete, st)⟩
+    let marked := { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) }
+    (∀ c, Preserves (fun u v => NoNewMarks u.needs v.needs) (oracle c)) ∧
+      (evalStep oracle (.demandNeedRecursive a)).runState s = (.incomplete, marked) ∧
+      (∃ active, marked.needs[a]? = some active ∧ active.state = .evaluating) ∧
+      ¬ NoNewMarks s.needs marked.needs := by
+  intro oracle marked
+  have hrec : ∀ c, Preserves (fun u v => NoNewMarks u.needs v.needs) (oracle c) :=
+    fun _ st => NoNewMarks.refl st.needs
+  have hstep : (evalStep oracle (.demandNeedRecursive a)).runState s = (.incomplete, marked) := by
+    change (NeedDemand.step (oracle.evalSuppliedAt a) oracle.planRoute oracle.demandNeedRecursive a).runState s = _
+    refine NeedControl.Memo.suspended_incomplete _ _ _ a s marked cell hc hs ?_
+    simp only [NeedDemand.suspendedValue, happ, map_run, withNestedMissingOutput, bind_run,
+      evalAttempt_run, EvalRec.planRoute, EvalRec.evalSuppliedCallCounted, oracle]
+    rfl
+  have hmark : marked.needs[a]? = some { cell with state := .evaluating } := by
+    simp [marked, Array.getElem?_modify, hc]
+  refine ⟨hrec, hstep, ⟨_, hmark, rfl⟩, fun hnm => ?_⟩
+  exact hnm.idle hc (by rw [hs]; intro h; cases h) hmark rfl
+
 /-! ## Whole-run preservation of `evaluating` marks by the production evaluator -/
 
 /-- Every evaluator body keeps every entry `evaluating` mark whenever its recursive answer does. -/
@@ -1757,6 +1892,28 @@ theorem demandNeed_actDisc (a : Nat) : ActDisc (demandNeed a) := by
   · exact classify_actDisc
   · exact fun b => EvalBody.plannedLinkCallable_actDisc evalUnbounded evalUnbounded_actDisc b
   · exact fun b => evalUnbounded_actDisc (.demandNeedRecursive b)
+
+/-- Production's raw VALUE shell (`demandNeed`, unlike `evalUnbounded`) skips publication on an
+    incomplete inner run and leaves its own newly written `evaluating` mark behind. -/
+theorem demandNeed_incomplete_leaves_mark {a : Nat} {s t : EvalState} {cell : NeedCell}
+    (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
+    (hr : (NeedDemand.suspendedValue (evalSuppliedAt a) productionPlanRoute demandNeedRecursive a
+      cell.suspension).runState
+      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } =
+      (.incomplete, t)) :
+    (demandNeed a).runState s = (.incomplete, t) ∧
+      (∃ active, t.needs[a]? = some active ∧ active.state = .evaluating) ∧
+      ¬ NoNewMarks s.needs t.needs :=
+  step_incomplete_leaves_mark (evalSuppliedAt a) productionPlanRoute demandNeedRecursive
+    (fun e c v => evalUnbounded_actDisc (.evalSuppliedAt a e c v))
+    (fun e c v => evalUnbounded_actDisc (.evalSupplySpread e c v))
+    (fun f c => evalUnbounded_actDisc (.resolveCalleeAlg f c))
+    (fun g c => evalUnbounded_actDisc (.needPlanNormalizeCallee g c))
+    (fun o g cells c v n => evalUnbounded_actDisc (.evalSuppliedCallCounted o g cells c v n))
+    classify_actDisc
+    (fun b => EvalBody.plannedLinkCallable_actDisc evalUnbounded evalUnbounded_actDisc b)
+    (fun b => evalUnbounded_actDisc (.demandNeedRecursive b))
+    hc hs hr
 
 /-- One production plan execution keeps every `evaluating` mark — in particular its own cell's,
     at the flight state where the completion shell has marked it. -/

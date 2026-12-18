@@ -35,8 +35,12 @@ EVALUATING, and publication makes it COMPLETED. The suspension field survives al
 * § 4, TWO STATES WHERE NO DEMAND IS IN FLIGHT. `idle_cases` is the two-state corollary, restricted to states in
   which the cell is NOT evaluating. `idle_at_allocation`, `first_demand_publishes`, `incomplete_entry` and
   `idle_after_completion` give that premise at allocation, on return from a first demand (complete or incomplete)
-  and in every heap keeping a completed cell. A re-entrant demand returns an error with the mark still present.
-  No theorem here excludes new `evaluating` marks after an arbitrary completed production operation.
+  and in every heap keeping a completed cell. `ActiveCells.production_noNewMarks` traces every mark at the exit
+  of a completed production operation back to its entry. Thus `idle_of_history` obtains both cases for a cell
+  idle at entry, and `idle_applied_after_production` supplies the history for every deferred application. The
+  entry matters: the nested demand in `nested_cycle` completes with an error and keeps its caller's mark.
+  Incomplete results are distinct: the raw shell leaves its new mark behind (`ActiveCells.step_incomplete_leaves_mark`,
+  `ActiveCells.body_step_incomplete_breaks_noNewMarks`), whereas production returns its entry state (`incomplete_entry`).
 * § 5, THE STAGE ALLOCATIONS, EXACTLY. `mapItems_run`, `mapCandidates_run`, `filterItems_run` and
   `filterCandidates_run`: the cells each `LazyList` stage appends and the addresses it returns, from every state,
   with nothing evaluated, projected or demanded and nothing else changed (`mapM_loop_appends` over `Appends`
@@ -70,8 +74,7 @@ not repeated here.
 
 Not claimed: which positions a consumer demands, and whether a consumer skips a position (E-24); the binding of a
 builtin's collection and controls and the `stageCallback` read (E-19, E-32, E-33), which the exit theorems take as
-premises; that a completed production operation leaves no new `evaluating` mark (see § 4); which earlier state a
-completed cell's outcome was computed from, when only a later state is known; C#.
+premises; which earlier state a completed cell's outcome was computed from, when only a later state is known; C#.
 -/
 
 namespace KatLang.CallbackEvaluation.History
@@ -311,6 +314,51 @@ theorem idle_after_completion {h h' : Array NeedCell} (hk : HeapKept h h') {a : 
     ∃ cell', h'[a]? = some cell' ∧ cell'.state = .completed o ∧ cell'.state ≠ .evaluating := by
   obtain ⟨cell', hc', _, hcomp⟩ := kept_cell hk hc
   exact ⟨cell', hc', hcomp o hst, by rw [hcomp o hst]; intro h; cases h⟩
+
+/-- **Completed boundaries.** The four stage histories below give the lookup, suspension and demand equation.
+    To eliminate re-entry we need only idleness at the earlier address and the backward implication on marks.
+    The latter composes across completed calls (`ActiveCells.NoNewMarks.trans`). -/
+theorem idle_of_history {h : Array NeedCell} {t : EvalState} {a : Nat} {entry : NeedCell}
+    (he : h[a]? = some entry) (hi : entry.state ≠ .evaluating) (hm : ActiveCells.NoNewMarks h t.needs)
+    {susp : NeedSuspension} {m : EvalM CountedResult}
+    (history : ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = susp ∧
+      (demandNeedRecursive a).runState t = byState a m t cell.state) :
+    ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = susp ∧
+      ((cell.state = .suspended ∧ (demandNeedRecursive a).runState t = demanded a m t) ∨
+        ∃ o, cell.state = .completed o ∧ (demandNeedRecursive a).runState t = (.ofExcept o, t)) := by
+  obtain ⟨cell, hc, happ, hd⟩ := history
+  exact ⟨cell, hc, happ, idle_cases hc (hm.idle he hi hc) (fun hs => hd.trans (byState_suspended a m t hs))⟩
+
+/-- An idle application, including a newly allocated position or verdict, after any completed production call.
+    E-2 supplies the history and E-42 excludes a new mark. Nothing is assumed about the exit cell. -/
+theorem idle_applied_after_production {s : EvalState} {a : Nat} {entry : NeedCell}
+    (he : s.needs[a]? = some entry) (hi : entry.state ≠ .evaluating)
+    {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx} {env : ValEnv} {name : String}
+    (happ : entry.suspension = .applied callee cells ctx env name)
+    (c : EvalCall) (hc : ProductionCompletes (evalUnbounded c) s) :
+    let t := ((evalUnbounded c).runState s).2
+    ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = .applied callee cells ctx env name ∧
+      ((cell.state = .suspended ∧ (demandNeedRecursive a).runState t =
+        demanded a (evalSuppliedCallCounted .none callee cells ctx env name) t) ∨
+        ∃ o, cell.state = .completed o ∧ (demandNeedRecursive a).runState t = (.ofExcept o, t)) :=
+  idle_of_history he hi (ActiveCells.production_noNewMarks c s hc)
+    (later_demand (EvaluatorDiscipline.evalUnbounded_disciplined c s) he happ)
+
+/-- **Negative control.** The nested demand completes with a cycle error. Its entry is `marked a s`.
+    Comparing its exit to the caller's *unmarked* state `s` would give a false conclusion even with E-2. -/
+theorem nested_cycle {s : EvalState} {a : Nat} {cell : NeedCell} (he : s.needs[a]? = some cell)
+    (hs : cell.state = .suspended) :
+    let t := ((demandNeedRecursive a).runState (marked a s)).2
+    (demandNeedRecursive a).runState (marked a s) = (.error .demandCycle, marked a s) ∧
+      HeapKept s.needs t.needs ∧ ¬ ActiveCells.NoNewMarks s.needs t.needs := by
+  obtain ⟨_, _, _, _, cycle⟩ := in_flight he
+  obtain ⟨hk, ⟨active, ha, hstate, _⟩, _⟩ := nested_production he hs (.demandNeedRecursive a)
+  refine ⟨cycle, hk, fun hm => ?_⟩
+  obtain ⟨prior, hp, hpstate⟩ := hm a active ha hstate
+  rw [he] at hp
+  cases hp
+  rw [hs] at hpstate
+  cases hpstate
 
 /-! ## 5. The stage allocations, exactly -/
 
@@ -963,6 +1011,30 @@ def mapExit (ctx : EvalCtx) (e : Error) : EvalState :=
 example (ctx : EvalCtx) (e : Error) :
     ((LazyList.mapItems (2, none) ctx [] [.deferred 0, .deferred 1]).runState (start ctx e)).1 =
       .ok (.listValue [.deferred 4, .deferred 5]) := rfl
+
+/-- Position 4 after an arbitrary completed operation. Its next demand is either the first or a read
+    of an outcome (including a failure) that every later heap keeping this one also returns. -/
+theorem map_boundary (ctx : EvalCtx) (e : Error) (c : EvalCall)
+    (hc : ProductionCompletes (evalUnbounded c) (mapExit ctx e)) :
+    let t := ((evalUnbounded c).runState (mapExit ctx e)).2
+    (demandNeedRecursive 4).runState t = demanded 4 (mappedPosition 0 2 ctx []) t ∨
+      ∃ o, (demandNeedRecursive 4).runState t = (.ofExcept o, t) ∧
+        ∀ u : EvalState, HeapKept t.needs u.needs → (demandNeedRecursive 4).runState u = (.ofExcept o, u) := by
+  intro t
+  have he : (mapExit ctx e).needs[4]? = some (positionCell (2, none) ctx [] 0) := rfl
+  have hi : (positionCell (2, none) ctx [] 0).state ≠ .evaluating := by
+    unfold positionCell
+    rw [idle_at_allocation]
+    intro h
+    cases h
+  have history := map_position_history (2, none) ctx [] (items := [.deferred 0, .deferred 1])
+    (i := 0) rfl (start ctx e).needs (t := t) (EvaluatorDiscipline.evalUnbounded_disciplined c (mapExit ctx e))
+  obtain ⟨cell, hcell, _, first | ⟨o, hstate, hd⟩⟩ :=
+    idle_of_history he hi (ActiveCells.production_noNewMarks c _ hc) (t := t) history
+  · exact .inl first.2
+  · refine .inr ⟨o, hd, fun u hu => ?_⟩
+    obtain ⟨later, hl, hs, _⟩ := idle_after_completion hu hcell hstate
+    exact WhileRoundProduction.completed_cell_reused 4 u later o hl hs
 
 /-- The failed element's position, read twice. -/
 example (ctx : EvalCtx) (e : Error) :
