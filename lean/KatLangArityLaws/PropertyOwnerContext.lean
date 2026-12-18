@@ -14,9 +14,8 @@ in the current lexical context. An explicit call establishes a fresh binding con
 The production mechanism is ONE definition on the read route, `EvalBody.evalPropertyDemandCounted`
 (the `.read` calculation of the property cache, `EvalBody.zeroArgPropertyCalculation`): a
 parameterless user owner is checked and entered exactly as an ordinary body, through
-`enterPropertyOwnerBody`, which is `enterAlgorithmBody` except that the activation it records
-carries the binding context `propertyOwnerBindingContext a.parent` finds — the context the owner's
-OWN cache key carries — and the reader's only when there is none. A user owner whose pattern list
+`enterPropertyOwnerBody`. It supplies `enterAlgorithmBody` with the binding context that
+`propertyOwnerBindingContext a.parent` finds, falling back to the reader's context. A user owner whose pattern list
 accepts the empty supply is read the same way after the ordinary binder binds that supply
 (COLLECT-CACHE-1, October 23 2026). Every other callable, and the `.invoke` calculation of an
 explicit call, are untouched.
@@ -25,15 +24,16 @@ What is proved here, over the production definitions:
 
 * **Equations of the owner context** (`owner_context_*`): the total `propertyOwnerBindingContext`
   returns the nearest activated level's recorded context and skips an unactivated level.
+* **Value blocks** (`value_block_inherits`): a parameterless user block entered
+  without an invocation mark records its parent's identity when available.
 * **Lexical and structural spellings agree** (`lexical_and_structural_levels_agree`): a level
   activated by a property-demand entry and the unactivated level a structural `B.V` or an opened
   `V` rebuilds over the same parent chain select the same context.
 * **Body entry** (`enterPropertyOwnerBody_run`, `enterPropertyOwnerBody_self`): the entry returns
   exactly the unmarked `enterAlgorithmBody`'s context — the reader's need tier, binding context,
-  call stack and head scope — and appends exactly its activation record but for its binding
-  context; inheriting the reader's own context IS the unmarked `enterAlgorithmBody`. A read is
-  never a call: it enters without the invocation mark, so its record owns no invocation
-  (`enteredActivation_inherited`; the lifetime laws are `InnerPropertyLifetime.lean`).
+  call stack and head scope. When entry records an activation, it records the inherited
+  identity with the entering values and cells and owns no invocation (`read_body_activation`,
+  `enteredActivation_inherited`). The lifetime laws are in `InnerPropertyLifetime.lean`.
 * **The read route** (`read_calculation_is_the_property_demand`, `property_demand_run`,
   `property_demand_*_is_the_ordinary_demand`): a read's calculation is the property demand; for a
   parameterless user owner it is the checks, ONE entry recording the declaring context, and the
@@ -88,6 +88,24 @@ theorem owner_context_unactivated (parent : Option ScopeCtx) (params : List Iden
       propertyOwnerBindingContext parent s := by
   simp only [propertyOwnerBindingContext, Option.bind_none]
 
+/-- Entering a parameterless block for its value retains its lexical parent's
+    identity. The block does not capture any of the reader's cells as its own. -/
+theorem value_block_inherits (p : Option ScopeCtx) (o : List Expr) (pr : List PropDef)
+    (out : List Expr) (d : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv)
+    (s : EvalState) (m : Nat) (hv : ctx.enteringInvocation = false)
+    (hp : propertyOwnerBindingContext p s = some m) :
+    bodyActivation (.mk p [] o pr out d) ctx env s =
+      { values := [], needs := [], bindingContext := m, ownsInvocation := false } := by
+  simp [bodyActivation, enteredActivation, bodyBindingContext, hv, Algorithm.parent, hp,
+    Algorithm.params, Algorithm.parameters, Algorithm.parameterPatterns]
+
+/-- A context that already carries the declaring identity is preserved by entry,
+    including an entry under the invocation mark. -/
+theorem body_context_agrees (a : Algorithm) (ctx : EvalCtx) (s : EvalState) (m : Nat)
+    (hp : propertyOwnerBindingContext a.parent s = some m) (hc : ctx.bindingContext = m) :
+    bodyBindingContext a ctx s = m := by
+  simp [bodyBindingContext, hp, hc]
+
 /-- **Lexical and structural spellings agree**: a level activated with a record whose binding
     context is the one its parent chain answers (what a property-demand entry records, §3), and an
     unactivated level over the SAME parent chain, answer alike. So `V`'s key read lexically inside
@@ -122,8 +140,7 @@ theorem enterPropertyOwnerBody_run (a : Algorithm) (ctx : EvalCtx) (env : ValEnv
   simp only [Bool.false_or]
   split <;> rfl
 
-/-- The record a property-demand entry appends is the ordinary one but for its binding context,
-    and it owns no invocation. -/
+/-- Supplying an identity and clearing the invocation mark preserves the values and cells. -/
 theorem enteredActivation_inherited (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (n : Nat) :
     enteredActivation a { ctx with bindingContext := n, enteringInvocation := false } env =
       { enteredActivation a ctx env with bindingContext := n, ownsInvocation := false } := rfl
@@ -146,6 +163,19 @@ theorem read_calculation_is_the_property_demand (rec : EvalRec) (a : Algorithm) 
 /-- The binding context a property-style read of `a` enters it in, in state `s`. -/
 abbrev inheritedContext (a : Algorithm) (ctx : EvalCtx) (s : EvalState) : Nat :=
   (propertyOwnerBindingContext a.parent s).getD ctx.bindingContext
+
+/-- The record in `enteredState` for either kind of read is exactly the one
+    used by the read laws below. The binder may supply a different need tier. -/
+theorem read_body_activation (a : Algorithm) (boundCtx ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    bodyActivation a { boundCtx with bindingContext := inheritedContext a ctx s,
+                                     enteringInvocation := false } env s =
+      enteredActivation a { boundCtx with bindingContext := inheritedContext a ctx s,
+                                          enteringInvocation := false } env := by
+  have hc : bodyBindingContext a { boundCtx with bindingContext := inheritedContext a ctx s,
+                                                 enteringInvocation := false } s = inheritedContext a ctx s := by
+    cases hp : propertyOwnerBindingContext a.parent s <;> simp [bodyBindingContext, inheritedContext, hp]
+  unfold bodyActivation
+  rw [hc]
 
 /-- **The property demand of a parameterless user owner**: after its checks pass (state-free), it
     is ONE entry recording the inherited context, then the rows over the entered context — the

@@ -488,7 +488,8 @@ public static partial class Evaluator
     /// resolves to, the level captured-parameter reads and the accessibility law find its
     /// activation on, and the parent of every scope wired under the head. A parameterless owner with
     /// local-only properties also gets an activation, whose binding identity keys those properties:
-    /// the entering context's, or — for a property-style read — the
+    /// a value block inherits the declaring identity (Lean <c>bodyBindingContext</c>),
+    /// and a property-style read passes the
     /// <paramref name="inheritedBindingIdentity"/> of its declaring activation (CACHE-OWNER-D1,
     /// <see cref="EvalPropertyOwnerBodyCounted"/>; a collecting-only owner's read passes the same
     /// identity after binding its empty supply, COLLECT-CACHE-1). Other parameterless bodies need no activated head
@@ -519,6 +520,11 @@ public static partial class Evaluator
                 ? ctx.Push(algorithm, AsScopeCtx(algorithm))
                 : ctx.Push(algorithm);
         }
+
+        // A value block creates no binding lifetime. Its lexical member reads must use the
+        // same identity as a structural read through its unactivated scope (PROP-07/08).
+        if (!invoked && algorithm is Algorithm.User && algorithm.ParameterPatterns.Count == 0)
+            inheritedBindingIdentity ??= DeclaringBindingIdentity(algorithm.Parent);
 
         var headScope = new ScopeCtx(algorithm.Parent, algorithm.Opens, algorithm.Properties, names)
         {

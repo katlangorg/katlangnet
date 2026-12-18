@@ -682,10 +682,11 @@ theorem enterAlgorithmBody_backed (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
   · refine ⟨ctx.push a, s, rfl, ActivationPrefix.refl s, rfl, ?_⟩
     show Backed s.lexicalActivations (some a.asScopeCtx)
     exact (backed_asScopeCtx _ a).2 ha
-  · obtain ⟨act, hrun, hbinds⟩ := recorded_binds a.params ctx env s
+  · obtain ⟨act, hrun, hbinds⟩ := recorded_binds a.params
+      { ctx with bindingContext := bodyBindingContext a ctx s } env s
     refine ⟨{ ctx.push a with headScope := some (a.asScopeCtx.withActivation s.lexicalActivations.size) },
       { s with lexicalActivations := s.lexicalActivations.push act }, ?_, ActivationPrefix.push s act, rfl, ?_⟩
-    · rw [KatLang.CallPlan.bind_run, hrun]
+    · simp only [KatLang.CallPlan.bind_run, EvaluatorCacheLaws.get_runState, hrun]
       rfl
     · show Backed (s.lexicalActivations.push act) (some (a.asScopeCtx.withActivation s.lexicalActivations.size))
       unfold Algorithm.asScopeCtx ScopeCtx.withActivation

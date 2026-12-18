@@ -2234,7 +2234,7 @@ so a dialogue crossing an installer continues in the world minted at that index 
 level's parent chain (`prepared_dialogue_minted` does so at body entry). The closing examples run
 both outcomes of the control on one concrete block. -/
 
-open KatLang.WhileRoundProduction (entryRecords enteredActivation)
+open KatLang.WhileRoundProduction (entryRecords bodyActivation)
 
 /-- An unmarked parameterless body with only exported members leaves the state unchanged. -/
 theorem enter_skips (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
@@ -2246,7 +2246,7 @@ theorem enter_installs (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalS
     (h : entryRecords a ctx = true) :
     (enterAlgorithmBody a ctx env).runState s =
       (.ok { ctx.push a with headScope := some (a.asScopeCtx.withActivation s.lexicalActivations.size) },
-        { s with lexicalActivations := s.lexicalActivations.push (enteredActivation a ctx env) }) := by
+        { s with lexicalActivations := s.lexicalActivations.push (bodyActivation a ctx env s) }) := by
   simp [WhileRoundProduction.enter_run, WhileRoundProduction.enteredCtx, WhileRoundProduction.enteredState, h]
 
 private theorem minv_push {w : MintWorld} {s : EvalState} (hs : MInv w s) (chain : List (Option Nat))
@@ -2332,7 +2332,7 @@ theorem property_entry_control (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (b
     ((enterPropertyOwnerBody a ctx env bc).runState s).2 =
       if WhileRoundProduction.recordsActivation a then
         { s with lexicalActivations :=
-            s.lexicalActivations.push (enteredActivation a { ctx with bindingContext := bc, enteringInvocation := false } env) }
+            s.lexicalActivations.push (bodyActivation a { ctx with bindingContext := bc, enteringInvocation := false } env s) }
       else s := by
   simp [PropertyOwnerContext.enterPropertyOwnerBody_run, WhileRoundProduction.enteredState, entryRecords]
 

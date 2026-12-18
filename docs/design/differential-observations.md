@@ -35,7 +35,7 @@ evaluators again. Each `structural` guard on a host-parent success runs the plai
 evaluator once. The first four artifacts also emit the KL-06 cache observation
 (`CacheObservationDefinitions`): the host-parent artifact guards it on every
 case, the other three on a pilot each: four cases, one per class, and in the
-language specification eight reviewed additions (§ Cache publications). The
+language specification further reviewed additions (§ Cache publications). The
 hand-maintained `lean/CoreTests/PlannedLoopPublications.lean` embeds the same
 definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its text).
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
@@ -495,6 +495,8 @@ alias form does. `Pilot.AdditionalCases` admits all five inline and Option S
 cases by id and class. Of the thirteen programs the language specification's
 pilot guards, seven complete with entries and six with an empty cache; five of
 the thirteen fail.
+
+**Collecting-only owners (2026-12-18).** The two read orders in `cache-collecting-read-member` and `cache-collecting-member-read` each require exactly one publication of `H` and one of `Coll`. Both complete with entries. The generated header gives the current totals.
 
 **Census (2026-11-20, scratch run, not part of the suite).** Every
 Lean-comparable program of the three corpora was observed on the C# routes and by

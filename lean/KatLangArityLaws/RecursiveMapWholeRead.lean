@@ -534,7 +534,7 @@ theorem enterF (ctxC : EvalCtx) (X b : Nat) (s : EvalState) :
     (enterAlgorithmBody FW (entryCtx ctxC X b) []).runState s =
       (.ok (fCtx ctxC.callStack X b s.lexicalActivations.size), recordAct s X b) := by
   rcases ctxC with ⟨cs, ne, bc, hs, ei⟩
-  simp [enterAlgorithmBody, entryCtx, recordParameterActivation, recordAct, fActivation, EvalM.bind_runState]
+  simp [enterAlgorithmBody, bodyBindingContext, entryCtx, recordParameterActivation, recordAct, fActivation, EvalM.bind_runState]
   rfl
 
 theorem preparedF (ctxC : EvalCtx) (X b : Nat) (s t : EvalState) (out : PreparedAlgorithmOutput)

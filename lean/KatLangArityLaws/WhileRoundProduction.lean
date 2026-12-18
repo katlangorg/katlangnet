@@ -150,14 +150,18 @@ theorem entryRecords_unmarked (a : Algorithm) {ctx : EvalCtx} (h : ctx.enteringI
     entryRecords a ctx = recordsActivation a := by
   simp [entryRecords, h]
 
-/-- The activation record ONE body entry appends: the parameters' values and CELLS from the
-    entry context (no cell is copied or allocated), its binding context, and whether an actual
-    call made the entry (`ParameterActivation.ownsInvocation`). -/
+/-- Build a record from the supplied context. `bodyActivation` selects its binding
+    context. The parameter cells and values come directly from the entry context. -/
 def enteredActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : ParameterActivation :=
   { values := env.filter (fun b => a.params.contains b.fst)
     needs := ctx.needEnv.filter (fun b => a.params.contains b.fst)
     bindingContext := ctx.bindingContext
     ownsInvocation := ctx.enteringInvocation }
+
+/-- The record a body entry installs. The identity can come from the lexical
+    parent while the parameters and cells come from the entering context. -/
+def bodyActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) : ParameterActivation :=
+  enteredActivation a { ctx with bindingContext := bodyBindingContext a ctx s } env
 
 /-- The context ONE body entry returns. -/
 def enteredCtx (a : Algorithm) (ctx : EvalCtx) (s : EvalState) : EvalCtx :=
@@ -168,7 +172,7 @@ def enteredCtx (a : Algorithm) (ctx : EvalCtx) (s : EvalState) : EvalCtx :=
 /-- The state ONE body entry leaves. -/
 def enteredState (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) : EvalState :=
   if entryRecords a ctx then
-    { s with lexicalActivations := s.lexicalActivations.push (enteredActivation a ctx env) }
+    { s with lexicalActivations := s.lexicalActivations.push (bodyActivation a ctx env s) }
   else s
 
 /-- **Body entry** (`enterAlgorithmBody`): it never fails; it returns `enteredCtx` and leaves
@@ -179,18 +183,18 @@ theorem enter_run (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
   cases hinv : ctx.enteringInvocation with
   | true =>
     simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false, Bool.true_or, ite_true]
-    simp only [recordParameterActivation]
+    simp only [recordParameterActivation, bodyActivation, enteredActivation, hinv]
     rfl
   | false =>
     cases h : (a.params.isEmpty && a.props.all (fun p => p.exposure.isExported)) with
     | true =>
-      simp only [Bool.not_false, Bool.true_and, Bool.and_assoc, h, ite_true, Bool.not_true, Bool.false_or,
+      simp only [Bool.not_false, Bool.true_and, h, ite_true, Bool.not_true, Bool.false_or,
         Bool.false_eq_true, ite_false]
       rfl
     | false =>
-      simp only [Bool.not_false, Bool.true_and, Bool.and_assoc, h, Bool.false_eq_true, ite_false, Bool.false_or,
+      simp only [Bool.not_false, Bool.true_and, h, Bool.false_eq_true, ite_false, Bool.false_or,
         ite_true]
-      simp only [recordParameterActivation]
+      simp only [recordParameterActivation, bodyActivation, enteredActivation, hinv]
       rfl
 
 /-- The entered context keeps the parameter cells and the binding context of the entry context:
@@ -209,7 +213,7 @@ theorem entered_state (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalSt
     (enteredState a ctx env s).activeZeroArgProperties = s.activeZeroArgProperties ∧
     (enteredState a ctx env s).nextBindingContext = s.nextBindingContext ∧
     (enteredState a ctx env s).lexicalActivations =
-      (if entryRecords a ctx then s.lexicalActivations.push (enteredActivation a ctx env)
+      (if entryRecords a ctx then s.lexicalActivations.push (bodyActivation a ctx env s)
        else s.lexicalActivations) := by
   unfold enteredState; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 

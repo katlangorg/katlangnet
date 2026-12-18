@@ -442,11 +442,8 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // The cached body evaluation goes through the ONE demand funnel, so a newly
-        // eligible collecting-only property (`Only(*xs) = xs`) takes the very same
-        // demand/cache path an ordinary zero-parameter property takes — except that a
-        // user owner whose entry records an activation for local-only properties enters in its
-        // DECLARING context (CACHE-OWNER-D1; COLLECT-CACHE-1 for a collecting-only signature).
+        // A user owner that records an activation on a read keeps the declaring identity.
+        // This includes collectors captured only by a nested block (PROP-08).
         var countedR = EntersInDeclaringContext(resolvedAlgorithm)
             ? EvalPropertyOwnerBodyCounted(resolvedAlgorithm, ctx, valEnv)
             : EvalZeroArgumentDemandOutputCounted(resolvedAlgorithm, ctx, valEnv);
@@ -477,18 +474,17 @@ public static partial class Evaluator
     /// <summary>
     /// Whether a property-style read of <paramref name="algorithm"/> enters a body that records an
     /// activation keying its local-only properties: a user owner (no deferred region) declaring a
-    /// property that is not exported — parameterless (CACHE-OWNER-D1), or with a pattern list the
+    /// property that is not exported (CACHE-OWNER-D1), or a user owner with a pattern list the
     /// read binds against the EMPTY supply (a collecting-only signature such as <c>Only(*xs)</c>,
-    /// COLLECT-CACHE-1). Exactly these reads inherit the declaring context
-    /// (<see cref="EvalPropertyOwnerBodyCounted"/>); every other read — a family, an alias, an owner
-    /// of exported members only — keeps the demand funnel unchanged, since its entry records nothing
-    /// that keys a local-only property. A pattern list that refuses the empty supply fails in the
+    /// COLLECT-CACHE-1). A nested block can capture the collector even when all direct members
+    /// are exported, so the bound activation always needs the declaring identity.
+    /// A pattern list that refuses the empty supply fails in the
     /// shared binder exactly as the funnel fails. Lean: the <c>.mk</c> arms of
     /// <c>EvalBody.evalPropertyDemandCounted</c>.
     /// </summary>
     private static bool EntersInDeclaringContext(Algorithm algorithm)
         => algorithm is Algorithm.User { DeferredRegion: null }
-           && HasLocalOnlyProperty(algorithm);
+           && (algorithm.ParameterPatterns.Count != 0 || HasLocalOnlyProperty(algorithm));
 
     /// <summary>
     /// The binding identity a property-style READ records on its owner's activation: the

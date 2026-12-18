@@ -612,9 +612,10 @@ theorem enterAlgorithmBody_sound (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) 
   unfold enterAlgorithmBody
   split
   · exact Sound.pure _ (fun _ h => h)
-  · refine Sound.bind (ctx_mono ctx) (recordParameterActivation_sound a.params ctx env) ?_
-    intro id
-    exact Sound.pure _ (fun _ h => h.1)
+  · intro s vs ps
+    have hr := recordParameterActivation_sound a.params
+      { ctx with bindingContext := bodyBindingContext a ctx s } env s vs ps
+    exact ⟨hr.1, hr.2.1, fun _ h => by cases h; exact ps⟩
 
 /-! ## The binder's collector allocation boundary -/
 

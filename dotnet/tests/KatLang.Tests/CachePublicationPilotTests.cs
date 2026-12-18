@@ -14,7 +14,7 @@ namespace KatLang.Tests;
 /// empty cache, a failure after a publication and the pre-publication control. The existing
 /// neutral, payload and count guards of the three artifacts are unchanged. A corpus may also guard
 /// reviewed ADDITIONAL cases, each admitted here by id with its class
-/// (<see cref="Pilot.AdditionalCases"/>): the language specification has nine, the AR-R1 witness
+/// (<see cref="Pilot.AdditionalCases"/>): the language specification has eleven, the AR-R1 witness
 /// HP-32a promoted to portable conformance (2026-12-05), a second success with entries, the
 /// Option K witness (2026-12-06), a second failure before any publication, HP-32a's controls
 /// HP-32f and HP-32g promoted beside it (2026-12-07), two more failures before any publication, and
@@ -23,7 +23,8 @@ namespace KatLang.Tests;
 /// the runtime alias is first used) and one success with an empty cache (the unused inline
 /// <c>(R.Algorithm)(1)</c> step, whose route waits for its first iteration since the owner decision of
 /// 2026-12-09), and that inline step running (2026-12-09), a fourth success with entries: its first
-/// iteration publishes <c>Ref</c> once, as the alias does.
+/// iteration publishes <c>Ref</c> once, as the alias does. Both collecting-only read orders (2026-12-18)
+/// publish <c>H</c> and <c>Coll</c> once each.
 ///
 /// <para>Three publication states are kept apart everywhere (<see cref="CachePublicationState"/>):
 /// NO observation (no guard; Lean <c>none</c>), a completed run with an EMPTY cache (<c>some 0</c>)
@@ -89,7 +90,9 @@ public class CachePublicationPilotTests
              ("runtime-alias-forwarded-callable-projects-when-called", CachePilotCase.SuccessWithEntries),
              ("loop-step-extension-runtime-alias-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries),
              ("loop-step-inline-algorithm-setup-projects-nothing", CachePilotCase.SuccessWithEmptyCache),
-             ("loop-step-inline-algorithm-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries)]),
+             ("loop-step-inline-algorithm-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries),
+             ("cache-collecting-read-member", CachePilotCase.SuccessWithEntries),
+             ("cache-collecting-member-read", CachePilotCase.SuccessWithEntries)]),
         Generated => new(
             SemanticGeneratedLeanArtifactTests.CachePilotCases(),
             SemanticGeneratedLeanArtifactTests.GenerateArtifact,
@@ -175,6 +178,10 @@ public class CachePublicationPilotTests
         "#guard cacheEntries case_loop_step_inline_algorithm_setup_projects_nothing \"R\" == some 0|#guard cacheEntries case_loop_step_inline_algorithm_setup_projects_nothing \"Ref\" == some 0|#guard cacheTotal case_loop_step_inline_algorithm_setup_projects_nothing == some 0")]
     [InlineData(Spec, "loop-step-inline-algorithm-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries, "ok raw=S[2, 3] n=1",
         "#guard cacheEntries case_loop_step_inline_algorithm_projects_when_the_step_runs \"R\" == some 0|#guard cacheEntries case_loop_step_inline_algorithm_projects_when_the_step_runs \"Ref\" == some 1|#guard cacheTotal case_loop_step_inline_algorithm_projects_when_the_step_runs == some 1")]
+    [InlineData(Spec, "cache-collecting-read-member", CachePilotCase.SuccessWithEntries, "ok raw=S[S[1, 1], 2] n=2",
+        "#guard cacheEntries case_cache_collecting_read_member \"Coll\" == some 1|#guard cacheEntries case_cache_collecting_read_member \"H\" == some 1|#guard cacheTotal case_cache_collecting_read_member == some 2")]
+    [InlineData(Spec, "cache-collecting-member-read", CachePilotCase.SuccessWithEntries, "ok raw=S[S[1, 1], 2] n=2",
+        "#guard cacheEntries case_cache_collecting_member_read \"Coll\" == some 1|#guard cacheEntries case_cache_collecting_member_read \"H\" == some 1|#guard cacheTotal case_cache_collecting_member_read == some 2")]
     // SEM-2C generated cases (identity-prelude base members; the alpha-rename member guards the total).
     [InlineData(Generated, "sem2b/v2/sys/cache/0", CachePilotCase.SuccessWithEntries, "ok raw=S[L[1, 1], 997] n=2",
         "#guard cacheEntries case_sem2b_2Fv2_2Fsys_2Fcache_2F0 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0 == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0_alpha == some 1")]

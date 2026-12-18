@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5214
-- guarded: 4972 (863 may capture calls, 4109 cannot)
+- corpus programs: 5222
+- guarded: 4980 (863 may capture calls, 4117 cannot)
 - excluded: 242
-  language-spec: 1021 programs, 809 guarded (165 may capture calls), 180 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 1029 programs, 817 guarded (165 may capture calls), 188 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -707,6 +707,14 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_named_carrier_owner_call_member == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_named_carrier_owner_member_read == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_named_carrier_owner_member_call == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_read_member == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_member_read == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_member_call == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_owner_reads == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_empty_calls == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_equal_calls == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_unused_block == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_collecting_computed_output == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_need_spread_formed_before_ordinary_cells == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_need_collector_selection_demands_one_cell_once == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_need_repeated_name_value_contribution_anchors == false
@@ -1520,6 +1528,14 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_cache_named_carrier_owner_call_member,
   LanguageSpecCases.case_cache_named_carrier_owner_member_read,
   LanguageSpecCases.case_cache_named_carrier_owner_member_call,
+  LanguageSpecCases.case_cache_collecting_read_member,
+  LanguageSpecCases.case_cache_collecting_member_read,
+  LanguageSpecCases.case_cache_collecting_member_call,
+  LanguageSpecCases.case_cache_collecting_owner_reads,
+  LanguageSpecCases.case_cache_collecting_empty_calls,
+  LanguageSpecCases.case_cache_collecting_equal_calls,
+  LanguageSpecCases.case_cache_collecting_unused_block,
+  LanguageSpecCases.case_cache_collecting_computed_output,
   LanguageSpecCases.case_hunt_need_spread_formed_before_ordinary_cells,
   LanguageSpecCases.case_hunt_need_collector_selection_demands_one_cell_once,
   LanguageSpecCases.case_hunt_need_repeated_name_value_contribution_anchors,
@@ -1678,11 +1694,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 809
+#guard languageSpecPrograms.length == 817
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 165
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 180
+def languageSpecProgramsWithLocalOnlyMember : Nat := 188
 
 /-! ## explorer -/
 
@@ -10085,5 +10101,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4972 gate guards over 5214 corpus programs.
+-- 4980 gate guards over 5222 corpus programs.
 end KatLang.MayCaptureCallsCorpus

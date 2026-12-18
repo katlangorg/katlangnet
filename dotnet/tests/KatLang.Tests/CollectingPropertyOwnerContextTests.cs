@@ -169,6 +169,77 @@ public class CollectingPropertyOwnerContextTests
         Assert.Contains(vRequests, request => !ReferenceEquals(request.ValueEnvironmentIdentity, vKey.ValueEnvironmentIdentity));
     }
 
+    // PROP-07/08. The portable worksheets check both read orders and the full publication map.
+    // A direct local declaration used to change which activation the collector recorded in C#.
+    [Theory]
+    [InlineData("f, f.H", "")]
+    [InlineData("f.H, f", "")]
+    [InlineData("f, f.H", "Unused = count(xs)")]
+    [InlineData("f.H, f", "Unused = count(xs)")]
+    public async Task ValueBlock_InheritsTheDeclaringIdentity_WithOrWithoutDirectLocals(string reads, string local)
+    {
+        var source = $$"""
+            Outer(xs) = {
+                Coll(*xs) = {
+                    {{local}}
+                    V(f) = {{reads}}
+                    V({
+                        public H = count(xs) + tock()
+                        H + 0
+                    })
+                }
+                Coll, xs
+            }
+            Outer([7, 8])
+            """;
+
+        foreach (var asynchronous in new[] { false, true })
+        {
+            var cache = new RecordingCache();
+            var log = new List<string>();
+            var operations = Operations(log, asynchronous);
+            var program = Program(source, operations);
+            var (result, _) = asynchronous
+                ? await AsyncEvaluationHarness.Complete(Evaluator.RunCountedObservedAsync(program,
+                    zeroArgPropertyResultCache: cache, hostOperations: operations))
+                : Evaluator.RunCountedObserved(program, zeroArgPropertyResultCache: cache, hostOperations: operations);
+
+            Assert.True(result.IsOk, result.IsOk ? null : result.Error.ToString());
+            Assert.Equal("S[S[1, 1], L[7, 8]]", SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal(Ticks(1), log);
+            var coll = Assert.Single(cache.Requests, static r => r.Binding.Name == "Coll");
+            var requests = cache.Requests.Where(static r => r.Binding.Name == "H").ToArray();
+            Assert.Equal(2, requests.Length);
+            var key = Assert.Single(requests.Select(ZeroArgPropertyCacheKey.FromExecution).Distinct());
+            Assert.Same(ZeroArgPropertyCacheKey.FromExecution(coll).ValueEnvironmentIdentity, key.ValueEnvironmentIdentity);
+            Assert.Equal(1, cache.Evaluations["H"]);
+            Assert.Equal(2, cache.PublishedCount);
+            Assert.Equal(0, cache.ActiveOwnerCount);
+        }
+    }
+
+    [Fact]
+    public async Task CollectingRead_RecursiveOwnersKeepTheirOwnBlockMembers()
+    {
+        const string source = """
+            Outer(n) = {
+                Coll(*xs) = {
+                    V(f) = f.H, f
+                    V({
+                        public H = count(xs) + tock()
+                        H + 0
+                    })
+                }
+                Coll, if(n > 0, Outer(n - 1), 0), Coll
+            }
+            Outer(1)
+            """;
+        var oracle = await ObserveAsync(source);
+        Assert.Equal("ok", oracle.Kind);
+        Assert.Equal("S[S[1, 1], S[S[2, 2], 0, S[2, 2]], S[1, 1]]", oracle.Value);
+        Assert.Equal(Ticks(2), oracle.HostCalls);
+    }
+
     // ── C5, C6: activation isolation ─────────────────────────────────────────────────────────
 
     [Theory]

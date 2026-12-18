@@ -335,17 +335,17 @@ theorem entered_prefix (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalS
 theorem entered_record (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hrec : entryRecords a ctx = true) :
     (enteredState a ctx env s).lexicalActivations[s.lexicalActivations.size]? =
-      some (enteredActivation a ctx env) := by
+      some (bodyActivation a ctx env s) := by
   unfold enteredState
   rw [ite_eq_left hrec]
   exact pushed_record rfl
 
 /-- **Ordinary body entry establishes the retained chain**: a recording entry's head scope is valid
-    in the entered state, with NO premise on the incoming chain, and retains the entry context —
-    `enteredActivation` stores `ctx.bindingContext`, whatever index it landed at. -/
+    in the entered state, with NO premise on the incoming chain, and retains the identity
+    selected at body entry, whatever index it landed at. -/
 theorem entered_scope_retained (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hrec : entryRecords a ctx = true) :
-    RetainedAt (some (enteredScope a s)) (enteredState a ctx env s) ctx.bindingContext :=
+    RetainedAt (some (enteredScope a s)) (enteredState a ctx env s) (bodyBindingContext a ctx s) :=
   RetainedAt.activated_level _ _ _ _ _ _ _ _ _ _ (entered_record a ctx env s hrec)
 
 /-- Entry keeps every incoming chain it found retained, recording or not. -/
@@ -373,7 +373,8 @@ theorem entered_site_retained (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s 
   | false => exact entered_site_of_parent a ctx env s hrec hr
   | true =>
     simp only [enteredSite, hrec, ite_true]
-    exact hn ▸ entered_scope_retained a ctx env s hrec
+    rw [← body_context_agrees a ctx s n hr.context hn]
+    exact entered_scope_retained a ctx env s hrec
 
 /-- **A read-owned entry retains the declaring context.** The entry of `enterPropertyOwnerBody`
     with the inherited context (`inheritedContext`, for a parameterless owner directly and for a
@@ -400,7 +401,8 @@ theorem read_entry_levels_agree (a : Algorithm) (boundCtx ctx : EvalCtx) (env : 
         (enteredState a { boundCtx with bindingContext := inheritedContext a ctx s, enteringInvocation := false } env s) := by
   have hin : inheritedContext a ctx s = m := by simp only [inheritedContext, hr.context, Option.getD_some]
   exact lexical_and_structural_levels_agree a.parent _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ m
-    (entered_record a _ env s (entryRecords_of_records _ hrec)) (entered_keeps_chain a _ env s hr).context hin
+    (entered_record a _ env s (entryRecords_of_records _ hrec)) (entered_keeps_chain a _ env s hr).context
+    (body_context_agrees a _ s m hr.context hin)
 
 /-! The writers themselves, each over its production equation: every one extends the array, so every
 chain retained before it stays retained (`RetainedAt.mono`). -/
@@ -774,7 +776,7 @@ theorem transitions_read_discovery_entry (owner : Algorithm)
 
 /-- The ordinary instance, with NO validity premise: a property wired under the head scope ONE
     recording entry installs (an actual call's entry always records, `entryRecords_of_invocation`)
-    keeps the entry context, so `RetainedAt` comes from the entry. -/
+    keeps the identity selected by `bodyBindingContext`, so `RetainedAt` comes from the entry. -/
 theorem entered_body_shares_local_entry (hrec : entryRecords a ctx = true)
     (owner : Algorithm) (binding : PropDef) (resolved : Algorithm)
     (hcache : isCacheableZeroArgPropertyAlgorithm resolved = true)
@@ -782,7 +784,7 @@ theorem entered_body_shares_local_entry (hrec : entryRecords a ctx = true)
     (hparent : resolved.parent = some (enteredScope a s))
     (ctx₀ : EvalCtx) (env₀ : ValEnv) (v : CountedResult)
     (hpub : ZeroArgPropertyCache.lookup (discovered a ctx env s).zeroArgPropertyCache
-      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some ctx.bindingContext)) = some v)
+      (zeroArgPropertyCacheKey owner binding ctx₀ env₀ (some (bodyBindingContext a ctx s))) = some v)
     (earlier : List Expr) (readCtx : EvalCtx) (readEnv : ValEnv) :
     (evalZeroArgPropertyAccessCounted owner binding resolved readCtx readEnv).runState
         ((OutputRows.formLeftToRight (bodyRows a ctx env s) earlier).runState (discovered a ctx env s)).2 =

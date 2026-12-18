@@ -4839,6 +4839,28 @@ decreasing_by have := ScopeCtx.sizeOf_parent_lt scope; simp only [Option.some.si
 def lexicalChainContains (ctx : EvalCtx) (owner : ScopeCtx) : Bool :=
   scopeChainContains (siteScope? ctx) owner
 
+/-- The binding context of the nearest ACTIVATED level of a declaring chain: the context its
+    owner was entered in, independent of the consumer. A property-style read of a parameterless or
+    collecting-only owner enters its body in this context (CACHE-OWNER-D1, COLLECT-CACHE-1,
+    `EvalBody.evalPropertyDemandCounted`);
+    an explicit call binds a fresh one. TOTAL (CACHE-OWNER-D1, October 2026; formerly `partial`):
+    structural over the finite parent chain, with the former body as its equation. -/
+def propertyOwnerBindingContext : Option ScopeCtx → EvalState → Option Nat
+  | none, _ => none
+  | some (.mk parent _ _ _ _ _ activation _), state =>
+      match activation.bind (fun id => state.lexicalActivations[id]?) with
+      | some found => some found.bindingContext
+      | none => propertyOwnerBindingContext parent state
+
+/-- A parameterless user block entered for its value binds nothing. Its local members
+    retain the identity found through the block's lexical parent, even when the need
+    tier came from binding an empty supply. Calls keep their own fresh identity.
+    Alias rows have their own entry rule in `enterAliasCellRow`. -/
+def bodyBindingContext (a : Algorithm) (ctx : EvalCtx) (s : EvalState) : Nat :=
+  if !ctx.enteringInvocation && (a matches .mk _ [] _ _ _ _) then
+    (propertyOwnerBindingContext a.parent s).getD ctx.bindingContext
+  else ctx.bindingContext
+
 def recordParameterActivation (names : List Ident) (ctx : EvalCtx) (env : ValEnv) : EvalM Nat := do
   let state <- get
   let id := state.lexicalActivations.size
@@ -4863,15 +4885,14 @@ def enterAlgorithmBody (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM Ev
   if !ctx.enteringInvocation && a.params.isEmpty && a.props.all (fun p => p.exposure.isExported) then
     pure (ctx.push a)
   else
-    let id <- recordParameterActivation a.params ctx env
+    let identity := bodyBindingContext a ctx (<- get)
+    let id <- recordParameterActivation a.params { ctx with bindingContext := identity } env
     pure { ctx.push a with headScope := some (a.asScopeCtx.withActivation id) }
 
 /-- The body entry of a PROPERTY-STYLE demand (CACHE-OWNER-D1, owner decision October 23 2026):
-    exactly `enterAlgorithmBody`, except that an activation it records retains `bindingContext` —
-    the context of the declaring activation the read resolved (`EvalBody.evalPropertyDemandCounted`)
-    — instead of the consumer's. The returned context keeps the consumer's own binding context,
-    so nothing but the owner's recorded identity changes: its need tier, values, call stack and
-    head scope are `enterAlgorithmBody`'s (`enterPropertyOwnerBody_own_context`). An explicit call
+    pass the declaring identity to the unmarked entry, including when a collector
+    required a fresh need tier. The returned context keeps the consumer's own binding
+    context, need tier and values (`PropertyOwnerContext.enterPropertyOwnerBody_run`). An explicit call
     never enters through here; it binds a fresh context (`EvalCtx.bindParameters`). C#:
     `Evaluator.EnterAlgorithmBody` with an inherited binding identity. -/
 def enterPropertyOwnerBody (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (bindingContext : Nat) : EvalM EvalCtx := do
@@ -7018,19 +7039,6 @@ def zeroArgPropertyCacheKey
     valEnv := if bindingContextFree || ownerBindingContext.isSome then none else some (reprStr env),
     bindingContext := propertyKeyBindingContext bindingContextFree ownerBindingContext ctx ownerInvocation
   }
-
-/-- The binding context of the nearest ACTIVATED level of a declaring chain: the context its
-    owner was entered in, independent of the consumer. A property-style read of a parameterless or
-    collecting-only owner enters its body in this context (CACHE-OWNER-D1, COLLECT-CACHE-1,
-    `EvalBody.evalPropertyDemandCounted`);
-    an explicit call binds a fresh one. TOTAL (CACHE-OWNER-D1, October 2026; formerly `partial`):
-    structural over the finite parent chain, with the former body as its equation. -/
-def propertyOwnerBindingContext : Option ScopeCtx → EvalState → Option Nat
-  | none, _ => none
-  | some (.mk parent _ _ _ _ _ activation _), state =>
-      match activation.bind (fun id => state.lexicalActivations[id]?) with
-      | some found => some found.bindingContext
-      | none => propertyOwnerBindingContext parent state
 
 /-- The owning invocation of a scope level and the chain above it (`propertyOwnerInvocation`, below,
     states the rule), read from the ACTIVATION ARRAY alone: no other component of the state takes

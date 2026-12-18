@@ -674,8 +674,9 @@ theorem enterAlgorithmBody_minted (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
   · refine ⟨w.mint (ScopeCtx.activationChain a.parent), w.le_mint _, ?_, Or.inr rfl, fun ctx' h => ?_⟩
     · show w.bound + 1 = (s.lexicalActivations.push _).size
       simp [hb]
-    · have hrun := OwnerContextStability.recordParameterActivation_run a.params ctx env s
-      simp only [EvalM.bind_runState, hrun] at h
+    · have hrun := OwnerContextStability.recordParameterActivation_run a.params
+        { ctx with bindingContext := bodyBindingContext a ctx s } env s
+      simp only [EvalM.bind_runState, EvaluatorCacheLaws.get_runState, hrun] at h
       cases h
       refine ⟨(push_minted (ha.mono (w.le_mint _)) (hc.mono (w.le_mint _))).1, ?_⟩
       show MScope _ (a.asScopeCtx.withActivation s.lexicalActivations.size)

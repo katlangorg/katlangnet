@@ -670,5 +670,125 @@
     "expectedRaw": "S[S[1, 200], 3]",
     "expectedEmittedCount": 2,
     "explanation": "The call of `Use` owns `B`. The row reuses the 1 already read through `f.Helper`. The fresh call of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-collecting-read-member",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f, f.H\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)\n2"
+      }
+    ],
+    "expectedRaw": "S[S[1, 1], 2]",
+    "expectedEmittedCount": 2,
+    "expectedCachePublications": {
+      "Coll": 1,
+      "H": 1
+    },
+    "explanation": "A bare `Coll` binds `xs` to `[]`. The block reads `H` in its output and `f.H` reuses that value."
+  },
+  {
+    "id": "cache-collecting-member-read",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f.H, f\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)\n2"
+      }
+    ],
+    "expectedRaw": "S[S[1, 1], 2]",
+    "expectedEmittedCount": 2,
+    "expectedCachePublications": {
+      "Coll": 1,
+      "H": 1
+    },
+    "explanation": "The structural read of `H` publishes first. The block output reuses that entry."
+  },
+  {
+    "id": "cache-collecting-member-call",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f, f.H(), f.H\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 2, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[1, 2, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The explicit `H()` takes tick 2 and leaves the first value of `H` in place."
+  },
+  {
+    "id": "cache-collecting-owner-reads",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f, f.H\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl, Coll, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)\n(1, 1)\n2"
+      }
+    ],
+    "expectedRaw": "S[S[1, 1], S[1, 1], 2]",
+    "expectedEmittedCount": 3,
+    "explanation": "Both bare reads of `Coll` use the same output."
+  },
+  {
+    "id": "cache-collecting-empty-calls",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f, f.H\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl(), Coll(), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)\n(2, 2)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[1, 1], S[2, 2], 3]",
+    "expectedEmittedCount": 3,
+    "explanation": "Each explicit call binds an empty list and has its own `H`."
+  },
+  {
+    "id": "cache-collecting-equal-calls",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f, f.H\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl(7, 8), Coll(7, 8), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(3, 3)\n(4, 4)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[3, 3], S[4, 4], 3]",
+    "expectedEmittedCount": 3,
+    "explanation": "Equal arguments give the same count of two. Each call evaluates its own `H` once."
+  },
+  {
+    "id": "cache-collecting-unused-block",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = if(false, f, 42)\n    V({\n        public H = count(xs) + tick()\n        H + 0\n    })\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "42\n1"
+      }
+    ],
+    "expectedRaw": "S[42, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "An unused block never reads `H`, leaving tick 1 for the last row."
+  },
+  {
+    "id": "cache-collecting-computed-output",
+    "category": "access-boundaries",
+    "source": "Coll(*xs) = {\n    V(f) = f.H, f\n    V({\n        public H = count(xs) + tick()\n        H + 10\n    })\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 11)\n2"
+      }
+    ],
+    "expectedRaw": "S[S[1, 11], 2]",
+    "expectedEmittedCount": 2,
+    "explanation": "The output still adds ten to the value already read through `f.H`."
   }
 ]

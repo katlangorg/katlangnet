@@ -93,7 +93,8 @@ theorem invoked_entry_records (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s 
       ∧ (enteredActivation a ctx env).bindingContext = ctx.bindingContext := by
   refine ⟨?_, h, rfl⟩
   rw [enter_run]
-  simp only [enteredCtx, enteredState, entryRecords_of_invocation a h, ite_true]
+  simp only [enteredCtx, enteredState, entryRecords_of_invocation a h, ite_true,
+    bodyActivation, enteredActivation, bodyBindingContext, h, Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false]
 
 /-- An entry without the mark never records an invoked activation. -/
 theorem unmarked_entry_never_invokes (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -258,7 +259,7 @@ theorem invoked_entry_owns_its_scope (a : Algorithm) (ctx : EvalCtx) (env : ValE
     InvocationSearchValid (some (enteredScope a s)) (enteredState a ctx env s) ∧
     propertyOwnerInvocation (some (enteredScope a s)) (enteredState a ctx env s) = some ctx.bindingContext := by
   have hrecord := entered_record a ctx env s (entryRecords_of_invocation a h)
-  have hown : (enteredActivation a ctx env).ownsInvocation = true := h
+  have hown : (bodyActivation a ctx env s).ownsInvocation = true := h
   constructor
   · show InvocationSearchValid (some (a.asScopeCtx.withActivation s.lexicalActivations.size)) _
     cases hscope : a.asScopeCtx with
@@ -269,7 +270,8 @@ theorem invoked_entry_owns_its_scope (a : Algorithm) (ctx : EvalCtx) (env : ValE
     cases hscope : a.asScopeCtx with
     | mk parent params opens props output branches activation decl =>
       simp only [ScopeCtx.withActivation]
-      exact ownerInvocation_invoked parent params opens props output branches _ decl _ _ hrecord hown
+      simpa [bodyActivation, enteredActivation, bodyBindingContext, h] using
+        ownerInvocation_invoked parent params opens props output branches _ decl _ _ hrecord hown
 
 /-- **A read-owned level owns nothing.** After a read-owned entry of `a`, the recording entry's
     level and the unactivated level a structural `B.V` or an opened `V` rebuilds over the SAME

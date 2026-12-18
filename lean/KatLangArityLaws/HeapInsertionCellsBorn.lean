@@ -1816,8 +1816,9 @@ theorem enter_bnd {a : Algorithm} {ctx : EvalCtx} {env : ValEnv} {s u : EvalStat
   split at hrun
   · cases hrun
     exact push_bnd ha hc
-  · have hrec := OwnerContextStability.recordParameterActivation_run a.params ctx env s
-    simp only [EvalM.bind_runState, hrec] at hrun
+  · have hrec := OwnerContextStability.recordParameterActivation_run a.params
+        { ctx with bindingContext := bodyBindingContext a ctx s } env s
+    simp only [EvalM.bind_runState, EvaluatorCacheLaws.get_runState, hrec] at hrun
     cases hrun
     have hle : s.lexicalActivations.size ≤ s.lexicalActivations.size + 1 := Nat.le_succ _
     show BCtx (s.lexicalActivations.push _).size _

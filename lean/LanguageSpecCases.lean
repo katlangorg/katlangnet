@@ -14,14 +14,14 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1021
+- specification surface cases: 1029
 - excluded parse-level cases (Lean has no surface parser): 188
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 809
+- Lean-guarded cases: 817
 - probe observations (checked by surface runners): 1882
-- cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
-  (10 with entries, 3 with an empty cache; 2 of them fail);
-  the other 796 programs have no cache observation, which is not an empty cache;
+- cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
+  (12 with entries, 3 with an empty cache; 2 of them fail);
+  the other 802 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3588,6 +3588,52 @@ def case_cache_named_carrier_owner_member_call : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Use" (alg ["k"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["k"]) (.alias none [] [{ (publicLocalProp "Helper" (.localCapturedAncestorParams ["k"]) (alg [] [] [] [(.binary .add (.binary .mul (.param "k") (.num 0)) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("k", some 1)] }] ((.dotCall (.call (.resolve "Mk") [.resolve "Helper"]) "Algorithm" none)) none false)) with requiredOwnerDepths := some [("k", some 0)] }, privateProp "Both" (alg ["f"] [] [] [(.dotCall (.param "f") "Helper" none), (.call (.param "f") [])])] [(.call (.resolve "Both") [.resolve "B"])])] [(.call (.resolve "Use") [.num 5]), (.call (.resolve "tick") [])])
 #guard obs case_cache_named_carrier_owner_member_call == "ok raw=S[S[1, 200], 3] n=2"
 
+-- cache-collecting-read-member [access-boundaries]: Coll(*xs) = { \n     V(f) = f, f.H \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll, tick()
+def case_cache_collecting_read_member : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [.resolve "Coll", (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_read_member == "ok raw=S[S[1, 1], 2] n=2"
+
+#guard cacheEntries case_cache_collecting_read_member "Coll" == some 1
+#guard cacheEntries case_cache_collecting_read_member "H" == some 1
+#guard cacheTotal case_cache_collecting_read_member == some 2
+-- cache-collecting-member-read [access-boundaries]: Coll(*xs) = { \n     V(f) = f.H, f \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll, tick()
+def case_cache_collecting_member_read : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [(.dotCall (.param "f") "H" none), .param "f"])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [.resolve "Coll", (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_member_read == "ok raw=S[S[1, 1], 2] n=2"
+
+#guard cacheEntries case_cache_collecting_member_read "Coll" == some 1
+#guard cacheEntries case_cache_collecting_member_read "H" == some 1
+#guard cacheTotal case_cache_collecting_member_read == some 2
+-- cache-collecting-member-call [access-boundaries]: Coll(*xs) = { \n     V(f) = f, f.H(), f.H \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll, tick()
+def case_cache_collecting_member_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" (some [])), (.dotCall (.param "f") "H" none)])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [.resolve "Coll", (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_member_call == "ok raw=S[S[1, 2, 1], 3] n=2"
+
+-- cache-collecting-owner-reads [access-boundaries]: Coll(*xs) = { \n     V(f) = f, f.H \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll, Coll, tick()
+def case_cache_collecting_owner_reads : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [.resolve "Coll", .resolve "Coll", (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_owner_reads == "ok raw=S[S[1, 1], S[1, 1], 2] n=3"
+
+-- cache-collecting-empty-calls [access-boundaries]: Coll(*xs) = { \n     V(f) = f, f.H \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll(), Coll(), tick()
+def case_cache_collecting_empty_calls : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [(.call (.resolve "Coll") []), (.call (.resolve "Coll") []), (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_empty_calls == "ok raw=S[S[1, 1], S[2, 2], 3] n=3"
+
+-- cache-collecting-equal-calls [access-boundaries]: Coll(*xs) = { \n     V(f) = f, f.H \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll(7, 8), Coll(7, 8), tick()
+def case_cache_collecting_equal_calls : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [(.call (.resolve "Coll") [.num 7, .num 8]), (.call (.resolve "Coll") [.num 7, .num 8]), (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_equal_calls == "ok raw=S[S[3, 3], S[4, 4], 3] n=3"
+
+-- cache-collecting-unused-block [access-boundaries]: Coll(*xs) = { \n     V(f) = if(false, f, 42) \n     V({ \n         public H = count(xs) + tick() \n         H + 0 \n     }) \n } \n Coll, tick()
+def case_cache_collecting_unused_block : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [(.call (.resolve "if") [.boolLiteral false, .param "f", .num 42])])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 0))]))])])] [.resolve "Coll", (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_unused_block == "ok raw=S[42, 1] n=2"
+
+-- cache-collecting-computed-output [access-boundaries]: Coll(*xs) = { \n     V(f) = f.H, f \n     V({ \n         public H = count(xs) + tick() \n         H + 10 \n     }) \n } \n Coll, tick()
+def case_cache_collecting_computed_output : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg ["f"] [] [] [(.dotCall (.param "f") "H" none), .param "f"])] [(.call (.resolve "V") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.binary .add (.resolve "H") (.num 10))]))])])] [.resolve "Coll", (.call (.resolve "tick") [])])
+#guard obs case_cache_collecting_computed_output == "ok raw=S[S[1, 11], 2] n=2"
+
 -- hunt-need-spread-formed-before-ordinary-cells [variadic-calls]: F(*xs) = xs \n F(tick(), (tick(), tick())*)
 def case_hunt_need_spread_formed_before_ordinary_cells : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "F") [(.call (.resolve "tick") []), (.sequenceSpread (.capture [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]))])])
@@ -4399,7 +4445,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 809 canonical Lean-guarded specification cases.
+-- 817 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -5059,6 +5105,14 @@ def specCaseIds : List String := [
   "cache-named-carrier-owner-call-member",
   "cache-named-carrier-owner-member-read",
   "cache-named-carrier-owner-member-call",
+  "cache-collecting-read-member",
+  "cache-collecting-member-read",
+  "cache-collecting-member-call",
+  "cache-collecting-owner-reads",
+  "cache-collecting-empty-calls",
+  "cache-collecting-equal-calls",
+  "cache-collecting-unused-block",
+  "cache-collecting-computed-output",
   "hunt-need-spread-formed-before-ordinary-cells",
   "hunt-need-collector-selection-demands-one-cell-once",
   "hunt-need-repeated-name-value-contribution-anchors",
@@ -5217,7 +5271,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 809
+#guard specCaseIds.length == 817
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -5234,11 +5288,13 @@ def cachePilotCaseIds : List String := [
   "if-spread-builds-values-before-branch-selection",
   "runtime-alias-map-callback-projects-when-applied",
   "runtime-alias-forwarded-callable-projects-when-called",
+  "cache-collecting-read-member",
+  "cache-collecting-member-read",
   "algorithm-route-argument-count-permits-binding-reuse",
   "algorithm-route-value-use-reuses-the-binding",
   "algorithm-route-dot-form-reuses-the-binding",
   "exported-property-reads-through-callable-of-its-own-call"
 ]
-#guard cachePilotCaseIds.length == 13
+#guard cachePilotCaseIds.length == 15
 
 end LanguageSpecCases

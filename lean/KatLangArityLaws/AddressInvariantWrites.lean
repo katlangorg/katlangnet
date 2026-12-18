@@ -317,9 +317,10 @@ theorem enterAlgorithmBody_spec {P : Array NeedCell → Prop} {a : Algorithm} {c
   unfold enterAlgorithmBody
   split
   · exact SoundI.pure _ (fun h ph => (hreq h ph).1) hp
-  · refine SoundI.bind (record_spec hreq) (fun _ _ _ _ _ => trivial) ?_ hp
-    intro id
-    exact SoundI.pure _ (fun h ph => (hreq h ph.1).1)
+  · intro s vs ps
+    have hr := record_spec (names := a.params)
+      (ctx := { ctx with bindingContext := bodyBindingContext a ctx s }) hreq hp s vs ps
+    exact ⟨hr.1, hr.2.1, fun _ h => by cases h; exact (hreq _ ps).1⟩
 
 theorem enterPropertyOwnerBody_spec {P : Array NeedCell → Prop} {a : Algorithm} {ctx : EvalCtx}
     {env : ValEnv} {bc : Nat} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env) :

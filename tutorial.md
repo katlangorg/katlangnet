@@ -1980,7 +1980,7 @@ Collect([1, 2])
 
 [Open in Playground](https://katlang.org/#1/_Uon847Hf50)
 
-Collected arguments are not evaluated when the call starts. `count`, `first`, `last`, `take`, and selection on the collecting parameter evaluate only the items they read, while using it as a whole list, for example returning it or passing it to `map`, evaluates every item. An algorithm that can be called without arguments, like `Collect`, can also be read by its name alone: `Collect` is the value of `Collect()`, worked out once and reused, as for a property.
+Collected arguments are not evaluated when the call starts. `count`, `first`, `last`, `take`, and selection on the collecting parameter evaluate only the items they read, while using it as a whole list, for example returning it or passing it to `map`, evaluates every item. An algorithm that can be called without arguments, like `Collect`, can also be read by its name alone: a bare `Collect` binds the empty list and reuses the result on later reads. Each explicit `Collect()` runs afresh.
 
 ### Passing Items with `*`
 
@@ -3117,6 +3117,8 @@ M([], Bad)
 `C([1, 2, 3])` is exactly `count([1, 2, 3])`. `I` keeps the rule of `if` that only the chosen branch is computed, and `M` keeps the rule of `map` that the callback runs only for the elements it is given, so `M([], Bad)` never calls `Bad`. An alias also shares its algorithm's members, so with `P = Physics`, `P.G` is `Physics.G`. Used alone, an alias gives the same value as the name it stands for, worked out once and shared by both names.
 
 With `T = tick()` and `Call0(f) = f()`, the program `Call0({T}), T` shows `1` twice. The block `{T}` keeps its own members and forwards the [explicit call](#properties) `f()` to `T`. This first call stores `1` for the later read of `T`. Giving the block a name makes no difference to that call. With `B = {T}`, `Call0(B), T` also shows `1` twice. A block such as `{T + 10}` reads `T` and calculates its own result, so `Call0({T + 10}), T` shows `11` and then `1`.
+
+If you pass a block as `f` and its output reads its own property `H`, then `f` and `f.H` share the value of `H` whichever you read first. This also holds inside a bare read of an algorithm with a collecting parameter. Use `f.H()` to calculate `H` again.
 
 Suppose a block inside `Use(k)` has a public property `Helper` that uses `k`, and its last row is `Mk(Helper).Algorithm`. If you pass the block as `f`, that row and `f.Helper` share one value of `Helper` in this call of `Use`, whichever reads it first. This works whether you name the block or pass it directly. Calling `Use` again gives it a new `Helper`. Each `f()` calls the selected algorithm afresh.
 
