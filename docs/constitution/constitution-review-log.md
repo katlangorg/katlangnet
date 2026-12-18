@@ -3351,3 +3351,11 @@ The owner accepted Option B for [Q-66](open-questions.md#q-66) within the limits
 [Run 50160020258](https://github.com/katlangorg/katlangnet/actions/runs/50160020258) passed on proof revision `06033623f4`. Its workflow runs the .NET fast tier and all seven Lean targets, including the new proofs and guards under `KatLangArityLaws`. The only intervening commit, `b74310fa`, changed C# tests, test infrastructure, the fuzz harness and its README. [Run 50196838580](https://github.com/katlangorg/katlangnet/actions/runs/50196838580) passed there too. A separate local audit of 24 theorems found no axioms beyond `propext`, `Quot.sound` and `Classical.choice`.
 
 Of 84 IDs, the resolved count rose from 80 to 81 and the open count fell from 3 to 2 (Q-70 and Q-76). One remains superseded and none partially resolved. PV and X classifications are unchanged.
+
+## Stale calls in sibling cycles — Q-76 superseded by owner confirmation of 2026-12-17, recorded 2026-12-18
+
+The owner confirmed the 2026-11-06 audit finding and marked [Q-76](open-questions.md#can-wait) **SUPERSEDED** without choosing any of its alternatives. Under [PAR-08](constitution.md#law-par-08), joint signature selection precedes rewriting, so a generated call cannot retain a provisional signature.
+
+In the [RES-10 example](constitution.md#law-res-10), the helper owns the read of `B`, so `A` and `B` form no inference cycle. The [regression test](../../dotnet/tests/KatLang.Tests/SiblingDependencyCycleTests.cs#L119) checks `C(z, y, p)` in all 24 declaration orders and a result of `34` with one `trace(34)` on each of six routes. This review read the test without running it.
+
+Of 84 IDs, 81 remain resolved and none partially resolved. Superseded IDs rose from 1 (Q-43) to 2 (Q-43 and Q-76). Open IDs fell from 2 (Q-70 and Q-76) to 1 (Q-70). PV and X classifications are unchanged.
