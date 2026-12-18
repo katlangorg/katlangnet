@@ -203,6 +203,33 @@ public class RuntimeCallableAliasMechanismTests
         GC.KeepAlive(secondCall);
     }
 
+    // Test the retained row separately from its key, including a named carrier with exported exposure.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PropertyExposure.Exported)]
+    [InlineData(PropertyExposure.LocalOnlyCapturedAncestorParameters)]
+    public void CallOwnedCarrier_SuspendsInTheDeclaringContext(PropertyExposure? exposure)
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        var carrier = new Algorithm.Alias(null, [],
+            [new Property("Helper", LevelOwner, Exposure: PropertyExposure.LocalOnlyCapturedAncestorParameters)],
+            Link("R")) { IsReference = false };
+        var owner = OwnedLevel(ctx, exposure is { } kind ? [new Property("B", carrier, Exposure: kind)] : [], invoked: true);
+        var reader = AnotherReader(ctx);
+        var cell = Evaluator.AliasBindingCell(Wired(carrier, owner), reader);
+        var row = Assert.IsType<Evaluator.LinkSuspension>(cell.Suspension);
+        var identity = owner.Activation!.ValueEnvironmentIdentity;
+        Assert.NotSame(reader.NeedEnv, identity);
+        Assert.Same(identity, Evaluator.BindingContextIdentity(row.Caller, row.Values));
+        Assert.Same(identity, row.Caller.HeadScope!.Activation!.ValueEnvironmentIdentity);
+        Assert.False(row.Caller.HeadScope.Activation.OwnsInvocation);
+        Assert.Same(owner, row.Caller.HeadScope.Parent);
+        Assert.Empty(row.Caller.NeedEnv);
+        Assert.Empty(row.Values);
+        Assert.False(cell.HasCompletedValue);
+        Assert.Equal(0, cell.ProjectionComputations);
+    }
+
     /// <summary>
     /// A property-less transparent reference keeps the declaring binding context, even when a host
     /// marks it as a module. On an unactivated chain each reader's context gets its own cell.

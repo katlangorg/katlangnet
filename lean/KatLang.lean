@@ -2909,7 +2909,7 @@ namespace EvalCtx
       activation, and a member through the one accessibility check. Its callers are the exported
       branch of `EvalBody.evalZeroArgPropertyAccessCounted` (a property-style read's calculation, a
       re-entrant calculation and a qualifying zero-supply invocation) and the row of a binding cell
-      that is keyed as an exported one (`aliasCellIsExported`, `enterAliasCellRow`).
+      keyed as exported unless a call owns the structural carrier (`enterAliasCellRow`).
       C#: `Evaluator.EnterExportedCalculation`. -/
   def enterExportedCalculation (ctx : EvalCtx) : EvalM EvalCtx :=
     bindParameters [] { ctx with needEnv := [] }
@@ -8082,8 +8082,8 @@ def Algorithm.isForwardingCarrier : Algorithm → Bool
   | .alias _ _ _ _ _ reference => !reference
   | _ => false
 
-/-- Whether the alias's binding cell is an EXPORTED one: keyed by the owning invocation of its
-    declaring chain, the run where there is none, and its row started as an exported calculation.
+/-- Whether the alias's binding cell is KEYED as exported: by the owning invocation of its
+    declaring chain, the run where there is none. Row entry is a separate decision (`enterAliasCellRow`).
     * An alias that is a property of its declaring scope is judged by its own property's exposure
       (the front end's classification of its row, an INPUT here exactly as it is for the property
       cache).
@@ -8167,18 +8167,24 @@ def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Opt
 def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
   (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
-/-- The context a binding cell's row is supplied in, the alias entered as its head; `state` is the
-    state the use starts from, which decides the key too. The row of an exported cell
-    (`aliasCellIsExported`) is an exported calculation: it starts in
-    `EvalCtx.enterExportedCalculation` (no inherited need cell, a fresh binding context; owner
-    decision 2026-12-12, option B with B1 (ii)), so nothing of it depends on which use came first;
-    every other row starts in the using context. A run-owned carrier (inline or module root) enters as a
-    property-style read enters an exported property's body (`EvalBody.evalPropertyDemandCounted`,
-    CACHE-OWNER-D1): an activation recorded for its own declarations keeps the binding context of its
-    declaring chain, so the row and a later member read share one entry, whichever comes first (owner
-    decision 2026-12-17). C#: `Evaluator.EnterAliasCellRow`. -/
+/-- A call-owned carrier, named or inline, uses the declaring binding context that a structural
+    read of its members finds on the parent chain (FWD-04, Option B, 2026-12-18). A property-style
+    activation on that chain can inherit the identity without itself owning a call. -/
+def callOwnedCarrierContext? (wired : Algorithm) (state : EvalState) : Option Nat :=
+  if wired.isForwardingCarrier && (propertyOwnerInvocation wired.parent state).isSome then
+    propertyOwnerBindingContext wired.parent state
+  else none
+
+/-- Supply a newly recorded row under the wired alias head. A call-owned carrier takes no reader
+    bindings. Its own activation, if needed, records the declaring identity without starting a call.
+    Captures still resolve through the wired parent activations. Other exported cells start an
+    exported calculation. A run-owned inline or module root carrier inherits its declaring identity
+    for member reads as in CACHE-OWNER-D1. Remaining rows keep the using context.
+    C#: `Evaluator.EnterAliasCellRow`. -/
 def enterAliasCellRow (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : EvalM EvalCtx := do
-  if aliasCellIsExported wired state then
+  if let some owner := callOwnedCarrierContext? wired state then
+    enterAlgorithmBody wired { ctx with needEnv := [], bindingContext := owner, enteringInvocation := false } []
+  else if aliasCellIsExported wired state then
     let rowCtx ← ctx.enterExportedCalculation
     match aliasOwnProperty? wired with
     | some _ => enterAlgorithmBody wired rowCtx []

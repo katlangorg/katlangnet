@@ -1839,6 +1839,8 @@ theorem enterAliasCellRow_bnd {wired : Algorithm} {ctx : EvalCtx} {state s u : E
     (hrun : (enterAliasCellRow wired ctx state).runState s = (.ok c, u)) : BCtx u.lexicalActivations.size c := by
   unfold enterAliasCellRow at hrun
   split at hrun
+  · exact enter_bnd ha (by exact hc) hrun
+  split at hrun
   · let rowCtx : EvalCtx := { ctx with needEnv := [], bindingContext := s.nextBindingContext }
     let rowState : EvalState := { s with nextBindingContext := s.nextBindingContext + 1 }
     have hrow : (ctx.enterExportedCalculation).runState s = (.ok rowCtx, rowState) := rfl

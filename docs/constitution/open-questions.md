@@ -1,5 +1,7 @@
 # KatLang constitution — potential semantic-law violations, contradictions, and open questions
 
+> **Call-owned forwarding carriers, 2026-12-18.** [Option B](decision-lineages.md#call-owned-forwarding-carriers--2026-12-18-option-b) gives a named or inline carrier's row the declaring invocation's binding context ([FWD-04](constitution.md#law-fwd-04), [PROP-08](constitution.md#law-prop-08)). The [review log](constitution-review-log.md#call-owned-forwarding-carriers--2026-12-18) records the change in helper effects and the unchanged freshness of target calls. No numbered question changed.
+
 > **Loaded module root receivers, 2026-12-18.** [Option C](decision-lineages.md#loaded-module-root-receivers--2026-12-18-option-c) gives a runtime-target root carrier one lazy cell per module declaration per run ([FWD-04](constitution.md#law-fwd-04)). The [review log](constitution-review-log.md#loaded-module-root-receivers--2026-12-18) records the effects on existing programs. This decision is separate from the one for supplied transparent references. No numbered question changed.
 
 > **Supplied transparent references, 2026-12-18.** [Option C](decision-lineages.md#supplied-transparent-references--2026-12-18-option-c) keeps the projected target's publication origin through parameter forwarding ([FWD-04](constitution.md#law-fwd-04)). The [review log](constitution-review-log.md#supplied-transparent-references--2026-12-18) records the correction to the host case from the inline-carrier scope check. No numbered question or inventory total changed.

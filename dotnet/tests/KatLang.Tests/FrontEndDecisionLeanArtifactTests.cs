@@ -758,8 +758,9 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // `cache-inline-carrier-of-computed-reference-evaluates-it-once`, and 85 with the eight `Capture(meta c)` cases of the
     // inline carrier's binding cell (FWD-04, owner decision of 2026-12-17, option (a)): the six
     // `cache-inline-carrier-*-shares-one-receiver` and `cache-inline-carrier-each-occurrence-has-its-own-receiver` programs
-    // and the two `cache-inline-carrier-*-belongs-to-the-call` programs.
-    private const int ExpectedCorpusMetaBinderGroups = 85;
+    // and the two `cache-inline-carrier-*-belongs-to-the-call` programs. The eight `cache-*-carrier-owner-*`
+    // cases (FWD-04, Option B, 2026-12-18) each bind one more `Capture(meta c)` group.
+    private const int ExpectedCorpusMetaBinderGroups = 93;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

@@ -201,12 +201,20 @@ public static partial class Evaluator
     /// <c>EvalCtx.bindParameters</c> allocates a fresh context at every boundary). Only a context below
     /// no boundary — the root, a host entry, a planned loop's shadowed step context — falls back to its
     /// value environment's identity, which a planned loop advances per iteration. A layered tier is
-    /// recognized before its <c>Count</c> is read, which would build its flat list.
+    /// recognized before its <c>Count</c> is read, which would build its flat list. A call-owned
+    /// carrier's empty tier carries the identity of its declaring binding (<see cref="EnterAliasCellRow"/>).
     /// </summary>
     internal static object BindingContextIdentity(in EvalCtx ctx, ValEnv valEnv)
-        => ctx.NeedEnv is LayeredBoundNeedEnv || ctx.NeedEnv.Count != 0 || ctx.NeedEnv is BoundNeedEnv
-            ? ctx.NeedEnv
-            : ValueEnvironmentCacheIdentity(valEnv);
+    {
+        if (ctx.NeedEnv is LayeredBoundNeedEnv || ctx.NeedEnv.Count != 0)
+            return ctx.NeedEnv;
+        return ctx.NeedEnv switch
+        {
+            CarrierRowNeeds row => row.BindingIdentity,
+            BoundNeedEnv => ctx.NeedEnv,
+            _ => ValueEnvironmentCacheIdentity(valEnv),
+        };
+    }
 
     /// <summary>Value environment: maps parameter names to results. Lean: ValEnv.lookup (Option).</summary>
     private static Result? LookupVal(ValEnv env, string name)
@@ -4966,8 +4974,8 @@ public static partial class Evaluator
     /// the value environment every calculation of an <see cref="PropertyExposure.Exported"/> binding runs in —
     /// the read's miss and re-entrant calculation (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>), the
     /// qualifying zero-supply invocation (CACHE-PUB-1), their async twins, and the row of a runtime alias's
-    /// exported binding cell (<see cref="AliasCellIsExported"/>: an exported alias's, a module root carrier's
-    /// or an inline carrier's that no actual call owns). It INHERITS NOTHING FROM ITS READER. The need tier
+    /// exported binding cell unless a call owns the structural carrier (<see cref="EnterAliasCellRow"/>).
+    /// It INHERITS NOTHING FROM ITS READER. The need tier
     /// is a freshly minted EMPTY tier (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no
     /// name — a binding boundary that binds nothing, whose tier IS a fresh binding-context identity,
     /// <see cref="BindingContextIdentity"/>), and the empty value environment shares that identity

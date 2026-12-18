@@ -3463,3 +3463,20 @@ The module contains `Capture(meta c) = c`, `Only(*xs) = tick() * 100`, `Mk(n) = 
 The last two rows change results even where the engines agreed. In the mixed case the caller has its own `Capture`, `Only` and `Mk` as above and `Mk3(v) = if(v > 0, Capture(Only(v)), 0)`. One receiver and two fresh module target calls take ticks 1 through 3. The caller's own target takes tick 4. In a separate program with two loads of one canonical URL, `A, B, tick()` must give `(200, 200, 3)`.
 
 [ModuleUnits](../../lean/CoreTests/ModuleUnits.lean) and [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) cover the effect counts and results. [ModuleIdentityTests](../../dotnet/tests/KatLang.Tests/ModuleIdentityTests.cs) separates receiver and target logs and checks distinct URLs, deferred holders and carriers inside a called member. [RuntimeAliasGuards](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) checks retained failure. [RuntimeAlias](../../lean/KatLangArityLaws/RuntimeAlias.lean) proves cell reuse for the marked declaration at the prelude. The [ledger](../design/formal-correspondence-ledger.md) records the proof boundary in E-20.
+
+## Call-owned forwarding carriers — 2026-12-18
+
+The owner selected Option B for [FWD-04](constitution.md#law-fwd-04), [PROP-08](constitution.md#law-prop-08) and [PROP-06](constitution.md#law-prop-06). This decision changes both engines. The earlier “Found and unchanged” observations describe their original revision. The law identifiers, headings, status notes and index remain unchanged.
+
+With `Capture(meta c) = c`, `Only(*xs) = tick() * 100` and `Mk(n) = if(n > 0, Capture(Only(n)), 0)`, let `Use(k)` declare `Both(f)` and pass it the block `{ public Helper = k * 0 + tick() ⏎ Mk(Helper).Algorithm }`, directly or through a local name `B`. Each row is a separate `Use(5), tick()` program. The earlier column comes from the reported triage at `6d886aeb`. The required outcomes apply to both spellings in both engines.
+
+| Body of `Both(f)` | Earlier | Required |
+| --- | --- | --- |
+| `f, f.Helper` | `((200, 1), 3)` | `((200, 1), 3)` |
+| `f(), f.Helper` | `((200, 3), 4)` | `((200, 1), 3)` |
+| `f.Helper, f` | `((1, 200), 3)` | `((1, 200), 3)` |
+| `f.Helper, f()` | `((1, 300), 4)` | `((1, 200), 3)` |
+
+One carrier cell already served each case. Invocation through `f` could start the row with the consumer's binding identity, while the structural read reached the identity of `Use`. Both reads now use the declaring identity. The helper takes tick 1 and the target tick 2. Programs that relied on the extra helper evaluation can observe fewer effects and different values, including a different selected target. To request another calculation, call the helper explicitly. Calling the forwarded target again reruns that target.
+
+The [canonical cases](../../conformance/features/property-cache.json) cover every row and spelling. [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) and [RuntimeAliasGuards](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) check effects, fresh calls, nested and recursive owners, shadowing, lazy demand and failure reuse. [RuntimeAlias](../../lean/KatLangArityLaws/RuntimeAlias.lean) states the row entry law separately from the cell key. See [ledger E-20](../design/formal-correspondence-ledger.md).

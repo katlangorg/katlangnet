@@ -974,6 +974,8 @@ theorem enterAliasCellRow_msound {w : MintWorld} {a : Algorithm} {ctx : EvalCtx}
     MSound w (enterAliasCellRow a ctx state) (fun w' ctx' => MCtx w' ctx') := by
   unfold enterAliasCellRow
   split
+  · exact enterAlgorithmBody_msound [] ha (by exact hc)
+  split
   · refine MSound.bind (Q := fun w' ctx' => MCtx w' ctx') (fun s vs => ⟨w, .refl _, ⟨vs.bound, vs.cells⟩,
       fun entered h => ?_⟩) (fun w' rowCtx hle hrow => ?_)
     · cases h

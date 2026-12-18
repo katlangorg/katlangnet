@@ -13,7 +13,8 @@ namespace KatLang.Tests;
 ///   <item>Where no actual call owns that place, the RUN owns one cell per written occurrence, as FWD-04 gives an
 ///   exported alias. Every use shares every receiver demand, whoever reads it and whichever use comes first, and the
 ///   row starts with nothing inherited from its first reader (PROP-08).</item>
-///   <item>Where an actual call owns the place, the cell is that call's, as before the decision.</item>
+///   <item>Where a call owns the place, the row and structural member reads share that call's bindings
+///   for both named and inline carriers (FWD-04, Option B, 2026-12-18).</item>
 ///   <item>A loaded module's root has one cell per module declaration per run (FWD-04, 2026-12-18).
 ///   See <see cref="ModuleIdentityTests"/> for canonical URLs and different readers.</item>
 /// </list>
@@ -218,24 +219,65 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>
-    /// WHERE AN ACTUAL CALL OWNS THE PLACE, THE DECISION CHANGES NOTHING. The row still starts in the context of the cell's
-    /// first reader: after a call first, <c>f.Helper</c> evaluates <c>Helper</c> again. The named carrier does the same.
-    /// </summary>
+    private static string PassCarrier(bool named, string carrier) =>
+        named ? $"B = {carrier}\nBoth(B)" : $"Both({carrier})";
+
+    // The final tick counts both Helper and Only. Each use order starts a separate run.
     [Theory]
     [InlineData("f, f.Helper", "S[S[200, 1], 3]")]
-    [InlineData("f(), f.Helper", "S[S[200, 3], 4]")]
+    [InlineData("f(), f.Helper", "S[S[200, 1], 3]")]
     [InlineData("f.Helper, f", "S[S[1, 200], 3]")]
-    public async Task ACallOwnedCarriersRow_StartsInItsReadersContext_AsBefore(string uses, string expected)
+    [InlineData("f.Helper, f()", "S[S[1, 200], 3]")]
+    [InlineData("f(), f.Helper, f(), f, f.Helper", "S[S[200, 1, 300, 200, 1], 4]")]
+    public async Task CallOwnedRowAndMember_ShareTheDeclaringEntry(string uses, string expected)
     {
         const string carrier = "{ public Helper = k * 0 + tick()\nMk(Helper).Algorithm }";
-        foreach (var form in new[] { "Both(" + carrier + ")", "B = " + carrier + "\nBoth(B)" })
+        foreach (var named in new[] { false, true })
         {
-            var outcome = await OnEveryRouteAsync(
-                QuietReceiver + "Use(k) = {\nBoth(f) = " + uses + "\n" + form + "\n}\nUse(5), tick()");
+            var source = QuietReceiver + "Use(k) = {\nBoth(f) = " + uses + "\n" + PassCarrier(named, carrier) + "\n}\nUse(5), tick()";
+            var outcome = await OnEveryRouteAsync(source);
             Assert.Equal("ok", outcome.Kind);
             Assert.Equal(expected, outcome.Value);
+            var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+            foreach (var asyncRoute in new[] { false, true })
+            {
+                var (result, budget) = await ObserveAsync(program, asyncRoute);
+                Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+                Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+                Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+                Assert.Empty(budget.AliasBindingCells.RunWideValues);
+            }
         }
+    }
+
+    // The inner consumer shadows k. Its calls run Only afresh while its member reads keep Use's k.
+    // A second equal call starts over. A recursive call must leave the outer entry available on return.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NestedConsumers_KeepTheLexicalInputAndSeparateOwningCalls(bool named)
+    {
+        const string carrier = "{ public Helper = trace(k) + tick()\nMk(Helper).Algorithm }";
+        // Only a consumer inside Use can structurally read its local-only Helper (RES-08).
+        string Owner(string body) => "Use(k) = {\nBoth(f) = " + body + "\n" + PassCarrier(named, carrier) + "\n}\n";
+        var nested = QuietReceiver + "Take(g, k) = g(), g(), k\n" + Owner("Take(f, 99), f.Helper");
+        var twice = await OnEveryRouteAsync(nested + "Use(5), Use(5), tick()");
+        Assert.True(twice.Kind == "ok", twice.ToString());
+        Assert.Equal("S[S[S[200, 300, 99], 6], S[S[500, 600, 99], 9], 7]", twice.Value);
+        Assert.Equal(["trace(5)", "trace(5)"], twice.HostCalls);
+
+        var recursive = QuietReceiver + Owner("f(), if(k > 1, Use(k - 1), 0), f.Helper") + "Use(2), tick()";
+        var nestedCalls = await OnEveryRouteAsync(recursive);
+        Assert.True(nestedCalls.Kind == "ok", nestedCalls.ToString());
+        Assert.Equal("S[S[200, S[400, 0, 4], 3], 5]", nestedCalls.Value);
+        Assert.Equal(["trace(2)", "trace(1)"], nestedCalls.HostCalls);
+
+        var unused = await OnEveryRouteAsync(Traced + Owner("7") + "Use(5), tick()");
+        Assert.Equal("S[7, 1]", unused.Value);
+        Assert.Empty(unused.HostCalls);
+        var member = await OnEveryRouteAsync(Traced + Owner("f.Helper") + "Use(5), tick()");
+        Assert.Equal("S[6, 2]", member.Value);
+        Assert.Equal(["trace(5)"], member.HostCalls);
     }
 
     // ── A receiver that fails ───────────────────────────────────────────────────────
@@ -272,9 +314,11 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Inline);
         await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Reference);
         await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Module);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.CallOwnedInline);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.CallOwnedNamed);
     }
 
-    private enum FailingSource { Inline, Reference, Module }
+    private enum FailingSource { Inline, Reference, Module, CallOwnedInline, CallOwnedNamed }
 
     private static async Task CheckFailureReuseAsync(bool asynchronous, string uses, FailingSource source)
     {
@@ -297,15 +341,22 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         });
         var module = source == FailingSource.Module;
         // Call(f) reaches a second holder of the same declaration, in a different activation.
-        var caller = module
-            ? $"A = load('{ModuleUrl}')\nB = load('{ModuleUrl}')\nCall(g) = B()\nUse(f) = Hold({uses})\nUse(A)"
-            : Failing + $"Use(f) = Hold({uses})\nUse({{ Fail(5).Algorithm }})";
+        var owned = source is FailingSource.CallOwnedInline or FailingSource.CallOwnedNamed;
+        var caller = source switch
+        {
+            FailingSource.Module => $"A = load('{ModuleUrl}')\nB = load('{ModuleUrl}')\nCall(g) = B()\nUse(f) = Hold({uses})\nUse(A)",
+            FailingSource.CallOwnedInline or FailingSource.CallOwnedNamed =>
+                Failing + $"Both(f) = Hold({uses})\nUse(k) = {{\n"
+                + PassCarrier(source == FailingSource.CallOwnedNamed, "{ public Helper = k + 0\nFail(Helper).Algorithm }")
+                + "\n}\nUse(5)",
+            _ => Failing + $"Use(f) = Hold({uses})\nUse({{ Fail(5).Algorithm }})",
+        };
         var options = module
             ? ModuleOptions(Failing + "Fail(5).Algorithm", operations)
             : new RunOptions { HostOperations = operations };
         var parsed = await SourceProvenance.ParseValidAsync(caller, options);
         var reference = source == FailingSource.Reference;
-        var program = new Expr.AlgorithmExpr(module ? parsed.Root : WithArgumentKind(parsed.Root, reference));
+        var program = new Expr.AlgorithmExpr(module || owned ? parsed.Root : WithArgumentKind(parsed.Root, reference));
 
         EvaluationBudget budget;
         using (InvocationPlanTestSeam.Activate(seam))
@@ -331,7 +382,7 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         Assert.IsType<EvalError.DivByZero>(failures[0]);
         Assert.Equal(["5"], receivers);
         Assert.Equal(1, budget.AliasBindingCells.AddedCount);
-        Assert.Equal(reference ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+        Assert.Equal(reference || owned ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
     }
 
     private static EvalError Innermost(EvalError error)

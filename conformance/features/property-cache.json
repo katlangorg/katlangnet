@@ -558,5 +558,117 @@
     "expectedRaw": "S[S[200, 200], 3]",
     "expectedEmittedCount": 2,
     "explanation": "`Use()` is a call, so it owns the carrier written in `Use`. `Mk(5)` is worked out once for that call."
+  },
+  {
+    "id": "cache-inline-carrier-owner-read-member",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f, f.Helper\n  Both({ public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm })\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns the inline block. The row reads `Helper` first and `f.Helper` reuses 1. The bare read of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-inline-carrier-owner-call-member",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f(), f.Helper\n  Both({ public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm })\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns the inline block. The row reads `Helper` first and `f.Helper` reuses 1. The fresh call of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-inline-carrier-owner-member-read",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f.Helper, f\n  Both({ public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm })\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[1, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns the inline block. The row reuses the 1 already read through `f.Helper`. The bare read of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-inline-carrier-owner-member-call",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f.Helper, f()\n  Both({ public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm })\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[1, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns the inline block. The row reuses the 1 already read through `f.Helper`. The fresh call of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-named-carrier-owner-read-member",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f, f.Helper\n  B = { public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm }\n  Both(B)\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns `B`. The row reads `Helper` first and `f.Helper` reuses 1. The bare read of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-named-carrier-owner-call-member",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f(), f.Helper\n  B = { public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm }\n  Both(B)\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns `B`. The row reads `Helper` first and `f.Helper` reuses 1. The fresh call of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-named-carrier-owner-member-read",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f.Helper, f\n  B = { public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm }\n  Both(B)\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[1, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns `B`. The row reuses the 1 already read through `f.Helper`. The bare read of `Only` takes tick 2."
+  },
+  {
+    "id": "cache-named-carrier-owner-member-call",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nUse(k) = {\n  Both(f) = f.Helper, f()\n  B = { public Helper = k * 0 + tick()\n         Mk(Helper).Algorithm }\n  Both(B)\n}\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[1, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call of `Use` owns `B`. The row reuses the 1 already read through `f.Helper`. The fresh call of `Only` takes tick 2."
   }
 ]

@@ -689,4 +689,61 @@ def failedModuleRoot (invoke : Bool) : Bool :=
 
 #guard failedModuleRoot true && failedModuleRoot false
 
+/-! ## Call-owned carriers (FWD-04, Option B, 2026-12-18)
+
+`LanguageSpecCases` checks the eight source programs independently. Here inspect the cells, the
+published Helper entries and the tick counter too. The caller of Take binds k to 99 there, while
+the Helper in the argument still reads the k of Use. -/
+
+namespace CallOwned
+
+def invokeF : Expr := .call (.param "f") []
+def helper : Expr := .dotCall (.param "f") "Helper" none
+def use (k : Int) : Expr := callN "Use" [.num k]
+
+def observe (named : Bool) (body rows : List Expr) (fail : Bool := false) : EvalOutcome Result × EvalState :=
+  let localK := PropExposure.localCapturedAncestorParams ["k"]
+  let member := publicLocalProp "Helper" localK (alg [] [] [] [add (.param "k") tickCall])
+  let carrier := Algorithm.alias none [] [member] (algorithm (callN "Mk" [.resolve "Helper"])) none false
+  let both := privateLocalProp "Both" localK (alg ["f"] [] [] body)
+  let props := if named then [privateLocalProp "B" localK carrier, both] else [both]
+  let arg := if named then Expr.resolve "B" else .algorithmExpr carrier
+  let receiver := callN "if" [.comparison (.param "n") [{ op := .gt, operand := .num 0 }],
+    if fail then .binary .div (.num 1) (.num 0) else callN "Capture" [callN "Only" [.param "n"]], .num 0]
+  let e := alg [] [] [
+    privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]),
+    privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [mul tickCall (.num 100)]),
+    privateProp "Mk" (alg ["n"] [] [] [receiver]),
+    privateProp "Take" (alg ["g", "k"] [] [] [.call (.param "g") [], .call (.param "g") [], .param "k"]),
+    privateProp "Use" (alg ["k"] [] props [callN "Both" [arg]])] rows
+  (runResultM (.algorithmExpr e)).runState {}
+
+def check (named : Bool) (body rows : List Expr) (expected : Result) (ticks cells entries : Nat) : Bool :=
+  let (outcome, state) := observe named body rows
+  valueIs outcome expected && state.tickCounter == ticks && state.aliasCells.length == cells &&
+    (entries4 state "Helper").length == entries && (entries4 state "B").isEmpty
+
+-- Each order uses just one Helper and one cell. The explicit target remains fresh.
+#guard [true, false].all fun named => [Expr.param "f", invokeF].all fun read =>
+  check named [read, helper] [use 5] (.sequenceValue [.atom 200, .atom 6]) 2 1 1 &&
+  check named [helper, read] [use 5] (.sequenceValue [.atom 6, .atom 200]) 2 1 1
+#guard [true, false].all fun named =>
+  check named [callN "Take" [.param "f", .num 99], helper] [use 5, use 5]
+    (.sequenceValue [.sequenceValue [.sequenceValue [.atom 200, .atom 300, .atom 99], .atom 6],
+                     .sequenceValue [.sequenceValue [.atom 500, .atom 600, .atom 99], .atom 9]]) 6 2 2
+-- The outer call reads its own member again after the recursive invocation returns.
+#guard [true, false].all fun named =>
+  let recur := callN "if" [.comparison (.param "k") [{ op := .gt, operand := .num 1 }],
+    callN "Use" [.binary .sub (.param "k") (.num 1)], .num 0]
+  check named [invokeF, recur, helper] [use 2]
+    (.sequenceValue [.atom 200, .sequenceValue [.atom 400, .atom 0, .atom 4], .atom 3]) 4 2 2
+-- Neither ignoring the argument nor reading just its structure needs a receiver.
+#guard [true, false].all fun named =>
+  check named [.num 7] [use 5] (.atom 7) 0 0 0 && check named [helper] [use 5] (.atom 6) 1 0 1
+#guard [true, false].all fun named => [Expr.param "f", invokeF].all fun read =>
+  let (outcome, state) := observe named [read] [use 5] true
+  retainedFailure outcome state && (entries4 state "Helper").length == 1
+
+end CallOwned
+
 end KatLang.RuntimeAliasGuards

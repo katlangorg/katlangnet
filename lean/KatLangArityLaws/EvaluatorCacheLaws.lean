@@ -484,6 +484,8 @@ theorem pres_enterAliasCellRow (wired : Algorithm) (ctx : EvalCtx) (state : Eval
     Preserves R (enterAliasCellRow wired ctx state) := by
   unfold enterAliasCellRow
   split
+  · exact pres_enterAlgorithmBody wired _ []
+  split
   · refine pres_bind (by unfold EvalCtx.enterExportedCalculation; exact pres_bindParameters [] _) (fun rowCtx => ?_)
     split
     · exact pres_enterAlgorithmBody wired rowCtx []

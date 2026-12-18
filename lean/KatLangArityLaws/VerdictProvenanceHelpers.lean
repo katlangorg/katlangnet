@@ -586,9 +586,11 @@ attribute [vt_spec] SoundI.modify_tickCounter
 theorem enterAliasCellRow_spec {P : Array NeedCell → Prop} {wired : Algorithm} {ctx : EvalCtx} {state : EvalState}
     (hreq : ∀ h, P h → ValidCtx h ctx) :
     SoundI P (enterAliasCellRow wired ctx state) (fun c h => ValidCtx h c) := by
-  unfold enterAliasCellRow; vt_tac
-  -- The row of an exported cell enters its calculation (owner decision 2026-12-12): no inherited need cell.
-  exact fun h _ => show ValidNeedEnv h [] from fun _ hm => by cases hm
+  unfold enterAliasCellRow
+  split
+  · exact enterAlgorithmBody_spec (fun _ _ => ⟨ValidNeedEnv.nil, VEV.nil⟩)
+  · vt_tac
+    exact fun _ _ => ValidNeedEnv.nil
 
 attribute [vt_spec] enterAliasCellRow_spec
 

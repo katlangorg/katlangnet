@@ -57,6 +57,10 @@ public class MaintainedDocumentationConsistencyTests
     public static TheoryData<string, string> StaleShapes() => new()
     {
         {
+            @"\bcall-owned carrier(?:'s row| row) (?:starts|runs) in (?:its (?:first )?reader's context|the context of its first reader)\b",
+            "a call-owned carrier row inheriting the first reader's context (FWD-04, Option B, 2026-12-18)"
+        },
+        {
             @"\bmodule(?:'s)? roots? (?:each )?(?:(?:keep|retain)s? (?:the|their|its) declaring binding|(?:is|are) keyed as (?:a )?local-only|has one cell per reader)",
             "a loaded module root keyed by the reader's binding context (FWD-04, 2026-12-18)"
         },

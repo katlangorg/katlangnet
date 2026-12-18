@@ -3118,6 +3118,8 @@ M([], Bad)
 
 With `T = tick()` and `Call0(f) = f()`, the program `Call0({T}), T` shows `1` twice. The block `{T}` keeps its own members and forwards the [explicit call](#properties) `f()` to `T`. This first call stores `1` for the later read of `T`. Giving the block a name makes no difference to that call. With `B = {T}`, `Call0(B), T` also shows `1` twice. A block such as `{T + 10}` reads `T` and calculates its own result, so `Call0({T + 10}), T` shows `11` and then `1`.
 
+Suppose a block inside `Use(k)` has a public property `Helper` that uses `k`, and its last row is `Mk(Helper).Algorithm`. If you pass the block as `f`, that row and `f.Helper` share one value of `Helper` in this call of `Use`, whichever reads it first. This works whether you name the block or pass it directly. Calling `Use` again gives it a new `Helper`. Each `f()` calls the selected algorithm afresh.
+
 ### Naming a Received Algorithm
 
 A definition whose only row is a parameter of an enclosing algorithm gives that parameter a second name. `A` below is whatever algorithm `f` receives, so `A(9)` calls `Square(9)`, `2.A` is `Square(2)`, and `A` can be passed on like `f` itself:

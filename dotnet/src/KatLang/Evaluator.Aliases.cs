@@ -1120,9 +1120,9 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// WHETHER THE BINDING CELL IS AN EXPORTED ONE (Lean <c>aliasCellIsExported</c>): keyed by the owning
-    /// invocation of its declaring chain, the run where there is none, and its row started as an exported
-    /// calculation (<see cref="EnterAliasCellRow"/>). An alias that is a property of its declaring scope is
+    /// WHETHER THE BINDING CELL IS KEYED AS EXPORTED (Lean <c>aliasCellIsExported</c>): by the owning
+    /// invocation of its declaring chain, the run where there is none. Row entry is a separate decision
+    /// (<see cref="EnterAliasCellRow"/>). An alias that is a property of its declaring scope is
     /// judged by that property's exposure (<paramref name="binding"/>, <see cref="AliasOwnProperty"/>). An INLINE
     /// CARRIER is no property and has no exposure, so the place it is written in decides (owner decision
     /// 2026-12-17): its cell is an exported one exactly where no actual call owns that place
@@ -1138,17 +1138,29 @@ public static partial class Evaluator
             : wired is (Algorithm.Alias { IsReference: false } or Algorithm.User { ValueViewIsReference: false })
                 && DeclaringInvocationIdentity(wired.Parent) is null;
 
+    // Keep the declaring identity even at lookups that receive only the context (AliasBindingCellKey).
+    // The row has no bindings of its own. Its captured parameters use the wired lexical activations.
+    private sealed class CarrierRowNeeds(object identity) : BoundNeedEnv([], [])
+    {
+        internal object BindingIdentity => identity;
+    }
+
     /// <summary>
-    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>enterAliasCellRow</c>), the alias entered as
-    /// its head. The row of an exported cell (<see cref="AliasCellIsExported"/>) starts as an exported calculation
-    /// (<see cref="EnterExportedCalculation"/>: no inherited need cell, no value and a fresh binding context; owner decision
-    /// 2026-12-12, option B with B1 (ii)); every other row starts in the using context, with no values. A run-owned
-    /// carrier (inline or module root) is entered as a property-style read enters an exported property's body
-    /// (CACHE-OWNER-D1): an activation recorded for its own declarations keeps the binding identity of its declaring
-    /// chain, so the row and a later member read share one entry, whichever use comes first. The key decides reuse.
+    /// Supply the row with the wired alias as its head (Lean <c>enterAliasCellRow</c>). For a call-owned
+    /// carrier, named or inline, use the binding identity a structural member read finds on the declaring
+    /// chain. A read activation there can inherit the identity without owning a call. Other exported cells
+    /// start an exported calculation. A run-owned inline or module root carrier inherits its declaring
+    /// identity for member reads as in CACHE-OWNER-D1. Remaining rows keep the using context.
     /// </summary>
     private static EvalCtx EnterAliasCellRow(Algorithm.Alias wired, EvalCtx ctx, out ValEnv values)
     {
+        if (!wired.IsReference && DeclaringInvocationIdentity(wired.Parent) is not null
+            && DeclaringBindingIdentity(wired.Parent) is { } owner)
+        {
+            values = NoBindingCellValues;
+            return EnterAlgorithmBody(wired, ctx.WithNeedEnv(new CarrierRowNeeds(owner)), values);
+        }
+
         var binding = AliasOwnProperty(wired, ctx.Budget);
         if (!AliasCellIsExported(wired, binding))
         {
