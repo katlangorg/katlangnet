@@ -3279,7 +3279,7 @@ Earlier entries name the removed forms on their dates and are unchanged, apart f
 
 ## Repeated spread over whole evaluations — Q-66 item 4, proved 2026-12-17
 
-Proofs, guards and records over `main` @ `9cb1eb2f`. The owner chose Option B for [Q-66](open-questions.md#can-wait) on 2026-12-17: prove the three outstanding correspondences one after another, in the order repeated spread, callback evaluation, binding results. This entry records the first. No language rule, evaluator definition, diagnostic, C# code or generated file changed.
+Proofs, guards and records over `main` @ `9cb1eb2f`. The owner chose Option B for [Q-66](open-questions.md#q-66) on 2026-12-17: prove the three outstanding correspondences one after another, in the order repeated spread, callback evaluation, binding results. This entry records the first. No language rule, evaluator definition, diagnostic, C# code or generated file changed.
 
 [SUP-04](constitution.md#law-sup-04) says that `E**` means `(E*)*`. Until now Lean proved that for the operation on a value and installed it in each evaluator body. The new [module](../../lean/KatLangArityLaws/RepeatedSpreadProduction.lean) proves it for whole evaluations, and [ledger row E-41](../design/formal-correspondence-ledger.md#evaluator-and-heap) holds the exact statements.
 
@@ -3297,7 +3297,7 @@ Earlier entries of this log, the lineages and the dated notes of the Q-66 row ca
 
 ## Callback calls and ordinary calls — Q-66 item 3, proved 2026-12-17
 
-Proofs, guards and records over `main` @ `d000316d`. This is the second of the three correspondences the owner chose for [Q-66](open-questions.md#can-wait) on 2026-12-17, after repeated spread and before binding results. No language rule, evaluator definition, diagnostic, C# code or generated file changed.
+Proofs, guards and records over `main` @ `d000316d`. This is the second of the three correspondences the owner chose for [Q-66](open-questions.md#q-66) on 2026-12-17, after repeated spread and before binding results. No language rule, evaluator definition, diagnostic, C# code or generated file changed.
 
 [HO-02](constitution.md#law-ho-02) says that each callback call is the ordinary call. Until now Lean proved that both bind Ready supplies alike and that both reach the same binder. The new modules, [one for the calls](../../lean/KatLangArityLaws/CallbackEvaluation.lean) and [one for `map`, `filter` and `reduce`](../../lean/KatLangArityLaws/CallbackEvaluationConsumers.lean), prove it for whole invocations. [Ledger row E-42](../design/formal-correspondence-ledger.md#evaluator-and-heap) holds the exact statements.
 
@@ -3316,7 +3316,7 @@ Earlier entries of this log, the lineages and the dated notes of the Q-66 row ca
 
 ## Binding results — Q-66 item 1, proved 2026-12-17
 
-Proofs, guards and records over `main` @ `fea6f44d`. This is the last of the three correspondences the owner chose for [Q-66](open-questions.md#can-wait) on 2026-12-17, after repeated spread and callback calls. No language rule, evaluator definition, definition of the algebra, diagnostic, C# code or generated file changed.
+Proofs, guards and records over `main` @ `fea6f44d`. This is the last of the three correspondences the owner chose for [Q-66](open-questions.md#q-66) on 2026-12-17, after repeated spread and callback calls. No language rule, evaluator definition, definition of the algebra, diagnostic, C# code or generated file changed.
 
 The [arity algebra](../../lean/CoreArityAlgebra.lean) binds values to names. The evaluator binds names to cells, and a value appears when its cell is read. Until now Lean proved only that both allocate the arguments alike. The new modules, [one for values and reads](../../lean/KatLangArityLaws/BindingValues.lean) and [one for binding](../../lean/KatLangArityLaws/BindingResults.lean), compare the results. [Ledger row E-9](../design/formal-correspondence-ledger.md#evaluator-and-heap) holds the exact statements, and [FORMAL-07](constitution.md#law-formal-07) now states this scope.
 
@@ -3343,3 +3343,11 @@ The [arity algebra](../../lean/CoreArityAlgebra.lean) binds values to names. The
 **Counts.** Q-66 stays open until that decision, so every Q, PV and X total is unchanged.
 
 Earlier entries of this log, the lineages and the dated notes of the Q-66 row call binding results open on their dates and are unchanged.
+
+## Stronger formal links — Q-66 resolved by owner decision of 2026-12-17, recorded 2026-12-18
+
+The owner accepted Option B for [Q-66](open-questions.md#q-66) within the limits of the [six-item review](#binding-results--q-66-item-1-proved-2026-12-17). Universal evaluator equivalence and formal verification of C# remain outside the decision. The results agree with [FORMAL-07](constitution.md#law-formal-07), ledger rows E-9, E-11, E-17, E-41 and E-42, and the Lean declarations, including their premises and counterexamples.
+
+[Run 50160020258](https://github.com/katlangorg/katlangnet/actions/runs/50160020258) passed on proof revision `06033623f4`. Its workflow runs the .NET fast tier and all seven Lean targets, including the new proofs and guards under `KatLangArityLaws`. The only intervening commit, `b74310fa`, changed C# tests, test infrastructure, the fuzz harness and its README. [Run 50196838580](https://github.com/katlangorg/katlangnet/actions/runs/50196838580) passed there too. A separate local audit of 24 theorems found no axioms beyond `propext`, `Quot.sound` and `Classical.choice`.
+
+Of 84 IDs, the resolved count rose from 80 to 81 and the open count fell from 3 to 2 (Q-70 and Q-76). One remains superseded and none partially resolved. PV and X classifications are unchanged.
